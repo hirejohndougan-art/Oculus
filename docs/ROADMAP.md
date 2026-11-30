@@ -495,7 +495,7 @@ Moved here by John on 2026-11-23 so the first launch was smaller; on 2026-11-25 
   - An organization setting that, when on, holds edits and publish requests as pending versions until a reviewer approves or rejects them, with both recorded in the change log. When it's off, saves go straight through as today.
 - [ ] T-047 **Admin: templates and identifier types.** deps: T-046, T-005a (risky)
   - Screens to edit field templates, record types and identifier types (Settings, ID numbers tab), which show T-005a's safe-change report and require confirmation before a staff field becomes public or records are affected.
-- [ ] T-049 **Admin: review queue.** deps: T-046, T-035 (risky)
+- [~] T-049 **Admin: review queue.** Building (W4, 2026-11-30 03:57 CT): branch autopilot/T-049; base: autopilot/T-035b2. Sprint: build only. deps: T-046, T-035 (risky)
   - A screen listing pending changes and records ready for review, with approve and reject, available to reviewers and admins only.
 - [ ] U-004 **Move password hashing to Argon2id.** deps: T-036
   - When the `engines` floor reaches Node 24.7 (Node 22 support ends April 2027), switch new hashes to `crypto.argon2` (OWASP settings) with a decision entry; PHC strings move each user over at sign-in (D-052).
