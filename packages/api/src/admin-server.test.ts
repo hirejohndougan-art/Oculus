@@ -492,6 +492,8 @@ describe("the background jobs (S-063)", () => {
       const deadline = Date.now() + 15_000;
       while ((await seeded()) && Date.now() < deadline) await sleep(25);
       expect(await seeded()).toBe(false);
+      // The cleanup logs once its transaction is done: just after the rows go.
+      while (!logged.some((r) => r.event === "cleanup") && Date.now() < deadline) await sleep(25);
       expect(logged).toContainEqual({ event: "cleanup", code: expect.any(String) as string });
     } finally {
       await app.close();
