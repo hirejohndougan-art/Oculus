@@ -36,6 +36,7 @@ import {
 } from "@oculus/core";
 import { readPublicSiteLook, type Database, type PublicSiteLook } from "@oculus/db";
 import { shownScanState, type FileStore } from "@oculus/service";
+import { StreamCounter } from "./download-limits.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
 import { html, pageReply, wantsPage, type PageReply, type SafeHtml } from "./pages.js";
@@ -43,7 +44,7 @@ import { clientKey, originOf, ReadSlots, PUBLIC_POOL_SIZE } from "./public-api.j
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute } from "./routes.js";
-import type { ApiLogRecord } from "./staff-api.js";
+import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
 
 /** What a page is drawn with: checked colours and fonts, and the theme's other settings. */
 export interface Look {
@@ -256,12 +257,28 @@ export function notFoundPage(look: Look): PageReply {
   );
 }
 
+/**
+ * Logo streams one client address may have open at once (Stage 2 review):
+ * more than a published file's four, since every visitor behind one address
+ * loads the logo with a page, but never without end.
+ */
+export const MAX_LOGO_STREAMS = 16;
+
 export interface PublicPageOptions {
   /** The public reader's pool (D-080). */
   readonly db: Database;
   readonly sites: readonly PublicSite[];
   /** The files folder, and the scanner's limit while scanning is on, for the logo. */
-  readonly files?: { readonly store: FileStore; readonly scanLimitBytes?: number };
+  readonly files?: {
+    readonly store: FileStore;
+    readonly scanLimitBytes?: number;
+    /** Limits on the logo's streams (defaults: `MAX_LOGO_STREAMS` a client, the staff side's minimum rate); tests change them. */
+    readonly logoStreams?: {
+      readonly perClient?: number;
+      readonly minBytes?: number;
+      readonly windowMs?: number;
+    };
+  };
   readonly log?: (record: ApiLogRecord) => void;
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
   readonly clock?: () => number;
@@ -296,6 +313,12 @@ export function publicPages(options: PublicPageOptions): {
   const log = options.log ?? (() => undefined);
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
   const slots = options.slots ?? new ReadSlots(PUBLIC_POOL_SIZE);
+  const logoLimits = options.files?.logoStreams;
+  const perClient = logoLimits?.perClient ?? MAX_LOGO_STREAMS;
+  const logoStreams = new StreamCounter({
+    minBytes: logoLimits?.minBytes ?? MIN_DOWNLOAD_BYTES,
+    windowMs: logoLimits?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
+  });
 
   /** Whether the logo may be sent and shown: as staff may open a file (D-113). */
   const logoServed = (stored: PublicSiteLook): boolean => {
@@ -360,22 +383,35 @@ export function publicPages(options: PublicPageOptions): {
           const site = siteOf(request);
           const files = options.files;
           if (files === undefined) throw new Refusal(404, "not_found");
-          const stored = await read(site);
-          if (stored === undefined) throw new Refusal(503, "unavailable");
-          const logo = stored.logo;
-          if (logo === null || !logoServed(stored)) throw new Refusal(404, "not_found");
-          const open = await files.store.openContent(site.organizationId, logo.sha256, logo.size);
-          if (open === undefined) {
-            log({ event: "service_error", operation: "publicLogo", name: "missing_copy" });
-            throw new Refusal(503, "unavailable");
+          // Counted per client from here until the reply is over, and kept
+          // to the minimum rate, as a published file is (T-058a, S-035).
+          const client = `client:${clientKey(request.ip)}`;
+          if (logoStreams.count(client) >= perClient) {
+            throw new Refusal(429, "too_many_downloads");
           }
-          return fileReply({
-            body: open,
-            size: logo.size,
-            mediaType: logo.mediaType,
-            fileName: "logo",
-            disposition: "inline",
-          });
+          const release = logoStreams.hold([client]);
+          try {
+            const stored = await read(site);
+            if (stored === undefined) throw new Refusal(503, "unavailable");
+            const logo = stored.logo;
+            if (logo === null || !logoServed(stored)) throw new Refusal(404, "not_found");
+            const open = await files.store.openContent(site.organizationId, logo.sha256, logo.size);
+            if (open === undefined) {
+              log({ event: "service_error", operation: "publicLogo", name: "missing_copy" });
+              throw new Refusal(503, "unavailable");
+            }
+            return fileReply({
+              body: logoStreams.wrap([], open),
+              size: logo.size,
+              mediaType: logo.mediaType,
+              fileName: "logo",
+              disposition: "inline",
+              ended: release,
+            });
+          } catch (error) {
+            release();
+            throw error;
+          }
         },
       },
     ],

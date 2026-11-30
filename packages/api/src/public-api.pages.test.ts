@@ -27,7 +27,7 @@ import { buildAdminServer } from "./admin-server.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { CSRF_HEADER } from "./staff-api.js";
 import { actorOf, fullSession, makeWorld, ok, type World } from "./staff-api.fixtures.js";
-import { DEFAULT_LOOK } from "./public-pages.js";
+import { DEFAULT_LOOK, publicPages } from "./public-pages.js";
 
 const ADMIN = "http://localhost";
 const PUBLIC = "http://127.0.0.1";
@@ -230,6 +230,32 @@ describe("the site's stylesheet and logo", () => {
     expect(logo.statusCode).toBe(200);
     expect(logo.headers["content-type"]).toBe("image/png");
     expect(logo.rawPayload.equals(png)).toBe(true);
+  });
+
+  it("caps the logo streams one client address may have open", async () => {
+    const routesWith = (perClient: number) =>
+      publicPages({
+        db: reader,
+        sites: [{ origin: PUBLIC, organizationId: w.a, siteId: w.a1 }] as never,
+        files: {
+          store: { openContent: () => Promise.resolve(undefined) } as never,
+          logoStreams: { perClient },
+        },
+      }).routes.find((route) => route.path === "/site/logo");
+    const ask = async (perClient: number) => {
+      try {
+        await routesWith(perClient)?.handler(
+          { protocol: "http", host: "127.0.0.1", ip: "203.0.113.9" } as never,
+          {} as never,
+        );
+        return "sent";
+      } catch (error) {
+        return (error as { code?: string }).code;
+      }
+    };
+    // At the cap: refused before anything is read. Under it: on to the copy (missing here).
+    expect(await ask(0)).toBe("too_many_downloads");
+    expect(await ask(1)).toBe("unavailable");
   });
 
   it("is read through a public reader that still holds no table privilege", async () => {
