@@ -348,7 +348,28 @@ describe("a site's logo", () => {
     expect((await upload(w.a1, PNG, "An invented logo for the burst")).statusCode).toBeLessThan(
       300,
     );
-    const service = createService(w.db, { files: store });
+    // The first read waits inside the service until the others have been
+    // answered, so the three overlap whatever order the server takes them in.
+    let entered: () => void = () => undefined;
+    const arrived = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let held = true;
+    const real = createService(w.db, { files: store });
+    const service: typeof real = {
+      ...real,
+      siteLogoContent: async (...args) => {
+        if (held) {
+          entered();
+          await gate;
+        }
+        return real.siteLogoContent(...args);
+      },
+    };
     const capped = await buildServer({
       env: { OCULUS_ORIGINS: ORIGIN },
       logger: false,
@@ -372,8 +393,13 @@ describe("a site's logo", () => {
       });
     try {
       const url = `${logoUrl(w.a1)}/content`;
-      const burst = await Promise.all([read(url), read(url), read(url)]);
-      expect(burst.map((r) => r.statusCode).sort()).toEqual([200, 429, 429]);
+      const first = read(url);
+      await arrived;
+      const others = await Promise.all([read(url), read(url)]);
+      expect(others.map((r) => r.statusCode)).toEqual([429, 429]);
+      held = false;
+      open();
+      expect((await first).statusCode).toBe(200);
       // Freed after the one sent whole, and after an unknown site (a refusal).
       expect((await read(url)).statusCode).toBe(200);
       expect(

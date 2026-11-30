@@ -253,12 +253,34 @@ describe("deed scans kept with the accession (T-066a)", () => {
     });
     expect([200, 201]).toContain(made.status);
     const fileId = (made.json.file as { id: string }).id;
+    // The first read waits inside the service until the others have been
+    // answered, so the three overlap whatever order the server takes them in.
+    let entered: () => void = () => undefined;
+    const arrived = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let held = true;
+    const real = createService(w.db, { files: store });
+    const service: typeof real = {
+      ...real,
+      accessionFileContent: async (...args) => {
+        if (held) {
+          entered();
+          await gate;
+        }
+        return real.accessionFileContent(...args);
+      },
+    };
     const capped = await buildServer({
       env: { OCULUS_ORIGINS: ORIGIN },
       logger: false,
       routes: staffApiRoutes({
         db: w.db,
-        service: createService(w.db, { files: store }),
+        service,
         files: store,
         downloads: { perSession: 1 },
         rateLimits: { write: 10_000, read: 10_000 },
@@ -276,8 +298,13 @@ describe("deed scans kept with the accession (T-066a)", () => {
       });
     try {
       const url = `/api/accessions/${ids.a ?? ""}/files/${fileId}/content`;
-      const burst = await Promise.all([read(url), read(url), read(url)]);
-      expect(burst.map((r) => r.statusCode).sort()).toEqual([200, 429, 429]);
+      const first = read(url);
+      await arrived;
+      const others = await Promise.all([read(url), read(url)]);
+      expect(others.map((r) => r.statusCode)).toEqual([429, 429]);
+      held = false;
+      open();
+      expect((await first).statusCode).toBe(200);
       // Freed after the one sent whole, and after a refusal (another organization's accession).
       expect((await read(url)).statusCode).toBe(200);
       expect(
