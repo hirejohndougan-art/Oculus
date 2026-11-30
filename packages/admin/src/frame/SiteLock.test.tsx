@@ -494,6 +494,32 @@ describe("a site's password in System settings", () => {
     expect(screen.queryByText(/Set it again/)).toBeNull();
   });
 
+  it("says a password someone else removed meanwhile was gone already, not that something went wrong (S-099)", async () => {
+    let has = true;
+    fakeServer({
+      "GET /api/me": [200, admin],
+      [`GET /api/sites/${SITE_1}/password`]: () => [200, { protected: has, version: 3 }],
+      [`GET /api/sites/${SITE_2}/password`]: [200, { protected: false, version: 0 }],
+      [`DELETE /api/sites/${SITE_1}/password`]: () => {
+        has = false;
+        return [409, { error: "not_protected" }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sites");
+    await user.click(
+      await screen.findByRole("button", { name: "Remove the password of Invented archive site" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Remove password" }));
+    expect(await screen.findByText("This site had no password any more.")).toBeTruthy();
+    expect(screen.queryByText(/Something went wrong/)).toBeNull();
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Set password of Invented archive site" }),
+      ).toBeTruthy();
+    });
+  });
+
   it("drops a change waiting for the confirmation when its own form is cancelled", async () => {
     let has = true;
     const sent = fakeServer({
