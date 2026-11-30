@@ -75,7 +75,7 @@ Everything is optional. In `desktop.json`:
 - `"databaseUrl"`: the database account Oculus works as (or set `OCULUS_DATABASE_URL`, which wins and is then used for everything).
 - `"ownerDatabaseUrl"`: the account that owns the database, used only to update it and check it at start (or `OCULUS_DATABASE_OWNER_URL`).
 - `"backupBeforeUpdate"`: `false` to skip the backup before an update changes the database (not recommended).
-- `"keepUpdateBackups"`: how many of those `before-update-*` backups to keep in the settings folder's `backups` folder (default 5; the oldest are removed after each new one). Backups you make yourself, or rename, are never removed.
+- `"keepUpdateBackups"`: how many of those `before-update-*` backups to keep in the settings folder's `backups` folder (default 5; the oldest are removed once an update has finished, never while one keeps failing, and the backup made before an update's first try is kept through that update). Backups you make yourself, or rename, are never removed.
 - `"port"`: the port Oculus uses on this computer (default 4780; another free one if that's taken).
 
 Other settings: `OCULUS_DESKTOP_HOME` moves the settings folder (only to a folder no one else on the computer can open, since the secret key lives there; on macOS and Linux Oculus refuses to start if someone else could change the folder, `desktop.json`, the key or any folder above them, and says which), `OCULUS_DESKTOP_BROWSER` names the browser to open, and `OCULUS_SECRET_KEY` replaces the key file.
