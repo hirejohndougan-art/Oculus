@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 02:51 CT — W1 (sprint) — S-072 Virus scan events in the audit trail
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-072 (1b6d27f, 66264ce), on top of autopilot/S-040a: `readAuditTrail` shows infected verdicts, rescans and releases (with their reasons) as `scan` lines to system managers only; clean and failed results stay counted in System settings, not listed; the Audit trail screen words them ("Oculus's virus scanner", the reason in Details).
+- Decisions: D-124 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 745 tests in the touched areas passed; typecheck, lint, Prettier clean
+- Next: Stage 2 review of S-040a, then S-072. For John: nothing.
+
 ## 2026-11-30 02:44 CT — W5 — S-034e Desktop: `start-oculus.cmd` updates safely and offline
 - Result: built, not reviewed (sprint Stage 1); split first: item 8 (lost secret key) is now S-034g
 - What changed: branch autopilot/S-034e (b73769a, c64a92f): `desktop-probe-cli.js` (probeLock: is Oculus running here, without taking the lock); `scripts/desktop-update.mjs` installs only on a lockfile change and builds only on a source change, no git, one update at a time; `start-oculus.cmd` asks the probe first; DESKTOP.md.
