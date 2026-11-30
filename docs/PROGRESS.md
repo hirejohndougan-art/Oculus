@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 07:58 CT — W2 (sprint) — T-084f1 Headers and Footers: the document, storage, service, routes and tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084f1 (94566fc), on autopilot/T-084d4. Each site's one header and one footer as blocks (headings, text, links), checked by core, drafted and published with the rest of the design (migration 0102), with routes and Design › Headers and Footers in the admin. T-084f split into f1 and f2; T-084f2 claimed.
+- Decisions: D-161 note (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db, core, service and api themes and public pages (3558), admin (257) passed; typecheck, lint, Prettier clean
+
 ## 2026-11-30 07:42 CT — W2 (sprint) — T-084d4 Site pages: image blocks on the public host
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-084d4 (73d55c4), on autopilot/T-084d3 merged with autopilot/T-080b. A page's image block shows the named digital asset's first public image, with the block's description as its alternative text and its caption, sent inline from a new `/site/images/` route under the public file rules; anything else is left out.
