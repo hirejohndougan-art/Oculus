@@ -664,6 +664,62 @@ describe("theme changes in the change log (S-073, D-144)", () => {
     expect(theirs.filter((e) => e.key === w.site)).toEqual([]);
   });
 
+  // From the Stage 2 review (W19).
+  it("keeps the log's shape: an install belongs to no organization, a site's settings to one", async () => {
+    await ready();
+    const w = await world();
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.definition_events (organization_id, actor, subject, subject_key, action, after)
+        VALUES (${w.org}::uuid, NULL, 'theme', 'invented-key', 'created', '{}'::jsonb)`),
+    ).rejects.toMatchObject({ constraint: "definition_events_shape" });
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.definition_events (organization_id, actor, subject, subject_key, action, after)
+        VALUES (NULL, NULL, 'site_theme', ${w.site}, 'created', '{}'::jsonb)`),
+    ).rejects.toMatchObject({ constraint: "definition_events_shape" });
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.definition_events (organization_id, actor, subject, subject_key, action, after)
+        VALUES (${w.org}::uuid, NULL, 'site_theme', NULL, 'created', '{}'::jsonb)`),
+    ).rejects.toMatchObject({ constraint: "definition_events_shape" });
+  });
+
+  it("writes no row for a save that changes nothing, and names the saver when no actor is set", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    const rows = async () =>
+      s.owner.rows<{ actor: string | null; action: string }>(sql`
+        SELECT actor, action FROM public.definition_events
+        WHERE subject = 'site_theme' AND subject_key = ${w.site} ORDER BY occurred_at, id`);
+    expect((await rows()).map((r) => r.action)).toEqual(["created"]);
+    // The same settings again (only the version and who/when move): no row.
+    await s.owner.execute(sql`
+      UPDATE public.site_themes SET version = version + 1, changed_by = ${w.root}::uuid
+      WHERE site_id = ${w.site}::uuid`);
+    expect((await rows()).map((r) => r.action)).toEqual(["created"]);
+    // A change with no actor set falls back to the row's own "by".
+    await s.owner.execute(sql`
+      UPDATE public.site_themes
+      SET version = version + 1, changed_by = ${w.root}::uuid,
+          adjustments = '{"colors":{"link":"#0b3d5c"}}'::jsonb
+      WHERE site_id = ${w.site}::uuid`);
+    expect(await rows()).toEqual([
+      { actor: `user:${w.manager}`, action: "created" },
+      { actor: `user:${w.root}`, action: "changed" },
+    ]);
+  });
+
   it("keeps the log append-only: the writer can't change or remove a theme's row", async () => {
     await ready();
     const w = await world();
