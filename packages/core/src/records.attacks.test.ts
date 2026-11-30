@@ -24,6 +24,7 @@ function valid(): Record<string, unknown> {
     id: ID,
     title: "Chair",
     organizationId: ORG,
+    templateKey: "objects",
     createdAt: T,
     updatedAt: T,
     fields: {},
@@ -63,7 +64,13 @@ describe("the returned record is a frozen copy", () => {
 
   it("createRecord doesn't keep the caller's fields object", () => {
     const fields: Record<string, string> = { date: "1909" };
-    const r = createRecord({ organizationId: ORG, kind: "object", title: "Chair", fields });
+    const r = createRecord({
+      organizationId: ORG,
+      templateKey: "objects",
+      kind: "object",
+      title: "Chair",
+      fields,
+    });
     fields.date = "changed";
     expect(r.ok && r.value.fields.date).toBe("1909");
   });
@@ -71,7 +78,10 @@ describe("the returned record is a frozen copy", () => {
   it("createRecord reports an invalid time instead of throwing", () => {
     expect(
       codes(
-        createRecord({ organizationId: ORG, kind: "object", title: "Chair" }, new Date(Number.NaN)),
+        createRecord(
+          { organizationId: ORG, templateKey: "objects", kind: "object", title: "Chair" },
+          new Date(Number.NaN),
+        ),
       ),
     ).toEqual(["invalid_time"]);
   });
@@ -276,10 +286,18 @@ describe("second review", () => {
     expect(createRecord(thrower as never).ok).toBe(false);
     const fakeDate = Object.create(Date.prototype) as Date;
     expect(() =>
-      createRecord({ organizationId: ORG, kind: "object", title: "x" }, fakeDate),
+      createRecord(
+        { organizationId: ORG, templateKey: "objects", kind: "object", title: "x" },
+        fakeDate,
+      ),
     ).not.toThrow();
     expect(
-      codes(createRecord({ organizationId: ORG, kind: "object", title: "x" }, fakeDate)),
+      codes(
+        createRecord(
+          { organizationId: ORG, templateKey: "objects", kind: "object", title: "x" },
+          fakeDate,
+        ),
+      ),
     ).toEqual(["invalid_time"]);
   });
 
@@ -345,9 +363,11 @@ describe("hostile template keys (D-029)", () => {
     const proto = Object.prototype as Record<string, unknown>;
     proto.templateKey = "public-everything";
     try {
+      const keyless: Record<string, unknown> = { ...valid() };
+      delete keyless.templateKey;
+      expect(codes(validateRecord(keyless))).toEqual(["template_key_required"]);
       const r = validateRecord(valid());
-      expect(r.ok).toBe(true);
-      expect(r.ok && Object.hasOwn(r.value, "templateKey")).toBe(false);
+      expect(r.ok && r.value.templateKey).toBe("objects");
     } finally {
       delete proto.templateKey;
     }

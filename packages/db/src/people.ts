@@ -579,6 +579,11 @@ export type AuditEntry =
       /** A purge's contents and bytes (S-052); null for an update. */
       readonly files: number | null;
       readonly bytes: number | null;
+      /**
+       * `second_factors_key_lost` (S-034g): how many two-step set-ups the
+       * reset revoked; null for every other kind.
+       */
+      readonly factors: number | null;
     }
   | {
       /**
@@ -915,7 +920,8 @@ export async function readAuditTrail(
                   WHEN s.source IN ('timer', 'lease') THEN s.source ELSE 'command_line' END,
              NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
              s.id::text, s.kind, NULL, NULL, NULL, NULL, NULL, s.version, s.from_version,
-             s.file_count, s.byte_count, NULL
+             -- A key loss's count of set-ups travels in file_count (S-034g).
+             coalesce(s.file_count, s.factor_count), s.byte_count, NULL
       FROM public.system_events s
       WHERE ${wantSystem}::boolean
         AND (${actor}::uuid IS NULL OR s.actor_id = ${actor}::uuid)
@@ -1065,8 +1071,9 @@ export async function readAuditTrail(
           kind: (r.kind ?? "update_installed") as SystemEventKind,
           version: r.version_to ?? "",
           fromVersion: r.version_from,
-          files: r.file_count,
+          files: r.kind === "second_factors_key_lost" ? null : r.file_count,
           bytes: r.byte_count,
+          factors: r.kind === "second_factors_key_lost" ? r.file_count : null,
         })
       : r.type === "record"
         ? Object.freeze({
