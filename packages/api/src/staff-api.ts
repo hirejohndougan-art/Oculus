@@ -19,10 +19,12 @@
  *    (`checkCsrfToken`); otherwise `403 csrf_failed`, before the session is
  *    looked up;
  * 4. a per-session limit (rate-limit.ts): `429 rate_limited`;
- * 5. the service context is built from the session only: its organization
- *    and `user:<id>`, plus the working site from `X-Oculus-Site` (checked as
- *    a site ID here; whether the person works there is the service's,
- *    answered as for a site that doesn't exist).
+ * 5. the service context is built from the session only: its organization,
+ *    `user:<id>` and the session's ID (so the person's grants leave out the
+ *    sites with a password the session hasn't unlocked, T-019d2), plus the
+ *    working site from `X-Oculus-Site` (checked as a site ID here; whether
+ *    the person works there is the service's, answered as for a site that
+ *    doesn't exist, a locked one included).
  *
  * Replies: data as JSON. Refusals are fixed codes: `{ "error": code }`,
  * with core's `issues` (fixed codes, the checks' own messages) for a draft

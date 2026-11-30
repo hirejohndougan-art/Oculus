@@ -99,6 +99,7 @@ import {
   isOrganizationId,
   isPlainObject,
   isRecordId,
+  isSessionId,
   isSiteId,
   holdsForWholeCatalog,
   issue,
@@ -114,6 +115,7 @@ import {
   type Permission,
   type RecordId,
   type RecordIdentifiers,
+  type SessionId,
   type SiteId,
   type WorkflowAction,
   type WorkflowState,
@@ -141,6 +143,7 @@ import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
+import { themeOperations, type ThemeOperations } from "./themes.js";
 import {
   approvalRequired,
   changeWorkflowState,
@@ -226,13 +229,21 @@ export interface ServiceContext {
    * site).
    */
   readonly siteId?: SiteId | null;
+  /**
+   * The session the request came through (T-019d2, D-052, D-128): the
+   * person's grants then leave out every site with a password this session
+   * hasn't unlocked (db `loadAccess`), in every operation. Left out for jobs
+   * and commands, which no site password limits.
+   */
+  readonly sessionId?: SessionId | null;
 }
 
-/** The context as read: the organization, the actor and the working site. */
+/** The context as read: the organization, the actor, the working site and the session. */
 interface Who {
   readonly organizationId: OrganizationId;
   readonly actor: string;
   readonly siteId: SiteId | null;
+  readonly sessionId: SessionId | null;
 }
 
 /** A refusal: what is wrong, and for an edit conflict what changed since (names only, T-031). */
@@ -516,6 +527,7 @@ export interface RecordService
     FileOperations,
     AccessionOperations,
     StorageOperations,
+    ThemeOperations,
     LoanOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
@@ -878,12 +890,12 @@ const WRONG_ORGANIZATION = "This names another organization than the one you are
 
 /** The context, read safely: the organization, actor and working site, or a refusal. */
 function readContext(context: unknown): ServiceResult<Who> {
-  const extra = keyBeyond(context, new Set(["organizationId", "actor", "siteId"]));
+  const extra = keyBeyond(context, new Set(["organizationId", "actor", "siteId", "sessionId"]));
   if (extra !== undefined) {
     return refusal(
       ["context", extra],
       "unknown_property",
-      "The context is organizationId, actor and siteId.",
+      "The context is organizationId, actor, siteId and sessionId.",
     );
   }
   const organizationId = ownValue(context, "organizationId");
@@ -910,7 +922,15 @@ function readContext(context: unknown): ServiceResult<Who> {
       "The working site must be a lowercase version 4 UUID, or null.",
     );
   }
-  return { ok: true, value: { organizationId, actor, siteId } };
+  const sessionId = ownValue(context, "sessionId") ?? null;
+  if (sessionId !== null && !isSessionId(sessionId)) {
+    return refusal(
+      ["context", "sessionId"],
+      "invalid_session",
+      "The session must be a lowercase version 4 UUID, or null.",
+    );
+  }
+  return { ok: true, value: { organizationId, actor, siteId, sessionId } };
 }
 
 /** Options read safely: only `allowed` keys, own data properties. */
@@ -1834,6 +1854,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           // its triggers read this for the rest of the transaction only.
           await tx.rows(
             sql`SELECT pg_catalog.set_config('oculus.actor', ${who.value.actor}, true)`,
+          );
+          // The session whose site unlocks the person's grants follow (db
+          // loadAccess, T-019d2); empty for a job, which nothing locks.
+          await tx.rows(
+            sql`SELECT pg_catalog.set_config('oculus.session', ${who.value.sessionId ?? ""}, true)`,
           );
           const result = await work(tx, who.value);
           if (!result.ok) throw new Refused(result);
@@ -3498,7 +3523,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       db,
       run,
       (tx, who, recordId, rowLock, all, any) =>
-        mayChange(tx, { ...who, siteId: null }, recordId, rowLock, all, any),
+        mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
       options.files,
       clock,
       options.thumbnails,
@@ -3517,6 +3542,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),
     ...storageOperations(run),
+    ...themeOperations(run),
     ...loanOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
