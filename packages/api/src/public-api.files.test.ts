@@ -10,7 +10,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { csrfTokenFor, newRecordId, newSiteId } from "@oculus/core";
 import {
   checkPublicReaderConnection,
@@ -40,6 +40,7 @@ import {
   publishAs,
   type World,
 } from "./staff-api.fixtures.js";
+import { pngOf, webpHeader } from "../../service/src/images.fixtures.js";
 
 const ADMIN = "http://localhost";
 const PUBLIC = "http://127.0.0.1";
@@ -74,15 +75,15 @@ const asset = (title: string) => ({
   fields: { rights: { uri: INC } },
 });
 
-async function upload(record: string, body: Buffer, name: string): Promise<string> {
+async function upload(record: string, body: Buffer, name: string, as = token): Promise<string> {
   const r = await staff.inject({
     method: "POST",
     url: `/api/records/${record}/files`,
     headers: {
       host: "localhost",
       origin: ADMIN,
-      cookie: `${OCULUS_COOKIES.session}=${token}`,
-      [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+      cookie: `${OCULUS_COOKIES.session}=${as}`,
+      [CSRF_HEADER]: csrfTokenFor(as) ?? "",
       "content-type": "application/octet-stream",
       "if-match": '"v1"',
       [FILE_NAME_HEADER]: encodeURIComponent(name),
@@ -183,6 +184,48 @@ beforeAll(async () => {
   ids.withdrawn = await makeAs(w, w.a, w.a1, asset("An invented withdrawn letter"));
   ids.withdrawnFile = await upload(ids.withdrawn, Buffer.from("Withdrawn soon."), "gone.txt");
   await publishAs(w, w.a, ids.withdrawn);
+
+  // An image asset (T-058b): two PNGs, a WebP, a text file; and one with only text.
+  ids.images = await makeAs(w, w.a, w.a1, {
+    ...asset("An invented photograph"),
+    mediaType: "image/png",
+  });
+  ids.png1 = await upload(ids.images, pngOf(640, 480, new Uint8Array([0])), "first.png");
+  ids.png2 = await upload(ids.images, pngOf(300, 900, new Uint8Array([1])), "second.png");
+  ids.webp = await upload(ids.images, webpHeader(120, 80), "third.webp");
+  ids.note = await upload(ids.images, Buffer.from("An invented caption."), "caption.txt");
+  // And an image the fake scanner flagged: never a canvas (Stage 2 review).
+  ids.flaggedPng = await upload(ids.images, pngOf(77, 55, new Uint8Array([9])), "flagged.png");
+  await publishAs(w, w.a, ids.images);
+  await w.db.transaction(async (tx) => {
+    const flagged = await shaOf(ids.flaggedPng ?? "");
+    await queueScan(tx, w.a, flagged);
+    await recordScanResult(
+      tx,
+      w.a,
+      flagged,
+      { state: "infected", signature: "Oculus.Invented.Marker" },
+      "system:virus-scan",
+      0,
+    );
+  });
+  // Images where a manifest must not be: a draft, another site's, one withdrawn later
+  // (Stage 2 review: with text files only, these were 404 for having no image).
+  const picture = (title: string) => ({ ...asset(title), mediaType: "image/png" });
+  ids.draftImages = await makeAs(w, w.a, w.a1, picture("An invented draft photograph"));
+  await upload(ids.draftImages, pngOf(31, 32, new Uint8Array([2])), "draft.png");
+  ids.otherSiteImages = await makeAs(w, w.a, w.a2, picture("An invented photograph on A2"));
+  await upload(ids.otherSiteImages, pngOf(33, 34, new Uint8Array([3])), "a2.png");
+  await publishAs(w, w.a, ids.otherSiteImages);
+  ids.laterWithdrawn = await makeAs(w, w.a, w.a1, picture("An invented photograph, withdrawn"));
+  await upload(ids.laterWithdrawn, pngOf(35, 36, new Uint8Array([4])), "later.png");
+  await publishAs(w, w.a, ids.laterWithdrawn);
+  ids.images2 = await makeAs(w, w.a, w.a1, picture("Another invented photograph"));
+  await upload(ids.images2, pngOf(37, 38, new Uint8Array([5])), "another.png");
+  await publishAs(w, w.a, ids.images2);
+  ids.textOnly = await makeAs(w, w.a, w.a1, asset("An invented transcript"));
+  await upload(ids.textOnly, Buffer.from("Only text."), "transcript.txt");
+  await publishAs(w, w.a, ids.textOnly);
 
   const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
   plain = await buildServer({
@@ -371,5 +414,290 @@ describe("a published asset's files on its public host", () => {
       SELECT public.public_record_files(${w.a}::uuid, ${w.a1}::uuid, ${ids.otherSite ?? ""}::uuid)
         AS files`);
     expect(other).toEqual([{ files: [] }]);
+  });
+
+  // T-058b (D-131): IIIF Presentation 3.0 manifests.
+  it("answers a IIIF manifest with a canvas per listed image, sized from its header", async () => {
+    const r = await get(plain, `/iiif/${ids.images ?? ""}/manifest`);
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers["content-type"]).toBe("application/ld+json; charset=utf-8");
+    expect(r.headers["cache-control"]).toBe("no-store");
+    const manifest = r.json<Record<string, unknown>>();
+    const base = `${PUBLIC}/iiif/${ids.images ?? ""}`;
+    expect(manifest).toMatchObject({
+      "@context": "http://iiif.io/api/presentation/3/context.json",
+      id: `${base}/manifest`,
+      type: "Manifest",
+      label: { none: ["An invented photograph"] },
+      rights: "http://rightsstatements.org/vocab/InC/1.0/",
+      seeAlso: [{ id: `${PUBLIC}/records/${ids.images ?? ""}`, type: "Dataset" }],
+    });
+    const canvases = manifest.items as Record<string, unknown>[];
+    expect(canvases.map((c) => [c.id, c.width, c.height])).toEqual([
+      [`${base}/canvas/${ids.png1 ?? ""}`, 640, 480],
+      [`${base}/canvas/${ids.png2 ?? ""}`, 300, 900],
+      [`${base}/canvas/${ids.webp ?? ""}`, 120, 80],
+    ]);
+    const body = (
+      (canvases[0]?.items as Record<string, unknown>[])[0]?.items as Record<string, unknown>[]
+    )[0]?.body as Record<string, unknown>;
+    expect(body).toEqual({
+      id: `${PUBLIC}/records/${ids.images ?? ""}/files/${ids.png1 ?? ""}`,
+      type: "Image",
+      format: "image/png",
+      width: 640,
+      height: 480,
+    });
+    // No file names, nothing staff-only.
+    expect(r.body).not.toContain("first.png");
+    expect(r.body).not.toContain("caption");
+    // The flagged image is no canvas, by ID or by name.
+    expect(r.body).not.toContain(ids.flaggedPng ?? "none");
+    expect(r.body).not.toContain("flagged");
+    // The same again (sizes remembered) is the same manifest.
+    expect((await get(plain, `/iiif/${ids.images ?? ""}/manifest`)).body).toBe(r.body);
+  });
+
+  it("answers the unknown path's 404 for a manifest of anything else", async () => {
+    const unknown = await get(plain, "/no-such-path");
+    for (const [server, url] of [
+      [plain, `/iiif/${ids.textOnly ?? ""}/manifest`],
+      [plain, `/iiif/${ids.draft ?? ""}/manifest`],
+      [plain, `/iiif/${ids.otherSite ?? ""}/manifest`],
+      [plain, `/iiif/${ids.withdrawn ?? ""}/manifest`],
+      // With images of their own (Stage 2 review): still nothing to tell apart.
+      [plain, `/iiif/${ids.draftImages ?? ""}/manifest`],
+      [plain, `/iiif/${ids.otherSiteImages ?? ""}/manifest`],
+      [plain, `/iiif/${newRecordId()}/manifest`],
+      [plain, "/iiif/not-an-id/manifest"],
+    ] as const) {
+      const r = await get(server, url);
+      expect([url, r.statusCode, r.body]).toEqual([url, 404, unknown.body]);
+    }
+    expect((await get(plain, `/iiif/${ids.images ?? ""}/manifest`, "localhost")).statusCode).toBe(
+      404,
+    );
+  });
+
+  // From the Stage 2 review (W11 second run).
+  describe("a manifest's header reads", () => {
+    /** Public routes of their own (nothing remembered yet) over a watched store. */
+    const fresh = async (manifestSizings?: number) => {
+      const reads = vi.fn<FileStore["readContent"]>((...args) => store.readContent(...args));
+      const watched: FileStore = { ...store, readContent: reads };
+      const logged: unknown[] = [];
+      const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+      const server = await buildServer({
+        env: { OCULUS_ORIGINS: `${ADMIN},${PUBLIC}` },
+        logger: false,
+        routes: publicApiRoutes({
+          db: reader,
+          sites,
+          log: (entry) => logged.push(entry),
+          files: { store: watched, ...(manifestSizings === undefined ? {} : { manifestSizings }) },
+        }),
+      });
+      return { server, reads, logged };
+    };
+
+    it("are made once per image, however many visitors ask, then remembered", async () => {
+      const { server, reads } = await fresh();
+      try {
+        const url = `/iiif/${ids.images ?? ""}/manifest`;
+        const together = await Promise.all([get(server, url), get(server, url)]);
+        expect(together.map((r) => r.statusCode)).toEqual([200, 200]);
+        expect(together[1].body).toBe(together[0].body);
+        // Three served images (the flagged one and the text file are never read).
+        expect(reads).toHaveBeenCalledTimes(3);
+        expect((await get(server, url)).statusCode).toBe(200);
+        expect(reads).toHaveBeenCalledTimes(3);
+      } finally {
+        await server.close();
+      }
+    });
+
+    it("answer a withdrawn record's manifest 404 even with its sizes remembered", async () => {
+      const { server } = await fresh();
+      try {
+        const url = `/iiif/${ids.laterWithdrawn ?? ""}/manifest`;
+        expect((await get(server, url)).statusCode).toBe(200);
+        ok(
+          await w.service.withdraw(
+            { organizationId: w.a, actor: actorOf(w.root) },
+            (ids.laterWithdrawn ?? "") as never,
+            { expectedVersion: 2 },
+          ),
+        );
+        const unknown = await get(server, "/no-such-path");
+        const gone = await get(server, url);
+        expect([gone.statusCode, gone.body]).toEqual([404, unknown.body]);
+      } finally {
+        await server.close();
+      }
+    });
+
+    it("are a fault when a stored copy is missing: 503, logged by a fixed code, never a manifest with pages missing", async () => {
+      const { server, reads, logged } = await fresh();
+      try {
+        const url = `/iiif/${ids.images ?? ""}/manifest`;
+        reads.mockResolvedValueOnce(pngOf(640, 480, new Uint8Array([0])));
+        reads.mockResolvedValueOnce(undefined);
+        const r = await get(server, url);
+        expect([r.statusCode, r.json()]).toEqual([503, { error: "unavailable" }]);
+        expect(logged).toEqual([
+          { event: "service_error", operation: "publicManifest", name: "missing_copy" },
+        ]);
+        reads.mockRejectedValueOnce(new RangeError("an invented storage fault at /private/path"));
+        const failed = await get(server, url);
+        expect(failed.statusCode).toBe(503);
+        expect(JSON.stringify(logged)).not.toContain("private");
+        // Not remembered as missing: the next request reads again and answers.
+        expect((await get(server, url)).statusCode).toBe(200);
+      } finally {
+        await server.close();
+      }
+    });
+
+    it("are held to a few manifests at once; one already sized still answers", async () => {
+      const { server, reads } = await fresh(1);
+      try {
+        const sized = `/iiif/${ids.images2 ?? ""}/manifest`;
+        expect((await get(server, sized)).statusCode).toBe(200);
+        let release: (bytes: Uint8Array | undefined) => void = () => undefined;
+        reads.mockImplementationOnce(
+          () =>
+            new Promise<Uint8Array | undefined>((resolve) => {
+              release = resolve;
+            }),
+        );
+        const slow = get(server, `/iiif/${ids.images ?? ""}/manifest`);
+        await vi.waitFor(() => {
+          expect(reads).toHaveBeenCalledTimes(2);
+        });
+        const second = await get(server, `/iiif/${ids.images ?? ""}/manifest`);
+        expect([second.statusCode, second.json()]).toEqual([503, { error: "busy" }]);
+        expect((await get(server, sized)).statusCode).toBe(200);
+        release(pngOf(640, 480, new Uint8Array([0])));
+        expect((await slow).statusCode).toBe(200);
+        // The count was given back: the next sizing is taken.
+        expect((await get(server, `/iiif/${ids.images ?? ""}/manifest`)).statusCode).toBe(200);
+      } finally {
+        await server.close();
+      }
+    });
+  });
+
+  // T-058e: items shared in from another site list and send their files as
+  // their home site does, by its rules.
+  it("lists and sends a shared item's files from its home organization, by its rules", async () => {
+    const home = { organizationId: w.b, actor: actorOf(w.root) };
+    ok(
+      await w.service.saveDublinCoreMapping(
+        home,
+        "t-asset",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const tokenB = (await fullSession(w.db, w.root, w.b)).token;
+    const item = await makeAs(w, w.b, w.b1, asset("An invented library letter"));
+    const letter = Buffer.from("An invented letter from the library.");
+    const kept = await upload(item, letter, "Library private name.txt", tokenB);
+    const flagged = await upload(item, Buffer.from("Flagged at the library."), "x.txt", tokenB);
+    await publishAs(w, w.b, item);
+    await w.db.transaction(async (tx) => {
+      const sha = await shaOf(flagged);
+      await queueScan(tx, w.b, sha);
+      await recordScanResult(
+        tx,
+        w.b,
+        sha,
+        { state: "infected", signature: "Oculus.Invented.Marker" },
+        "system:virus-scan",
+        0,
+      );
+    });
+    const share = ok(
+      await w.service.offerRecord(
+        { ...home, siteId: w.b1 },
+        { recordId: item, targetOrganizationId: w.a, targetSiteId: w.a1 },
+      ),
+    );
+    // Offered but not accepted: nothing.
+    expect((await get(plain, `/records/${item}/files/${kept}`)).statusCode).toBe(404);
+    ok(
+      await w.service.acceptShare(
+        { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 },
+        share.id,
+      ),
+    );
+    const r = await get(plain, `/records/${item}`);
+    expect(r.statusCode, r.body).toBe(200);
+    const body = r.json<{ files?: Listed[]; sharedFrom?: unknown }>();
+    expect(body.sharedFrom).toBeDefined();
+    // The library has no public host here: the files are under this host's URL.
+    expect(body.files).toEqual([
+      {
+        id: kept,
+        url: `${PUBLIC}/records/${item}/files/${kept}`,
+        size: letter.length,
+        mediaType: "text/plain",
+      },
+    ]);
+    expect(r.body).not.toContain("Library private name");
+    const sent = await get(plain, `/records/${item}/files/${kept}`);
+    expect(sent.statusCode).toBe(200);
+    expect(sent.rawPayload.equals(letter)).toBe(true);
+    // The home organization's quarantine holds here too.
+    expect((await get(plain, `/records/${item}/files/${flagged}`)).statusCode).toBe(404);
+    // A file of the receiving organization's under the shared item's ID: never.
+    expect((await get(plain, `/records/${item}/files/${ids.clean ?? ""}`)).statusCode).toBe(404);
+    // Once the home site takes the share back, nothing.
+    ok(await w.service.withdrawShare({ ...home, siteId: w.b1 }, share.id));
+    expect((await get(plain, `/records/${item}/files/${kept}`)).statusCode).toBe(404);
+    expect((await get(plain, `/records/${item}`)).statusCode).toBe(404);
+  });
+
+  it("names a shared item's files under its home site's host when it has one", async () => {
+    const item = await makeAs(w, w.a, w.a2, asset("An invented letter from A2"));
+    const letter = Buffer.from("An invented letter from the second site.");
+    const file = await upload(item, letter, "a2-letter.txt");
+    await publishAs(w, w.a, item);
+    const share = ok(
+      await w.service.offerRecord(
+        { organizationId: w.a, actor: actorOf(w.root), siteId: w.a2 },
+        { recordId: item, targetOrganizationId: w.a, targetSiteId: w.a1 },
+      ),
+    );
+    ok(
+      await w.service.acceptShare(
+        { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 },
+        share.id,
+      ),
+    );
+    const PUBLIC2 = "http://[::1]";
+    const sites = await checkPublicSites(w.db, reader, [
+      { origin: PUBLIC, siteId: w.a1 },
+      { origin: PUBLIC2, siteId: w.a2 },
+    ]);
+    const both = await buildServer({
+      env: { OCULUS_ORIGINS: `${PUBLIC},${PUBLIC2}` },
+      logger: false,
+      routes: publicApiRoutes({ db: reader, sites, files: { store } }),
+    });
+    try {
+      const r = await get(both, `/records/${item}`);
+      expect(r.json<{ files?: Listed[] }>().files?.map((f) => f.url)).toEqual([
+        `${PUBLIC2}/records/${item}/files/${file}`,
+      ]);
+      // Sent by either host.
+      for (const host of ["127.0.0.1", "[::1]"]) {
+        const sent = await get(both, `/records/${item}/files/${file}`, host);
+        expect([host, sent.statusCode]).toEqual([host, 200]);
+        expect(sent.rawPayload.equals(letter)).toBe(true);
+      }
+    } finally {
+      await both.close();
+    }
   });
 });

@@ -51,8 +51,19 @@
  * infected. A file that isn't served is left out of the list and answers
  * the same 404 as an unknown record. Each client address may have
  * `MAX_PUBLIC_DOWNLOADS` streams open at once (`429 too_many_downloads`),
- * and each must keep up the staff side's minimum rate (S-035). Items shared
- * in from another site list no files yet (T-058e).
+ * and each must keep up the staff side's minimum rate (S-035). An item
+ * shared in from another site (T-041f) lists and sends its files as its
+ * home site does (T-058e): read for its home organization and site, under
+ * its home site's URL when that is one of this server's public hosts.
+ *
+ * **IIIF manifests (T-058b, D-131).** `GET /iiif/:id/manifest` answers a
+ * IIIF Presentation 3.0 manifest (`application/ld+json`, iiif.ts) for a
+ * published digital asset with at least one listed JPEG, PNG, GIF or WebP
+ * whose size its header tells (read once per content and remembered): the
+ * same reads and rules as the file list, and the unknown path's 404 for
+ * anything else. No CORS yet (D-058 lets no handler add it: T-058f). An
+ * item shared in from another site has no manifest here yet (its home
+ * site's host has it).
  *
  * **IIIF Image API (T-058c3, D-136).** With `files.iiif` given, each served
  * image file (JPEG, PNG, GIF or WebP within the decoders' limits) is an
@@ -70,7 +81,7 @@
  * (the decoder is shared by every visitor). Replies go out through `iiifImageReply` and
  * `iiifInfoReply`, which another site may load (CORS, D-136).
  */
-import { isRecordId } from "@oculus/core";
+import { isRecordId, type DublinCoreValues } from "@oculus/core";
 import {
   isDatabaseTimeout,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
@@ -85,6 +96,9 @@ import {
   iiifImage,
   iiifInformation,
   shownScanState,
+  viewDimensions,
+  VIEW_HEADER_BYTES,
+  VIEW_LIMITS,
   type FileStore,
   type IiifResult,
   type ThumbnailRenderer,
@@ -92,6 +106,7 @@ import {
 import { StreamCounter } from "./download-limits.js";
 import { Refusal } from "./errors.js";
 import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
+import { buildManifest, MANIFEST_IMAGE_TYPES, MAX_MANIFEST_CANVASES } from "./iiif.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -166,6 +181,8 @@ export interface PublicApiOptions {
       readonly minBytes?: number;
       readonly windowMs?: number;
     };
+    /** Manifests reading image headers at once (default `MAX_MANIFEST_SIZINGS`); tests change it. */
+    readonly manifestSizings?: number;
   };
 }
 
@@ -219,6 +236,20 @@ export function publicFileServed(file: PublicFile, scanLimitBytes: number | unde
     state === "too_large_to_scan"
   );
 }
+
+/** Image sizes remembered per content (contents never change), at most this many. */
+const DIMENSIONS_KEPT = 10_000;
+
+/**
+ * Manifests reading image headers from storage at once (each up to 100
+ * reads of 1 MiB): past this a manifest that still needs a size is `503
+ * busy`, as past the read slots. One whose sizes are all remembered reads
+ * nothing and doesn't count.
+ */
+export const MAX_MANIFEST_SIZINGS = 2;
+
+/** A stored copy that is missing or isn't right, met while sizing an image. */
+class MissingCopy extends Error {}
 
 const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -311,6 +342,64 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     windowMs: files?.downloads?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   });
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
+  /** Each image content's size as its header tells it (null: it can't be told). */
+  const dimensions = new Map<string, { width: number; height: number } | null>();
+  /** Header reads under way, shared by every manifest waiting on the same content. */
+  const sizing = new Map<string, Promise<{ width: number; height: number } | null>>();
+  let sizings = 0;
+  const maxSizings = files?.manifestSizings ?? MAX_MANIFEST_SIZINGS;
+  // The sniffed type is part of the key: it picks the header reader.
+  const sizeKey = (site: PublicSite, file: PublicFile): string =>
+    `${site.organizationId}/${file.sha256}/${file.mediaType}`;
+  const readSize = async (
+    store: FileStore,
+    site: PublicSite,
+    file: PublicFile,
+    key: string,
+  ): Promise<{ width: number; height: number } | null> => {
+    const head = await store.readContent(
+      site.organizationId,
+      file.sha256,
+      file.size,
+      Math.min(file.size, VIEW_HEADER_BYTES),
+    );
+    // A missing copy isn't remembered: it may be put right.
+    if (head === undefined) throw new MissingCopy();
+    const read = viewDimensions(file.mediaType, head, file.size);
+    const found =
+      read !== undefined &&
+      Number.isInteger(read.width) &&
+      Number.isInteger(read.height) &&
+      read.width > 0 &&
+      read.height > 0 &&
+      read.width <= VIEW_LIMITS.maxSide &&
+      read.height <= VIEW_LIMITS.maxSide &&
+      read.width * read.height <= VIEW_LIMITS.maxPixels
+        ? { width: read.width, height: read.height }
+        : null;
+    if (dimensions.size >= DIMENSIONS_KEPT) {
+      const oldest = dimensions.keys().next().value;
+      if (oldest !== undefined) dimensions.delete(oldest);
+    }
+    dimensions.set(key, found);
+    return found;
+  };
+  /** A file's size: remembered, or read once however many manifests ask together. Throws `MissingCopy`. */
+  const sizeOf = async (
+    site: PublicSite,
+    file: PublicFile,
+  ): Promise<{ width: number; height: number } | undefined> => {
+    if (files === undefined) return undefined;
+    const key = sizeKey(site, file);
+    const known = dimensions.get(key);
+    if (known !== undefined) return known ?? undefined;
+    let reading = sizing.get(key);
+    if (reading === undefined) {
+      reading = readSize(files.store, site, file, key).finally(() => sizing.delete(key));
+      sizing.set(key, reading);
+    }
+    return (await reading) ?? undefined;
+  };
 
   /** A database fault, logged by class only, as the record read does. */
   const fault = (operation: string, error: unknown): Refusal => {
@@ -338,12 +427,18 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   };
 
   /** The files the public may have of a record public on the site (its output already read). */
-  const servedFiles = async (site: PublicSite, id: string): Promise<readonly PublicFile[]> => {
+  const servedFiles = async (
+    where: {
+      readonly organizationId: PublicSite["organizationId"];
+      readonly siteId: PublicSite["siteId"];
+    },
+    id: string,
+  ): Promise<readonly PublicFile[]> => {
     if (files === undefined || !isRecordId(id)) return [];
     const listed = await readPublicRecordFiles(
       options.db,
-      site.organizationId,
-      site.siteId,
+      where.organizationId,
+      where.siteId,
       id,
       timeLimit,
     );
@@ -524,6 +619,11 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
               },
             );
+            // A shared item's files, as its home site serves them (T-058e).
+            if (shared.ok && files !== undefined) {
+              operation = "readPublicRecordFiles";
+              listed = await servedFiles(shared.value.home, id);
+            }
           }
         } catch (error) {
           if (isDatabaseTimeout(error)) {
@@ -563,15 +663,104 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         if (shared?.ok === true) {
           const out = shared.value.output;
           const home = shared.value.home;
+          // Its files' URLs are its home site's when that is one of ours (one identity, D-111).
+          const base = homeOrigin(home) ?? site.origin;
           return {
             id: out.id,
             dublinCore: out.dublinCore,
             jsonLd: out.jsonLd,
             sharedFrom: { site: home.siteName, organization: home.organizationName },
+            ...(listed === undefined || listed.length === 0
+              ? {}
+              : {
+                  files: listed.map((f) => ({
+                    id: f.id,
+                    url: `${base}/records/${id}/files/${f.id}`,
+                    size: f.size,
+                    mediaType: f.mediaType,
+                  })),
+                }),
           };
         }
         // Staff-only reasons (D-016, S-007) never leave; the public sees "not found".
         throw NOT_FOUND();
+      },
+    },
+    {
+      // A IIIF Presentation 3.0 manifest of a published asset's images (T-058b, D-131).
+      method: "GET",
+      path: "/iiif/:id/manifest",
+      handler: async (request, reply) => {
+        const site = siteFor(request);
+        if (files === undefined) throw NOT_FOUND();
+        const id = request.params.id ?? "";
+        if (!isRecordId(id)) throw NOT_FOUND();
+        if (!slots.take()) throw new Refusal(503, "busy");
+        let output: { id: string; dublinCore: DublinCoreValues } | undefined;
+        let listed: readonly PublicFile[] = [];
+        let operation = "readPublicRecord";
+        try {
+          const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+            baseUrl: `${site.origin}/records/`,
+            ...timeLimit,
+          });
+          if (result.ok) {
+            output = { id: result.value.id, dublinCore: result.value.dublinCore };
+            operation = "readPublicRecordFiles";
+            listed = await servedFiles(site, id);
+          }
+        } catch (error) {
+          throw fault(operation, error);
+        } finally {
+          slots.give();
+        }
+        if (output === undefined) throw NOT_FOUND();
+        const pictures = listed.filter((file) => MANIFEST_IMAGE_TYPES.has(file.mediaType));
+        if (pictures.length === 0) throw NOT_FOUND();
+        // Reading headers from storage is the costly part and an anonymous
+        // visitor can ask for it: only a few manifests do it at once.
+        const reads = pictures.some((file) => !dimensions.has(sizeKey(site, file)));
+        if (reads && sizings >= maxSizings) throw new Refusal(503, "busy");
+        const images = [];
+        if (reads) sizings += 1;
+        try {
+          for (const file of pictures) {
+            if (images.length >= MAX_MANIFEST_CANVASES) break;
+            const size = await sizeOf(site, file);
+            if (size === undefined) continue;
+            images.push({
+              id: file.id,
+              url: `${site.origin}/records/${id}/files/${file.id}`,
+              mediaType: file.mediaType,
+              ...size,
+            });
+          }
+        } catch (error) {
+          // The stored copy is missing or isn't right, or storage failed: a
+          // fault, not the visitor's, and never a manifest with pages missing.
+          log({
+            event: "service_error",
+            operation: "publicManifest",
+            name:
+              error instanceof MissingCopy
+                ? "missing_copy"
+                : error instanceof Error
+                  ? error.constructor.name.slice(0, 40)
+                  : "unknown",
+          });
+          throw new Refusal(503, "unavailable");
+        } finally {
+          if (reads) sizings -= 1;
+        }
+        if (images.length === 0) throw NOT_FOUND();
+        // Without IIIF's optional `profile` parameter: replies take only simple parameters (routes.ts).
+        reply.type("application/ld+json; charset=utf-8");
+        return buildManifest({
+          manifestUrl: `${site.origin}/iiif/${id}/manifest`,
+          recordUrl: output.id,
+          dublinCore: output.dublinCore,
+          images,
+        });
       },
     },
     {
@@ -594,6 +783,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         try {
           if (!slots.take()) throw new Refusal(503, "busy");
           let file: PublicFile | undefined;
+          /** Whose file it is: the site's own, or a shared item's home organization's (T-058e). */
+          let owner = site.organizationId;
           let operation = "readPublicRecord";
           try {
             const result = await readPublicRecord(
@@ -606,6 +797,24 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             if (result.ok) {
               operation = "readPublicRecordFiles";
               file = (await servedFiles(site, id)).find((f) => f.id === fileId);
+            } else {
+              // An item shared into the site: its home site's files, by its rules.
+              operation = "readSharedPublicRecord";
+              const shared = await readSharedPublicRecord(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                id,
+                {
+                  baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
+                  ...timeLimit,
+                },
+              );
+              if (shared.ok) {
+                operation = "readPublicRecordFiles";
+                owner = shared.value.home.organizationId;
+                file = (await servedFiles(shared.value.home, id)).find((f) => f.id === fileId);
+              }
             }
           } catch (error) {
             throw fault(operation, error);
@@ -613,7 +822,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             slots.give();
           }
           if (file === undefined) throw NOT_FOUND();
-          const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
+          const open = await files.store.openContent(owner, file.sha256, file.size);
           if (open === undefined) {
             // The stored copy is missing or isn't right: a fault, not the visitor's.
             log({ event: "service_error", operation: "publicFile", name: "missing_copy" });
