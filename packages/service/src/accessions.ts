@@ -167,7 +167,7 @@ const CONTACT_KEYS = ["email", "phone", "address", "note"];
  * system manager, or a whole-catalog grant (on one site or every site) of
  * a role that has it.
  */
-function holdsDonorPermission(access: Access, permission: RolePermission): boolean {
+export function holdsDonorPermission(access: Access, permission: RolePermission): boolean {
   if (access.systemManager) return true;
   return access.grants.some((g) => g.scope === null && grantPermissions(g).includes(permission));
 }
@@ -190,6 +190,42 @@ export function donorSites(
     sites.add(g.siteId);
   }
   return sites;
+}
+
+/** Every record an accession names (its source and its records; and `before`'s), in ID order. */
+function namedIds(candidate: unknown, before?: unknown): readonly RecordId[] {
+  const ids = new Set<string>();
+  for (const value of [candidate, before]) {
+    const source = own(own(value, "sourceAgent"), "recordId");
+    if (isRecordId(source)) ids.add(source);
+    const links = own(value, "records");
+    if (Array.isArray(links)) {
+      for (const link of links as unknown[]) {
+        const id = own(link, "recordId");
+        if (isRecordId(id)) ids.add(id);
+      }
+    }
+  }
+  return [...ids].sort() as RecordId[];
+}
+
+/**
+ * Whether an accession is connected to one of `sites` (S-059a, D-148): its
+ * source agent, or a record it names, or one filed below them, has its home
+ * there. Every accession is, for `"all"`. Deed scans (T-066) use it too.
+ */
+export async function accessionConnected(
+  tx: Queryable,
+  org: Accession["organizationId"],
+  sites: "all" | ReadonlySet<string>,
+  definition: unknown,
+): Promise<boolean> {
+  if (sites === "all") return true;
+  if (sites.size === 0) return false;
+  for (const site of await sitesBelow(tx, org, namedIds(definition))) {
+    if (site !== null && sites.has(site)) return true;
+  }
+  return false;
 }
 
 function view(row: StoredAccession, accession: Accession): AccessionView {
@@ -285,41 +321,7 @@ export function accessionOperations(run: Runner): AccessionOperations {
     return row?.today ?? "";
   }
 
-  /** Every record `candidate` names (and `before`, the stored version's), in ID order. */
-  function namedIds(candidate: unknown, before?: unknown): readonly RecordId[] {
-    const ids = new Set<string>();
-    for (const value of [candidate, before]) {
-      const source = own(own(value, "sourceAgent"), "recordId");
-      if (isRecordId(source)) ids.add(source);
-      const links = own(value, "records");
-      if (Array.isArray(links)) {
-        for (const link of links as unknown[]) {
-          const id = own(link, "recordId");
-          if (isRecordId(id)) ids.add(id);
-        }
-      }
-    }
-    return [...ids].sort() as RecordId[];
-  }
-
-  /**
-   * Whether an accession is connected to one of `sites` (S-059a, D-148):
-   * its source agent, or a record it names, or one filed below them, has
-   * its home there. Every accession is, for `"all"`.
-   */
-  async function connected(
-    tx: Queryable,
-    org: Accession["organizationId"],
-    sites: "all" | ReadonlySet<string>,
-    definition: unknown,
-  ): Promise<boolean> {
-    if (sites === "all") return true;
-    if (sites.size === 0) return false;
-    for (const site of await sitesBelow(tx, org, namedIds(definition))) {
-      if (site !== null && sites.has(site)) return true;
-    }
-    return false;
-  }
+  const connected = accessionConnected;
 
   /**
    * Whether a donor's contact details are connected to one of `sites`: the

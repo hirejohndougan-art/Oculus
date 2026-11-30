@@ -17,6 +17,7 @@ import {
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
 import { runAdminCli, writerConnectionRefusal } from "./admin-cli.js";
+import { runHoldsCli } from "./holds-cli.js";
 
 let testDb: TestDatabase;
 let db: Database;
@@ -88,6 +89,19 @@ describe("the admin server's database role at start (S-062)", () => {
     const refusal = await writerConnectionRefusal(db);
     expect(refusal).toMatch(/must connect as the plain writer role/);
     expect(refusal).toMatch(/superuser/);
+  });
+
+  it("keeps `npm run holds` to the plain writer too (T-034f's review)", async () => {
+    const err: string[] = [];
+    const out: string[] = [];
+    const code = await runHoldsCli(
+      [],
+      { OCULUS_DATABASE_URL: testDb.url },
+      { out: (line) => out.push(line), err: (line) => err.push(line) },
+    );
+    expect(code).toBe(1);
+    expect(err.join("\n")).toMatch(/must connect as the plain writer role/);
+    expect(out).toEqual([]);
   });
 
   it("refuses a writer missing one grant, and says how to grant it", async () => {

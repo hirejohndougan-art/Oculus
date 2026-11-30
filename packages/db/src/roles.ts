@@ -34,6 +34,7 @@ import { SESSION_TABLE_PRIVILEGES } from "./sessions.js";
 import { STORED_FILE_TABLE_PRIVILEGES } from "./stored-files.js";
 import { FILE_SCAN_TABLE_PRIVILEGES } from "./file-scans.js";
 import { ACCESSION_TABLE_PRIVILEGES } from "./accessions.js";
+import { ACCESSION_FILE_TABLE_PRIVILEGES } from "./accession-files.js";
 import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
 import { PENDING_CHANGE_TABLE_PRIVILEGES } from "./pending-changes.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
@@ -101,6 +102,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // changed, never deleted; a contact may be deleted. Their produced-records
   // list and history are the migration's trigger's.
   ...ACCESSION_TABLE_PRIVILEGES,
+  // Deed scans kept with their accession (T-066a, D-130): attached by
+  // INSERT, removed by DELETE, never changed; their log only added to.
+  ...ACCESSION_FILE_TABLE_PRIVILEGES,
   // Proposed changes while the approval step is on (T-035b1, D-140):
   // proposed, then decided once; never deleted (0121's guard).
   ...PENDING_CHANGE_TABLE_PRIVILEGES,

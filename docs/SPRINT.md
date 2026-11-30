@@ -183,12 +183,14 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | ~~migration 0130~~ (released) | build run | T-059b: its review removed the migration (no public reader listing function), so 0130 is unused |
 | S-093 | build run | T-074a's review: tests that decode real AC data in subsampled and progressive JPEGs |
 | S-091 | W12 | T-019d1's review: the whole site's wait after right passwords; rehashing the site's hash |
+| S-109 | W12 | T-034f's review: what the access-holds pass still can't see |
 | S-099 | W12 | T-019d3's review: a site locked while someone works in it; the unlock page in the end-to-end run |
 | S-100 | W14 | T-070's gate run: the desktop settings-folder tests and a world-writable temporary folder |
 | migration 0123, S-092 | W10 | S-061's renumbering (was 0068; main passed it); S-092 the database refusing an identifier change without a version (from S-061's review) |
 | migration 0135 (was 0125, 0118 and 0071; 0125 and 0118 released, unused), S-084 | W14 (second session) | S-040a's review (renumbered each time main passed it: at 0120, then at 0128): main reached 0076 before S-040a merged, so its migration moves above main's highest and every reservation (step 2), and it now also redefines `public_record_files` (0076) to carry the released mark; S-084: follow-ups for released files |
-| S-095 | W12 | T-066a and S-059b's review: deed scans' follow-ups |
-| migration 0133 (was 0124, was 0075; 0124 released, unused) | W12 | T-066a's review: main reached 0126 before T-066a merged, so its deed-scan migration moves above main's highest and every reservation again |
+| migration 0136 (was 0078) | W12 | T-066c's review: main passed 0078, so its migration moves above main's highest and every reservation |
+| S-095 | W12 | T-066a and S-059b's review: deed scans' follow-ups (filed) |
+| migration 0133 (was 0124, was 0075; 0124 released, unused) | W12 | T-066a's review: main reached 0126 before T-066a merged, so its deed-scan migration moves above main's highest and every reservation again. Used: on main as `0133_accession_files.sql`; branches built on autopilot/T-066a still name `0075_accession_files.sql` |
 | migration 0119 (was 0070) | W12 | T-018b's review: main reached 0117 before T-018b merged, so its loans migration moves above main's highest and every reservation. Used: on main as `0119_loans.sql`. Branches built on autopilot/T-018b (T-066a and what follows it) still name `0070_loans.sql`: merging main renames it |
 | S-085, S-086 | W13 (second session) | T-035a's review: the approval step in the admin (S-085, filed on integrate-T-035a); T-035b1's review's follow-ups (S-086) |
 | S-089 | W19 | T-058c3's review: the IIIF routes' follow-ups (cancelling decodes, remembering failures, tiles' own rate bucket and caching) |
@@ -203,14 +205,18 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-098 | W13 (second session) | T-049's review: show what a proposed change changes before it is approved |
 | migration 0129 (was 0057) | W18 | T-041a: custom roles (used) |
 | D-180 | F1 | S-077 (D-180 used, on autopilot/S-077; migration 0131 released, unused) |
-| migration 0132, D-181, S-100 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-100 its follow-up task, if one is needed) |
+| migration 0139, D-188 | F1 | S-096a: imported staff-only units refused at publish until confirmed |
+| migration 0138 (was 0132; 0132 released, unused), D-181, S-100 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-100 its follow-up task). Main reached 0133 before S-082 merged, so its migration moves above main's highest and every reservation. 0138 redefines `public_record_files` (0076) to leave out a file whose attach is held and not approved: **a migration that redefines that function and merges later (S-040a's 0135 for its released mark) must keep that `NOT EXISTS`**; packages/api's public-api.file-holds test fails if it is dropped |
 | D-182, S-101 | F4 | S-081 (S-101 its follow-up task, if one is needed) |
 | D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (D-183 used, on autopilot/S-094a; migration 0134 released, unused) |
 | D-183, S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (S-102 its follow-up task, if one is needed) |
 | D-184 | W25 | S-068: the validator the tests check EAD3 exports with (released if unused) |
+| migration 0137 (was 0081), S-108 | W23 | T-079c's review: main passed 0081, so the logo's migration moves above main's highest and every reservation (step 2); S-108 its follow-ups (a description change's trail, animated WebP) |
 | S-103 | W20 | T-047a's review: the ID number and template screens' follow-ups |
 | S-106, D-185 | P2a | S-104 and S-105 (S-106 their follow-up task, D-185 a decision entry; each released if unused) |
 | S-107, D-186, D-187 | P2b | S-094b (D-186) and S-083 (D-187); S-107 a follow-up task (each released if unused) |
+| S-108 | W21 | S-091's follow-ups: the second step's address counter after right codes; right site passwords that end unrecorded (filed) |
+| D-189, S-110 | P2b | T-034g and S-109 (D-189 a decision entry, S-110 a follow-up task; each released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
