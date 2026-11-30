@@ -77,6 +77,7 @@ const ALL_TABLES = [
   "site_logo_events",
   "site_logos",
   "site_menus",
+  "site_pages",
   "site_themes",
   "sites",
   "storage_levels",

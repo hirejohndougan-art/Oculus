@@ -29,11 +29,14 @@ import {
   contrastReport,
   effectiveTheme,
   EMPTY_MENUS,
+  EMPTY_PAGES,
   isSiteId,
   issue,
   menuRecordIds,
+  pageRecordIds,
   permits,
   validateSiteMenus,
+  validateSitePages,
   ROLE_PERMISSIONS,
   validateTheme,
   validateThemeAdjustments,
@@ -45,6 +48,7 @@ import {
   type RolePermission,
   type SiteId,
   type SiteMenus,
+  type SitePages,
   type Theme,
   type ThemeAdjustments,
   type UserId,
@@ -55,9 +59,11 @@ import {
   listThemes,
   readDesignDrafts,
   readSiteMenus as readStoredMenus,
+  readSitePages as readStoredPages,
   readSiteTheme,
   recordsNotInOrganization,
   writeSiteMenus,
+  writeSitePages,
   writeDesignDraft,
   readTheme,
   siteOfOrganization,
@@ -163,6 +169,23 @@ export interface ThemeOperations {
     menus: unknown,
     options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<MenusDraftView>>;
+  /**
+   * The site's live pages (T-084d1, D-161): `{ pages: [] }` and version 0
+   * before any were published. For the site's managers.
+   */
+  readSitePages(context: unknown, siteId: unknown): Promise<ServiceResult<SitePagesView>>;
+  /**
+   * Saves all the site's pages as a draft (T-084d1), checked whole by
+   * core's `validateSitePages`; every record an image or link uses must be
+   * the organization's. Published with the rest of the design.
+   * `expectedVersion` is the draft's own (0 for a new draft).
+   */
+  saveSitePagesDraft(
+    context: unknown,
+    siteId: unknown,
+    pages: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<PagesDraftView>>;
   /** Throws the site's design drafts away (logged); `discarded` lists the parts, maybe none. */
   discardSiteDesignDraft(
     context: unknown,
@@ -196,10 +219,28 @@ export interface MenusDraftView {
   readonly changedAt: string;
 }
 
+/** A site's own pages and their version (T-084d1). */
+export interface SitePagesView {
+  readonly pages: SitePages;
+  /** The live pages' version (0: none yet). */
+  readonly version: number;
+}
+
+/** A draft of the site's pages (T-084d1). */
+export interface PagesDraftView {
+  readonly pages: SitePages;
+  /** Pass it as `expectedVersion` when saving the draft again. */
+  readonly version: number;
+  /** The live pages' version it started from (0: none yet). */
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
 /** The site's design drafts (T-084b): the parts with a draft. */
 export interface SiteDesignDraft {
   readonly theme: ThemeDraftView | null;
   readonly menus: MenusDraftView | null;
+  readonly pages: PagesDraftView | null;
 }
 
 type Refusal = ServiceRefusal;
@@ -224,6 +265,12 @@ const UNREADABLE_MENUS = (): Refusal =>
     ["menus"],
     "unreadable_menus",
     "The site's stored menus can't be read now. Save the menus again.",
+  );
+const UNREADABLE_PAGES = (): Refusal =>
+  refusal(
+    ["pages"],
+    "unreadable_pages",
+    "The site's stored pages can't be read now. Save the pages again.",
   );
 const BAD_NUMBER = (name: string): Refusal =>
   refusal(
@@ -390,6 +437,54 @@ export function themeOperations(run: Runner): ThemeOperations {
       return { ok: false, issues };
     }
     return { ok: true, menus: result.value };
+  }
+
+  /**
+   * Pages (untrusted, or a stored draft) checked by core, every record an
+   * image or link uses the organization's (one that isn't answers like a
+   * missing one).
+   */
+  async function checkPages(
+    tx: Queryable,
+    org: OrganizationId,
+    pages: unknown,
+  ): Promise<{ ok: true; pages: SitePages } | Refusal> {
+    const result = validateSitePages(pages);
+    if (!result.ok) {
+      return {
+        ok: false,
+        issues: result.issues.map((i) => issue(["pages", ...i.path], i.code, i.message)),
+      };
+    }
+    const missing = new Set(await recordsNotInOrganization(tx, org, pageRecordIds(result.value)));
+    if (missing.size > 0) {
+      const issues: Issue[] = [];
+      result.value.pages.forEach((page, p) => {
+        page.blocks.forEach((block, b) => {
+          const at = ["pages", "pages", p, "blocks", b];
+          if (block.type === "image" && missing.has(block.recordId)) {
+            issues.push(
+              issue([...at, "recordId"], "unknown_record", "There is no such record here."),
+            );
+          }
+          if (block.type === "links") {
+            block.items.forEach((item, i) => {
+              if (item.link.type === "record" && missing.has(item.link.recordId)) {
+                issues.push(
+                  issue(
+                    [...at, "items", i, "link", "recordId"],
+                    "unknown_record",
+                    "There is no such record here.",
+                  ),
+                );
+              }
+            });
+          }
+        });
+      });
+      return { ok: false, issues };
+    }
+    return { ok: true, pages: result.value };
   }
 
   /** The stored theme, checked again by core; undefined when core refuses it. */
@@ -602,9 +697,21 @@ export function themeOperations(run: Runner): ThemeOperations {
               changedAt: storedMenus.changedAt,
             });
           }
+          const storedPages = drafts.find((d) => d.part === "pages");
+          let pages: PagesDraftView | null = null;
+          if (storedPages !== undefined) {
+            const checkedPages = validateSitePages(storedPages.document);
+            if (!checkedPages.ok) return UNREADABLE_PAGES();
+            pages = Object.freeze({
+              pages: checkedPages.value,
+              version: storedPages.version,
+              basedOn: storedPages.basedOn,
+              changedAt: storedPages.changedAt,
+            });
+          }
           const stored = drafts.find((d) => d.part === "theme");
           if (stored === undefined) {
-            const none: SiteDesignDraft = { theme: null, menus };
+            const none: SiteDesignDraft = { theme: null, menus, pages };
             return { ok: true, value: Object.freeze(none) };
           }
           const checkedDraft = await checkSettings(tx, stored.document, false);
@@ -625,6 +732,7 @@ export function themeOperations(run: Runner): ThemeOperations {
                 changedAt: stored.changedAt,
               }),
               menus,
+              pages,
             }),
           };
         },
@@ -709,6 +817,35 @@ export function themeOperations(run: Runner): ThemeOperations {
               return {
                 ok: false,
                 issues: written.issues.map((i) => issue(["menus", ...i.path], i.code, i.message)),
+              };
+            }
+            continue;
+          }
+          if (draft.part === "pages") {
+            const result = await checkPages(tx, who.organizationId, draft.document);
+            if (!result.ok) return result;
+            const live = await readStoredPages(tx, who.organizationId, site.siteId, {
+              lock: true,
+            });
+            if (live.version !== draft.basedOn) {
+              return refusal(
+                ["pages"],
+                "published_changed",
+                "The site's live pages were changed since this draft was started. Discard the draft and start again from what is live.",
+              );
+            }
+            const written = await writeSitePages(
+              tx,
+              who.organizationId,
+              site.siteId,
+              result.pages,
+              live.version,
+              may.userId,
+            );
+            if (!written.ok) {
+              return {
+                ok: false,
+                issues: written.issues.map((i) => issue(["pages", ...i.path], i.code, i.message)),
               };
             }
             continue;
@@ -815,6 +952,67 @@ export function themeOperations(run: Runner): ThemeOperations {
           ok: true,
           value: Object.freeze({
             menus: result.menus,
+            version: written.value.version,
+            basedOn: written.value.basedOn,
+            changedAt: new Date().toISOString(),
+          }),
+        };
+      });
+    },
+
+    readSitePages(context, siteId) {
+      return run(
+        "readSitePages",
+        context,
+        async (tx, who): Promise<ServiceResult<SitePagesView>> => {
+          const may = await accessOf(tx, who);
+          if (!may.ok) return may;
+          const site = await managedSite(tx, who.organizationId, may.access, siteId);
+          if (!site.ok) return site;
+          const stored = await readStoredPages(tx, who.organizationId, site.siteId);
+          if (stored.version === 0) {
+            return { ok: true, value: Object.freeze({ pages: EMPTY_PAGES, version: 0 }) };
+          }
+          const pages = validateSitePages(stored.pages);
+          if (!pages.ok) return UNREADABLE_PAGES();
+          return {
+            ok: true,
+            value: Object.freeze({ pages: pages.value, version: stored.version }),
+          };
+        },
+      );
+    },
+
+    saveSitePagesDraft(context, siteId, pages, options) {
+      return run("saveSitePagesDraft", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const expected = counter(own(options, "expectedVersion"));
+        if (expected === undefined) return BAD_NUMBER("expectedVersion");
+        const result = await checkPages(tx, who.organizationId, pages);
+        if (!result.ok) return result;
+        const live = await readStoredPages(tx, who.organizationId, site.siteId);
+        const written = await writeDesignDraft(
+          tx,
+          who.organizationId,
+          site.siteId,
+          "pages",
+          { document: result.pages, basedOn: live.version },
+          expected,
+          may.userId,
+        );
+        if (!written.ok) {
+          return {
+            ok: false,
+            issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
+          };
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            pages: result.pages,
             version: written.value.version,
             basedOn: written.value.basedOn,
             changedAt: new Date().toISOString(),
