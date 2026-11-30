@@ -9,6 +9,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: n/a (Stage 2)
 - Gate: not run (Stage 1); packages/core 2908 passed; typecheck, lint, Prettier clean
 - Next: T-081b (bundle the design's fonts) and T-081c (offer the starters on every install). For John: whether "Plain Access sets the floor" should mean more than the D-132 note says.
+- **For John (found this run): main's history was rewritten today.** main's oldest commit is now 78a7eb8 "Claim T-080d (W4)" (2026-11-30 10:43 UTC), a commit with no parent holding the whole tree; everything before it (2026-11-20 on) is gone from main, though the old commits still exist inside the `autopilot/` branches (the last old-main commit on a branch is b468784, 10:20 UTC; main's commits between 10:20 and 10:43 are lost, their doc changes folded into 78a7eb8). Pushing it needed a force-push, which AUTOPILOT.md forbids. Effect on Stage 2: **no built branch shares any history with main** (`git merge-base` finds nothing), so SPRINT.md's step 2 (merge main into `integrate-<id>`) and step 8 (`git merge --ff-only` into main) can't work as written. This run changed nothing about it. John should decide: restore the old history (force-push main back onto the old line with today's doc commits replayed on top), or have Stage 2 rebase each branch's own commits onto the new main.
 
 ## 2026-11-30 06:44 CT — W2 (sprint) — T-084c Site Design: Menus
 - Result: built, not reviewed (sprint Stage 1)
