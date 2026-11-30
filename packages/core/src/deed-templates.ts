@@ -17,7 +17,8 @@
  * - `deedApprovalProblems`: what else must hold before a template can be
  *   approved and sent to donors: a donor-side and a receiving-organization
  *   signature block, the typed-signature choice on every signature block,
- *   the electronic-signature consent agreement (unless paper only), and
+ *   the electronic-signature consent agreement before the first signature
+ *   (unless paper only), and
  *   every required block reachable.
  *
  * Accessibility (WCAG 2.1 AA, DEED_TEMPLATES.md §1) that the model can
@@ -124,7 +125,7 @@ export const DEED_CLAUSES = [
  * The accession fields an answer can fill (T-067 fills them, waiting for
  * staff review), and the block types that may fill each. One block each.
  */
-export const DEED_LINK_TARGETS: Readonly<Record<string, readonly DeedBlockType[]>> = {
+export const DEED_LINK_TARGETS: Readonly<Record<string, readonly DeedBlockType[]>> = Object.freeze({
   "donor.name": ["name"],
   "donor.address": ["address"],
   "donor.email": ["email"],
@@ -134,7 +135,7 @@ export const DEED_LINK_TARGETS: Readonly<Record<string, readonly DeedBlockType[]
   "accession.closedUntil": ["date"],
   "accession.rights": ["singleChoice"],
   "accession.disposal": ["singleChoice", "longAnswer"],
-};
+});
 
 /** Blocks that take an answer, and so need a label. */
 const ANSWER_TYPES: ReadonlySet<DeedBlockType> = new Set([
@@ -216,9 +217,17 @@ const READ_LIMITS: ReadLimits = {
 };
 
 const ID = /^[a-z][a-z0-9-]{0,39}$/;
-const LANGUAGE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
-const MERGE = /\{\{\s*([^{}]*?)\s*\}\}/g;
-const LINK = /\[([^\]\n]*)\]\(([^)\s]*)\)/g;
+// A language, then optionally a script (`zh-Hans`), then a region (`es-MX`, `es-419`).
+const LANGUAGE = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$/;
+// One quantifier between the braces, so a long "{{   " with no end costs one
+// pass, not three nested ones; the name is trimmed afterwards.
+const MERGE = /\{\{([^{}]*)\}\}/g;
+// The one way to write a link: [words](address), the words on one line with
+// no brackets of their own (so a run of "[" costs one pass, too).
+const LINK = /\[([^[\]\n]*)\]\(([^)\s]*)\)/g;
+// What a link's address may be made of, as written: https, and nothing that
+// could end an attribute, start a tag or be filled in later by a merge field.
+const LINK_URL = /^https:\/\/[^\s"'<>`{}\\\p{Cc}\p{Cf}\p{Z}]+$/u;
 
 const BLOCK_KEYS: Readonly<Record<DeedBlockType, readonly string[]>> = {
   heading: ["text"],
@@ -243,7 +252,35 @@ const COMMON_KEYS = ["id", "type", "showIf", "linkTo"];
 
 /** The merge fields named in a text, in order, as written. */
 export function mergeFieldsIn(text: string): string[] {
-  return [...text.matchAll(MERGE)].map((m) => m[1] ?? "");
+  return [...text.matchAll(MERGE)].map((m) => (m[1] ?? "").trim());
+}
+
+/** A link in fixed wording: where it is in the text, its words and its address. */
+export interface DeedWordingLink {
+  readonly index: number;
+  readonly length: number;
+  readonly text: string;
+  readonly url: string;
+}
+
+/**
+ * The links written in a text, in order: `[words](address)` and nothing
+ * else. Renderers (T-067, T-069e, T-069g) find links with this, so what they
+ * turn into a link is exactly what `validateDeedTemplate` checked; everything
+ * else in the wording is text. The address is as written: escape it.
+ */
+export function linksIn(text: string): DeedWordingLink[] {
+  return [...text.matchAll(LINK)].map((m) => ({
+    index: m.index,
+    length: m[0].length,
+    text: m[1] ?? "",
+    url: m[2] ?? "",
+  }));
+}
+
+/** A merge field's name for a message: shortened, so a message can't carry a page of someone's text. */
+function shown(field: string): string {
+  return field.length > 60 ? `${field.slice(0, 60)}…` : field;
 }
 
 function refused(
@@ -292,7 +329,7 @@ function check(input: unknown): Validated<DeedTemplate> {
     [],
     issues,
   );
-  plainLine(data.title, ["title"], 120, issues);
+  plainLine(data.title, ["title"], 120, false, issues);
   if (typeof data.language !== "string" || !LANGUAGE.test(data.language)) {
     issues.add(
       ["language"],
@@ -326,11 +363,11 @@ function check(input: unknown): Validated<DeedTemplate> {
     }
     unknownKeys(section, ["id", "title", "staffOnly", "blocks"], at, issues);
     uniqueId(section.id, [...at, "id"], ids, issues);
-    plainLine(section.title, [...at, "title"], 120, issues);
     if (section.staffOnly !== undefined && typeof section.staffOnly !== "boolean") {
       issues.add([...at, "staffOnly"], "invalid_flag", '"staffOnly" is true or false.');
     }
     const staffOnly = section.staffOnly === true;
+    plainLine(section.title, [...at, "title"], 120, staffOnly, issues);
     const blocks = section.blocks;
     if (!Array.isArray(blocks)) {
       issues.add([...at, "blocks"], "invalid_blocks", "A section's blocks are a list.");
@@ -396,7 +433,7 @@ function checkBlock(
     );
   }
   if (ANSWER_TYPES.has(kind) || kind === "signature") {
-    plainLine(block.label, [...path, "label"], 200, issues);
+    plainLine(block.label, [...path, "label"], 200, staffOnly, issues);
   }
   if (
     BLOCK_KEYS[kind].includes("required") &&
@@ -586,19 +623,62 @@ function uniqueId(
   return value;
 }
 
+/**
+ * A title or a label: one line, with the same merge-field rules as wording
+ * (renderers fill them in here too) and no links.
+ */
 function plainLine(
   value: unknown,
   path: readonly (string | number)[],
   longest: number,
+  staffOnly: boolean,
   issues: IssueList,
 ): void {
   if (
     typeof value !== "string" ||
     value.trim() === "" ||
     value.length > longest ||
-    /[\r\n]/.test(value)
+    /[\r\n\u2028\u2029]/.test(value)
   ) {
     issues.add(path, "invalid_text", `This is one line of 1 to ${String(longest)} characters.`);
+    return;
+  }
+  mergeFields(value, path, staffOnly, issues);
+  if (value.includes("](")) {
+    issues.add(path, "invalid_link_url", "A title or a label can't hold a link; put it in a text.");
+  }
+}
+
+/** Merge fields Oculus knows, staff-only ones only where the donor never looks, and no stray braces. */
+function mergeFields(
+  value: string,
+  path: readonly (string | number)[],
+  staffOnly: boolean,
+  issues: IssueList,
+): void {
+  for (const field of mergeFieldsIn(value)) {
+    if (!(DEED_MERGE_FIELDS as readonly string[]).includes(field)) {
+      issues.add(
+        path,
+        "unknown_merge_field",
+        `{{${shown(field)}}} isn't a merge field Oculus knows.`,
+      );
+    } else if (STAFF_ONLY_MERGE_FIELDS.has(field) && !staffOnly) {
+      issues.add(
+        path,
+        "staff_merge_field",
+        `{{${field}}} is for staff only; use it only in a staff-only section.`,
+      );
+    }
+  }
+  // A stray "{{" or "}}" is a mistyped merge field, never shown as it is.
+  const rest = value.replace(MERGE, "");
+  if (rest.includes("{{") || rest.includes("}}")) {
+    issues.add(
+      path,
+      "unknown_merge_field",
+      "A merge field is written {{name}}, with both pairs of braces.",
+    );
   }
 }
 
@@ -614,35 +694,36 @@ function wording(
     issues.add(path, "invalid_text", `This is text of 1 to ${String(longest)} characters.`);
     return;
   }
-  for (const field of mergeFieldsIn(value)) {
-    if (!(DEED_MERGE_FIELDS as readonly string[]).includes(field)) {
-      issues.add(path, "unknown_merge_field", `{{${field}}} isn't a merge field Oculus knows.`);
-    } else if (STAFF_ONLY_MERGE_FIELDS.has(field) && !staffOnly) {
+  mergeFields(value, path, staffOnly, issues);
+  const links = linksIn(value);
+  for (const link of links) {
+    let ok = LINK_URL.test(link.url);
+    if (ok) {
+      try {
+        const url = new URL(link.url);
+        ok = url.protocol === "https:" && url.username === "" && url.password === "";
+      } catch {
+        ok = false;
+      }
+    }
+    if (!ok) {
       issues.add(
         path,
-        "staff_merge_field",
-        `{{${field}}} is for staff only; use it only in a staff-only section.`,
+        "invalid_link_url",
+        "A link in the wording goes to an https:// address, with no merge fields, quotes or spaces in it.",
       );
     }
   }
-  // A stray "{{" or "}}" is a mistyped merge field, never shown as it is.
-  if (value.replace(MERGE, "").includes("{{") || value.replace(MERGE, "").includes("}}")) {
+  // "](" anywhere else is a link written some other way (a space or a merge
+  // field's braces in the address, brackets or a line break in the words):
+  // refused, so no renderer has to guess whether it is one.
+  const others = value.replace(LINK, "").split("](").length - 1;
+  if (others > 0) {
     issues.add(
       path,
-      "unknown_merge_field",
-      "A merge field is written {{name}}, with both pairs of braces.",
+      "invalid_link_url",
+      "A link is written [words](https://address): the words on one line with no brackets, the address with no spaces.",
     );
-  }
-  for (const link of value.matchAll(LINK)) {
-    let ok: boolean;
-    try {
-      const url = new URL(link[2] ?? "");
-      ok = url.protocol === "https:" && url.username === "" && url.password === "";
-    } catch {
-      ok = false;
-    }
-    if (!ok)
-      issues.add(path, "invalid_link_url", "A link in the wording goes to an https:// address.");
   }
 }
 
@@ -705,7 +786,7 @@ export function deedApprovalProblems(template: DeedTemplate): readonly Issue[] {
         "Add a required signature block for the donor (or executor, officer or interviewer) that every donor sees.",
     });
   }
-  if (!signatures.some((x) => x.block.signer === "representative")) {
+  if (!signatures.some((x) => x.block.signer === "representative" && reachable.has(x.block.id))) {
     problems.push({
       path: ["sections"],
       code: "no_receiving_signature",
@@ -724,19 +805,33 @@ export function deedApprovalProblems(template: DeedTemplate): readonly Issue[] {
     }
   }
   if (template.paperOnly !== true) {
-    const consent = all.find(
-      (x) => x.block.type === "agreement" && x.block.clause === "electronic-signature-consent",
+    // Any one such block will do: a second copy elsewhere (say, in the
+    // staff-only section) doesn't hide a good one.
+    const consent = all.findIndex(
+      (x) =>
+        x.block.type === "agreement" &&
+        x.block.clause === "electronic-signature-consent" &&
+        x.block.required === true &&
+        x.block.showIf === undefined &&
+        x.section.staffOnly !== true,
     );
-    if (
-      consent?.block.required !== true ||
-      consent.block.showIf !== undefined ||
-      consent.section.staffOnly === true
-    ) {
+    // Consent comes first: the donor agrees to sign electronically before signing.
+    const firstSignature = all.findIndex(
+      (x) => x.block.type === "signature" && x.section.staffOnly !== true,
+    );
+    if (consent === -1) {
       problems.push({
         path: ["sections"],
         code: "no_signature_consent",
         message:
           "Add the electronic-signature consent agreement as a required block every donor sees, or mark the template paper only.",
+      });
+    } else if (firstSignature !== -1 && firstSignature < consent) {
+      problems.push({
+        path: [...(all[consent]?.path ?? ["sections"])],
+        code: "signature_consent_after_signing",
+        message:
+          "Move the electronic-signature consent agreement above the first signature block: the donor agrees to sign electronically before signing.",
       });
     }
   }
@@ -756,6 +851,8 @@ export function deedApprovalProblems(template: DeedTemplate): readonly Issue[] {
 /**
  * The IDs of blocks some set of answers can show: a block with no condition,
  * or whose condition's block is shown and has an option that satisfies it.
+ * An unanswered choice satisfies neither `is` nor `isNot` (D-139), so
+ * `isNot` every option can never be shown.
  */
 function reachableBlocks(template: DeedTemplate): ReadonlySet<string> {
   const shown = new Set<string>();

@@ -766,6 +766,7 @@ export {
   validateDeedTemplate,
   deedApprovalProblems,
   mergeFieldsIn,
+  linksIn,
   DEED_TEMPLATE_FORMAT,
   DEED_TEMPLATE_FORMAT_VERSION,
   DEED_MERGE_FIELDS,
@@ -790,4 +791,5 @@ export type {
   DeedOption,
   DeedSigner,
   DeedMergeField,
+  DeedWordingLink,
 } from "./deed-templates.js";

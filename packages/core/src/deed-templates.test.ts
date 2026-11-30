@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   deedApprovalProblems,
+  linksIn,
   mergeFieldsIn,
   validateDeedTemplate,
   type DeedTemplate,
@@ -319,6 +320,146 @@ describe("validateDeedTemplate (T-069a, D-139)", () => {
       expect(() => validateDeedTemplate(value)).not.toThrow();
       expect(validateDeedTemplate(value).ok).toBe(false);
     }
+  });
+});
+
+describe("validateDeedTemplate, from the Stage 2 review (T-069a, W11)", () => {
+  const withText = (text: string): Validated<unknown> => {
+    const t = deed();
+    at(t, 1, 1).text = text;
+    return validateDeedTemplate(t);
+  };
+
+  it("reads a long unfinished merge field or run of brackets in one pass", () => {
+    // Before: "{{" and thousands of spaces took the old pattern minutes
+    // (three nested quantifiers), on every save of a draft.
+    const started = performance.now();
+    expect(codes(withText(`I give {{${" ".repeat(9_900)}`))).toEqual(["unknown_merge_field"]);
+    expect(codes(withText(`{{${" ".repeat(9_900)}x`))).toEqual(["unknown_merge_field"]);
+    expect(codes(withText("[".repeat(9_900)))).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(mergeFieldsIn("{{  donor.name  }} and {{today}}")).toEqual(["donor.name", "today"]);
+  });
+
+  it("holds labels and titles to the merge-field rules, and keeps links out of them", () => {
+    const t = deed();
+    at(t, 2, 2).label = "Sign here, ref {{accession.number}}";
+    at(t, 0, 0).label = "Your {{nonsense.field}}";
+    at(t, 0, 1).label = "Email [us](javascript:alert(1))";
+    section(t, 1).title = "Gift {{accession.number}";
+    t.title = "Deed {{accession.number}}";
+    const result = validateDeedTemplate(t);
+    expect(result.ok ? [] : result.issues.map((i) => [i.path.join("."), i.code])).toEqual([
+      ["title", "staff_merge_field"],
+      ["sections.0.blocks.0.label", "unknown_merge_field"],
+      ["sections.0.blocks.1.label", "invalid_link_url"],
+      ["sections.1.title", "unknown_merge_field"],
+      ["sections.2.blocks.2.label", "staff_merge_field"],
+    ]);
+    // Staff-only sections may name it in a label or a title, and a known field is fine anywhere.
+    const ok = deed();
+    at(ok, 3, 0).label = "Received by, for {{accession.number}}";
+    section(ok, 3).title = "Staff only: {{accession.number}}";
+    section(ok, 0).title = "About you and {{organization.name}}";
+    expect(codes(validateDeedTemplate(ok))).toEqual([]);
+    const lines = deed();
+    at(lines, 0, 0).label = "Your\u2028name";
+    expect(codes(validateDeedTemplate(lines))).toEqual(["invalid_text"]);
+  });
+
+  it("refuses a link written any way but [words](https://address)", () => {
+    for (const text of [
+      "[a]( javascript:alert(1))",
+      "[a\nb](javascript:alert(1))",
+      "[a[b]](javascript:alert(1))",
+      "[a](javascript:{{ today }})",
+      "[a](https://example.org/ a)",
+      "see ](javascript:alert(1))",
+    ]) {
+      expect(codes(withText(text)), text).toContain("invalid_link_url");
+    }
+    // Brackets that aren't a link stay text.
+    expect(codes(withText("Items [1] and [2] (see above), or [a] (b)."))).toEqual([]);
+  });
+
+  it("refuses a link address a merge field could change, or that could break out of an attribute", () => {
+    for (const url of [
+      "https://example.org{{donor.name}}",
+      "https://{{donor.name}}/",
+      "https://example.org/{{donor.name}}",
+      'https://example.org/"onmouseover="alert(1)',
+      "https://example.org/'x",
+      "https://example.org/<script>",
+      "https://example.org/`x`",
+      "https:example.org",
+      "https:/example.org",
+      "https://exam\u00a0ple.org/",
+      "https://exam\u00adple.org/",
+    ]) {
+      expect(codes(withText(`See [this](${url}).`)), url).toEqual(["invalid_link_url"]);
+    }
+    expect(codes(withText("See [this](https://example.org/a-b_c/d.pdf?x=1&y=2#top)."))).toEqual([]);
+  });
+
+  it("lists a text's links for the renderers, exactly the ones it checked", () => {
+    expect(linksIn("See [the IRS](https://www.irs.gov/a) and [b](https://example.org).")).toEqual([
+      { index: 4, length: 32, text: "the IRS", url: "https://www.irs.gov/a" },
+      { index: 41, length: 24, text: "b", url: "https://example.org" },
+    ]);
+    expect(linksIn("[a]( https://example.org) [1]: x <https://example.org>")).toEqual([]);
+  });
+
+  it("keeps a long mistyped merge field out of the message", () => {
+    const result = withText(`{{${"x".repeat(5_000)}}}`);
+    expect(result.ok ? 0 : (result.issues[0]?.message.length ?? 0)).toBeLessThan(200);
+  });
+
+  it("takes language tags with a script or a numbered region", () => {
+    for (const language of ["en", "es-MX", "es-419", "zh-Hans", "zh-Hant-TW", "haw"]) {
+      expect(codes(validateDeedTemplate({ ...deed(), language })), language).toEqual([]);
+    }
+    for (const language of ["en-us", "EN", "e", "es_MX", "es-MX\n", "en-x-evil", "English"]) {
+      expect(codes(validateDeedTemplate({ ...deed(), language })), language).toEqual([
+        "invalid_language",
+      ]);
+    }
+  });
+});
+
+describe("deedApprovalProblems, from the Stage 2 review (T-069a, W11)", () => {
+  it("counts a good consent block even when another copy is staff-only or conditional", () => {
+    const t = deed();
+    (section(t, 3).blocks as Json[]).unshift({
+      id: "staff-consent",
+      type: "agreement",
+      clause: "electronic-signature-consent",
+      text: "Consent seen by staff.",
+    });
+    // Sections are read in order: put the staff-only one first.
+    (t.sections as Json[]).unshift(...(t.sections as Json[]).splice(3, 1));
+    expect(problems(t)).toEqual([]);
+  });
+
+  it("wants the consent above the first signature the donor sees", () => {
+    const t = deed();
+    const blocks = section(t, 2).blocks as Json[];
+    blocks.push(...blocks.splice(1, 1));
+    expect(problems(t)).toEqual(["signature_consent_after_signing"]);
+    t.paperOnly = true;
+    expect(problems(t)).toEqual([]);
+  });
+
+  it("doesn't count a receiving signature that no answers can show", () => {
+    const t = deed();
+    at(t, 2, 3).showIf = { block: "restriction", isNot: ["none", "closed", "staff"] };
+    expect(problems(t)).toEqual(["no_receiving_signature"]);
+  });
+
+  it("treats isNot every option as never shown, as the donor's form does (an unanswered choice matches nothing)", () => {
+    const t = deed();
+    at(t, 1, 2).required = false;
+    at(t, 1, 3).showIf = { block: "restriction", isNot: ["none", "closed", "staff"] };
+    expect(problems(t)).toEqual(["unreachable_required"]);
   });
 });
 
