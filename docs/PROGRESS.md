@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 08:25 CT — W2 (sprint) — T-081c Starter themes: offered on every install
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-081c (655dd75), on autopilot/T-084f2 merged with autopilot/T-081a. System managers see the starter themes not installed yet on the Themes tab and install one with a click (same checks and permission as a theme file); a public site with no theme draws with Reading Room.
+- Decisions: D-132 note (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api, core and admin (4482) passed; typecheck, lint, Prettier clean
+
 ## 2026-11-30 08:09 CT — W2 (sprint) — T-084f2 Headers and Footers: drawn on every public page
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-084f2 (44b3100), on autopilot/T-084f1. The live header's blocks under the site's name and the footer's above its menu on every public page, as text, with only the links that may be shown.
