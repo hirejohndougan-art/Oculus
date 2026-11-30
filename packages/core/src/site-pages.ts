@@ -160,7 +160,8 @@ function checkAddress(value: unknown, path: (string | number)[], issues: Issue[]
   return undefined;
 }
 
-function checkBlock(
+/** One block, checked (site-header-footer.ts uses it too). */
+export function checkBlock(
   value: unknown,
   path: (string | number)[],
   issues: Issue[],

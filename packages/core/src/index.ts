@@ -816,3 +816,15 @@ export {
   validateSitePages,
 } from "./site-pages.js";
 export type { PageBlock, PageBlockType, SitePage, SitePages } from "./site-pages.js";
+export {
+  EMPTY_HEADER_FOOTER,
+  HEADER_FOOTER_PARTS,
+  MAX_HEADER_FOOTER_BLOCKS,
+  headerFooterLinks,
+  validateSiteHeaderFooter,
+} from "./site-header-footer.js";
+export type {
+  HeaderFooterBlock,
+  HeaderFooterPart,
+  SiteHeaderFooter,
+} from "./site-header-footer.js";
