@@ -553,6 +553,7 @@ export {
   insertConditionCheck,
   insertLoan,
   loanUses,
+  onAgreedLoan,
   readAccessionRecordsMap,
   readConditionChecks,
   readLoanHistory,

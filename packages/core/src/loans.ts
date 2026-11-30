@@ -259,6 +259,15 @@ export interface LoanItemState {
    * `loan_out` move made by hand). Always true otherwise.
    */
   readonly dueMatchesLoan: boolean;
+  /**
+   * Its end move is linked, yet after it the record came into our care again
+   * (loan in) or went out on another `loan_out` (loan out) in a move no loan
+   * explains, and (loan in) no accession of ours names the record. Never a
+   * problem and never refused (D-118): it puts the loan on `overdueLoans`
+   * once past its end date, until a loan explains that move, so an item
+   * relinked to older moves can't make a record still here look gone back.
+   */
+  readonly movedSince: boolean;
 }
 
 export interface LoanState {
@@ -482,11 +491,7 @@ interface ItemData {
   readonly begun: boolean;
   readonly settledBy: SettledBy;
   readonly continues: LoanId | null;
-  /**
-   * Its end move is linked, yet the record has since come into our care
-   * (loan in) or gone out on a `loan_out` (loan out) in a move no loan
-   * explains: `withLoan` refuses to link such an end (`moved_since`).
-   */
+  /** See `LoanItemState.movedSince`. */
   readonly movedSince: boolean;
 }
 
@@ -664,13 +669,6 @@ export function withLoan(
     if (after === undefined) return notABook();
     const problems = after.byId.get(next.id)?.problems ?? [];
     if (problems.length > 0) return { ok: false, issues: problems };
-    // Nor may it link an item's moves so that the item ends before a later
-    // arrival (or `loan_out`) of the record that no loan explains (Stage 2
-    // review): relinking to an older pair of moves would mark an item still
-    // here (or still out) as gone back. Only when this edit sets or changes
-    // the item's links; a record that comes again later blocks nothing.
-    const since = movedSinceIssues(before, next, after.byId.get(next.id));
-    if (since.length > 0) return { ok: false, issues: since };
     // Nor may the edit give any other loan a problem it didn't have (review
     // fix): claiming another loan's move, or overlapping it, would otherwise
     // be saved and hide that loan's overdue item.
@@ -807,7 +805,9 @@ export function unexplainedArrivals(book: LoanBook): Validated<readonly StorageM
  * back, and borrowed items not yet gone back to their lender. A loan past
  * its end date with problems (phase `unknown`) is listed too, with its
  * problems, since a missing or stale link may hide an item still out.
- * Longest overdue first.
+ * So is an agreed or closed loan past its end date with an item whose record
+ * moved again after its linked end in a move no loan explains
+ * (`LoanItemState.movedSince`). Longest overdue first.
  */
 export function overdueLoans(book: LoanBook, today: unknown): Validated<readonly LoanState[]> {
   const data = bookData(book);
@@ -828,8 +828,15 @@ export function overdueLoans(book: LoanBook, today: unknown): Validated<readonly
     if (entry.loan.endOn >= today && !dueLate) continue;
     // D-118: an agreed loan is over only when every item is settled, by a
     // linked end move or an explicit, recorded way; dates alone never do it.
+    // Nor does an end link while the record has come back (or gone out
+    // again) in a move no loan explains, even on a closed loan (Stage 2
+    // review): listed until a loan explains that move.
+    const movedSince =
+      (entry.loan.status === "agreed" || entry.loan.status === "closed") &&
+      state.items.some((i) => i.movedSince);
     if (
       dueLate ||
+      movedSince ||
       state.phase === "unknown" ||
       (entry.loan.status === "agreed" && state.unsettled.length > 0)
     ) {
@@ -1349,9 +1356,13 @@ function buildBook(
 
   // An end link after which the record came back (or went out again) in a
   // move no loan explains (Stage 2 review): where the record is now decides.
+  // A record an accession of ours names is ours, so its arrival needs no loan.
+  const accessioned = new Set<string>();
+  for (const ids of kept.values()) for (const id of ids) accessioned.add(id);
   const strayIds = new Set<string>([...strayArrivals, ...unexplainedOut].map((m) => m.id));
   const movedSince = (r: Raw): boolean => {
     if (r.end === null) return false;
+    if (r.loan.direction === "in" && accessioned.has(r.recordId)) return false;
     const strayReason = r.loan.direction === "out" ? "loan_out" : undefined;
     for (let k = r.end.index + 1; k < r.moves.length; k += 1) {
       const m = r.moves[k];
@@ -1605,38 +1616,6 @@ function removedLinks(before: Entry, next: Loan): Issue[] {
   return found;
 }
 
-/** `moved_since`: items whose links this edit sets or changes, ending before an unexplained later move. */
-function movedSinceIssues(
-  before: Entry | undefined,
-  next: Loan,
-  after: Entry | undefined,
-): Issue[] {
-  const keys = MOVE_KEYS[next.direction];
-  const found: Issue[] = [];
-  const nextItems: readonly (LoanInItem | LoanOutItem)[] = next.items;
-  nextItems.forEach((item, j) => {
-    if (after?.items[j]?.movedSince !== true) return;
-    const was = before?.loan.items.find((i) => i.recordId === item.recordId);
-    if (
-      was !== undefined &&
-      ownLink(was, keys.start) === ownLink(item, keys.start) &&
-      ownLink(was, keys.end) === ownLink(item, keys.end)
-    ) {
-      return;
-    }
-    found.push(
-      issue(
-        ["items", j, keys.end],
-        "moved_since",
-        next.direction === "out"
-          ? "This record went out again after that return, in a move no loan names. Link the item's latest loan_out and its return, or record the loan that move belongs to first."
-          : "This record came into our care again after that departure, in a move no loan names. Link the item's latest arrival, or record the loan that arrival belongs to first.",
-      ),
-    );
-  });
-  return found;
-}
-
 /**
  * An item's move link, read only as its own data property (S-012): an
  * inherited `departureMoveId` on a polluted `Object.prototype` must never
@@ -1667,6 +1646,7 @@ function stateOf(data: BookData, entry: Entry): LoanState {
       settledBy: item.settledBy,
       continues: item.continues,
       dueBack,
+      movedSince: item.movedSince,
       dueMatchesLoan: !(out && loan.direction === "out") || dueBack === loan.endOn,
     });
   });

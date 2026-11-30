@@ -322,6 +322,16 @@ export function loanOperations(run: Runner): LoanOperations {
     return true;
   }
 
+  /** The home sites of the records a loan names. */
+  async function sitesOf(tx: Queryable, org: OrganizationId, loan: Loan): Promise<Set<string>> {
+    const sites = new Set<string>();
+    for (const recordId of recordsOf(loan)) {
+      const place = await placeOf(tx, org, recordId);
+      if (place?.siteId != null) sites.add(place.siteId);
+    }
+    return sites;
+  }
+
   function logOf(org: OrganizationId, stored: StoredStorage): MoveLog | undefined {
     const levels = stored.levels?.definition ?? {
       organizationId: org,
@@ -644,11 +654,7 @@ export function loanOperations(run: Runner): LoanOperations {
           // and an agreed loan keeps its items for good, so one item (or a
           // lender) from another site would take it off its own site's lists,
           // the overdue list too, with no way back.
-          const sites = new Set<string>();
-          for (const recordId of recordsOf(before)) {
-            const place = await placeOf(tx, who.organizationId, recordId);
-            if (place?.siteId != null) sites.add(place.siteId);
-          }
+          const sites = await sitesOf(tx, who.organizationId, before);
           const had = new Set<string>(recordsOf(before));
           const added: [RecordId, (string | number)[]][] = [];
           if (!had.has(next.agentId)) added.push([next.agentId, ["loan", "agentId"]]);
@@ -704,13 +710,45 @@ export function loanOperations(run: Runner): LoanOperations {
                 "records.edit",
               ))
             ) {
-              // Exactly core's answer for a loan that isn't there (Stage 2
-              // review: a different path told the two apart).
-              return refusal(
-                ["items", next.items.indexOf(item), "continuesLoanId"],
-                "renewal_mismatch",
-                "This item continues no open item of that loan: it must be an agreed loan in from the same lender, listing this record, not yet gone back, kept or marked notReceived.",
+              // Exactly core's answer for a loan that isn't there, other
+              // problems included (Stage 2 review: a different path, or a
+              // lone issue, told the two apart): core checks the candidate
+              // with a loan ID no loan has in its place.
+              const nowhere = newLoanId();
+              const probe = withLoan(
+                b.book,
+                {
+                  ...next,
+                  items: next.items.map((i) =>
+                    i === item ? { ...i, continuesLoanId: nowhere } : i,
+                  ),
+                },
+                b.now,
               );
+              return probe.ok
+                ? refusal(
+                    ["items", next.items.indexOf(item), "continuesLoanId"],
+                    "renewal_mismatch",
+                    "This item continues no open item of that loan.",
+                  )
+                : ownIssues(probe.issues);
+            }
+            // Nor does a renewal carry an item to a loan reaching another
+            // site (Stage 2 review): the earlier loan's item is settled by
+            // it, so the loan that owes the record now must be one the
+            // earlier loan's readers can see.
+            if (earlier !== undefined) {
+              const sites = await sitesOf(tx, who.organizationId, earlier);
+              for (const recordId of recordsOf(next)) {
+                const place = await placeOf(tx, who.organizationId, recordId);
+                if (place?.siteId == null || !sites.has(place.siteId)) {
+                  return refusal(
+                    ["loan", "items", next.items.indexOf(item), "continuesLoanId"],
+                    "site_added",
+                    "A renewal names only records of the sites the loan it continues covers. Record the other site's records on a loan of their own.",
+                  );
+                }
+              }
             }
           }
         }

@@ -168,6 +168,7 @@ import {
   compareVersions,
   grantsScopedTo,
   hasRecordsBelow,
+  onAgreedLoan,
   childrenOffSite,
   readWorkflowState,
   recordsInState,
@@ -1172,6 +1173,17 @@ async function moveIssues(
         ["siteId"],
         "has_role_grants",
         "Roles on its site are granted for this unit. Change those grants first.",
+      );
+    }
+    // A record an agreed loan names keeps its site, for everyone (Stage 2
+    // review of T-018b): a loan shows only to people who may view every
+    // record it names, so moving its lender or an item to another site took
+    // an overdue loan off its own site's lists with nothing in its history.
+    if (await onAgreedLoan(tx, org, recordId)) {
+      return refusal(
+        ["siteId"],
+        "on_agreed_loan",
+        "An agreed loan names this record, so it stays on its site until the loan is closed.",
       );
     }
     // Units filed under it and scans of it stay on its site: only a system

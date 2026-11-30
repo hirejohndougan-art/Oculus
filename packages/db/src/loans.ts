@@ -281,3 +281,26 @@ export async function loanUses(
     checks: row?.checks === true,
   };
 }
+
+/**
+ * Whether an agreed loan names the record, as an item or as its lender or
+ * borrower (Stage 2 review of T-018b): such a record keeps its home site,
+ * since a loan is shown only to people who may view every record it names.
+ */
+export async function onAgreedLoan(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return false;
+  const [row] = await db.rows<{ named: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1 FROM public.loans l
+      WHERE l.organization_id = ${organizationId}::uuid
+        AND l.definition ->> 'status' = 'agreed'
+        AND (l.agent_id = ${recordId}::uuid
+             OR EXISTS (SELECT 1 FROM public.loan_records r
+                        WHERE r.organization_id = l.organization_id AND r.loan_id = l.id
+                          AND r.record_id = ${recordId}::uuid))) AS named`);
+  return row?.named === true;
+}

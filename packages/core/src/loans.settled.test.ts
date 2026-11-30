@@ -702,87 +702,85 @@ describe("review fixes: part-returned loans, relinked ends and kept items", () =
     expect(ok(loanState(done, loan.id)).phase).toBe("returned");
   });
 
-  it("an item can't be relinked to an older arrival and departure while its later arrival stands", () => {
+  it("an item relinked to an older arrival and departure stays on the overdue list while its later arrival stands", () => {
     const lantern = newRecordId();
     const real = move(lantern, shelf.id, "2026-06-20", "placement");
     const loan = loanIn([{ recordId: lantern, arrivalMoveId: real.id }]);
     // Two back-dated moves, as storage's own save accepts them.
     const early = move(lantern, shelf.id, "2026-06-02", "placement");
     const gone = move(lantern, lenderPlace.id, "2026-06-03", "departure");
-    const book = ok(indexLoans(log([real, early, gone]), [loan], NOW));
-    const relinked = withLoan(
-      book,
-      {
-        ...loan,
-        items: [{ recordId: lantern, arrivalMoveId: early.id, departureMoveId: gone.id }],
-      },
-      NOW,
-    );
-    expect(codes(relinked)).toEqual(["moved_since"]);
-    // In two steps (the start first, while the later arrival isn't stray yet).
-    const first = move(lantern, shelf.id, "2026-06-02", "placement");
-    const twoStep = ok(indexLoans(log([real, first]), [loan], NOW));
-    const started = ok(
-      withLoan(twoStep, { ...loan, items: [{ recordId: lantern, arrivalMoveId: first.id }] }, NOW),
-    );
-    const away = move(lantern, lenderPlace.id, "2026-06-03", "departure");
-    const later = ok(reindexLoans(started, log([real, first, away])));
-    expect(
-      codes(
-        withLoan(
-          later,
-          {
-            ...loan,
-            items: [{ recordId: lantern, arrivalMoveId: first.id, departureMoveId: away.id }],
-          },
-          NOW,
-        ),
+    const moves = [real, early, gone];
+    const book = ok(indexLoans(log(moves), [loan], NOW));
+    const relinked = {
+      ...loan,
+      items: [{ recordId: lantern, arrivalMoveId: early.id, departureMoveId: gone.id }],
+    };
+    const closed = ok(
+      withLoan(
+        ok(withLoan(book, relinked, NOW)),
+        { ...relinked, status: "closed", statusOn: "2026-11-01" },
+        NOW,
       ),
-    ).toEqual(["moved_since"]);
-    expect(ok(overdueLoans(later, "2026-11-25")).map((s) => s.loan.id)).toEqual([loan.id]);
+    );
+    const state = ok(loanState(closed, loan.id));
+    expect(state.items[0]?.movedSince).toBe(true);
+    expect(overdueIds(closed)).toEqual([loan.id]);
+    // Until a loan explains the later arrival (and is then owed itself)...
+    const second = loanIn([{ recordId: lantern, arrivalMoveId: real.id }]);
+    const explained = ok(withLoan(closed, second, NOW));
+    expect(ok(loanState(explained, loan.id)).items[0]?.movedSince).toBe(false);
+    expect(overdueIds(explained)).toEqual([second.id]);
+    // ...or an accession of ours names the record.
+    const ours = ok(
+      indexLoans(log(moves), [{ ...relinked, status: "closed", statusOn: "2026-11-01" }], NOW, {
+        accessions: new Map([[newAccessionId(), [lantern]]]),
+      }),
+    );
+    expect(overdueIds(ours)).toEqual([]);
   });
 
-  it("a loan out item can't be relinked to an older loan_out and return while its later loan_out stands", () => {
+  it("a loan out item relinked to an older loan_out and return stays listed while its later loan_out stands", () => {
     const lamp = newRecordId();
     const home = move(lamp, shelf.id, "2026-05-01", "placement");
-    const real = move(lamp, borrowerPlace.id, "2026-06-20", "loan_out", {
-      expectedReturnOn: "2026-10-31",
-    });
+    const real = move(lamp, borrowerPlace.id, "2026-06-20", "loan_out");
     const loan = loanOut([{ recordId: lamp, loanOutMoveId: real.id }]);
-    const early = move(lamp, borrowerPlace.id, "2026-06-02", "loan_out", {
-      expectedReturnOn: "2026-10-31",
-    });
+    const early = move(lamp, borrowerPlace.id, "2026-06-02", "loan_out");
     const back = move(lamp, shelf.id, "2026-06-03", "return");
     const book = ok(indexLoans(log([home, real, early, back]), [loan], NOW));
-    expect(
-      codes(
-        withLoan(
-          book,
-          { ...loan, items: [{ recordId: lamp, loanOutMoveId: early.id, returnMoveId: back.id }] },
-          NOW,
-        ),
+    const relinked = ok(
+      withLoan(
+        book,
+        { ...loan, items: [{ recordId: lamp, loanOutMoveId: early.id, returnMoveId: back.id }] },
+        NOW,
       ),
-    ).toEqual(["moved_since"]);
+    );
+    expect(ok(loanState(relinked, loan.id)).items[0]?.movedSince).toBe(true);
+    expect(overdueIds(relinked)).toEqual([loan.id]);
   });
 
-  it("an honest departure is linked, and a later arrival on a new loan doesn't block edits", () => {
+  it("a departure linked late, after the record was borrowed again, blocks nothing", () => {
     const lantern = newRecordId();
     const arrived = move(lantern, shelf.id, "2026-06-05", "placement");
     const left = move(lantern, lenderPlace.id, "2026-07-01", "departure");
+    const again = move(lantern, shelf.id, "2026-09-01", "placement");
     const loan = loanIn([{ recordId: lantern, arrivalMoveId: arrived.id }]);
-    const book = ok(indexLoans(log([arrived, left]), [loan], NOW));
+    const book = ok(indexLoans(log([arrived, left, again]), [loan], NOW));
+    // The first loan's departure is linked, then the second loan names the new arrival.
     const settled = {
       ...loan,
       items: [{ recordId: lantern, arrivalMoveId: arrived.id, departureMoveId: left.id }],
     };
     const done = ok(withLoan(book, settled, NOW));
-    // It comes again, before its new loan is on file: the old loan can still be edited and closed.
-    const again = move(lantern, shelf.id, "2026-09-01", "placement");
-    const since = ok(reindexLoans(done, log([arrived, left, again])));
-    const closed = ok(
-      withLoan(since, { ...settled, status: "closed", statusOn: "2026-09-02" }, NOW),
-    );
-    expect(ok(loanState(closed, loan.id)).phase).toBe("closed");
+    expect(overdueIds(done)).toEqual([loan.id]);
+    const second = loanIn([{ recordId: lantern, arrivalMoveId: again.id }], {
+      beginOn: "2026-08-15",
+      endOn: "2027-03-31",
+      statusOn: "2026-08-10",
+    });
+    const both = ok(withLoan(done, second, NOW));
+    expect(overdueIds(both)).toEqual([]);
+    expect(ok(loanState(both, loan.id)).phase).toBe("returned");
+    ok(withLoan(both, { ...settled, status: "closed", statusOn: "2026-09-02" }, NOW));
   });
 
   it("an item whose accession no longer names it is not settled as kept", () => {

@@ -604,7 +604,7 @@ describe("review fixes: a loan can't be hidden from its site, and renewals tell 
           title,
           templateKey: kind === "agent" ? "t-agent" : "t-object",
           fields: {},
-        } as never),
+        }),
       ).record;
     return {
       site,
@@ -707,6 +707,97 @@ describe("review fixes: a loan can't be hidden from its site, and renewals tell 
     const missing = await renewal("0b0f8a55-1f0e-4c7b-8d53-7b1c2f6f9a10");
     expect(codes(theirs)).toEqual(["renewal_mismatch"]);
     expect(JSON.stringify(theirs)).toBe(JSON.stringify(missing));
+    // With a second problem in the same loan, too.
+    const twice = (continuesLoanId: string) =>
+      service.saveLoan(
+        ctx(w, w.cataloger),
+        null,
+        loanIn(w, {
+          number: "LI-2027-002",
+          beginOn: "2026-11-01",
+          endOn: "2027-03-31",
+          items: [
+            { recordId: w.lantern.id, continuesLoanId },
+            { recordId: w.print.id, arrivalMoveId: "3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f" },
+          ],
+        }),
+        { expectedVersion: 0 },
+      );
+    const theirsTwice = await twice(hidden.loan.id);
+    expect(codes(theirsTwice).sort()).toEqual(["renewal_mismatch", "unknown_move"]);
+    expect(JSON.stringify(theirsTwice)).toBe(
+      JSON.stringify(await twice("0b0f8a55-1f0e-4c7b-8d53-7b1c2f6f9a10")),
+    );
+  });
+
+  it("a renewal can't carry an overdue item to a loan that reaches another site", async () => {
+    await ready();
+    const w = await world();
+    const p = await places(w);
+    const annex = await secondSite(w);
+    const saved = ok(
+      await service.saveLoan(ctx(w, w.cataloger), null, loanIn(w), { expectedVersion: 0 }),
+    );
+    ok(
+      await service.recordLoanMove(
+        ctx(w, w.cataloger),
+        saved.loan.id,
+        { recordId: w.lantern.id, locationId: p.shelf, movedOn: "2026-06-03" },
+        { expectedVersion: 1 },
+      ),
+    );
+    const late = async () => ok(await service.overdueLoans(ctx(w, w.reader))).map((x) => x.loan.id);
+    expect(await late()).toEqual([saved.loan.id]);
+    const renewal = (items: Record<string, unknown>[]) =>
+      service.saveLoan(
+        ctx(w, annex.both),
+        null,
+        loanIn(w, { number: "LI-2027-001", beginOn: "2026-11-01", endOn: "2027-03-31", items }),
+        { expectedVersion: 0 },
+      );
+    const carried = { recordId: w.lantern.id, continuesLoanId: saved.loan.id };
+    expect(
+      codes(await renewal([carried, { recordId: annex.trunk.id, notReceived: true }])),
+    ).toEqual(["site_added"]);
+    expect(await late()).toEqual([saved.loan.id]);
+    // On the loan's own site, the renewal is taken, and the site's people see the new loan.
+    const renewed = ok(await renewal([carried]));
+    expect(ok(await service.listLoans(ctx(w, w.reader))).map((v) => v.loan.id)).toContain(
+      renewed.loan.id,
+    );
+  });
+
+  it("a record an agreed loan names keeps its site", async () => {
+    await ready();
+    const w = await world();
+    const annex = await secondSite(w);
+    const saved = ok(
+      await service.saveLoan(ctx(w, w.cataloger), null, loanIn(w), { expectedVersion: 0 }),
+    );
+    const at = { organizationId: w.org, actor: actorOf(annex.both), siteId: w.site };
+    for (const record of [w.lender, w.lantern]) {
+      const read = ok(await service.readRecord(at, record.id));
+      const moved = await service.updateRecord(
+        at,
+        record.id,
+        { ...read.record, siteId: annex.site },
+        { expectedVersion: read.version },
+      );
+      expect(codes(moved)).toEqual(["on_agreed_loan"]);
+    }
+    expect(ok(await service.overdueLoans(ctx(w, w.reader))).map((x) => x.loan.id)).toEqual([
+      saved.loan.id,
+    ]);
+    // A record on no agreed loan still moves.
+    const read = ok(await service.readRecord(at, w.print.id));
+    ok(
+      await service.updateRecord(
+        at,
+        w.print.id,
+        { ...read.record, siteId: annex.site },
+        { expectedVersion: read.version },
+      ),
+    );
   });
 });
 
