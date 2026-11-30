@@ -18,9 +18,15 @@ export function AdminNav() {
     queryKey: AUDIT_ACCESS_KEY,
     queryFn: () => api<unknown>("/api/audit?limit=1"),
   });
+  // Deed of gift templates (T-069e): shown when the server lists them.
+  const deeds = useQuery({
+    queryKey: ["deed-templates"],
+    queryFn: () => api<unknown>("/api/deed-templates"),
+  });
   const links: [string, string][] = [];
   if (people.data !== undefined) links.push(["/people", "People"], ["/roles", "Roles"]);
   if (audit.data !== undefined) links.push(["/audit", "Audit trail"]);
+  if (deeds.data !== undefined) links.push(["/deed-templates", "Deed templates"]);
   if (links.length === 0) return null;
   return (
     <ul className={styles.nav} aria-label="Administration">
