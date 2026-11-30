@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:55 CT — W8 — T-082a Field toggles: core's document, storage and the service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-082 split into T-082a to c. Core's `validateSiteFieldDisplay` (hidden field keys per template; staff fields and `rights` refused), migration 0103 (`site_field_displays`, `public_site_hidden_fields`), the service's read, draft (`page_templates` part) and publish. Branch autopilot/T-082 (b595829), base autopilot/T-081b merged with autopilot/T-080e.
+- Decisions: D-164
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); core, service themes and workflow, api staff-api.themes, db migrate (140 passed); typecheck, lint, Prettier clean
+- Next: T-082b (W8, building)
+
 ## 2026-11-30 11:00 CT — W6 — T-073c2 Accessions and donors: a leave-without-saving guard and list filters
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: the accession form asks before leaving with unsaved changes; the Accessions list filters the loaded accessions by words, deed status and method. Branch autopilot/T-073c2 (8385fdc), base autopilot/T-073c1.
