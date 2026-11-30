@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:10 CT — W6 — T-085a Collection blocks: the six kinds in core; search box, featured item and recent additions on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-085 split into T-085a to T-085c. Core accepts search, facets, items, tree, featured and recent blocks on pages (not in headers or footers); the service checks their records; the public host draws the search box, featured item and recent additions from public output only; the Pages tab keeps blocks it can't edit yet. Branch autopilot/T-085a (29090b2), on T-081b merged with T-080d3 and T-080e. Also filed S-076: two separate sets of accession screens (Chat AC's `intake/` on the T-066b → T-067 chain, and W4's `accessions/`) must be reconciled in Stage 2 before T-073c3b.
+- Decisions: D-161 note (collection blocks)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api, core, service themes, admin sitedesign 4296 passed; typecheck, lint, Prettier clean
+- Next: T-085b
+
 ## 2026-11-30 11:06 CT — W10 — T-087a Edit bar: the decision, and the bar on the public pages
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: split T-087 into T-087a and T-087b. Editor passes (`editor-bar.ts`): `POST /api/sites/:id/editor-pass` for the site's managers gives a single-use link to the public host; `/site/editor` there sets the bar's signed host-only cookie; every public page then shows the bar (Edit page on the site's own pages, Site design, Hide this bar) filled in at a layout marker as the page is sent. Admin: "View the site with the edit bar" on Design; the Pages tab opens `?page=<id>`. Branch autopilot/T-087a (20bd85c), base autopilot/T-081b.
