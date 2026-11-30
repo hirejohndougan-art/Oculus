@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:32 CT — W20 — S-095b1 Deed scans attached and removed in the audit trail (Stage 2b)
+- Result: built, not reviewed
+- What changed: branch autopilot/S-095b1 (f7cf2a0a, on main): the audit trail shows a deed scan attached to or removed from an accession (until now no screen showed a removal), to people with donors.view on every site, by accession number only. S-095b split: the deed log's lines are S-095b2, after T-066c merges.
+- Decisions: none (follows the rule accession saves already use)
+- Review: not yet (Stage 2b)
+- Gate: not run (build only); the affected service, db and admin tests, typecheck, lint and Prettier pass
+- Next: S-095b2 once T-066c is on main
+
 ## 2026-11-30 17:50 CT — F5 — S-080 Setup: the catalog fingerprint; S-092 identifier changes need a version
 - Result: built, not reviewed by the later review (Stage 2b). S-080: branch integrate-S-080 (2f4c962a), built, reviewed twice and gated before Stage 2b stopped reviews; not merged by F5 (John, 17:17 CT: the trains merge). S-092: branch autopilot/S-092 (26e1a96b).
 - What changed: **S-080**: first-time setup refuses a migrated database with no people yet whose catalog isn't what the applied migrations leave (a checked-in SHA-256 per part per migration: constraints, defaults, columns, indexes, row security, views, functions' arguments, triggers' conditions and enabled state), whose objects have another owner than the asking role or the database's owner, that grants anything to PUBLIC or has database-wide settings, or that already has rows (four tables Oculus writes before setup aside). The reviewer's attack (a CHECK that sends each new person's row to anyone listening) is refused, with a test. `npm run db:fingerprints` writes the file again; every migration needs it from now on. CI runs the fingerprint test on PostgreSQL 16 to 18 as well as the gate's 15 and 19. **S-092**: migration 0141, a deferred constraint trigger on the identifier tables: a change to a record's current or former numbers can't commit without the record's version holding them.
