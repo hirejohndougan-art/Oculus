@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 13:20 CT — build run — S-034f Desktop: the Windows 11 window checklist (Stage 2)
+- Result: done (reviewed and merged; the check itself still needs a person at a Windows 11 computer, so the line stays `[~]`)
+- What changed: merged integrate-S-034f (W4's autopilot/S-034f with main): DESKTOP.md's "Checking the window on a real Windows 11". Light review (docs only) against `appWindowArgs`, `windowProfileFolder`, the 3-second hand-off and the lock: fixed the stop message ("Stopping Oculus…"), named the hand-off message as a failure to note, said the checks assume `OCULUS_DESKTOP_HOME` and `OCULUS_DESKTOP_BROWSER` are unset, and gave the script's path as `scripts\start-oculus.cmd`.
+- Decisions: none
+- Review: light (docs only; steps 1, 2, 4, 6, 7, 8); no code changed, so no new tests
+- Gate: PASS · tests_passing 5276 (was 5276) · npm audit clean. Note for other runs: the gate's throwaway PostgreSQL runs initdb as the postgres user, so TMPDIR must be a folder that user can enter (the session scratchpad isn't).
+- Next: the next built branch in dependency order. For John: running the checklist on a real Windows 11.
+
+## 2026-11-30 12:36 CT — W6 — T-058c1 IIIF Image API: requests, sizes and info.json in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058c1 (W4's autopilot/T-058c1 with main). Review fix: `largestWithin` floored a floating-point product, so `!100,161` on a 161×161 image answered 99×99 and `max` on 4177×1 answered 2999×1; now exact, with a test that failed before.
+- Decisions: none (D-136 unchanged)
+- Review: independent subagent review: safe on security and privacy (it fuzzed 20,000 requests and every listed tile and size); one medium spec bug (fixed), low items left as noted on the roadmap; a note for T-058c2's reviewer on bounding the source area read.
+- Gate: PASS · tests_passing 5276 (was 5262) · npm audit clean
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 12:06 CT — W6 — T-088i2 Exhibits: the Exhibits tab on Design
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: a Design › Exhibits tab lists, adds, edits and removes exhibits (title, cover page, ordered pages, summary, days), saved with the pages as read. Branch autopilot/T-088i2 (27fe960), base autopilot/T-088i1.

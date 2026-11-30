@@ -24,6 +24,15 @@ John said "go with your recommendations". Build and review with these:
 
 Still for John, not the workers: the attorney's review of the starter deed wording and the Texas unclaimed-property wording for the temporary receipt (no deed template goes public until he approves one), T-051 (deploy), and T-088g2 (W9: may the public sites set a small functional cookie so a popup shows once per visitor?).
 
+## John's answers (2026-11-30 12:40 CT)
+
+1. **Map with pins (T-086b):** use an outside map service (details on the roadmap line). Now a normal task.
+2. **Popups shown once (T-088g2):** a small functional cookie is allowed, with a short notice to visitors. Now a normal task.
+3. **Legal pages (T-088d2):** draft the starter wording now, marked as needing an attorney's review; nothing ships until John approves. Now a normal task.
+4. **Deed form in other languages (T-089):** build it now; translations need John's approval before use. Now a normal task.
+
+These four are built during Stage 2 like any filed task, then reviewed.
+
 ## Who works
 
 - **Build workers W1 to W5**: five scheduled chats that start Monday 2:00–2:16 AM and keep going, task after task, until no work is left or their session ends.
@@ -144,6 +153,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0092, D-152, T-080f1 to T-080f4 | build run | T-080f (D-152 used, on autopilot/T-080f1; migration 0092 kept for T-080f2) |
 | T-073c1 to T-073c3 | W6 | T-073c |
 | T-086a to T-086c | W6 | T-086 |
+| S-079 | W6 | T-058c2's review: the rendered-image cache's follow-ups |
 | migration 0111, D-175, T-088i1, T-088i2 | W6 | T-088i (0111 redefines `public_site_page` for exhibits, as 0108 does for global blocks: whichever merges later must keep both) |
 | S-076, T-085a to T-085c | W6 | the two accession screen sets (S-076); T-085 |
 | T-081a to T-081c | build run | T-081 (no migration or decision number needed: a T-081a note under D-132) |
