@@ -3,6 +3,14 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
+## 2026-11-30 17:55 CT — W12b — S-088a Settings check: links on the way (Stage 2b, build only)
+- Result: built, not reviewed
+- What changed: branch autopilot/S-088a (b6f0ed0): the desktop's settings check judges every symbolic link on the way to the settings folder, `desktop.json` and the key (its owner and the folder holding it), not only where they really are; a test reaches `settings_unchecked`. S-088 split: S-088b keeps items 2, 3 and 4.
+- Decisions: D-126 amended (on the branch)
+- Review: n/a (the merge trains merge it; review later)
+- Gate: not run; packages/api desktop tests 135 passed, typecheck, lint, Prettier clean
+- Next: S-088b, or the next not-started task
+
 ## 2026-11-30 17:27 CT — W20 — S-103b ID number and template screens: focus and "Saved." after a save, and errors by field (Stage 2b)
 - Result: built, not reviewed
 - What changed: branch autopilot/S-103b (8343634a, on integrate-S-103a): both settings editors move focus to the "Saved." note after a save; an ID number type's problems appear on the fields they name. Tests fail without the change. S-103c split off (links to records, the cached list, renaming a much-used public type).
