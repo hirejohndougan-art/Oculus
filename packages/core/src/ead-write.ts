@@ -31,8 +31,10 @@ import { issue, type Issue, type Validated } from "./issues.js";
 export interface EadWriteOptions {
   readonly version: EadVersion;
   /**
-   * When the file was made, as an ISO 8601 date-time (`2026-11-25T10:00:00Z`).
-   * EAD3 requires it in the maintenance history; EAD 2002 leaves it out.
+   * When the file was made, as an ISO 8601 date (`2026-11-25`) or a date-time
+   * with seconds and a time zone (`2026-11-25T10:00:00Z`), a real day and
+   * time no later than 2098 (the EAD3 schema stops at 2099). EAD3 requires it in
+   * the maintenance history; EAD 2002 leaves it out.
    */
   readonly generatedAt: string;
   /** The agent named in EAD3's maintenance history. */
@@ -65,7 +67,31 @@ const DID_PARTS = [
   "links",
 ] as const;
 const DATE_TIME =
-  /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
+  /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-](\d{2}):(\d{2})))?$/;
+/**
+ * True for a date (`2026-11-25`) or a date-time with seconds and a time zone
+ * (`2026-11-25T10:00:00Z`) that the EAD3 schema takes as a
+ * `standarddatetime` (S-068): a real day and time of day, as `xs:date` and
+ * `xs:dateTime` require, in a year up to 2098. The schema's limit is the end
+ * of 2099 with no time zone, which a validator can't compare with a zoned
+ * time in that last year, so the last year is left out. The schema's other
+ * forms (a year, a year and month, a time with no zone) are refused: when a
+ * file was made is known to the second.
+ */
+function isGeneratedAt(value: string): boolean {
+  const m = DATE_TIME.exec(value);
+  if (m === null) return false;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (year < 1 || year > 2098 || month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 0;
+  if (day > days) return false;
+  if (m[4] === undefined) return true;
+  if (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6]) > 59) return false;
+  if (m[7] === "Z") return true;
+  const [hours, minutes] = [Number(m[8]), Number(m[9])];
+  return minutes <= 59 && hours * 60 + minutes <= 14 * 60;
+}
 
 function escapeText(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -384,11 +410,15 @@ export function writeEad(aid: unknown, options: EadWriteOptions): Validated<EadW
       issues: [issue(["version"], "not_allowed", "The version must be ead2002 or ead3.")],
     };
   }
-  if (typeof options.generatedAt !== "string" || !DATE_TIME.test(options.generatedAt)) {
+  if (typeof options.generatedAt !== "string" || !isGeneratedAt(options.generatedAt)) {
     return {
       ok: false,
       issues: [
-        issue(["generatedAt"], "not_a_date", "generatedAt must be an ISO 8601 date or date-time."),
+        issue(
+          ["generatedAt"],
+          "not_a_date",
+          "generatedAt must be a real ISO 8601 date, or a date-time with seconds and a time zone, no later than 2098.",
+        ),
       ],
     };
   }
