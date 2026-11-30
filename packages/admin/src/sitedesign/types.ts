@@ -123,3 +123,15 @@ export interface SiteLogo {
   readonly setAt: string;
   readonly scan: string;
 }
+
+/** A draft of the site's theme settings (T-084b). */
+export interface ThemeDraftView {
+  readonly settings: SiteThemeView;
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
+/** The site's design drafts (T-084b). */
+export interface SiteDesignDraft {
+  readonly theme: ThemeDraftView | null;
+}

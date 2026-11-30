@@ -82,3 +82,18 @@
   font-weight: 600;
   color: var(--text-label);
 }
+.draftBar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 1px solid #f0c48f;
+  border-radius: 6px;
+  background: #fdf3e6;
+  color: #5a3a12;
+}
+.draftText {
+  margin: 0;
+  font-weight: 600;
+}

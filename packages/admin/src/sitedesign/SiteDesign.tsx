@@ -11,8 +11,12 @@
  *   ones close to the line are saved and listed; and the site's logo with
  *   its required text description (T-079c).
  * - **Menus, Pages, Page templates, Headers and Footers** come with
- *   T-084c to T-084f; their tabs say so. Drafts and publishing come with
- *   T-084b: until then a saved change shows on the public site at once.
+ *   T-084c to T-084f; their tabs say so.
+ * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
+ *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
+ *   the live settings; a bar above the tabs says what isn't published yet
+ *   and publishes or discards it. The logo is a file and changes at once
+ *   (D-149).
  *
  * Every value from the server is shown as text; nothing from a theme is
  * written into the page as markup or style except a colour swatch, whose
@@ -39,8 +43,10 @@ import {
   type ColorRole,
   type FontUse,
   type InstalledTheme,
+  type SiteDesignDraft,
   type SiteLogo,
   type SiteThemeView,
+  type ThemeDraftView,
   type ThemeAdjustments,
 } from "./types";
 
@@ -84,6 +90,7 @@ export function SiteDesign() {
   const { siteId = "", tab } = useParams();
   const site = me.sites.find((s) => s.siteId === siteId);
   const theme = useSiteTheme(siteId);
+  const drafts = useSiteDesignDraft(theme.data === undefined ? undefined : siteId);
   if (tab === undefined) return <Navigate to={`/sites/${siteId}/design/themes`} replace />;
   const known = TABS.find((t) => t.path === tab);
   const heading = (
@@ -91,7 +98,8 @@ export function SiteDesign() {
       <h1 className={records.pageTitle}>Design{site === undefined ? "" : `: ${site.siteName}`}</h1>
       <p className={records.lead}>
         How this site&apos;s public pages look: its theme, colours, fonts and logo, and soon its
-        menus, pages, header and footer. Changes show on the public site as soon as you save them.
+        menus, pages, header and footer. Your changes are kept as a draft: the public site shows
+        them once you publish them.
       </p>
     </div>
   );
@@ -108,6 +116,7 @@ export function SiteDesign() {
   return (
     <>
       {heading}
+      {drafts.data === undefined ? null : <DraftBar siteId={siteId} draft={drafts.data.draft} />}
       <nav aria-label="Design">
         <ul className={settings.tabs}>
           {TABS.map((t) => (
@@ -121,18 +130,26 @@ export function SiteDesign() {
       </nav>
       {known === undefined ? (
         <Note tone="amber">There is no such tab.</Note>
-      ) : theme.data === undefined ? (
-        theme.error === null ? (
+      ) : theme.data === undefined || drafts.data === undefined ? (
+        theme.error === null && drafts.error === null ? (
           <p role="status">Loading…</p>
         ) : (
           <Note tone="amber" alert>
-            {problemText(theme.error)}
+            {problemText(theme.error ?? drafts.error)}
           </Note>
         )
       ) : known.path === "themes" ? (
-        <ThemesTab siteId={siteId} current={theme.data.settings} />
+        <ThemesTab
+          siteId={siteId}
+          current={drafts.data.draft.theme?.settings ?? theme.data.settings}
+          draft={drafts.data.draft.theme?.settings ?? null}
+        />
       ) : known.path === "theme-settings" ? (
-        <ThemeSettingsTab siteId={siteId} current={theme.data.settings} />
+        <ThemeSettingsTab
+          siteId={siteId}
+          current={drafts.data.draft.theme?.settings ?? theme.data.settings}
+          draft={drafts.data.draft.theme?.settings ?? null}
+        />
       ) : (
         <section className={records.panel} aria-labelledby="later-title">
           <h2 id="later-title" className={records.sectionTitle}>
@@ -146,20 +163,139 @@ export function SiteDesign() {
   );
 }
 
-/** Saves the site's theme settings (the first save with `If-None-Match: *`). */
-function useSaveTheme(siteId: string, current: SiteThemeView | null) {
+export function designDraftKey(siteId: string) {
+  return ["site", siteId, "design"] as const;
+}
+
+/** The site's design drafts (T-084b): `theme` null without one. */
+export function useSiteDesignDraft(siteId: string | undefined) {
+  return useQuery({
+    queryKey: designDraftKey(siteId ?? ""),
+    queryFn: () =>
+      api<{ draft: SiteDesignDraft }>(`/api/sites/${encodeURIComponent(siteId ?? "")}/design`),
+    enabled: siteId !== undefined,
+  });
+}
+
+/**
+ * Saves the site's theme settings as a draft (T-084b): a new draft with
+ * `If-None-Match: *`, the draft's next version with `If-Match`.
+ */
+function useSaveTheme(siteId: string, draft: SiteThemeView | null) {
   const queries = useQueryClient();
   return useMutation({
-    mutationFn: (body: { themeKey: string; adjustments: ThemeAdjustments }) =>
-      api<{ settings: SiteThemeView }>(`/api/sites/${encodeURIComponent(siteId)}/theme`, {
-        method: "PUT",
-        body,
-        ...(current === null ? { ifNoneMatch: true } : { ifMatch: current.version }),
-      }),
-    onSuccess: (reply) => {
-      queries.setQueryData(siteThemeKey(siteId), reply);
+    mutationFn: async (body: { themeKey: string; adjustments: ThemeAdjustments }) => {
+      const reply = await api<{ theme: ThemeDraftView }>(
+        `/api/sites/${encodeURIComponent(siteId)}/design/theme`,
+        {
+          method: "PUT",
+          body,
+          ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
+        },
+      );
+      queries.setQueryData(designDraftKey(siteId), { draft: { theme: reply.theme } });
+      return { settings: reply.theme.settings };
     },
   });
+}
+
+const PART_NAMES: Readonly<Record<string, string>> = {
+  theme: "the theme, colours and fonts",
+};
+
+/** Says what is waiting to be published, and publishes or discards it. */
+function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDraft }) {
+  const queries = useQueryClient();
+  const [done, setDone] = useState<string>();
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const refresh = async () => {
+    await queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
+    await queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
+  };
+  const publish = useMutation({
+    mutationFn: () =>
+      api<{ published: string[] }>(
+        `/api/sites/${encodeURIComponent(props.siteId)}/design/publish`,
+        { body: {} },
+      ),
+    onSuccess: async () => {
+      setDone("Published. The public site shows your changes now.");
+      await refresh();
+    },
+  });
+  const discard = useMutation({
+    mutationFn: () =>
+      api<{ discarded: string[] }>(`/api/sites/${encodeURIComponent(props.siteId)}/design/draft`, {
+        method: "DELETE",
+      }),
+    onSuccess: async () => {
+      setConfirmDiscard(false);
+      setDone("Your changes were thrown away. The site looks as it did.");
+      await refresh();
+    },
+  });
+  const parts = props.draft.theme === null ? [] : ["theme"];
+  return (
+    <div aria-live="polite">
+      {parts.length === 0 ? (
+        done === undefined ? null : (
+          <Note tone="green">{done}</Note>
+        )
+      ) : (
+        <div className={styles.draftBar}>
+          <p className={styles.draftText}>
+            Not published yet: {parts.map((p) => PART_NAMES[p] ?? p).join(", ")}. Visitors still see
+            the site as it was.
+          </p>
+          {confirmDiscard ? (
+            <div className={settings.row}>
+              <span>Throw these changes away?</span>
+              <Button
+                variant="primary"
+                isDisabled={discard.isPending}
+                onPress={() => {
+                  discard.mutate();
+                }}
+              >
+                Throw them away
+              </Button>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setConfirmDiscard(false);
+                }}
+              >
+                Keep them
+              </Button>
+            </div>
+          ) : (
+            <div className={settings.row}>
+              <Button
+                variant="primary"
+                isDisabled={publish.isPending}
+                onPress={() => {
+                  setDone(undefined);
+                  publish.mutate();
+                }}
+              >
+                Publish changes
+              </Button>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setDone(undefined);
+                  setConfirmDiscard(true);
+                }}
+              >
+                Discard changes
+              </Button>
+            </div>
+          )}
+          <Problems error={publish.error ?? discard.error} />
+        </div>
+      )}
+    </div>
+  );
 }
 
 function Swatch(props: { readonly color: string }) {
@@ -173,12 +309,16 @@ function Swatch(props: { readonly color: string }) {
   );
 }
 
-function ThemesTab(props: { readonly siteId: string; readonly current: SiteThemeView | null }) {
+function ThemesTab(props: {
+  readonly siteId: string;
+  readonly current: SiteThemeView | null;
+  readonly draft: SiteThemeView | null;
+}) {
   const themes = useQuery({
     queryKey: ["themes"],
     queryFn: async () => (await api<{ themes: InstalledTheme[] }>("/api/themes")).themes,
   });
-  const save = useSaveTheme(props.siteId, props.current);
+  const save = useSaveTheme(props.siteId, props.draft);
   const [chosen, setChosen] = useState<string>();
   if (themes.data === undefined) {
     return themes.error === null ? (
@@ -278,6 +418,7 @@ function Warnings(props: { readonly view: SiteThemeView }) {
 function ThemeSettingsTab(props: {
   readonly siteId: string;
   readonly current: SiteThemeView | null;
+  readonly draft: SiteThemeView | null;
 }) {
   if (props.current === null) {
     return (
@@ -288,13 +429,17 @@ function ThemeSettingsTab(props: {
   }
   return (
     <>
-      <ColoursAndFonts siteId={props.siteId} current={props.current} />
+      <ColoursAndFonts siteId={props.siteId} current={props.current} draft={props.draft} />
       <Logo siteId={props.siteId} />
     </>
   );
 }
 
-function ColoursAndFonts(props: { readonly siteId: string; readonly current: SiteThemeView }) {
+function ColoursAndFonts(props: {
+  readonly siteId: string;
+  readonly current: SiteThemeView;
+  readonly draft: SiteThemeView | null;
+}) {
   const { current } = props;
   const [colors, setColors] = useState<Partial<Record<ColorRole, string>>>({
     ...(current.adjustments.colors ?? {}),
@@ -303,7 +448,7 @@ function ColoursAndFonts(props: { readonly siteId: string; readonly current: Sit
     ...(current.adjustments.fonts ?? {}),
   });
   const [saved, setSaved] = useState(false);
-  const save = useSaveTheme(props.siteId, current);
+  const save = useSaveTheme(props.siteId, props.draft);
   const badColors = COLOR_ROLES.filter((r) => {
     const v = colors[r];
     return v !== undefined && v !== "" && !isColor(v);
