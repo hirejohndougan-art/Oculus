@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 02:58 CT — W3 (sprint) — S-034g Desktop: a way out when the secret key is truly lost
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-034g (c6d8454 … 9fb2e35): migration 0073 (`second_factor_key_losses`, owner-only and append-only; the factor guard lets set-ups be revoked without an admin pass only in the transaction that wrote such a row; `system_events` kind `second_factors_key_lost` with `factor_count`); db `secondFactorKeyUse` and `revokeLostKeySecondFactors` (revokes set-ups sealed with keys not kept, signs everyone out, clears the revoked people's code counters, logs it); `npm run desktop:two-step-reset` with a typed confirmation, moving an unusable key file aside; audit trail line in the admin; DESKTOP.md section; launcher refusals point to it.
+- Decisions: D-129
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); db, api, admin and scripts 2109 tests passed (13 new); typecheck, lint and Prettier clean
+- Next: Stage 2 review of S-034g. For John: nothing.
+
 ## 2026-11-30 02:56 CT — W2 (sprint) — T-019d1 Site passwords: storage, unlocks and the throttle
 - Result: built, not reviewed (branch autopilot/T-019d1, a0e956f)
 - What changed: split T-019d into T-019d1 to T-019d3. Migration 0072: `site_passwords` (hash or none, a version every change raises), `session_site_unlocks` (tied to the session, counted only under the current version), `site_password_events` (append-only), two new throttle keys. Core: `checkNewSitePassword` (15 characters, also without the site's words), `SITE_THROTTLE`, keys. Db: `setSitePassword`/`removeSitePassword` (recently re-authenticated system manager), `unlockSite` (throttled, logged, new token), `siteUnlocked`, `lockedSites`, `readSiteProtection`; the cleanup forgets site counters by their rules.
