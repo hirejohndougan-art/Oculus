@@ -87,6 +87,9 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0076, D-131, T-058a to T-058d | W1 | T-058 |
 | migration 0077, D-132, T-059c1 and T-059c2 | W3 | T-059c |
 | migration 0078, D-134 | W4 | T-066c |
+| D-132 | W5 | T-077 (used, on autopilot/T-077; reserved first, in 75fe5f5. W3's row above reserved D-132 again in f543e36: whichever of T-077 and T-059c merges second renumbers its entry in Stage 2) |
+| D-133 | W5 | T-078 (used, on autopilot/T-078) |
+| migration 0079, D-135, T-079a to T-079c | W5 | T-079 |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
