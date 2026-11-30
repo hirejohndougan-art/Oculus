@@ -145,3 +145,11 @@ export type {
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
 export type { InstalledTheme, SiteThemeView, ThemeOperations } from "./themes.js";
+export type {
+  LoanDetail,
+  LoanOperations,
+  LoanVersion,
+  LoanView,
+  UnexplainedLoanMoves,
+} from "./loans.js";
+export type { SiteLogoContent, SiteLogoOperations, SiteLogoView } from "./site-logos.js";

@@ -47,6 +47,17 @@ import {
   type UserId,
 } from "@oculus/core";
 import {
+  accessionFileById,
+  accessionProducing,
+  countAccessionFiles,
+  deleteAccessionFile,
+  findAccessionFile,
+  insertAccessionFile,
+  insertAccessionFileEvent,
+  listAccessionFiles as listStoredAccessionFiles,
+  MAX_ACCESSION_FILES,
+  readAccession as readStoredAccession,
+  type AccessionFile,
   deleteStoredFile,
   existingOrganizations,
   findStoredFile,
@@ -87,6 +98,7 @@ import {
   type Refusal,
 } from "./access.js";
 import type { Runner } from "./admin.js";
+import { holdsDonorPermission } from "./accessions.js";
 import {
   LeaseLockBusy,
   type FileStore,
@@ -420,6 +432,75 @@ export interface FileOperations {
    * is on no more than the scanner takes. `undefined` without a store.
    */
   fileUploadLimit(): number | undefined;
+  /**
+   * Deed scans (T-066a, D-130): asked before an upload to an accession is
+   * read. `donors.edit` for the organization's accessions (accessions.ts's
+   * rule), the accession the organization's, the declared size within the
+   * caps. Another organization's accession is `unknown_accession`.
+   */
+  mayAttachAccessionFile(
+    context: ServiceContext,
+    accessionId: string,
+    check: { readonly declaredBytes?: number },
+  ): Promise<ServiceResult<{ readonly maxFileBytes: number; readonly usedBytes: number }>>;
+  /**
+   * Attaches received bytes to an accession (a scanned deed, extra pages,
+   * a letter): the same steps as `attachFile`, with the same file lock,
+   * quota, virus scan and purge rules. It changes neither the accession nor
+   * its deed status, and publishes nothing. Always discards the temporary file.
+   */
+  attachAccessionFile(
+    context: ServiceContext,
+    accessionId: string,
+    received: ReceivedFile,
+    options: { readonly name: string; readonly claimedType?: string },
+  ): Promise<ServiceResult<{ readonly file: AccessionFile; readonly created: boolean }>>;
+  /** Removes one file from an accession (`donors.edit`); the copy stays for the purge. */
+  removeAccessionFile(
+    context: ServiceContext,
+    accessionId: string,
+    fileId: string,
+  ): Promise<ServiceResult<{ readonly removed: true }>>;
+  /** The accession's files, each with its virus scan (`donors.view`). */
+  listAccessionFiles(
+    context: ServiceContext,
+    accessionId: string,
+  ): Promise<ServiceResult<readonly ListedAccessionFile[]>>;
+  /** One accession file's bytes, as `fileContent` (`donors.view`). */
+  accessionFileContent(
+    context: ServiceContext,
+    accessionId: string,
+    fileId: string,
+    use: FileUse,
+  ): Promise<ServiceResult<AccessionFileContent>>;
+  /**
+   * The item's "Deed of gift" panel: the accession that produced the
+   * record, its deed status and its files. Only for someone who may read
+   * the record and holds `donors.view`; `not_permitted` otherwise, and
+   * `{ accession: null }` for a record no accession produced.
+   */
+  deedOfGift(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<DeedOfGiftPanel>>;
+}
+
+/** An accession's file as listed, with its virus scan. */
+export type ListedAccessionFile = AccessionFile & {
+  readonly scan: FileScanState;
+  readonly scanQueued: boolean;
+};
+
+export interface AccessionFileContent {
+  readonly file: AccessionFile;
+  readonly open: () => Readable;
+}
+
+/** What the item's "Deed of gift" panel shows (T-066a). */
+export interface DeedOfGiftPanel {
+  readonly accession: {
+    readonly id: string;
+    /** core's `DeedStatus`, as the accession holds it; null when it has none. */
+    readonly deedStatus: string | null;
+    readonly files: readonly ListedAccessionFile[];
+  } | null;
 }
 
 /** service.ts's `mayChange`: access, the row locked, the place checked. */
@@ -681,6 +762,62 @@ export function fileOperations(
       };
     }
     return allowed;
+  }
+
+  // ---- Deed scans kept with their accession (T-066a, D-130) ----
+
+  const unknownAccession = (): ServiceRefusal =>
+    refusal(["accessionId"], "unknown_accession", "There is no such accession here.");
+  const unknownAccessionFile = (): ServiceRefusal =>
+    refusal(["fileId"], "unknown_file", "The accession has no such file.");
+
+  /**
+   * The person may work with the organization's accessions (`permission`,
+   * accessions.ts's rule: a system manager, or a whole-catalog grant holding
+   * it on any site) and the accession is the organization's. Checked in
+   * this order, so someone without the permission learns nothing of which
+   * accessions exist; another organization's is the same `unknown_accession`
+   * as a missing or malformed one.
+   */
+  async function accessionAllowed(
+    tx: Queryable,
+    who: { readonly organizationId: OrganizationId; readonly actor: string },
+    accessionId: string,
+    permission: "donors.view" | "donors.edit",
+  ): Promise<ServiceRefusal | undefined> {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    if (!holdsDonorPermission(access.value, permission)) return notPermitted();
+    if (!isRecordId(accessionId)) return unknownAccession();
+    const stored = await readStoredAccession(tx, who.organizationId, accessionId);
+    return stored === undefined ? unknownAccession() : undefined;
+  }
+
+  /** Lists files with their scans, as `listFiles` does. */
+  async function withScans(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    files: readonly AccessionFile[],
+  ): Promise<readonly ListedAccessionFile[]> {
+    const results = await scanStates(
+      tx,
+      organizationId,
+      files.map((f) => f.sha256),
+    );
+    return Object.freeze(
+      files.map((f) => {
+        const stored = results.get(f.sha256);
+        return Object.freeze({
+          ...f,
+          scan: shownScanState(
+            scanning,
+            stored,
+            scans === undefined ? undefined : { bytes: f.size, scanLimit: scans.maxBytes },
+          ),
+          scanQueued: scanning && stored?.nextAttemptAt !== null,
+        });
+      }),
+    );
   }
 
   /** The binding row and the first epoch, together. */
@@ -1349,6 +1486,325 @@ export function fileOperations(
         );
         return { ok: true, value: listed };
       });
+    },
+
+    async mayAttachAccessionFile(context, accessionId, check) {
+      return run("mayAttachAccessionFile", context, async (tx, who) => {
+        if (store === undefined) return NO_STORE;
+        const refused = await accessionAllowed(tx, who, accessionId, "donors.edit");
+        if (refused) return refused;
+        if (
+          (await countAccessionFiles(tx, who.organizationId, accessionId)) >= MAX_ACCESSION_FILES
+        ) {
+          return refusal(
+            ["files"],
+            "too_many_files",
+            `An accession keeps at most ${String(MAX_ACCESSION_FILES)} files.`,
+          );
+        }
+        const declared = check.declaredBytes;
+        const used = await organizationFileBytes(tx, who.organizationId);
+        if (declared !== undefined) {
+          if (declared > store.maxFileBytes) {
+            return refusal(
+              ["files"],
+              "file_too_large",
+              "The file is larger than the server takes.",
+            );
+          }
+          if (scanning && declared > scans.maxBytes) return tooLargeToScan();
+          if (used + declared > store.maxOrganizationBytes) return overQuota();
+        }
+        if (await store.lowOnSpace(declared ?? 0)) return diskFull();
+        return {
+          ok: true,
+          value: Object.freeze({
+            maxFileBytes: uploadLimit() ?? store.maxFileBytes,
+            usedBytes: used,
+          }),
+        };
+      });
+    },
+
+    async attachAccessionFile(context, accessionId, received, options) {
+      try {
+        const fileId = randomUUID();
+        if (scanning && received.size > scans.maxBytes) return tooLargeToScan();
+        // The intent, committed before any copy is placed, as attachFile's.
+        const intent = await run(
+          "accessionAttachIntent",
+          context,
+          async (tx, who): Promise<ServiceResult<true>> => {
+            if (store === undefined) return NO_STORE;
+            if (received.organizationId !== who.organizationId) {
+              return refusal(
+                ["files"],
+                "wrong_organization",
+                "The file was received for another organization.",
+              );
+            }
+            const refused = await accessionAllowed(tx, who, accessionId, "donors.edit");
+            if (refused) return refused;
+            const touched = await store.touch(who.organizationId, received.sha256);
+            await insertAccessionFileEvent(
+              tx,
+              who.organizationId,
+              "placing",
+              { id: fileId, accessionId, sha256: received.sha256, size: received.size },
+              who.actor,
+              undefined,
+              untouchable(touched),
+            );
+            return { ok: true, value: true };
+          },
+        );
+        if (!intent.ok) return intent;
+        const prior = await store?.inspect(received).catch(() => undefined);
+        const attached = await run(
+          "attachAccessionFile",
+          context,
+          async (
+            tx,
+            who,
+          ): Promise<
+            ServiceResult<{ readonly file: AccessionFile; readonly created: boolean }>
+          > => {
+            if (store === undefined) return NO_STORE;
+            if (received.organizationId !== who.organizationId) {
+              return refusal(
+                ["files"],
+                "wrong_organization",
+                "The file was received for another organization.",
+              );
+            }
+            const name = cleanFileName(options.name);
+            if (name === undefined) {
+              return refusal(
+                ["name"],
+                "invalid_file_name",
+                "The file name can't be kept as it is.",
+              );
+            }
+            const claimed =
+              options.claimedType === undefined ? null : options.claimedType.toLowerCase();
+            if (claimed !== null && !isClaimedMediaType(claimed)) {
+              return refusal(["claimedType"], "invalid_media_type", "Not a media type.");
+            }
+            const refused = await accessionAllowed(tx, who, accessionId, "donors.edit");
+            if (refused) return refused;
+            await lockOrganizationFiles(tx, who.organizationId);
+            const back = await store.restoreFromTrash(who.organizationId, received.sha256);
+            if (back !== "none") {
+              await insertSystemEvent(tx, {
+                actorId: userOf(who.actor),
+                kind: "files_restored",
+                files: 1,
+                bytes: received.size,
+              });
+            }
+            const existing = await findAccessionFile(
+              tx,
+              who.organizationId,
+              accessionId,
+              received.sha256,
+            );
+            if (existing !== undefined) {
+              let touched = await store.touch(who.organizationId, received.sha256);
+              if (touched === "missing") {
+                await store.place(received, prior);
+                touched = await store.touch(who.organizationId, received.sha256);
+              }
+              if (untouchable(touched)) {
+                await insertAccessionFileEvent(
+                  tx,
+                  who.organizationId,
+                  "placing",
+                  { id: fileId, accessionId, sha256: received.sha256, size: received.size },
+                  who.actor,
+                  undefined,
+                  true,
+                );
+              }
+              if (scanning) await queueScan(tx, who.organizationId, received.sha256);
+              return { ok: true, value: Object.freeze({ file: existing, created: false }) };
+            }
+            // Counted again under the file lock: two uploads at once can't both pass.
+            if (
+              (await countAccessionFiles(tx, who.organizationId, accessionId)) >=
+              MAX_ACCESSION_FILES
+            ) {
+              return refusal(
+                ["files"],
+                "too_many_files",
+                `An accession keeps at most ${String(MAX_ACCESSION_FILES)} files.`,
+              );
+            }
+            if (!(await organizationHasContent(tx, who.organizationId, received.sha256))) {
+              const used = await organizationFileBytes(tx, who.organizationId);
+              if (used + received.size > store.maxOrganizationBytes) return overQuota();
+            }
+            const file = await insertAccessionFile(tx, {
+              organizationId: who.organizationId,
+              id: fileId,
+              accessionId,
+              sha256: received.sha256,
+              size: received.size,
+              mediaType: sniffMediaType(received.head),
+              claimedType: claimed,
+              name,
+              createdBy: who.actor,
+              createdAt: new Date(Math.floor(clock().getTime())),
+            });
+            if (scanning) await queueScan(tx, who.organizationId, received.sha256);
+            await store.place(received, prior);
+            const touched = await store.touch(who.organizationId, received.sha256);
+            await insertAccessionFileEvent(
+              tx,
+              who.organizationId,
+              "attached",
+              file,
+              who.actor,
+              undefined,
+              untouchable(touched),
+            );
+            return { ok: true, value: Object.freeze({ file, created: true }) };
+          },
+        );
+        if (attached.ok) scans?.kick();
+        return attached;
+      } finally {
+        await store?.discard(received).catch(() => undefined);
+      }
+    },
+
+    async removeAccessionFile(context, accessionId, fileId) {
+      return run(
+        "removeAccessionFile",
+        context,
+        async (tx, who): Promise<ServiceResult<{ readonly removed: true }>> => {
+          const refused = await accessionAllowed(tx, who, accessionId, "donors.edit");
+          if (refused) return refused;
+          await lockOrganizationFiles(tx, who.organizationId);
+          const file = await accessionFileById(tx, who.organizationId, accessionId, fileId);
+          if (file === undefined) return unknownAccessionFile();
+          if (!(await deleteAccessionFile(tx, who.organizationId, accessionId, fileId))) {
+            return unknownAccessionFile();
+          }
+          const stamp = await store?.copyStamp(who.organizationId, file.sha256);
+          const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
+          await insertAccessionFileEvent(tx, who.organizationId, "removed", file, who.actor, mtime);
+          return { ok: true, value: Object.freeze({ removed: true as const }) };
+        },
+      );
+    },
+
+    async listAccessionFiles(context, accessionId) {
+      return run("listAccessionFiles", context, async (tx, who) => {
+        const refused = await accessionAllowed(tx, who, accessionId, "donors.view");
+        if (refused) return refused;
+        const files = await listStoredAccessionFiles(tx, who.organizationId, accessionId);
+        return { ok: true, value: await withScans(tx, who.organizationId, files) };
+      });
+    },
+
+    async accessionFileContent(context, accessionId, fileId, use) {
+      if (store === undefined) return NO_STORE;
+      if (!(["download", "view"] as unknown[]).includes(use)) {
+        return refusal(["use"], "invalid_use", "A file is read to download or to view.");
+      }
+      const found = await run(
+        "accessionFileContent",
+        context,
+        async (
+          tx,
+          who,
+        ): Promise<
+          ServiceResult<{ readonly file: AccessionFile; readonly organizationId: OrganizationId }>
+        > => {
+          const refused = await accessionAllowed(tx, who, accessionId, "donors.view");
+          if (refused) return refused;
+          const file = await accessionFileById(tx, who.organizationId, accessionId, fileId);
+          if (file === undefined) return unknownAccessionFile();
+          // Only after the person may see the file: its scan (S-040, D-113).
+          const unscanned = scanRefusal(
+            shownScanState(
+              scanning,
+              await scanState(tx, who.organizationId, file.sha256),
+              scans === undefined ? undefined : { bytes: file.size, scanLimit: scans.maxBytes },
+            ),
+          );
+          if (unscanned !== undefined) return unscanned;
+          return { ok: true, value: { file, organizationId: who.organizationId } };
+        },
+      );
+      if (!found.ok) return found;
+      const { file, organizationId } = found.value;
+      if (use === "view") {
+        if (!VIEW_TYPES.has(file.mediaType)) {
+          return refusal(["fileId"], "not_viewable", "This file can only be downloaded.");
+        }
+        const gif = file.mediaType === "image/gif";
+        if (gif && file.size > VIEW_GIF_BYTES) {
+          return refusal(["fileId"], "not_viewable", "This file can only be downloaded.");
+        }
+        const head = await store.readContent(
+          organizationId,
+          file.sha256,
+          file.size,
+          gif ? VIEW_GIF_BYTES : VIEW_HEADER_BYTES,
+        );
+        if (head === undefined) return missingCopy();
+        if (!withinLimits(viewDimensions(file.mediaType, head, file.size), VIEW_LIMITS)) {
+          return refusal(["fileId"], "not_viewable", "This file can only be downloaded.");
+        }
+      }
+      const open = await store.openContent(organizationId, file.sha256, file.size);
+      if (open === undefined) return missingCopy();
+      return { ok: true, value: Object.freeze({ file, open }) };
+    },
+
+    async deedOfGift(context, recordId) {
+      return run(
+        "deedOfGift",
+        context,
+        async (tx, who): Promise<ServiceResult<DeedOfGiftPanel>> => {
+          if (!isRecordId(recordId)) {
+            return refusal(
+              ["recordId"],
+              "invalid_id",
+              "A record ID is a lowercase version 4 UUID.",
+            );
+          }
+          // The record as the person may read it (another organization's,
+          // or one they can't see, is the usual unknown_record) ...
+          const readableRecord = await mayChange(tx, who, recordId, "share", []);
+          if (!readableRecord.ok) return readableRecord;
+          // ... and the deed only for people who work with donors (D-036).
+          const access = await readAccess(tx, who.organizationId, who.actor);
+          if (!access.ok) return access;
+          if (!holdsDonorPermission(access.value, "donors.view")) return notPermitted();
+          const producing = await accessionProducing(tx, who.organizationId, recordId);
+          if (producing === undefined) {
+            const none: DeedOfGiftPanel = { accession: null };
+            return { ok: true, value: Object.freeze(none) };
+          }
+          const files = await listStoredAccessionFiles(
+            tx,
+            who.organizationId,
+            producing.accessionId,
+          );
+          return {
+            ok: true,
+            value: Object.freeze({
+              accession: Object.freeze({
+                id: producing.accessionId,
+                deedStatus: producing.deedStatus,
+                files: await withScans(tx, who.organizationId, files),
+              }),
+            }),
+          };
+        },
+      );
     },
 
     fileUploadLimit() {

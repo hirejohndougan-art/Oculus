@@ -536,6 +536,19 @@ export {
   saveDonorContact,
   updateAccession,
 } from "./accessions.js";
+export {
+  ACCESSION_FILE_TABLE_PRIVILEGES,
+  MAX_ACCESSION_FILES,
+  accessionFileById,
+  accessionProducing,
+  countAccessionFiles,
+  deleteAccessionFile,
+  findAccessionFile,
+  insertAccessionFile,
+  insertAccessionFileEvent,
+  listAccessionFiles,
+} from "./accession-files.js";
+export type { AccessionFile, NewAccessionFile } from "./accession-files.js";
 export type { SaveOutcome, StoredAccession, StoredDonorContact } from "./accessions.js";
 export {
   STORAGE_TABLE_PRIVILEGES,
@@ -548,6 +561,18 @@ export {
   storageUses,
 } from "./storage.js";
 export type { StorageSaveOutcome, StoredDefinition, StoredStorage } from "./storage.js";
+export {
+  LOAN_TABLE_PRIVILEGES,
+  insertConditionCheck,
+  insertLoan,
+  loanUses,
+  readAccessionRecordsMap,
+  readConditionChecks,
+  readLoanHistory,
+  readLoans,
+  updateLoan,
+} from "./loans.js";
+export type { LoanSaveOutcome, StoredLoan, StoredLoanVersion } from "./loans.js";
 export {
   SYSTEM_EVENT_KINDS,
   SYSTEM_EVENT_TABLE_PRIVILEGES,
@@ -574,3 +599,17 @@ export {
   writeSiteTheme,
 } from "./themes.js";
 export type { StoredTheme, StoredSiteTheme } from "./themes.js";
+export {
+  LOGO_DESCRIPTION_MAX,
+  LOGO_MAX_BYTES,
+  LOGO_MAX_SIDE,
+  LOGO_TYPES,
+  SITE_LOGO_TABLE_PRIVILEGES,
+  deleteSiteLogo,
+  insertSiteLogo,
+  insertSiteLogoEvent,
+  isLogoDescription,
+  readSiteLogo,
+  updateSiteLogoDescription,
+} from "./site-logos.js";
+export type { SiteLogo } from "./site-logos.js";
