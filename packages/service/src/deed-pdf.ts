@@ -117,6 +117,33 @@ const CP1252_EXTRA = new Set([
   0x0153, 0x017e, 0x0178,
 ]);
 
+const GLYPH_WIDTHS = new WeakMap<PDFFont, Map<string, number>>();
+
+/**
+ * How wide `text` is drawn at `size`: its characters' widths added up.
+ * pdf-lib's own `widthOfTextAtSize` takes kerning off between pairs, but
+ * it writes a line as one plain string, which viewers draw without
+ * kerning, so its figure is too small ("P." pairs by about a fifth) and a
+ * line that "fits" by it can run past the margin.
+ */
+function widthOf(font: PDFFont, text: string, size: number): number {
+  let widths = GLYPH_WIDTHS.get(font);
+  if (!widths) {
+    widths = new Map();
+    GLYPH_WIDTHS.set(font, widths);
+  }
+  let total = 0;
+  for (const char of text) {
+    let width = widths.get(char);
+    if (width === undefined) {
+      width = font.widthOfTextAtSize(char, 1000);
+      widths.set(char, width);
+    }
+    total += width;
+  }
+  return (total * size) / 1000;
+}
+
 class Writer {
   page!: PDFPage;
   y = 0;
@@ -202,7 +229,7 @@ class Writer {
     let line = "";
     for (const word of words) {
       const next = line === "" ? word : `${line} ${word}`;
-      if (font.widthOfTextAtSize(next, size) <= width) {
+      if (widthOf(font, next, size) <= width) {
         line = next;
         continue;
       }
@@ -213,12 +240,12 @@ class Writer {
       let rest = word;
       for (;;) {
         const head = rest.slice(0, CUT_WINDOW);
-        if (rest.length <= CUT_WINDOW && font.widthOfTextAtSize(head, size) <= width) break;
+        if (rest.length <= CUT_WINDOW && widthOf(font, head, size) <= width) break;
         let low = 1;
         let high = head.length;
         while (low < high) {
           const middle = Math.ceil((low + high) / 2);
-          if (font.widthOfTextAtSize(head.slice(0, middle), size) <= width) low = middle;
+          if (widthOf(font, head.slice(0, middle), size) <= width) low = middle;
           else high = middle - 1;
         }
         lines.push(rest.slice(0, low));
@@ -274,7 +301,7 @@ class Writer {
     if (label !== undefined) {
       const fits =
         !/[\r\n]/.test(label.trim()) &&
-        this.font.widthOfTextAtSize(this.measured(label), SMALL) + 8 <= width - 100;
+        widthOf(this.font, this.measured(label), SMALL) + 8 <= width - 100;
       if (fits) beside = label;
       else {
         this.room(BODY * LINE + BODY * 2.4);
@@ -288,7 +315,7 @@ class Writer {
     if (beside !== undefined) {
       const text = this.printable(beside);
       this.text(text, x, SMALL, this.font);
-      x += this.font.widthOfTextAtSize(text, SMALL) + 8;
+      x += widthOf(this.font, text, SMALL) + 8;
     }
     this.page.drawLine({
       start: { x, y: this.y - 2 },
@@ -335,7 +362,7 @@ class Writer {
     // Each column as wide as its heading needs (all eight fit the page),
     // and what is left shared out, twice as much to the description.
     const headings = columns.map((c) => this.printable(COLUMNS[c] ?? c));
-    const needed = headings.map((h) => this.bold.widthOfTextAtSize(h, SMALL) + 8);
+    const needed = headings.map((h) => widthOf(this.bold, h, SMALL) + 8);
     const shares = columns.map((c) => (c === "description" ? 2 : 1));
     const spare = Math.max(0, width - needed.reduce((a, b) => a + b, 0));
     const share = spare / shares.reduce((a, b) => a + b, 0);
@@ -440,6 +467,8 @@ function drawBlock(
   switch (block.type) {
     case "heading":
       w.gap(6);
+      // A heading stays with what it heads.
+      w.room(SECTION * LINE + BODY * LINE * 2);
       w.paragraph(wording(block.text ?? "", values), { size: SECTION - 1, bold: true });
       return;
     case "text":
@@ -468,6 +497,8 @@ function drawBlock(
     case "longAnswer":
     case "address":
       w.gap(4);
+      // The label stays with its first lines to write on.
+      w.room(BODY * LINE + BODY * 2.4 * 2);
       w.paragraph(label(block, values));
       for (let i = 0; i < (block.type === "address" ? 3 : 5); i += 1) w.writeLine();
       return;
@@ -483,6 +514,8 @@ function drawBlock(
       return;
     case "itemList":
       w.gap(4);
+      // The label stays with its table.
+      w.room(BODY * LINE + BODY * 2.2 * 9 + 8);
       w.paragraph(label(block, values));
       w.table(block.columns ?? ["description"], 8);
       return;
@@ -549,7 +582,7 @@ export async function blankDeedPdf(
   w.pages.forEach((page, i) => {
     const text = `Page ${String(i + 1)} of ${String(total)}`;
     page.drawText(text, {
-      x: PAGE_WIDTH - MARGIN - font.widthOfTextAtSize(text, SMALL),
+      x: PAGE_WIDTH - MARGIN - widthOf(font, text, SMALL),
       y: MARGIN / 2,
       size: SMALL,
       font,

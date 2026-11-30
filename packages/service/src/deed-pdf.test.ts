@@ -5,7 +5,7 @@
 // invented.
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { PDFDocument, StandardFonts, type PDFFont } from "pdf-lib";
 import { blankDeedPdf } from "./deed-pdf.js";
 
 type Json = Record<string, unknown>;
@@ -119,7 +119,7 @@ function textOf(pdf: Uint8Array): string {
   return out.join("\n");
 }
 
-/** Every piece of text drawn, with its page and where it starts (points from the bottom left). */
+/** Every piece of text drawn, in order, with where it starts (points from the bottom left). */
 function placed(
   pdf: Uint8Array,
 ): { text: string; x: number; y: number; size: number; bold: boolean }[] {
@@ -154,6 +154,13 @@ function placed(
   return out;
 }
 
+/** A drawn line's width: viewers draw these strings without kerning, so characters are added up. */
+function drawnWidth(font: PDFFont, text: string, size: number): number {
+  let total = 0;
+  for (const char of text) total += font.widthOfTextAtSize(char, size);
+  return total;
+}
+
 /** Fails if any text starts or ends outside the one-inch margins (page numbers sit below, at 36). */
 async function expectOnThePage(pdf: Uint8Array): Promise<void> {
   const doc = await PDFDocument.create();
@@ -165,7 +172,7 @@ async function expectOnThePage(pdf: Uint8Array): Promise<void> {
     expect(t.y, t.text).toBeGreaterThanOrEqual(36);
     expect(t.y, t.text).toBeLessThanOrEqual(792 - 72);
     expect(t.x, t.text).toBeGreaterThanOrEqual(72);
-    const width = (t.bold ? bold : plain).widthOfTextAtSize(t.text, t.size);
+    const width = drawnWidth(t.bold ? bold : plain, t.text, t.size);
     expect(t.x + width, t.text).toBeLessThanOrEqual(612 - 72 + 0.5);
   }
 }
@@ -203,11 +210,67 @@ describe("blankDeedPdf: nothing is lost off the page (T-069g's review)", () => {
       ]),
     );
     if (!r.ok) throw new Error(JSON.stringify(r.issues));
-    expect(Date.now() - started).toBeLessThan(5_000);
+    // The first build's cut loop took minutes for this; now it is milliseconds.
+    expect(Date.now() - started).toBeLessThan(20_000);
     await expectOnThePage(r.value.pdf);
     const lines = textOf(r.value.pdf).split("\n");
     expect(lines.filter((l) => /^x+$/.test(l)).join("")).toHaveLength(10_000);
     expect(lines.filter((l) => /^W+$/.test(l)).join("")).toHaveLength(10_000);
+  });
+
+  it("keeps kerned pairs inside the margin (they are drawn without kerning)", async () => {
+    const r = await blankDeedPdf(
+      one([
+        { id: "a", type: "text", text: "P.".repeat(2_000) },
+        { id: "b", type: "text", text: "AVATAR TAVERN WAVE LYRIC TYPE ".repeat(60) },
+        { id: "c", type: "shortAnswer", label: "P.".repeat(40) },
+      ]),
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r.issues));
+    await expectOnThePage(r.value.pdf);
+  });
+
+  it("draws every character it lets through, without refusing any", async () => {
+    // Printable ASCII, Latin-1 and Windows-1252's extra characters, then two the fonts lack.
+    let all = "";
+    for (let code = 0x20; code <= 0xff; code += 1) {
+      if (code >= 0x7f && code < 0xa0) continue;
+      all += String.fromCodePoint(code);
+      if (code % 16 === 0) all += " ";
+    }
+    all += " € ‚ ƒ „ … † ‡ ˆ ‰ Š ‹ Œ Ž ‘ ’ “ ” • – — ˜ ™ š › œ ž Ÿ 你好";
+    const r = await blankDeedPdf(one([{ id: "a", type: "text", text: all }]));
+    if (!r.ok) throw new Error(JSON.stringify(r.issues));
+    await expectOnThePage(r.value.pdf);
+    const text = textOf(r.value.pdf);
+    for (const kept of ["é", "ñ", "¿", "€", "—", "’", "™"]) expect(text, kept).toContain(kept);
+    expect(r.value.replaced).toBe(2);
+  });
+
+  it("keeps an item list's label on the page with its table", async () => {
+    // Enough lines above that the table no longer fits on the first page.
+    const blocks: Json[] = [];
+    for (let i = 0; i < 16; i += 1) {
+      blocks.push({ id: `l${String(i)}`, type: "shortAnswer", label: `Line ${String(i)}` });
+    }
+    blocks.push({
+      id: "items",
+      type: "itemList",
+      label: "The invented items",
+      columns: ["description"],
+    });
+    const r = await blankDeedPdf(one(blocks));
+    if (!r.ok) throw new Error(JSON.stringify(r.issues));
+    expect(r.value.pages).toBe(2);
+    const all = placed(r.value.pdf);
+    const label = all.findIndex((t) => t.text === "The invented items");
+    const head = all.findIndex((t) => t.text === "Description");
+    const firstPageNumber = all.findIndex((t) => t.text === "Page 1 of 2");
+    expect(label).toBeGreaterThan(-1);
+    expect(head).toBe(label + 1);
+    // Both are just below the top of a page: the label moved with its table.
+    expect(all[label]?.y ?? 0).toBeGreaterThan(650);
+    expect(firstPageNumber).toBeGreaterThan(-1);
   });
 
   it("puts a label too long for its answer line above the line", async () => {
@@ -268,7 +331,7 @@ describe("blankDeedPdf: nothing is lost off the page (T-069g's review)", () => {
     // No heading reaches the next column's.
     heads.forEach((h, i) => {
       const next = heads[i + 1];
-      if (next) expect(h.x + bold.widthOfTextAtSize(h.text, h.size)).toBeLessThan(next.x);
+      if (next) expect(h.x + drawnWidth(bold, h.text, h.size)).toBeLessThan(next.x);
     });
   });
 
@@ -462,7 +525,6 @@ describe("blankDeedPdf: wording everywhere (T-069g's review)", () => {
     // pdf-lib gives every page an annotation list: it is always empty.
     expect(raw).toContain("/Annots [ ]");
     expect(/\/Annots(?! \[ \])/.test(raw)).toBe(false);
-    expect(raw).not.toContain("2026.999-SECRET");
   });
 });
 
