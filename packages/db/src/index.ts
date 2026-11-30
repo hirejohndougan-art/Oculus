@@ -258,6 +258,7 @@ export {
   PERMISSION_TABLE_PRIVILEGES,
   loadAccess,
   lockPersonForRoleChange,
+  lockPeopleForRead,
   lockPeopleForRoleChange,
   unitsHolding,
   placesHolding,
@@ -638,6 +639,11 @@ export type { NewFilePurgeEvent, NewSystemEvent, SystemEventKind } from "./syste
 export { runSetupCli, terminalAsk } from "./setup-cli.js";
 export type { Ask } from "./setup-cli.js";
 export { backup, BackupError } from "./backup.js";
+export {
+  RESTORE_MARK_SCHEMA,
+  RESTORE_UNFINISHED_MESSAGE,
+  restoreUnfinished,
+} from "./restore-mark.js";
 export type { BackupOptions, BackupResult } from "./backup.js";
 
 export {

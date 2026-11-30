@@ -246,6 +246,21 @@ describe("the startup checks", () => {
     }
   });
 
+  it("refuses to start on a database that carries the mark of an unfinished restore (S-094a)", async () => {
+    // What a restore killed after pg_restore's commit leaves behind.
+    await db.execute(sql`CREATE SCHEMA oculus_restore_unfinished`);
+    try {
+      await expect(buildAdminServer({ db, env: DEV, adminFiles: files })).rejects.toThrow(
+        /A restore into this database did not finish/,
+      );
+    } finally {
+      await db.execute(sql`DROP SCHEMA oculus_restore_unfinished`);
+    }
+    // Without the mark, the same database starts.
+    const app = await buildAdminServer({ db, env: DEV, adminFiles: files });
+    await app.close();
+  });
+
   it("refuses to start without a usable secret key, never showing it", async () => {
     await expect(
       buildAdminServer({ db, env: { ...DEV, OCULUS_SECRET_KEY: undefined }, adminFiles: files }),

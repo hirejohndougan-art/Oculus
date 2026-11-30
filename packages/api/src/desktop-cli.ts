@@ -47,6 +47,8 @@ import {
   MigrationError,
   openDatabase,
   loadSecretKeyring,
+  RESTORE_UNFINISHED_MESSAGE,
+  restoreUnfinished,
   SECRET_KEY_VARIABLE,
   sql,
   type Database,
@@ -460,6 +462,11 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
         err(
           "The owner's and the app's database addresses in desktop.json point at different databases. Fix desktop.json.",
         );
+        return 1;
+      }
+      if (await restoreUnfinished(checker)) {
+        // S-094a: a restore killed before it signed everyone out.
+        err(RESTORE_UNFINISHED_MESSAGE);
         return 1;
       }
       ({ state, reason, found = [] } = await checkBeforeSetup(checker));
