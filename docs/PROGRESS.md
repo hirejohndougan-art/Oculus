@@ -2,6 +2,16 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+
+## 2026-11-30 17:22 CT — W12 — T-066c Deed signed: date and who in the change log (review finished; handed to the merge trains under Stage 2b)
+- Result: reviewed, not merged (Stage 2b: the trains merge it from integrate-T-066c)
+- What changed: on integrate-T-066c (W4's autopilot/T-066c with main): the deed log's backfill is written from the kept versions; a stored day that isn't one, or an accession with no deed status, no longer stops the migration or a save; the panel shows the signing day as it stands; people are named as the audit trail names them; the history is read by version; an upgrade test with seeded accessions; the other-site check covers the deed history. Migration 0146 (was 0078).
+- Decisions: D-134 amended
+- Review: full, two independent rounds. Round 1: two should-fix (the backfill credited whoever saved the accession last with marking the deed signed, for good; no upgrade test, and two kinds of stored row stopped the migration) and a naming difference from the audit trail; my own check found the panel showing a signing day that had been taken off, and a stale signing past 200 changes. Round 2: safe to merge; low items in S-095.
+- Gate: PASS on the branch merged with main at 99f5502 · tests_passing 6043 measured there. I read Stage 2b after that gate, so I did not take the lock for a last gate and merge: the trains' gate covers it.
+- Also: the gate I ran on main at 82b9677 (my T-066a merge) passed everything but one admin test, `IdleGuard.test.tsx` "sends focus to the main region when the element that had it is gone", which passes alone three times out of three and in my branch gates before and after: it failed only while a second test run shared the two CPUs. The count there was 5,986 against a floor of 5,942, so the floor I had left 7 too high earlier is below the real count again.
+- Next: nothing more from this run; W12 stops reviewing as Stage 2b says
+
 ## 2026-11-30 17:15 CT — build run — S-040a Release a false positive (Stage 2, finishing W14's review)
 - Result: done (merged)
 - What changed: W14's second session had reviewed and fixed integrate-S-040a but couldn't merge it before main moved. Merged main in (clean), ran the full gate, then merged main again: main had reached migration 0137, so 0135 became **0142** (references, D-124, the upgrade test's `COVERED`; migrate-upgrade.test.ts's conflict kept both sides' tests). Filed S-084 (the review's smaller notes) and S-111 (found at this merge: deed scans are scanned since T-066a but S-040a's quarantine list and release read `stored_files` only, so an infected deed scan can't be listed or released; it stays quarantined).
