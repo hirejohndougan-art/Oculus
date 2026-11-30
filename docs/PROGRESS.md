@@ -3,6 +3,15 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
+## 2026-11-30 17:40 CT — P2b — S-094b, S-083, T-034g and S-109 built (Phase 2 closer; stopped merging at Stage 2b)
+- Result: built, not merged (four Phase 2 tasks on three branches, for the merge trains)
+- What changed: **integrate-P2b** (S-094b and S-083): a stalled upload stops with its session and a download cut by its session's end gets its own log event and a 401 (new `packages/api/src/abortable.ts`, which also stops an upload's chunks all being kept in memory until it ends, on main since M-002); the limiter's cost test counts work; the accession list for someone on some sites is chosen and paged in one statement under a time limit. **autopilot/T-034g**: System settings › Time zone, and `npm run setup` asks for the time zone. **autopilot/S-109**: the access-holds pass locks the records above at a withdrawal, withdraws only when no older transaction is open, and publishes no record with a change waiting for approval.
+- Decisions: D-186 (new); D-148, D-103 and D-123 amended. D-187, D-189, S-107 and S-110 released, unused. S-054 marked done (all its parts were merged).
+- Review: each had an independent subagent review before Stage 2b began (S-083 two), and every finding was fixed; S-109's last rewrite came after its review and has had none. The reviews are on each roadmap line and in the decision entries.
+- Gate: PASS on integrate-P2b before its last merge of main (tests_passing 6051, floor then 5994; npm audit clean; license check passed); my first run failed at lint on my own new test, fixed. T-034g and S-109: not run in full.
+- For John: (1) D-186: after a restore, recovery codes used or replaced since the backup work again; say so if a restore should revoke everyone's codes instead. (2) D-148: someone with donor access on one site can learn from a refused accession number that another site's accession has it. (3) Phase 2 is not at 100% yet: these four wait for the trains, with S-104, S-105, S-063, S-066, S-092 and S-094a; U-009 (the gate on main) comes after them.
+- Next: U-009 once the trains have merged Phase 2's built branches
+
 ## 2026-11-30 17:23 CT — W14b — S-084 Released files: the smaller notes from S-040a's review
 - Result: built, not reviewed (branch autopilot/S-084, aabd6e3)
 - What changed: where no scanner is set up, a released file not yet found clean says it waits for a scanner (refusal wording, the list's `scanStalled`, the admin's pill) and the Files panel no longer polls for it; the release checks for a stored file under the organization's file lock; migration 0145 makes `file_scans_stamp` clear the released mark on INSERT; tests for a second release after a re-quarantine.
