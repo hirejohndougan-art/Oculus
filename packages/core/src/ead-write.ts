@@ -73,8 +73,9 @@ const DATE_TIME =
  * (`2026-11-25T10:00:00Z`) that the EAD3 schema takes as a
  * `standarddatetime` (S-068): a real day and time of day, as `xs:date` and
  * `xs:dateTime` require, in a year up to 2098. The schema's limit is the end
- * of 2099 with no time zone, which a validator can't compare with a zoned
- * time in that last year, so the last year is left out. The schema's other
+ * of 2099 with no time zone, and a validator can't compare that with a zoned
+ * time in the last hours of 2099 (libxml2 refuses `2099-12-31T23:59:59Z`);
+ * leaving the whole year out keeps the rule plain. The schema's other
  * forms (a year, a year and month, a time with no zone) are refused: when a
  * file was made is known to the second.
  */

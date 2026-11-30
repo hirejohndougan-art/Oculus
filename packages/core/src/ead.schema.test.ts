@@ -103,8 +103,10 @@ describe("EAD3 exports against the EAD3 1.1.1 schema (S-068)", () => {
     expect(await ead3SchemaProblems(files)).toEqual([]);
   });
 
-  // Each of these was written into `standarddatetime` before S-068 and made
-  // a file the schema refuses.
+  // Before S-068 most of these were written into `standarddatetime` and made
+  // a file the schema refuses (no seconds, days and times that don't exist,
+  // years past 2099). The rest the schema would take and the writer refuses
+  // to keep one plain rule: 24:00:00, 2099, and a time with no zone.
   it.each([
     "2026-11-30T10:00Z",
     "2026-13-01",

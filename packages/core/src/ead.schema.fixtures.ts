@@ -37,6 +37,9 @@ export async function ead3SchemaProblems(files: readonly string[]): Promise<stri
   return problems;
 }
 
+// One set and one `afterAll` per test file: Vitest loads each test file's
+// modules apart (its default). With `isolate: false` this module would load
+// once and only the first file's exports would be checked (D-184).
 const written = new Set<string>();
 
 /** `writeEad`, remembering each EAD3 file it writes for the check below. */
