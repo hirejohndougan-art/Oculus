@@ -111,3 +111,4 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | T-018b + T-018a + S-013 | autopilot/T-018b | 394a71a | last must-fix not reviewed again |
 | T-074a | autopilot/T-074 | aa7d49e | two reviews before the rule |
 | T-073 | autopilot/T-073 | (Chat AC; pushed only if it was told to) | in progress on 2026-11-25 |
+| D-132 | W5 | T-077 |
