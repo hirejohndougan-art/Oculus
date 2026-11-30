@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+
+## 2026-11-30 17:58 CT — W19 — T-084a2b1 Site Design: focus, a failed reload, a waiting logo, the theme's swatch, tests
+- Result: built, not reviewed
+- What changed: "Load their version" says when it fails and, when it works, says so where focus goes; Cancel gives focus back; a logo waiting for its virus scan is read again by itself; nothing typed during a save is lost unnoticed (the fields wait); tests for the Themes tab's and the logo description's conflict paths and a successful upload. Branch autopilot/T-084a2b1 (77155a2), on autopilot/T-084a2a. T-084a2b split into T-084a2b1 and T-084a2b2.
+- Decisions: none
+- Review: n/a yet
+- Gate: not run; packages/admin 305 passed; typecheck, Prettier clean
+- Next: the merge trains
+
 ## 2026-11-30 17:38 CT — W24 — S-114 Counters: the second step's address counter after right codes, and right site passwords that end unrecorded
 - Result: built, not reviewed (the merge trains merge it)
 - What changed: branch autopilot/S-114 (984dd52c): second-factor.ts keeps what each attempt stamped and gives the time back with the failure; site-passwords.ts gives a right password back when its unlock isn't recorded; accounts.ts gives the known address's counter its time back after `busy`. Five tests, each failing without the change.
