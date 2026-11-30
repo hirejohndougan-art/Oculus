@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:12 CT — W7 — S-034e Desktop: `start-oculus.cmd` updates safely and offline (Stage 2 review)
+- Result: done (reviewed and merged)
+- What changed: W5's probe-first launcher and `scripts/desktop-update.mjs`; review fixes as the roadmap line says (exit codes, a folder lock with a breaker, outputs checked, docs), with tests that fail on the old code.
+- Decisions: D-088 note
+- Review: two independent reviews (the first found the update lockout and the lock race; the second found the moved-aside lock could still be lost); both fixed. Security: the probe opens a window only after the running server answers the lock's HMAC challenge, on 127.0.0.1 only.
+- Gate: PASS (5323) with main as at 14:35 CT; main then took S-057's chain (no desktop or script file), so after merging it I re-ran the desktop and script tests, typecheck, lint and Prettier rather than a further full run · tests_passing floor 5323
+- For John: still never run on a real Windows machine.
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 14:05 CT — W11 — T-069a Deed templates: decision and the form model in core (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-069a (W5's autopilot/T-069a with main). Review fixes in `packages/core/src/deed-templates.ts`: one-pass merge-field and link patterns (the first took minutes on `{{` and 10,000 spaces); titles and labels follow the wording's merge-field and link rules (a label could show `{{accession.number}}` to donors); a link is only `[words](https://address)`, no merge field, parentheses or picture, listed for renderers by the new `deedLinksIn`; the consent check looks at every consent block; messages quote at most 40 characters. Notes left on T-069b, T-069c, T-069f, T-069g and T-067c1 for their reviewers.
