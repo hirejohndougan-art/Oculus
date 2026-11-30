@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:35 CT — W8 (Stage 2b) — S-095a Deed scans: the access check holds the accession, the panel's 403 and its choice of accession.
+- Result: built, not reviewed
+- What changed: branch autopilot/S-095a, last commit 38d109c6; base: main; tests run: api staff-api.deed-files (8; the race test is new and fails without the lock; the S-059b panel assertion now expects no accession instead of 403, as item 5 asks), service accessions, api accessions and files, admin records (125 passed); typecheck, lint, Prettier. For the reviewer: the FOR SHARE in accessionAllowed for donors.edit, and the claim that accession saves never take the file lock (no deadlock); the deed panel now walks every producing accession (unbounded but rare).
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 ## 2026-11-30 17:35 CT — F2 — S-086b1 Pending changes: an unchanged save of a held record, and 409 for a record changed since
 - Result: built, not reviewed (Stage 2b: for the merge trains)
 - What changed: with the approval step on, a save that writes nothing in a held record answers `changed: false` instead of `review_required`; approving a change whose record changed since it was proposed answers `409 version_conflict`, not 412. Branch autopilot/S-086b1 (8ec0c333), base integrate-S-086a. S-086b split into S-086b1 and S-086b2 (item 6, the size cap's answer, stays in S-086b2). S-078's claim released: its two base branches conflict in seven files, so it is built from main once both merge.
