@@ -180,3 +180,4 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | migration 0100, D-161, T-084d1 to T-084d3 | W2 | T-084d |
 | migration 0101 | W2 | T-084d3 (the public reads of a site's pages and menus) |
 | migration 0102, T-084f1 and T-084f2 | W2 | T-084f |
+| migration 0107, D-171, T-088e1 to T-088e3 | W8 | T-088e |
