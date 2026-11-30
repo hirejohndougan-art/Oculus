@@ -19,6 +19,7 @@
  * with the submission; nothing is written into an accession or an agent
  * record here. Another organization's submission answers like a missing one.
  */
+import { createHash, randomBytes } from "node:crypto";
 import {
   ROLE_PERMISSIONS,
   deedSubmissionDigest,
@@ -36,6 +37,15 @@ import {
 import {
   accessionOfOrganization,
   deedSigningTime,
+  insertDeedFormLink,
+  listDeedFormLinks as listStoredDeedFormLinks,
+  readDeedFormLink as readDeedFormLinkRow,
+  readDeedTemplateRow,
+  readLinkedDeedFormSource,
+  revokeDeedFormLink as revokeStoredDeedFormLink,
+  siteOfOrganization,
+  useDeedFormLink,
+  type DeedFormLink,
   insertDeedSubmission,
   isFormKey,
   joinDeedFormFiles,
@@ -108,6 +118,31 @@ export interface DeedSubmissionOperations {
     siteId: unknown,
     templateId: unknown,
   ): Promise<ServiceResult<DeedFormView>>;
+  /**
+   * The form a donor's link opens on this site (T-067d1, D-160; as
+   * `system:deed-form`): the link open (unused, unrevoked, unexpired), made
+   * for this site, its template approved and online. Anything else is
+   * `unknown_deed_template`, as a form not offered is.
+   */
+  deedFormForLink(
+    context: unknown,
+    siteId: unknown,
+    token: unknown,
+  ): Promise<ServiceResult<DeedFormView>>;
+  /**
+   * A link that opens the form for one donor (`donors.edit`): an approved,
+   * online template of the organization, served on one of its sites,
+   * `{ siteId, templateId, note?, days? }` (1 to 30 days, 14 by default).
+   * The secret comes back once, here; only its hash is kept.
+   */
+  createDeedFormLink(
+    context: unknown,
+    input: unknown,
+  ): Promise<ServiceResult<{ readonly link: DeedFormLink; readonly token: string }>>;
+  /** The organization's links, newest first, never their secrets (`donors.view`). */
+  listDeedFormLinks(context: unknown): Promise<ServiceResult<readonly DeedFormLink[]>>;
+  /** Withdraws an open link (`donors.edit`); a used or revoked one is `link_closed`. */
+  revokeDeedFormLink(context: unknown, linkId: unknown): Promise<ServiceResult<DeedFormLink>>;
   /** The public form's submit (as `system:deed-form`). */
   submitDeedForm(
     context: unknown,
@@ -129,6 +164,29 @@ export interface DeedSubmissionOperations {
 }
 
 type Refusal = ServiceRefusal;
+
+/** A link's secret: 32 random bytes, base64url (D-160). */
+const LINK_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+/** The hash a link's secret is kept and found by (D-160). */
+export function linkTokenHash(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/** Whether `token` has a link secret's shape. */
+export function isLinkToken(token: unknown): token is string {
+  return typeof token === "string" && LINK_TOKEN.test(token);
+}
+
+/** How long a link stays open by default, and at most (D-160). */
+export const DEED_FORM_LINK_DAYS = Object.freeze({ default: 14, max: 30 });
+
+const LINK_CLOSED = (): Refusal =>
+  refusal(
+    ["link"],
+    "link_closed",
+    "This link has already been used, has expired or was withdrawn. Ask the organization for a new one.",
+  );
 
 function refusal(path: (string | number)[], code: string, message: string): Refusal {
   return { ok: false, issues: [issue(path, code, message)] };
@@ -267,6 +325,130 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
       });
     },
 
+    deedFormForLink(context, siteId, token) {
+      return run("deedFormForLink", context, async (tx, who) => {
+        if (who.actor !== DEED_FORM_ACTOR) return NOT_PERMITTED();
+        if (typeof siteId !== "string" || !isLinkToken(token)) return NOT_OFFERED();
+        const source = await readLinkedDeedFormSource(
+          tx,
+          who.organizationId,
+          siteId,
+          linkTokenHash(token),
+        );
+        if (source === undefined) return NOT_OFFERED();
+        const template = validateDeedTemplate(source.definition);
+        if (!template.ok || template.value.paperOnly === true) return NOT_OFFERED();
+        return {
+          ok: true,
+          value: Object.freeze({
+            templateId: source.templateId,
+            approvedVersion: source.approvedVersion,
+            template: template.value,
+            organizationName: source.organizationName,
+            siteName: source.siteName,
+            // A link opens one template, in the language staff chose.
+            languages: Object.freeze([]),
+          }),
+        };
+      });
+    },
+
+    createDeedFormLink(context, input) {
+      return run("createDeedFormLink", context, async (tx, who) => {
+        const may = await staff(tx, who, "donors.edit");
+        if (!may.ok) return may;
+        if (!hasOnly(input, ["siteId", "templateId", "note", "days"])) {
+          return refusal([], "invalid_request", "A link is { siteId, templateId, note?, days? }.");
+        }
+        const siteId = own(input, "siteId");
+        const templateId = own(input, "templateId");
+        const note = own(input, "note");
+        const days = own(input, "days") ?? DEED_FORM_LINK_DAYS.default;
+        if (
+          typeof siteId !== "string" ||
+          !(await siteOfOrganization(tx, who.organizationId, siteId))
+        ) {
+          return refusal(["siteId"], "unknown_site", "There is no such site here.");
+        }
+        if (
+          typeof days !== "number" ||
+          !Number.isInteger(days) ||
+          days < 1 ||
+          days > DEED_FORM_LINK_DAYS.max
+        ) {
+          return refusal(
+            ["days"],
+            "invalid_days",
+            `A link stays open for 1 to ${String(DEED_FORM_LINK_DAYS.max)} days.`,
+          );
+        }
+        let kept: string | null = null;
+        if (note !== undefined && note !== null) {
+          const text = typeof note === "string" ? note.trim() : "";
+          // eslint-disable-next-line no-control-regex
+          if (
+            text === "" ||
+            (text.match(/[\s\S]/gu)?.length ?? 0) > 200 ||
+            /[\u0000-\u001f\u007f-\u009f]/.test(text)
+          ) {
+            return refusal(["note"], "invalid_note", "A note is 1 to 200 characters on one line.");
+          }
+          kept = text;
+        }
+        const unknownTemplate = refusal(
+          ["templateId"],
+          "unknown_deed_template",
+          "There is no approved form with this ID here.",
+        );
+        if (typeof templateId !== "string") return unknownTemplate;
+        const row = await readDeedTemplateRow(tx, who.organizationId, templateId);
+        if (row?.status !== "approved" || row.approvedVersion === null) return unknownTemplate;
+        const template = validateDeedTemplate(
+          await readDeedTemplateVersion(tx, who.organizationId, templateId, row.approvedVersion),
+        );
+        if (!template.ok) return unknownTemplate;
+        if (template.value.paperOnly === true) {
+          return refusal(["templateId"], "paper_only", "This form is for signing on paper.");
+        }
+        const token = randomBytes(32).toString("base64url");
+        const link = await insertDeedFormLink(tx, {
+          organizationId: who.organizationId,
+          id: newRecordId(),
+          siteId,
+          templateId,
+          tokenHash: linkTokenHash(token),
+          note: kept,
+          createdBy: may.userId,
+          lifetimeDays: days,
+        });
+        return { ok: true, value: Object.freeze({ link, token }) };
+      });
+    },
+
+    listDeedFormLinks(context) {
+      return run("listDeedFormLinks", context, async (tx, who) => {
+        const may = await staff(tx, who, "donors.view");
+        if (!may.ok) return may;
+        return { ok: true, value: await listStoredDeedFormLinks(tx, who.organizationId) };
+      });
+    },
+
+    revokeDeedFormLink(context, linkId) {
+      return run("revokeDeedFormLink", context, async (tx, who) => {
+        const may = await staff(tx, who, "donors.edit");
+        if (!may.ok) return may;
+        if (typeof linkId !== "string") {
+          return refusal(["linkId"], "unknown_link", "There is no such link here.");
+        }
+        const revoked = await revokeStoredDeedFormLink(tx, who.organizationId, linkId, may.userId);
+        if (revoked !== undefined) return { ok: true, value: revoked };
+        const stored = await readDeedFormLinkRow(tx, who.organizationId, linkId);
+        return stored === undefined
+          ? refusal(["linkId"], "unknown_link", "There is no such link here.")
+          : LINK_CLOSED();
+      });
+    },
+
     submitDeedForm(context, input) {
       return run("submitDeedForm", context, async (tx, who) => {
         if (who.actor !== DEED_FORM_ACTOR) return NOT_PERMITTED();
@@ -278,6 +460,7 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
             "clientAddress",
             "userAgent",
             "formKey",
+            "link",
           ])
         ) {
           return refusal([], "invalid_request", "A form is { siteId, templateId, answers }.");
@@ -285,12 +468,25 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
         const siteId = own(input, "siteId");
         const templateId = own(input, "templateId");
         if (typeof siteId !== "string" || typeof templateId !== "string") return NOT_OFFERED();
-        const source = await readDeedFormSource(
-          tx,
-          who.organizationId,
-          siteId as never,
-          templateId,
-        );
+        // A donor's link (T-067d1, D-160): its own template, used once, its row locked.
+        const linkToken = own(input, "link");
+        if (linkToken !== undefined && !isLinkToken(linkToken)) return LINK_CLOSED();
+        const viaLink =
+          linkToken === undefined
+            ? undefined
+            : await readLinkedDeedFormSource(
+                tx,
+                who.organizationId,
+                siteId,
+                linkTokenHash(linkToken),
+                true,
+              );
+        if (linkToken !== undefined && viaLink?.templateId !== templateId) {
+          return LINK_CLOSED();
+        }
+        const source =
+          viaLink ??
+          (await readDeedFormSource(tx, who.organizationId, siteId as never, templateId));
         if (source === undefined) return NOT_OFFERED();
         const template = validateDeedTemplate(source.definition);
         if (!template.ok) return NOT_OFFERED();
@@ -395,6 +591,13 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
           });
           // Checked above under the file lock: a mismatch is a bug, not a race.
           if (joined !== fileIds.length) throw new Error("A donor's file couldn't be joined.");
+        }
+        // Used up with the signed form it became, in the same transaction (row locked above).
+        if (
+          viaLink !== undefined &&
+          !(await useDeedFormLink(tx, who.organizationId, viaLink.linkId, id))
+        ) {
+          throw new Error("An open link couldn't be used.");
         }
         return { ok: true, value: Object.freeze({ id, digest, signedAt }) };
       });

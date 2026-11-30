@@ -158,7 +158,13 @@ export type {
   DeedSubmissionView,
   DeedFormView,
 } from "./deed-submissions.js";
-export { DEED_FORM_ACTOR, fillMergeFields } from "./deed-submissions.js";
+export {
+  DEED_FORM_ACTOR,
+  DEED_FORM_LINK_DAYS,
+  fillMergeFields,
+  isLinkToken,
+  linkTokenHash,
+} from "./deed-submissions.js";
 export type {
   LoanDetail,
   LoanOperations,

@@ -625,3 +625,135 @@ describe("photos and files sent with the form (T-067c2c1, D-158)", () => {
     );
   });
 });
+
+describe("links that open the form for one donor (T-067d1, D-160)", () => {
+  it("is made by donor staff for an approved template, keeps only the secret's hash, and opens that form once", async () => {
+    await ready();
+    const w = await world();
+    // A draft, not offered anywhere: a link may still open it once approved.
+    const own = ok(
+      await service.createDeedTemplate(as_(w, w.donors), {
+        copyOf: { starter: "standard-deed" },
+      }),
+    );
+    expect(
+      codes(
+        await service.createDeedFormLink(as_(w, w.donors), {
+          siteId: w.site,
+          templateId: own.id,
+        }),
+      ),
+    ).toEqual(["unknown_deed_template"]);
+    ok(
+      await service.approveDeedTemplate(as_(w, w.donors), own.id, { expectedVersion: 1, ...fresh }),
+    );
+    expect(
+      codes(
+        await service.createDeedFormLink(as_(w, w.cataloger), {
+          siteId: w.site,
+          templateId: own.id,
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    expect(
+      codes(
+        await service.createDeedFormLink(as_(w, w.donors), {
+          siteId: w.site,
+          templateId: own.id,
+          days: 31,
+        }),
+      ),
+    ).toEqual(["invalid_days"]);
+    const made = ok(
+      await service.createDeedFormLink(as_(w, w.donors), {
+        siteId: w.site,
+        templateId: own.id,
+        note: "For Invented Ada Example",
+        days: 7,
+      }),
+    );
+    expect(made.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(made.link).toMatchObject({ templateId: own.id, note: "For Invented Ada Example" });
+    expect(JSON.stringify(made.link)).not.toContain(made.token);
+    const stored = await s.owner.rows<{ token_hash: string }>(sql`
+      SELECT token_hash FROM public.deed_form_links WHERE id = ${made.link.id}::uuid`);
+    expect(stored[0]?.token_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored[0]?.token_hash).not.toBe(made.token);
+    // The linked form: this template, on this site only.
+    const view = ok(await service.deedFormForLink(form(w), w.site, made.token));
+    expect(view.templateId).toBe(own.id);
+    expect(codes(await service.deedFormForLink(form(w), w.otherSite, made.token))).toEqual([
+      "unknown_deed_template",
+    ]);
+    expect(codes(await service.deedFormForLink(as_(w, w.donors), w.site, made.token))).toEqual([
+      "not_permitted",
+    ]);
+    // Not offered on the site, so not without the link.
+    const input = { siteId: w.site, templateId: own.id, answers: answers() };
+    expect(codes(await service.submitDeedForm(form(w), input))).toEqual(["unknown_deed_template"]);
+    const taken = ok(await service.submitDeedForm(form(w), { ...input, link: made.token }));
+    expect(codes(await service.submitDeedForm(form(w), { ...input, link: made.token }))).toEqual([
+      "link_closed",
+    ]);
+    expect(codes(await service.deedFormForLink(form(w), w.site, made.token))).toEqual([
+      "unknown_deed_template",
+    ]);
+    const listed = ok(await service.listDeedFormLinks(as_(w, w.donors)));
+    expect(listed.find((l) => l.id === made.link.id)).toMatchObject({ submissionId: taken.id });
+    expect(codes(await service.revokeDeedFormLink(as_(w, w.donors), made.link.id))).toEqual([
+      "link_closed",
+    ]);
+  });
+
+  it("is withdrawn while open, and a link for another template opens nothing else", async () => {
+    await ready();
+    const w = await world();
+    const made = ok(
+      await service.createDeedFormLink(as_(w, w.donors), {
+        siteId: w.site,
+        templateId: w.templateId,
+      }),
+    );
+    const other = ok(
+      await service.createDeedTemplate(as_(w, w.donors), { copyOf: { starter: "standard-deed" } }),
+    );
+    ok(
+      await service.approveDeedTemplate(as_(w, w.donors), other.id, {
+        expectedVersion: 1,
+        ...fresh,
+      }),
+    );
+    expect(
+      codes(
+        await service.submitDeedForm(form(w), {
+          siteId: w.site,
+          templateId: other.id,
+          answers: answers(),
+          link: made.token,
+        }),
+      ),
+    ).toEqual(["link_closed"]);
+    expect(
+      codes(
+        await service.submitDeedForm(form(w), {
+          siteId: w.site,
+          templateId: w.templateId,
+          answers: answers(),
+          link: "not-a-token",
+        }),
+      ),
+    ).toEqual(["link_closed"]);
+    const revoked = ok(await service.revokeDeedFormLink(as_(w, w.donors), made.link.id));
+    expect(revoked.revokedAt).not.toBeNull();
+    expect(codes(await service.deedFormForLink(form(w), w.site, made.token))).toEqual([
+      "unknown_deed_template",
+    ]);
+    await expect(
+      s.writer.execute(sql`UPDATE public.deed_form_links SET revoked_at = NULL, revoked_by = NULL
+        WHERE id = ${made.link.id}::uuid`),
+    ).rejects.toThrow(/doesn't change/);
+    await expect(s.reader.rows(sql`SELECT count(*) FROM public.deed_form_links`)).rejects.toThrow(
+      /permission denied/,
+    );
+  });
+});

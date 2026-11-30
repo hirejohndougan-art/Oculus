@@ -72,6 +72,7 @@ import {
   listHeldDeedFormFiles,
   listSubmissionFiles,
   readDeedFormSource,
+  readLinkedDeedFormSource,
   submissionFileById,
   type DeedFormFile,
   deleteStoredFile,
@@ -115,7 +116,7 @@ import {
 } from "./access.js";
 import type { Runner } from "./admin.js";
 import { holdsDonorPermission } from "./accessions.js";
-import { DEED_FORM_ACTOR } from "./deed-submissions.js";
+import { DEED_FORM_ACTOR, isLinkToken, linkTokenHash } from "./deed-submissions.js";
 import {
   LeaseLockBusy,
   type FileStore,
@@ -571,6 +572,8 @@ export interface DeedFormFileTarget {
   /** The SHA-256 of the form page's seal (one opening of the form). */
   readonly formKey: string;
   readonly blockId: string;
+  /** A donor's link's secret, when the form was opened from one (T-067d1, D-160). */
+  readonly link?: string;
 }
 
 /** A held file as the donor sees it again: its name, size and type, nothing else. */
@@ -937,13 +940,19 @@ export function fileOperations(
       "This form isn't offered here.",
     );
     if (!isRecordId(form.siteId) || !isRecordId(form.templateId)) return notOffered;
-    const source = await readDeedFormSource(
-      tx,
-      who.organizationId,
-      form.siteId as never,
-      form.templateId,
-    );
-    if (source === undefined) return notOffered;
+    // A form opened from a donor's link takes files for the link's template (D-160).
+    const source =
+      form.link === undefined
+        ? await readDeedFormSource(tx, who.organizationId, form.siteId as never, form.templateId)
+        : isLinkToken(form.link)
+          ? await readLinkedDeedFormSource(
+              tx,
+              who.organizationId,
+              form.siteId,
+              linkTokenHash(form.link),
+            )
+          : undefined;
+    if (source?.templateId !== form.templateId) return notOffered;
     const template = validateDeedTemplate(source.definition);
     if (!template.ok || template.value.paperOnly === true) return notOffered;
     const block = template.value.sections
