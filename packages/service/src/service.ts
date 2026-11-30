@@ -3576,7 +3576,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       },
     ),
     ...shareOperations(db, run, outside),
-    ...accessionOperations(run),
+    ...accessionOperations(run, searchTimeoutMs),
     ...storageOperations(run),
     ...themeOperations(run),
     ...loanOperations(run),

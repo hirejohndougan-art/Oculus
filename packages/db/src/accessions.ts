@@ -20,6 +20,7 @@
 import {
   isOrganizationId,
   isRecordId,
+  isSiteId,
   validateRecord,
   type Accession,
   type AccessionHold,
@@ -30,7 +31,7 @@ import {
 } from "@oculus/core";
 import { readRecordClosure } from "./catalog.js";
 import type { Queryable } from "./client.js";
-import { sql } from "./sql.js";
+import { sql, type Sql } from "./sql.js";
 
 /**
  * The writer's privileges (roles.ts): accessions are made and changed, never
@@ -117,27 +118,66 @@ export async function readAccession(
 }
 
 /**
+ * Whether accession `a` (an alias of `public.accessions`) is connected to
+ * one of `sites` (S-059a, D-148), as SQL: its source agent, or a record it
+ * names, or one filed below them, has its home there. The same reach as
+ * `sitesBelow` over the same records (`source_agent_id` and
+ * `accession_records` are kept from the definition by the database), so a
+ * whole page is decided in the statement that reads it (S-083).
+ */
+function connectedTo(a: Sql, sites: readonly string[]): Sql {
+  return sql`EXISTS (
+    WITH RECURSIVE down(id) AS (
+      (SELECT ${a}.source_agent_id WHERE ${a}.source_agent_id IS NOT NULL
+       UNION
+       SELECT ar.record_id FROM public.accession_records ar
+       WHERE ar.organization_id = ${a}.organization_id AND ar.accession_id = ${a}.id)
+      UNION
+      SELECT r.id FROM public.records r JOIN down
+        ON r.organization_id = ${a}.organization_id
+       AND (r.parent_id = down.id OR r.represents_id = down.id)
+    )
+    SELECT 1 FROM public.records r JOIN down ON r.id = down.id
+    WHERE r.organization_id = ${a}.organization_id AND r.site_id = ANY(${sites}::uuid[]))`;
+}
+
+/**
  * A page of the organization's accessions, newest first (by when they were
  * made, then ID); `before` is the last ID of the page before.
+ *
+ * With `sites`, only the accessions connected to one of those sites
+ * (D-148), chosen in this one statement (S-083): a page is full unless it
+ * is the last, and `before` counts only if it is itself connected, so the
+ * ID of another site's accession answers exactly like one that doesn't
+ * exist (no rows). The statement reads the records below each accession it
+ * passes over, so callers give it a `statement_timeout`.
  */
 export async function listAccessions(
   db: Queryable,
   organizationId: OrganizationId,
-  options: { readonly before?: string; readonly limit?: number } = {},
+  options: {
+    readonly before?: string;
+    readonly limit?: number;
+    readonly sites?: readonly string[];
+  } = {},
 ): Promise<readonly StoredAccession[]> {
   if (!isOrganizationId(organizationId)) return [];
   const limit = Math.min(Math.max(1, Math.trunc(options.limit ?? MAX_ACCESSION_PAGE)), 1000);
+  const sites = options.sites?.filter((site) => isSiteId(site));
+  if (sites?.length === 0) return [];
   const before = options.before;
+  if (before !== undefined && !isRecordId(before)) return [];
+  const shown = (a: Sql): Sql => (sites === undefined ? sql`true` : connectedTo(a, sites));
   const after =
-    before !== undefined && isRecordId(before)
-      ? sql`AND (created_at, id) < (SELECT created_at, id FROM public.accessions
-                                     WHERE organization_id = ${organizationId}::uuid
-                                       AND id = ${before}::uuid)`
-      : sql``;
+    before === undefined
+      ? sql``
+      : sql`AND (a.created_at, a.id) < (SELECT b.created_at, b.id FROM public.accessions b
+                                         WHERE b.organization_id = ${organizationId}::uuid
+                                           AND b.id = ${before}::uuid AND ${shown(sql`b`)})`;
   const rows = await db.rows<AccessionRow>(sql`
-    SELECT ${COLUMNS} FROM public.accessions
-    WHERE organization_id = ${organizationId}::uuid ${after}
-    ORDER BY created_at DESC, id DESC
+    SELECT ${COLUMNS} FROM public.accessions a
+    WHERE a.organization_id = ${organizationId}::uuid ${after} AND ${shown(sql`a`)}
+    ORDER BY a.created_at DESC, a.id DESC
     LIMIT ${limit}`);
   return Object.freeze(rows.map(stored));
 }
