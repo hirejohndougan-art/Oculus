@@ -31,7 +31,7 @@ import {
 } from "@oculus/core";
 import { readRecordClosure } from "./catalog.js";
 import type { Queryable } from "./client.js";
-import { sql, type Sql } from "./sql.js";
+import { sql } from "./sql.js";
 
 /**
  * The writer's privileges (roles.ts): accessions are made and changed, never
@@ -118,18 +118,6 @@ export async function readAccession(
 }
 
 /**
- * Whether accession `a` (an alias of `public.accessions`) names a record in
- * `reach` (below), as SQL: its source agent or a record it produced
- * (`source_agent_id` and `accession_records` are kept from the definition
- * by the database).
- */
-function namesReached(a: Sql): Sql {
-  return sql`(${a}.source_agent_id IN (SELECT id FROM reach)
-    OR EXISTS (SELECT 1 FROM public.accession_records ar JOIN reach ON reach.id = ar.record_id
-               WHERE ar.organization_id = ${a}.organization_id AND ar.accession_id = ${a}.id))`;
-}
-
-/**
  * A page of the organization's accessions, newest first (by when they were
  * made, then ID); `before` is the last ID of the page before.
  *
@@ -143,11 +131,14 @@ function namesReached(a: Sql): Sql {
  * filed below them, has its home on one of the sites (`sitesBelow` asks the
  * same of one accession, from the named records down). Here it is asked
  * once for the whole statement, from the sites up: `reach` is every record
- * of those sites and everything they are filed under or represent, and an
- * accession is connected when it names one of them. Its cost follows the
- * size of the person's own sites, not the organization's accessions or what
- * other sites' accessions name (S-083's review). Callers still give the
- * statement a `statement_timeout`.
+ * of those sites and everything they are filed under or represent, and
+ * `mine` the accessions naming one of them (`source_agent_id` and
+ * `accession_records` are kept from the definition by the database). Both
+ * are plain joins, built once: asking each accession in turn whether it
+ * names a record in `reach` made the planner read `reach` again for every
+ * accession (S-083's reviews). The statement still reads the sites' records
+ * and the organization's accession links on every page, so callers give it
+ * a `statement_timeout`.
  */
 export async function listAccessions(
   db: Queryable,
@@ -164,10 +155,10 @@ export async function listAccessions(
   if (sites?.length === 0) return [];
   const before = options.before;
   if (before !== undefined && !isRecordId(before)) return [];
-  const reach =
-    sites === undefined
-      ? sql``
-      : sql`WITH RECURSIVE reach(id) AS (
+  const scoped = sites !== undefined;
+  const mine = !scoped
+    ? sql``
+    : sql`WITH RECURSIVE reach(id) AS (
           SELECT r.id FROM public.records r
           WHERE r.organization_id = ${organizationId}::uuid AND r.site_id = ANY(${sites}::uuid[])
           UNION
@@ -177,18 +168,27 @@ export async function listAccessions(
             ON r.organization_id = ${organizationId}::uuid AND r.id = reach.id
           CROSS JOIN LATERAL (VALUES (r.parent_id), (r.represents_id)) AS up(id)
           WHERE up.id IS NOT NULL
+        ),
+        mine(id) AS (
+          SELECT ar.accession_id FROM public.accession_records ar
+          JOIN reach ON reach.id = ar.record_id
+          WHERE ar.organization_id = ${organizationId}::uuid
+          UNION
+          SELECT s.id FROM public.accessions s JOIN reach ON reach.id = s.source_agent_id
+          WHERE s.organization_id = ${organizationId}::uuid
         )`;
-  const shown = (a: Sql): Sql => (sites === undefined ? sql`true` : namesReached(a));
   const after =
     before === undefined
       ? sql``
-      : sql`AND (a.created_at, a.id) < (SELECT b.created_at, b.id FROM public.accessions b
-                                         WHERE b.organization_id = ${organizationId}::uuid
-                                           AND b.id = ${before}::uuid AND ${shown(sql`b`)})`;
+      : sql`AND (a.created_at, a.id) < (
+              SELECT b.created_at, b.id FROM public.accessions b
+              ${scoped ? sql`JOIN mine shown ON shown.id = b.id` : sql``}
+              WHERE b.organization_id = ${organizationId}::uuid AND b.id = ${before}::uuid)`;
   const rows = await db.rows<AccessionRow>(sql`
-    ${reach}
+    ${mine}
     SELECT ${COLUMNS} FROM public.accessions a
-    WHERE a.organization_id = ${organizationId}::uuid ${after} AND ${shown(sql`a`)}
+    ${scoped ? sql`JOIN mine ON mine.id = a.id` : sql``}
+    WHERE a.organization_id = ${organizationId}::uuid ${after}
     ORDER BY a.created_at DESC, a.id DESC
     LIMIT ${limit}`);
   return Object.freeze(rows.map(stored));
