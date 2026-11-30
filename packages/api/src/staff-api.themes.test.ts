@@ -310,7 +310,7 @@ describe("a site's design draft over HTTP (T-084b)", () => {
     const live = await call("GET", `/api/sites/${site}/theme`, { as: "manager" });
     const liveBefore = live.json;
     expect((await call("GET", `/api/sites/${site}/design`, { as: "manager" })).json).toEqual({
-      draft: { theme: null },
+      draft: { theme: null, menus: null },
     });
     // A draft needs If-None-Match the first time.
     expect(
@@ -386,5 +386,79 @@ describe("a site's design draft over HTTP (T-084b)", () => {
       body: { now: true },
     });
     expect(stray.status).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe("a site's menus over HTTP (T-084c)", () => {
+  it("saves menus as a draft, publishes them live, and refuses a bad link", async () => {
+    const site = w.a1;
+    const before = await call("GET", `/api/sites/${site}/menus`, { as: "manager" });
+    expect([before.status, before.json]).toEqual([
+      200,
+      { menus: { main: [], footer: [] }, version: 0 },
+    ]);
+    const menus = {
+      main: [{ label: "Home", link: { type: "home" } }],
+      footer: [{ label: "Visit", link: { type: "url", url: "https://example.org/visit" } }],
+    };
+    expect(
+      (await call("PUT", `/api/sites/${site}/design/menus`, { as: "manager", body: menus })).status,
+    ).toBe(428);
+    const bad = await call("PUT", `/api/sites/${site}/design/menus`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { main: [{ label: "x", link: { type: "url", url: "javascript:alert(1)" } }] },
+    });
+    expect([bad.status, issueCodes(bad)]).toEqual([422, ["invalid_url"]]);
+    const stray = await call("PUT", `/api/sites/${site}/design/menus`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { ...menus, sidebar: [] },
+    });
+    expect(stray.status).toBeGreaterThanOrEqual(400);
+    const saved = await call("PUT", `/api/sites/${site}/design/menus`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: menus,
+    });
+    expect([saved.status, saved.res.headers.etag]).toEqual([200, '"v1"']);
+    expect((await call("GET", `/api/sites/${site}/menus`, { as: "manager" })).json).toEqual(
+      before.json,
+    );
+    const published = await call("POST", `/api/sites/${site}/design/publish`, {
+      as: "manager",
+      body: {},
+    });
+    expect([published.status, published.json]).toEqual([200, { published: ["menus"] }]);
+    expect((await call("GET", `/api/sites/${site}/menus`, { as: "manager" })).json).toEqual({
+      menus,
+      version: 1,
+    });
+  });
+
+  it("answers 404 for a site out of reach, and needs CSRF to save", async () => {
+    for (const [who, site] of [
+      ["manager", w.a2],
+      ["cataloger", w.a1],
+      ["stranger", w.a1],
+    ] as const) {
+      expect((await call("GET", `/api/sites/${site}/menus`, { as: who })).status).toBe(404);
+      expect(
+        (
+          await call("PUT", `/api/sites/${site}/design/menus`, {
+            as: who,
+            headers: { "if-none-match": "*" },
+            body: { main: [] },
+          })
+        ).status,
+      ).toBe(404);
+    }
+    const noCsrf = await call("PUT", `/api/sites/${w.a1}/design/menus`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { main: [] },
+      csrf: false,
+    });
+    expect(noCsrf.status).toBe(403);
   });
 });
