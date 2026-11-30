@@ -36,6 +36,7 @@ import {
   fitInBox,
   imageDimensions,
   renderThumbnail,
+  renderRegion,
   vp8lGroupBytes,
   withinLimits,
   WEBP_DECODER_MIN_VERSION,
@@ -977,6 +978,67 @@ describe("large JPEGs from their DC terms, at 1/8 (T-074a)", () => {
   it("renders a 480-pixel thumbnail of a 7,000² photograph", async () => {
     const thumb = decodeJpeg(await renderThumbnail("image/jpeg", flatJpeg(7000, 7000), 480));
     expect({ width: thumb.width, height: thumb.height }).toEqual({ width: 480, height: 480 });
+  });
+
+  it("refuses a region of a JPEG too large to decode whole, rather than reading the 1/8 image (review of T-074a)", async () => {
+    // Left half black, right half white. A region's coordinates are the full
+    // image's: the 1/8 decode would put the white half inside the first tile.
+    const big = blockJpeg(7000, 7000, (k, bx) => (k === 0 ? (bx < 438 ? 0 : 255) : 128));
+    expect(planDecode("image/jpeg", big, THUMBNAIL_LIMITS).scale).toBe(JPEG_DC_SCALE);
+    const job = { x: 0, y: 0, w: 512, h: 512, width: 512, height: 512 };
+    await expect(renderRegion("image/jpeg", big, job)).rejects.toThrow("too_large");
+    await expect(renderRegion("image/jpeg", big, { ...job, x: 4096 })).rejects.toThrow("too_large");
+    // The thumbnail of the same file is still made from its DC terms.
+    const thumb = decodeJpeg(await renderThumbnail("image/jpeg", big, 480));
+    expect({ width: thumb.width, height: thumb.height }).toEqual({ width: 480, height: 480 });
+    // A JPEG within the budget whole still gives its regions.
+    const small = decodeJpeg(await renderRegion("image/jpeg", flatJpeg(2048, 2048), job));
+    expect({ width: small.width, height: small.height }).toEqual({ width: 512, height: 512 });
+  });
+
+  it("refuses DC scans out of T.81's order, so repeated scans can't multiply the work (review of T-074a)", () => {
+    const refused = (name: string, bytes: Buffer): void => {
+      expect(planDecode("image/jpeg", bytes, THUMBNAIL_LIMITS).scale, name).toBe(JPEG_DC_SCALE);
+      expect(() => decodeImage("image/jpeg", bytes, THUMBNAIL_LIMITS), name).toThrow("jpeg_scan");
+    };
+    const repeat = (bytes: Buffer, nth: number, times: number): Buffer => {
+      const start = segmentAt(bytes, 0xda, nth);
+      // The scan runs to the next scan, or to the end of image.
+      const next = (): number => {
+        try {
+          return segmentAt(bytes, 0xda, nth + 1);
+        } catch {
+          return bytes.length - 2;
+        }
+      };
+      const end = next();
+      const scan = bytes.subarray(start, end);
+      return Buffer.concat([
+        bytes.subarray(0, end),
+        ...Array.from({ length: times }, () => scan),
+        bytes.subarray(end),
+      ]);
+    };
+    const grey = (options: Parameters<typeof blockJpeg>[3]): Buffer =>
+      blockJpeg(4000, 4000, () => 128, { sampling: [[1, 1]], ...options });
+    // Progressive, Al 1 then a refinement (Ah 1, Al 0): the refinement again
+    // has Ah 1 where the last Al was 0 (T.81 G.1.1.1.2).
+    const refined = grey({ progressive: true, successive: 1 });
+    expect(decodeImage("image/jpeg", refined, THUMBNAIL_LIMITS).width).toBe(500);
+    refused("a DC refinement repeated", repeat(refined, 1, 1));
+    refused("a DC refinement repeated many times", repeat(refined, 1, 40));
+    // A second DC first scan of the same component.
+    refused("a DC first scan repeated", repeat(grey({ progressive: true }), 0, 1));
+    // A refinement before any first scan.
+    const early = grey({ progressive: true, successive: 1 });
+    const first = segmentAt(early, 0xda, 0);
+    const second = segmentAt(early, 0xda, 1);
+    refused(
+      "a refinement before the first scan",
+      Buffer.concat([early.subarray(0, first), early.subarray(second)]),
+    );
+    // Sequential: a component in two scans.
+    refused("a sequential scan repeated", repeat(grey({}), 0, 1));
   });
 
   it("refuses broken tables, codes and data rather than guessing", () => {

@@ -1215,6 +1215,12 @@ interface DcComponent {
   /** The DC quantizer, taken at the first scan that holds the component. */
   q0: number;
   pred: number;
+  /**
+   * The DC point transform of the component's last DC scan, or -1 before
+   * its first (T.81 G.1.1.1.2: a refinement's Ah is the last Al). A
+   * sequential scan sets 0x10, so nothing may follow it.
+   */
+  dcAl: number;
 }
 
 /** A refusal while reading the entropy-coded data (a fixed code). */
@@ -1328,6 +1334,7 @@ export function decodeJpegDc(b: Uint8Array): { width: number; height: number; da
         dc: new Int32Array(mcusX * c.h * mcusY * c.v),
         q0: -1,
         pred: 0,
+        dcAl: -1,
       }));
     } else if (marker === 0xda) {
       if (components === undefined) dcRefuse("jpeg_marker");
@@ -1372,6 +1379,14 @@ export function decodeJpegDc(b: Uint8Array): { width: number; height: number; da
           ? "sequential"
           : dcRefuse("jpeg_scan");
       if (mode !== "skip") {
+        // Each component's DC scans in T.81's order, each at most once: one
+        // sequential scan, or a first scan then refinements whose Ah is the
+        // last Al (so Al falls each time). Repeated scans would otherwise
+        // cost a bit a block each, as many times as the file holds them.
+        for (const s of scan) {
+          if (mode === "dc_refine" ? s.c.dcAl !== ah : s.c.dcAl !== -1) dcRefuse("jpeg_scan");
+          s.c.dcAl = mode === "sequential" ? 0x10 : al;
+        }
         for (const s of scan) {
           if (s.c.q0 < 0) {
             const q = quant[s.c.tq];
@@ -1993,8 +2008,9 @@ export async function decodeAny(
   bytes: Uint8Array,
   limits: ImageLimits,
   check: DecodeCheck = "planned",
+  scaled = true,
 ): Promise<Rgba> {
-  if (format !== "image/webp") return decodeImage(format, bytes, limits, check);
+  if (format !== "image/webp") return decodeImage(format, bytes, limits, check, scaled);
   const plan = check === "planned" ? planDecode(format, bytes, limits) : undefined;
   const body = check === "planned" ? walkWebp(bytes).body : bytes;
   let image: ReturnType<WebpDecode>;
@@ -2026,6 +2042,7 @@ export function decodeImage(
   bytes: Uint8Array,
   limits: ImageLimits,
   check: DecodeCheck = "planned",
+  scaled = true,
 ): Rgba {
   if (format === "image/webp") throw new ImageRefused("format");
   const size = check === "planned" ? planDecode(format, bytes, limits) : undefined;
@@ -2037,6 +2054,8 @@ export function decodeImage(
       // the segments walked, each exactly as long as what it reads.
       const canonical = check === "planned" ? walkJpeg(bytes, true, true).canonical : undefined;
       if (check === "planned" && canonical === undefined) throw new ImageRefused("jpeg_marker");
+      // A region is in the full image's coordinates: no scaled decode for it.
+      if (size?.scale !== undefined && !scaled) throw new ImageRefused("too_large");
       if (size?.scale === JPEG_DC_SCALE && canonical !== undefined) {
         // Too large to decode whole: its DC terms, at 1/8 (T-074a).
         const small = decodeJpegDc(canonical);
@@ -2288,7 +2307,9 @@ export async function renderRegion(
   ) {
     throw new ImageRefused("bad_region");
   }
-  const image = flatten(await decodeAny(format, bytes, THUMBNAIL_LIMITS, check));
+  // Never the 1/8 decode of a large JPEG (T-074a): the job's coordinates
+  // are the full image's, so its region would be another part of it.
+  const image = flatten(await decodeAny(format, bytes, THUMBNAIL_LIMITS, check, false));
   if (
     !wholeNumber(job.x, 0, image.width - 1) ||
     !wholeNumber(job.y, 0, image.height - 1) ||
