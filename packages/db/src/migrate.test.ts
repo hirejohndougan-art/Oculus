@@ -87,7 +87,6 @@ const ALL_TABLES = [
   "site_passwords",
   "site_menus",
   "site_pages",
-  "site_themes",
   "site_public_access",
   "site_public_access_events",
   "site_themes",

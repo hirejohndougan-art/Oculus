@@ -59,6 +59,14 @@ const COVERED = [
   // Both tables are newer than the seed (0048): their rows are written and
   // upgraded by a test of their own below.
   "0142_file_scan_release.sql",
+  // 0152 (T-080f2, W2; built as 0092) widens sign_in_throttles' key check
+  // again, for a visitor's wrong site passwords (the seed's signInKeys, as
+  // for 0072).
+  "0152_site_public_access.sql",
+  // 0155 (T-080d3, W4; built as 0096) adds the facet columns to
+  // public_search_documents. That table is newer than the seed (0154): its
+  // rows are written and upgraded by a test of their own below.
+  "0155_public_search_facets.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -556,6 +564,55 @@ describe("upgrading a database that holds data", () => {
         SELECT state, released_at IS NOT NULL AS released FROM public.file_scans
         WHERE organization_id = ${org}::uuid AND sha256 = ${hash("b")}`),
     ).toEqual([{ state: "pending", released: true }]);
+  });
+
+  it("keeps public search documents through 0155's new facet columns", async () => {
+    // Everything before 0155: search documents as 0154 made them.
+    const { db, url } = await migratedTo("0155");
+    const org = randomUUID();
+    const site = randomUUID();
+    const records = [randomUUID(), randomUUID()];
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      for (const [n, record] of records.entries()) {
+        await q.execute(sql`
+          INSERT INTO public.public_search_documents (organization_id, site_id, record_id, document)
+          VALUES (${org}::uuid, ${site}::uuid, ${record}::uuid,
+            to_tsvector('simple', ${n === 0 ? "invented harbour ledger" : "invented lighthouse map"}))`);
+      }
+    });
+    const documents = () =>
+      db.rows<{ record: string; document: string }>(sql`
+        SELECT record_id::text AS record, document::text AS document
+        FROM public.public_search_documents
+        WHERE organization_id = ${org}::uuid ORDER BY record_id`);
+    const before = await documents();
+    expect(before).toHaveLength(2);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0155_public_search_facets.sql");
+
+    // The same rows and words; no facet values until the next pass writes them.
+    expect(await documents()).toEqual(before);
+    expect(
+      await db.rows<{ types: string[]; subjects: string[]; decades: number[] }>(sql`
+        SELECT types, subjects, decades FROM public.public_search_documents
+        WHERE organization_id = ${org}::uuid`),
+    ).toEqual([
+      { types: [], subjects: [], decades: [] },
+      { types: [], subjects: [], decades: [] },
+    ]);
+    // And the new limits hold for them: at most 50 values of a kind.
+    await expect(
+      db.execute(sql`UPDATE public.public_search_documents
+        SET decades = ARRAY(SELECT generate_series(1000, 1500, 10))
+        WHERE organization_id = ${org}::uuid`),
+    ).rejects.toThrow();
   });
 
   it("names every later migration that changes an existing table", () => {
