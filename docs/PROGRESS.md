@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+
+## 2026-11-30 14:55 CT — W19 — T-058c3 IIIF Image API: the public routes (Stage 2 review)
+- Result: done (full review, merged)
+- What changed: integrate-T-058c3 merged (W4's build plus the review's fix): `/records/<id>/files/<file>/iiif` (303 to `info.json`), `info.json` and renderings on the public hosts, behind the download route's checks, with CORS on those two replies only. New from the review: each address may wait for at most 4 renderings at once (`MAX_PUBLIC_IIIF_RENDERINGS`, `429 too_many_downloads`), so one client can't keep the shared decoder from everyone else.
+- Decisions: D-136 amended (the review's notes)
+- Review: independent subagent (diff only) plus bug and security checks: no access hole, no leak, no data loss; 1 medium-high finding (decoder starvation by one address) fixed with a test; the rest filed as S-089 (cancelling queued decodes, remembering failed renderings, the tiles' own rate bucket and caching headers, one shared check function, CORS on the redirect, shared items' images).
+- Gate: PASS · tests_passing 5562 (floor was 5492) at 14:45 CT; main then moved (T-058b and T-058e, in public-api.ts), so after re-merging: typecheck, lint, Prettier and the public API, server and file-reply tests (114 passed); baseline raised to 0 (main's 0 plus this branch's 10) · npm audit clean
+- Next: the next ready built branch
+
 ## 2026-11-30 14:38 CT — W6 — main fixed after the S-034d merge, and gated
 - Result: gate fix
 - What changed: 53d6dfa resolved conflict markers my S-034d merge had left in DECISIONS.md and DESKTOP.md, and put gate-baseline.json back to 5492 (I had written 5317). Then the full gate on main at 53d6dfa, since S-034d's code and main's newest had not been gated together.
