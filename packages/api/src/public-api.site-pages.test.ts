@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { newSiteId } from "@oculus/core";
+import { csrfTokenFor, newSiteId } from "@oculus/core";
 import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
@@ -23,7 +23,20 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
-import { actorOf, makeObject, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
+import { pngOf } from "../../service/src/images.fixtures.js";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { CSRF_HEADER, FILE_NAME_HEADER } from "./staff-api.js";
+import {
+  INC,
+  actorOf,
+  fullSession,
+  makeAs,
+  makeObject,
+  makeWorld,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
 
 const ADMIN = "http://localhost";
 const PUBLIC = "http://127.0.0.1";
@@ -253,5 +266,97 @@ describe("a site's own pages and menus on its public host", () => {
     const mine = await reader.rows<{ page: { publicRecords: unknown } | null }>(sql`
       SELECT public.public_site_page(${w.a}::uuid, ${w.a1}::uuid, '/about') AS page`);
     expect(mine[0]?.page?.publicRecords).toEqual([]);
+  });
+});
+
+describe("image blocks on the public host (T-084d4)", () => {
+  it("draw a public asset's first image, with the block's description, and nothing else", async () => {
+    const token = (await fullSession(w.db, w.root, w.a)).token;
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        "t-asset",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const asset = (title: string) => ({
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title,
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const upload = async (record: string, body: Buffer, name: string) => {
+      const r = await app.inject({
+        method: "POST",
+        url: `/api/records/${record}/files`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+          "content-type": "application/octet-stream",
+          "if-match": '"v1"',
+          [FILE_NAME_HEADER]: encodeURIComponent(name),
+        },
+        payload: body,
+      });
+      expect([200, 201], r.body).toContain(r.statusCode);
+      return r.json<{ file: { id: string } }>().file.id;
+    };
+    const photo = await makeAs(w, w.a, w.a1, asset("An invented photograph"));
+    await upload(photo, Buffer.from("An invented caption file."), "caption.txt");
+    const png = await upload(photo, pngOf(64, 48, new Uint8Array([0])), "private-name.png");
+    await publishAs(w, w.a, photo);
+    const unpublished = await makeAs(w, w.a, w.a1, asset("An invented draft photograph"));
+    const draftPng = await upload(unpublished, pngOf(32, 32, new Uint8Array([1])), "draft.png");
+    await publishDesign(
+      {
+        pages: [
+          {
+            id: ABOUT,
+            title: "About",
+            address: "/about",
+            blocks: [
+              {
+                type: "image",
+                recordId: photo,
+                description: 'The "Harbour" at dawn',
+                caption: "Invented <harbour>, 1909",
+              },
+              { type: "image", recordId: unpublished, description: "Not yet public" },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/about", BROWSER);
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain(`src="/site/images/${photo}/${png}"`);
+    expect(page.body).toContain('alt="The &quot;Harbour&quot; at dawn"');
+    expect(page.body).toContain("<figcaption>Invented &lt;harbour&gt;, 1909</figcaption>");
+    expect(page.body).not.toContain("private-name");
+    // The unpublished asset's image is left out, never named.
+    expect(page.body).not.toContain(unpublished);
+    expect(page.body).not.toContain(draftPng);
+    expect(page.body).not.toContain("Not yet public");
+    // The image is sent inline from the public host, under the files' own rules.
+    const image = await get(`/site/images/${photo}/${png}`);
+    expect([image.statusCode, image.headers["content-type"]]).toEqual([200, "image/png"]);
+    expect(String(image.headers["content-disposition"])).toMatch(/^inline/);
+    expect(image.headers["x-content-type-options"]).toBe("nosniff");
+    for (const path of [
+      `/site/images/${unpublished}/${draftPng}`,
+      `/site/images/${photo}/${draftPng}`,
+      `/site/images/${photo}/not-an-id`,
+    ]) {
+      expect([path, (await get(path)).statusCode]).toEqual([path, 404]);
+    }
+    // Not from the admin's host.
+    expect((await get(`/site/images/${photo}/${png}`, undefined, "localhost")).statusCode).not.toBe(
+      200,
+    );
   });
 });

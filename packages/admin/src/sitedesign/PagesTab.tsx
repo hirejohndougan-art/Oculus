@@ -481,7 +481,8 @@ function BlockFields(props: {
       return (
         <>
           <TextInput
-            label="The record's ID"
+            label="The digital asset's record ID"
+            help="Its first image shows while the asset is public on this site."
             value={block.recordId}
             isRequired
             onChange={(recordId) => {
