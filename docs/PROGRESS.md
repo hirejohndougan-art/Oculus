@@ -7,7 +7,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - What changed: independent subagent review of autopilot/S-059a, then the bug and security checks. Fixed: moving a record an accession names (or a donor with contact details) to another site takes `donors.edit` on both sites, so nobody pulls another site's accession or contact into their own register (`in_donor_register`; the test fails without it); a donor's connection is read over all its accessions, not the newest 200. Filed S-083 (the list's paging cursor and cost, `duplicate_number` across sites).
 - Decisions: D-148 amended (moving between sites)
 - Review: independent review: no must-fix, two should-fix (both fixed), notes filed as S-083; update can't detach or attach, missing and not-connected answer alike, nothing reaches public output
-- Gate: PASS · tests_passing 5302 on main as of 13:55 CT (was 5298); main then moved (S-014, S-057, T-058a, T-069a), so after the last merge W16 re-ran typecheck and the accession and permission tests (PASS) rather than a third full gate, and raised the floor by this branch's 3 tests to 5324 · npm audit clean
+- Gate: PASS · tests_passing 5302 on main as of 13:55 CT (was 5298); main then moved (S-014, S-057, T-058a, T-069a), so after the last merge W16 re-ran typecheck and the accession and permission tests (PASS) rather than a third full gate, and raised the floor to main's plus this branch's 3 tests · npm audit clean
 - Next: S-059b once T-018b, T-066a and T-066c are merged; other ready branches
 ## 2026-11-30 14:10 CT — W19 — S-034g Desktop: a way out when the secret key is truly lost (Stage 2 review)
 - Result: done (full review, merged)
