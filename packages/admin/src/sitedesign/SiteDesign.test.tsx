@@ -522,3 +522,152 @@ describe("review fixes (T-084a, Stage 2)", () => {
     expect(screen.queryByRole("img", { name: "Invented Archive, in gold letters" })).toBeNull();
   });
 });
+
+// T-084a2b1: what the reviews' second pass asked tests for, and the fixes with them.
+describe("conflicts, focus and the logo's upload (T-084a2b1)", () => {
+  const LOGO = {
+    id: "00000000-0000-4000-8000-0000000000aa",
+    size: 1000,
+    mediaType: "image/png",
+    width: 200,
+    height: 60,
+    description: "Invented Archive, in gold letters",
+    version: 2,
+    setAt: "2026-11-30T10:00:00.000Z",
+    scan: "clean",
+  };
+
+  it("answers a first choice someone else made first, and says when their version can't be loaded", async () => {
+    let stored: unknown = null;
+    let failing = false;
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: () =>
+        // The first reload is refused (a 4xx, which isn't tried again by itself).
+        failing ? [429, { error: "rate_limited" }] : [200, { settings: stored }],
+      [`PUT /api/sites/${SITE_1}/theme`]: (s) => {
+        if (s.headers["if-none-match"] === "*") {
+          stored = { ...VIEW, themeKey: "plain-access", version: 1 };
+          failing = true;
+          return [412, { error: "version_conflict" }];
+        }
+        stored = { ...VIEW, themeKey: "reading-room", version: 2 };
+        return [200, { settings: stored }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/themes`);
+    await user.click(await screen.findByRole("button", { name: "Use Reading Room" }));
+    expect(await screen.findByText(/Someone else changed this while you had it open/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Load their version" }));
+    // The reload failed: said, with the button still there to try again.
+    expect(await screen.findByText(/Their version couldn.t be loaded/)).toBeTruthy();
+    failing = false;
+    await user.click(screen.getByRole("button", { name: "Load their version" }));
+    const loaded = await screen.findByText("Their version is loaded. Make your change again.");
+    expect(loaded.closest('[role="status"]')).toBe(document.activeElement);
+    expect(screen.queryByText(/Someone else changed this/)).toBeNull();
+    // Their choice shows, and the next choice starts from its version.
+    expect(
+      within(screen.getByText("Plain Access").closest("li") as HTMLElement).getByText(
+        "This site's theme",
+      ),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Use Reading Room" }));
+    expect(await screen.findByText("The site now uses Reading Room.")).toBeTruthy();
+    expect(sent.filter((s) => s.method === "PUT")[1]?.headers["if-match"]).toBe('"v1"');
+  });
+
+  it("answers a description someone else changed first, and gives focus back on Cancel", async () => {
+    let logo = { ...LOGO };
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/logo`]: () => [200, { logo }],
+      [`PUT /api/sites/${SITE_1}/logo/description`]: () => {
+        logo = { ...LOGO, version: 3, description: "Described by someone else" };
+        return [412, { error: "version_conflict" }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/theme-settings`);
+    await screen.findByRole("img", { name: "Invented Archive, in gold letters" });
+    // Cancel: focus goes back to the logo's buttons, not to nowhere.
+    await user.click(screen.getByRole("button", { name: "Change description" }));
+    const box = screen.getByRole("textbox", { name: /The logo's description/ });
+    expect(document.activeElement).toBe(box);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("group", { name: "The site's logo" }));
+    });
+    await user.click(screen.getByRole("button", { name: "Change description" }));
+    await user.type(screen.getByRole("textbox", { name: /The logo's description/ }), " again");
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+    expect(await screen.findByText(/Someone else changed this while you had it open/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Load their version" }));
+    expect(
+      await screen.findByText("Their version is loaded. Make your change again."),
+    ).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Described by someone else" })).toBeTruthy();
+    expect(screen.queryByText(/Someone else changed this/)).toBeNull();
+  });
+
+  it("saves a new logo, then starts the file field again", async () => {
+    let logo: unknown = null;
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/logo`]: () =>
+        logo === null ? [404, { error: "not_found" }] : [200, { logo }],
+    });
+    const uploads: { url: string; headers: Record<string, string> }[] = [];
+    class FakeXhr {
+      upload = { onprogress: null };
+      status = 0;
+      responseText = "";
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      private url = "";
+      private headers: Record<string, string> = {};
+      open(_method: string, url: string) {
+        this.url = url;
+      }
+      setRequestHeader(name: string, value: string) {
+        this.headers[name] = value;
+      }
+      send() {
+        uploads.push({ url: this.url, headers: this.headers });
+        setTimeout(() => {
+          logo = { ...LOGO, description: "Invented logo", version: 1 };
+          this.status = 201;
+          this.responseText = JSON.stringify({ logo });
+          this.onload?.();
+        }, 0);
+      }
+      abort() {
+        // Never aborted here.
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/theme-settings`);
+    const field = await screen.findByLabelText<HTMLInputElement>("Logo image");
+    await user.upload(field, new File([new Uint8Array(8)], "logo.png", { type: "image/png" }));
+    await user.type(screen.getByRole("textbox", { name: /What the logo shows/ }), "Invented logo");
+    await user.click(screen.getByRole("button", { name: "Save logo" }));
+    expect(await screen.findByText("Logo saved.")).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "Invented logo" })).toBeTruthy();
+    // No version goes with a logo's upload, and the description is in the address.
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]?.url).toBe(`/api/sites/${SITE_1}/logo?description=Invented%20logo`);
+    expect(uploads[0]?.headers["if-match"]).toBeUndefined();
+    // A fresh file field (its own value can't be cleared) and an empty description.
+    const again = screen.getByLabelText<HTMLInputElement>("A new logo image");
+    expect(again).not.toBe(field);
+    expect(again.files?.length ?? 0).toBe(0);
+    expect(
+      screen.getByRole<HTMLInputElement>("textbox", { name: /What the logo shows/ }).value,
+    ).toBe("");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save logo" }).disabled).toBe(
+      true,
+    );
+  });
+});
