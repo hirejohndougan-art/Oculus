@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:17 CT — W6 — T-085b Collection blocks: item grid, faceted browse and finding-aid tree on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the item grid, finding-aid tree and facets blocks are drawn on public pages from public output only (T-080c's contents reader; a new `facetsOfSite` count). Branch autopilot/T-085b (4ccf195), base autopilot/T-085a.
+- Decisions: D-161 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api 1375 passed; typecheck, lint, Prettier clean
+- Next: T-085c
+
 ## 2026-11-30 11:15 CT — W8 — T-085c Collection blocks: added and edited in the Pages tab
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: the Pages tab offers search box, browse facets, item grid, finding-aid tree, featured item and recent additions with their settings, and a record finder (by ID or words). Branch autopilot/T-085c (cb09e5b9), base autopilot/T-085a.
