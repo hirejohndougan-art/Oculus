@@ -47,7 +47,13 @@ import {
   type Database,
 } from "@oculus/db";
 import { backupBeforeUpdate, sameDatabase } from "./desktop-cli.js";
-import { DesktopError, readDesktopSettings, settingsFolder, type Env } from "./desktop.js";
+import {
+  checkSettingsFolder,
+  DesktopError,
+  readDesktopSettings,
+  settingsFolder,
+  type Env,
+} from "./desktop.js";
 
 type Line = (line: string) => void;
 
@@ -58,6 +64,8 @@ export interface TwoStepResetOptions {
   err: Line;
   platform?: NodeJS.Platform;
   home?: string;
+  /** For tests: the user id the settings folder is checked against. */
+  uid?: number;
   /** For tests: the time used in the name an unusable key file is moved to. */
   now?: () => Date;
   finished?: () => void;
@@ -136,6 +144,9 @@ export async function runTwoStepReset(options: TwoStepResetOptions): Promise<num
   let backupFirst: boolean;
   try {
     folder = settingsFolder(platform, env, options.home ?? homedir());
+    // As the launcher (S-034c): a desktop.json or key someone else could
+    // change is refused before this command acts as the database's owner.
+    checkSettingsFolder(folder, platform, options.uid);
     const settings = readDesktopSettings(folder);
     url = settings.ownerDatabaseUrl ?? settings.databaseUrl;
     appUrl = settings.ownerDatabaseUrl === undefined ? undefined : settings.databaseUrl;

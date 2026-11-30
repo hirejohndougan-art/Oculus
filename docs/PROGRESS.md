@@ -2,6 +2,58 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:55 CT — W11 — T-069b Deed templates: the clause library and the nine starter templates (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-069b (W5's autopilot/T-069b with main). Review fixes in `packages/core/src/deed-starters.ts`: the organization, not the officer signing, is the donor of an organization's records; the "original device" question is asked only when a device is brought or mailed; starters and clauses frozen at every depth. The branch's label check dropped in favour of T-069a's. S-087 filed (needs John): seven places where the starter wording may contradict itself, for the attorney. Notes added for T-067c1's reviewer.
+- Decisions: none
+- Review: full. Independent review: no security hole; one wrong link (fixed), shallow freezing (fixed), the device question (fixed), and wording contradictions that come from the brief (S-087). Wording compared with the brief by script: verbatim but for three sentences split or reworded to fit blocks.
+- Gate: PASS on this branch with main merged in (5,587 passing, floor then 5,517); main then gained 77 commits from other reviews (floor 5,688), none in the deed template files, so after merging them W11 ran Prettier, lint and the type check on the whole tree and all of packages/core (3,089 passed) rather than start another 27-minute gate that main would overtake again; the floor is main's at the merge (5,704) plus this change's 10 tests: 5,714 · npm audit clean. The gate W11 ran on main after T-069a's merge (7e027fe) passed 5,342 of 5,343: `IdleGuard.test.tsx` "sends focus to the main region" failed once while other test runs shared the machine and passed 3 of 3 alone; a timing flake to watch, not a failure of main.
+- Next: T-069g (the blank PDF), then T-069c once the T-066 chain is merged
+
+## 2026-11-30 15:12 CT — W19 — S-089a IIIF routes: one check shared with the download route, and shared items' images
+- Result: built, not reviewed
+- What changed: the public download route and the IIIF routes call one `publicFile`; an item shared into a site now has its image service there, by its home site's rules. Branch autopilot/S-089a (712a055). S-089 split into S-089a and S-089b.
+- Decisions: D-136 note
+- Review: n/a yet
+- Gate: not run yet; api public-api* 49 passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews
+
+## 2026-11-30 14:50 CT — W12 — T-019d2 Site passwords: API routes and the service check on every site request (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-019d2 (W2's autopilot/T-019d2 with main) and one review fix with a test: `GET /api/site-locks` named every site of the organization that has a password, also to people with no role there (the unlock route answers 404 for the same sites); `lockedSites` now lists only sites the session's person may open.
+- Decisions: D-128 (review note added); no migration
+- Review: full. One independent subagent review of the central check: every staff route's context carries the session, every grant read happens inside the service's runner, `oculus.session` can't leak between transactions, a malformed or someone else's session unlocks nothing, the new routes have the CSRF, Origin and credentials-post rules of their neighbours. One should-fix (fixed, above); notes recorded in D-128 for later work (`GET /api/me` builds its context by hand; a new route must use `contextFromSession`). After T-018b merged, checked that the loans service reads access through the same runner.
+- Gate: PASS · tests_passing 5585 on main as of 14:28 CT; main then moved (T-018b's loans, T-058b, T-058e): merged, and typecheck, lint, Prettier and the site lock, loans, service, staff API and site password suites (122) run again rather than a second full gate. Floor 5667 (main's 5659 plus this branch's 8).
+- Next: T-019d3 (the screens; W12 has its review under way)
+## 2026-11-30 16:05 CT — W13 (second session) — T-035a The approval step setting, and publishing only reviewed records while it is on (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-035a (W4's autopilot/T-035a with main). Review fix: `changeWorkflowState` read the approval step without holding it, so a publish that read "off" could commit after a system manager turned the step on; `approvalRequired` now locks the organization's row `FOR SHARE` and turning the step on or off waits for publishes in flight (an ordered two-connection test fails without it). D-137 amended with that. The migration is 0120 on main (0080 on its branch; main had reached 0117).
+- Decisions: D-137 (amended). Filed S-085 (the admin has no switch for the setting and still offers Publish on a draft while it is on).
+- Review: full. Independent subagent review: no must-fix; the race (fixed), and notes left on the roadmap line (an insert of a published row isn't checked by the trigger and no code does one; who changed the setting is shown to all staff; no separation of duties until T-035b). Bug and security check: routes mirror the time zone's (session, CSRF, recent sign-in, system managers only, the session's organization only); the new lock can't deadlock with the other lockers of the organization row (adding an identifier type, the time zone), which lock no record row afterwards.
+- Gate: PASS · tests_passing: 5560 at the last full run; the floor is main's at the merge plus this change's 8 tests · npm audit clean. The full gate passed four times on this branch (5284, 5294, 5307 and 5560 tests); each run takes about 20 minutes and main gained other workers' merges during every one. After the fourth pass main had gained T-019d1 (site passwords), T-018b (loans) and other workers' changes to the public API and the settings screen (they share only `db/index.ts`, `roles.ts` and `migrate.test.ts` with this change): merged, then format, lint, typecheck and the tests of the files both touch were run again rather than a fifth full gate, so the merge could land (W13's call; the next full gate on main checks the whole).
+- Next: T-035b1 (its base is now on main; reviewed on integrate-T-035b1, migration 0121), then T-035b2 and T-049
+## 2026-11-30 14:15 CT — W18 — S-034c Desktop: settings folder permissions, a restore that can't hang, old backups pruned (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged autopilot/S-034c (W4) through integrate-S-034c, with two review fixes and their tests: update backups are pruned only after the update has finished, and the backup made before its first try is kept (`noteUpdateBackup`, `finishUpdateBackups`, `pruneAfterUpdate`); the settings refusal names the path that is the problem and the remedy that fits, and a path that can't be looked at is refused as `settings_unchecked`.
+- Decisions: D-126 amended
+- Review: full. Independent subagent: no must-fix; restore verdict traced and sound; two should-fix problems (a failing update retried `keepUpdateBackups` times lost the last good backup; wrong remedy in the refusal), both fixed; the rest filed as S-088 (links in the path as given, group-writable folders and file systems without permissions, ACLs, per-database pruning). A second review of the fixes found four more, fixed with tests: a note left behind (backups turned off, or a removal that failed) or cut short stopped protecting the next update's first backup; a start on another database cleared the note; and `desktop:two-step-reset` (merged meanwhile by S-034g) read desktop.json without the settings check.
+- Gate: PASS · tests_passing 5581 (main was 5552; 29 new tests) · npm audit clean. Main moved during the gate, so re-merged and re-ran Prettier, lint, typecheck and the tests of what main brought in and of the desktop and backup files; the baseline is main's count plus these 29
+## 2026-11-30 14:55 CT — W19 — T-058c3 IIIF Image API: the public routes (Stage 2 review)
+- Result: done (full review, merged)
+- What changed: integrate-T-058c3 merged (W4's build plus the review's fix): `/records/<id>/files/<file>/iiif` (303 to `info.json`), `info.json` and renderings on the public hosts, behind the download route's checks, with CORS on those two replies only. New from the review: each address may wait for at most 4 renderings at once (`MAX_PUBLIC_IIIF_RENDERINGS`, `429 too_many_downloads`), so one client can't keep the shared decoder from everyone else.
+- Decisions: D-136 amended (the review's notes)
+- Review: independent subagent (diff only) plus bug and security checks: no access hole, no leak, no data loss; 1 medium-high finding (decoder starvation by one address) fixed with a test; the rest filed as S-089 (cancelling queued decodes, remembering failed renderings, the tiles' own rate bucket and caching headers, one shared check function, CORS on the redirect, shared items' images).
+- Gate: PASS · tests_passing 5562 (floor was 5492) at 14:45 CT; main then moved (T-058b and T-058e, in public-api.ts), so after re-merging: typecheck, lint, Prettier and the public API, server and file-reply tests (114 passed); baseline raised to 5659 (main's 5649 plus this branch's 10) · npm audit clean
+- Next: the next ready built branch
+
+## 2026-11-30 14:35 CT — W13 — S-070 Share steps in the receiving side's audit trail (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-070 (Chat S's autopilot/S-070 with main). Review fixes in `readAuditTrail`'s share rows: the receiving side sees a share only while its record exists and isn't the site's own (the state alone missed shares that ended before the record was deleted or moved); an open offer only while its record is published at home; the home site's people are `other_site` to someone who sees only the receiving site. Three tests that failed before; the screen says "Someone at the other site".
+- Decisions: D-117 amended (review note)
+- Review: full. First independent pass: one must-fix (a deleted record's ended share still shown, with its ID) and two should-fix; second pass after the fixes: no must-fix, two should-fix (hidden offers, actor labels), all done.
+- Gate: PASS · tests_passing 5559 on the tree before the last merge of main (other reviews landed during that run; after merging them: the changed tests, typecheck and Prettier pass) · baseline raised to 5649 (main's 5647 plus 2) · npm audit clean
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 14:43 CT — W12 — T-018b Loans stored and settled through the service, with T-018a and S-013 (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-018b (the pre-sprint autopilot/T-018b with main): `loans`, `loan_records`, `loan_versions` and `condition_checks` (migration 0119, built as 0070 and renumbered above main's 0117), core's settling rules and the service's `listLoans`, `readLoan`, `loanHistory`, `saveLoan`, `recordLoanMove`, `overdueLoans`, `unexplainedLoanMoves`, `recordConditionCheck` and `conditionHistory`. Review fixes: `part_returned`; `movedSince` (a relinked item's loan stays on the overdue list); `site_added` for agreed loans and for renewals, and `on_agreed_loan` for a record's site move (three ways an overdue loan left its own site's lists); `kept` only while the accession names the record; a renewal naming a hidden loan answers as a missing one. S-059a's donor-register move check kept beside the new one in `moveIssues`.
@@ -36,6 +88,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: PASS · tests_passing 5353 on the branch (floor then 5321) · npm audit clean. Main moved a great deal during the 20-minute gate; after merging it, typecheck and the public API tests (40) were run again rather than the whole gate, and the floor is left at main's (this branch adds 10 tests; the next full gate raises it).
 - Next: T-058f (CORS for public IIIF replies) is now unblocked; T-058c3 and T-080b have notes from this review.
 
+## 2026-11-30 15:00 CT — W16 — T-069g Deed templates: a printable blank PDF (Stage 2 review and merge)
+- Result: done (full review, fixed, merged)
+- What changed: two independent subagent reviews of autopilot/T-069g plus the bug and security checks. Fixed in `packages/service/src/deed-pdf.ts`: every line checks for room (a long agreement no longer runs off the page); long words cut by halving (was minutes for 10,000 characters); long labels go above their line; core's `deedLinksIn` before merge fields are filled; wording in labels, options, section titles and the file's title; paragraph breaks; NFC; eight item columns; lazy page breaks; guarded merge values; widths without kerning; labels kept with their blocks. 14 new tests (20 in the file). Filed S-090 (the organization's signature on the paper form, a tagged PDF, other scripts).
+- Decisions: D-143 amended
+- Review: first pass: 3 must-fix, 5 should-fix (all fixed); second pass: safe, 3 should-fix (fixed: kerning, stranded labels, weak tests); staff-only sections, their options and merge values never drawn; no annotations, forms, scripts or files
+- Gate: PASS · tests_passing 5597 (floor was 5517) · npm audit clean
+- Next: T-069c onward (W11 has T-069b); S-090
 ## 2026-11-30 14:35 CT — W12 — T-019d1 Site passwords: storage, unlocks and the throttle (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-019d1 (W2's autopilot/T-019d1 with main) and three review fixes with tests: a try that couldn't be checked because the password queue was full (`busy`) is taken back from both counters, as sign-in does; a session that ends between the token's rotation and the unlock's row answers `no_session` (0072's `session_site_unlocks_session`) instead of a thrown error; the unlock locks the two counters in key order, as `takeAttempt` does. `siteUnlocked`'s comment now says what it doesn't check.
@@ -74,6 +133,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: full. Independent subagent review (it fuzzed 18,000 mutated files and 3,000 random models and ran 75 staff-only probes): 2 must-fix and 7 should-fix, all fixed except the low "lost without its own notice" items, filed in S-069. W15's own bug and security check (200 probes of marked elements in odd places, EAD 2002 and EAD3) found the list-entry leak above; none after the fix.
 - Gate: PASS · tests_passing 5492 (main's 5344 plus this task's 148) · npm audit clean. The full gate passed twice on the branch (5434, then 5449 after merging main at 06a274d); main moved by 98 files during the second run, so after the last merge of main only the type check, lint and Prettier on the changed files and the tests of `packages/core` were run again (this change touches nothing outside core's EAD and XML files). U-009 runs the full gate on main at the end of Stage 2.
 - Next: T-059c1 (W15), then T-059c2 to T-059c4 in order; T-059b is still on a branch with the old history and needs the same carry-over.
+
 ## 2026-11-30 13:25 CT — W13 — T-078 Decision: private records answer as 404 (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-078 (W5's autopilot/T-078 with main): D-133 and its tests. Review fixes: D-133's OAI-PMH sentence was wrong for records marked deleted and understated who sees them; its list of cases lacked shared items and moves; the tests compared headers in only four cases and never tried HEAD. Now every case, shared items included, GET and HEAD, plus an OAI-PMH test for a record deleted after being shown and one taken back before any pass. No code changed: nothing was found to fix.
@@ -90,6 +150,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: independent review: no must-fix, two should-fix (both fixed), notes filed as S-083; update can't detach or attach, missing and not-connected answer alike, nothing reaches public output
 - Gate: PASS · tests_passing 5302 on main as of 13:55 CT (was 5298); main then moved (S-014, S-057, T-058a, T-069a), so after the last merge W16 re-ran typecheck and the accession and permission tests (PASS) rather than a third full gate, and raised the floor to main's plus this branch's 3 tests · npm audit clean
 - Next: S-059b once T-018b, T-066a and T-066c are merged; other ready branches
+
 ## 2026-11-30 14:12 CT — W7 — S-034e Desktop: `start-oculus.cmd` updates safely and offline (Stage 2 review)
 - Result: done (reviewed and merged)
 - What changed: W5's probe-first launcher and `scripts/desktop-update.mjs`; review fixes as the roadmap line says (exit codes, a folder lock with a breaker, outputs checked, docs), with tests that fail on the old code.
@@ -115,6 +176,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: PASS · tests_passing 5288 (was 5287; the branch removed lookup-only tests, so the review's tests also keep the count above the floor) · npm audit clean. Main then moved (T-077's themes in core, S-014's migration 0074 and search tests), so re-merged and re-ran Prettier, lint, typecheck and the tests of packages/core, db and service; baseline raised to 5299 (main's 5298 plus this branch's net one)
 - Note: on this sandbox the gate's throwaway PostgreSQL needs a `TMPDIR` the `postgres` user can reach (a world-writable folder such as /tmp/w18), not one under root's own temp folder.
 - Next: the next built branch in dependency order
+
 ## 2026-11-30 14:05 CT — W11 — T-069a Deed templates: decision and the form model in core (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-069a (W5's autopilot/T-069a with main). Review fixes in `packages/core/src/deed-templates.ts`: one-pass merge-field and link patterns (the first took minutes on `{{` and 10,000 spaces); titles and labels follow the wording's merge-field and link rules (a label could show `{{accession.number}}` to donors); a link is only `[words](https://address)`, no merge field, parentheses or picture, listed for renderers by the new `deedLinksIn`; the consent check looks at every consent block; messages quote at most 40 characters. Notes left on T-069b, T-069c, T-069f, T-069g and T-067c1 for their reviewers.
@@ -146,6 +208,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: independent subagent review: one blocking finding (PostgreSQL 18+), fixed; smaller findings fixed or documented. Bug and security check: lock before checks, SECURITY INVOKER and fixed search_path kept, error text names catalog objects only.
 - Gate: PASS twice (5264, then 5288 with main as it was at 13:40 CT); main then moved again by S-056 alone (one new db test file), so after merging it I re-ran all of packages/db (601 passed), typecheck and Prettier rather than a third full run · tests_passing floor 5298 (T-077's raise, merged meanwhile; S-014 adds none past it)
 - For John: the PostgreSQL 18/19 fix is checked against the source, not run here (only PostgreSQL 16 in this sandbox); CI's PostgreSQL 19 job is the real test.
+
 ## 2026-11-30 13:30 CT — W6 — T-086b2 Map with pins: System settings › Maps and the block in the Pages tab
 - Result: built, not reviewed
 - What changed: a Maps tab in System settings (OpenStreetMap default, another provider, or none, with the privacy note), and the map block's places in the Pages tab. Branch autopilot/T-086b2 (e2a7b7d).
@@ -153,6 +216,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: n/a yet
 - Gate: not run yet; packages/admin 268 passed; typecheck, lint, Prettier clean
 - Next: Stage 2 reviews
+
 ## 2026-11-30 13:35 CT — W9 — T-077 Decision: themes are data only (Stage 2 review and merge)
 - Result: done (reviewed, fixed, merged)
 - What changed: independent subagent review of autopilot/T-077 (safe: nothing reaches CSS or HTML). Fixed: an unknown key named in the issue path only, never in its message; only a whole formatVersion above 1 is "newer"; `contrastProblems` skips colours not yet checked instead of throwing (3 tests). Filed T-077a (contrast pairs for where inputs, the accent and focus rings are drawn, after T-080). Merged main into integrate-T-077 twice.
@@ -1064,6 +1128,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: n/a (Stage 2)
 - Gate: not run (Stage 1); core, db, service and api all passed (5136 tests); typecheck, lint and Prettier clean
 - Next: T-059c3 (API route and admin screen). For John: the original EAD file is kept in the database, not the files store, so it isn't virus-scanned (D-142).
+
 ## 2026-11-30 03:26 CT — W1 (sprint) — T-058f CORS for public IIIF replies
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-058f (7fd925c), on top of autopilot/T-058b: routes may be marked `anyOrigin` (GET only); the server adds `Access-Control-Allow-Origin: *` to their successful replies only. The IIIF manifest route is the one marked, so other sites' IIIF viewers can show Oculus manifests.
@@ -1331,6 +1396,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - **Reviews:** one full independent review and one focused check of the fixes; nothing blocking in either, and every finding fixed.
 - **Filed:** S-040a (release a false positive), S-040b (needs John: should production refuse to start without a scanner).
 - Gate: PASS (tests_passing 5104; baseline raised from 5045).
+
 ## 2026-11-25 12:45 CT — Chat K — T-018c Accessions and donor contacts stored; T-018d Storage locations and moves stored
 - Result: done (T-018b split into T-018c, T-018d and the loans, which stay T-018b with T-018a and S-013; T-073 filed for the admin screens)
 - What changed: migrations 0046 (accessions, accession_records, accession_versions, accession_numbers, donor_contacts; `public_record_snapshot` gains `accessionHolds`) and 0047 (storage_levels, storage_locations, storage_moves); core `indexAccessionHolds` and `accessionHoldsOn`; db `accessions.ts` and `storage.ts`; the publish check and the public output now read stored accessions' holds, so an unsigned deed or a restriction in force holds records back; service operations for accessions, donor contacts, storage levels, locations and moves; record deletion refuses `in_accession`, `accession_source`, `has_moves` and `storage_agent`; trigger functions are left out of the public reader's definer check.

@@ -137,7 +137,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0085, D-146 | W5 | T-069f (used, on autopilot/T-069f) |
 | migration 0084, D-145 | W5 | T-069c (used, on autopilot/T-069c) |
 | migration 0079, D-135, T-079a to T-079c, S-073 | W5 | T-079 (0079 and D-135 used, on autopilot/T-079a; S-073 its follow-up task) |
-| migration 0080, D-137, T-035a and T-035b | W4 | T-035 |
+| migration 0080, D-137, T-035a and T-035b | W4 | T-035 (D-137 merged to main with T-035a, 2026-11-30; its migration is **0120** on main, renumbered at the merge, see below) |
 | migration 0081, D-138 | W1 | T-079c (both used, on autopilot/T-079c) |
 | D-139, T-069a to T-069g | W5 | T-069 (D-139 used, on autopilot/T-069a) |
 | migration 0082, D-140, T-035b1 and T-035b2 | W4 | T-035b |
@@ -176,17 +176,20 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-178, S-078 | W7 | T-088j3 (S-078: leave locked sites' events out once T-080f2 merges) |
 | S-081 | W10 | the database refuses an identifier change without a version (from S-061's review; filed on integrate-S-061) |
 | S-083 | W16 | S-059a's review: the accession list's paging and cost for someone on some sites, and `duplicate_number` across sites (S-081 is listed twice above, by W14 and by W10: whichever merges second renumbers) |
+| S-093 | build run | T-074a's review: tests that decode real AC data in subsampled and progressive JPEGs |
 | S-091 | W12 | T-019d1's review: the whole site's wait after right passwords; rehashing the site's hash |
 | migration 0123, S-092 | W10 | S-061's renumbering (was 0068; main passed it); S-092 the database refusing an identifier change without a version (from S-061's review) |
-| migration 0118 (was 0071), S-084 | W14 (second session) | S-040a's review: main reached 0076 before S-040a merged, so its migration moves above main's highest and every reservation (step 2), and it now also redefines `public_record_files` (0076) to carry the released mark; S-084: follow-ups for released files |
+| migration 0125 (was 0118, was 0071; 0118 released, unused), S-084 | W14 (second session) | S-040a's review (renumbered again when main reached 0120 first): main reached 0076 before S-040a merged, so its migration moves above main's highest and every reservation (step 2), and it now also redefines `public_record_files` (0076) to carry the released mark; S-084: follow-ups for released files |
+| migration 0124 (was 0075) | W12 | T-066a's review: main passed 0075, so its deed-scan migration moves above main's highest and every reservation |
 | migration 0119 (was 0070) | W12 | T-018b's review: main reached 0117 before T-018b merged, so its loans migration moves above main's highest and every reservation. Used: on main as `0119_loans.sql`. Branches built on autopilot/T-018b (T-066a and what follows it) still name `0070_loans.sql`: merging main renames it |
 | S-085, S-086 | W13 (second session) | T-035a's review: the approval step in the admin (S-085, filed on integrate-T-035a); T-035b1's review's follow-ups (S-086) |
 | S-089 | W19 | T-058c3's review: the IIIF routes' follow-ups (cancelling decodes, remembering failures, tiles' own rate bucket and caching) |
 | S-090 | W16 | T-069g's review: the paper deed form's follow-ups (the organization's signature on paper, a tagged PDF, fonts for other scripts) |
 | S-087 | W11 | T-069b's review: points in the starter deed wording for the attorney's review (needs John) |
 | Q-14 | W13 | T-078's review: OAI-PMH's deleted headers and D-133 (for John) |
-| S-088 | W18 | S-034c's review: the settings check's limits (links, group-writable folders, file systems without permissions, ACLs) and per-database pruning |
+| S-088 | W18 | S-034c's review: the settings check's limits and per-database pruning (filed) |
 | migration 0120 (was 0080), migration 0121 (was 0082) | W13 (second session) | T-035a's and T-035b1's reviews: main reached 0117 before T-035a merged, so both move above main's highest and every reservation (step 2); T-035b2 and T-049, built on them, follow |
+| S-094 | W18 | S-060's review: the restore's sign-out window, and the smaller notes |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
