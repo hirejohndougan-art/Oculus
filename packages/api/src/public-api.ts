@@ -182,6 +182,8 @@ export interface PublicApiOptions {
   readonly log?: (record: ApiLogRecord) => void;
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
   readonly clock?: () => number;
+  /** A limiter shared with the public pages (T-080a, D-147); left out, one made from `rateLimits`. */
+  readonly limiter?: SessionRateLimiter;
   /** Reads allowed at once, at most the public pool's size (default 4, as `admin-cli.ts` opens it). */
   readonly maxConcurrent?: number;
   /** Slots shared with the OAI-PMH routes (T-050c), in place of `maxConcurrent`. */
@@ -507,10 +509,9 @@ const NOT_FOUND = (): Refusal => new Refusal(404, "not_found");
 /** The public read routes, for `buildServer({ routes })` beside the admin's. */
 export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   const byOrigin = new Map(options.sites.map((site) => [site.origin, site]));
-  const limiter = new SessionRateLimiter(
-    { ...DEFAULT_RATE_LIMITS, ...options.rateLimits },
-    options.clock,
-  );
+  const limiter =
+    options.limiter ??
+    new SessionRateLimiter({ ...DEFAULT_RATE_LIMITS, ...options.rateLimits }, options.clock);
   const log = options.log ?? (() => undefined);
   const slots = options.slots ?? new ReadSlots(options.maxConcurrent ?? PUBLIC_POOL_SIZE);
   checkTimeLimit(options.timeLimitMs);

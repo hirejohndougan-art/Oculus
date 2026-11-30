@@ -19,15 +19,17 @@
  *   any other way (a copy, a look-alike) is refused like any other value.
  */
 
-/** Markup made by `html`: only `html` can make one. */
+/** Makes a `SafeHtml`: this module's alone (set in the class's static block). */
+let make: (text: string) => SafeHtml;
+
+/** Markup made by `html`: only `html` can make one (nothing exported builds it from a string). */
 export class SafeHtml {
   readonly #text: string;
   private constructor(text: string) {
     this.#text = text;
   }
-  /** @internal */
-  static make(text: string): SafeHtml {
-    return new SafeHtml(text);
+  static {
+    make = (text) => new SafeHtml(text);
   }
   /** True only for objects really made here (a private-field check). */
   static is(value: unknown): value is SafeHtml {
@@ -65,11 +67,24 @@ function piece(value: unknown): string {
 
 /** Markup with every interpolated value escaped (see the module header). */
 export function html(strings: TemplateStringsArray, ...values: readonly unknown[]): SafeHtml {
+  // Called as a tag only: a template's own strings are a frozen array with
+  // a frozen `raw` beside it, so text built at run time isn't taken as markup.
+  const given: unknown = strings;
+  const raw: unknown = (given as { raw?: unknown } | null)?.raw;
+  if (
+    !Array.isArray(given) ||
+    !Object.isFrozen(given) ||
+    !Array.isArray(raw) ||
+    !Object.isFrozen(raw) ||
+    given.length !== values.length + 1
+  ) {
+    throw new TypeError("html is a template tag: html`…`.");
+  }
   let out = strings[0] ?? "";
   for (const [i, value] of values.entries()) {
     out += piece(value) + (strings[i + 1] ?? "");
   }
-  return SafeHtml.make(out);
+  return make(out);
 }
 
 /** Set on every page reply; handlers can't change them. */
@@ -91,6 +106,7 @@ export interface PageReply {
 }
 
 const made = new WeakSet<object>();
+const PAGE_STATUSES: ReadonlySet<number> = new Set([200, 401, 403, 404]);
 
 /** Whether `value` is a reply `pageReply` made (a copy or a look-alike isn't). */
 export function isPageReply(value: unknown): value is PageReply {
@@ -99,6 +115,7 @@ export function isPageReply(value: unknown): value is PageReply {
 
 /** A whole page (`<!doctype html>` first), with its status: 200, 401, 403 or 404. */
 export function pageReply(status: 200 | 401 | 403 | 404, page: SafeHtml): PageReply {
+  if (!PAGE_STATUSES.has(status)) throw new TypeError("A page is a 200, 401, 403 or 404.");
   if (!SafeHtml.is(page)) throw new TypeError("A page is html`` markup.");
   const body = page.toString();
   if (!body.startsWith("<!doctype html>"))

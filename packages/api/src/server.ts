@@ -58,7 +58,8 @@
  * 9. Headers (headers.ts): handlers write only the allowlisted headers
  *    (Content-Language, ETag, Last-Modified, Vary, a same-origin Location,
  *    Retry-After, and the Content-Type through `type()`, never `text/html`:
- *    the public home page is the server's own, rule 13, D-109), and every reply,
+ *    the public home page is the server's own, rule 13, D-109, and pages go out
+ *    only as page replies, rule 14), and every reply,
  *    the router's own errors included, carries nosniff, no-referrer, a CSP
  *    that loads nothing and `Cache-Control: no-store`.
  *
@@ -90,8 +91,15 @@
  * 13. The public home (public-home.ts, T-070, D-109), when
  *    `options.publicHomes` is given: `GET`/`HEAD` of `/` on a listed public
  *    origin only (never the admin's host) answers that site's fixed page,
- *    made at startup, with `PUBLIC_HOME_SECURITY_HEADERS`. It is the only
- *    HTML the server builds; handlers still can't send HTML (rule 9).
+ *    made at startup, with `PUBLIC_HOME_SECURITY_HEADERS`. Handlers still
+ *    can't send HTML by `type()` or a string (rule 9).
+ *
+ * 14. Server-built pages (pages.ts, T-080a, D-147): a handler may return a
+ *    `pageReply` (made only from `html` markup, every value escaped), and
+ *    `options.notFoundPage` may give one for a GET or HEAD no route answers
+ *    on a public host. Either goes out with exactly `PAGE_SECURITY_HEADERS`
+ *    (a policy that runs no script), whatever the handler set; a failure
+ *    after one was chosen is the usual JSON error with the API's headers.
  *
  * Adding another Fastify plugin, parser or error handler is its own decision
  * (D-051).

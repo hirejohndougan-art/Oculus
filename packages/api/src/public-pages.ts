@@ -113,13 +113,19 @@ const FONT_STACKS: Readonly<Record<ThemeFont, string>> = {
   "system-mono": 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
 };
 
-const SPACING: Readonly<Record<string, number>> = { compact: 0.75, regular: 1, roomy: 1.35 };
-const RULES: Readonly<Record<string, string>> = {
-  none: "none",
-  thin: "1px solid",
-  thick: "4px solid",
-  double: "4px double",
-};
+// Maps, not objects: a name outside the list (`constructor`) finds nothing.
+const SPACING: ReadonlyMap<string, number> = new Map([
+  ["compact", 0.75],
+  ["regular", 1],
+  ["roomy", 1.35],
+]);
+const RULES: ReadonlyMap<string, string> = new Map([
+  ["none", "none"],
+  ["thin", "1px solid"],
+  ["thick", "4px solid"],
+  ["double", "4px double"],
+]);
+const FONT_STACK: ReadonlyMap<string, string> = new Map(Object.entries(FONT_STACKS));
 
 /** The look a site draws with: its checked theme and adjustments, or the default. */
 export function lookOf(stored: PublicSiteLook, logoShown: boolean): Look {
@@ -167,21 +173,30 @@ const px = (value: number, min: number, max: number): string => {
 /** The site's stylesheet, from checked values only (never text a person typed). */
 export function siteCss(look: Look): string {
   const c = look.colors;
-  const space = SPACING[look.shape.spacing] ?? 1;
+  const space = SPACING.get(look.shape.spacing) ?? 1;
   const unit = (n: number) => `${(n * space).toFixed(3)}rem`;
-  const rule = (name: string) => RULES[name] ?? "none";
+  const rule = (name: string) => RULES.get(name) ?? "none";
+  const font = (name: string): string => {
+    const stack = FONT_STACK.get(name);
+    if (stack === undefined) throw new Error("not a font");
+    return stack;
+  };
+  const weight = (value: number): string => {
+    if (!Number.isInteger(value) || value < 100 || value > 900) throw new Error("not a weight");
+    return String(value);
+  };
   return [
     ":root{color-scheme:light}",
     `html{font-size:${px(look.text.baseSize, 16, 22)}}`,
-    `body{margin:0;background:${color(c.page)};color:${color(c.text)};font-family:${FONT_STACKS[look.fonts.body]};line-height:1.6}`,
-    `h1,h2,h3{color:${color(c.heading)};font-family:${FONT_STACKS[look.fonts.heading]};font-weight:${String(look.text.headingWeight)};text-transform:${look.text.headingCase === "uppercase" ? "uppercase" : "none"};line-height:1.25}`,
+    `body{margin:0;background:${color(c.page)};color:${color(c.text)};font-family:${font(look.fonts.body)};line-height:1.6}`,
+    `h1,h2,h3{color:${color(c.heading)};font-family:${font(look.fonts.heading)};font-weight:${weight(look.text.headingWeight)};text-transform:${look.text.headingCase === "uppercase" ? "uppercase" : "none"};line-height:1.25}`,
     `a{color:${color(c.link)};text-decoration:underline}`,
     `a:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
-    `code,pre{font-family:${FONT_STACKS[look.fonts.mono]}}`,
+    `code,pre{font-family:${font(look.fonts.mono)}}`,
     `.skip{position:absolute;left:-10000px;top:0;background:${color(c.accent)};color:${color(c.onAccent)};padding:${unit(0.5)}}`,
     ".skip:focus{left:0;z-index:1}",
     `.site-header{background:${color(c.headerBackground)};color:${color(c.headerText)};padding:${unit(1)} ${unit(1.25)};border-bottom:${rule(look.header.rule)} ${color(c.border)};display:flex;gap:${unit(1)};align-items:center;${look.header.style === "centered" ? "justify-content:center;text-align:center" : ""}}`,
-    `.site-header a{color:${color(c.headerTitle)};text-decoration:none;font-family:${FONT_STACKS[look.fonts.heading]};font-size:1.4rem;font-weight:${String(look.text.headingWeight)}}`,
+    `.site-header a{color:${color(c.headerTitle)};text-decoration:none;font-family:${font(look.fonts.heading)};font-size:1.4rem;font-weight:${weight(look.text.headingWeight)}}`,
     ".site-logo{max-height:3.5rem;width:auto;height:auto}",
     `main{max-width:62rem;margin:0 auto;padding:${unit(2)} ${unit(1.25)}}`,
     `.panel{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1.25)}}`,
@@ -250,6 +265,12 @@ export interface PublicPageOptions {
   readonly log?: (record: ApiLogRecord) => void;
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
   readonly clock?: () => number;
+  /**
+   * The public record routes' limiter (`publicApiRoutes({ limiter })`), so
+   * pages, the stylesheet and the logo count against the same per-client
+   * `public` limit as record reads (D-147). Left out: one of its own.
+   */
+  readonly limiter?: SessionRateLimiter;
   readonly timeLimitMs?: number;
   /** The public pool's read slots, shared with the record reads and OAI-PMH. */
   readonly slots?: ReadSlots;
@@ -269,10 +290,9 @@ export function publicPages(options: PublicPageOptions): {
   }) => Promise<PageReply | undefined>;
 } {
   const byOrigin = new Map(options.sites.map((site) => [site.origin, site]));
-  const limiter = new SessionRateLimiter(
-    { ...DEFAULT_RATE_LIMITS, ...options.rateLimits },
-    options.clock,
-  );
+  const limiter =
+    options.limiter ??
+    new SessionRateLimiter({ ...DEFAULT_RATE_LIMITS, ...options.rateLimits }, options.clock);
   const log = options.log ?? (() => undefined);
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
   const slots = options.slots ?? new ReadSlots(PUBLIC_POOL_SIZE);
@@ -364,7 +384,11 @@ export function publicPages(options: PublicPageOptions): {
       let origin: string | undefined;
       try {
         const url = new URL(`${request.protocol}://${request.host}`);
-        origin = url.username === "" && url.password === "" ? url.origin : undefined;
+        // As the routes read it (`originOf`): a Host that carries a path is no site's.
+        origin =
+          url.username === "" && url.password === "" && url.pathname === "/"
+            ? url.origin
+            : undefined;
       } catch {
         origin = undefined;
       }

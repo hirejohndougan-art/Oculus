@@ -87,6 +87,7 @@ import { trustedProxyFromEnv } from "./proxy.js";
 import { OAI_ADMIN_EMAIL_ENV, oaiAdminEmail, oaiPmhRoutes } from "./oai-pmh.js";
 import { PUBLIC_POOL_SIZE, publicApiRoutes, ReadSlots, SlowReads } from "./public-api.js";
 import { publicPages } from "./public-pages.js";
+import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import { PublicSubjects, publicSubjectsRoutes } from "./public-subjects.js";
 import {
   PUBLIC_DATABASE_URL_ENV,
@@ -296,6 +297,8 @@ export interface AdminServerOptions {
    * turns them off, and `GET .../thumbnail` then answers `422 no_thumbnail`.
    */
   readonly thumbnails?: boolean;
+  /** The public record routes' and public pages' shared per-client limits (tests). */
+  readonly publicRateLimits?: Partial<Record<RateBucket, number>>;
   /** Passed on to the sign-in routes (tests). */
   readonly signIn?: Pick<SignInApiOptions, "rateLimits" | "clock" | "resetOptions">;
   /**
@@ -383,6 +386,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     publicDb === undefined ? [] : await checkPublicSites(options.db, publicDb, publicHosts);
   // One count of the public pool's connections for every public route (D-100, D-105).
   const publicSlots = new ReadSlots(PUBLIC_POOL_SIZE);
+  // One per-client limit for the public record routes and the public pages
+  // (T-080a, D-147): a page, its stylesheet and its logo count as reads do.
+  const publicLimiter = new SessionRateLimiter({
+    ...DEFAULT_RATE_LIMITS,
+    ...options.publicRateLimits,
+  });
   // Records whose public reads ran out of time, shared by both public routes (S-043b).
   const slowReads = new SlowReads();
   const oaiEmail = oaiAdminEmail(env[OAI_ADMIN_EMAIL_ENV]);
@@ -493,6 +502,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           sites: publicSites,
           log,
           slots: publicSlots,
+          limiter: publicLimiter,
           files: {
             store: files,
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
@@ -535,6 +545,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           sites: publicSites,
           log,
           slots: publicSlots,
+          limiter: publicLimiter,
           slowReads,
           // Published files (T-058a, D-131), by the same scan rules as staff reads.
           files: {

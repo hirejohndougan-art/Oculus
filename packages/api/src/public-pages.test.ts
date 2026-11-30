@@ -109,6 +109,31 @@ describe("the stylesheet", () => {
     const look = { ...lookOf(stored(), false), colors: { ...DEFAULT_LOOK.colors, page: "red;}" } };
     expect(() => siteCss(look)).toThrow();
   });
+
+  it("takes no name from outside its lists, and no font or weight it hasn't checked", () => {
+    const base = lookOf(stored(), false);
+    // A name every object has (`constructor`) finds no spacing or rule: the default, never code.
+    const odd = siteCss({
+      ...base,
+      shape: { ...base.shape, spacing: "constructor" as never },
+      header: { ...base.header, rule: "toString" as never },
+      footer: { rule: "__proto__" as never },
+    });
+    expect(odd).not.toMatch(/function|native code|\[object/);
+    expect(odd).toContain("border-bottom:none ");
+    expect(odd).toContain("border-top:none ");
+    expect(() =>
+      siteCss({ ...base, fonts: { ...base.fonts, body: "constructor" as never } }),
+    ).toThrow(/not a font/);
+    expect(() =>
+      siteCss({ ...base, fonts: { ...base.fonts, heading: "x;}body{display:none" as never } }),
+    ).toThrow(/not a font/);
+    for (const headingWeight of ["700;}*{display:none", 1000, 650.5] as never[]) {
+      expect(() => siteCss({ ...base, text: { ...base.text, headingWeight } })).toThrow(
+        /not a weight/,
+      );
+    }
+  });
 });
 
 describe("the layout", () => {

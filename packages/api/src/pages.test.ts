@@ -33,6 +33,25 @@ describe("html``", () => {
     const fake = Object.create(SafeHtml.prototype) as SafeHtml;
     expect(() => html`${fake}`).toThrow(TypeError);
   });
+
+  it("has no other maker: no exported way to turn a string into markup", () => {
+    expect(Object.getOwnPropertyNames(SafeHtml).sort()).toEqual([
+      "is",
+      "length",
+      "name",
+      "prototype",
+    ]);
+    // Called as a function with strings made at run time: refused, not taken as markup.
+    const call = html as unknown as (strings: unknown, ...values: unknown[]) => SafeHtml;
+    expect(() => call(["<script>alert(1)</script>"])).toThrow(TypeError);
+    const lookAlike = Object.freeze(
+      Object.assign(["<script>alert(1)</script>"], { raw: ["<script>alert(1)</script>"] }),
+    );
+    expect(() => call(lookAlike)).toThrow(TypeError);
+    expect(() =>
+      call(Object.freeze(Object.assign(["a", "b", "c"], { raw: Object.freeze([]) })), 1),
+    ).toThrow(TypeError);
+  });
 });
 
 describe("pageReply", () => {
@@ -44,6 +63,12 @@ describe("pageReply", () => {
     expect(isPageReply({ status: 200, body: "<!doctype html>" })).toBe(false);
     expect(() => pageReply(200, html`<p>not a page</p>`)).toThrow(TypeError);
     expect(() => pageReply(200, "<!doctype html>" as unknown as SafeHtml)).toThrow(TypeError);
+    // Only the statuses a page has: never a redirect or an empty reply.
+    for (const status of [204, 301, 302, 500]) {
+      expect(() => pageReply(status as 200, html`<!doctype html><title>x</title>`)).toThrow(
+        TypeError,
+      );
+    }
   });
 });
 

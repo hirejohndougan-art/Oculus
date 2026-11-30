@@ -15,6 +15,11 @@
 -- stored; the caller checks them with core again before drawing anything,
 -- and draws a plain default look when they don't pass. NULL for a site that
 -- isn't the organization's.
+--
+-- It answers for any site of the organization, not only one with a public
+-- host: the database doesn't know which sites have one (OCULUS_PUBLIC_SITES
+-- does), so the server asks only for the site a request's host maps to. A
+-- caller would need both IDs, and gets a name, a look and a logo's hash.
 CREATE FUNCTION public.public_site_look(p_org uuid, p_site uuid)
 RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER
