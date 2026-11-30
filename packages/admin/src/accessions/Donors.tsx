@@ -1,6 +1,8 @@
 /**
- * Donors (mockup Donors, T-073b): the sources of the accessions loaded,
- * with how many accessions each made and the last one received; and one
+ * Donors (mockup Donors, T-073b): the donors from `GET /api/donors`
+ * (T-073c1: no longer only the sources of the accessions loaded), with how
+ * many accessions each made, the last one received and whether contact
+ * details are saved; and one
  * donor's page (`/donors/:agentId`) with their accessions and their
  * contact details, read, saved (`If-None-Match: *` the first time,
  * `If-Match` after) and removed (asked first). Contact details are visible
@@ -17,13 +19,20 @@ import { issuesIn, type Issue } from "../records/model";
 import styles from "../records/Records.module.css";
 import { DONOR_ONLY, DeedPill, useAccessionRows } from "./AccessionList";
 import { dayText, donorsOf, type ContactView, type DonorContact } from "./model";
-import { contactKey, readContact, removeContact, saveContact } from "./queries";
+import {
+  DONORS_KEY,
+  contactKey,
+  readContact,
+  removeContact,
+  saveContact,
+  useDonors,
+} from "./queries";
 
 const STAFF_ONLY = "Contact details are visible to staff with the Donor relations role only.";
 
 export function Donors() {
-  const { pages, rows, failed, more } = useAccessionRows();
-  const donors = donorsOf(rows);
+  const list = useDonors();
+  const donors = list.data?.donors ?? [];
   return (
     <>
       <div className={styles.header}>
@@ -34,8 +43,14 @@ export function Donors() {
           </p>
         </div>
       </div>
-      {pages.data === undefined ? (
-        (failed ?? <p role="status">Loading…</p>)
+      {list.error !== null ? (
+        <Note tone="amber">
+          {list.error instanceof ApiError && list.error.status === 403
+            ? DONOR_ONLY
+            : problemText(list.error)}
+        </Note>
+      ) : list.data === undefined ? (
+        <p role="status">Loading…</p>
       ) : (
         <>
           {donors.length === 0 ? (
@@ -51,6 +66,7 @@ export function Donors() {
                     <th scope="col">Donor</th>
                     <th scope="col">Accessions</th>
                     <th scope="col">Last gift</th>
+                    <th scope="col">Contact details</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -59,23 +75,23 @@ export function Donors() {
                       <td>
                         <TextLink href={`/donors/${d.agentId}`}>{d.label}</TextLink>
                       </td>
-                      <td>{String(d.accessions.length)}</td>
-                      <td>{dayText(d.lastReceived)}</td>
+                      <td>{String(d.accessions)}</td>
+                      <td>{d.lastReceivedOn === null ? "None yet" : dayText(d.lastReceivedOn)}</td>
+                      <td>{d.hasContact ? "Saved" : "None"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-          {pages.hasNextPage ? (
+          {list.data.complete ? null : (
             <p className={styles.meta}>
-              Donors are gathered from the accessions loaded so far. Show more to find older ones.
+              This organization has more accessions than one list can gather: the oldest donors may
+              be missing here. Find them from their accessions.
             </p>
-          ) : null}
-          {failed}
+          )}
         </>
       )}
-      {more}
       <Note tone="blue">{STAFF_ONLY}</Note>
     </>
   );
@@ -115,6 +131,7 @@ export function DonorScreen() {
   const queries = useQueryClient();
   const { rows } = useAccessionRows();
   const donor = donorsOf(rows).find((d) => d.agentId === agentId);
+  const listed = useDonors().data?.donors.find((d) => d.agentId === agentId);
   const contact = useQuery({
     queryKey: contactKey(agentId),
     // None saved (or out of sight) is a 404: an empty form, first saved
@@ -139,7 +156,7 @@ export function DonorScreen() {
     if (focus > 0) statusRef.current?.focus();
   }, [focus]);
 
-  const name = donor?.label ?? "Donor";
+  const name = listed?.label ?? donor?.label ?? "Donor";
   const heading = (
     <>
       <TextLink href="/donors">← Donors</TextLink>
@@ -198,6 +215,7 @@ export function DonorScreen() {
     try {
       const reply = await saveContact(agentId, contactOf(values), saved?.version);
       queries.setQueryData(contactKey(agentId), reply);
+      void queries.invalidateQueries({ queryKey: DONORS_KEY });
       setDraft(undefined);
       setStatus({ tone: "green", text: "The contact details are saved." });
       setFocus((n) => n + 1);
@@ -214,6 +232,7 @@ export function DonorScreen() {
     try {
       await removeContact(agentId, saved.version);
       queries.setQueryData(contactKey(agentId), null);
+      void queries.invalidateQueries({ queryKey: DONORS_KEY });
       setDraft(EMPTY);
       setAskRemove(false);
       setStatus({ tone: "green", text: "The contact details are removed." });

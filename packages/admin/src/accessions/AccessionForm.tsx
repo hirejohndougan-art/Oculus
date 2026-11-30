@@ -19,6 +19,7 @@ import { TextInput } from "../records/controls";
 import { issuesIn, type Issue } from "../records/model";
 import styles from "../records/Records.module.css";
 import { DONOR_ONLY, DeedPill } from "./AccessionList";
+import { CatalogPicker } from "./CatalogPicker";
 import { HeldBack } from "./HeldBack";
 import {
   DEED_LABELS,
@@ -26,7 +27,6 @@ import {
   METHODS,
   METHOD_LABELS,
   accessionInput,
-  donorsOf,
   draftOf,
   emptyDraft,
   errorsByField,
@@ -36,12 +36,13 @@ import {
 } from "./model";
 import {
   ACCESSIONS_KEY,
+  DONORS_KEY,
   accessionKey,
   createAccession,
   readAccession,
   updateAccession,
   useAccession,
-  useAccessionPages,
+  useDonors,
   useIdentifierTypes,
 } from "./queries";
 
@@ -155,7 +156,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
   const location = useLocation();
   const arrived = (location.state ?? {}) as SavedState;
   const types = useIdentifierTypes();
-  const pages = useAccessionPages();
+  const donors = useDonors();
   const [view, setView] = useState(props.view);
   const [draft, setDraft] = useState<AccessionDraft>(() =>
     props.view === undefined ? emptyDraft("accession_number") : draftOf(props.view.accession),
@@ -210,7 +211,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
   const update = (change: Partial<AccessionDraft>) => {
     setDraft((d) => ({ ...d, ...change }));
   };
-  const knownDonors = donorsOf(pages.data?.pages.flatMap((p) => p.accessions) ?? []);
+  const knownDonors = donors.data?.donors ?? [];
 
   async function save(event: { preventDefault: () => void }) {
     event.preventDefault();
@@ -225,6 +226,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
         const saved = await createAccession(input);
         queries.setQueryData<AccessionView>(accessionKey(saved.accession.id), viewOf(saved));
         await queries.invalidateQueries({ queryKey: ACCESSIONS_KEY });
+        await queries.invalidateQueries({ queryKey: DONORS_KEY });
         const state: SavedState = { notice: "The accession is logged.", held: saved.nowHeld };
         await navigate(`/accessions/${saved.accession.id}`, { replace: true, state });
         return;
@@ -234,6 +236,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
       setDraft(draftOf(saved.accession));
       queries.setQueryData<AccessionView>(accessionKey(saved.accession.id), viewOf(saved));
       await queries.invalidateQueries({ queryKey: ACCESSIONS_KEY });
+      await queries.invalidateQueries({ queryKey: DONORS_KEY });
       setStatus({ tone: "green", text: "Saved." });
       setHeld(
         saved.nowHeld.length > 0 ? { key: (held?.key ?? 0) + 1, ids: saved.nowHeld } : undefined,
@@ -383,6 +386,14 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
               }}
             />
           )}
+          <CatalogPicker
+            label="Find the donor in the catalog"
+            want="agent"
+            verb="Choose"
+            onChoose={(hit) => {
+              update({ sourceId: hit.recordId, sourceLabel: hit.title });
+            }}
+          />
           <TextInput
             label="Donor's name (required)"
             value={draft.sourceLabel}
@@ -577,6 +588,23 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
               </div>
             </div>
           ))}
+          <div className={styles.grid}>
+            <CatalogPicker
+              label="Find a record cataloged from it"
+              want="record"
+              verb="Add"
+              onChoose={(hit) => {
+                setDraft((d) =>
+                  d.records.some((r) => r.recordId === hit.recordId)
+                    ? d
+                    : {
+                        ...d,
+                        records: [...d.records, { recordId: hit.recordId, label: hit.title }],
+                      },
+                );
+              }}
+            />
+          </div>
           <div className={styles.actions}>
             <Button
               variant="secondary"
@@ -584,7 +612,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
                 update({ records: [...draft.records, { recordId: "", label: "" }] });
               }}
             >
-              Add a record
+              Add a record by its ID
             </Button>
           </div>
         </fieldset>

@@ -1041,3 +1041,101 @@ describe("the donor register can't be reached by moving records (S-059a's review
     );
   });
 });
+describe("the donor list (T-073c1)", () => {
+  it("lists only the donors, and counts only the accessions, connected to the person's sites", async () => {
+    await ready();
+    const w = await world();
+    const site2 = await makeSite(service, w.root, w.org, "Invented list site");
+    const managerB = await folks.member(w.org, `list-manager-b-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: managerB, role: "site_manager", siteId: site2 });
+    const everywhere = await folks.member(w.org, `list-donors-all-${String(count)}`);
+    await grant(service, w.root, w.org, {
+      userId: everywhere,
+      role: "donor_relations",
+      siteId: null,
+    });
+    const atB = { organizationId: w.org, actor: actorOf(w.root), siteId: site2 };
+    const agentOnB = async (title: string) =>
+      ok(
+        await service.createRecord(atB, {
+          kind: "agent",
+          agentType: "person",
+          title,
+          templateKey: "t-agent",
+          fields: {},
+        }),
+      ).record;
+    const donorB = await agentOnB("Invented list donor B");
+    const donorC = await agentOnB("Invented list donor C");
+
+    count += 1;
+    ok(
+      await service.createAccession(
+        ctx(w, w.root),
+        accessionInput(w, { receivedOn: "2024-03-01" }),
+      ),
+    );
+    count += 1;
+    ok(
+      await service.createAccession(
+        ctx(w, w.root),
+        accessionInput(w, {
+          receivedOn: "2025-06-01",
+          sourceAgent: { recordId: donorB.id, label: "B (as typed)" },
+          records: [],
+        }),
+      ),
+    );
+    // Donor C has contact details and no accession.
+    ok(
+      await service.saveDonorContact(
+        ctx(w, w.root),
+        donorC.id,
+        { phone: "555-0100" },
+        { expectedVersion: 0 },
+      ),
+    );
+
+    const seen = async (who: UserId) =>
+      ok(await service.listDonors(ctx(w, who))).donors.map((d) => [
+        d.agentId,
+        d.accessions,
+        d.lastReceivedOn,
+        d.hasContact,
+      ]);
+
+    expect(codes(await service.listDonors(ctx(w, w.cataloger)))).toEqual(["not_permitted"]);
+    expect(await seen(w.donorStaff)).toEqual([[w.donor.id, 1, "2024-03-01", false]]);
+    expect(await seen(managerB)).toEqual([
+      [donorB.id, 1, "2025-06-01", false],
+      [donorC.id, 0, null, true],
+    ]);
+    const all = ok(await service.listDonors(ctx(w, everywhere)));
+    expect(all.complete).toBe(true);
+    expect(all.donors.map((d) => d.agentId)).toEqual([donorB.id, w.donor.id, donorC.id]);
+    // The label is the agent record's title, not what was typed on the accession.
+    expect(all.donors[0]?.label).toBe("Invented list donor B");
+
+    // Donor B gives to site A: site A's staff see B, with only that accession.
+    count += 1;
+    ok(
+      await service.createAccession(
+        ctx(w, w.root),
+        accessionInput(w, {
+          receivedOn: "2023-01-15",
+          sourceAgent: { recordId: donorB.id, label: "B" },
+        }),
+      ),
+    );
+    expect(await seen(w.donorStaff)).toEqual([
+      [w.donor.id, 1, "2024-03-01", false],
+      [donorB.id, 1, "2023-01-15", false],
+    ]);
+    expect((await seen(everywhere)).find((d) => d[0] === donorB.id)).toEqual([
+      donorB.id,
+      2,
+      "2025-06-01",
+      false,
+    ]);
+  });
+});

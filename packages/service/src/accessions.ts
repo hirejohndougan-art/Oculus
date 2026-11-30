@@ -65,6 +65,8 @@ import {
   recordsNamedWithSource,
   sitesBelow,
   listAccessions,
+  listDonorContactAgents,
+  listDonorSources,
   numberUsedBefore,
   publishedBelow,
   readAccession,
@@ -103,6 +105,25 @@ export interface DonorContactView {
   readonly updatedAt: string;
 }
 
+/** One donor in the donor list (T-073c1). */
+export interface DonorListEntry {
+  readonly agentId: RecordId;
+  /** The agent record's title, or the accession's label if the record is gone. */
+  readonly label: string;
+  /** How many of their accessions the person may see. */
+  readonly accessions: number;
+  /** The latest day one of those was received, or null when there are none. */
+  readonly lastReceivedOn: string | null;
+  readonly hasContact: boolean;
+}
+
+/** The donors the person may see, latest gift first, then by name. */
+export interface DonorList {
+  readonly donors: readonly DonorListEntry[];
+  /** False when the organization has more accessions than were read (`MAX_DONOR_SOURCES`). */
+  readonly complete: boolean;
+}
+
 export interface AccessionPage {
   readonly accessions: readonly AccessionView[];
   /** The `before` for the next page, or null when this one wasn't full. */
@@ -111,6 +132,12 @@ export interface AccessionPage {
 
 export interface AccessionOperations {
   listAccessions(context: unknown, page?: unknown): Promise<ServiceResult<AccessionPage>>;
+  /**
+   * The donors (T-073c1): the source agents of the accessions connected to
+   * the person's sites, and the agents with contact details the person may
+   * read (S-059a's rule for both). donors.view.
+   */
+  listDonors(context: unknown): Promise<ServiceResult<DonorList>>;
   readAccession(context: unknown, id: unknown): Promise<ServiceResult<AccessionView>>;
   createAccession(context: unknown, input: unknown): Promise<ServiceResult<SavedAccession>>;
   updateAccession(
@@ -511,6 +538,77 @@ export function accessionOperations(run: Runner): AccessionOperations {
                 ? (last.definition as { id: string }).id
                 : null,
           }),
+        };
+      });
+    },
+
+    listDonors(context) {
+      return run("listDonors", context, async (tx, who) => {
+        const may = await allowed(tx, who, "donors.view");
+        if (!may.ok) return may;
+        const org = who.organizationId;
+        const sites = donorSites(may.access, "donors.view");
+        const read = await listDonorSources(tx, org);
+        const byAgent = new Map<
+          RecordId,
+          { label: string; count: number; last: string | null; agentShown: boolean | undefined }
+        >();
+        for (const row of read.rows) {
+          let entry = byAgent.get(row.agentId);
+          if (entry === undefined) {
+            const accession = row.definition as Accession;
+            entry = {
+              // Rows come newest first: the newest accession's label is the fallback.
+              label: row.agentTitle ?? accession.sourceAgent.label,
+              count: 0,
+              last: null,
+              agentShown: undefined,
+            };
+            byAgent.set(row.agentId, entry);
+          }
+          // Only accessions connected to the person's sites count (S-059a).
+          if (!(await connected(tx, org, sites, row.definition))) continue;
+          const received = (row.definition as Accession).receivedOn;
+          entry.count += 1;
+          if (entry.last === null || received > entry.last) entry.last = received;
+        }
+        const contacts = await listDonorContactAgents(tx, org);
+        const withContact = new Set<RecordId>(contacts.map((c) => c.agentId));
+        for (const c of contacts) {
+          if (!byAgent.has(c.agentId)) {
+            byAgent.set(c.agentId, { label: c.title, count: 0, last: null, agentShown: undefined });
+          }
+        }
+        const donors: DonorListEntry[] = [];
+        for (const [agentId, entry] of byAgent) {
+          // As `contactConnected`: one of their accessions is connected, or
+          // the agent's own record has its home on one of the person's sites.
+          let shown = entry.count > 0 || sites === "all";
+          if (!shown && sites !== "all" && sites.size > 0) {
+            for (const site of await sitesBelow(tx, org, [agentId])) {
+              if (site !== null && sites.has(site)) shown = true;
+            }
+          }
+          if (!shown) continue;
+          donors.push(
+            Object.freeze({
+              agentId,
+              label: entry.label,
+              accessions: entry.count,
+              lastReceivedOn: entry.last,
+              hasContact: withContact.has(agentId),
+            }),
+          );
+        }
+        donors.sort((a, b) => {
+          const x = a.lastReceivedOn ?? "";
+          const y = b.lastReceivedOn ?? "";
+          if (x !== y) return x < y ? 1 : -1;
+          return a.label.localeCompare(b.label) || (a.agentId < b.agentId ? -1 : 1);
+        });
+        return {
+          ok: true,
+          value: Object.freeze({ donors: Object.freeze(donors), complete: read.complete }),
         };
       });
     },

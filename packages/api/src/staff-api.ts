@@ -1385,6 +1385,17 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // The donors (T-073c1): donors.view; the source agents of the
+      // accessions connected to the person's sites and the agents whose
+      // contact details they may read (S-059a), latest gift first.
+      method: "GET",
+      path: "/api/donors",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listDonors(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
       // A donor's contact details (T-073a): donors.view, for an agent
       // connected to the person's sites; none saved and out of sight alike.
       method: "GET",

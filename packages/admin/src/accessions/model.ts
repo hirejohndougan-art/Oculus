@@ -281,6 +281,22 @@ export function dayText(day: string | undefined | null): string {
   return date.toLocaleDateString(undefined, { dateStyle: "medium", timeZone: "UTC" });
 }
 
+/** One donor from `GET /api/donors` (T-073c1). */
+export interface DonorListEntry {
+  readonly agentId: string;
+  readonly label: string;
+  /** How many of their accessions the person may see. */
+  readonly accessions: number;
+  readonly lastReceivedOn: string | null;
+  readonly hasContact: boolean;
+}
+
+export interface DonorList {
+  readonly donors: readonly DonorListEntry[];
+  /** False when the organization has more accessions than the server reads at once. */
+  readonly complete: boolean;
+}
+
 /** A donor, gathered from the accessions they made. */
 export interface DonorSummary {
   readonly agentId: string;
