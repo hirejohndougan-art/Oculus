@@ -748,9 +748,45 @@ export {
   MAX_FILE_NAME_LENGTH,
 } from "./files.js";
 export {
+  parseTheme,
+  validateTheme,
+  contrastRatio,
+  contrastProblems,
+  relativeLuminance,
+  THEME_FORMAT,
+  THEME_FORMAT_VERSION,
+  THEME_COLOR_ROLES,
+  THEME_FONTS,
+  THEME_CONTRAST_PAIRS,
+  THEME_LICENSES,
+  PAGE_TEMPLATES,
+  PAGE_TEMPLATE_LAYOUTS,
+  MIN_TEXT_CONTRAST,
+  MIN_UI_CONTRAST,
+  MAX_THEME_FILE_LENGTH,
+} from "./themes.js";
+export type { Theme, ThemeColorRole, ThemeFont, PageTemplate } from "./themes.js";
+export {
+  iiifImageRequest,
+  iiifImageInformation,
+  iiifListed,
+  IIIF_OUTPUT_LIMITS,
+  IIIF_TILE_WIDTH,
+} from "./iiif-image.js";
+export type {
+  IiifAnswer,
+  IiifImageInformation,
+  IiifImageRequest,
+  IiifLimits,
+  IiifRefusal,
+  IiifRendering,
+  ImageSize,
+} from "./iiif-image.js";
+export {
   validateDeedTemplate,
   deedApprovalProblems,
   mergeFieldsIn,
+  deedLinksIn,
   DEED_TEMPLATE_FORMAT,
   DEED_TEMPLATE_FORMAT_VERSION,
   DEED_MERGE_FIELDS,
@@ -772,6 +808,7 @@ export type {
   DeedBlock,
   DeedBlockType,
   DeedCondition,
+  DeedLink,
   DeedOption,
   DeedSigner,
   DeedMergeField,
