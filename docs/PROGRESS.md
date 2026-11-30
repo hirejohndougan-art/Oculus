@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:38 CT — W21 — S-099 a site locked while someone works in it (built), S-069a's review stopped (Stage 2b)
+- Result: built, not reviewed (S-099); review stopped by Stage 2b with its fixes pushed (S-069a). The merge lock W21 took at 17:25 CT, before reading Stage 2b, is released without a merge; the gate run under it was stopped unfinished.
+- What changed: nothing on main but these notes. integrate-S-099 (4345ab0) holds S-099 and, merged in, integrate-S-069a with its review fixes; both are for the merge trains.
+- Decisions: D-128's amendment for S-099 is on the branch
+- Review: S-069a's independent review was finished (safe; three small findings fixed with tests, the namespace edge cases left). S-099 not reviewed.
+- Gate: not finished · the admin's 293 tests, core's and the EAD import tests, and the new end-to-end spec pass
+- Next: W21 builds not-started tasks (Stage 2b, step 3)
 
 ## 2026-11-30 17:45 CT — W19 — T-084a2a Site Design: taking the logo off asks first and carries its version; contrast refusals on their fields
 - Result: built, not reviewed
