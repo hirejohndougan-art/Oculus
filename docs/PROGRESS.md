@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:35 CT — F2 — S-086b1 Pending changes: an unchanged save of a held record, and 409 for a record changed since
+- Result: built, not reviewed (Stage 2b: for the merge trains)
+- What changed: with the approval step on, a save that writes nothing in a held record answers `changed: false` instead of `review_required`; approving a change whose record changed since it was proposed answers `409 version_conflict`, not 412. Branch autopilot/S-086b1 (8ec0c333), base integrate-S-086a. S-086b split into S-086b1 and S-086b2 (item 6, the size cap's answer, stays in S-086b2). S-078's claim released: its two base branches conflict in seven files, so it is built from main once both merge.
+- Decisions: D-140 amended
+- Review: n/a (Stage 2b)
+- Gate: not run in full; service workflow, api proposals and staff-api, admin records passed; type check, lint and Prettier clean
+- Next: S-086b2, or the next not-started task
 ## 2026-11-30 17:32 CT — W23 — T-088d2 Legal pages: starter wording (a draft for John and his attorney)
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: branch autopilot/T-088d2 (c642b7dd), base main: docs/LEGAL_PAGES.md, draft wording for the privacy notice, terms of use and accessibility statement, written from what the public sites do (no tracking or script; the two functional cookies; the map provider; forms; the deed form), with a table tying each sentence to its decision. Nothing in the product offers it.
