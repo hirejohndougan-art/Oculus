@@ -18,6 +18,7 @@ import {
   ANOTHER_UPDATE,
   BUILD_STAMP,
   BUILT_LAUNCHER,
+  BUILT_OUTPUTS,
   INSTALL_STAMP,
   UPDATE_LOCK,
   UPDATE_LOCK_MAX_MS,
@@ -54,8 +55,10 @@ function fakeNpm(root, { failOn } = {}) {
       rmSync(join(root, "node_modules"), { recursive: true, force: true });
       mkdirSync(join(root, "node_modules"));
     } else {
-      mkdirSync(join(root, "packages", "api", "dist"), { recursive: true });
-      writeFileSync(join(root, BUILT_LAUNCHER), "// built\n");
+      for (const output of BUILT_OUTPUTS) {
+        mkdirSync(join(root, output, ".."), { recursive: true });
+        writeFileSync(join(root, output), "// built\n");
+      }
     }
     return 0;
   };
@@ -187,11 +190,47 @@ describe("start-oculus.cmd's update step (S-034e)", () => {
     );
     expect((await update(root, npm, { alive: () => false })).code).toBe(0);
     expect(existsSync(join(root, UPDATE_LOCK))).toBe(false);
-    // Garbage in the lock file is stale too.
+    // Garbage in the lock file is stale too, once it is a minute old...
     writeFileSync(join(root, UPDATE_LOCK), "{");
+    const old = new Date(Date.now() - 120_000);
+    utimesSync(join(root, UPDATE_LOCK), old, old);
     const lock = takeUpdateLock(root);
     expect(lock).toBeDefined();
     lock.release();
+    // ...but a young one may be a lock still being written (FAT, exFAT): held.
+    writeFileSync(join(root, UPDATE_LOCK), "");
+    expect(takeUpdateLock(root)).toBeUndefined();
+    expect(readFileSync(join(root, UPDATE_LOCK), "utf8")).toBe("");
+  });
+
+  it("never removes a lock another start took after this one found the old one stale", () => {
+    const root = tree();
+    const file = join(root, UPDATE_LOCK);
+    writeFileSync(file, JSON.stringify({ pid: 2 ** 22 + 1, token: "dead", started: Date.now() }));
+    const theirs = JSON.stringify({ pid: process.pid, token: "theirs", started: Date.now() });
+    // While this start decides the old lock is stale, another removes it and takes its own.
+    const alive = () => {
+      rmSync(file);
+      writeFileSync(file, theirs);
+      return false;
+    };
+    expect(takeUpdateLock(root, Date.now, alive)).toBeUndefined();
+    expect(readFileSync(file, "utf8")).toBe(theirs);
+    expect(existsSync(`${file}.stale.dead`)).toBe(false);
+  });
+
+  it("builds again when any output a start needs is missing, or a source can't be read", () => {
+    const root = tree();
+    mkdirSync(join(root, "node_modules"));
+    writeFileSync(join(root, INSTALL_STAMP), "x");
+    expect(updateNeeds(root).build).toBe(true);
+    for (const output of BUILT_OUTPUTS) {
+      mkdirSync(join(root, output, ".."), { recursive: true });
+      writeFileSync(join(root, output), "// built\n");
+    }
+    writeFileSync(join(root, BUILD_STAMP), `${sourceFingerprint(root)}\n`);
+    rmSync(join(root, BUILT_OUTPUTS[3]));
+    expect(updateNeeds(root).build).toBe(true);
   });
 
   it("lets only one of several simultaneous updates take the lock", () => {
@@ -240,8 +279,14 @@ describe("start-oculus.cmd (S-034e)", () => {
     expect(
       existsSync(join(import.meta.dirname, "..", "packages", "api", "src", "desktop-probe-cli.ts")),
     ).toBe(true);
-    const { NOT_RUNNING } = await import("../packages/api/src/desktop-probe-cli.ts");
-    expect(cmd).toContain(`if "%ERRORLEVEL%"=="${String(NOT_RUNNING)}" goto update`);
+    const { OTHER_DATABASE } = await import("../packages/api/src/desktop-probe-cli.ts");
+    expect(cmd).toContain(`if "%ERRORLEVEL%"=="${String(OTHER_DATABASE)}" goto failed`);
+    // Any other code (not running, or a probe that crashed after an
+    // interrupted install) goes on to the update, never to a dead end.
+    const probeBlock = cmd.slice(probeAt, cmd.indexOf(":update"));
+    const steps = probeBlock.split(/\r?\n/).filter((line) => /^\s*(if|goto)\b/i.test(line));
+    expect(steps.at(-1)?.trim()).toBe("goto update");
+    expect(probeBlock).not.toMatch(/errorlevel 1/i);
     expect(cmd).toContain(`if "%ERRORLEVEL%"=="${String(ANOTHER_UPDATE)}" goto wait`);
     // No git and no npm ci of its own any more.
     const commands = cmd.split(/\r?\n/).filter((line) => !/^\s*rem\b/i.test(line));

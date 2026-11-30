@@ -15,7 +15,12 @@ import {
   probeLock,
   windowProfileFolder,
 } from "./desktop.js";
-import { NOT_RUNNING, runDesktopProbe, type ProbeOptions } from "./desktop-probe-cli.js";
+import {
+  NOT_RUNNING,
+  OTHER_DATABASE,
+  runDesktopProbe,
+  type ProbeOptions,
+} from "./desktop-probe-cli.js";
 
 let folder: string;
 beforeEach(() => {
@@ -209,7 +214,7 @@ describe("asking whether Oculus already runs (S-034e)", () => {
       const result = await probe({
         env: { OCULUS_DESKTOP_HOME: folder, OCULUS_DATABASE_URL: DATABASE_URL },
       });
-      expect(result.code).toBe(1);
+      expect(result.code).toBe(OTHER_DATABASE);
       expect(result.err.join("\n")).toMatch(/another database \(other@elsewhere\/x\)/);
       expect(result.windows).toEqual([]);
     } finally {

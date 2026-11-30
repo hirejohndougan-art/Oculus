@@ -14,11 +14,13 @@ rem (Builds from before S-034e have no desktop-probe-cli.js.)
 if not exist "packages\api\dist\desktop-probe-cli.js" goto update
 node packages\api\dist\desktop-probe-cli.js
 rem 0: a window opened on the running Oculus. 4: it's starting or busy.
-rem 5: it isn't running. 1: it runs with another database.
+rem 6: it runs with another database. 5 (not running), or anything else (the
+rem probe couldn't run, as after an interrupted install): update, which
+rem installs and builds again if it has to.
 if "%ERRORLEVEL%"=="0" exit /b 0
 if "%ERRORLEVEL%"=="4" goto wait
-if "%ERRORLEVEL%"=="5" goto update
-goto failed
+if "%ERRORLEVEL%"=="6" goto failed
+goto update
 
 :update
 rem Installs (only if the update changed what Oculus needs) and builds

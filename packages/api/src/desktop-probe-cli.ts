@@ -37,6 +37,14 @@ type Line = (line: string) => void;
 
 /** The probe's exit code when no Oculus runs for this settings folder. */
 export const NOT_RUNNING = 5;
+/**
+ * Its exit code when Oculus runs here with another database: a code of its
+ * own, never 1, which is also what Node gives for a crash (a missing
+ * module after an interrupted install). The launcher updates on any code it
+ * doesn't know, so a probe that can't run never stops an update (S-034e
+ * review).
+ */
+export const OTHER_DATABASE = 6;
 
 export interface ProbeOptions {
   env: Env;
@@ -89,7 +97,7 @@ export async function runDesktopProbe(options: ProbeOptions): Promise<number> {
     options.err(
       `Oculus is already running with another database (${state.lock.database}). Close its window first.`,
     );
-    return 1;
+    return OTHER_DATABASE;
   }
   options.out(`Oculus is already running at ${state.lock.url}. Opening another window on it.`);
   openOnRunning(

@@ -25,7 +25,9 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -34,6 +36,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const INSTALL_STAMP = join("node_modules", ".oculus-installed-from");
 export const BUILD_STAMP = join("packages", "api", "dist", ".built-from");
 export const BUILT_LAUNCHER = join("packages", "api", "dist", "desktop-cli.js");
+/** What a start runs or serves: all must be there, or it builds again (S-034e review). */
+export const BUILT_OUTPUTS = [
+  BUILT_LAUNCHER,
+  join("packages", "api", "dist", "desktop-database-cli.js"),
+  join("packages", "api", "dist", "desktop-probe-cli.js"),
+  join("packages", "admin", "dist", "index.html"),
+];
+/** A lock file this young with nothing readable in it may still be being written (FAT, exFAT). */
+const UNREADABLE_LOCK_GRACE_MS = 60_000;
 export const UPDATE_LOCK = ".oculus-update.lock";
 export const UPDATE_LOCK_MAX_MS = 60 * 60_000;
 export const ANOTHER_UPDATE = 12;
@@ -108,10 +119,19 @@ export function updateNeeds(root) {
     !existsSync(join(root, "node_modules")) ||
     lock === undefined ||
     readStamp(root, INSTALL_STAMP) !== lock;
+  let fingerprint;
+  try {
+    fingerprint = sourceFingerprint(root);
+  } catch {
+    // A source file that can't be read now (locked by an editor or a virus
+    // scanner, or too large): build, which says what is wrong if it matters.
+    fingerprint = undefined;
+  }
   const build =
     install ||
-    !existsSync(join(root, BUILT_LAUNCHER)) ||
-    readStamp(root, BUILD_STAMP) !== sourceFingerprint(root);
+    BUILT_OUTPUTS.some((output) => !existsSync(join(root, output))) ||
+    fingerprint === undefined ||
+    readStamp(root, BUILD_STAMP) !== fingerprint;
   return { install, build };
 }
 
@@ -169,16 +189,60 @@ export function takeUpdateLock(root, now = Date.now, alive = pidAlive) {
     } catch {
       held = undefined;
     }
-    const live =
-      held !== undefined &&
-      Number.isInteger(held.pid) &&
-      held.pid > 0 &&
-      typeof held.started === "number" &&
-      now() - held.started < UPDATE_LOCK_MAX_MS &&
-      alive(held.pid);
-    if (live) return undefined;
-    // Stale: its update was stopped (the window closed, Ctrl+C) or is long dead.
-    rmSync(file, { force: true });
+    if (held === undefined) {
+      // Nothing readable: on a drive without hard links it may be a lock
+      // still being written. Young, it counts as held.
+      let age;
+      try {
+        age = now() - statSync(file).mtimeMs;
+      } catch {
+        continue; // Gone meanwhile: try again.
+      }
+      if (age < UNREADABLE_LOCK_GRACE_MS) return undefined;
+    } else {
+      const live =
+        Number.isInteger(held.pid) &&
+        held.pid > 0 &&
+        typeof held.started === "number" &&
+        now() - held.started < UPDATE_LOCK_MAX_MS &&
+        alive(held.pid);
+      if (live) return undefined;
+    }
+    // Stale: its update was stopped (the window closed, Ctrl+C) or is long
+    // dead. Moved aside under a name of this start's own, then checked: if
+    // another start took the lock meanwhile, what was moved is its live
+    // lock, which goes back (S-034e review: never delete another's lock).
+    const aside = `${file}.stale.${mine.token}`;
+    try {
+      renameSync(file, aside);
+    } catch {
+      continue; // Someone else moved or removed it first.
+    }
+    let moved;
+    try {
+      moved = JSON.parse(readFileSync(aside, "utf8"));
+    } catch {
+      moved = undefined;
+    }
+    const same =
+      held === undefined ? moved === undefined : moved !== undefined && moved.token === held.token;
+    if (!same) {
+      try {
+        linkSync(aside, file);
+      } catch (error) {
+        if (error.code !== "EEXIST") {
+          // No hard links on this drive: put it back unless a third start took the name.
+          try {
+            writeFileSync(file, readFileSync(aside), { flag: "wx", mode: 0o600 });
+          } catch {
+            // A third start holds it now; either way, this one isn't the updater.
+          }
+        }
+      }
+      rmSync(aside, { force: true });
+      return undefined;
+    }
+    rmSync(aside, { force: true });
   }
   return undefined;
 }
