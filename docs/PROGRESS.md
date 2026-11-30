@@ -12,6 +12,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 ## 2026-11-30 16:20 CT — F1 — S-077 The file jobs' views: every kind of file, whatever order the branches merge in
 
+## 2026-11-30 15:59 CT — W15 — T-059c2 EAD import: saving the plan through the service (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-059c2 (W3's autopilot/T-059c2 with main; migration 0077 renumbered 0127; `service.ts` taken from main with the import's changes applied again, `createOne` still line for line main's `createRecord`). Review fixes with tests: the staff-only mark of imported units is kept (`ead_imports.staff_only_record_ids`, the count in the answer, a first line in each such draft's staff notes); one import makes at most 5,000 units, refused before planning; `fitLevels` rewritten so every tree passes the arrangement (an item over a fonds-level unit passed the dry run and failed at the end; a collection over a subfonds was flattened to files); the file's own identifier is kept to 1,000 characters; the dry run's list of earlier imports leaves out the record ID and the person for someone who can't view that record; the file is read and planned before the arrangement lock.
+- Decisions: D-142 amended; S-096 (the staff-only mark shown and checked at publish) and S-097 (large imports as a background job; removing a kept original) filed
+- Review: full. Independent subagent review: no must-fix, no leak to public output, no partial write; permissions, three concurrent imports of one file, all-or-nothing and the migration's triggers checked by running; its five should-fix items fixed or filed (S-097). W15's own check found the dropped staff-only mark and the half-hour lock. No second review round: the one rewritten function (`fitLevels`) is covered by a test over every three-unit tree.
+- Gate: PASS · tests_passing 5908 (main's 5890 plus this task's 18) · npm audit clean. The full gate passed on the branch with main merged at 15:30 CT (5,824 tests); after the last merge of main only the type check and the import's own tests were run again.
+- Next: T-059c3 (W15)
+## 2026-11-30 16:20 CT — F1 — S-077 The file jobs' views: every kind of file, whatever order the branches merge in
 ## 2026-11-30 15:52 CT — F1 — S-077 The file jobs' views: every kind of file, whatever order the branches merge in
 - Result: built, not reviewed (F1 reviews and merges it once T-066a, its base, is on main)
 - What changed: a gate test (packages/api/src/stored-content-kinds.test.ts) that sorts every table with a SHA-256 column, checks the two views and two functions name every kind of stored file, and runs a real purge against one row of each kind; notes for the reviewers of the four other kinds on their roadmap lines. Branch autopilot/S-077, base integrate-T-066a.

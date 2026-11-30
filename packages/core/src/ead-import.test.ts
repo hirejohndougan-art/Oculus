@@ -2,6 +2,7 @@
 // report, against the DACS preset and the invented sample finding aids.
 import { describe, expect, it } from "vitest";
 import {
+  canFileUnder,
   DACS_ARCHIVAL_UNIT_PRESET,
   MISSING_DATE,
   MISSING_TEXT,
@@ -46,7 +47,8 @@ describe("planEadImport", () => {
     const p = ok(plan(SAMPLE, { fillMissing: true }));
     const top = unitAt(p, []);
     expect(top.parent).toBeNull();
-    expect(top.level).toBe("collection");
+    // A collection over series is Oculus's fonds (the arrangement's ranks).
+    expect(top.level).toBe("fonds");
     expect(top.title).toContain("Example Family Papers");
     expect(top.fields.reference_code).toEqual({ type: "legacy_code", value: "MS-001" });
     expect(top.identifiers).toEqual([{ type: "legacy_code", value: "MS-001" }]);
@@ -101,7 +103,8 @@ describe("planEadImport", () => {
     });
     expect(unitAt(p, [0, 0]).parent).toBe(1);
     expect(p.report.unitCount).toBe(5);
-    expect(p.report.byLevel).toEqual({ collection: 1, series: 2, file: 1, item: 1 });
+    expect(p.report.byLevel).toEqual({ fonds: 1, series: 2, file: 1, item: 1 });
+    expect(codes(p)).toContain("level_adjusted");
     expect(p.report.levelChanges.map((c) => c.to)).toContain("series");
   });
 
@@ -201,6 +204,25 @@ describe("planEadImport", () => {
     const p = ok(plan(SAMPLE, { template: shortTitle, fillMissing: true }));
     // Cut to the field's length rather than refused.
     expect(unitAt(p, []).fields.repository).toBe("Examp");
+  });
+
+  it("fits EAD's levels to Oculus's arrangement, raising parents and lowering children", () => {
+    const xml = EAD2002_SAMPLE.replace('<c01 level="series">', '<c01 level="item">');
+    const p = ok(plan(ok(readEad(xml)), { fillMissing: true }));
+    // An item holding files: raised to the deepest level that holds them.
+    expect(unitAt(p, [0]).level).toBe("file");
+    for (const u of p.units) {
+      if (u.parent === null) continue;
+      const parent = p.units[u.parent];
+      expect(parent && canFileUnder(u.level, parent.level), u.path.join("/")).toBe(true);
+    }
+    const lowered = EAD2002_SAMPLE.replace('<c01 level="series">', '<c01 level="fonds">');
+    const q = ok(plan(ok(readEad(lowered)), { fillMissing: true }));
+    for (const u of q.units) {
+      if (u.parent === null) continue;
+      const parent = q.units[u.parent];
+      expect(parent && canFileUnder(u.level, parent.level), u.path.join("/")).toBe(true);
+    }
   });
 });
 
@@ -537,5 +559,75 @@ describe("planEadImport: the Stage 2 review's fixes", () => {
     expect(top.fields.notes).toEqual(["Other unit IDs: 2", "The odd note: Two."]);
     expect(top.fields.extent).toEqual(["e".repeat(1000)]);
     expect(top.filled).not.toContain("scope_and_content");
+  });
+
+  // From T-059c2's Stage 2 review: levels the arrangement always accepts.
+  describe("levels fitted to the arrangement", () => {
+    const LEVELS = ["fonds", "series", "collection", "file", "item"] as const;
+    const tree = (levels: readonly string[], parents: readonly number[]): EadRead => {
+      // Unit i is filed under unit parents[i] (-1 for the top).
+      const open = (i: number): string => {
+        const kids = parents.flatMap((p, k) => (p === i ? [open(k)] : [])).join("");
+        const did = `<did><unittitle>U${String(i)}</unittitle></did>`;
+        return i === 0
+          ? `<archdesc level="${levels[0] ?? ""}">${did}<dsc>${kids}</dsc></archdesc>`
+          : `<c level="${levels[i] ?? ""}">${did}${kids}</c>`;
+      };
+      return ok(
+        readEad(
+          `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>x</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader>${open(0)}</ead>`,
+        ),
+      );
+    };
+    const fitted = (levels: readonly string[], parents: readonly number[]) =>
+      ok(planEadImport(tree(levels, parents), { template: DACS, fillMissing: true })).units;
+
+    it("gives a tree the arrangement accepts, whatever levels the file gives", () => {
+      // Every chain of three and every top with two children, in all levels:
+      // an item over a fonds-level unit used to be left as it was, and the
+      // import then failed at the end with "can't be filed under".
+      const shapes = [
+        [-1, 0, 1],
+        [-1, 0, 0],
+      ];
+      for (const parents of shapes) {
+        for (const a of LEVELS) {
+          for (const b of LEVELS) {
+            for (const c of LEVELS) {
+              const units = fitted([a, b, c], parents);
+              for (const unit of units) {
+                if (unit.parent === null) continue;
+                const above = units[unit.parent]?.level;
+                expect(
+                  above !== undefined && canFileUnder(unit.level, above),
+                  `${a}>${b}>${c} (${parents.join(",")}) gave ${units.map((u) => u.level).join(">")}`,
+                ).toBe(true);
+              }
+            }
+          }
+        }
+      }
+    });
+
+    it("keeps the shape of a collection that holds a fonds-level part", () => {
+      // It used to come out collection > file > file > file > item.
+      const units = fitted(["collection", "subfonds", "series", "file", "item"], [-1, 0, 1, 2, 3]);
+      expect(units.map((u) => u.level)).toEqual(["fonds", "series", "series", "file", "item"]);
+    });
+
+    it("makes an item that holds items a file, not a fonds", () => {
+      expect(fitted(["item", "item"], [-1, 0]).map((u) => u.level)).toEqual(["file", "item"]);
+    });
+
+    it("leaves a tree that already fits alone", () => {
+      const p = ok(
+        planEadImport(tree(["fonds", "series", "file", "item"], [-1, 0, 1, 2]), {
+          template: DACS,
+          fillMissing: true,
+        }),
+      );
+      expect(p.units.map((u) => u.level)).toEqual(["fonds", "series", "file", "item"]);
+      expect(codes(p)).not.toContain("level_adjusted");
+    });
   });
 });
