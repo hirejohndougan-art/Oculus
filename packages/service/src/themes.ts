@@ -28,18 +28,23 @@
 import {
   contrastReport,
   effectiveTheme,
+  EMPTY_MENUS,
   isSiteId,
   issue,
+  menuRecordIds,
   permits,
+  validateSiteMenus,
   ROLE_PERMISSIONS,
   validateTheme,
   validateThemeAdjustments,
   type Access,
   type ContrastFinding,
   type EffectiveTheme,
+  type Issue,
   type OrganizationId,
   type RolePermission,
   type SiteId,
+  type SiteMenus,
   type Theme,
   type ThemeAdjustments,
   type UserId,
@@ -49,7 +54,10 @@ import {
   insertDesignPublication,
   listThemes,
   readDesignDrafts,
+  readSiteMenus as readStoredMenus,
   readSiteTheme,
+  recordsNotInOrganization,
+  writeSiteMenus,
   writeDesignDraft,
   readTheme,
   siteOfOrganization,
@@ -138,6 +146,23 @@ export interface ThemeOperations {
     context: unknown,
     siteId: unknown,
   ): Promise<ServiceResult<{ readonly published: readonly string[] }>>;
+  /**
+   * The site's live menus (T-084c, D-159): `{ main: [], footer: [] }` and
+   * version 0 before any were published. For the site's managers.
+   */
+  readSiteMenus(context: unknown, siteId: unknown): Promise<ServiceResult<SiteMenusView>>;
+  /**
+   * Saves the site's menus as a draft (T-084c), checked whole by core's
+   * `validateSiteMenus`; every record linked to must be the
+   * organization's. Published with the rest of the design.
+   * `expectedVersion` is the draft's own (0 for a new draft).
+   */
+  saveSiteMenusDraft(
+    context: unknown,
+    siteId: unknown,
+    menus: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<MenusDraftView>>;
   /** Throws the site's design drafts away (logged); `discarded` lists the parts, maybe none. */
   discardSiteDesignDraft(
     context: unknown,
@@ -154,9 +179,27 @@ export interface ThemeDraftView {
   readonly changedAt: string;
 }
 
+/** A site's menus and their version (T-084c). */
+export interface SiteMenusView {
+  readonly menus: SiteMenus;
+  /** The live menus' version (0: none yet), or the draft's own. */
+  readonly version: number;
+}
+
+/** A draft of the site's menus (T-084c). */
+export interface MenusDraftView {
+  readonly menus: SiteMenus;
+  /** Pass it as `expectedVersion` when saving the draft again. */
+  readonly version: number;
+  /** The live menus' version it started from (0: none yet). */
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
 /** The site's design drafts (T-084b): the parts with a draft. */
 export interface SiteDesignDraft {
   readonly theme: ThemeDraftView | null;
+  readonly menus: MenusDraftView | null;
 }
 
 type Refusal = ServiceRefusal;
@@ -175,6 +218,12 @@ const UNREADABLE = (): Refusal =>
     ["theme"],
     "unreadable_theme",
     "The stored theme or the site's adjustments can't be read now. Install the theme again or save the site's settings again.",
+  );
+const UNREADABLE_MENUS = (): Refusal =>
+  refusal(
+    ["menus"],
+    "unreadable_menus",
+    "The site's stored menus can't be read now. Save the menus again.",
   );
 const BAD_NUMBER = (name: string): Refusal =>
   refusal(
@@ -303,6 +352,44 @@ export function themeOperations(run: Runner): ThemeOperations {
       }),
       problems: result.problems,
     };
+  }
+
+  /**
+   * Menus (untrusted, or a stored draft) checked by core, every record
+   * linked to the organization's (one that isn't answers like a missing
+   * one, never named as another's).
+   */
+  async function checkMenus(
+    tx: Queryable,
+    org: OrganizationId,
+    menus: unknown,
+  ): Promise<{ ok: true; menus: SiteMenus } | Refusal> {
+    const result = validateSiteMenus(menus);
+    if (!result.ok) {
+      return {
+        ok: false,
+        issues: result.issues.map((i) => issue(["menus", ...i.path], i.code, i.message)),
+      };
+    }
+    const missing = new Set(await recordsNotInOrganization(tx, org, menuRecordIds(result.value)));
+    if (missing.size > 0) {
+      const issues: Issue[] = [];
+      for (const name of ["main", "footer"] as const) {
+        result.value[name].forEach((item, index) => {
+          if (item.link.type === "record" && missing.has(item.link.recordId)) {
+            issues.push(
+              issue(
+                ["menus", name, index, "link", "recordId"],
+                "unknown_record",
+                "There is no such record here.",
+              ),
+            );
+          }
+        });
+      }
+      return { ok: false, issues };
+    }
+    return { ok: true, menus: result.value };
   }
 
   /** The stored theme, checked again by core; undefined when core refuses it. */
@@ -502,9 +589,22 @@ export function themeOperations(run: Runner): ThemeOperations {
           const site = await managedSite(tx, who.organizationId, may.access, siteId);
           if (!site.ok) return site;
           const drafts = await readDesignDrafts(tx, who.organizationId, site.siteId);
+          const storedMenus = drafts.find((d) => d.part === "menus");
+          let menus: MenusDraftView | null = null;
+          if (storedMenus !== undefined) {
+            // Read back as core checks it; records are checked again at publish.
+            const checkedMenus = validateSiteMenus(storedMenus.document);
+            if (!checkedMenus.ok) return UNREADABLE_MENUS();
+            menus = Object.freeze({
+              menus: checkedMenus.value,
+              version: storedMenus.version,
+              basedOn: storedMenus.basedOn,
+              changedAt: storedMenus.changedAt,
+            });
+          }
           const stored = drafts.find((d) => d.part === "theme");
           if (stored === undefined) {
-            const none: SiteDesignDraft = { theme: null };
+            const none: SiteDesignDraft = { theme: null, menus };
             return { ok: true, value: Object.freeze(none) };
           }
           const checkedDraft = await checkSettings(tx, stored.document, false);
@@ -524,6 +624,7 @@ export function themeOperations(run: Runner): ThemeOperations {
                 basedOn: stored.basedOn,
                 changedAt: stored.changedAt,
               }),
+              menus,
             }),
           };
         },
@@ -583,6 +684,35 @@ export function themeOperations(run: Runner): ThemeOperations {
           return refusal(["siteId"], "nothing_to_publish", "This site has no changes to publish.");
         }
         for (const draft of drafts) {
+          if (draft.part === "menus") {
+            const result = await checkMenus(tx, who.organizationId, draft.document);
+            if (!result.ok) return result;
+            const live = await readStoredMenus(tx, who.organizationId, site.siteId, {
+              lock: true,
+            });
+            if (live.version !== draft.basedOn) {
+              return refusal(
+                ["menus"],
+                "published_changed",
+                "The site's live menus were changed since this draft was started. Discard the draft and start again from what is live.",
+              );
+            }
+            const written = await writeSiteMenus(
+              tx,
+              who.organizationId,
+              site.siteId,
+              result.menus,
+              live.version,
+              may.userId,
+            );
+            if (!written.ok) {
+              return {
+                ok: false,
+                issues: written.issues.map((i) => issue(["menus", ...i.path], i.code, i.message)),
+              };
+            }
+            continue;
+          }
           if (draft.part !== "theme") {
             return refusal(
               ["part"],
@@ -629,6 +759,67 @@ export function themeOperations(run: Runner): ThemeOperations {
           parts,
         });
         return { ok: true, value: Object.freeze({ published: parts }) };
+      });
+    },
+
+    readSiteMenus(context, siteId) {
+      return run(
+        "readSiteMenus",
+        context,
+        async (tx, who): Promise<ServiceResult<SiteMenusView>> => {
+          const may = await accessOf(tx, who);
+          if (!may.ok) return may;
+          const site = await managedSite(tx, who.organizationId, may.access, siteId);
+          if (!site.ok) return site;
+          const stored = await readStoredMenus(tx, who.organizationId, site.siteId);
+          if (stored.version === 0) {
+            return { ok: true, value: Object.freeze({ menus: EMPTY_MENUS, version: 0 }) };
+          }
+          const menus = validateSiteMenus(stored.menus);
+          if (!menus.ok) return UNREADABLE_MENUS();
+          return {
+            ok: true,
+            value: Object.freeze({ menus: menus.value, version: stored.version }),
+          };
+        },
+      );
+    },
+
+    saveSiteMenusDraft(context, siteId, menus, options) {
+      return run("saveSiteMenusDraft", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const expected = counter(own(options, "expectedVersion"));
+        if (expected === undefined) return BAD_NUMBER("expectedVersion");
+        const result = await checkMenus(tx, who.organizationId, menus);
+        if (!result.ok) return result;
+        const live = await readStoredMenus(tx, who.organizationId, site.siteId);
+        const written = await writeDesignDraft(
+          tx,
+          who.organizationId,
+          site.siteId,
+          "menus",
+          { document: result.menus, basedOn: live.version },
+          expected,
+          may.userId,
+        );
+        if (!written.ok) {
+          return {
+            ok: false,
+            issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
+          };
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            menus: result.menus,
+            version: written.value.version,
+            basedOn: written.value.basedOn,
+            changedAt: new Date().toISOString(),
+          }),
+        };
       });
     },
 

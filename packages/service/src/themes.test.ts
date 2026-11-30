@@ -19,6 +19,7 @@ import {
   grantPublicReaderRole,
   grantWriterRole,
   insertOrganization,
+  insertTemplateVersion,
   migrate,
   openDatabase,
   sql,
@@ -519,6 +520,7 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
     ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
     expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site))).toEqual({
       theme: null,
+      menus: null,
     });
     const first = ok(
       await service.saveSiteThemeDraft(
@@ -562,6 +564,7 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
     expect(live?.version).toBe(1);
     expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site))).toEqual({
       theme: null,
+      menus: null,
     });
     expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
       "nothing_to_publish",
@@ -718,5 +721,178 @@ describe("a site's page layouts (T-084e)", () => {
     ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
     const live = ok(await service.readSiteTheme(as_(w, w.manager), w.site));
     expect(live?.adjustments).toEqual({ layouts: { item: "stack", search: "grid" } });
+  });
+});
+
+describe("a site's menus (T-084c, D-159)", () => {
+  async function recordIn(w: World): Promise<string> {
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-object",
+        organizationId: w.org,
+        label: "t-object",
+        appliesTo: ["object"],
+        fields: [
+          {
+            key: "description",
+            label: "Description",
+            kind: "text",
+            required: false,
+            repeatable: false,
+            visibility: "public",
+            inherited: false,
+          },
+        ],
+      }),
+    );
+    const at = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    return ok(
+      await service.createRecord(at, {
+        kind: "object",
+        title: "Invented brass lantern",
+        templateKey: "t-object",
+        fields: {},
+      }),
+    ).record.id;
+  }
+
+  it("are a draft until published, then live and versioned, published with the rest", async () => {
+    await ready();
+    const w = await world();
+    const lantern = await recordIn(w);
+    expect(ok(await service.readSiteMenus(as_(w, w.manager), w.site))).toEqual({
+      menus: { main: [], footer: [] },
+      version: 0,
+    });
+    const menus = {
+      main: [
+        { label: " Home ", link: { type: "home" } },
+        { label: "The lantern", link: { type: "record", recordId: lantern } },
+        { label: "Maps", link: { type: "search", query: "maps" } },
+      ],
+      footer: [{ label: "Visit us", link: { type: "url", url: "https://example.org/visit" } }],
+    };
+    const draft = ok(
+      await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }),
+    );
+    expect(draft.version).toBe(1);
+    expect(draft.basedOn).toBe(0);
+    expect(draft.menus.main[0]?.label).toBe("Home");
+    // Nothing live yet; the draft reads back.
+    expect(ok(await service.readSiteMenus(as_(w, w.manager), w.site)).version).toBe(0);
+    const read = ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site));
+    expect(read.theme).toBeNull();
+    expect(read.menus?.menus).toEqual(draft.menus);
+    expect(
+      codes(
+        await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
+      published: ["menus"],
+    });
+    const live = ok(await service.readSiteMenus(as_(w, w.manager), w.site));
+    expect(live.version).toBe(1);
+    expect(live.menus).toEqual(draft.menus);
+    expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).menus).toBeNull();
+    // A second round starts from version 1 and makes version 2.
+    const next = ok(
+      await service.saveSiteMenusDraft(
+        as_(w, w.manager),
+        w.site,
+        { main: [], footer: [] },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(next.basedOn).toBe(1);
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    expect(ok(await service.readSiteMenus(as_(w, w.manager), w.site))).toEqual({
+      menus: { main: [], footer: [] },
+      version: 2,
+    });
+  });
+
+  it("refuse what core refuses, and records that aren't the organization's, alike", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const theirs = await recordIn(other);
+    const save = (menus: unknown) =>
+      service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 });
+    expect(
+      codes(
+        await save({ main: [{ label: "Bad", link: { type: "url", url: "javascript:alert(1)" } }] }),
+      ),
+    ).toEqual(["invalid_url"]);
+    expect(codes(await save({ main: [], sidebar: [] }))).toEqual(["unknown_key"]);
+    const missing = await save({
+      main: [
+        { label: "Theirs", link: { type: "record", recordId: theirs } },
+        { label: "Nobody's", link: { type: "record", recordId: newRecordId() } },
+      ],
+    });
+    expect(codes(missing)).toEqual(["unknown_record", "unknown_record"]);
+    expect(missing.ok ? [] : missing.issues.map((i) => i.path)).toEqual([
+      ["menus", "main", 0, "link", "recordId"],
+      ["menus", "main", 1, "link", "recordId"],
+    ]);
+    expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).menus).toBeNull();
+  });
+
+  it("refuse to publish over live menus changed since the draft started", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await service.saveSiteMenusDraft(
+        as_(w, w.manager),
+        w.site,
+        { main: [{ label: "Home", link: { type: "home" } }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    // Live menus appear meanwhile (by direct SQL, as nothing else writes them yet).
+    await s.owner.execute(sql`
+      INSERT INTO public.site_menus (organization_id, site_id, menus, version, changed_by)
+      VALUES (${w.org}::uuid, ${w.site}::uuid, '{"main":[],"footer":[]}'::jsonb, 1, ${w.root}::uuid)`);
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
+      "published_changed",
+    ]);
+    await expect(
+      s.owner.execute(sql`
+        UPDATE public.site_menus SET version = version + 2, changed_at = clock_timestamp()
+        WHERE site_id = ${w.site}::uuid`),
+    ).rejects.toMatchObject({ constraint: "site_menus_version" });
+    // Stored menus core refuses are never shown as they are.
+    await s.owner.execute(sql`
+      UPDATE public.site_menus SET menus = '{"main":"no"}'::jsonb, version = version + 1,
+        changed_at = clock_timestamp()
+      WHERE site_id = ${w.site}::uuid`);
+    expect(codes(await service.readSiteMenus(as_(w, w.manager), w.site))).toEqual([
+      "unreadable_menus",
+    ]);
+  });
+
+  it("are for the site's managers only; another site, another organization's and none answer alike", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    for (const [user, site] of [
+      [w.cataloger, w.site],
+      [w.manager, w.otherSite],
+      [w.manager, other.site],
+      [w.manager, newSiteId()],
+    ] as const) {
+      expect(codes(await service.readSiteMenus(as_(w, user), site))).toEqual(["unknown_site"]);
+      expect(
+        codes(
+          await service.saveSiteMenusDraft(
+            as_(w, user),
+            site,
+            { main: [] },
+            { expectedVersion: 0 },
+          ),
+        ),
+      ).toEqual(["unknown_site"]);
+    }
   });
 });
