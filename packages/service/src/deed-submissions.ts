@@ -46,6 +46,7 @@ import {
   type Queryable,
 } from "@oculus/db";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { signedDeedPdf } from "./signed-deed-pdf.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
@@ -91,6 +92,16 @@ export interface DeedSubmissionOperations {
     context: unknown,
     submissionId: unknown,
   ): Promise<ServiceResult<DeedSubmissionView>>;
+  /**
+   * The fixed PDF of what was signed (T-067e, D-154), for staff; refused
+   * (`digest_mismatch`) for a record that no longer matches its digest.
+   */
+  readSignedDeedPdf(
+    context: unknown,
+    submissionId: unknown,
+  ): Promise<
+    ServiceResult<{ readonly pdf: Uint8Array; readonly fileName: string; readonly digest: string }>
+  >;
   /** `{ state: "reviewed", accessionId }` or `{ state: "rejected" }`, once. */
   reviewDeedSubmission(
     context: unknown,
@@ -315,6 +326,33 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
         if (!may.ok) return may;
         if (typeof submissionId !== "string") return UNKNOWN();
         return view(tx, who.organizationId, submissionId);
+      });
+    },
+
+    readSignedDeedPdf(context, submissionId) {
+      return run("readSignedDeedPdf", context, async (tx, who) => {
+        const may = await staff(tx, who, "donors.view");
+        if (!may.ok) return may;
+        if (typeof submissionId !== "string") return UNKNOWN();
+        const read = await view(tx, who.organizationId, submissionId);
+        if (!read.ok) return read;
+        const v = read.value;
+        if (v.template === null || !v.digestMatches) {
+          return refusal(
+            ["submissionId"],
+            "digest_mismatch",
+            "This signed form no longer matches what was signed, so no copy is made of it.",
+          );
+        }
+        const made = await signedDeedPdf({ ...v, template: v.template });
+        return {
+          ok: true,
+          value: Object.freeze({
+            pdf: made.pdf,
+            fileName: `signed-deed-${v.signedAt.slice(0, 10)}-${v.id.slice(0, 8)}.pdf`,
+            digest: v.digest,
+          }),
+        };
       });
     },
 

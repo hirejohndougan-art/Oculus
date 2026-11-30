@@ -197,13 +197,16 @@ async function world(): Promise<World> {
     }),
   );
   const agent = ok(
-    await service.createRecord({ organizationId: org, actor: actorOf(root), siteId: site }, {
-      kind: "agent",
-      agentType: "person",
-      title: "Invented Ada Example",
-      templateKey: "t-agent",
-      fields: {},
-    }),
+    await service.createRecord(
+      { organizationId: org, actor: actorOf(root), siteId: site },
+      {
+        kind: "agent",
+        agentType: "person",
+        title: "Invented Ada Example",
+        templateKey: "t-agent",
+        fields: {},
+      },
+    ),
   ).record;
   return { org, site, otherSite, root, donors, cataloger, templateId: made.id, agentId: agent.id };
 }
@@ -260,6 +263,14 @@ describe("taking a signed form (T-067b)", () => {
     expect(read.linked["donor.name"]).toBe("Invented Ada Example");
     expect(ok(await service.listDeedSubmissions(as_(w, w.donors))).map((x) => x.id)).toEqual([
       taken.id,
+    ]);
+    // Its fixed PDF (T-067e), for donor staff only.
+    const pdf = ok(await service.readSignedDeedPdf(as_(w, w.donors), taken.id));
+    expect(Buffer.from(pdf.pdf).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(pdf.fileName).toMatch(/^signed-deed-\d{4}-\d\d-\d\d-[0-9a-f]{8}\.pdf$/);
+    expect(pdf.digest).toBe(taken.digest);
+    expect(codes(await service.readSignedDeedPdf(as_(w, w.cataloger), taken.id))).toEqual([
+      "not_permitted",
     ]);
     // A change to what was signed shows as a digest that no longer matches.
     await s.owner.transaction(async (q) => {
