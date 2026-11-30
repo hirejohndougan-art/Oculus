@@ -270,7 +270,11 @@ function checkTheme(input: unknown): Validated<Theme> {
   if (data.format !== THEME_FORMAT) {
     return refused(["format"], "not_a_theme", `A theme file says "format": "${THEME_FORMAT}".`);
   }
-  if (typeof data.formatVersion === "number" && data.formatVersion > THEME_FORMAT_VERSION) {
+  if (
+    typeof data.formatVersion === "number" &&
+    Number.isSafeInteger(data.formatVersion) &&
+    data.formatVersion > THEME_FORMAT_VERSION
+  ) {
     return refused(
       ["formatVersion"],
       "newer_format",
@@ -378,7 +382,11 @@ function checkTheme(input: unknown): Validated<Theme> {
   return { ok: true, value: data as unknown as Theme };
 }
 
-/** Problems with the colours' contrast, for every pair both of whose colours are given. */
+/**
+ * Problems with the colours' contrast, for every pair both of whose colours
+ * are given as `#rrggbb`; a colour in any other form is skipped (its own
+ * check refuses it), so this never throws on unchecked input.
+ */
 export function contrastProblems(
   colors: Partial<Record<ThemeColorRole, string>>,
 ): readonly Issue[] {
@@ -387,6 +395,7 @@ export function contrastProblems(
     const foreground = colors[pair.foreground];
     const background = colors[pair.background];
     if (foreground === undefined || background === undefined) continue;
+    if (!COLOR_PATTERN.test(foreground) || !COLOR_PATTERN.test(background)) continue;
     const ratio = contrastRatio(foreground, background);
     if (ratio < pair.minimum) {
       problems.push({
@@ -432,7 +441,8 @@ function unknownKeys(
       issues.add(
         [...path, key],
         "unknown_key",
-        `"${key}" isn't a theme setting. A theme holds only the settings its format lists; anything else needs a plugin.`,
+        // The key is in the path, never in the words: it is the file's text.
+        "This isn't a theme setting. A theme holds only the settings its format lists; anything else needs a plugin.",
       );
     }
   }

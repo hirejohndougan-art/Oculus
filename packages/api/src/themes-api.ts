@@ -89,6 +89,11 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         const extra = onlyKeys(body, ["theme"], reply);
         if (extra) return extra;
         const key = request.params.key ?? "";
+        // Who and how recently first, as every other write: someone who may
+        // not install (only system managers may, the service's
+        // `system.plugins`) learns nothing about the file's checks.
+        recentSignIn(session);
+        if (!session.systemAdmin) throw new Refusal(403, "not_permitted");
         // The file must be a version of the theme named in the path.
         const fileKey =
           typeof body.theme === "object" && body.theme !== null
@@ -107,7 +112,6 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
             ],
           };
         }
-        recentSignIn(session);
         const result = await service.installTheme(context, body.theme, {
           expectedRevision: revision,
         });

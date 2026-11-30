@@ -8,18 +8,44 @@
  * server, and several processes would each count on their own (D-035: one
  * process is the expected deployment).
  *
- * Memory is bounded: at most `MAX_TRACKED` windows are kept; past that,
- * ended windows are dropped first, then the oldest.
+ * Memory is bounded and every request costs O(1), amortized (S-060a, from
+ * the Phase 2 security review's L2). Windows are kept in a queue in the
+ * order they started, with a moving head, so ended ones are dropped from the
+ * front without scanning; past `MAX_TRACKED`, the oldest window still
+ * counting is dropped too, and that key starts a fresh window at its next
+ * request (bounded memory can't remember every key; the database's own
+ * throttles stay behind the per-address brakes). A window that has reached
+ * its limit moves to a second queue and is kept until it ends, so a flood
+ * of other keys can't reset a limited one; that queue keeps the
+ * `MAX_LIMITED` most recently limited, a bound only hundreds of thousands
+ * of refused-to-be requests a minute could reach.
  */
 
 /**
  * The kinds of request counted apart, each with its own limit per minute.
  * `credentials` counts sign-in, code, set-up and password-reset posts per
  * client address (T-045, D-081), before the database's own throttles.
- * `public` counts a public site's record reads per client address (T-050d,
- * D-100).
+ * `credentialsNetwork` counts the same posts per IPv6 /48 beside the /64's
+ * count (S-060d): a site's 65,536 /64s share it. `public` counts a public
+ * site's record reads per client address (T-050d, D-100). `import` counts
+ * EAD dry runs and imports per session (T-059c3, D-142): each reads and
+ * plans a whole file of up to 50 MiB. `iiif` counts a public site's IIIF
+ * Image API requests per client address (S-089b1): a deep-zoom viewer asks
+ * for a screenful of tiles at every move, which must not use up the record
+ * pages' limit, nor they its.
  */
-export type RateBucket = "read" | "write" | "check" | "search" | "credentials" | "public" | "oai";
+export type RateBucket =
+  | "read"
+  | "write"
+  | "check"
+  | "search"
+  | "credentials"
+  | "credentialsNetwork"
+  | "public"
+  | "oai"
+  | "ead"
+  | "import"
+  | "iiif";
 
 export type RateLimits = Readonly<Record<RateBucket, number>>;
 
@@ -30,16 +56,91 @@ export const DEFAULT_RATE_LIMITS: RateLimits = Object.freeze({
   check: 600,
   search: 60,
   credentials: 60,
+  // Ten /64s' worth for a whole IPv6 /48 (S-060d): room for an institution
+  // behind one allocation, far below the 65,536 × 60 its /64s would get.
+  credentialsNetwork: 600,
   public: 300,
   // OAI-PMH requests (T-050c, D-105): each reads up to a page of records.
   oai: 12,
+  // EAD exports (T-059b, D-120): each reads up to a whole finding aid.
+  ead: 6,
+  // EAD dry runs and imports (T-059c3): each holds a whole file in memory.
+  import: 6,
+  // IIIF image requests (S-089b1): about 20 tiles a view, a move every
+  // second or two; each reads the record's public output and the files'
+  // list and, at most, queues a decode (the decoder's own share per
+  // address is public-api.ts's).
+  iiif: 900,
 });
 
 const WINDOW_MS = 60_000;
 const MAX_TRACKED = 50_000;
+const MAX_LIMITED = 50_000;
+
+interface RateWindow {
+  readonly start: number;
+  count: number;
+}
+
+/** A window is over a minute after it started, or at once if the clock went back. */
+function ended(window: RateWindow, now: number): boolean {
+  return now - window.start >= WINDOW_MS || now < window.start;
+}
+
+/**
+ * Windows by key, with the order they were added kept in an array and a
+ * head index: dropping from the front is O(1) and never restarts a scan.
+ * An entry whose key now holds another window (or none) is skipped.
+ */
+class WindowQueue {
+  private readonly byKey = new Map<string, RateWindow>();
+  private order: { readonly key: string; readonly window: RateWindow }[] = [];
+  private head = 0;
+
+  constructor(private readonly max: number) {}
+
+  get size(): number {
+    return this.byKey.size;
+  }
+
+  get(key: string): RateWindow | undefined {
+    return this.byKey.get(key);
+  }
+
+  delete(key: string): void {
+    this.byKey.delete(key);
+  }
+
+  /** Adds `window` for `key` at the back, after dropping ended windows and, if full, the oldest. */
+  add(key: string, window: RateWindow, now: number): void {
+    this.byKey.delete(key);
+    while (this.head < this.order.length) {
+      const first = this.order[this.head];
+      if (first === undefined) break;
+      const current = this.byKey.get(first.key) === first.window;
+      if (current && !ended(first.window, now) && this.byKey.size < this.max) break;
+      if (current) this.byKey.delete(first.key);
+      this.head++;
+    }
+    this.byKey.set(key, window);
+    this.order.push({ key, window });
+    // Entries skipped and dropped are let go in batches (amortized O(1));
+    // so are stale ones piling up behind a window still counting.
+    if (this.head > 1024 && this.head * 2 > this.order.length) {
+      this.order = this.order.slice(this.head);
+      this.head = 0;
+    } else if (this.order.length - this.head > 2 * this.max + 1024) {
+      this.order = this.order.slice(this.head).filter((e) => this.byKey.get(e.key) === e.window);
+      this.head = 0;
+    }
+  }
+}
 
 export class SessionRateLimiter {
-  private readonly windows = new Map<string, { start: number; count: number }>();
+  /** Windows still under their limit, oldest start first. */
+  private readonly windows = new WindowQueue(MAX_TRACKED);
+  /** Windows at their limit, kept until they end (or past `MAX_LIMITED`, oldest first). */
+  private readonly limited = new WindowQueue(MAX_LIMITED);
 
   constructor(
     private readonly limits: RateLimits = DEFAULT_RATE_LIMITS,
@@ -59,32 +160,37 @@ export class SessionRateLimiter {
   take(sessionId: string, bucket: RateBucket): boolean {
     const now = this.clock();
     const key = `${bucket}:${sessionId}`;
-    const window = this.windows.get(key);
-    if (window === undefined || now - window.start >= WINDOW_MS || now < window.start) {
-      this.windows.delete(key);
-      this.prune(now);
-      this.windows.set(key, { start: now, count: 1 });
-      return true;
+    const limit = this.limits[bucket];
+    const held = this.limited.get(key);
+    if (held !== undefined) {
+      if (!ended(held, now)) return false;
+      this.limited.delete(key);
     }
-    if (window.count >= this.limits[bucket]) return false;
+    let window = this.windows.get(key);
+    if (window === undefined || ended(window, now)) {
+      window = { start: now, count: 0 };
+      this.windows.add(key, window, now);
+    }
     window.count++;
+    if (window.count >= limit) {
+      this.windows.delete(key);
+      this.limited.add(key, window, now);
+    }
     return true;
+  }
+
+  /**
+   * Whether the session has used up its limit of `bucket` for this minute,
+   * without counting a request or keeping anything new: for a check made
+   * before another key is counted (S-060d).
+   */
+  atLimit(sessionId: string, bucket: RateBucket): boolean {
+    const held = this.limited.get(`${bucket}:${sessionId}`);
+    return held !== undefined && !ended(held, this.clock());
   }
 
   /** How many windows are kept (for tests). */
   get size(): number {
-    return this.windows.size;
-  }
-
-  private prune(now: number): void {
-    if (this.windows.size < MAX_TRACKED) return;
-    for (const [key, w] of this.windows) {
-      if (now - w.start >= WINDOW_MS || now < w.start) this.windows.delete(key);
-    }
-    // Insertion order is oldest first.
-    for (const key of this.windows.keys()) {
-      if (this.windows.size < MAX_TRACKED) break;
-      this.windows.delete(key);
-    }
+    return this.windows.size + this.limited.size;
   }
 }

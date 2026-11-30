@@ -1,0 +1,476 @@
+// Upgrading a database that already holds data (S-065, T-053 data review L3).
+// Every other migration test starts from an empty database; here a database
+// is migrated to 0039, filled with rows the code of that time could write
+// (direct SQL, past every trigger and check of that schema), then migrated to
+// the newest file. The rows must survive, unchanged, and still pass every new
+// check: 0040 widens second_step_throttles' key check and 0050 adds its counts, 0043 rebuilds
+// record_shares' states and foreign keys and adds the records triggers, 0049
+// adds columns and checks to system_events, 0055 adds a column to
+// second_step_alerts, and 0126 adds append-only guards.
+//
+// The last test lists every later file that changes an existing table
+// (ALTER TABLE … ADD, DROP, ALTER or RENAME; UPDATE; DELETE FROM): a new one
+// fails it until its rows are added to the seed below and it is named in
+// COVERED, so no such migration ships without an upgrade of real data.
+import { randomUUID } from "node:crypto";
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { openDatabase, type Database, type Queryable } from "./client.js";
+import { defaultMigrationsDir, migrate, MIGRATION_FILE } from "./migrate.js";
+import { sql } from "./sql.js";
+import { insertTemplateVersion } from "./catalog.js";
+import type { OrganizationId } from "@oculus/core";
+import { freshDatabase, storeDirectVersion, type TestDatabase } from "./test-database.fixtures.js";
+
+/** The schema the seed is written for: every file up to this one. */
+const SEEDED_AT = "0039_stored_file_events.sql";
+
+/**
+ * Files after SEEDED_AT that change an existing table, each checked by the
+ * upgrade below. A new such file must add rows for what it changes to `seed`
+ * and its name here.
+ */
+const COVERED = [
+  "0040_unexplained_wrong_codes.sql",
+  "0043_share_limits_and_endings.sql",
+  "0049_file_purge.sql",
+  "0050_session_wrong_codes.sql",
+  "0055_second_step_alert_code_time.sql",
+  // The sprint's files (S-065's review, W17): 0072 widens
+  // sign_in_throttles' key check (the seed's signInKeys); 0117 adds a
+  // column and kinds to system_events (the seed's events); 0120 adds the
+  // approval columns to organizations (the seed's organization).
+  "0072_site_passwords.sql",
+  "0117_second_factor_key_loss.sql",
+  "0120_approval_step.sql",
+  // 0123 (S-061, W10) fills record_versions.identifiers for each
+  // record's latest version (its rows are written and upgraded by a test
+  // of their own below, as the column is new there).
+  "0123_identifier_versions.sql",
+  // 0128 (S-073's review, W19) rewrites definition_events' subject and
+  // shape checks. That table is newer than the seed (0058), so its rows are
+  // written and upgraded by a test of their own below.
+  "0128_theme_events.sql",
+];
+
+const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
+
+const dirs: string[] = [];
+const databases: TestDatabase[] = [];
+const opened: Database[] = [];
+
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((db) => db.close()));
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+afterAll(async () => {
+  await Promise.all(databases.splice(0).map((db) => db.drop()));
+});
+
+/** A directory holding the real migrations up to and including `last`. */
+function migrationsUpTo(last: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "oculus-upgrade-"));
+  dirs.push(dir);
+  for (const name of readdirSync(defaultMigrationsDir())) {
+    if (name <= last) copyFileSync(join(defaultMigrationsDir(), name), join(dir, name));
+  }
+  return dir;
+}
+
+interface Seeded {
+  org: string;
+  admin: string;
+  siteA: string;
+  siteB: string;
+  shares: Record<"offered" | "accepted" | "declined" | "withdrawn" | "removed", string>;
+  records: string[];
+  throttleKeys: string[];
+  signInKeys: string[];
+  events: string[];
+  alerts: string[];
+}
+
+async function insertRecord(
+  q: Queryable,
+  org: string,
+  site: string,
+  title: string,
+): Promise<string> {
+  const id = randomUUID();
+  await q.execute(sql`
+    INSERT INTO public.records
+      (id, organization_id, kind, template_key, title, fields, created_at, updated_at,
+       version, workflow_state, site_id)
+    VALUES (${id}::uuid, ${org}::uuid, 'object', 'item', ${title}, '{}'::jsonb,
+            date_trunc('milliseconds', clock_timestamp()), date_trunc('milliseconds', clock_timestamp()),
+            1, 'draft', ${site}::uuid)`);
+  await storeDirectVersion(q, org, id);
+  return id;
+}
+
+/** Rows the code at SEEDED_AT could write, in each table a later file changes. */
+async function seed(db: Database): Promise<Seeded> {
+  const org = randomUUID();
+  const admin = randomUUID();
+  const siteA = randomUUID();
+  const siteB = randomUUID();
+  const records: string[] = [];
+  await db.transaction(async (q) => {
+    await q.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+    );
+    await q.execute(sql`
+      INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+      VALUES (${admin}::uuid, 'admin@example.test', 'Admin', ${PLACEHOLDER_HASH}, true, true)`);
+    await q.execute(sql`
+      INSERT INTO public.sites (organization_id, id, name)
+      VALUES (${org}::uuid, ${siteA}::uuid, 'Archives'), (${org}::uuid, ${siteB}::uuid, 'Library')`);
+    await q.execute(
+      sql`INSERT INTO public.templates (organization_id, key) VALUES (${org}::uuid, 'item')`,
+    );
+    for (const title of ["One", "Two", "Three", "Four", "Five", "Six"]) {
+      records.push(await insertRecord(q, org, siteA, title));
+    }
+  });
+  // record_shares (0043): one share in each state the old schema knew.
+  const offer = async (record: string): Promise<string> => {
+    const id = randomUUID();
+    await db.execute(sql`
+      INSERT INTO public.record_shares
+        (id, organization_id, record_id, target_organization_id, target_site_id, offered_by)
+      VALUES (${id}::uuid, ${org}::uuid, ${record}::uuid, ${org}::uuid, ${siteB}::uuid, ${admin}::uuid)`);
+    return id;
+  };
+  const decide = (id: string, state: "accepted" | "declined"): Promise<number> =>
+    db.execute(sql`UPDATE public.record_shares
+      SET state = ${state}, decided_by = ${admin}::uuid, decided_at = clock_timestamp()
+      WHERE id = ${id}::uuid`);
+  const end = (id: string, state: "withdrawn" | "removed"): Promise<number> =>
+    db.execute(sql`UPDATE public.record_shares
+      SET state = ${state}, ended_by = ${admin}::uuid, ended_at = clock_timestamp()
+      WHERE id = ${id}::uuid`);
+  const [r1, r2, r3, r4, r5] = records as [string, string, string, string, string];
+  const shares = {
+    offered: await offer(r1),
+    accepted: await offer(r2),
+    declined: await offer(r3),
+    withdrawn: await offer(r4),
+    removed: await offer(r5),
+  };
+  await decide(shares.accepted, "accepted");
+  await decide(shares.declined, "declined");
+  await end(shares.withdrawn, "withdrawn");
+  await decide(shares.removed, "accepted");
+  await end(shares.removed, "removed");
+  // second_step_throttles (0040): every key shape the old check allowed.
+  const throttleKeys = [
+    `user:${admin}`,
+    `session:${randomUUID()}`,
+    "source:v4:192.0.2.10",
+    "source:v6:2001:db8:0:1::/64",
+    "source:other",
+  ];
+  for (const key of throttleKeys) {
+    await db.execute(sql`INSERT INTO public.second_step_throttles (key, failures, last_failure_at)
+      VALUES (${key}, 3, clock_timestamp())`);
+  }
+  // sign_in_throttles (0072): every key shape the check of 0016 allowed.
+  const signInKeys = [
+    `account:${"a".repeat(64)}`,
+    `reset:account:${"b".repeat(64)}`,
+    "source:v4:192.0.2.10",
+    "reset:source:v4:192.0.2.10",
+    "source:v6:2001:db8:0:1::/64",
+    "reset:source:v6:2001:db8:1::/48",
+    "source:other",
+    `reauth:${randomUUID()}`,
+  ];
+  for (const key of signInKeys) {
+    await db.execute(sql`INSERT INTO public.sign_in_throttles (key, failures, last_failure_at)
+      VALUES (${key}, 2, clock_timestamp())`);
+  }
+  // system_events (0049): both kinds 0030 knew, with and without an actor.
+  const events = [randomUUID(), randomUUID()];
+  await db.execute(sql`INSERT INTO public.system_events (id, actor_id, kind, version, from_version)
+    VALUES (${events[0]}::uuid, ${admin}::uuid, 'update_installed', '1.2.0', '1.1.3')`);
+  await db.execute(sql`INSERT INTO public.system_events (id, actor_id, kind, version, from_version)
+    VALUES (${events[1]}::uuid, NULL, 'update_rolled_back', '1.1.3', '1.2.0')`);
+  // second_step_alerts (0055): two alerts, as D-077's wrong-code waits wrote them.
+  const alerts = [randomUUID(), randomUUID()];
+  for (const [i, id] of alerts.entries()) {
+    await db.execute(sql`INSERT INTO public.second_step_alerts (id, user_id, failures)
+      VALUES (${id}::uuid, ${admin}::uuid, ${5 + 10 * i})`);
+  }
+  return { org, admin, siteA, siteB, shares, records, throttleKeys, signInKeys, events, alerts };
+}
+
+async function migratedTo(last: string | undefined): Promise<{ db: Database; url: string }> {
+  const test = await freshDatabase();
+  databases.push(test);
+  const dir = last === undefined ? defaultMigrationsDir() : migrationsUpTo(last);
+  await migrate({ connectionString: test.url, dir });
+  const db = openDatabase(test.url, { max: 2 });
+  opened.push(db);
+  return { db, url: test.url };
+}
+
+describe("upgrading a database that holds data", () => {
+  it(`keeps rows written at ${SEEDED_AT} through every later migration`, async () => {
+    const { db, url } = await migratedTo(SEEDED_AT);
+    const seeded = await seed(db);
+    const before = await db.rows<{ id: string; state: string }>(
+      sql`SELECT id::text AS id, state FROM public.record_shares ORDER BY id`,
+    );
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied.length).toBeGreaterThan(0);
+    expect((result.applied[0] ?? "") > SEEDED_AT).toBe(true);
+
+    // Shares: same rows, same states (no record moved onto its share's site).
+    expect(
+      await db.rows<{ id: string; state: string }>(
+        sql`SELECT id::text AS id, state FROM public.record_shares ORDER BY id`,
+      ),
+    ).toEqual(before);
+    const states = Object.fromEntries(
+      (
+        await db.rows<{ id: string; state: string }>(
+          sql`SELECT id::text AS id, state FROM public.record_shares`,
+        )
+      ).map((r) => [r.id, r.state]),
+    );
+    for (const [state, id] of Object.entries(seeded.shares)) expect(states[id]).toBe(state);
+
+    // 0043's new life: deleting a record now ends its live shares as
+    // `deleted` instead of taking them away with it.
+    const offeredRecord = seeded.records[0] ?? "";
+    await db.transaction(async (q) => {
+      await q.execute(sql`
+        INSERT INTO public.record_versions (organization_id, record_id, version, record, actor, action)
+        SELECT organization_id, id, version + 1, public.record_snapshot(r), 'system:direct_sql', 'delete'
+        FROM public.records r WHERE organization_id = ${seeded.org}::uuid AND id = ${offeredRecord}::uuid`);
+      await q.execute(sql`DELETE FROM public.records
+        WHERE organization_id = ${seeded.org}::uuid AND id = ${offeredRecord}::uuid`);
+    });
+    expect(
+      await db.rows<{ state: string }>(
+        sql`SELECT state FROM public.record_shares WHERE id = ${seeded.shares.offered}::uuid`,
+      ),
+    ).toEqual([{ state: "deleted" }]);
+
+    // Throttles: every old key still there, still counting.
+    expect(
+      await db.rows<{ key: string; failures: number }>(
+        sql`SELECT key, failures FROM public.second_step_throttles ORDER BY key`,
+      ),
+    ).toEqual([...seeded.throttleKeys].sort().map((key) => ({ key, failures: 3 })));
+    // Sign-in counters (0072's wider key check): every old key kept.
+    expect(
+      await db.rows<{ key: string; failures: number }>(
+        sql`SELECT key, failures FROM public.sign_in_throttles ORDER BY key`,
+      ),
+    ).toEqual([...seeded.signInKeys].sort().map((key) => ({ key, failures: 2 })));
+    // The organization (0120): the approval step off, changed by no one.
+    expect(
+      await db.rows<{ on: boolean; by: string | null; at: string | null }>(sql`
+        SELECT approval_required AS on, approval_changed_by::text AS by,
+               approval_changed_at::text AS at
+        FROM public.organizations WHERE id = ${seeded.org}::uuid`),
+    ).toEqual([{ on: false, by: null, at: null }]);
+    // …with 0050's new counts at zero.
+    expect(
+      await db.rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM public.second_step_throttles
+        WHERE unexplained <> 0 OR told_round <> 0`),
+    ).toEqual([{ n: 0 }]);
+    // …and 0040's new key shape is now accepted beside them.
+    await db.execute(sql`INSERT INTO public.second_step_throttles (key, failures)
+      VALUES (${`wrong:${seeded.admin}`}, 1)`);
+
+    // The change log: both old rows, unchanged, the new columns empty.
+    expect(
+      await db.rows<{
+        id: string;
+        kind: string;
+        version: string | null;
+        from_version: string | null;
+        file_count: number | null;
+        source: string | null;
+      }>(sql`SELECT id::text AS id, kind, version, from_version, file_count, source
+             FROM public.system_events ORDER BY occurred_at, id`),
+    ).toEqual(
+      expect.arrayContaining([
+        {
+          id: seeded.events[0],
+          kind: "update_installed",
+          version: "1.2.0",
+          from_version: "1.1.3",
+          file_count: null,
+          source: null,
+        },
+        {
+          id: seeded.events[1],
+          kind: "update_rolled_back",
+          version: "1.1.3",
+          from_version: "1.2.0",
+          file_count: null,
+          source: null,
+        },
+      ]),
+    );
+
+    // Alerts: both kept, the new column empty.
+    expect(
+      await db.rows<{ id: string; failures: number; last_code_at: string | null }>(sql`
+        SELECT id::text AS id, failures, last_code_at::text AS last_code_at
+        FROM public.second_step_alerts ORDER BY failures`),
+    ).toEqual(seeded.alerts.map((id, i) => ({ id, failures: 5 + 10 * i, last_code_at: null })));
+
+    // Every constraint the new files added holds for the old rows too.
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+  });
+
+  it("keeps the change log's rows through 0128's new subject and shape checks", async () => {
+    // Everything before 0128: the log as 0058 made it.
+    const { db, url } = await migratedTo("0128");
+    const org = randomUUID();
+    const admin = randomUUID();
+    const site = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${admin}::uuid, 'admin@example.test', 'Admin', ${PLACEHOLDER_HASH}, true, true)`);
+      // A site made and renamed (an organization's rows, with a key), and
+      // the System settings (no organization, no key).
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        UPDATE public.sites SET name = 'Invented Archives' WHERE id = ${site}::uuid`);
+      await q.execute(sql`
+        INSERT INTO public.system_settings (settings, version, changed_by)
+        VALUES ('{}'::jsonb, 1, ${admin}::uuid)
+        ON CONFLICT (singleton) DO UPDATE
+          SET settings = '{"upgrade":"test"}'::jsonb,
+              version = public.system_settings.version + 1,
+              changed_by = EXCLUDED.changed_by`);
+    });
+    const log = () =>
+      db.rows<{ id: string; subject: string; action: string; row: string }>(sql`
+        SELECT id::text AS id, subject, action, to_jsonb(d)::text AS row
+        FROM public.definition_events d ORDER BY occurred_at, id`);
+    const before = await log();
+    expect(before.map((r) => `${r.subject} ${r.action}`).sort()).toEqual(
+      expect.arrayContaining(["site changed", "site created"]),
+    );
+    expect(before.some((r) => r.subject === "system_settings")).toBe(true);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0128_theme_events.sql");
+    expect(await log()).toEqual(before);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // And the old subjects still log through the replaced function.
+    await db.execute(sql`UPDATE public.sites SET name = 'Archives again' WHERE id = ${site}::uuid`);
+    expect((await log()).length).toBe(before.length + 1);
+  });
+
+  it("gives each record's latest version an identifier snapshot at 0123, and keeps the rest", async () => {
+    // Everything before 0123: versions hold no identifiers.
+    const { db, url } = await migratedTo("0122");
+    const org = randomUUID();
+    const site = randomUUID();
+    let kept = "";
+    let changed = "";
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      // Records name a registered template since T-012b.
+      const template = await insertTemplateVersion(q, {
+        key: "item",
+        organizationId: org as OrganizationId,
+        label: "Invented items",
+        appliesTo: ["object"],
+        fields: [
+          {
+            key: "note",
+            label: "Note",
+            kind: "long_text",
+            required: false,
+            repeatable: false,
+            visibility: "public",
+            inherited: false,
+          },
+        ],
+      });
+      if (!template.ok) throw new Error(JSON.stringify(template.issues));
+      kept = await insertRecord(q, org, site, "Invented ledger");
+      changed = await insertRecord(q, org, site, "Invented map");
+      // A second version of one record: only that one is its latest.
+      await q.execute(sql`
+        UPDATE public.records SET title = 'Invented map, redrawn', version = 2,
+          updated_at = date_trunc('milliseconds', clock_timestamp()) + interval '1 millisecond'
+        WHERE organization_id = ${org}::uuid AND id = ${changed}::uuid`);
+      await storeDirectVersion(q, org, changed);
+    });
+    const versions = () =>
+      db.rows<{ record: string; version: number; identifiers: unknown; row: string }>(sql`
+        SELECT record_id::text AS record, version, identifiers,
+               (to_jsonb(v) - 'identifiers')::text AS row
+        FROM public.record_versions v
+        WHERE organization_id = ${org}::uuid ORDER BY record_id, version`);
+    const before = await db.rows<{ record: string; version: number; row: string }>(sql`
+      SELECT record_id::text AS record, version, to_jsonb(v)::text AS row
+      FROM public.record_versions v
+      WHERE organization_id = ${org}::uuid ORDER BY record_id, version`);
+    expect(before).toHaveLength(3);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0123_identifier_versions.sql");
+    const after = await versions();
+    // Nothing else in any version changed.
+    expect(after.map((v) => ({ record: v.record, version: v.version, row: v.row }))).toEqual(
+      before,
+    );
+    const snapshot = (record: string, version: number) =>
+      after.find((v) => v.record === record && v.version === version)?.identifiers;
+    expect([snapshot(kept, 1), snapshot(changed, 1), snapshot(changed, 2)]).toEqual([{}, null, {}]);
+    // The append-only guard is on again, firing always.
+    expect(
+      await db.rows(sql`SELECT tgenabled::text AS mode FROM pg_catalog.pg_trigger
+        WHERE tgname = 'zzzz_record_versions_append_only'`),
+    ).toEqual([{ mode: "A" }]);
+    await expect(
+      db.execute(sql`UPDATE public.record_versions SET identifiers = NULL
+        WHERE organization_id = ${org}::uuid`),
+    ).rejects.toThrow();
+  });
+
+  it("names every later migration that changes an existing table", () => {
+    const changes =
+      /^(ALTER TABLE (ONLY )?public\.\w+\s+(ADD|DROP|ALTER|RENAME)\b|UPDATE public\.|DELETE FROM public\.)/im;
+    const later = readdirSync(defaultMigrationsDir())
+      .filter((name) => MIGRATION_FILE.test(name) && name > SEEDED_AT)
+      .filter((name) => changes.test(readFileSync(join(defaultMigrationsDir(), name), "utf8")));
+    // A new file here needs rows for what it changes in `seed`, and its name
+    // in COVERED (S-065).
+    expect(later).toEqual(COVERED);
+  });
+});

@@ -518,6 +518,13 @@ export interface AuditScope {
    * matters on every site (`donors.view`, D-036); the service decides.
    */
   readonly accessions?: boolean;
+  /**
+   * The receiving side of shares (S-070): the steps of shares offered to
+   * these sites (every site of the organization for "all"), as D-094 shows
+   * them to the site's manager; never a deleted or moved record's share
+   * (0043), never a title. The service gives the sites the viewer manages.
+   */
+  readonly receivedShares?: "all" | readonly SiteId[];
 }
 
 export const MAX_AUDIT_PAGE = 100;
@@ -572,6 +579,11 @@ export type AuditEntry =
       /** A purge's contents and bytes (S-052); null for an update. */
       readonly files: number | null;
       readonly bytes: number | null;
+      /**
+       * `second_factors_key_lost` (S-034g): how many two-step set-ups the
+       * reset revoked; null for every other kind.
+       */
+      readonly factors: number | null;
     }
   | {
       /**
@@ -642,17 +654,35 @@ export type AuditEntry =
       readonly at: string;
       /**
        * `user:<id>`; `automatic` for an ending the database made;
-       * `other_organization` for someone of the receiving organization.
+       * `other_organization` for someone of the other organization;
+       * `other_site` for someone of the home site, to a viewer who sees
+       * only the receiving site of a share inside one organization (S-070).
        */
       readonly actor: string;
       readonly actorName: string | null;
       readonly shareId: string;
       readonly kind: ShareStep;
       readonly recordId: string;
-      /** The record's title; null once deleted. */
+      /** The record's title, for those who see the record; null otherwise or once deleted. */
       readonly title: string | null;
       readonly deleted: boolean;
       readonly targetSiteId: string | null;
+    }
+  | {
+      /**
+       * A site's password set, changed or removed, a wrong one typed, or a
+       * site unlocked with it (T-019d3, D-128): for whole-organization
+       * viewers (system managers) only. Never the password.
+       */
+      readonly type: "site_password";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "password_set" | "password_removed" | "unlock_failed" | "unlocked";
+      readonly siteId: string;
+      /** The site's password version it happened under. */
+      readonly version: number;
     };
 
 export const DEFINITION_SUBJECTS = Object.freeze([
@@ -663,6 +693,9 @@ export const DEFINITION_SUBJECTS = Object.freeze([
   "storage_location",
   "dublin_core_mapping",
   "system_settings",
+  // S-073: an install's themes, and a site's theme settings.
+  "theme",
+  "site_theme",
 ] as const);
 export type DefinitionSubject = (typeof DEFINITION_SUBJECTS)[number];
 
@@ -703,9 +736,9 @@ export interface AuditPage {
   readonly next: string | null;
 }
 
-/** `<time to the microsecond>_<r|e|s|d|f|m|a|h><key>`, as `next` gives it. */
+/** `<time to the microsecond>_<r|e|s|d|f|m|a|h|p><key>`, as `next` gives it. */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfm][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmp][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
 
 export function isAuditCursor(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 80) return false;
@@ -727,7 +760,16 @@ function isRealTime(text: string): boolean {
 }
 
 interface AuditRow {
-  type: "record" | "people" | "system" | "definition" | "file" | "move" | "accession" | "share";
+  type:
+    | "record"
+    | "people"
+    | "system"
+    | "definition"
+    | "file"
+    | "move"
+    | "accession"
+    | "share"
+    | "site_password";
   at: string;
   position: string;
   actor: string;
@@ -762,6 +804,15 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
   const detail = r.detail ?? {};
   const base = { at: r.at, actor: r.actor, actorName: r.actor_name };
   switch (r.type) {
+    case "site_password":
+      return Object.freeze({
+        type: "site_password" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind: (r.kind ?? "unlock_failed") as Extract<AuditEntry, { type: "site_password" }>["kind"],
+        siteId: r.site_id ?? "",
+        version: r.version ?? 0,
+      });
     case "definition":
       return Object.freeze({
         type: "definition" as const,
@@ -846,6 +897,10 @@ export async function readAuditTrail(
   const wantRecords = recordSites === null || recordSites.length > 0;
   const wantPeople = (peopleSites === null || peopleSites.length > 0) && !filter.recordId;
   const wantSystem = scope.system === true && !filter.recordId;
+  const receivedSites =
+    scope.receivedShares === undefined || scope.receivedShares === "all"
+      ? []
+      : scope.receivedShares.filter((x) => isSiteId(x));
   const actor = filter.actorId ?? null;
   const from = filter.from ?? null;
   const to = filter.to ?? null;
@@ -904,7 +959,8 @@ export async function readAuditTrail(
                   WHEN s.source IN ('timer', 'lease') THEN s.source ELSE 'command_line' END,
              NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
              s.id::text, s.kind, NULL, NULL, NULL, NULL, NULL, s.version, s.from_version,
-             s.file_count, s.byte_count, NULL
+             -- A key loss's count of set-ups travels in file_count (S-034g).
+             coalesce(s.file_count, s.factor_count), s.byte_count, NULL
       FROM public.system_events s
       WHERE ${wantSystem}::boolean
         AND (${actor}::uuid IS NULL OR s.actor_id = ${actor}::uuid)
@@ -912,20 +968,24 @@ export async function readAuditTrail(
         AND (${to}::timestamptz IS NULL OR s.occurred_at < ${to}::timestamptz)
       UNION ALL
       -- Definitions made or changed (S-064, D-117): the organization's for
-      -- whole-organization viewers, a site's for those who see its records,
-      -- the System settings for system managers.
+      -- whole-organization viewers, a site's (its name, its theme settings:
+      -- S-073) for those who see its records, the System settings and
+      -- installed themes for system managers.
       SELECT 'definition', d.occurred_at, 'd' || d.id::text,
              coalesce(d.actor, 'command_line'), NULL, NULL, d.action,
              coalesce(d.after ->> 'name', d.after ->> 'label',
-                      d.after #>> '{definition,name}', d.after #>> '{definition,label}'),
+                      d.after #>> '{definition,name}', d.after #>> '{definition,label}',
+                      d.after #>> '{theme,name}'),
              NULL, NULL, NULL, NULL, d.id::text, d.subject, NULL, NULL,
-             CASE WHEN d.subject = 'site' THEN d.subject_key END, NULL, NULL, NULL, NULL, NULL,
+             CASE WHEN d.subject IN ('site', 'site_theme') THEN d.subject_key END,
+             NULL, NULL, NULL, NULL, NULL,
              NULL, jsonb_build_object('key', d.subject_key, 'before', d.before, 'after', d.after)
       FROM public.definition_events d
       WHERE ${filter.recordId === undefined}::boolean
         AND ((${wantRecords}::boolean AND d.organization_id = ${organizationId}::uuid
               AND (${recordSites === null}::boolean
-                   OR (d.subject = 'site' AND d.subject_key = ANY (${recordSites ?? []}::text[]))))
+                   OR (d.subject IN ('site', 'site_theme')
+                       AND d.subject_key = ANY (${recordSites ?? []}::text[]))))
              OR (${wantSystem}::boolean AND d.organization_id IS NULL))
         AND (${actor}::text IS NULL OR d.actor = 'user:' || ${actor}::text)
         AND (${from}::timestamptz IS NULL OR d.occurred_at >= ${from}::timestamptz)
@@ -981,13 +1041,15 @@ export async function readAuditTrail(
       UNION ALL
       -- A share's steps (T-041c, S-036b), for those who see the record
       -- itself (its home organization, and its home site in their scope;
-      -- shares between two sites of one organization included). The
-      -- receiving side is never shown here: D-094 shows it its offers and
-      -- items by other rules, and 0043 hides a deleted record's shares there
-      -- (review). Someone of another organization is never named or given
-      -- by ID: other_organization (D-019).
+      -- shares between two sites of one organization included), with its
+      -- title; and (S-070) for the managers of the site it was offered to,
+      -- as D-094 shows them its offers, with no title and never a deleted
+      -- or moved record's share (0043). Someone of another organization is
+      -- never named or given by ID: other_organization (D-019).
       SELECT 'share', step.at, 'h' || sh.id::text || ':' || step.part, who.actor,
-             sh.record_id::text, NULL, NULL, r.title, r.kind, NULL, NULL, r.id IS NULL,
+             sh.record_id::text, NULL, NULL,
+             CASE WHEN home.sees THEN r.title END, CASE WHEN home.sees THEN r.kind END,
+             NULL, NULL, home.sees AND r.id IS NULL,
              sh.id::text, step.kind, NULL, NULL, sh.target_site_id::text, NULL, NULL, NULL,
              NULL, NULL, NULL, NULL
       FROM public.record_shares sh
@@ -998,18 +1060,63 @@ export async function readAuditTrail(
          sh.decided_at, sh.decided_by),
         ('e', sh.state, sh.ended_at, sh.ended_by)
       ) AS step (part, kind, at, by_id)
+      CROSS JOIN LATERAL (SELECT coalesce(
+        ${wantRecords}::boolean AND sh.organization_id = ${organizationId}::uuid
+          AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[])),
+        false) AS sees) AS home
+      -- The receiving side: only while the record exists and isn't the
+      -- receiving site's own (moved there since), as its manager's own
+      -- lists show it (shares.ts, sharesIntoSite): an open offer only
+      -- while its record is published at home. The share's state alone
+      -- doesn't say so: 0043 marks only shares still open when the record
+      -- goes, and one declined, withdrawn or removed before keeps its state.
+      CROSS JOIN LATERAL (SELECT
+        sh.target_organization_id = ${organizationId}::uuid
+          AND sh.state NOT IN ('deleted', 'moved')
+          AND r.id IS NOT NULL
+          AND NOT (sh.organization_id = sh.target_organization_id
+                   AND r.site_id IS NOT DISTINCT FROM sh.target_site_id)
+          AND (sh.state <> 'offered' OR (r.workflow_state = 'published' AND r.site_id IS NOT NULL))
+          AND (${scope.receivedShares === "all"}::boolean
+               OR sh.target_site_id = ANY (${receivedSites}::uuid[]))
+        AS sees) AS received
+      -- Who: never someone of another organization (D-019). And between two
+      -- sites of one organization, someone who sees only the receiving site
+      -- is given the home site's people (who offered, who withdrew) as
+      -- other_site, never by name or ID: a site manager sees only people
+      -- with a role on their own sites (T-064). System managers are named
+      -- everywhere, as in the rest of the trail.
       CROSS JOIN LATERAL (SELECT CASE
         WHEN step.by_id IS NULL THEN 'automatic'
-        WHEN EXISTS (SELECT 1 FROM names n WHERE n.id = step.by_id) THEN 'user:' || step.by_id::text
-        ELSE 'other_organization' END AS actor) AS who
-      WHERE ${wantRecords}::boolean
-        AND step.at IS NOT NULL
-        AND sh.organization_id = ${organizationId}::uuid
-        AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+        WHEN sh.organization_id <> sh.target_organization_id THEN
+          CASE WHEN EXISTS (SELECT 1 FROM names n WHERE n.id = step.by_id)
+               THEN 'user:' || step.by_id::text ELSE 'other_organization' END
+        WHEN home.sees
+          OR step.part = 'd' OR (step.part = 'e' AND sh.state = 'removed')
+          OR EXISTS (SELECT 1 FROM public.users u WHERE u.id = step.by_id AND u.system_admin)
+          THEN 'user:' || step.by_id::text
+        ELSE 'other_site' END AS actor) AS who
+      WHERE step.at IS NOT NULL
+        AND (sh.organization_id = ${organizationId}::uuid
+             OR sh.target_organization_id = ${organizationId}::uuid)
+        AND (home.sees OR received.sees)
         AND (${actor}::text IS NULL OR who.actor = 'user:' || ${actor}::text)
         AND (${filter.recordId ?? null}::uuid IS NULL OR sh.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR step.at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR step.at < ${to}::timestamptz)
+      UNION ALL
+      -- Site passwords (T-019d3, D-128): set, removed, a wrong try, an
+      -- unlock. For whole-organization viewers only; never the password.
+      SELECT 'site_password', p.occurred_at, 'p' || p.id::text, 'user:' || p.actor_id::text,
+             NULL, p.password_version, NULL, NULL, NULL, NULL, NULL, NULL,
+             p.id::text, p.kind, NULL, NULL, p.site_id::text, NULL, NULL, NULL, NULL, NULL,
+             NULL, NULL
+      FROM public.site_password_events p
+      WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
+        AND p.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR p.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR p.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR p.occurred_at < ${to}::timestamptz)
     )
     SELECT x.type, to_char(x.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
            to_char(x.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') || '_' || x.key
@@ -1042,8 +1149,9 @@ export async function readAuditTrail(
           kind: (r.kind ?? "update_installed") as SystemEventKind,
           version: r.version_to ?? "",
           fromVersion: r.version_from,
-          files: r.file_count,
+          files: r.kind === "second_factors_key_lost" ? null : r.file_count,
           bytes: r.byte_count,
+          factors: r.kind === "second_factors_key_lost" ? r.file_count : null,
         })
       : r.type === "record"
         ? Object.freeze({

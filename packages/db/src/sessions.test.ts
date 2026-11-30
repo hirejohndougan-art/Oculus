@@ -51,12 +51,14 @@ import {
   endOwnSession,
   endSession,
   endUserSessions,
+  keepSessionInUse,
   listSessions,
   promoteSession,
   readPendingSession,
   resolveSession,
   rotateSession,
   runCleanup,
+  sessionIsUsable,
   switchOrganization,
   type FullSession,
 } from "./sessions.js";
@@ -1748,6 +1750,64 @@ describe("locks and clocks (second review, items 1 and 2)", { timeout: 180_000 }
           organizationId: org,
         }),
       ).toBe(INVALID_CREDENTIALS);
+    }
+  });
+});
+
+describe("a session checked during a long transaction (S-060b and its review)", () => {
+  it("sessionIsUsable says whether the session is the person's usable full session", async () => {
+    await ready();
+    const org = await organization();
+    const person = await member(org);
+    const someoneElse = await member(org);
+    const live = await full(person, org);
+    const ended = await full(person, org);
+    await endSession(db, ended.token);
+    const waiting = await pending(person, org);
+    const theirs = await full(someoneElse, org);
+    const user = live.session.userId;
+    expect(await sessionIsUsable(db, live.session.sessionId, user)).toBe(true);
+    expect(await sessionIsUsable(db, ended.session.sessionId, user)).toBe(false);
+    // Not yet past the second step, another person's, and not a session at all.
+    expect(await sessionIsUsable(db, waiting.sessionId, user)).toBe(false);
+    expect(await sessionIsUsable(db, theirs.session.sessionId, user)).toBe(false);
+    expect(await sessionIsUsable(db, "not-a-session", user)).toBe(false);
+    expect(await sessionIsUsable(db, live.session.sessionId, undefined)).toBe(false);
+    // Disabled, or every session ended: no longer usable.
+    await db.transaction((q) => endAllSessionsForUser(q, user));
+    expect(await sessionIsUsable(db, live.session.sessionId, user)).toBe(false);
+  });
+
+  it("the check leaves the session's row free, where keeping it in use holds it", async () => {
+    await ready();
+    const org = await organization();
+    const person = await member(org);
+    const s = await full(person, org);
+    const other = openDatabase(testDb.url, { max: 2 });
+    // Another request of the same session, as resolveSession's own update.
+    const anotherRequest = (): Promise<string> =>
+      other
+        .transaction(async (q) => {
+          await q.execute(sql`SET LOCAL lock_timeout = '300ms'`);
+          await q.execute(sql`
+            UPDATE public.sessions SET last_seen_at = clock_timestamp()
+            WHERE id = ${s.session.sessionId}::uuid`);
+          return "went through";
+        })
+        .catch(() => "waited");
+    try {
+      await db.transaction(async (q) => {
+        expect(await sessionIsUsable(q, s.session.sessionId, s.session.userId)).toBe(true);
+        expect(await anotherRequest()).toBe("went through");
+      });
+      // What the attach did before the review: the row stayed locked until
+      // its transaction ended, so the person's other requests waited.
+      await db.transaction(async (q) => {
+        expect(await keepSessionInUse(q, s.session.sessionId, s.session.userId)).toBe("live");
+        expect(await anotherRequest()).toBe("waited");
+      });
+    } finally {
+      await other.close();
     }
   });
 });

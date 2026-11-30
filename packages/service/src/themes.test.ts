@@ -21,6 +21,7 @@ import {
   insertOrganization,
   migrate,
   openDatabase,
+  readAuditTrail,
   sql,
   type Database,
   type Queryable,
@@ -508,5 +509,229 @@ describe("the tables", () => {
     await expect(s.reader.rows(sql`SELECT * FROM public.site_themes`)).rejects.toMatchObject({
       code: "42501",
     });
+  });
+});
+
+describe("review fixes (T-079a, Stage 2, W9)", () => {
+  it("show stored adjustments core no longer accepts as none, with the version to save from", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: { colors: { link: "#0b3d5c" } } },
+        { expectedVersion: 0 },
+      ),
+    );
+    // Adjustments a later, stricter check refuses (written past the service).
+    await s.owner.execute(sql`
+      UPDATE public.site_themes SET adjustments = '{"css":"x"}'::jsonb, version = version + 1
+      WHERE site_id = ${w.site}::uuid`);
+    const read = ok(await service.readSiteTheme(as_(w, w.manager), w.site));
+    expect(read?.unreadableAdjustments).toBe(true);
+    expect(read?.adjustments).toEqual({});
+    expect(read?.version).toBe(2);
+    // A new version of the theme isn't blocked by them.
+    ok(
+      await service.installTheme(as_(w, w.root), themeFile(key, {}, "1.1.0"), {
+        expectedRevision: 1,
+      }),
+    );
+    // And the next save replaces them.
+    const saved = ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: {} },
+        { expectedVersion: 2 },
+      ),
+    );
+    expect(saved.version).toBe(3);
+    expect(ok(await service.readSiteTheme(as_(w, w.manager), w.site))?.unreadableAdjustments).toBe(
+      undefined,
+    );
+  });
+
+  it("name a version conflict on install at one path, whichever check finds it", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    const again = await service.installTheme(as_(w, w.root), themeFile(key), {
+      expectedRevision: 0,
+    });
+    expect(again.ok ? [] : again.issues.map((i) => [i.code, i.path])).toEqual([
+      ["version_conflict", ["options", "expectedRevision"]],
+    ]);
+  });
+
+  it("start every theme at revision 1 and every site's settings at version 1, in the database too", async () => {
+    await ready();
+    const w = await world();
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.themes (key, revision, theme, installed_by)
+        VALUES ('invented-fifty', 50,
+                '{"format":"oculus-theme","key":"invented-fifty"}'::jsonb, ${w.root}::uuid)`),
+    ).rejects.toThrow(/first install is revision 1/);
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.site_themes (organization_id, site_id, theme_key, version, changed_by)
+        VALUES (${w.org}::uuid, ${w.site}::uuid, ${key}, 5, ${w.root}::uuid)`),
+    ).rejects.toThrow(/first theme settings are version 1/);
+  });
+});
+
+describe("theme changes in the change log (S-073, D-144)", () => {
+  async function trail(w: World, scope: { records: "all" | SiteId[]; system: boolean }) {
+    const page = await readAuditTrail(
+      s.owner,
+      w.org,
+      { records: scope.records, people: [], system: scope.system },
+      { limit: 200 },
+    );
+    return page.entries.flatMap((e) =>
+      e.type === "definition" && (e.subject === "theme" || e.subject === "site_theme")
+        ? [{ subject: e.subject, action: e.action, key: e.key, name: e.name, actor: e.actor }]
+        : [],
+    );
+  }
+
+  it("logs each install, and each change of a site's theme settings, with who did it", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    ok(
+      await service.installTheme(as_(w, w.root), themeFile(key, {}, "1.1.0"), {
+        expectedRevision: 1,
+      }),
+    );
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: { colors: { link: "#0b3d5c" } } },
+        { expectedVersion: 1 },
+      ),
+    );
+    const installs = (await trail(w, { records: [], system: true })).filter(
+      (e) => e.subject === "theme" && e.key === key,
+    );
+    expect(installs.map((e) => e.action).sort()).toEqual(["changed", "created"]);
+    expect(new Set(installs.map((e) => e.actor))).toEqual(new Set([`user:${w.root}`]));
+    expect(installs[0]?.name).toBe("Invented Reading Room");
+    const settings = (await trail(w, { records: "all", system: false })).filter(
+      (e) => e.subject === "site_theme",
+    );
+    expect(settings.map((e) => e.action).sort()).toEqual(["changed", "created"]);
+    expect(new Set(settings.map((e) => e.key))).toEqual(new Set([w.site]));
+    expect(new Set(settings.map((e) => e.actor))).toEqual(new Set([`user:${w.manager}`]));
+  });
+
+  it("shows a site's settings to those who see its records, and installs to system managers only", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    const mine = await trail(w, { records: [w.site], system: false });
+    expect(mine.map((e) => e.subject)).toEqual(["site_theme"]);
+    expect(await trail(w, { records: [w.otherSite], system: false })).toEqual([]);
+    // Another organization's trail never shows this site's settings.
+    const other = await world();
+    const theirs = await trail(other, { records: "all", system: false });
+    expect(theirs.filter((e) => e.key === w.site)).toEqual([]);
+  });
+
+  // From the Stage 2 review (W19).
+  it("keeps the log's shape: an install belongs to no organization, a site's settings to one", async () => {
+    await ready();
+    const w = await world();
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.definition_events (organization_id, actor, subject, subject_key, action, after)
+        VALUES (${w.org}::uuid, NULL, 'theme', 'invented-key', 'created', '{}'::jsonb)`),
+    ).rejects.toMatchObject({ constraint: "definition_events_shape" });
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.definition_events (organization_id, actor, subject, subject_key, action, after)
+        VALUES (NULL, NULL, 'site_theme', ${w.site}, 'created', '{}'::jsonb)`),
+    ).rejects.toMatchObject({ constraint: "definition_events_shape" });
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.definition_events (organization_id, actor, subject, subject_key, action, after)
+        VALUES (${w.org}::uuid, NULL, 'site_theme', NULL, 'created', '{}'::jsonb)`),
+    ).rejects.toMatchObject({ constraint: "definition_events_shape" });
+  });
+
+  it("writes no row for a save that changes nothing, and names the saver when no actor is set", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    const rows = async () =>
+      s.owner.rows<{ actor: string | null; action: string }>(sql`
+        SELECT actor, action FROM public.definition_events
+        WHERE subject = 'site_theme' AND subject_key = ${w.site} ORDER BY occurred_at, id`);
+    expect((await rows()).map((r) => r.action)).toEqual(["created"]);
+    // The same settings again (only the version and who/when move): no row.
+    await s.owner.execute(sql`
+      UPDATE public.site_themes SET version = version + 1, changed_by = ${w.root}::uuid
+      WHERE site_id = ${w.site}::uuid`);
+    expect((await rows()).map((r) => r.action)).toEqual(["created"]);
+    // A change with no actor set falls back to the row's own "by".
+    await s.owner.execute(sql`
+      UPDATE public.site_themes
+      SET version = version + 1, changed_by = ${w.root}::uuid,
+          adjustments = '{"colors":{"link":"#0b3d5c"}}'::jsonb
+      WHERE site_id = ${w.site}::uuid`);
+    expect(await rows()).toEqual([
+      { actor: `user:${w.manager}`, action: "created" },
+      { actor: `user:${w.root}`, action: "changed" },
+    ]);
+  });
+
+  it("keeps the log append-only: the writer can't change or remove a theme's row", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    await expect(
+      s.writer.execute(sql`UPDATE public.definition_events SET actor = NULL
+                           WHERE subject = 'theme' AND subject_key = ${key}`),
+    ).rejects.toMatchObject({ code: "42501" });
+    await expect(
+      s.owner.execute(sql`DELETE FROM public.definition_events
+                          WHERE subject = 'theme' AND subject_key = ${key}`),
+    ).rejects.toMatchObject({ constraint: "definition_events_append_only" });
   });
 });

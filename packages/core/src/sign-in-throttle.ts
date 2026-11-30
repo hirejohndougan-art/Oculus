@@ -7,8 +7,10 @@
  * the throttle itself says nothing about which addresses exist) and one for
  * the client's address. Each attempt that is let through counts as a
  * failure up front, so many attempts sent at once are all counted; a
- * correct password then clears the account's counter and takes one off the
- * address's.
+ * correct password then clears the account's counter and gives the
+ * address's its attempt back: one failure fewer, and the time it held
+ * before (S-091), so right passwords from a shared address never start its
+ * wait or its forgetting time again.
  *
  * After `free` failures each further failure brings a wait before the next
  * attempt, doubling from `baseSeconds` up to `maxSeconds`. An attempt made
@@ -254,6 +256,20 @@ export function throttleSourceKey(address: unknown): string {
     .slice(0, 4)
     .map((g) => g.toString(16))
     .join(":")}::/64`;
+}
+
+/**
+ * The /48 network an IPv6 client address is in (`source:v6:2001:db8:0::/48`),
+ * a site's usual allocation (RFC 6177), or `undefined` for anything but
+ * IPv6 (IPv4, IPv4 written as IPv6 and unreadable addresses have only the
+ * address counter). For counters kept beside the /64's, so one site can't
+ * spread its requests over its 65,536 /64s (S-060d; the password reset's
+ * `resetThrottleNetworkKey` is this with `reset:` in front).
+ */
+export function throttleNetworkKey(address: unknown): string | undefined {
+  const key = throttleSourceKey(address);
+  const m = /^source:v6:([0-9a-f]+):([0-9a-f]+):([0-9a-f]+):[0-9a-f]+::\/64$/.exec(key);
+  return m === null ? undefined : `source:v6:${m[1] ?? ""}:${m[2] ?? ""}:${m[3] ?? ""}::/48`;
 }
 
 function canonicalIPv4(address: string): string {

@@ -1,4 +1,4 @@
-// A site's logo (T-079c, D-138, migration 0081) over the staff API against
+// A site's logo (T-079c, D-138, migration 0137) over the staff API against
 // a fresh migrated database and a throwaway files folder: set with a text
 // description (required), shown inline, described again from the version
 // read, replaced and taken off, each logged; only a PNG, JPEG or WebP
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
-import { organizationFileBytes, sql } from "@oculus/db";
+import { endSession, organizationFileBytes, sql } from "@oculus/db";
 import { createService, openFileStore, type FileStore } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
@@ -19,6 +19,7 @@ import { buildServer } from "./server.js";
 import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes } from "./staff-api.js";
 import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
 import { pngOf, webpHeader } from "../../service/src/images.fixtures.js";
+import { actorOf } from "../../service/src/people.fixtures.js";
 
 const ORIGIN = "http://localhost";
 
@@ -140,6 +141,10 @@ describe("a site's logo", () => {
       ["no description", PNG, undefined, 422],
       ["a blank description", PNG, "   ", 422],
       ["two lines", PNG, "one\ntwo", 422],
+      // As a file name: no line separator, no bidirectional or zero-width format character.
+      ["a line separator", PNG, "one\u2028two", 422],
+      ["a bidirectional override", PNG, "Society \u202egnp.ogol", 422],
+      ["a zero-width space", PNG, "Soc\u200biety", 422],
       ["too long a description", PNG, "x".repeat(251), 422],
       ["text", Buffer.from("not an image at all"), "Text", 422],
       ["SVG", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'), "Vector", 422],
@@ -221,6 +226,101 @@ describe("a site's logo", () => {
     expect((await call("GET", `${logoUrl(w.a1)}/content`, "root")).statusCode).toBe(404);
     expect((await call("DELETE", logoUrl(w.a1), "root")).statusCode).toBe(404);
     expect((await events(w.a1)).at(-1)?.kind).toBe("removed");
+  });
+
+  it("never lets a version read from one image describe another", async () => {
+    // Someone reads the logo, then someone else replaces the image.
+    expect((await upload(w.a1, PNG, "The first image")).statusCode).toBe(201);
+    const read = (await call("GET", logoUrl(w.a1), "root")).json<{
+      logo: { id: string; version: number };
+    }>().logo;
+    const replaced = (await upload(w.a1, WEBP, "The second image")).json<{
+      logo: { id: string; version: number };
+    }>().logo;
+    expect(replaced.id).not.toBe(read.id);
+    expect(replaced.version).toBeGreaterThan(read.version);
+    const stale = await call("PUT", `${logoUrl(w.a1)}/description`, "root", {
+      body: { description: "Words for the first image" },
+      ifMatch: `"v${String(read.version)}"`,
+    });
+    expect(stale.statusCode).toBe(412);
+    // Taken off and set again: still above every version the site's logos had.
+    const described = await call("PUT", `${logoUrl(w.a1)}/description`, "root", {
+      body: { description: "The second image, described again" },
+      ifMatch: `"v${String(replaced.version)}"`,
+    });
+    expect(described.statusCode, described.body).toBe(200);
+    expect((await call("DELETE", logoUrl(w.a1), "root")).statusCode).toBe(200);
+    const third = (await upload(w.a1, PNG, "The third image")).json<{
+      logo: { version: number };
+    }>().logo;
+    expect(third.version).toBe(replaced.version + 2);
+    for (const version of [read.version, replaced.version, replaced.version + 1]) {
+      const r = await call("PUT", `${logoUrl(w.a1)}/description`, "root", {
+        body: { description: "Words for an earlier image" },
+        ifMatch: `"v${String(version)}"`,
+      });
+      expect([version, r.statusCode]).toEqual([version, 412]);
+    }
+    expect((await call("GET", logoUrl(w.a1), "root")).json()).toMatchObject({
+      logo: { description: "The third image", version: third.version },
+    });
+    // The database holds it too: a new row can't start at a version already used.
+    expect((await call("DELETE", logoUrl(w.a1), "root")).statusCode).toBe(200);
+    await expect(
+      w.db.execute(sql`
+        INSERT INTO public.site_logos (organization_id, site_id, id, sha256, byte_size,
+          media_type, width, height, description, set_by, version)
+        VALUES (${w.a}::uuid, ${w.a1}::uuid, gen_random_uuid(), ${"ab".repeat(32)}, 10,
+          'image/png', 1, 1, 'Starts too low', ${actorOf(w.root)}, ${third.version})`),
+    ).rejects.toThrow(/above every version/);
+    // And a removal is never logged without the version it reached.
+    await expect(
+      w.db.execute(sql`
+        INSERT INTO public.site_logo_events (organization_id, id, kind, logo_id, site_id, sha256,
+          byte_size, actor)
+        VALUES (${w.a}::uuid, gen_random_uuid(), 'removed', gen_random_uuid(), ${w.a1}::uuid,
+          ${"ab".repeat(32)}, 10, ${actorOf(w.root)})`),
+    ).rejects.toThrow(/site_logo_events_logo_version/);
+  });
+
+  it("is not set for a session that has ended or isn't the person's (S-060b)", async () => {
+    const service = createService(w.db, { files: store });
+    const receive = async () => {
+      const received = await store.receive(
+        w.a,
+        (async function* () {
+          await Promise.resolve();
+          yield PNG;
+        })(),
+      );
+      if (!received.ok) throw new Error(received.code);
+      return received.file;
+    };
+    const ended = await fullSession(w.db, w.root, w.a);
+    await endSession(w.db, ended.token);
+    const someoneElse = (await fullSession(w.db, w.manager, w.a)).sessionId;
+    const before = (await events(w.a1)).length;
+    for (const sessionId of [ended.sessionId, someoneElse, "not-a-session"]) {
+      const r = await service.setSiteLogo(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        w.a1,
+        await receive(),
+        { description: "After the session ended", sessionId },
+      );
+      expect(r.ok ? "set" : r.issues.map((i) => i.code)).toEqual(["no_session"]);
+    }
+    // Nothing placed, logged or set.
+    expect((await events(w.a1)).length).toBe(before);
+    expect((await call("GET", logoUrl(w.a1), "root")).json()).toEqual({ logo: null });
+    const live = (await fullSession(w.db, w.root, w.a)).sessionId;
+    const ok = await service.setSiteLogo(
+      { organizationId: w.a, actor: actorOf(w.root) },
+      w.a1,
+      await receive(),
+      { description: "A live session's logo", sessionId: live },
+    );
+    expect(ok.ok).toBe(true);
   });
 
   it("is guarded by the database: the image never changes in place, and the log is append-only", async () => {

@@ -1,5 +1,5 @@
 /**
- * A site's logo through the service (T-079c, D-138; storage: migration 0081).
+ * A site's logo through the service (T-079c, D-138; storage: migration 0137).
  *
  * **Who.** Reading, setting, describing and taking off a site's logo take
  * `site.settings` on that site, like its theme settings (T-079a, D-135):
@@ -37,6 +37,7 @@ import {
   insertSystemEvent,
   isLogoDescription,
   lockOrganizationFiles,
+  nextSiteLogoVersion,
   LOGO_MAX_BYTES,
   LOGO_MAX_SIDE,
   LOGO_TYPES,
@@ -54,7 +55,7 @@ import { readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { FileStore, ReceivedFile } from "./file-store.js";
 import type { FileScanQueue } from "./file-scans.js";
-import { shownScanState, type FileScanState } from "./files.js";
+import { shownScanState, stillSignedIn, type FileScanState } from "./files.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 import { viewDimensions } from "./thumbnail-worker.js";
 
@@ -92,7 +93,11 @@ export interface SiteLogoOperations {
     context: unknown,
     siteId: unknown,
     received: ReceivedFile,
-    options: { readonly description: unknown },
+    options: {
+      readonly description: unknown;
+      /** The session the upload came in on: still live when the logo is set (S-060b). */
+      readonly sessionId?: string;
+    },
   ): Promise<ServiceResult<SiteLogoView>>;
   /** Changes the logo's description, from the version read. */
   describeSiteLogo(
@@ -262,6 +267,8 @@ export function siteLogoOperations(
             }
             const site = await managedSite(tx, who, siteId);
             if (!site.ok) return site;
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             const touched = await store.touch(who.organizationId, received.sha256);
             await insertSiteLogoEvent(
               tx,
@@ -291,6 +298,8 @@ export function siteLogoOperations(
             }
             const site = await managedSite(tx, who, siteId);
             if (!site.ok) return site;
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             await lockOrganizationFiles(tx, who.organizationId);
             const back = await store.restoreFromTrash(who.organizationId, received.sha256);
             if (back !== "none") {
@@ -320,6 +329,9 @@ export function siteLogoOperations(
               await insertSiteLogoEvent(tx, who.organizationId, "removed", old, who.actor, mtime);
             }
             const logo = await insertSiteLogo(tx, {
+              // Above every version this site's logos have had, so a version
+              // read from the old image never matches the new one.
+              version: await nextSiteLogoVersion(tx, who.organizationId, site.siteId),
               organizationId: who.organizationId,
               siteId: site.siteId,
               id: logoId,

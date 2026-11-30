@@ -28,18 +28,28 @@ import {
   precheckThumbnail,
   decodeAny,
   decodeImage,
+  decodeJpegDc,
+  JPEG_DC_SCALE,
   gifExtent,
   planDecode,
   viewDimensions,
   fitInBox,
   imageDimensions,
   renderThumbnail,
+  renderRegion,
   vp8lGroupBytes,
   withinLimits,
+  WEBP_DECODER_MIN_VERSION,
+  WEBP_WASM,
+  instantiateWebp,
+  decodeWebpWith,
+  ImageRefused,
+  type WebpExports,
 } from "./thumbnail-worker.js";
 import { DESCRIPTOR_PAUSE_MS, createThumbnailRenderer } from "./thumbnails.js";
 import {
   alphBigTables,
+  blockJpeg,
   decodeJpeg,
   flatJpeg,
   gifFrameOutside,
@@ -61,6 +71,7 @@ import {
   jpegSmuggles,
   jpegSofSlack,
   makeWebp,
+  noiseJpeg,
   noisePng,
   pngFrom,
   vp8lBigTables,
@@ -204,6 +215,233 @@ describe("decoding", () => {
     expect(() => decodeImage("image/png", badDepth, THUMBNAIL_LIMITS)).toThrow("png_header");
   });
 });
+
+describe("libwebp's decoder, built here (S-057, D-125)", () => {
+  const folder = join(fileURLToPath(new URL(".", import.meta.url)), "..", "vendor", "libwebp");
+
+  it("is the file VENDORED.json lists, libwebp 1.6.0, past CVE-2023-4863's fix", async () => {
+    const listed = JSON.parse(readFileSync(join(folder, "VENDORED.json"), "utf8")) as {
+      files: Record<string, { sha256: string }>;
+    };
+    expect(WEBP_WASM).toBe(join(folder, "webp_dec.wasm"));
+    const sha256 = createHash("sha256").update(readFileSync(WEBP_WASM)).digest("hex");
+    expect(listed.files["webp_dec.wasm"]?.sha256).toBe(sha256);
+    expect(readFileSync(join(folder, "README.md"), "utf8")).toContain(sha256);
+    const decoder = await instantiateWebp();
+    expect(decoder.oculus_decoder_version()).toBe(0x010600);
+    expect(decoder.oculus_decoder_version()).toBeGreaterThanOrEqual(WEBP_DECODER_MIN_VERSION);
+  });
+
+  it("asks nothing of its host but start-up randomness", () => {
+    // Node's WebAssembly (the project's type library has no DOM types).
+    const { Module } = (
+      globalThis as unknown as {
+        WebAssembly: {
+          Module: {
+            new (bytes: Uint8Array): object;
+            imports(module: object): { module: string; name: string; kind: string }[];
+            exports(module: object): { name: string; kind: string }[];
+          };
+        };
+      }
+    ).WebAssembly;
+    const module = new Module(readFileSync(WEBP_WASM));
+    expect(Module.imports(module)).toEqual([
+      { module: "wasi_snapshot_preview1", name: "random_get", kind: "function" },
+    ]);
+    expect(
+      Module.exports(module)
+        .map((entry) => entry.name)
+        .sort(),
+    ).toEqual([
+      "_initialize",
+      "memory",
+      "oculus_alloc",
+      "oculus_decode_rgba",
+      "oculus_decoder_version",
+      "oculus_free",
+      "oculus_height",
+      "oculus_width",
+    ]);
+  });
+
+  it("refuses a decoder older than 1.3.2", async () => {
+    // A stand-in module with the same exports whose version is 1.1.0.
+    const file = join(tmpdir(), `oculus-old-webp-${String(process.pid)}.wasm`);
+    writeFileSync(file, oldDecoderModule(0x010100));
+    try {
+      await expect(instantiateWebp(file)).rejects.toThrow("older than 1.3.2");
+      await expect(instantiateWebp(file).catch(() => undefined)).resolves.toBeUndefined();
+      writeFileSync(file, oldDecoderModule(0x010302));
+      expect((await instantiateWebp(file)).oculus_decoder_version()).toBe(0x010302);
+    } finally {
+      rmSync(file, { force: true });
+    }
+  });
+
+  it("refuses CVE-2023-4863's kind of stream itself, even unplanned", async () => {
+    // The plan refuses it first (below); this is libwebp 1.6.0's own check.
+    await expect(
+      decodeAny("image/webp", vp8lIncompleteCode(), THUMBNAIL_LIMITS, "unplanned"),
+    ).rejects.toThrow("decode");
+    // And the decoder still works after a refusal.
+    const image = await decodeAny("image/webp", await makeWebp(9, 7), THUMBNAIL_LIMITS);
+    expect(image).toMatchObject({ width: 9, height: 7 });
+  });
+
+  it("decodes many files in one instance without its memory growing", async () => {
+    const bytes = await makeWebp(64, 64, { lossless: true });
+    await decodeAny("image/webp", bytes, THUMBNAIL_LIMITS);
+    const before = process.memoryUsage().arrayBuffers;
+    for (let i = 0; i < 200; i += 1) await decodeAny("image/webp", bytes, THUMBNAIL_LIMITS);
+    expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(8 * 1024 * 1024);
+  });
+
+  // From the Stage 2 review (W11 second run): the two tests above could not
+  // fail for the reasons they name, so these look at the instance itself.
+  it("answers CVE-2023-4863's kind of stream with libwebp's bitstream error, not a trap", async () => {
+    const decoder = await instantiateWebp();
+    const bytes = vp8lIncompleteCode();
+    const input = decoder.oculus_alloc(bytes.length) >>> 0;
+    const slot = decoder.oculus_alloc(4) >>> 0;
+    new Uint8Array(decoder.memory.buffer, input, bytes.length).set(bytes);
+    // VP8_STATUS_BITSTREAM_ERROR: libwebp 1.6.0 read the code and refused it.
+    expect(decoder.oculus_decode_rgba(input, bytes.length, slot)).toBe(3);
+    expect(new DataView(decoder.memory.buffer).getUint32(slot, true)).toBe(0);
+    decoder.oculus_free(slot);
+    decoder.oculus_free(input);
+    expect(() => decodeWebpWith(decoder, bytes)).toThrow(ImageRefused);
+    // The same instance decodes a good file afterwards.
+    expect(decodeWebpWith(decoder, await makeWebp(9, 7))).toMatchObject({ width: 9, height: 7 });
+  });
+
+  it("frees what each decode allocated: the instance's own memory stops growing", async () => {
+    const decoder = await instantiateWebp();
+    const good = await makeWebp(256, 256, { lossless: true });
+    const bad = vp8lIncompleteCode();
+    const once = (): void => {
+      expect(decodeWebpWith(decoder, good).data.length).toBe(256 * 256 * 4);
+      expect(() => decodeWebpWith(decoder, bad)).toThrow(ImageRefused);
+    };
+    for (let i = 0; i < 5; i += 1) once();
+    const before = decoder.memory.buffer.byteLength;
+    // 300 decodes of 262,144 bytes of pixels: one buffer never freed each
+    // time would be 78 MB more.
+    for (let i = 0; i < 300; i += 1) once();
+    expect(decoder.memory.buffer.byteLength).toBe(before);
+  });
+
+  it("calls a failed allocation transient and a refusal a refusal, freeing either way", () => {
+    // Stand-in decoders: only the calls are watched.
+    const standIn = (alloc: number[], status: number) => {
+      const freed: number[] = [];
+      const memory = { buffer: new ArrayBuffer(4096) };
+      const decoder: WebpExports = {
+        memory,
+        _initialize: () => undefined,
+        oculus_alloc: () => alloc.shift() ?? 0,
+        oculus_free: (pointer) => void freed.push(pointer),
+        oculus_decoder_version: () => 0x010600,
+        oculus_width: () => 0,
+        oculus_height: () => 0,
+        oculus_decode_rgba: () => status,
+      };
+      return { decoder, freed };
+    };
+    const data = new Uint8Array(16);
+    const noInput = standIn([0], 0);
+    expect(() => decodeWebpWith(noInput.decoder, data)).toThrow("could not allocate");
+    const noSlot = standIn([64, 0], 0);
+    expect(() => decodeWebpWith(noSlot.decoder, data)).toThrow("could not allocate");
+    expect(noSlot.freed).toEqual([64]);
+    const outOfMemory = standIn([64, 128], 1);
+    expect(() => decodeWebpWith(outOfMemory.decoder, data)).toThrow("out of memory");
+    expect(() => decodeWebpWith(standIn([64, 128], 1).decoder, data)).not.toThrow(ImageRefused);
+    expect(outOfMemory.freed).toEqual([128, 64]);
+    for (const status of [2, 3, 4, 5, 6, 7]) {
+      const refused = standIn([64, 128], status);
+      expect(() => decodeWebpWith(refused.decoder, data)).toThrow(ImageRefused);
+      expect(refused.freed).toEqual([128, 64]);
+    }
+    // An address past 2 GB comes back negative from WebAssembly: still an address, not a failure.
+    const high = standIn([-64, 128], 3);
+    expect(() => decodeWebpWith(high.decoder, data)).toThrow(RangeError);
+    expect(high.freed).toEqual([128, 4294967232]);
+  });
+});
+
+/**
+ * A minimal WebAssembly module with the decoder's exports, whose
+ * `oculus_decoder_version` returns `version` (the others do nothing).
+ */
+function oldDecoderModule(version: number): Uint8Array {
+  const uleb = (value: number): number[] => {
+    const out: number[] = [];
+    do {
+      let byte = value & 0x7f;
+      value >>>= 7;
+      if (value !== 0) byte |= 0x80;
+      out.push(byte);
+    } while (value !== 0);
+    return out;
+  };
+  const sleb = (value: number): number[] => {
+    const out: number[] = [];
+    for (;;) {
+      const byte = value & 0x7f;
+      value >>= 7;
+      if ((value === 0 && (byte & 0x40) === 0) || (value === -1 && (byte & 0x40) !== 0)) {
+        out.push(byte);
+        return out;
+      }
+      out.push(byte | 0x80);
+    }
+  };
+  const section = (id: number, body: number[]): number[] => [id, ...uleb(body.length), ...body];
+  const vector = (items: number[][]): number[] => [...uleb(items.length), ...items.flat()];
+  const name = (text: string): number[] => [...uleb(text.length), ...Buffer.from(text)];
+  // Types: 0 () -> (), 1 () -> i32, 2 (i32) -> i32, 3 (i32) -> (), 4 (i32 i32 i32) -> i32.
+  const types = vector([
+    [0x60, 0, 0],
+    [0x60, 0, 1, 0x7f],
+    [0x60, 1, 0x7f, 1, 0x7f],
+    [0x60, 1, 0x7f, 0],
+    [0x60, 3, 0x7f, 0x7f, 0x7f, 1, 0x7f],
+  ]);
+  const functions: [string, number, number[]][] = [
+    ["_initialize", 0, []],
+    ["oculus_alloc", 2, [0x41, ...sleb(0)]],
+    ["oculus_free", 3, []],
+    ["oculus_decoder_version", 1, [0x41, ...sleb(version)]],
+    ["oculus_width", 1, [0x41, 0]],
+    ["oculus_height", 1, [0x41, 0]],
+    ["oculus_decode_rgba", 4, [0x41, 2]],
+  ];
+  const code = vector(
+    functions.map(([, , body]) => uleb(body.length + 2).concat([0, ...body, 0x0b])),
+  );
+  return Uint8Array.from([
+    0x00,
+    0x61,
+    0x73,
+    0x6d,
+    1,
+    0,
+    0,
+    0,
+    ...section(1, types),
+    ...section(3, vector(functions.map(([, type]) => [type]))),
+    ...section(5, vector([[0, 1]])),
+    ...section(
+      7,
+      vector([
+        [...name("memory"), 2, 0],
+        ...functions.map(([text], index) => [...name(text), 0, index]),
+      ]),
+    ),
+    ...section(10, code),
+  ]);
+}
 
 describe("WebP", () => {
   it("decodes lossy, lossless and alpha WebP, told the format", async () => {
@@ -368,7 +606,8 @@ describe("strict walks and the memory budget (review B1, B2)", () => {
     expect(planDecode("image/png", rgba8, THUMBNAIL_LIMITS).bytes).toBeLessThan(
       DECODE_BUDGET_BYTES,
     );
-    // A 7,000² JPEG header (49 MP, within the old pixel limit) is over the budget.
+    // A 7,000² JPEG header (49 MP, within the pixel limit) is over the budget
+    // decoded whole; since T-074a it is planned at 1/8 from its DC terms.
     const jpeg7000 = Buffer.from(makeJpeg(8, 8));
     for (let i = 2; i + 9 < jpeg7000.length;) {
       const marker = jpeg7000[i + 1] ?? 0;
@@ -379,7 +618,9 @@ describe("strict walks and the memory budget (review B1, B2)", () => {
       }
       i += 2 + jpeg7000.readUInt16BE(i + 2);
     }
-    expect(() => planDecode("image/jpeg", jpeg7000, THUMBNAIL_LIMITS)).toThrow("too_large");
+    const scaled = planDecode("image/jpeg", jpeg7000, THUMBNAIL_LIMITS);
+    expect(scaled).toMatchObject({ width: 7000, height: 7000, scale: JPEG_DC_SCALE });
+    expect(scaled.bytes).toBeLessThanOrEqual(DECODE_BUDGET_BYTES);
   });
 
   it("walks JPEG markers as jpeg-js reads them, for thumbnails and the view (review B2a)", () => {
@@ -436,7 +677,7 @@ describe("strict walks and the memory budget (review B1, B2)", () => {
     expect(() => planDecode("image/webp", big, THUMBNAIL_LIMITS)).toThrow("too_large");
   });
 
-  it("reads every group's prefix codes and refuses an incomplete one before libwebp 1.1.0 sees it (CVE-2023-4863)", async () => {
+  it("reads every group's prefix codes and refuses an incomplete one before libwebp sees it (CVE-2023-4863)", async () => {
     const bad = vp8lIncompleteCode();
     expect(() => planDecode("image/webp", bad, THUMBNAIL_LIMITS)).toThrow("webp_lossless");
     await expect(decodeAny("image/webp", bad, THUMBNAIL_LIMITS)).rejects.toThrow("webp_lossless");
@@ -578,6 +819,282 @@ describe("scaling", () => {
     const i = (40 * 160 + 159) * 4;
     expect(thumb.data[i]).toBeGreaterThan(230);
     expect(thumb.data[i + 1]).toBeGreaterThan(230);
+  });
+});
+
+/** A level per component and block that changes across the image (T-074a). */
+const levels = (k: number, bx: number, by: number): number => (k * 70 + bx * 13 + by * 29) % 256;
+
+/** The byte offset of the first segment with this marker (before the first scan's data). */
+function segmentAt(b: Buffer, marker: number, nth = 0): number {
+  let seen = 0;
+  for (let i = 2; i + 4 <= b.length;) {
+    if (b[i + 1] === marker && seen++ === nth) return i;
+    if (b[i + 1] === 0xda) {
+      // Skip the scan's data to the next marker.
+      let j = i + 2 + b.readUInt16BE(i + 2);
+      while (!(
+        b[j] === 0xff &&
+        b[j + 1] !== 0 &&
+        ((b[j + 1] ?? 0) < 0xd0 || (b[j + 1] ?? 0) > 0xd7)
+      )) {
+        j++;
+      }
+      i = j;
+      continue;
+    }
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  throw new Error("no such segment");
+}
+
+describe("large JPEGs from their DC terms, at 1/8 (T-074a)", () => {
+  it("reads every block's level as jpeg-js does: baseline, progressive, subsampled, restarts, grey, CMYK", () => {
+    const variants: [string, Parameters<typeof blockJpeg>[3]][] = [
+      ["baseline 4:4:4", {}],
+      [
+        "baseline 4:2:0",
+        {
+          sampling: [
+            [2, 2],
+            [1, 1],
+            [1, 1],
+          ],
+        },
+      ],
+      ["baseline, one scan per component, restarts", { interleaved: false, restart: 2 }],
+      ["progressive", { progressive: true }],
+      [
+        "progressive 4:2:2, successive approximation, restarts",
+        {
+          progressive: true,
+          successive: 2,
+          sampling: [
+            [2, 1],
+            [1, 1],
+            [1, 1],
+          ],
+          restart: 3,
+        },
+      ],
+      [
+        "progressive, one DC scan per component",
+        { progressive: true, successive: 1, interleaved: false },
+      ],
+      ["grey", { sampling: [[1, 1]] }],
+      ["grey with sampling 2 × 2", { sampling: [[2, 2]] }],
+      [
+        "Adobe CMYK",
+        {
+          sampling: [
+            [1, 1],
+            [1, 1],
+            [1, 1],
+            [1, 1],
+          ],
+          adobe: 0,
+        },
+      ],
+      [
+        "Adobe YCCK",
+        {
+          sampling: [
+            [1, 1],
+            [1, 1],
+            [1, 1],
+            [1, 1],
+          ],
+          adobe: 2,
+        },
+      ],
+      ["a quantizer of 3", { q0: 3 }],
+    ];
+    for (const [name, options] of variants) {
+      const bytes = blockJpeg(45, 37, levels, options);
+      const whole = decodeJpeg(bytes);
+      const small = decodeJpegDc(bytes);
+      expect({ width: small.width, height: small.height }, name).toEqual({ width: 6, height: 5 });
+      let worst = 0;
+      for (let y = 0; y < small.height; y++) {
+        for (let x = 0; x < small.width; x++) {
+          // Each block is flat, so any pixel inside it is its level.
+          const wx = Math.min(whole.width - 1, 8 * x + 3);
+          const wy = Math.min(whole.height - 1, 8 * y + 3);
+          for (let c = 0; c < 4; c++) {
+            const a = whole.data[(wy * whole.width + wx) * 4 + c] ?? 0;
+            const b = small.data[(y * small.width + x) * 4 + c] ?? 0;
+            worst = Math.max(worst, Math.abs(a - b));
+          }
+        }
+      }
+      expect(worst, name).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("gives each block's average for a real photograph-like JPEG", () => {
+    const bytes = makeJpeg(200, 120);
+    const whole = decodeJpeg(bytes);
+    const small = decodeJpegDc(bytes);
+    expect({ width: small.width, height: small.height }).toEqual({ width: 25, height: 15 });
+    let total = 0;
+    let count = 0;
+    for (let y = 0; y < small.height; y++) {
+      for (let x = 0; x < small.width; x++) {
+        for (let c = 0; c < 3; c++) {
+          let sum = 0;
+          for (let yy = 8 * y; yy < 8 * y + 8; yy++) {
+            for (let xx = 8 * x; xx < 8 * x + 8; xx++) {
+              sum += whole.data[(yy * whole.width + xx) * 4 + c] ?? 0;
+            }
+          }
+          total += Math.abs(sum / 64 - (small.data[(y * small.width + x) * 4 + c] ?? 0));
+          count++;
+        }
+      }
+    }
+    expect(total / count).toBeLessThan(2);
+  });
+
+  it("plans a JPEG too large to decode whole at 1/8, and decodes small ones whole as before", () => {
+    const big = blockJpeg(7000, 5000, levels, {
+      sampling: [
+        [2, 2],
+        [1, 1],
+        [1, 1],
+      ],
+    });
+    const plan = planDecode("image/jpeg", big, THUMBNAIL_LIMITS);
+    expect(plan).toMatchObject({ width: 7000, height: 5000, scale: JPEG_DC_SCALE });
+    expect(plan.bytes).toBeLessThanOrEqual(DECODE_BUDGET_BYTES);
+    const image = decodeImage("image/jpeg", big, THUMBNAIL_LIMITS);
+    expect({ width: image.width, height: image.height }).toEqual({ width: 875, height: 625 });
+    // Within the budget whole: no scaling, jpeg-js as before.
+    expect(planDecode("image/jpeg", makeJpeg(600, 400), THUMBNAIL_LIMITS).scale).toBeUndefined();
+    expect(planDecode("image/jpeg", flatJpeg(2480, 2480), THUMBNAIL_LIMITS).scale).toBeUndefined();
+    // The pixel limits still hold first: 65,000² is refused, scaled or not.
+    expect(() => planDecode("image/jpeg", hugeJpeg(), THUMBNAIL_LIMITS)).toThrow("too_large");
+  });
+
+  it("renders a 480-pixel thumbnail of a 7,000² photograph", async () => {
+    const thumb = decodeJpeg(await renderThumbnail("image/jpeg", flatJpeg(7000, 7000), 480));
+    expect({ width: thumb.width, height: thumb.height }).toEqual({ width: 480, height: 480 });
+  });
+
+  it("refuses a region of a JPEG too large to decode whole, rather than reading the 1/8 image (review of T-074a)", async () => {
+    // Left half black, right half white. A region's coordinates are the full
+    // image's: the 1/8 decode would put the white half inside the first tile.
+    const big = blockJpeg(7000, 7000, (k, bx) => (k === 0 ? (bx < 438 ? 0 : 255) : 128));
+    expect(planDecode("image/jpeg", big, THUMBNAIL_LIMITS).scale).toBe(JPEG_DC_SCALE);
+    const job = { x: 0, y: 0, w: 512, h: 512, width: 512, height: 512 };
+    await expect(renderRegion("image/jpeg", big, job)).rejects.toThrow("too_large");
+    await expect(renderRegion("image/jpeg", big, { ...job, x: 4096 })).rejects.toThrow("too_large");
+    // The thumbnail of the same file is still made from its DC terms.
+    const thumb = decodeJpeg(await renderThumbnail("image/jpeg", big, 480));
+    expect({ width: thumb.width, height: thumb.height }).toEqual({ width: 480, height: 480 });
+    // A JPEG within the budget whole still gives its regions.
+    const small = decodeJpeg(await renderRegion("image/jpeg", flatJpeg(2048, 2048), job));
+    expect({ width: small.width, height: small.height }).toEqual({ width: 512, height: 512 });
+  });
+
+  it("refuses DC scans out of T.81's order, so repeated scans can't multiply the work (review of T-074a)", () => {
+    const refused = (name: string, bytes: Buffer): void => {
+      expect(planDecode("image/jpeg", bytes, THUMBNAIL_LIMITS).scale, name).toBe(JPEG_DC_SCALE);
+      expect(() => decodeImage("image/jpeg", bytes, THUMBNAIL_LIMITS), name).toThrow("jpeg_scan");
+    };
+    const repeat = (bytes: Buffer, nth: number, times: number): Buffer => {
+      const start = segmentAt(bytes, 0xda, nth);
+      // The scan runs to the next scan, or to the end of image.
+      const next = (): number => {
+        try {
+          return segmentAt(bytes, 0xda, nth + 1);
+        } catch {
+          return bytes.length - 2;
+        }
+      };
+      const end = next();
+      const scan = bytes.subarray(start, end);
+      return Buffer.concat([
+        bytes.subarray(0, end),
+        ...Array.from({ length: times }, () => scan),
+        bytes.subarray(end),
+      ]);
+    };
+    const grey = (options: Parameters<typeof blockJpeg>[3]): Buffer =>
+      blockJpeg(4000, 4000, () => 128, { sampling: [[1, 1]], ...options });
+    // Progressive, Al 1 then a refinement (Ah 1, Al 0): the refinement again
+    // has Ah 1 where the last Al was 0 (T.81 G.1.1.1.2).
+    const refined = grey({ progressive: true, successive: 1 });
+    expect(decodeImage("image/jpeg", refined, THUMBNAIL_LIMITS).width).toBe(500);
+    refused("a DC refinement repeated", repeat(refined, 1, 1));
+    refused("a DC refinement repeated many times", repeat(refined, 1, 40));
+    // A second DC first scan of the same component.
+    refused("a DC first scan repeated", repeat(grey({ progressive: true }), 0, 1));
+    // A refinement before any first scan.
+    const early = grey({ progressive: true, successive: 1 });
+    const first = segmentAt(early, 0xda, 0);
+    const second = segmentAt(early, 0xda, 1);
+    refused(
+      "a refinement before the first scan",
+      Buffer.concat([early.subarray(0, first), early.subarray(second)]),
+    );
+    // Sequential: a component in two scans.
+    refused("a sequential scan repeated", repeat(grey({}), 0, 1));
+  });
+
+  it("refuses broken tables, codes and data rather than guessing", () => {
+    const make = (options: Parameters<typeof blockJpeg>[3] = {}, level = levels): Buffer =>
+      blockJpeg(4000, 4000, level, options);
+    const refused = (name: string, bytes: Buffer, code: string): void => {
+      expect(planDecode("image/jpeg", bytes, THUMBNAIL_LIMITS).scale, name).toBe(JPEG_DC_SCALE);
+      expect(() => decodeImage("image/jpeg", bytes, THUMBNAIL_LIMITS), name).toThrow(code);
+    };
+    // More codes of one length than it holds (3 one-bit codes).
+    const oversubscribed = make();
+    const dht = segmentAt(oversubscribed, 0xc4);
+    oversubscribed[dht + 5] = 3;
+    oversubscribed[dht + 6] = 0;
+    oversubscribed[dht + 7] = 3;
+    refused("an over-full Huffman table", oversubscribed, "jpeg_huffman");
+    // Category 0's code now means category 12, past what 8-bit samples allow.
+    const category = make({}, () => 128);
+    category[segmentAt(category, 0xc4) + 5 + 16] = 12;
+    refused("a DC category of 12", category, "jpeg_data");
+    // The AC code now means "15 zeros, then a 1-bit value": the run passes the block's end.
+    const pastEnd = make({}, () => 128);
+    pastEnd[segmentAt(pastEnd, 0xc4, 1) + 5 + 16] = 0xf1;
+    refused("an AC run past the 63rd coefficient", pastEnd, "jpeg_data");
+    // A scan naming a DC table never defined.
+    const noTable = make();
+    noTable[segmentAt(noTable, 0xda) + 6] = 0x10;
+    refused("an undefined table", noTable, "jpeg_table");
+    // A progressive DC scan that claims AC coefficients too.
+    const mixed = make({ progressive: true });
+    mixed[segmentAt(mixed, 0xda) + 5 + 2 * 3 + 1] = 5;
+    refused("a progressive DC scan with Se 5", mixed, "jpeg_scan");
+    // Restart markers every 2 MCUs, the DRI saying 3: a marker inside an interval.
+    const wrongDri = make({ restart: 2 });
+    wrongDri[segmentAt(wrongDri, 0xdd) + 5] = 3;
+    refused("a restart marker inside an interval", wrongDri, "jpeg_data");
+    // The data cut short: the scan's last half gone.
+    const whole = make({ sampling: [[1, 1]] });
+    const sos = segmentAt(whole, 0xda);
+    let at = sos + 10 + Math.floor((whole.length - sos) / 2);
+    while (whole[at - 1] === 0xff) at--;
+    const cut = Buffer.concat([whole.subarray(0, at), Buffer.from([0xff, 0xd9])]);
+    refused("data that runs out", cut, "jpeg_data");
+    // Four components with no Adobe marker (jpeg-js refuses them too).
+    refused(
+      "CMYK without an Adobe marker",
+      make({
+        sampling: [
+          [1, 1],
+          [1, 1],
+          [1, 1],
+          [1, 1],
+        ],
+      }),
+      "jpeg_header",
+    );
   });
 });
 
@@ -1119,6 +1636,27 @@ describe("peak memory of the largest images accepted (review B2, T-072)", () => 
     async () => {
       const cases: [string, string, () => Promise<Buffer> | Buffer][] = [
         ["JPEG 2,480² (4:4:4)", "image/jpeg", () => flatJpeg(2480, 2480)],
+        // Decoded at 1/8 from their DC terms (T-074a).
+        ["JPEG 7,000² (4:4:4, at 1/8)", "image/jpeg", () => flatJpeg(7000, 7000)],
+        [
+          "JPEG 4,000 × 3,000 noise, quality 95 (at 1/8)",
+          "image/jpeg",
+          () => noiseJpeg(4000, 3000),
+        ],
+        [
+          "JPEG 8,000 × 6,000 progressive 4:2:0 (at 1/8)",
+          "image/jpeg",
+          () =>
+            blockJpeg(8000, 6000, levels, {
+              progressive: true,
+              successive: 1,
+              sampling: [
+                [2, 2],
+                [1, 1],
+                [1, 1],
+              ],
+            }),
+        ],
         ["PNG RGBA16 2,660² (noise)", "image/png", () => noisePng(2660, 2660, 16)],
         ["PNG RGBA8 3,700² (noise)", "image/png", () => noisePng(3700, 3700)],
         ["GIF 5,240²", "image/gif", () => makeGif(5240, 5240)],

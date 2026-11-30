@@ -59,6 +59,7 @@ import {
   readAccession as readStoredAccession,
   type AccessionFile,
   deleteStoredFile,
+  sessionIsUsable,
   existingOrganizations,
   findStoredFile,
   findStoredFileById,
@@ -98,7 +99,7 @@ import {
   type Refusal,
 } from "./access.js";
 import type { Runner } from "./admin.js";
-import { holdsDonorPermission } from "./accessions.js";
+import { accessionConnected, donorSites, holdsDonorPermission } from "./accessions.js";
 import {
   LeaseLockBusy,
   type FileStore,
@@ -143,6 +144,15 @@ export interface AttachOptions {
   readonly name: string;
   /** The media type the client claimed, if any: a hint only. */
   readonly claimedType?: string;
+  /**
+   * The uploader's session (S-060b): when given, the attach is refused
+   * (`no_session`) unless that session is still a usable full session of
+   * the actor, checked by its ID in each of the attach's transactions (and
+   * kept in use, as a request would). An upload can run for a long time; a
+   * session ended, an account disabled or a membership removed meanwhile
+   * stops it here. The staff API always gives it.
+   */
+  readonly sessionId?: string;
 }
 
 export interface AttachedFile {
@@ -772,9 +782,10 @@ export function fileOperations(
     refusal(["fileId"], "unknown_file", "The accession has no such file.");
 
   /**
-   * The person may work with the organization's accessions (`permission`,
-   * accessions.ts's rule: a system manager, or a whole-catalog grant holding
-   * it on any site) and the accession is the organization's. Checked in
+   * The person may work with this accession (`permission`, the donor
+   * register's rule, D-148: a system manager, or a whole-catalog grant
+   * holding it on a site the accession is connected to) and the accession is
+   * the organization's. Checked in
    * this order, so someone without the permission learns nothing of which
    * accessions exist; another organization's is the same `unknown_accession`
    * as a missing or malformed one.
@@ -790,7 +801,14 @@ export function fileOperations(
     if (!holdsDonorPermission(access.value, permission)) return notPermitted();
     if (!isRecordId(accessionId)) return unknownAccession();
     const stored = await readStoredAccession(tx, who.organizationId, accessionId);
-    return stored === undefined ? unknownAccession() : undefined;
+    if (stored === undefined) return unknownAccession();
+    // Only an accession connected to the person's sites (S-059b, D-148;
+    // John, Q-13: deed scans follow the donor register's rule).
+    const sites = donorSites(access.value, permission);
+    if (!(await accessionConnected(tx, who.organizationId, sites, stored.definition))) {
+      return unknownAccession();
+    }
+    return undefined;
   }
 
   /** Lists files with their scans, as `listFiles` does. */
@@ -971,6 +989,9 @@ export function fileOperations(
             }
             const refused = await attachable(tx, who, recordId, options.expectedVersion);
             if (refused) return refused;
+            // After `attachable`, which holds the person's row (S-060's review).
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             // A copy already there shows its last use in its own times (by
             // the file system's clock): the purge relies on it (S-052).
             const touched = await store.touch(who.organizationId, received.sha256);
@@ -1018,6 +1039,9 @@ export function fileOperations(
             }
             const refused = await attachable(tx, who, recordId, options.expectedVersion);
             if (refused) return refused;
+            // After `attachable`, which holds the person's row (S-060's review).
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             await lockOrganizationFiles(tx, who.organizationId);
             // A copy the purge moved to the trash comes back first (S-052),
             // in the change log.
@@ -1784,6 +1808,22 @@ export function fileOperations(
           if (!access.ok) return access;
           if (!holdsDonorPermission(access.value, "donors.view")) return notPermitted();
           const producing = await accessionProducing(tx, who.organizationId, recordId);
+          // The producing accession's deed only if it is connected to the
+          // person's donor sites (S-059b, D-148).
+          if (producing !== undefined) {
+            const stored = await readStoredAccession(tx, who.organizationId, producing.accessionId);
+            if (
+              stored === undefined ||
+              !(await accessionConnected(
+                tx,
+                who.organizationId,
+                donorSites(access.value, "donors.view"),
+                stored.definition,
+              ))
+            ) {
+              return notPermitted();
+            }
+          }
           if (producing === undefined) {
             const none: DeedOfGiftPanel = { accession: null };
             return { ok: true, value: Object.freeze(none) };
@@ -1859,4 +1899,24 @@ export function fileOperations(
       await scans?.stop();
     },
   };
+}
+
+/**
+ * `no_session` unless `sessionId` is a usable full session of the actor
+ * (S-060b). Read only, and called once the transaction holds the person's
+ * row, so the session's own row is never locked here (S-060's review; the
+ * API's watch is what keeps the session in use during a transfer). No
+ * session (a job, a test): nothing to check.
+ */
+export async function stillSignedIn(
+  tx: Queryable,
+  who: { readonly actor: string },
+  sessionId: string | undefined,
+): Promise<ServiceRefusal | undefined> {
+  if (sessionId === undefined) return undefined;
+  const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+  if (user === undefined || !(await sessionIsUsable(tx, sessionId, user))) {
+    return refusal([], "no_session", "Sign in again.");
+  }
+  return undefined;
 }

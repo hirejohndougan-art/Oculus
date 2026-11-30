@@ -45,6 +45,7 @@ import {
   effectiveRecord,
   indexAccessionHolds,
   indexRecords,
+  indexTemplates,
   isOrganizationId,
   isRecordId,
   isSiteId,
@@ -70,6 +71,7 @@ import {
   type RecordId,
   type RecordIdentifiers,
   type SiteId,
+  type TemplateRegistry,
   type Validated,
   type WorkflowAction,
   type WorkflowState,
@@ -87,7 +89,7 @@ import {
   type StoredTemplate,
   type VersionConflict,
 } from "./catalog.js";
-import type { Database, Queryable } from "./client.js";
+import { TimeLimitError, type Database, type Queryable } from "./client.js";
 import {
   checkTypes,
   readIdentifierTypes,
@@ -101,6 +103,7 @@ import { holdsFrom, readAccessionHolds } from "./accessions.js";
 import { linkedIds } from "./record-checks.js";
 import { validateRecordChange, writeVersion, type RecordVersion } from "./record-versions.js";
 import { sql } from "./sql.js";
+import { approvalRequired } from "./approval-step.js";
 
 function refused<T>(
   path: readonly (string | number)[],
@@ -378,7 +381,11 @@ export async function changeWorkflowState(
         `The record was saved by someone else since version ${String(expected)}; it is now at version ${String(locked.version)}. Read it again.`,
       );
     }
-    const move = applyWorkflowAction(locked.workflow_state, action);
+    // The organization's approval step (T-035a, D-137), read in this transaction
+    // and held still until it ends (approvalRequired locks the row FOR SHARE).
+    const move = applyWorkflowAction(locked.workflow_state, action, {
+      approvalRequired: await approvalRequired(db, org),
+    });
     if (!move.ok) {
       return {
         ok: false,
@@ -422,7 +429,10 @@ export async function changeWorkflowState(
 /** Everything core's publish check and public output compare a record with, read now. */
 interface Snapshot {
   readonly records: readonly CatalogRecord[];
-  readonly templateFor: (record: CatalogRecord) => FieldTemplate | undefined;
+  /** The records' templates, by key, as read now. */
+  readonly templates: ReadonlyMap<string, FieldTemplate>;
+  /** The same templates as a registry (D-029, T-012b). */
+  readonly templateFor: TemplateRegistry;
   readonly checkers: {
     readonly identifier: FieldValueChecker;
     readonly record_link: FieldValueChecker;
@@ -537,7 +547,7 @@ async function buildSnapshot(
     records.push(valid.value);
   }
 
-  const keys = [...new Set(records.map((r) => r.templateKey ?? ""))].sort();
+  const keys = [...new Set(records.map((r) => r.templateKey))].sort();
   const templates = new Map<string, FieldTemplate>();
   for (const key of keys) {
     const template = await source.template(key);
@@ -578,11 +588,17 @@ async function buildSnapshot(
   // indexAccessionHolds refuse (invalid_today), so this refuses: never a guess.
   if (!register.ok) return refused(["accessions"], "unreadable_accessions", CANT_CHECK);
 
+  // A template that couldn't be read is left out, so its records fail in
+  // effectiveRecord (unknown_template); a registry that can't be made refuses.
+  const registry = indexTemplates([...templates.values()]);
+  if (!registry.ok) return refused(["templates"], "unreadable_templates", CANT_CHECK);
+
   return {
     ok: true,
     value: {
       records,
-      templateFor: (r) => templates.get(r.templateKey ?? ""),
+      templates,
+      templateFor: registry.value,
       checkers: { identifier: identifier.value, record_link: links.value, place: links.value },
       identifiers,
       accessions: register.value,
@@ -769,6 +785,80 @@ export async function inheritedValues(
   });
 }
 
+/** One of a record's effective values, as core's `effectiveRecord` sees it (T-059b). */
+export interface EffectiveEntry {
+  readonly key: string;
+  readonly value: unknown;
+  /** True for the record's own value. */
+  readonly own: boolean;
+  /** The record the value comes from (the record itself when own). */
+  readonly from: RecordId;
+  /**
+   * "public" only when the record's public view holds this value as it is
+   * (strictest visibility along the way, in the template, fitting its field,
+   * a held number of a public type, a place name that may show: effective.ts);
+   * "staff" otherwise.
+   */
+  readonly visibility: "public" | "staff";
+}
+
+/**
+ * STAFF ONLY. Every effective value of the record (its own and inherited),
+ * each with the visibility core's `effectiveRecord` gives it, for the EAD
+ * staff export (T-059b), which must mark exactly what core calls staff.
+ * Undefined when the record or what it depends on can't be read. Run inside
+ * the caller's transaction; no permission is checked here.
+ */
+export async function effectiveEntries(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<readonly EffectiveEntry[] | undefined> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return undefined;
+  const snapshot = await readSnapshot(db, organizationId, recordId, false);
+  if (!snapshot.ok) return undefined;
+  const s = snapshot.value;
+  const index = indexRecords(s.records);
+  if (!index.ok) return undefined;
+  const effective = effectiveRecord(recordId, index.value, s.templateFor, {
+    checkers: s.checkers,
+    identifiers: s.identifiers,
+  });
+  if (!effective.ok) return undefined;
+  const view = publicView(effective.value);
+  // The public view holds values as core publishes them: a number without its
+  // type, a place without its record ID, a rights statement without its note
+  // (effective.ts). Compare in that form, keys sorted; any other difference
+  // (a place name that may not show, a list item left out) reads as staff.
+  const canonical = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (typeof value !== "object" || value === null) return value;
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([k]) => k !== "type" && k !== "recordId" && k !== "note")
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => [k, canonical(v)]);
+    return Object.fromEntries(entries);
+  };
+  const same = (value: unknown): string => JSON.stringify(canonical(value));
+  const shown = new Map((view?.entries ?? []).map((e) => [e.key, same(e.value)]));
+  return Object.freeze(
+    effective.value.entries.map((entry) =>
+      Object.freeze({
+        key: entry.key,
+        value: entry.value,
+        own: entry.own,
+        from: entry.from.id,
+        visibility:
+          entry.inTemplate &&
+          entry.visibility === "public" &&
+          shown.get(entry.key) === same(entry.value)
+            ? "public"
+            : "staff",
+      }),
+    ),
+  );
+}
+
 /**
  * The records whose public output can depend on the record (S-020): every
  * record below it (units filed under it, at any depth) and every digital
@@ -854,16 +944,122 @@ export interface PublicRecordOptions {
    * connection as long as it takes: past it the read throws (SQLSTATE
    * 57014, `isDatabaseTimeout`). A read is three statements that can take
    * time (the snapshot, the organization's local day and the mapping), so
-   * its database work is about three times this at most. Default `PUBLIC_READ_TIME_LIMIT_MS`; a whole number
+   * its database work is about three times this at most. The JS work
+   * between them (and before the COMMIT) is bounded by it too (S-043b): a
+   * gap longer than this throws `TimeLimitError`, and the server ends a
+   * connection left idle in the transaction `IDLE_MARGIN_MS` longer
+   * (`idle_in_transaction_session_timeout`). Default `PUBLIC_READ_TIME_LIMIT_MS`; a whole number
    * from 1 to `MAX_PUBLIC_READ_TIME_LIMIT_MS`.
    */
   readonly timeLimitMs?: number;
+  /**
+   * The whole read's time (S-043b): its statements and the gaps between
+   * them together, so a read fits inside the server's reply time whatever
+   * its per-statement limit. A statement that would outlast it runs under
+   * what is left; with nothing left, `TimeLimitError`. A whole number from
+   * 1 to `MAX_PUBLIC_READ_BUDGET_MS`; left out, only the per-statement limits bound it.
+   */
+  readonly budgetMs?: number;
+  /** @internal The clock the gaps between statements are measured on (tests); `Date.now`. */
+  readonly clock?: () => number;
+}
+
+/** The largest whole-read time `readPublicRecord` takes (S-043b). */
+export const MAX_PUBLIC_READ_BUDGET_MS = 120_000;
+
+/**
+ * How much longer than a public read's limit the server lets its
+ * connection sit idle in the transaction before ending it (S-043b): the
+ * client's own check (`TimeLimitError`) comes first, so a gap just past
+ * the limit is a clean refusal on a connection that stays usable, and the
+ * server's limit only ends one whose JS work ran far longer.
+ */
+export const IDLE_MARGIN_MS = 1_000;
+
+/**
+ * A public read's queries with every gap between them bounded (S-043b):
+ * each statement must start within `limitMs` of the end of the one before
+ * (or of `start`), and `check` asks the same before the COMMIT. The
+ * statements themselves are bounded by `statement_timeout`.
+ */
+function gapBounded(
+  tx: Queryable,
+  limitMs: number,
+  budgetMs: number | undefined,
+  clock: () => number,
+): { readonly q: Queryable; check(): void } {
+  let last = clock();
+  const end = budgetMs === undefined ? undefined : last + budgetMs;
+  // The statement_timeout in force: lowered to what is left of the budget.
+  let statementLimit = limitMs;
+  const check = (): void => {
+    const now = clock();
+    if (now - last > limitMs || (end !== undefined && now >= end)) throw new TimeLimitError();
+  };
+  /** Checks the gap and the budget, and lowers the statement limit to what is left. */
+  const before = async (): Promise<void> => {
+    check();
+    if (end === undefined) return;
+    const left = end - clock();
+    if (left < statementLimit) {
+      statementLimit = Math.max(1, Math.floor(left));
+      await tx.execute(
+        sql`SELECT pg_catalog.set_config('statement_timeout', ${String(statementLimit)}, true)`,
+      );
+      check();
+    }
+  };
+  const done = <T>(result: T): T => {
+    last = clock();
+    return result;
+  };
+  return {
+    q: {
+      rows: async (query) => {
+        await before();
+        return done(await tx.rows(query));
+      },
+      execute: async (query) => {
+        await before();
+        return done(await tx.execute(query));
+      },
+    },
+    check,
+  };
+}
+
+/** A read's `budgetMs` (S-043b), checked: undefined when left out. */
+function budgetOf(options: object): number | undefined | false {
+  const given = ownValue(options, "budgetMs");
+  if (given === undefined) return undefined;
+  return typeof given === "number" &&
+    Number.isInteger(given) &&
+    given >= 1 &&
+    given <= MAX_PUBLIC_READ_BUDGET_MS
+    ? given
+    : false;
+}
+
+/** The settings each public read's transaction starts with (S-037, S-043b), local to it. */
+async function limitPublicRead(tx: Queryable, timeLimitMs: number): Promise<void> {
+  // Local to the transaction, so the pooled connection keeps its own settings after.
+  await tx.execute(
+    sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true),
+               pg_catalog.set_config('idle_in_transaction_session_timeout',
+                                     ${String(timeLimitMs + IDLE_MARGIN_MS)}, true)`,
+  );
 }
 
 /** `readPublicRecord`'s default time limit per statement (S-037). */
 export const PUBLIC_READ_TIME_LIMIT_MS = 5_000;
 /** The largest time limit `readPublicRecord` takes. */
 export const MAX_PUBLIC_READ_TIME_LIMIT_MS = 60_000;
+
+/** A read's clock (tests may give one); `Date.now` otherwise. */
+function clockOf(options: object): () => number {
+  const given = ownValue(options, "clock");
+  return typeof given === "function" ? (given as () => number) : Date.now;
+}
 
 /** The answer for a record that isn't published, doesn't exist or is another organization's. */
 const NOT_AVAILABLE: readonly Issue[] = Object.freeze([
@@ -973,6 +1169,15 @@ export async function readPublicRecord(
   const mappings = ownValue(options, "mappings");
   const givenLimit = ownValue(options, "timeLimitMs");
   const timeLimitMs = givenLimit === undefined ? PUBLIC_READ_TIME_LIMIT_MS : givenLimit;
+  const clock = clockOf(options);
+  const budgetMs = budgetOf(options);
+  if (budgetMs === false) {
+    return refused(
+      ["budgetMs"],
+      "invalid_options",
+      `budgetMs must be a whole number from 1 to ${String(MAX_PUBLIC_READ_BUDGET_MS)}.`,
+    );
+  }
   if (typeof baseUrl !== "string" || (mappings !== undefined && !Array.isArray(mappings))) {
     return refused([], "invalid_options", "Give { baseUrl, mappings?, timeLimitMs? }.");
   }
@@ -991,19 +1196,20 @@ export async function readPublicRecord(
   return db.transaction(async (tx) => {
     // One snapshot for every read below, and nothing written.
     await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
-    // S-037: each statement below may take at most this long (local to the
-    // transaction, so the pooled connection keeps its own setting after).
-    await tx.execute(
-      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
-    );
+    // S-037: each statement below may take at most this long, and S-043b:
+    // so may the JS work between them.
+    await limitPublicRead(tx, timeLimitMs);
+    const timed = gapBounded(tx, timeLimitMs, budgetMs, clock);
     const read = await publicRecordIn(
-      tx,
+      timed.q,
       organizationId,
       siteId,
       recordId,
       baseUrl,
       mappings as readonly unknown[] | undefined,
     );
+    // The output's JS work came after the last statement: bounded before the COMMIT.
+    timed.check();
     return read.ok ? { ok: true, value: read.value.output } : read;
   });
 }
@@ -1030,8 +1236,12 @@ export interface SharedPublicRecordOptions {
    * record, D-111). Called once, with the home organization and site.
    */
   readonly baseUrlFor: (home: SharedHome) => string;
-  /** As `PublicRecordOptions.timeLimitMs` (S-037): each statement's time limit. */
+  /** As `PublicRecordOptions.timeLimitMs` (S-037, S-043b): each statement's and each gap's time limit. */
   readonly timeLimitMs?: number;
+  /** As `PublicRecordOptions.budgetMs` (S-043b). */
+  readonly budgetMs?: number;
+  /** @internal As `PublicRecordOptions.clock`. */
+  readonly clock?: () => number;
 }
 
 /**
@@ -1062,6 +1272,15 @@ export async function readSharedPublicRecord(
   const baseUrlFor = ownValue(options, "baseUrlFor");
   const givenLimit = ownValue(options, "timeLimitMs");
   const timeLimitMs = givenLimit === undefined ? PUBLIC_READ_TIME_LIMIT_MS : givenLimit;
+  const clock = clockOf(options);
+  const budgetMs = budgetOf(options);
+  if (budgetMs === false) {
+    return refused(
+      ["budgetMs"],
+      "invalid_options",
+      `budgetMs must be a whole number from 1 to ${String(MAX_PUBLIC_READ_BUDGET_MS)}.`,
+    );
+  }
   if (typeof baseUrlFor !== "function") {
     return refused([], "invalid_options", "Give { baseUrlFor, timeLimitMs? }.");
   }
@@ -1079,11 +1298,10 @@ export async function readSharedPublicRecord(
   }
   return db.transaction(async (tx) => {
     await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
-    // S-037: each statement may take at most this long, as readPublicRecord's.
-    await tx.execute(
-      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
-    );
-    const [found] = await tx.rows<{ home: Record<string, unknown> | null }>(sql`
+    // S-037, S-043b: as readPublicRecord's.
+    await limitPublicRead(tx, timeLimitMs);
+    const timed = gapBounded(tx, timeLimitMs, budgetMs, clock);
+    const [found] = await timed.q.rows<{ home: Record<string, unknown> | null }>(sql`
       SELECT public.shared_record_home(${organizationId}::uuid, ${siteId}::uuid,
                                        ${recordId}::uuid) AS home`);
     const raw = found?.home ?? null;
@@ -1110,7 +1328,8 @@ export async function readSharedPublicRecord(
     if (typeof baseUrl !== "string") {
       return refused([], "invalid_options", "baseUrlFor must give a URL.");
     }
-    const read = await publicRecordIn(tx, homeOrg, homeSite, recordId, baseUrl, undefined);
+    const read = await publicRecordIn(timed.q, homeOrg, homeSite, recordId, baseUrl, undefined);
+    timed.check();
     if (!read.ok) return read;
     return { ok: true, value: Object.freeze({ output: read.value.output, home }) };
   });
@@ -1157,7 +1376,7 @@ export async function publicRecordIn(
   if (!s.published.includes(recordId)) return { ok: false, issues: NOT_AVAILABLE };
   const record = s.records.find((r) => r.id === recordId);
   if (record === undefined) return { ok: false, issues: NOT_AVAILABLE };
-  const template = s.templateFor(record);
+  const template = s.templates.get(record.templateKey);
   if (template === undefined) return refused([], "unreadable_record", CANT_CHECK);
   const index = indexRecords(s.records);
   if (!index.ok) return refused(["records"], "unreadable_record", CANT_CHECK);

@@ -57,7 +57,8 @@
  *    the method and path only.
  * 9. Headers (headers.ts): handlers write only the allowlisted headers
  *    (Content-Language, ETag, Last-Modified, Vary, a same-origin Location,
- *    Retry-After, and the Content-Type through `type()`), and every reply,
+ *    Retry-After, and the Content-Type through `type()`, never `text/html`:
+ *    the public home page is the server's own, rule 13, D-109), and every reply,
  *    the router's own errors included, carries nosniff, no-referrer, a CSP
  *    that loads nothing and `Cache-Control: no-store`.
  *
@@ -65,7 +66,10 @@
  *    is given: `GET`/`HEAD` on the admin's own origin only, answered from
  *    files read into memory at startup, with the admin's own CSP
  *    (`ADMIN_SECURITY_HEADERS`) in place of the API's; every other reply
- *    keeps `SECURITY_HEADERS`.
+ *    keeps `SECURITY_HEADERS`. When the admin's origin is https, the
+ *    replies on it that pass through onSend (all but hijacked file streams
+ *    and sendDirect's) also carry `Strict-Transport-Security` (`ADMIN_HSTS`,
+ *    S-060a).
  * 12. Hosts (T-050a, D-090), when `options.admin` is given: every `/api`
  *    path is answered only on the admin's own origin; on any other host (a
  *    public site's, an unlisted one) it is `404 not_found`, the reply an
@@ -82,6 +86,12 @@
  *    through `oaiPmhReply`, which checks the document is an OAI-PMH root. A
  *    streamed file is sent on the hijacked response, outside the handler
  *    timeout but within `timeouts.download`, and closing the server stops it.
+ *
+ * 13. The public home (public-home.ts, T-070, D-109), when
+ *    `options.publicHomes` is given: `GET`/`HEAD` of `/` on a listed public
+ *    origin only (never the admin's host) answers that site's fixed page,
+ *    made at startup, with `PUBLIC_HOME_SECURITY_HEADERS`. It is the only
+ *    HTML the server builds; handlers still can't send HTML (rule 9).
  *
  * Adding another Fastify plugin, parser or error handler is its own decision
  * (D-051).
@@ -114,10 +124,13 @@ import {
   FILE_SECURITY_HEADERS,
   MAX_DOWNLOAD_MS,
   isFileReply,
+  isIiifReply,
+  IIIF_SECURITY_HEADERS,
   sendFileStream,
   type FileReply,
 } from "./file-replies.js";
 import { SECURITY_HEADERS } from "./headers.js";
+import { PUBLIC_HOME_SECURITY_HEADERS, publicHomePages, type PublicHome } from "./public-home.js";
 import { failsOriginCheck, originsFromEnv } from "./origin.js";
 import { RouteTable, pathOf, pathProblem } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
@@ -194,6 +207,11 @@ export interface ServerOptions {
    * one of `OCULUS_ORIGINS`.
    */
   readonly admin?: { readonly origin: string; readonly files: AdminFiles };
+  /**
+   * The public hosts' home pages until Phase 4 (public-home.ts, D-109): each
+   * origin must be one of `OCULUS_ORIGINS` and not on the admin's host.
+   */
+  readonly publicHomes?: readonly PublicHome[];
   /** Called once when the server closes, after requests have ended (background work, S-038). */
   readonly onClose?: () => Promise<void>;
 }
@@ -328,8 +346,20 @@ function logLateFailure(request: FastifyRequest, fresh: Refusal, thrown: unknown
   }
 }
 
+/**
+ * `Strict-Transport-Security` for the admin's https origin (S-060a, the Phase
+ * 2 security review's L3): a year, this host only. The `__Host-` session
+ * cookie is Secure already; this stops a first visit over http, or a
+ * stripped redirect, from serving a forged admin page. No `includeSubDomains`
+ * or `preload`: the admin's host may share a domain with sites Oculus
+ * doesn't run. A public site's host is the proxy's to set (T-051's deployment notes).
+ */
+export const ADMIN_HSTS = "max-age=31536000";
+
 /** Requests answered with a file (M-001, D-089): they get `FILE_SECURITY_HEADERS` in onSend. */
 const fileReplies = new WeakSet<FastifyRequest>();
+/** Replies made by `iiifImageReply`/`iiifInfoReply` (T-058c3): `IIIF_SECURITY_HEADERS`. */
+const iiifReplies = new WeakSet<FastifyRequest>();
 
 /**
  * The upload view of an upload route's body (routes.ts `OculusUpload`): the
@@ -474,17 +504,24 @@ function addRoute(
         response.removeListener("close", stop);
       }
       // Timed out (the 503 is already sent) or the client has gone.
-      if (ended()) return undefined;
+      if (ended()) {
+        file?.ended?.();
+        return undefined;
+      }
       if (file !== undefined) {
         // A file (file-replies.ts): exactly its own headers, whatever the
         // handler set, always a 200, with the file headers.
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
         if (file.body instanceof Uint8Array) {
-          fileReplies.add(request);
+          if (isIiifReply(file)) iiifReplies.add(request);
+          else fileReplies.add(request);
+          // Bytes in hand: nothing is held open for them.
+          file.ended?.();
           return reply.code(200).headers(file.headers).send(file.body);
         }
         // Closing: no new download starts (one already running is stopped).
         if (downloadsClosed.value) {
+          file.ended?.();
           return reply.code(503).header("connection", "close").send({ error: "unavailable" });
         }
         // A stream: sent on the raw response, outside the handler timeout,
@@ -500,6 +537,7 @@ function addRoute(
           downloadMs,
           (why) => {
             entry.over = true;
+            file.ended?.();
             if (entry.sending !== undefined) downloads.delete(entry.sending);
             // A client going away is ordinary (seeking, leaving the page).
             if (why !== "done" && why !== "client") {
@@ -635,6 +673,13 @@ function normalHost(protocol: string, host: unknown): string | undefined {
   }
 }
 
+/** A request's origin as `URL.origin` writes it (default port dropped), or undefined. */
+function requestOrigin(protocol: string, host: unknown): string | undefined {
+  if (protocol !== "http" && protocol !== "https") return undefined;
+  const normal = normalHost(`${protocol}:`, host);
+  return normal === undefined ? undefined : new URL(`${protocol}://${normal}`).origin;
+}
+
 /** Builds the configured Oculus server and waits until it is ready. */
 export async function buildServer(options: ServerOptions = {}): Promise<FastifyInstance> {
   const timeouts = chooseTimeouts(options.timeouts);
@@ -655,6 +700,19 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
   const adminProtocol = admin === undefined ? undefined : new URL(admin.origin).protocol;
   /** Replies that are admin files: they get the admin's headers in onSend. */
   const adminReplies = new WeakSet<FastifyRequest>();
+  const adminHostname = admin === undefined ? undefined : new URL(admin.origin).hostname;
+  for (const home of options.publicHomes ?? []) {
+    if (!origins.has(home.origin)) {
+      throw new Error("a public home's origin must be one of OCULUS_ORIGINS");
+    }
+    // Hostnames, as public-sites.ts compares them: cookies ignore scheme and port.
+    if (adminHostname !== undefined && new URL(home.origin).hostname === adminHostname) {
+      throw new Error("a public home can't be on the admin's host");
+    }
+  }
+  const homePages = publicHomePages(options.publicHomes ?? []);
+  /** Replies that are a public home page: they get its headers in onSend. */
+  const homeReplies = new WeakSet<FastifyRequest>();
 
   const logger: FastifyServerOptions["logger"] =
     options.logger === undefined || options.logger === false
@@ -719,6 +777,12 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     routes.add(route.method, route.url);
   });
 
+  /** The request came to the admin's own origin (scheme and host), as rule 12 reads it. */
+  const onAdminOrigin = (request: FastifyRequest): boolean =>
+    admin !== undefined &&
+    `${request.protocol}:` === adminProtocol &&
+    normalHost(adminProtocol, request.host) === adminHost;
+
   // Rule 3 first: nothing else looks at a refused path. Then rule 12: with
   // an admin origin, `/api` is the admin host's only.
   app.addHook("onRequest", (request, reply, done) => {
@@ -727,10 +791,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       refusal === undefined &&
       admin !== undefined &&
       isApiPath(pathOf(request.raw.url ?? "")) &&
-      !(
-        `${request.protocol}:` === adminProtocol &&
-        normalHost(adminProtocol, request.host) === adminHost
-      )
+      !onAdminOrigin(request)
     ) {
       refusal = new Refusal(404, "not_found");
     }
@@ -787,10 +848,33 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     }
     const headers = adminReplies.has(request)
       ? ADMIN_SECURITY_HEADERS
-      : fileReplies.has(request)
-        ? FILE_SECURITY_HEADERS
-        : SECURITY_HEADERS;
+      : homeReplies.has(request)
+        ? PUBLIC_HOME_SECURITY_HEADERS
+        : iiifReplies.has(request)
+          ? IIIF_SECURITY_HEADERS
+          : fileReplies.has(request)
+            ? FILE_SECURITY_HEADERS
+            : SECURITY_HEADERS;
+    // Whatever this reply was before (a failure after an earlier pass
+    // through here), CORS comes only from the two places below: the IIIF
+    // Image API's own header set (T-058c3) and a marked route's success.
+    void reply.removeHeader("access-control-allow-origin");
     for (const [name, value] of Object.entries(headers)) void reply.header(name, value);
+    // A public read any page may fetch (T-058f, D-131): its successful
+    // replies only, never an error or another route's.
+    if (
+      request.routeOptions.config.oculus?.anyOrigin === true &&
+      reply.statusCode >= 200 &&
+      reply.statusCode < 300
+    ) {
+      void reply.header("access-control-allow-origin", "*");
+    }
+    // Rule 10: HSTS on the admin's origin when it is https (S-060a). Replies
+    // that skip onSend (hijacked file streams, sendDirect) go without it;
+    // any other reply on the origin sets the policy.
+    if (adminProtocol === "https:" && onAdminOrigin(request)) {
+      void reply.header("strict-transport-security", ADMIN_HSTS);
+    }
     // Any body not read to its end (refused before or while it arrived, on
     // any route): the connection closes after the reply, so the rest never
     // becomes the next request and the client can't hold it open (B2).
@@ -818,6 +902,8 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       // Nothing the handler set (headers, cookies, Location) goes out with an error.
       for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
       fileReplies.delete(request);
+      homeReplies.delete(request);
+      iiifReplies.delete(request);
       return reply.code(statusCode).type("application/json; charset=utf-8").send(body);
     } catch {
       sendFallback(reply);
@@ -841,6 +927,20 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       if (file !== undefined) {
         adminReplies.add(request);
         return reply.code(200).type(file.type).send(file.body);
+      }
+    }
+    // A public host's home page (rule 13): `/` only, GET and HEAD only.
+    if (
+      homePages.size > 0 &&
+      path === "/" &&
+      allowed.length === 0 &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      const origin = requestOrigin(request.protocol, request.host);
+      const page = origin === undefined ? undefined : homePages.get(origin);
+      if (page !== undefined) {
+        homeReplies.add(request);
+        return reply.code(200).type("text/html; charset=utf-8").send(page);
       }
     }
     const wrongMethod = allowed.length > 0 && !allowed.includes(request.method);

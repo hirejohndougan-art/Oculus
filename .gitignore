@@ -17,3 +17,7 @@ coverage/
 # Playwright output (D-073).
 test-results/
 playwright-report/
+
+# start-oculus.cmd's update lock (S-034e).
+.oculus-update.lock
+.oculus-update.lock.*

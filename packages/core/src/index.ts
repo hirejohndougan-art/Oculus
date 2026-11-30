@@ -153,6 +153,7 @@ export {
   MAX_REGISTRY_TEMPLATES,
   indexTemplates,
   isTemplateRegistry,
+  valueFitsField,
 } from "./templates.js";
 export type {
   FieldKind,
@@ -318,8 +319,6 @@ export type {
   EffectiveOptions,
   PublicField,
   PublicRecord,
-  TemplateLookup,
-  TemplateSource,
   RecordLookup,
 } from "./effective.js";
 
@@ -617,6 +616,7 @@ export {
   throttleAttempt,
   throttleDelaySeconds,
   throttleAccountKey,
+  throttleNetworkKey,
   throttleSourceKey,
   throttleReauthKey,
   decideSignInAttempt,
@@ -627,6 +627,15 @@ export {
   MAX_KNOWN_SOURCES,
   OTHER_SOURCE_KEY,
 } from "./sign-in-throttle.js";
+export {
+  MIN_SITE_PASSWORD_LENGTH,
+  SITE_THROTTLE,
+  SITE_USER_THROTTLE,
+  checkNewSitePassword,
+  siteThrottleKey,
+  siteThrottleUserKey,
+} from "./site-passwords.js";
+export type { SitePasswordContext } from "./site-passwords.js";
 export type {
   ThrottleRule,
   ThrottleState,
@@ -726,6 +735,7 @@ export type {
   WorkflowAction,
   WorkflowMove,
   WorkflowTransition,
+  WorkflowOptions,
 } from "./workflow.js";
 export {
   newSessionId,
@@ -754,6 +764,65 @@ export {
   SNIFF_BYTES,
   MAX_FILE_NAME_LENGTH,
 } from "./files.js";
+
+export {
+  MAX_XML_BYTES,
+  MAX_XML_DEPTH,
+  MAX_XML_ELEMENTS,
+  MAX_XML_ATTRIBUTES,
+  MAX_XML_ATTRIBUTE_LENGTH,
+  MAX_XML_NAME_LENGTH,
+  MAX_XML_TOTAL_ATTRIBUTES,
+  parseXml,
+} from "./xml-tree.js";
+export type { XmlAttribute, XmlElement } from "./xml-tree.js";
+
+export {
+  EAD_VERSIONS,
+  EAD2002_NAMESPACE,
+  EAD3_NAMESPACE,
+  EAD_NOTE_KINDS,
+  EAD_NAME_ELEMENTS,
+  EAD_ACCESS_ELEMENTS,
+  EAD_DACS_FIELDS,
+  EAD2002_NORMAL_DATE,
+  MAX_EAD_UNITS,
+  MAX_EAD_TEXT_LENGTH,
+  normalizeEadText,
+  eadParagraphs,
+  levelFromEad,
+  eadDateEdtf,
+  eadUnits,
+  validateFindingAid,
+} from "./ead-model.js";
+export type {
+  EadVersion,
+  EadNoteKind,
+  EadNameElement,
+  EadAccessElement,
+  EadNote,
+  EadName,
+  EadAccessPoint,
+  EadDate,
+  EadExtent,
+  EadLanguage,
+  EadContainer,
+  EadLink,
+  EadUnit,
+  EadHeader,
+  FindingAid,
+  LevelFromEad,
+  EadDacsMapping,
+  EadDateEdtf,
+  EadUnitInTree,
+} from "./ead-model.js";
+
+export { MAX_EAD_NOTICES, readEad } from "./ead-read.js";
+export type { EadNotice, EadLevelChange, EadReadReport, EadRead } from "./ead-read.js";
+
+export { writeEad } from "./ead-write.js";
+export type { EadWriteOptions, EadWritten } from "./ead-write.js";
+
 export {
   parseTheme,
   validateTheme,
@@ -787,3 +856,93 @@ export type {
   ContrastFinding,
   ContrastReport,
 } from "./themes.js";
+export {
+  iiifImageRequest,
+  iiifImageInformation,
+  iiifListed,
+  IIIF_OUTPUT_LIMITS,
+  IIIF_TILE_WIDTH,
+} from "./iiif-image.js";
+export type {
+  IiifAnswer,
+  IiifImageInformation,
+  IiifImageRequest,
+  IiifLimits,
+  IiifRefusal,
+  IiifRendering,
+  ImageSize,
+} from "./iiif-image.js";
+export {
+  validateDeedTemplate,
+  deedApprovalProblems,
+  mergeFieldsIn,
+  deedLinksIn,
+  DEED_TEMPLATE_FORMAT,
+  DEED_TEMPLATE_FORMAT_VERSION,
+  DEED_MERGE_FIELDS,
+  STAFF_ONLY_MERGE_FIELDS,
+  DEED_SIGNERS,
+  GIVING_SIGNERS,
+  DEED_BLOCK_TYPES,
+  DEED_ITEM_COLUMNS,
+  DEED_CLAUSES,
+  DEED_LINK_TARGETS,
+  MAX_DEED_SECTIONS,
+  MAX_DEED_BLOCKS,
+  MAX_DEED_TEXT_LENGTH,
+  MAX_DEED_OPTIONS,
+} from "./deed-templates.js";
+export type {
+  DeedTemplate,
+  DeedSection,
+  DeedBlock,
+  DeedBlockType,
+  DeedCondition,
+  DeedLink,
+  DeedOption,
+  DeedSigner,
+  DeedMergeField,
+} from "./deed-templates.js";
+export { DEED_CLAUSE_LIBRARY, STARTER_DEED_TEMPLATES } from "./deed-starters.js";
+export type { StarterDeedTemplate } from "./deed-starters.js";
+
+export {
+  planEadImport,
+  MISSING_TEXT,
+  MISSING_DATE,
+  STAFF_ONLY_NOTE,
+  DIGITAL_OBJECTS_FIELD,
+  MAX_IMPORT_NOTICES,
+} from "./ead-import.js";
+export type {
+  EadImportOptions,
+  EadImportUnit,
+  EadImportName,
+  EadImportReport,
+  EadImportPlan,
+} from "./ead-import.js";
+export { MAX_EAD_EXPORT_BYTES, MAX_EXPORT_UNITS, findingAidFromUnits } from "./ead-export.js";
+export type {
+  EadAudience,
+  EadExport,
+  EadExportField,
+  EadExportOptions,
+  EadExportUnit,
+} from "./ead-export.js";
+export {
+  validateDeedAnswers,
+  visibleDeedBlocks,
+  signatureSvg,
+  canonicalJson,
+  deedSubmissionDigest,
+  SIGNATURE_LIMITS,
+  DEED_ANSWER_LIMITS,
+  DEED_FORM_LIMITS,
+} from "./deed-submissions.js";
+export type {
+  DeedAnswers,
+  DeedSignature,
+  DrawnSignature,
+  TypedSignature,
+  SignedDeedContent,
+} from "./deed-submissions.js";
