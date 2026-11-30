@@ -2,31 +2,32 @@
 rem Starts Oculus on this computer in its own window (T-056, D-088).
 rem Double-click this file, or make a desktop shortcut to it. Closing the
 rem Oculus window stops it. The very first time it also sets up Oculus's
-rem database (T-057) and asks a few questions. The first time, and after each update
-rem (git pull), it installs and builds Oculus first, which takes a few minutes.
+rem database (T-057) and asks a few questions. The first time, and after each
+rem update, it builds Oculus first, which takes a few minutes; it installs
+rem what Oculus needs (from the internet) only when an update changes that.
+rem If Oculus is already open, it just opens another window on it (S-034e).
 setlocal
 cd /d "%~dp0.."
-set "INSTALLED="
-if not exist "node_modules" (
-  echo Installing what Oculus needs, the first time only...
-  call npm ci || goto failed
-  set "INSTALLED=1"
-)
-set "HEAD="
-set "BUILT="
-for /f %%h in ('git rev-parse HEAD 2^>nul') do set "HEAD=%%h"
-if exist "packages\api\dist\.built-from" set /p BUILT=<"packages\api\dist\.built-from"
-if not exist "packages\api\dist\desktop-cli.js" goto build
-if defined HEAD if not "%HEAD%"=="%BUILT%" goto build
-goto run
 
-:build
-echo Updating what Oculus needs and building it...
-if not defined INSTALLED call npm ci || goto failed
-call npm run build || goto failed
-if defined HEAD (echo %HEAD%)>"packages\api\dist\.built-from"
+rem Ask first whether Oculus already runs, so nothing is rebuilt under it.
+rem (Builds from before S-034e have no desktop-probe-cli.js.)
+if not exist "packages\api\dist\desktop-probe-cli.js" goto update
+node packages\api\dist\desktop-probe-cli.js
+rem 0: a window opened on the running Oculus. 4: it's starting or busy.
+rem 5: it isn't running. 1: it runs with another database.
+if "%ERRORLEVEL%"=="0" exit /b 0
+if "%ERRORLEVEL%"=="4" goto wait
+if "%ERRORLEVEL%"=="5" goto update
+goto failed
 
-:run
+:update
+rem Installs (only if the update changed what Oculus needs) and builds
+rem (only if something changed). Needs no git; offline is fine unless an
+rem install is needed. 12: another window is updating.
+node scripts\desktop-update.mjs
+if "%ERRORLEVEL%"=="12" goto wait
+if errorlevel 1 goto failed
+
 set "SETTINGS=%APPDATA%\Oculus"
 if defined OCULUS_DESKTOP_HOME set "SETTINGS=%OCULUS_DESKTOP_HOME%"
 set "RETRIED="
@@ -49,11 +50,12 @@ if "%ERRORLEVEL%"=="3" if not defined RETRIED (
   goto database
 )
 rem 4: another start is still starting or busy; leave its message on screen.
-if "%ERRORLEVEL%"=="4" (
-  pause
-  exit /b 0
-)
+if "%ERRORLEVEL%"=="4" goto wait
 if errorlevel 1 goto failed
+exit /b 0
+
+:wait
+pause
 exit /b 0
 
 :failed

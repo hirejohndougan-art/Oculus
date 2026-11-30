@@ -1,0 +1,250 @@
+// start-oculus.cmd's install-and-build step (S-034e): `npm ci` only when
+// the lockfile changed, a build only when the sources changed, never two
+// updates at once, and no git needed. npm is faked: nothing is installed.
+import { spawn } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  ANOTHER_UPDATE,
+  BUILD_STAMP,
+  BUILT_LAUNCHER,
+  INSTALL_STAMP,
+  UPDATE_LOCK,
+  UPDATE_LOCK_MAX_MS,
+  runUpdate,
+  sourceFingerprint,
+  takeUpdateLock,
+  updateNeeds,
+} from "./desktop-update.mjs";
+
+const roots = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+/** A small invented Oculus folder: a lockfile and a source file. */
+function tree() {
+  const root = mkdtempSync(join(tmpdir(), "oculus-update-"));
+  roots.push(root);
+  writeFileSync(join(root, "package.json"), '{"name":"oculus"}\n');
+  writeFileSync(join(root, "package-lock.json"), '{"lockfileVersion":3}\n');
+  mkdirSync(join(root, "packages", "api", "src"), { recursive: true });
+  writeFileSync(join(root, "packages", "api", "src", "a.ts"), "export const a = 1;\n");
+  return root;
+}
+
+/** A fake npm: `ci` makes node_modules, `run build` makes the launcher; records each call. */
+function fakeNpm(root, { failOn } = {}) {
+  const calls = [];
+  const npm = async (args) => {
+    calls.push(args.join(" "));
+    await Promise.resolve();
+    if (args.join(" ") === failOn) return 1;
+    if (args[0] === "ci") {
+      rmSync(join(root, "node_modules"), { recursive: true, force: true });
+      mkdirSync(join(root, "node_modules"));
+    } else {
+      mkdirSync(join(root, "packages", "api", "dist"), { recursive: true });
+      writeFileSync(join(root, BUILT_LAUNCHER), "// built\n");
+    }
+    return 0;
+  };
+  return { npm, calls };
+}
+
+async function update(root, npm, over = {}) {
+  const out = [];
+  const err = [];
+  const code = await runUpdate({
+    root,
+    npm,
+    out: (line) => out.push(line),
+    err: (line) => err.push(line),
+    ...over,
+  });
+  return { code, out, err };
+}
+
+describe("start-oculus.cmd's update step (S-034e)", () => {
+  it("installs and builds the first time, then does nothing until something changes", async () => {
+    const root = tree();
+    const { npm, calls } = fakeNpm(root);
+    expect(updateNeeds(root)).toEqual({ install: true, build: true });
+    expect((await update(root, npm)).code).toBe(0);
+    expect(calls).toEqual(["ci", "run build"]);
+    expect(existsSync(join(root, INSTALL_STAMP))).toBe(true);
+    expect(readFileSync(join(root, BUILD_STAMP), "utf8").trim()).toBe(sourceFingerprint(root));
+    expect(updateNeeds(root)).toEqual({ install: false, build: false });
+    expect((await update(root, npm)).code).toBe(0);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("builds an update that changes only sources without installing: it works offline", async () => {
+    const root = tree();
+    const { npm, calls } = fakeNpm(root);
+    await update(root, npm);
+    writeFileSync(join(root, "packages", "api", "src", "a.ts"), "export const a = 2;\n");
+    expect(updateNeeds(root)).toEqual({ install: false, build: true });
+    expect((await update(root, npm)).code).toBe(0);
+    expect(calls).toEqual(["ci", "run build", "run build"]);
+    // A new file and a removed one count too; outputs and installs don't.
+    writeFileSync(join(root, "packages", "api", "src", "b.ts"), "export const b = 1;\n");
+    expect(updateNeeds(root).build).toBe(true);
+    await update(root, npm);
+    rmSync(join(root, "packages", "api", "src", "b.ts"));
+    expect(updateNeeds(root).build).toBe(true);
+    await update(root, npm);
+    mkdirSync(join(root, "packages", "api", "node_modules"), { recursive: true });
+    writeFileSync(join(root, "packages", "api", "node_modules", "x.js"), "1");
+    writeFileSync(join(root, "packages", "api", "dist", "other.js"), "1");
+    writeFileSync(join(root, "packages", "api", "tsconfig.tsbuildinfo"), "1");
+    expect(updateNeeds(root)).toEqual({ install: false, build: false });
+  });
+
+  it("installs again only when package-lock.json changed, and then builds", async () => {
+    const root = tree();
+    const { npm, calls } = fakeNpm(root);
+    await update(root, npm);
+    writeFileSync(join(root, "package-lock.json"), '{"lockfileVersion":3,"x":1}\n');
+    expect(updateNeeds(root)).toEqual({ install: true, build: true });
+    const result = await update(root, npm);
+    expect(result.code).toBe(0);
+    expect(result.out.join("\n")).toMatch(/needs the internet/);
+    expect(calls).toEqual(["ci", "run build", "ci", "run build"]);
+  });
+
+  it("never counts a failed install or build as done", async () => {
+    const root = tree();
+    const failing = fakeNpm(root, { failOn: "ci" });
+    const first = await update(root, failing.npm);
+    expect(first.code).toBe(1);
+    expect(first.err.join("\n")).toMatch(/internet connection/);
+    expect(existsSync(join(root, INSTALL_STAMP))).toBe(false);
+    expect(failing.calls).toEqual(["ci"]);
+    const broken = fakeNpm(root, { failOn: "run build" });
+    expect((await update(root, broken.npm)).code).toBe(1);
+    expect(existsSync(join(root, BUILD_STAMP))).toBe(false);
+    expect(updateNeeds(root)).toEqual({ install: false, build: true });
+    // The lock is released either way.
+    expect(existsSync(join(root, UPDATE_LOCK))).toBe(false);
+  });
+
+  it("rebuilds a build from before S-034e (its stamp held a git commit) once", async () => {
+    const root = tree();
+    const { npm } = fakeNpm(root);
+    await update(root, npm);
+    writeFileSync(join(root, BUILD_STAMP), "0123456789abcdef0123456789abcdef01234567\n");
+    expect(updateNeeds(root)).toEqual({ install: false, build: true });
+    rmSync(join(root, BUILT_LAUNCHER));
+    writeFileSync(join(root, BUILD_STAMP), `${sourceFingerprint(root)}\n`);
+    expect(updateNeeds(root).build).toBe(true);
+  });
+
+  it("tells a second window to wait while one updates, and takes over a dead one's lock", async () => {
+    const root = tree();
+    const { npm, calls } = fakeNpm(root);
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], {
+      stdio: "ignore",
+    });
+    try {
+      writeFileSync(
+        join(root, UPDATE_LOCK),
+        JSON.stringify({ pid: child.pid, token: "x", started: Date.now() }),
+      );
+      const waiting = await update(root, npm);
+      expect(waiting.code).toBe(ANOTHER_UPDATE);
+      expect(waiting.out.join("\n")).toMatch(/another window/);
+      expect(calls).toEqual([]);
+      // Older than an hour: stale even if its PID now names another process.
+      writeFileSync(
+        join(root, UPDATE_LOCK),
+        JSON.stringify({
+          pid: child.pid,
+          token: "x",
+          started: Date.now() - UPDATE_LOCK_MAX_MS - 1,
+        }),
+      );
+      expect((await update(root, npm)).code).toBe(0);
+    } finally {
+      child.kill();
+      await new Promise((resolve) => child.once("exit", resolve));
+    }
+    // Its process gone (the window was closed mid-build): stale.
+    writeFileSync(join(root, "package-lock.json"), '{"lockfileVersion":3,"y":1}\n');
+    writeFileSync(
+      join(root, UPDATE_LOCK),
+      JSON.stringify({ pid: 2 ** 22 + 12_345, token: "x", started: Date.now() }),
+    );
+    expect((await update(root, npm, { alive: () => false })).code).toBe(0);
+    expect(existsSync(join(root, UPDATE_LOCK))).toBe(false);
+    // Garbage in the lock file is stale too.
+    writeFileSync(join(root, UPDATE_LOCK), "{");
+    const lock = takeUpdateLock(root);
+    expect(lock).toBeDefined();
+    lock.release();
+  });
+
+  it("lets only one of several simultaneous updates take the lock", () => {
+    const root = tree();
+    const locks = [takeUpdateLock(root), takeUpdateLock(root), takeUpdateLock(root)];
+    expect(locks.filter((lock) => lock !== undefined)).toHaveLength(1);
+    // Only its owner's release removes it.
+    const owner = locks.find((lock) => lock !== undefined);
+    writeFileSync(
+      join(root, UPDATE_LOCK),
+      JSON.stringify({ pid: process.pid, token: "other", started: Date.now() }),
+    );
+    owner.release();
+    expect(existsSync(join(root, UPDATE_LOCK))).toBe(true);
+  });
+
+  it("refuses a folder that isn't Oculus's", async () => {
+    const root = mkdtempSync(join(tmpdir(), "oculus-update-"));
+    roots.push(root);
+    const { npm, calls } = fakeNpm(root);
+    const result = await update(root, npm);
+    expect(result.code).toBe(1);
+    expect(calls).toEqual([]);
+  });
+
+  it("fingerprints by contents and paths, not by file times", () => {
+    const root = tree();
+    const before = sourceFingerprint(root);
+    utimesSync(join(root, "packages", "api", "src", "a.ts"), new Date(0), new Date(0));
+    expect(sourceFingerprint(root)).toBe(before);
+  });
+});
+
+describe("start-oculus.cmd (S-034e)", () => {
+  const cmd = readFileSync(join(import.meta.dirname, "start-oculus.cmd"), "utf8");
+
+  it("asks the launcher first, then updates, and reads every exit code the steps give", async () => {
+    const probeAt = cmd.indexOf("node packages\\api\\dist\\desktop-probe-cli.js");
+    const updateAt = cmd.indexOf("node scripts\\desktop-update.mjs");
+    const startAt = cmd.indexOf("node packages\\api\\dist\\desktop-cli.js");
+    expect(probeAt).toBeGreaterThan(0);
+    expect(updateAt).toBeGreaterThan(probeAt);
+    expect(startAt).toBeGreaterThan(updateAt);
+    // Only a probe that exists is asked (an older build would have started).
+    expect(cmd).toContain('if not exist "packages\\api\\dist\\desktop-probe-cli.js" goto update');
+    expect(
+      existsSync(join(import.meta.dirname, "..", "packages", "api", "src", "desktop-probe-cli.ts")),
+    ).toBe(true);
+    const { NOT_RUNNING } = await import("../packages/api/src/desktop-probe-cli.ts");
+    expect(cmd).toContain(`if "%ERRORLEVEL%"=="${String(NOT_RUNNING)}" goto update`);
+    expect(cmd).toContain(`if "%ERRORLEVEL%"=="${String(ANOTHER_UPDATE)}" goto wait`);
+    // No git and no npm ci of its own any more.
+    const commands = cmd.split(/\r?\n/).filter((line) => !/^\s*rem\b/i.test(line));
+    expect(commands.filter((line) => /\bgit\b|npm ci/.test(line))).toEqual([]);
+  });
+});
