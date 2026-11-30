@@ -567,6 +567,84 @@ describe("a site's header and footer over HTTP (T-084f1)", () => {
   });
 });
 
+describe("a site's search and sharing settings over HTTP (T-088c1)", () => {
+  it("reads the defaults, saves with If-None-Match then If-Match, and refuses what core refuses", async () => {
+    const site = w.a1;
+    const before = await call("GET", `/api/sites/${site}/search`, { as: "manager" });
+    expect([before.status, before.json, before.res.headers.etag]).toEqual([
+      200,
+      { settings: { indexing: "allow", description: "" }, version: 0 },
+      '"v0"',
+    ]);
+    const settings = { indexing: "ask_not", description: "An invented <harbour> archive." };
+    const bad = await call("PUT", `/api/sites/${site}/search`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { ...settings, description: "One\nTwo" },
+    });
+    expect([bad.status, issueCodes(bad)]).toEqual([422, ["not_one_line"]]);
+    const extra = await call("PUT", `/api/sites/${site}/search`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { ...settings, image: "x" },
+    });
+    expect(extra.status).toBe(422);
+    const saved = await call("PUT", `/api/sites/${site}/search`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: settings,
+    });
+    expect([saved.status, saved.res.headers.etag, saved.json]).toEqual([
+      200,
+      '"v1"',
+      { settings, version: 1 },
+    ]);
+    const again = await call("PUT", `/api/sites/${site}/search`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: settings,
+    });
+    expect(again.status).toBeGreaterThanOrEqual(400);
+    const next = await call("PUT", `/api/sites/${site}/search`, {
+      as: "manager",
+      headers: { "if-match": '"v1"' },
+      body: { indexing: "allow", description: "" },
+    });
+    expect([next.status, next.json.version]).toEqual([200, 2]);
+    expect((await call("GET", `/api/sites/${site}/search`, { as: "manager" })).json).toEqual({
+      settings: { indexing: "allow", description: "" },
+      version: 2,
+    });
+  });
+
+  it("answers 404 out of reach, and needs a session and CSRF", async () => {
+    for (const [who, other] of [
+      ["manager", w.a2],
+      ["cataloger", w.a1],
+      ["stranger", w.a1],
+    ] as const) {
+      expect((await call("GET", `/api/sites/${other}/search`, { as: who })).status).toBe(404);
+      expect(
+        (
+          await call("PUT", `/api/sites/${other}/search`, {
+            as: who,
+            headers: { "if-none-match": "*" },
+            body: { indexing: "allow", description: "" },
+          })
+        ).status,
+      ).toBe(404);
+    }
+    expect((await call("GET", `/api/sites/${w.a1}/search`)).status).toBe(401);
+    const noCsrf = await call("PUT", `/api/sites/${w.a1}/search`, {
+      as: "manager",
+      csrf: false,
+      headers: { "if-none-match": "*" },
+      body: { indexing: "allow", description: "" },
+    });
+    expect(noCsrf.status).toBe(403);
+  });
+});
+
 describe("the starter themes over HTTP (T-081c)", () => {
   it("lists the ones not installed, and installs one for a system manager only", async () => {
     const listed = await call("GET", "/api/themes/starters", { as: "manager" });
