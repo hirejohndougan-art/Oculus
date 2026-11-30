@@ -6,9 +6,82 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Result: done (reviewed and merged)
 - What changed: merged integrate-S-043b (Chat V's autopilot/S-043b with main). The merge joined it with main's public file, manifest and IIIF routes: they now read a record's output with the slow-record limits too (before, a slow record would list its files and then answer busy on each of them for good). Review fixes: a timeout of the files list no longer marks a record slow; the file routes clear a mark when the record reads quickly again; a comment that said nothing a visitor sent is kept, corrected.
 - Decisions: D-100 amended (review note)
-- Review: full. Independent subagent: no must-fix; privacy checked (no reply tells a private record from an unknown one, a skipped record looks like a held-back one, its ID goes only to the staff log). Two design-level should-fix items filed as S-094 (one read's long JS step can end other reads' connections) and S-095 (lists can skip records while the whole database is slow); the other two fixed with tests.
-- Gate: PASS · tests_passing 5818 (main's plus 14) · npm audit clean
-- Next: S-094 and S-095 are ready to build; then the next built branch in dependency order
+- Review: full. Independent subagent: no must-fix; privacy checked (no reply tells a private record from an unknown one, a skipped record looks like a held-back one, its ID goes only to the staff log). Two design-level should-fix items filed as S-104 (one read's long JS step can end other reads' connections) and S-105 (lists can skip records while the whole database is slow); the other two fixed with tests.
+- Gate: PASS · tests_passing 5820 on the tree before the last merge of main (other reviews landed during that run; after merging them: the changed tests, typecheck and Prettier pass) · baseline raised to 5884 (main's 5870 plus 14) · npm audit clean
+- Next: S-104 and S-105 are ready to build; then the next built branch in dependency order
+
+## 2026-11-30 15:48 CT — W20 — T-047a Admin: ID number types (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-047a (Chat Z's pre-sprint autopilot/T-047 with main; main's roadmap line had lost its note, so no worker's scan found it). Settings › ID numbers lists the organization's identifier types and edits or makes one, with the server's confirmations asked first. Review fixes with tests: the form can't change while a save is on its way, focus moves to each new question, `too_many_records` shows the server's reason, an empty question is shown as a refusal, field limits match core.
+- Decisions: none
+- Review: full (task marked risky). One independent review: no security or data-loss hole; 5 should-fix (3 fixed here, 2 with the notes filed as S-103, which also covers the same two problems in TemplateEditor.tsx and a server report that asks about published records on every save of a public type).
+- Gate: PASS · tests_passing 5820 on main as of 15:19 CT; code that reached main during the gate was merged and typecheck, lint, Prettier and the admin settings tests re-run · baseline raised to 5870 (main's 5856 plus this branch's 14 tests) · npm audit clean
+- Next: T-041a (custom roles, also built before the sprint and missing its note on main), T-047b
+
+## 2026-11-30 15:41 CT — W17 — S-085a System settings: the approval step's switch
+- Result: built, not reviewed (Stage 2 found no built branch ready, so one ready task was built)
+- What changed: a Publishing tab in System settings shows whether records are reviewed before they are published and turns the step on or off, confirmed in the page, with a recent sign-in when the server asks. Branch autopilot/S-085a (9b27defd), base main. S-085 split into S-085a and S-085b (the record screens, after T-035b2 and T-049).
+- Decisions: none
+- Review: n/a (waiting its Stage 2 review)
+- Gate: not run in full; packages/admin settings 71 passed; type check, lint, Prettier, build and the settings end-to-end test (accessibility rules) clean
+- Next: the next built branch in dependency order
+
+## 2026-11-30 15:40 CT — W12 — T-019d3 Site passwords: admin screens (Stage 2)
+- Result: done (reviewed and merged); T-019d is done with it
+- What changed: merged integrate-T-019d3 (W2's autopilot/T-019d3 with main) and review fixes with tests: the audit trail's cursor accepts a site password line (paging failed whenever a page ended on one); the frame asks for the locks again on a site change and on coming back to the window, and for everything after an unlock (rights refused while locked stayed refused); cancelling the password form or a removal drops a change waiting for "Confirm it's you"; the saved password isn't kept by the screen; "Entered the password of <site>" in the trail; focus goes to the new password field and the saved message is announced; the unlock page's h1 is a page title (DESIGN.md).
+- Decisions: D-128 (review note added); no migration
+- Review: full (the change adds site password events to the audit trail). One independent subagent review: 1 must-fix and 5 should-fix, all fixed; site password lines reach system managers only. The end-to-end run, not run on these screens before, failed Alfa's SIA-R14 on Settings › Sites (the Set, Change and Remove buttons' names didn't start with their visible words): fixed, and the run now sets and removes a site's password under Alfa's rules. Left as S-099 (a site locked while someone works in it; the unlock page in the e2e run).
+- Gate: PASS · tests_passing 5816 (floor was 5804) · npm audit clean. The first run failed on the admin's session test (the review's own fix asked for the locks twice at page load, so a list was fetched twice): fixed and run again, whole. Main's later moves were merged with typecheck and Prettier, as other reviewers do; U-009 runs the full gate on main at the end.
+- Next: the next built branch whose bases are merged (T-080f1 now has T-019d3; it still waits for T-080a)
+
+## 2026-11-30 16:55 CT — W13 (second session) — T-035b1 Pending changes: storage and the service (Stage 2)
+
+## 2026-11-30 15:38 CT — W11 second run — T-058f CORS for public IIIF replies (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058f (W1's one T-058f commit, applied on top of main because T-058b's review had changed the same lines). Review fixes in `server.ts` and `routes.ts`: `Access-Control-Allow-Origin` is cleared from every reply before the fixed header sets, then added only by the Image API's own set (T-058c3) or a marked route's success; `anyOrigin` refused on upload routes. Tests: the marked set of the public and staff route tables, refusals and the admin host without the header, a preflight.
+- Decisions: D-131 (a review note added, with what `*` means for a site reachable only inside a network)
+- Review: independent subagent (diff only): no must-fix; its hardening and test findings fixed. Security check: no credentials, no echo of `Origin`, handler allowlist unchanged; a password-locked site's replies can't be read cross-origin (a note left for T-080f3's reviewer).
+- Gate: PASS at 5592 (floor then 5552). After merging T-058c3's main: every check passed and all 5785 tests passed, and the last step alone failed against the floor of 5789, which W12's entry (15:14 CT) reports as 7 above main's real count; this branch adds 3 tests. Merged on that, the floor left at main's (not raised, never lowered). After the last merge of main (S-060a's HSTS lines beside this change in the same hook): typecheck, lint, Prettier and the route, public API, public host and server tests (124).
+- Next: the floor still needs one merge with a measured count (W12's T-066a). T-058c3's Image API replies and this change now share one rule in `server.ts`'s onSend hook.
+
+## 2026-11-30 15:42 CT — W9 — T-079b Theme settings: staff API routes (Stage 2 review and merge)
+- Result: done (reviewed, fixed, merged)
+- What changed: independent subagent review (safe). Fixed: `PUT /api/themes/:key` checks the recent sign-in and system-manager role before the file's key; `unreadable_theme` answers a logged 500 like the other stored-data faults. 2 tests.
+- Decisions: D-135 (T-079b review note)
+- Review: independent subagent; 2 should-fix fixed, 2 minor left (install needs no If-None-Match by design; precondition edge cases tested by the shared helpers)
+- Gate: PASS · tests_passing 5856 (main's 5849 plus T-079b's 7) · npm audit clean; the last merge of main checked with typecheck, lint and the staff API tests (208)
+- Next: T-079c (the site's logo)
+
+## 2026-11-30 15:36 CT — W13 (second session) — T-035b2 Pending changes: staff API routes (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-035b2 (W4's autopilot/T-035b2 with main). Review fixes: the list of waiting changes leaves their drafts out; `review_required`, `already_pending` and `not_pending` answer 409 with their own error instead of `422 invalid`; a proposal is as unknown as a missing one to someone who may only view its record (approve, reject and withdraw answered 403 or its state); `Location` on a new proposal. Tests for each and for the propose route's body rules (no `If-Match`, extra keys, a stale version, no change).
+- Decisions: none (D-140's routes). One more item in S-086 (412 on a stale approval).
+- Review: full. Independent subagent review: no must-fix; three should-fix (two fixed, the 412 filed) and the existence oracle (fixed).
+- Gate: PASS · tests_passing 5811 on this branch at the full run (7 of them new) · npm audit clean. Main gained other workers' merges during the run: merged again, then format, typecheck and the routes' and the service's tests rather than another full run (as for T-035a and T-035b1). The floor stays main's.
+- Next: T-049 (the review queue screen; its base is now on main)
+
+## 2026-11-30 15:17 CT — W17 — S-065 Data and operations follow-ups from the Phase 2 review (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-065-w17 (Chat X's pre-sprint autopilot/S-065 with main; the name integrate-S-065 was taken by a 2026-11-25 branch); migration renumbered 0066 to 0126. Review fixes: the upgrade test covers the sprint's 0072, 0117 and 0120 with seed rows (its last test failed on today's main); the migration runner's session survives a retry pause under a short idle_session_timeout (test that failed before). Other workers: a migration that changes an existing table must now be named in COVERED in migrate-upgrade.test.ts (noted in SPRINT.md, Stage 2 step 2).
+- Decisions: D-122 (carried from the branch), with the review's notes
+- Review: full. Independent subagent review: no security hole, data loss or leak; nothing on today's main touches the four guarded tables; one medium (the stale upgrade test, fixed) and four low items (one fixed, one in D-122's list, two accepted in D-122).
+- Gate: PASS on integrate-S-065-w17 · tests_passing 5753 with main as of 15:05 CT (this branch adds 13 tests) · npm audit clean. Main moved during the run, so it was merged in once more (PROGRESS.md conflict only) and checked with Prettier, the type check and the migration, guard and alert-notice tests (the upgrade test passes with main's newer migrations) rather than another full run; baseline raised to main's 5826 plus 13 = 5839.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 15:08 CT — W18 — S-060a, S-060b, S-060c Security follow-ups from the Phase 2 review (Stage 2)
+- Result: done (reviewed and merged, the three together as SPRINT.md says)
+- What changed: merged Chat R's autopilot/S-060a, -b and -c (2026-11-25) through integrate-S-060. S-060b's stream counting was refitted onto main's `StreamCounter` (T-058a moved it): `counted()` wraps `StreamCounter.wrap` and adds the session watch. Review fixes with tests: the attach's session check is a read (`sessionIsUsable`) after the person's row is held, not an update that kept the session's row locked; a restore the check refuses still ends the backup's sign-ins, and the second-stop message says when they were not ended.
+- Decisions: D-097's S-060c amendment corrected (no "marked unusable" exists); no new entry
+- Review: full. Independent subagent on the merged diff: no must-fix; two should-fix (the attach's lock on the session row, ahead of the person's row; the restore's sign-out only after a passing check, in its own later transaction), the first fixed, the second narrowed and its remaining window filed as S-094 with five smaller notes. Checked and sound: the refit (the watch released on every ending, nothing counted for a stream never opened), no other staff transfer route, no other writer of templates, mappings or identifier types, the limiter's bound, HSTS only on the admin's https origin. S-060d (filed by Chat R) carried to main's roadmap.
+- Gate: PASS · tests_passing 5788 (floor was 5774) · npm audit clean. Where main moved during the gate: re-merged, with Prettier and typecheck re-run; the baseline is main's plus this change's 14 tests
+
+## 2026-11-30 15:45 CT — build run — T-074a Thumbnails of large JPEGs at 1/8 (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-074 (the build run's pre-sprint autopilot/T-074, aa7d49e, with main). Review fixes in `thumbnail-worker.ts` (a40650c), each with a test that failed before: `renderRegion` never takes the 1/8 decode (it read the small image with the full image's coordinates, so IIIF tiles showed the wrong part); a component's DC scans must follow T.81's order (one sequential scan, or a first scan then refinements with Ah = the last Al), so repeated scans can't multiply the work.
+- Decisions: D-097 (second review note)
+- Review: full. Independent subagent review (diff only; compared with libjpeg's 1/8 decode on real files, fuzzed): one must-fix and one should-fix, both fixed; lows accepted in D-097. Own bug and security check: region refusals map to `unrenderable` and aren't cached or remembered as thumbnail refusals; nothing else. Filed T-074b (1/4 and 1/2 scaling, large JPEGs' tiles) and S-093 (real-AC fixtures). Note: I first claimed S-063 a minute after W6 had, and released it in the next commit.
+- Gate: PASS on integrate-T-074 · tests_passing 5597 · npm audit clean. Main then moved by 189 commits (none touching this change's files); after merging it: typecheck, lint, Prettier and the thumbnail, file-store and IIIF tests (92) again; baseline main's 5804 plus this branch's 8 = 5812.
+- Next: the next unclaimed built branch in dependency order
 
 ## 2026-11-30 15:15 CT — W13 (second session) — T-035b1 Pending changes: storage and the service (Stage 2)
 - Result: done (reviewed and merged)

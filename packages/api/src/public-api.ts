@@ -65,7 +65,9 @@
  * published digital asset with at least one listed JPEG, PNG, GIF or WebP
  * whose size its header tells (read once per content and remembered): the
  * same reads and rules as the file list, and the unknown path's 404 for
- * anything else. No CORS yet (D-058 lets no handler add it: T-058f). An
+ * anything else. Any web page may fetch a manifest (`anyOrigin`: its
+ * successful replies carry `Access-Control-Allow-Origin: *`, T-058f), so
+ * other sites' IIIF viewers can show it. An
  * item shared in from another site has no manifest here yet (its home
  * site's host has it).
  *
@@ -902,6 +904,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       // A IIIF Presentation 3.0 manifest of a published asset's images (T-058b, D-131).
       method: "GET",
       path: "/iiif/:id/manifest",
+      // Other sites' IIIF viewers fetch manifests (T-058f, D-131).
+      anyOrigin: true,
       handler: async (request, reply) => {
         const site = siteFor(request);
         if (files === undefined) throw NOT_FOUND();
