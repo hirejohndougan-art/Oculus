@@ -193,8 +193,13 @@ ${value(state, name)}</textarea>`,
         <label for="${name}">${label}${mark}</label>
         ${conditionNote(state.template, block)}
         <div class="sign" data-block="${block.id}"></div>
-        <input type="hidden" id="d.${block.id}" name="d.${block.id}" value="" />
-        <p class="muted">Draw your signature above, or type your full name to sign.</p>
+        <input
+          type="hidden"
+          id="d.${block.id}"
+          name="d.${block.id}"
+          value="${drawnSignature(state.fields?.[`d.${block.id}`]) === undefined ? "" : (state.fields?.[`d.${block.id}`] ?? "")}"
+        />
+        <p class="muted" data-sign-hint="${block.id}">Type your full name to sign.</p>
         ${input("text", "name", 200)} ${problemsHtml(state, block.id)}
       </div>`;
     case "agreement":
