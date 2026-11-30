@@ -567,6 +567,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     } catch (error) {
       log({ event: "service_error", operation: "sweepFiles", ...redactedError(error) });
     }
+    // Files sent with deed forms that ran out unsent (T-067c2c2, D-158).
+    try {
+      await service.expireDeedFormFiles();
+    } catch (error) {
+      log({ event: "service_error", operation: "expireDeedFormFiles", ...redactedError(error) });
+    }
   };
   await sweep();
   const scan = async (): Promise<void> => {
