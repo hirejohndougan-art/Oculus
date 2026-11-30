@@ -66,7 +66,7 @@ Lines already marked "BUILT, NOT MERGED", "BUILT, NOT REVIEWED" or "BUILT, NOT P
 - **Push your branch after every meaningful step**, so nothing is lost if the session ends.
 - Before calling it built, run the tests for the packages you changed, `npm run typecheck`, and lint and Prettier on the changed files. The full gate is optional in Stage 1.
 - **Do not merge code into main. Do not run the independent review.** Don't mark `[x]`, and don't change `PROGRESS.md`'s past entries or `gate-baseline.json`.
-- Use your own `TMPDIR` and `OCULUS_E2E_PORT`; never point a test at a real `OCULUS_FILES_DIR`; stop only processes you started.
+- Use your own `TMPDIR` and `OCULUS_E2E_PORT`; never point a test at a real `OCULUS_FILES_DIR`; stop only processes you started. A `TMPDIR` made so that PostgreSQL's own account can reach it gets mode 1777 (as `/tmp`), never 777 without the sticky bit: Oculus refuses settings folders below a folder others can rename things in (S-034c). Since S-100 the desktop tests no longer depend on it (they fall back to `.gate/tmp`), but other tools may.
 
 **When it's built**, change the line on main to:
 `- [~] … BUILT, NOT REVIEWED (W2, <date time>): branch autopilot/<id>, last commit <sha>; base: <…>; tests run: <…>. For the reviewer: <what is risky and what to check>.`
