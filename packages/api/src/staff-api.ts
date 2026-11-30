@@ -259,6 +259,10 @@ export const BACKGROUND_HEADER = "x-oculus-background";
  * `Sec-Fetch-Site` (older browsers, other clients) a request counts. The
  * header with any value but `1`, or on a change, is `400 bad_request`.
  */
+
+/** Staff EAD exports one process runs at once (T-059b's review). */
+export const MAX_STAFF_EAD_EXPORTS = 2;
+
 export function isActivity(request: OculusRequest): boolean {
   const value = request.headers[BACKGROUND_HEADER];
   const read = request.method === "GET" || request.method === "HEAD";
@@ -673,6 +677,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
    * Wraps a handler with the session, CSRF, rate and context steps of the
    * module header. `unsafe` for every method but GET.
    */
+  // Staff EAD exports running now (T-059b's review).
+  let eadExportsRunning = 0;
+
   function signedIn(bucket: RateBucket, unsafe: boolean, handler: Handler) {
     return async (request: OculusRequest, reply: OculusReply): Promise<unknown> => {
       const token = request.cookies[OCULUS_COOKIES.session];
@@ -1479,6 +1486,39 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.siteAbilities(context);
         return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // An EAD file of an archival unit and the units below it (T-059b,
+      // D-120): `?version=ead2002` (default) or `ead3`. A download
+      // (fileReply: application/octet-stream, attachment, nosniff, the
+      // sandboxing CSP), never rendered as XML in the admin's origin.
+      method: "GET",
+      // Each export reads up to a whole finding aid (T-059b's review): its own
+      // rate bucket (`ead`, per session), and at most
+      // MAX_STAFF_EAD_EXPORTS at once in this process.
+      path: "/api/records/:id/ead",
+      handler: signedIn("ead", false, async (request, reply, { context }) => {
+        const version = queryText(request, "version");
+        if (eadExportsRunning >= MAX_STAFF_EAD_EXPORTS) throw new Refusal(503, "busy");
+        eadExportsRunning++;
+        let result: Awaited<ReturnType<typeof service.exportFindingAid>>;
+        try {
+          result = await service.exportFindingAid(context, recordId(request), {
+            ...(version === undefined ? {} : { version }),
+          });
+        } finally {
+          eadExportsRunning--;
+        }
+        if (!result.ok) return refused(result, reply, log);
+        const bytes = new TextEncoder().encode(result.value.xml);
+        return fileReply({
+          body: bytes,
+          size: bytes.byteLength,
+          mediaType: "application/xml",
+          fileName: result.value.fileName,
+          disposition: "attachment",
+        });
       }),
     },
     {
