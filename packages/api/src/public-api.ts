@@ -35,6 +35,10 @@
  * under `readPublicRecord`'s `statement_timeout`, and the pool waits at most
  * `PUBLIC_POOL_WAIT_MS` for a connection (`publicPoolOptions`); either
  * running out is `503 busy` too.
+ * A record whose read ran out of time is
+ * remembered (`SlowReads`, S-043b) and read with the larger
+ * `SLOW_READ_TIME_LIMIT_MS` from then on, so a record that is merely slow
+ * is answered on the next try instead of being `busy` for good.
  *
  * **Files (T-058a, D-131).** With `files` given, a published digital
  * asset's reply also lists the files it serves (`files`: ID, URL, size,
@@ -61,7 +65,9 @@
  * published digital asset with at least one listed JPEG, PNG, GIF or WebP
  * whose size its header tells (read once per content and remembered): the
  * same reads and rules as the file list, and the unknown path's 404 for
- * anything else. No CORS yet (D-058 lets no handler add it: T-058f). An
+ * anything else. Any web page may fetch a manifest (`anyOrigin`: its
+ * successful replies carry `Access-Control-Allow-Origin: *`, T-058f), so
+ * other sites' IIIF viewers can show it. An
  * item shared in from another site has no manifest here yet (its home
  * site's host has it).
  *
@@ -88,7 +94,10 @@
 import { isRecordId, type DublinCoreValues, type RecordId } from "@oculus/core";
 import {
   isDatabaseTimeout,
+  MAX_PUBLIC_READ_BUDGET_MS,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
+  PUBLIC_READ_TIME_LIMIT_MS,
+  TimeLimitError,
   readPublicRecord,
   readPublicRecordFiles,
   readSharedPublicRecord,
@@ -163,6 +172,8 @@ export interface PublicApiOptions {
   readonly slots?: ReadSlots;
   /** Each read's statement time limit (S-037); `readPublicRecord`'s default when left out. */
   readonly timeLimitMs?: number;
+  /** Records known to be slow (S-043b), shared with the OAI-PMH routes; one of its own when left out. */
+  readonly slowReads?: SlowReads;
   /**
    * Published files (T-058a, D-131): the files folder, and the virus
    * scanner's limit when scanning is on (undefined: off). Left out, no
@@ -188,6 +199,121 @@ export interface PublicApiOptions {
     /** Manifests reading image headers at once (default `MAX_MANIFEST_SIZINGS`); tests change it. */
     readonly manifestSizings?: number;
   };
+}
+
+/** The time limit a record known to be slow is read with (S-043b), per statement and gap. */
+export const SLOW_READ_TIME_LIMIT_MS = 10_000;
+/**
+ * The whole time a known-slow record's read may take (S-043b): with the
+ * staff connection's reads around it, it stays inside the server's 30 s
+ * reply time (`SERVER_TIMEOUTS.handler`), so a slow read ends as `busy`, never cut off.
+ */
+export const SLOW_READ_BUDGET_MS = 18_000;
+/** The whole time any other public request's reads may take (S-043b). */
+export const PUBLIC_READ_BUDGET_MS = 15_000;
+/** How long a record stays known as slow after its last read that ran out of time. */
+export const SLOW_READ_MEMORY_MS = 24 * 60 * 60 * 1000;
+/** The most records remembered as slow; the longest unseen is forgotten first. */
+export const SLOW_READ_MAX_RECORDS = 1_000;
+/** Strikes against a record count at most this often (S-043b), so one slow spell is one strike. */
+export const SLOW_READ_STRIKE_GAP_MS = 5 * 60_000;
+
+/**
+ * The records whose public reads ran out of time (S-043b), in this
+ * process's memory. A record whose read timed out is read with the larger
+ * `limitMs` (and `budgetMs`) from then on: a larger limit for single
+ * reads, the record's own. `strike` counts the OAI-PMH lists' reads at
+ * that larger limit that ran out of time, at most one per
+ * `SLOW_READ_STRIKE_GAP_MS`, so the lists step past a record that is
+ * always too slow and not one caught in a short slow spell; a read at the
+ * larger limit that answers clears them. Forgotten `SLOW_READ_MEMORY_MS`
+ * after its last timeout, or on restart; only a site and a record ID are
+ * kept (the ID as the request gave it, once it reads as a record ID: one
+ * that names no public record can be marked too while the database is slow
+ * for everything, and is forgotten like the rest).
+ */
+export class SlowReads {
+  readonly limitMs: number;
+  readonly budgetMs: number;
+  private readonly clock: () => number;
+  private readonly marks = new Map<string, { strikes: number; at: number; struckAt?: number }>();
+  constructor(options: { limitMs?: number; budgetMs?: number; clock?: () => number } = {}) {
+    this.limitMs = options.limitMs ?? SLOW_READ_TIME_LIMIT_MS;
+    checkTimeLimit(this.limitMs);
+    this.budgetMs = options.budgetMs ?? Math.max(SLOW_READ_BUDGET_MS, this.limitMs);
+    if (
+      !Number.isInteger(this.budgetMs) ||
+      this.budgetMs < this.limitMs ||
+      this.budgetMs > MAX_PUBLIC_READ_BUDGET_MS
+    ) {
+      throw new RangeError("budgetMs must be a whole number from limitMs to 120000");
+    }
+    this.clock = options.clock ?? Date.now;
+  }
+  private mark(key: string): { strikes: number; at: number; struckAt?: number } | undefined {
+    const found = this.marks.get(key);
+    if (found !== undefined && this.clock() - found.at > SLOW_READ_MEMORY_MS) {
+      this.marks.delete(key);
+      return undefined;
+    }
+    return found;
+  }
+  /** Whether the record's read ran out of time (and isn't forgotten yet). */
+  isSlow(key: string): boolean {
+    return this.mark(key) !== undefined;
+  }
+  /** The strikes against it so far (0 when none, or not known slow). */
+  strikes(key: string): number {
+    return this.mark(key)?.strikes ?? 0;
+  }
+  /** A read of the record ran out of time: known slow from now on. */
+  timedOut(key: string): void {
+    const found = this.mark(key) ?? { strikes: 0, at: 0 };
+    found.at = this.clock();
+    // Re-inserted, so the Map's order is least recently timed out first.
+    this.marks.delete(key);
+    this.marks.set(key, found);
+    while (this.marks.size > SLOW_READ_MAX_RECORDS) {
+      const oldest = this.marks.keys().next().value;
+      if (oldest === undefined) break;
+      this.marks.delete(oldest);
+    }
+  }
+  /**
+   * A list's read at the larger limit ran out of time (after `timedOut`):
+   * a strike, unless the last came less than `SLOW_READ_STRIKE_GAP_MS` ago.
+   * Gives the strikes.
+   */
+  strike(key: string): number {
+    const found = this.mark(key);
+    if (found === undefined) return 0;
+    const now = this.clock();
+    if (found.struckAt === undefined || now - found.struckAt >= SLOW_READ_STRIKE_GAP_MS) {
+      found.strikes += 1;
+      found.struckAt = now;
+    }
+    return found.strikes;
+  }
+  /**
+   * A read at the larger limit came back in time: no strikes. One that came
+   * back within the normal limit (`quick`) is no longer known slow at all,
+   * so a short slow spell doesn't mark records for a day.
+   */
+  answered(key: string, quick = false): void {
+    const found = this.mark(key);
+    if (found === undefined) return;
+    if (quick) {
+      this.marks.delete(key);
+      return;
+    }
+    found.strikes = 0;
+    delete found.struckAt;
+  }
+}
+
+/** The key `SlowReads` remembers a site's record under. */
+export function slowKey(site: PublicSite, id: string): string {
+  return `${site.organizationId}:${site.siteId}:${id}`;
 }
 
 /** Files one client address may be downloading at once from the public sites (T-058a). */
@@ -280,6 +406,43 @@ export class ReadSlots {
   }
 }
 
+/**
+ * A read's `timeLimitMs` and `budgetMs` (S-043b): the routes' own limit
+ * (or `readPublicRecord`'s default) with at most `PUBLIC_READ_BUDGET_MS` in
+ * all, or for a record known to be slow `slowReads`'s larger limit (never
+ * below the routes' own) and its budget.
+ */
+export function readLimit(
+  timeLimitMs: number | undefined,
+  slowReads: SlowReads | undefined,
+): { timeLimitMs: number; budgetMs: number } {
+  const own = timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (slowReads === undefined) {
+    return { timeLimitMs: own, budgetMs: Math.min(3 * own, PUBLIC_READ_BUDGET_MS) };
+  }
+  const limit = Math.max(slowReads.limitMs, own);
+  return {
+    timeLimitMs: limit,
+    budgetMs: Math.max(slowReads.budgetMs, Math.min(limit, PUBLIC_READ_BUDGET_MS)),
+  };
+}
+
+/**
+ * Whether a read ran out of time on its own (S-043b): a statement or a gap
+ * past its limit (SQLSTATE 57014, `TimeLimitError` included), never the
+ * pool's wait for a connection, which says nothing about the record.
+ */
+export function ownTimeout(thrown: unknown): boolean {
+  return isDatabaseTimeout(thrown) && (thrown as { code?: unknown }).code === "57014";
+}
+
+/** What is left of `budgetMs` since `started`; none left is a time limit (S-043b). */
+function leftOf(budgetMs: number, started: number): number {
+  const left = budgetMs - (Date.now() - started);
+  if (left < 1) throw new TimeLimitError();
+  return Math.floor(left);
+}
+
 /** Refuses at build time a time limit `readPublicRecord` would refuse on every read. */
 export function checkTimeLimit(timeLimitMs: number | undefined): void {
   if (timeLimitMs === undefined) return;
@@ -335,6 +498,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   const log = options.log ?? (() => undefined);
   const slots = options.slots ?? new ReadSlots(options.maxConcurrent ?? PUBLIC_POOL_SIZE);
   checkTimeLimit(options.timeLimitMs);
+  const slowReads =
+    options.slowReads ?? new SlowReads(options.clock === undefined ? {} : { clock: options.clock });
   /** A shared item's home site's public origin, when it is one of this server's public sites. */
   const homeOrigin = (home: SharedHome): string | undefined =>
     options.sites.find((s) => s.siteId === home.siteId && s.organizationId === home.organizationId)
@@ -346,6 +511,32 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     windowMs: files?.downloads?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   });
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
+  /**
+   * The limits a record's output is read with on the file, manifest and IIIF
+   * routes: as `GET /records/:id` reads it, so a record known to be slow
+   * (S-043b) serves its files too instead of answering `busy` for good.
+   * `timedOut` marks it when its read ran out of time here.
+   */
+  const outputLimits = (site: PublicSite, id: string) => {
+    const key = slowKey(site, id);
+    const slow = slowReads.isSlow(key);
+    const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined);
+    const started = Date.now();
+    return {
+      limit,
+      started,
+      /** The record's own output read in time: no strikes, and no longer slow if within the normal limit. */
+      answered: (): void => {
+        if (!slow) return;
+        const quickMs = readLimit(options.timeLimitMs, undefined).timeLimitMs;
+        slowReads.answered(key, Date.now() - started <= quickMs);
+      },
+      timedOut: (operation: string, error: unknown): void => {
+        // The files' list has its own limit: its timeout says nothing of the record's output.
+        if (operation !== "readPublicRecordFiles" && ownTimeout(error)) slowReads.timedOut(key);
+      },
+    };
+  };
   /** Each image content's size as its header tells it (null: it can't be told). */
   const dimensions = new Map<string, { width: number; height: number } | null>();
   /** Header reads under way, shared by every manifest waiting on the same content. */
@@ -484,12 +675,14 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     let owner = site.organizationId;
     let origin = site.origin;
     let operation = "readPublicRecord";
+    const limits = outputLimits(site, id);
     try {
       const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
         baseUrl: `${site.origin}/records/`,
-        ...timeLimit,
+        ...limits.limit,
       });
       if (result.ok) {
+        limits.answered();
         operation = "readPublicRecordFiles";
         file = (await servedFiles(site, id)).find((f) => f.id === fileId);
       } else {
@@ -502,7 +695,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           id,
           {
             baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
-            ...timeLimit,
+            timeLimitMs: limits.limit.timeLimitMs,
+            budgetMs: leftOf(limits.limit.budgetMs, limits.started),
           },
         );
         if (shared.ok) {
@@ -513,6 +707,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         }
       }
     } catch (error) {
+      limits.timedOut(operation, error);
       throw fault(operation, error);
     } finally {
       slots.give();
@@ -641,15 +836,25 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         let shared: Awaited<ReturnType<typeof readSharedPublicRecord>> | undefined;
         let listed: readonly PublicFile[] | undefined;
         let operation = "readPublicRecord";
+        // A record whose read ran out of time before gets the larger limit (S-043b).
+        const key = slowKey(site, id);
+        const slow = slowReads.isSlow(key);
+        const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined);
+        // Both reads below share one budget, so the request ends inside the server's reply time.
+        const started = Date.now();
+        const quickMs = readLimit(options.timeLimitMs, undefined).timeLimitMs;
+        let filesMs = 0;
         try {
           result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
             baseUrl: `${site.origin}/records/`,
-            ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
+            ...limit,
           });
           // A digital asset's files (T-058a), only once its output reads.
           if (result.ok && files !== undefined) {
             operation = "readPublicRecordFiles";
+            const listing = Date.now();
             listed = await servedFiles(site, id);
+            filesMs += Date.now() - listing;
           }
           if (!result.ok) {
             // Not the site's own: maybe an item shared into it (T-041f).
@@ -661,18 +866,28 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               id,
               {
                 baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
-                ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
+                timeLimitMs: limit.timeLimitMs,
+                budgetMs: leftOf(limit.budgetMs, started),
               },
             );
             // A shared item's files, as its home site serves them (T-058e).
             if (shared.ok && files !== undefined) {
               operation = "readPublicRecordFiles";
+              const listing = Date.now();
               listed = await servedFiles(shared.value.home, id);
+              filesMs += Date.now() - listing;
             }
           }
+          // The output's own time: the files' list isn't the record's slowness.
+          if (slow) slowReads.answered(key, Date.now() - started - filesMs <= quickMs);
         } catch (error) {
           if (isDatabaseTimeout(error)) {
-            // A time limit ran out (S-037): busy, as when every slot is taken.
+            // A time limit ran out (S-037): busy, as when every slot is taken,
+            // and the record is read with the larger limit next time (S-043b);
+            // not when it was the files' list that ran out (its own limit).
+            if (operation !== "readPublicRecordFiles" && ownTimeout(error)) {
+              slowReads.timedOut(key);
+            }
             log({ event: "service_error", operation, name: "timeout" });
             throw new Refusal(503, "busy");
           }
@@ -735,6 +950,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       // A IIIF Presentation 3.0 manifest of a published asset's images (T-058b, D-131).
       method: "GET",
       path: "/iiif/:id/manifest",
+      // Other sites' IIIF viewers fetch manifests (T-058f, D-131).
+      anyOrigin: true,
       handler: async (request, reply) => {
         const site = siteFor(request);
         if (files === undefined) throw NOT_FOUND();
@@ -744,17 +961,20 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         let output: { id: string; dublinCore: DublinCoreValues } | undefined;
         let listed: readonly PublicFile[] = [];
         let operation = "readPublicRecord";
+        const limits = outputLimits(site, id);
         try {
           const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
             baseUrl: `${site.origin}/records/`,
-            ...timeLimit,
+            ...limits.limit,
           });
           if (result.ok) {
+            limits.answered();
             output = { id: result.value.id, dublinCore: result.value.dublinCore };
             operation = "readPublicRecordFiles";
             listed = await servedFiles(site, id);
           }
         } catch (error) {
+          limits.timedOut(operation, error);
           throw fault(operation, error);
         } finally {
           slots.give();

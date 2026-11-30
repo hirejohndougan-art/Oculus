@@ -21,6 +21,7 @@
 import { SHARE_TABLE_PRIVILEGES } from "./shares.js";
 import { DEFINITION_EVENT_TABLE_PRIVILEGES } from "./definition-events.js";
 import { SYSTEM_EVENT_TABLE_PRIVILEGES } from "./system-events.js";
+import { EAD_IMPORT_TABLE_PRIVILEGES } from "./ead-imports.js";
 import { SITE_PASSWORD_TABLE_PRIVILEGES } from "./site-passwords.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
@@ -88,8 +89,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // recovery codes written (codes also used and superseded); the wrong-code
   // counters. Nothing deletes a factor, a pass or a recovery code.
   ...SECOND_FACTOR_TABLE_PRIVILEGES,
-  // Stored files (M-002, D-086): attached by INSERT; rows never change and
-  // nothing deletes them yet.
+  // Stored files (M-002, D-086): attached by INSERT; rows never change, and
+  // `removeFile` deletes the row of a file taken off its record (its events
+  // stay, append-only).
   ...STORED_FILE_TABLE_PRIVILEGES,
   // Virus scan results (S-040, D-113): queued, then moved along; never
   // deleted, and an infected content never changed back (0048's guard).
@@ -113,7 +115,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Two-step alert notices (D-085): one row per alert, only ever added.
   ...ALERT_NOTICE_TABLE_PRIVILEGES,
   // Shares between sites (T-041b, D-094): offered, then moved along their
-  // life; never deleted by the writer (rows go with their record).
+  // life; never deleted by the writer. Since 0043 they outlive their record,
+  // ending as `deleted` or `moved` (S-036b).
   ...SHARE_TABLE_PRIVILEGES,
   // Installs and rollbacks in the change log (T-060a): append-only.
   ...SYSTEM_EVENT_TABLE_PRIVILEGES,
@@ -126,6 +129,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Stored OAI-PMH datestamps (S-041, D-108): made and moved by the
   // background pass; a record that stops being shown is marked, never deleted.
   oai_datestamps: ["INSERT", "UPDATE"],
+  // EAD imports (T-059c2, D-142): one row per confirmed import, only added.
+  ...EAD_IMPORT_TABLE_PRIVILEGES,
   // Themes and each site's theme settings (T-079a, D-135): installed and
   // installed again (UPDATE also for the lock a site's save takes), chosen
   // and adjusted; never deleted by the writer.
