@@ -3,11 +3,11 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 ## 2026-11-30 17:00 CT — W18 — T-071 Public sites on the desktop version (Stage 2)
-- Result: done (reviewed and merged)
+- Result: reviewed, built, not merged (Stage 2b stopped the merge; the merge trains take integrate-T-071)
 - What changed: merged the pre-sprint autopilot/T-071 (Chat I, Chat Z; on T-070) through integrate-T-071 onto today's main. Eight merge conflicts; the real one was `desktop-database-cli.ts`, reworked on both sides (S-034d's setup lock and leftovers on main, the public reader role here): `runDesktopDatabase` keeps the lock around T-071's once-only `finished`. Review fix with tests: `leftoverProblems` and `removeLeftovers` cover the reader role (through a shared `roleProblems`), and `addPublicReader` vets and offers to remove a reader left by a stopped add.
 - Decisions: D-109 amended
 - Review: full. Independent subagent on the merged diff: one must-fix (the leftover handling didn't know the third role: an interrupted first setup failed once more before working, and a reader that was someone's own was never vetted), fixed; one should-fix (a stopped add of the reader was refused for good), fixed; the leftover tests used the real reader's name on the test server, fixed. Six smaller notes filed as S-116. Checked and sound: loopback-only listening, the admin's host kept apart from the public ports, cookies, the open route, the settings file's mode, pgpass with three entries, no HSTS on http.
-- Gate: PASS · tests_passing GATECOUNT · npm audit clean
+- Gate: not run to the end (stopped for the merge lock, then Stage 2b: the trains run it); typecheck, lint, Prettier and the desktop, frame and settings tests pass on the branch merged with main
 - Next: the next built branch in dependency order
 ## 2026-11-30 17:15 CT — build run — S-040a Release a false positive (Stage 2, finishing W14's review)
 - Result: done (merged)
