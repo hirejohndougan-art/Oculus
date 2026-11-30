@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 13:30 CT — W6 — T-086b2 Map with pins: System settings › Maps and the block in the Pages tab
+- Result: built, not reviewed
+- What changed: a Maps tab in System settings (OpenStreetMap default, another provider, or none, with the privacy note), and the map block's places in the Pages tab. Branch autopilot/T-086b2 (e2a7b7d).
+- Decisions: none
+- Review: n/a yet
+- Gate: not run yet; packages/admin 268 passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews
 ## 2026-11-30 13:35 CT — W9 — T-077 Decision: themes are data only (Stage 2 review and merge)
 - Result: done (reviewed, fixed, merged)
 - What changed: independent subagent review of autopilot/T-077 (safe: nothing reaches CSS or HTML). Fixed: an unknown key named in the issue path only, never in its message; only a whole formatVersion above 1 is "newer"; `contrastProblems` skips colours not yet checked instead of throwing (3 tests). Filed T-077a (contrast pairs for where inputs, the accent and focus rings are drawn, after T-080). Merged main into integrate-T-077 twice.
