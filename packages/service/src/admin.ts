@@ -64,6 +64,9 @@ import {
   readRoleAssignment,
   readSite,
   readOrganizationTimeZone,
+  readApprovalStep,
+  writeApprovalStep,
+  type ApprovalStep,
   readSystemSettings as readStoredSettings,
   renameSite as renameStoredSite,
   sitesForPerson,
@@ -151,6 +154,13 @@ export interface AdminOperations {
    * The session's organization's time zone and its local day (T-034e,
    * D-103): anyone with access to the organization may read it.
    */
+  /** The organization's approval step (T-035a, D-137): anyone in it may read it. */
+  readApprovalStep(context: ServiceContext): Promise<ServiceResult<ApprovalStep>>;
+  /** Turns the approval step on or off: system managers only, in the change log. */
+  changeApprovalStep(
+    context: ServiceContext,
+    required: unknown,
+  ): Promise<ServiceResult<ApprovalStep>>;
   readOrganizationTimeZone(
     context: ServiceContext,
   ): Promise<ServiceResult<{ timeZone: string; today: string }>>;
@@ -581,6 +591,24 @@ export function adminOperations(run: Runner): AdminOperations {
           );
         }
         return writeSystemSettings(tx, settings, expected, allowed.value);
+      });
+    },
+
+    async readApprovalStep(context) {
+      return run("readApprovalStep", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        const found = await readApprovalStep(tx, who.organizationId);
+        if (found === undefined) return notPermitted();
+        return { ok: true, value: found };
+      });
+    },
+
+    async changeApprovalStep(context, required) {
+      return run("changeApprovalStep", context, async (tx, who) => {
+        const allowed = await systemManager(tx, who);
+        if (!allowed.ok) return allowed;
+        return writeApprovalStep(tx, who.organizationId, required, allowed.value);
       });
     },
 

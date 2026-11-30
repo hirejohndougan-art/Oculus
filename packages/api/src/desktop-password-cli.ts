@@ -33,11 +33,19 @@ import {
   type Ask,
   type Database,
 } from "@oculus/db";
-import { DesktopError, readDesktopSettings, settingsFolder, type Env } from "./desktop.js";
+import {
+  checkSettingsFolder,
+  DesktopError,
+  readDesktopSettings,
+  settingsFolder,
+  type Env,
+} from "./desktop.js";
 
 type Line = (line: string) => void;
 
 export interface DesktopPasswordOptions {
+  /** The user id the settings folder must belong to (tests; default this process's). */
+  uid?: number;
   env: Env;
   ask: Ask;
   out: Line;
@@ -64,6 +72,7 @@ export async function runDesktopPassword(options: DesktopPasswordOptions): Promi
   let url: string | undefined;
   try {
     const folder = settingsFolder(platform, options.env, options.home ?? homedir());
+    checkSettingsFolder(folder, platform, options.uid);
     url = readDesktopSettings(folder).databaseUrl;
   } catch (error) {
     if (error instanceof DesktopError) {
