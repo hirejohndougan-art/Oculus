@@ -299,6 +299,9 @@ export function fileReply(input: FileReplyInput): FileReply {
   return reply;
 }
 
+/** How IIIF images and information may be cached (S-089b2): the viewer's browser only, five minutes. */
+export const IIIF_CACHE_CONTROL = "private, max-age=300";
+
 /**
  * Set on IIIF Image API replies (T-058c3, D-136) in place of
  * `FILE_SECURITY_HEADERS`: the same, except that another site may load
@@ -311,6 +314,11 @@ export function fileReply(input: FileReplyInput): FileReply {
  */
 export const IIIF_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   ...FILE_SECURITY_HEADERS,
+  // A viewer's own cache may keep a tile or an image's information for
+  // five minutes (S-089b2: a deep-zoom viewer asks for the same tiles again
+  // and again); never a shared cache (a site may be behind a password), and
+  // a withdrawal reaches every viewer within those five minutes.
+  "cache-control": IIIF_CACHE_CONTROL,
   "cross-origin-resource-policy": "cross-origin",
   "access-control-allow-origin": "*",
   link: '<http://iiif.io/api/image/3/level1.json>;rel="profile"',

@@ -7,12 +7,23 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { newOrganizationId, type OrganizationId } from "@oculus/core";
 import { openFileStore, type FileStore } from "./file-store.js";
-import { iiifCacheKey, iiifImage, iiifInformation, type IiifSource } from "./iiif-images.js";
+import {
+  forgetIiifMemory,
+  iiifCacheKey,
+  iiifImage,
+  iiifInformation,
+  RETRY_FAILED_MS,
+  type IiifSource,
+} from "./iiif-images.js";
 import { decodeJpeg, makeJpeg } from "./images.fixtures.js";
-import { createThumbnailRenderer, type ThumbnailRenderer } from "./thumbnails.js";
+import {
+  createThumbnailRenderer,
+  type RenderResult,
+  type ThumbnailRenderer,
+} from "./thumbnails.js";
 
 let dir: string;
 let store: FileStore;
@@ -153,4 +164,150 @@ describe("iiifInformation and iiifImage (T-058c2)", () => {
     ).toMatchObject({ ok: false, problem: "missing_copy" });
     expect(existsSync(join(dir, org, "iiif", "00"))).toBe(false);
   });
+});
+
+describe("what the image service remembers, and requests that end (S-089b2)", () => {
+  afterEach(() => {
+    forgetIiifMemory();
+    vi.useRealTimers();
+  });
+
+  /** A renderer whose region renders answer `answer` (counted), never decoding. */
+  const fake = (answer: () => RenderResult) => {
+    let calls = 0;
+    const r: ThumbnailRenderer = {
+      render: () => Promise.resolve({ ok: false, code: "busy" }),
+      renderRegion: () => {
+        calls += 1;
+        return Promise.resolve(answer());
+      },
+      processesStarted: () => 0,
+      close: () => Promise.resolve(),
+    };
+    return { r, calls: () => calls };
+  };
+
+  it("reads an image's header once for its information and every tile", async () => {
+    const source = await stored(makeJpeg(200, 100), "image/jpeg");
+    let reads = 0;
+    const counting: FileStore = {
+      ...store,
+      readContent: (...args) => {
+        reads += 1;
+        return store.readContent(...args);
+      },
+    };
+    const id = "https://archive.example.org/iiif/3/memo";
+    expect((await iiifInformation(counting, source, id)).ok).toBe(true);
+    expect((await iiifInformation(counting, source, id)).ok).toBe(true);
+    const { r } = fake(() => ({ ok: false, code: "busy" }));
+    await iiifImage(counting, r, source, request("full", "50,"));
+    expect(reads).toBe(1);
+    // Another organization holding the same content reads its own header.
+    const other = { ...source, organizationId: newOrganizationId() };
+    await iiifInformation(counting, other, id);
+    expect(reads).toBe(2);
+  });
+
+  it("remembers an image the decoder refuses: no image service, no more decodes", async () => {
+    const source = await stored(makeJpeg(120, 80), "image/jpeg");
+    const { r, calls } = fake(() => ({ ok: false, code: "refused" }));
+    const id = "https://archive.example.org/iiif/3/refused";
+    expect((await iiifInformation(store, source, id)).ok).toBe(true);
+    expect(await iiifImage(store, r, source, request("full", "60,"))).toMatchObject({
+      ok: false,
+      problem: "unrenderable",
+    });
+    expect(await iiifImage(store, r, source, request("full", "30,"))).toMatchObject({
+      ok: false,
+      problem: "unrenderable",
+    });
+    expect(calls()).toBe(1);
+    expect(await iiifInformation(store, source, id)).toMatchObject({
+      ok: false,
+      problem: "unrenderable",
+    });
+    // Killed at the memory cap twice: the same.
+    const killedSource = await stored(makeJpeg(121, 80), "image/jpeg");
+    const killed = fake(() => ({ ok: false, code: "killed" }));
+    await iiifImage(store, killed.r, killedSource, request("full", "60,"));
+    await iiifImage(store, killed.r, killedSource, request("full", "60,"));
+    expect(killed.calls()).toBe(1);
+  });
+
+  it("answers busy for a while after a timeout, then tries again; a crash or a full queue never counts", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const source = await stored(makeJpeg(122, 80), "image/jpeg");
+    let code: "timeout" | "lost" | "failed" | "busy" = "timeout";
+    const { r, calls } = fake(() => ({ ok: false, code }));
+    const id = "https://archive.example.org/iiif/3/slow";
+    expect(await iiifImage(store, r, source, request("full", "60,"))).toMatchObject({
+      problem: "busy",
+    });
+    expect(await iiifImage(store, r, source, request("full", "60,"))).toMatchObject({
+      problem: "busy",
+    });
+    expect(calls()).toBe(1);
+    // Its information is still served: it may decode another time.
+    expect((await iiifInformation(store, source, id)).ok).toBe(true);
+    vi.setSystemTime(Date.now() + RETRY_FAILED_MS + 1);
+    code = "lost";
+    await iiifImage(store, r, source, request("full", "60,"));
+    expect(calls()).toBe(2);
+    await iiifImage(store, r, source, request("full", "60,"));
+    expect(calls()).toBe(2);
+    vi.setSystemTime(Date.now() + RETRY_FAILED_MS + 1);
+    for (const next of ["failed", "busy"] as const) {
+      code = next;
+      await iiifImage(store, r, source, request("full", "60,"));
+      await iiifImage(store, r, source, request("full", "60,"));
+    }
+    expect(calls()).toBe(6);
+  });
+
+  it(
+    "takes a waiting job out of the decoder's queue when its request ends",
+    { timeout: 60_000 },
+    async () => {
+      const own = createThumbnailRenderer({ maxQueued: 4 });
+      try {
+        const first = await stored(makeJpeg(900, 600), "image/jpeg");
+        const second = await stored(makeJpeg(901, 600), "image/jpeg");
+        const ended = new AbortController();
+        // Ends the request the moment its job is in the queue (the first one
+        // is decoding by then, so this one waits).
+        const endingOnQueue: ThumbnailRenderer = {
+          ...own,
+          renderRegion: (format, source, region, signal) => {
+            if (own.renderRegion === undefined) throw new Error("no region renderer");
+            const answer = own.renderRegion(format, source, region, signal);
+            if (signal === ended.signal) ended.abort();
+            return answer;
+          },
+        };
+        const running = iiifImage(store, own, first, request("full", "300,"));
+        await expect.poll(() => own.processesStarted(), { timeout: 20_000 }).toBe(1);
+        const waiting = iiifImage(
+          store,
+          endingOnQueue,
+          second,
+          request("full", "300,"),
+          ended.signal,
+        );
+        expect(await waiting).toMatchObject({ ok: false, problem: "busy" });
+        expect((await running).ok).toBe(true);
+        // Only the first was ever decoded.
+        expect(own.processesStarted()).toBe(1);
+        // A request already ended never queues; a later one renders as usual.
+        expect(
+          await iiifImage(store, own, second, request("full", "300,"), ended.signal),
+        ).toMatchObject({ ok: false, problem: "busy" });
+        expect(own.processesStarted()).toBe(1);
+        expect((await iiifImage(store, own, second, request("full", "300,"))).ok).toBe(true);
+        expect(own.processesStarted()).toBe(2);
+      } finally {
+        await own.close();
+      }
+    },
+  );
 });

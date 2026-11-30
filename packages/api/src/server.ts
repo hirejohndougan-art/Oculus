@@ -356,6 +356,9 @@ function logLateFailure(request: FastifyRequest, fresh: Refusal, thrown: unknown
  */
 export const ADMIN_HSTS = "max-age=31536000";
 
+/** The replies of an image service route that carry CORS besides its image and information (S-089b2). */
+const IMAGE_SERVICE_CORS_STATUSES: ReadonlySet<number> = new Set([303, 400, 501]);
+
 /** Requests answered with a file (M-001, D-089): they get `FILE_SECURITY_HEADERS` in onSend. */
 const fileReplies = new WeakSet<FastifyRequest>();
 /** Replies made by `iiifImageReply`/`iiifInfoReply` (T-058c3): `IIIF_SECURITY_HEADERS`. */
@@ -886,6 +889,14 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       request.routeOptions.config.oculus?.anyOrigin === true &&
       reply.statusCode >= 200 &&
       reply.statusCode < 300
+    ) {
+      void reply.header("access-control-allow-origin", "*");
+    }
+    // A IIIF image service's redirect and the spec's refusals (S-089b2):
+    // sent only for a file already found public, never a 404, 429 or 503.
+    if (
+      request.routeOptions.config.oculus?.imageService === true &&
+      IMAGE_SERVICE_CORS_STATUSES.has(reply.statusCode)
     ) {
       void reply.header("access-control-allow-origin", "*");
     }
