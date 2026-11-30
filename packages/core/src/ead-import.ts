@@ -335,27 +335,39 @@ class UnitValues {
       const field = this.fields.get(key);
       if (field === undefined || list.length === 0) continue;
       const texts = list.filter((x): x is string => typeof x === "string");
-      if (field.kind === "long_text") {
+      const textMax =
+        field.kind === "long_text"
+          ? (field.maxLength ?? MAX_LONG_TEXT_LENGTH)
+          : field.kind === "text"
+            ? (field.maxLength ?? MAX_TEXT_LENGTH)
+            : undefined;
+      if (textMax !== undefined && !field.repeatable) {
+        // One value: paragraphs for long text, one line for text.
         out[key] = cutNoted(
-          texts.join("\n\n"),
-          field.maxLength ?? MAX_LONG_TEXT_LENGTH,
-          `The text for ${shown(field.label)}`,
-          this.where,
-          this.notices,
-        );
-      } else if (field.kind === "text" && !field.repeatable) {
-        out[key] = cutNoted(
-          texts.join("; "),
-          field.maxLength ?? MAX_TEXT_LENGTH,
+          texts.join(field.kind === "long_text" ? "\n\n" : "; "),
+          textMax,
           `The text for ${shown(field.label)}`,
           this.where,
           this.notices,
         );
       } else if (field.repeatable) {
+        // Each text of a repeatable text field is cut to fit, as one value is.
+        const fitted =
+          textMax === undefined
+            ? list
+            : texts.map((text) =>
+                cutNoted(
+                  text,
+                  textMax,
+                  `A value for ${shown(field.label)}`,
+                  this.where,
+                  this.notices,
+                ),
+              );
         // The same value twice is one value (a name given as creator and as
         // access point); the template refuses a list with duplicates whole.
         const seen = new Set<string>();
-        const unique = list.filter((value) => {
+        const unique = fitted.filter((value) => {
           const text = JSON.stringify(value);
           if (seen.has(text)) return false;
           seen.add(text);
@@ -649,6 +661,10 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
         title = unit.dates[0]?.text ?? "Untitled";
         notices.add(where, "no_title", `This unit has no title; it is called ${shown(title)}.`);
       }
+      // One line: the reader folds tabs and line breaks, but Unicode's own
+      // line and paragraph separators stay, and a title refuses them.
+      title = title.replace(/[\u0085\u2028\u2029\s]+/g, " ").trim();
+      if (title === "") title = "Untitled";
       title = cutNoted(title, MAX_TITLE_LENGTH, "The title", where, notices);
       let built = values.build();
       const filled: string[] = [];
@@ -689,23 +705,58 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
               }),
             );
           }
+          const reason = record.issues[0]?.message ?? "";
+          const entries = Object.entries(built);
+          // Too many values: the longest list. Otherwise (too much text):
+          // whatever is largest written out.
+          const tooMany = record.issues[0]?.code === "too_many_values";
           let largest: string | undefined;
           let size = 0;
-          for (const [key, value] of Object.entries(built)) {
-            const length = JSON.stringify(value).length;
+          for (const [key, value] of entries) {
+            if (tooMany && !(Array.isArray(value) && value.length > 1)) continue;
+            const length = tooMany ? (value as unknown[]).length : JSON.stringify(value).length;
             if (length > size) {
               largest = key;
               size = length;
             }
           }
-          if (largest === undefined) return refuse(record.issues[0]?.message ?? "");
+          if (largest === undefined) {
+            for (const [key, value] of entries) {
+              const length = JSON.stringify(value).length;
+              if (length > size) {
+                largest = key;
+                size = length;
+              }
+            }
+          }
+          if (largest === undefined) return refuse(reason);
           const gone = largest;
-          built = Object.fromEntries(Object.entries(built).filter(([key]) => key !== gone));
-          notices.add(
-            where,
-            "value_refused",
-            `This unit holds more than one record can (${record.issues[0]?.message ?? ""}), so the value for ${shown(fields.get(gone)?.label ?? gone)} isn't imported.`,
-          );
+          const value = built[gone];
+          const label = shown(fields.get(gone)?.label ?? gone);
+          // Half of a list or of a long text is kept; only a value that
+          // can't be halved goes whole, and it is then never "filled".
+          let smaller: FieldValue | undefined;
+          if (Array.isArray(value) && value.length > 1) {
+            smaller = value.slice(0, Math.ceil(value.length / 2));
+          } else if (typeof value === "string" && value.length > 1000) {
+            smaller = cut(value, Math.ceil(value.length / 2));
+          }
+          built = Object.fromEntries(entries.filter(([key]) => key !== gone));
+          if (smaller !== undefined && smaller !== "") {
+            built[gone] = smaller;
+            notices.add(
+              where,
+              "text_cut",
+              `This unit holds more than one record can (${reason}), so only the first half of ${label} is imported; the rest is in the original file.`,
+            );
+          } else {
+            filledBefore.add(gone);
+            notices.add(
+              where,
+              "value_refused",
+              `This unit holds more than one record can (${reason}), so the value for ${label} isn't imported.`,
+            );
+          }
         }
       };
       let settled = false;

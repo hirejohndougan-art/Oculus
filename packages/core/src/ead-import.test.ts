@@ -352,7 +352,12 @@ describe("planEadImport: the Stage 2 review's fixes", () => {
     const top = unitAt(p, []);
     expect(top.fields.subjects).toHaveLength(500);
     expect(codes(p)).toContain("extra_values");
-    expect(codes(p)).toContain("value_refused");
+    // Long notes are halved until the record fits; none is dropped whole.
+    expect(codes(p)).toContain("text_cut");
+    expect(codes(p)).not.toContain("value_refused");
+    for (const key of ["admin_bio_history", "arrangement", "access_conditions", "appraisal"]) {
+      expect((top.fields[key] as string).length, key).toBeGreaterThan(20_000);
+    }
     expect(JSON.stringify(top.fields).length).toBeLessThan(1_100_000);
   });
 
@@ -472,5 +477,65 @@ describe("planEadImport: the Stage 2 review's fixes", () => {
     expect(Object.isFrozen(top.fields.extent)).toBe(true);
     expect(Object.isFrozen(top.fields.reference_code)).toBe(true);
     expect(Object.isFrozen((top.fields.creators as unknown[])[0])).toBe(true);
+  });
+
+  // From the second review round.
+  it("shortens the longest list, not the longest note, when a unit has too many values", () => {
+    const subjects = Array.from(
+      { length: 300 },
+      (_, i) =>
+        `<subject source="lcsh" authfilenumber="http://id.loc.gov/authorities/subjects/sh85${String(100000 + i)}">S${String(i)}</subject>`,
+    ).join("");
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>A</unittitle></did><scopecontent><p>${"s ".repeat(26_000)}</p></scopecontent><bioghist><p>${"b ".repeat(22_000)}</p></bioghist><controlaccess>${subjects}</controlaccess>`,
+        ),
+        { template: DACS, identifierType: "legacy_code", fillMissing: true },
+      ),
+    );
+    const top = unitAt(p, []);
+    // The real scope note stays; it used to be dropped and "filled".
+    expect(top.fields.scope_and_content).toHaveLength(51_999);
+    expect(top.filled).not.toContain("scope_and_content");
+    expect(top.fields.admin_bio_history).toHaveLength(43_999);
+    expect(top.fields.subjects).toHaveLength(150);
+    expect(codes(p)).toContain("text_cut");
+  });
+
+  it("reads a title holding a Unicode line separator as one line", () => {
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>A&#x2029;B</unittitle></did><dsc><c level="file"><did><unittitle>C\u2028D</unittitle></did></c></dsc>`,
+        ),
+        { template: DACS, fillMissing: true },
+      ),
+    );
+    expect(p.units.map((u) => u.title)).toEqual(["A B", "C D"]);
+  });
+
+  it("gives a repeatable text or long-text field a list, each value cut to fit", () => {
+    const template = ok(
+      validateTemplate({
+        ...DACS,
+        fields: DACS.fields.map((f) =>
+          f.key === "scope_and_content" || f.key === "notes" ? { ...f, repeatable: true } : f,
+        ),
+      }),
+    );
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>A</unittitle><unitid>1</unitid><unitid>2</unitid><physdesc>${"e".repeat(1200)}</physdesc></did><scopecontent><p>One.</p></scopecontent><odd><p>Two.</p></odd>`,
+        ),
+        { template, identifierType: "legacy_code", fillMissing: true },
+      ),
+    );
+    const top = unitAt(p, []);
+    expect(top.fields.scope_and_content).toEqual(["One."]);
+    expect(top.fields.notes).toEqual(["Other unit IDs: 2", "The odd note: Two."]);
+    expect(top.fields.extent).toEqual(["e".repeat(1000)]);
+    expect(top.filled).not.toContain("scope_and_content");
   });
 });
