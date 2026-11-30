@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 16:51 CT — W23 — T-079c Theme settings: the site's logo (Stage 2)
+- Result: done (reviewed and merged); T-079 is done with it
+- What changed: merged integrate-T-079c (W1's two T-079c commits on main, now that T-066a is merged): one logo per site as a stored file (migration 0137, built as 0081), PNG, JPEG or WebP only, with a required text description, counted, scanned and purged with every other file; five staff routes under `/api/sites/:siteId/logo`. Review fixes with tests: a new logo starts above every version the site's logos had (a removal keeps the version reached), so words written for one image can't be saved onto its replacement; the description refuses bidirectional, zero-width and other format characters and line separators; the upload stops when its session ends and `setSiteLogo` checks the session in both transactions; the download uses main's stream counter and the session watch.
+- Decisions: D-138 (Stage 2 review note added)
+- Review: full (uploads, stored files, the purge, a migration with triggers). One independent subagent review: no must-fix, one should-fix (the version across a replacement) and four notes; three fixed here, two filed as S-108 (a description change keeps no trail; animated WebP is accepted or refused by where its size sits).
+- Gate: PASS · tests_passing 5995 measured on the branch with main at 643f54b (floor then 5942) · npm audit clean. Main moved during the gate (46 files; floor 5999): merged cleanly, then Prettier, lint, the type check and the logo, deed file, file and migration tests (151) re-run, not the whole gate. The floor stays main's 5999, not raised from arithmetic.
+- Next: T-080a (the first public pages) and T-084a (the Design screen) now have every base merged
+
 ## 2026-11-30 16:43 CT — W22 — S-060d Group IPv6 addresses more coarsely for the sign-in brake (built, Stage 2 review and merge)
 - Result: done (built, reviewed and merged; no built branch was ready to review when W22 started)
 - What changed: the sign-in routes' per-address brake now also counts an IPv6 address by its /48 (`credentialsNetwork`, 600 a minute, core's `throttleNetworkKey`), asked first without counting (`SessionRateLimiter.atLimit`) so a used-up /48's other /64s keep no windows, and counted only for requests the /64's own 60 let through. Before, a /48 spread over its 65,536 /64s was never slowed by this brake. `resetThrottleNetworkKey` now builds on the same key (keys unchanged). Branch integrate-S-060d.
