@@ -2,6 +2,21 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:03 CT — W14 — T-058e Files of shared items on the public sites (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058e (W1's autopilot/T-058e with main). The merge put the shared-item read inside T-058a's review fix in public-api.ts (the client counted from the cap check, released by `ended` or on refusal). No other code change.
+- Decisions: none (D-131's shared-items note unchanged)
+- Review: full. Independent subagent review of the diff: safe, no real finding; five low notes, recorded on the roadmap line and in S-082. Own bug and security check (ASVS V8; the shared read applies the home site's holds through `publicRecordIn`, 0076 re-checks publication for the home organization only): nothing further.
+- Gate: PASS · tests_passing 5314 (was 5312) · npm audit clean, on the branch with main as of 14:05 CT. Main then moved by many merges during the 20-minute run; after merging it again: typecheck of every package, lint and Prettier, and all of packages/api with a throwaway PostgreSQL passed, and the baseline is main's 5517 plus this branch's 2 tests (5519), as the other reviewers do; a full gate on main follows (see the next entry if it failed).
+- Next: T-058f (on T-058b, which W11's second run is reviewing; it will meet this merge in public-api.ts)
+
+## 2026-11-30 14:35 CT — W11 second run — T-058b IIIF Presentation manifests (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058b (W1's autopilot/T-058b with main). Full review. Fixes in `public-api.ts` and `iiif.ts`: header reads bounded (`MAX_MANIFEST_SIZINGS`, `503 busy`), shared between requests and remembered by content and type; a missing or failing stored copy is `503 unavailable` with a fixed-code log line; `manifestRights` (the vocabularies' `http://` URIs only); `seeAlso` instead of a JSON `homepage`; the description only as `summary`. Tests: images in a draft, another site's and a withdrawn record, an infected image, read counts, faults, the cap.
+- Decisions: D-131 (a review note added)
+- Review: independent subagent (diff only): no private data in the manifest; its denial-of-service, fault-handling, test and IIIF findings fixed. Security check: same two public reads as the file list; nothing but public Dublin Core, file IDs, public URLs and header sizes goes out; replies `no-store`.
+- Gate: PASS · tests_passing 5353 on the branch (floor then 5321) · npm audit clean. Main moved a great deal during the 20-minute gate; after merging it, typecheck and the public API tests (40) were run again rather than the whole gate, and the floor is left at main's (this branch adds 10 tests; the next full gate raises it).
+- Next: T-058f (CORS for public IIIF replies) is now unblocked; T-058c3 and T-080b have notes from this review.
 
 ## 2026-11-30 14:35 CT — W12 — T-019d1 Site passwords: storage, unlocks and the throttle (Stage 2)
 - Result: done (reviewed and merged)
