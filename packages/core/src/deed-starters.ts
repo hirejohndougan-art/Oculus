@@ -14,6 +14,15 @@
  * (deed-starters.test.ts), so a copy can be approved once it is reviewed.
  */
 type Block = Record<string, unknown>;
+
+/** Freezes a value and everything in it, so no caller's edit changes a starter for everyone. */
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const inner of Object.values(value)) deepFreeze(inner);
+  }
+  return value;
+}
 interface Section {
   id: string;
   title: string;
@@ -163,7 +172,7 @@ const acceptance = () =>
  */
 export const DEED_CLAUSE_LIBRARY: Readonly<
   Record<string, { readonly title: string; readonly blocks: readonly Block[] }>
-> = Object.freeze({
+> = deepFreeze({
   "electronic-signature-consent": { title: "Electronic signature consent", blocks: [consent()] },
   ownership: { title: "Ownership", blocks: [ownership()] },
   "appraisal-and-taxes": { title: "Appraisal and taxes", blocks: [appraisalAndTaxes()] },
@@ -665,12 +674,13 @@ const organizationRecords = template("Deed of gift: organization records", [
     id: "about-the-organization",
     title: "About the organization",
     blocks: [
+      // The organization is the donor on the accession; the person signing is not.
       {
         id: "organization-name",
-        type: "shortAnswer",
+        type: "name",
         label: "The organization's name",
         required: true,
-        maxLength: 200,
+        linkTo: "donor.name",
       },
       {
         id: "donor-address",
@@ -681,11 +691,10 @@ const organizationRecords = template("Deed of gift: organization records", [
         linkTo: "donor.address",
       },
       {
-        id: "donor-name",
+        id: "signer-name",
         type: "name",
         label: "Your name (the person signing)",
         required: true,
-        linkTo: "donor.name",
       },
       {
         id: "signer-title",
@@ -915,11 +924,18 @@ const digitalFiles = template("Deed of gift: digital files and email", [
     id: "device",
     title: "Copies and the original device",
     blocks: [
-      choice("original-device", "The original device", [
-        ["return", "Return the device to me."],
-        ["wipe-and-return", "Wipe it and return it to me."],
-        ["keep", "Keep it as part of the gift."],
-      ]),
+      // Only when a device changes hands: nobody sending a link is asked to
+      // choose "wipe it".
+      choice(
+        "original-device",
+        "The original device",
+        [
+          ["return", "Return the device to me."],
+          ["wipe-and-return", "Wipe it and return it to me."],
+          ["keep", "Keep it as part of the gift."],
+        ],
+        { showIf: { block: "delivery", is: ["bring", "mail"] } },
+      ),
     ],
   },
   {
@@ -1124,7 +1140,7 @@ export interface StarterDeedTemplate {
 }
 
 /** The nine starters of DEED_TEMPLATES.md §3, in its order. */
-export const STARTER_DEED_TEMPLATES: readonly StarterDeedTemplate[] = Object.freeze([
+export const STARTER_DEED_TEMPLATES: readonly StarterDeedTemplate[] = deepFreeze([
   {
     key: "standard-deed",
     purpose:
