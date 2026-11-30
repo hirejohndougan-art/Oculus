@@ -37,6 +37,7 @@ import type { FrameContext } from "../frame/Frame";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
+import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
@@ -233,6 +234,8 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
   const queries = useQueryClient();
   const [done, setDone] = useState<string>();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // The accessibility check's warnings (T-083, D-027): shown, then confirmed.
+  const [warnings, setWarnings] = useState<Confirmation>();
   const refresh = async () => {
     await queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
@@ -241,16 +244,29 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     await queries.invalidateQueries({ queryKey: siteHeaderFooterKey(props.siteId) });
   };
   const publish = useMutation({
-    mutationFn: () =>
+    mutationFn: (confirm?: Confirmation["confirm"]) =>
       api<{ published: string[] }>(
         `/api/sites/${encodeURIComponent(props.siteId)}/design/publish`,
-        { body: {} },
+        { body: confirm === undefined ? {} : { confirm } },
       ),
     onSuccess: async () => {
+      setWarnings(undefined);
       setDone("Published. The public site shows your changes now.");
       await refresh();
     },
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === "confirmation_required") {
+        const asked = confirmationOf(issuesOf(error.body));
+        setWarnings(asked.confirm.length > 0 ? asked : undefined);
+      } else {
+        setWarnings(undefined);
+      }
+    },
   });
+  const publishError =
+    publish.error instanceof ApiError && publish.error.code === "confirmation_required"
+      ? null
+      : publish.error;
   const discard = useMutation({
     mutationFn: () =>
       api<{ discarded: string[] }>(`/api/sites/${encodeURIComponent(props.siteId)}/design/draft`, {
@@ -301,6 +317,39 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
                 Keep them
               </Button>
             </div>
+          ) : warnings !== undefined ? (
+            <div role="alert">
+              <Note tone="amber">
+                {
+                  "The accessibility check found things that may make the site harder to use. Check them before you publish:"
+                }
+                <ul className={records.issues}>
+                  {warnings.messages.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              </Note>
+              <div className={settings.row}>
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    setWarnings(undefined);
+                    publish.reset();
+                  }}
+                >
+                  Go back and fix them
+                </Button>
+                <Button
+                  variant="primary"
+                  isDisabled={publish.isPending}
+                  onPress={() => {
+                    publish.mutate(warnings.confirm);
+                  }}
+                >
+                  Publish anyway
+                </Button>
+              </div>
+            </div>
           ) : (
             <div className={settings.row}>
               <Button
@@ -308,7 +357,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
                 isDisabled={publish.isPending}
                 onPress={() => {
                   setDone(undefined);
-                  publish.mutate();
+                  publish.mutate(undefined);
                 }}
               >
                 Publish changes
@@ -324,7 +373,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
               </Button>
             </div>
           )}
-          <Problems error={publish.error ?? discard.error} />
+          <Problems error={publishError ?? discard.error} />
         </div>
       )}
     </div>
