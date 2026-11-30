@@ -9,6 +9,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: full. Independent subagent review: no must-fix; three should-fix (two fixed, the 412 filed) and the existence oracle (fixed).
 - Gate: PASS · tests_passing 5811 on this branch at the full run (7 of them new) · npm audit clean. Main gained other workers' merges during the run: merged again, then format, typecheck and the routes' and the service's tests rather than another full run (as for T-035a and T-035b1). The floor stays main's.
 - Next: T-049 (the review queue screen; its base is now on main)
+## 2026-11-30 15:17 CT — W17 — S-065 Data and operations follow-ups from the Phase 2 review (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-065-w17 (Chat X's pre-sprint autopilot/S-065 with main; the name integrate-S-065 was taken by a 2026-11-25 branch); migration renumbered 0066 to 0126. Review fixes: the upgrade test covers the sprint's 0072, 0117 and 0120 with seed rows (its last test failed on today's main); the migration runner's session survives a retry pause under a short idle_session_timeout (test that failed before). Other workers: a migration that changes an existing table must now be named in COVERED in migrate-upgrade.test.ts (noted in SPRINT.md, Stage 2 step 2).
+- Decisions: D-122 (carried from the branch), with the review's notes
+- Review: full. Independent subagent review: no security hole, data loss or leak; nothing on today's main touches the four guarded tables; one medium (the stale upgrade test, fixed) and four low items (one fixed, one in D-122's list, two accepted in D-122).
+- Gate: PASS on integrate-S-065-w17 · tests_passing 5753 with main as of 15:05 CT (this branch adds 13 tests) · npm audit clean. Main moved during the run, so it was merged in once more (PROGRESS.md conflict only) and checked with Prettier, the type check and the migration, guard and alert-notice tests (the upgrade test passes with main's newer migrations) rather than another full run; baseline raised to main's 5826 plus 13 = 5839.
+- Next: the next built branch in dependency order
 
 ## 2026-11-30 15:08 CT — W18 — S-060a, S-060b, S-060c Security follow-ups from the Phase 2 review (Stage 2)
 - Result: done (reviewed and merged, the three together as SPRINT.md says)
