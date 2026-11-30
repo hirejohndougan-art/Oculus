@@ -618,3 +618,128 @@ describe("templates", () => {
     expect(puts[2]?.confirm).toEqual([{ code: "field_removed", key: "maker" }]);
   });
 });
+
+describe("virus scanning off (S-040b)", () => {
+  it("is said on every System settings page while no scanner is set up", async () => {
+    fakeServer({
+      "GET /api/me": [200, admin],
+      "GET /api/system/file-scans": [
+        200,
+        {
+          scanning: false,
+          counts: {
+            clean: 0,
+            rescanning: 0,
+            pending: 0,
+            unscanned: 0,
+            tooLargeToScan: 0,
+            failedTooLarge: 0,
+            failed: 0,
+            infected: 0,
+          },
+        },
+      ],
+    });
+    renderAt("/settings/sign-in");
+    expect(
+      await screen.findByText(/Virus scanning is off: uploaded files are served/),
+    ).toBeTruthy();
+    // The tab's link and the warning's own.
+    expect(screen.getAllByRole("link", { name: "Virus scanning" })).toHaveLength(2);
+  });
+
+  it("is left to the Virus scanning tab on that tab, which says it itself", async () => {
+    fakeServer({
+      "GET /api/me": [200, admin],
+      "GET /api/system/file-scans": [
+        200,
+        {
+          scanning: false,
+          counts: {
+            clean: 0,
+            rescanning: 0,
+            pending: 0,
+            unscanned: 0,
+            tooLargeToScan: 0,
+            failedTooLarge: 0,
+            failed: 0,
+            infected: 0,
+          },
+        },
+      ],
+    });
+    renderAt("/settings/files");
+    expect(await screen.findByText(/Scanning is off: uploaded files are not scanned/)).toBeTruthy();
+    expect(screen.queryByText(/Virus scanning is off: uploaded files are served/)).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Virus scanning" })).toHaveLength(1);
+  });
+
+  it("says nothing while scanning is on", async () => {
+    const sent = fakeServer({
+      "GET /api/me": [200, admin],
+      "GET /api/system/file-scans": [
+        200,
+        {
+          scanning: true,
+          counts: {
+            clean: 1,
+            rescanning: 0,
+            pending: 0,
+            unscanned: 0,
+            tooLargeToScan: 0,
+            failedTooLarge: 0,
+            failed: 0,
+            infected: 0,
+          },
+        },
+      ],
+    });
+    renderAt("/settings/sign-in");
+    await waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/system/file-scans")).toBe(true);
+    });
+    await screen.findByRole("heading", { level: 1, name: "System settings" });
+    expect(screen.queryByText(/Virus scanning is off/)).toBeNull();
+  });
+});
+
+describe("saving a template needs a recent sign-in (S-060a)", () => {
+  it("asks for the password and a code again, then saves the same change", async () => {
+    let calls = 0;
+    const sent = server({
+      "POST /api/reauthenticate": [200, { reauthenticated: true }],
+      "PUT /api/templates/lantern": (s) => {
+        calls += 1;
+        return calls === 1
+          ? [403, { error: "reauthentication_required" }]
+          : [
+              200,
+              {
+                key: "lantern",
+                version: 4,
+                template: { key: "lantern", ...(s.body as { template: object }).template },
+                publishedRecords: [],
+              },
+            ];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/templates/lantern");
+    const maker = await screen.findByRole("region", { name: "Maker" });
+    const label = within(maker).getByRole("textbox", { name: /^Label/ });
+    await user.clear(label);
+    await user.type(label, "Maker or workshop");
+    await user.click(screen.getByRole("button", { name: "Save template" }));
+    expect(await screen.findByRole("heading", { name: "Confirm it's you" })).toBeTruthy();
+    expect(screen.getByText(/For changes to templates, enter your password/)).toBeTruthy();
+    expect(screen.queryByText("Saved.")).toBeNull();
+    await user.type(screen.getByLabelText("Your password"), "an invented password");
+    await user.type(screen.getByLabelText("Code from your app, or a recovery code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Confirm and continue" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    const puts = sent.filter((s) => s.method === "PUT");
+    expect(puts).toHaveLength(2);
+    expect(puts[1]?.body).toEqual(puts[0]?.body);
+    expect(puts[1]?.headers["if-match"]).toBe('"v3"');
+  });
+});

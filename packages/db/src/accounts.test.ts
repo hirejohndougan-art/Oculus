@@ -7,7 +7,7 @@
 // guards, and the writer grants D-068 lists. Every person, address and
 // password is invented (example.org is reserved for examples, RFC 2606).
 import { createHash } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   newInvitationToken,
   newOrganizationId,
@@ -74,6 +74,11 @@ async function ready(): Promise<void> {
   })();
   ({ db, admin } = await setup);
 }
+
+// Warm the setup before the first test, under the suite's longer hook limit
+// (U-008). A failure stays in `setup`, so with no database each test still
+// fails on its own when it calls ready().
+beforeAll(() => ready().catch(() => undefined));
 
 afterAll(async () => {
   const done = await setup?.catch(() => undefined);
@@ -841,6 +846,41 @@ describe("signIn", () => {
 });
 
 describe("sign-in throttling", () => {
+  it("doesn't count a right password against the address, or start its wait or its hour again (S-091)", async () => {
+    await ready();
+    const org = await organization();
+    const office = source();
+    const key = throttleSourceKey(office);
+    // 25 wrong passwords came from this address; the last 40 minutes ago,
+    // so its 32 second wait is long over and it is 20 minutes from forgotten.
+    await db.execute(sql`
+      INSERT INTO public.sign_in_throttles (key, failures, last_failure_at)
+      VALUES (${key}, 25, clock_timestamp() - interval '40 minutes')`);
+    const before = await counterOf(key);
+    // Three colleagues sign in from the office one after another: none
+    // waits for the one before, and the address's counter stays as it was.
+    for (let i = 0; i < 3; i++) {
+      const person = await member(org);
+      expect(
+        await signIn(db, { email: person.email, password: PASSWORD, source: office }),
+      ).toMatchObject({ ok: true });
+      const now = await counterOf(key);
+      expect(now?.failures).toBe(25);
+      expect(String(now?.last).slice(0, 19)).toBe(String(before?.last).slice(0, 19));
+    }
+    // A wrong password still counts, stamps the address now and makes the
+    // next person there wait, right password or not.
+    const guessed = await member(org);
+    expect(
+      await signIn(db, { email: guessed.email, password: "wrong guess", source: office }),
+    ).toEqual(INVALID_CREDENTIALS);
+    expect((await counterOf(key))?.failures).toBe(26);
+    const next = await member(org);
+    expect(
+      await signIn(db, { email: next.email, password: PASSWORD, source: office }),
+    ).toMatchObject({ ok: false, code: "throttled" });
+  });
+
   it("lets five wrong passwords through, then makes the account wait, even for the right one", async () => {
     await ready();
     const org = await organization();

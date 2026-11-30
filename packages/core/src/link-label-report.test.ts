@@ -108,10 +108,11 @@ describe("findStaleLinkLabels", () => {
     expect(result.entries.map((e) => e.label)).toEqual(["café society"]);
   });
 
-  it("accepts an indexRecords lookup and a lookup function", () => {
+  it("accepts an indexRecords lookup, and refuses a template lookup function (T-012b)", () => {
     const s = sample();
     const lookup = ok(indexRecords(s.all));
-    expect(ok(findStaleLinkLabels(ORG, lookup, () => TPL)).count).toBe(3);
+    expect(ok(findStaleLinkLabels(ORG, lookup, REGISTRY)).count).toBe(3);
+    expect(codes(findStaleLinkLabels(ORG, lookup, () => TPL))).toEqual(["invalid_templates"]);
   });
 
   it("counts links to records not in the set without quoting them", () => {
@@ -142,12 +143,21 @@ describe("findStaleLinkLabels", () => {
 
   it("skips records without a usable template, naming only their ID and a code", () => {
     const s = sample();
-    const legacy = record("object", "Old", {
+    const unknown = record("object", "Old", {
       creator: { recordId: s.agent.id, label: "x" },
     });
-    const result = ok(findStaleLinkLabels(ORG, [...s.all, legacy], REGISTRY));
-    expect(result.skipped).toEqual([{ recordId: legacy.id, code: "no_template_key" }]);
-    expect(result.skippedCount).toBe(1);
+    const keyless: Record<string, unknown> = {
+      ...withKey(record("object", "Older", { creator: { recordId: s.agent.id, label: "x" } })),
+    };
+    Reflect.deleteProperty(keyless, "templateKey");
+    const result = ok(
+      findStaleLinkLabels(ORG, [...s.all, unknown, keyless as unknown as CatalogRecord], REGISTRY),
+    );
+    expect(result.skipped).toEqual([
+      { recordId: unknown.id, code: "unknown_template" },
+      { recordId: keyless.id as string, code: "invalid_record" },
+    ]);
+    expect(result.skippedCount).toBe(2);
     expect(result.count).toBe(3);
   });
 
@@ -187,7 +197,7 @@ describe("findStaleLinkLabels attacks", () => {
     for (const result of [
       findStaleLinkLabels(ORG, records, otherTpl),
       findStaleLinkLabels(ORG, records, REGISTRY),
-      findStaleLinkLabels(ORG, ok(indexRecords(records)), () => TPL),
+      findStaleLinkLabels(ORG, ok(indexRecords(records)), REGISTRY),
     ]) {
       expect(result.ok).toBe(false);
       const text = JSON.stringify(result);
@@ -195,7 +205,7 @@ describe("findStaleLinkLabels attacks", () => {
         expect(text).not.toContain(leak);
       }
     }
-    expect(codes(findStaleLinkLabels(ORG, records, () => TPL))).toEqual(["wrong_organization"]);
+    expect(codes(findStaleLinkLabels(ORG, records, REGISTRY))).toEqual(["wrong_organization"]);
   });
 
   it("refuses another organization's template registry before reading records", () => {
@@ -231,23 +241,15 @@ describe("findStaleLinkLabels attacks", () => {
     expect(result.unknownTargets).toBe(1);
   });
 
-  it("skips a record whose lookup returns another organization's template", () => {
+  it("refuses a template lookup function without running it (T-012b)", () => {
     const s = sample();
-    const otherTpl = { ...TPL, organizationId: OTHER } as FieldTemplate;
-    const result = ok(findStaleLinkLabels(ORG, s.all, () => otherTpl));
-    expect(result.count).toBe(0);
-    expect(result.skippedCount).toBe(4);
-    expect(new Set(result.skipped.map((x) => x.code))).toEqual(new Set(["wrong_organization"]));
-  });
-
-  it("survives a template lookup that throws", () => {
-    const s = sample();
-    const result = ok(
-      findStaleLinkLabels(ORG, s.all, () => {
-        throw new Error(SECRET);
-      }),
-    );
-    expect(result.skippedCount).toBe(4);
+    let ran = false;
+    const result = findStaleLinkLabels(ORG, s.all, () => {
+      ran = true;
+      throw new Error(SECRET);
+    });
+    expect(codes(result)).toEqual(["invalid_templates"]);
+    expect(ran).toBe(false);
     expect(JSON.stringify(result)).not.toContain(SECRET);
   });
 

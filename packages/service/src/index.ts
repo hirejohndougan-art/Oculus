@@ -18,6 +18,7 @@ export type {
   RestoreOptions,
   DeleteOptions,
   ReadRecord,
+  FindingAidFile,
   VersionSummary,
   VersionList,
   ReviewQueue,
@@ -93,6 +94,7 @@ export {
   VIEW_LIMITS,
   VIEW_TYPES,
   imageDimensions,
+  viewDimensions,
   type ThumbnailSize,
 } from "./thumbnail-worker.js";
 export {
@@ -144,3 +146,33 @@ export type {
   SavedAccession,
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
+// T-034f (D-123): the access-holds pass.
+export {
+  ACCESS_HOLDS_ACTOR,
+  HOLD_PUBLISH_REASON,
+  HOLD_WITHDRAW_REASON,
+  applyAccessHolds,
+} from "./access-holds.js";
+export type { AccessHoldsOptions, AccessHoldsReport } from "./access-holds.js";
+export type { InstalledTheme, SiteThemeView, ThemeOperations } from "./themes.js";
+export type {
+  EadImportOperations,
+  EadImportInput,
+  EadImportDryRun,
+  EadImportDone,
+  EadImportEarlier,
+  EadImportUnitSummary,
+} from "./ead-import.js";
+export { MAX_EAD_IMPORT_UNITS } from "./ead-import.js";
+export type {
+  LoanDetail,
+  LoanOperations,
+  LoanVersion,
+  LoanView,
+  UnexplainedLoanMoves,
+} from "./loans.js";
+export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
+export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
+export { blankDeedPdf } from "./deed-pdf.js";
+export type { DeedPdf, DeedPdfValues } from "./deed-pdf.js";
+export type { EadImportOriginal } from "./ead-import.js";

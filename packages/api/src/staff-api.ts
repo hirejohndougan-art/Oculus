@@ -19,10 +19,12 @@
  *    (`checkCsrfToken`); otherwise `403 csrf_failed`, before the session is
  *    looked up;
  * 4. a per-session limit (rate-limit.ts): `429 rate_limited`;
- * 5. the service context is built from the session only: its organization
- *    and `user:<id>`, plus the working site from `X-Oculus-Site` (checked as
- *    a site ID here; whether the person works there is the service's,
- *    answered as for a site that doesn't exist).
+ * 5. the service context is built from the session only: its organization,
+ *    `user:<id>` and the session's ID (so the person's grants leave out the
+ *    sites with a password the session hasn't unlocked, T-019d2), plus the
+ *    working site from `X-Oculus-Site` (checked as a site ID here; whether
+ *    the person works there is the service's, answered as for a site that
+ *    doesn't exist, a locked one included).
  *
  * Replies: data as JSON. Refusals are fixed codes: `{ "error": code }`,
  * with core's `issues` (fixed codes, the checks' own messages) for a draft
@@ -89,19 +91,49 @@
  * the changes also need a recent sign-in (`403 reauthentication_required`).
  * `GET`/`PUT /api/organization/time-zone` read the organization's time
  * zone and local day, and set it (system managers, recent sign-in; T-034e).
+ * Proposed changes (T-035b2, D-140): while the approval step is on,
+ * `POST /api/records/:id/proposals` (the body `PUT /api/records/:id` takes,
+ * `If-Match` the version it starts from) proposes an edit of a published
+ * record; `GET /api/proposals` lists the waiting ones (without their
+ * drafts) and `/api/proposals/:changeId` reads one;
+ * `POST /api/proposals/:changeId/approve`, `/reject` (`{ "reason" }`
+ * optional; the publish permission) and `/withdraw` (the proposer) decide.
+ * A save the step holds is `409 review_required`; a second waiting change
+ * `409 already_pending`; a change already decided `409 not_pending`.
+ * `GET`/`PUT /api/organization/approval-step` read and turn on or off the
+ * approval step (`{ "required": true }`; system managers, recent sign-in;
+ * T-035a): while it is on, only a record ready for review is published.
  * An unknown site is `404 not_found`.
  *
  * Dublin Core mappings (T-050b, D-096): `GET`/`PUT
  * /api/templates/:key/dublin-core`, a template's stored mapping
  * (`If-None-Match: *` for the first, `If-Match: "v<N>"` after; a change
  * shown at once on published records answers `409 confirmation_required`
- * until `confirmPublished`).
+ * until `confirmPublished`). Saving a template, a mapping or an identifier
+ * type also needs a recent sign-in (`403 reauthentication_required`, S-060a):
+ * each can show staff-only values on every published record.
+ *
+ * EAD import (T-059c3, D-107, D-142): `POST /api/ead-imports/plan` (the
+ * dry run) and `POST /api/ead-imports` (the import) take the file as a raw
+ * upload (at most `MAX_EAD_IMPORT_BYTES`, counted as it streams; its name in
+ * `X-Oculus-File-Name`) with `?template=`, `?identifierType=`,
+ * `?fillMissing=1` and `?asCopy=1`, in their own rate bucket (`import`).
+ * The same file again is `409 already_imported` unless `asCopy=1`.
+ * Nothing of the body is read until the query, the name, a declared length
+ * and the person's right to import are checked; a session runs one EAD
+ * transfer at a time and the process `MAX_EAD_TRANSFERS` (`429
+ * too_many_imports`); a session that ends while the file arrives makes
+ * nothing (`401`).
+ * `GET /api/ead-imports/:id/original` downloads the original file, always
+ * as an attachment, for those who may edit its top unit; anyone else, and
+ * an import that doesn't exist, get the same `404 not_found`.
  *
  * Not here: signing in, the second step, password reset and signing out
  * (T-045 adds those routes beside these, with `credentials: true` for the
  * 8 KiB limit, and writes the cookie through the reply's cookie writer).
  */
 import { createHash } from "node:crypto";
+import type { Readable } from "node:stream";
 import {
   checkCsrfToken,
   cleanFileName,
@@ -112,7 +144,13 @@ import {
   type Issue,
   type RecordId,
 } from "@oculus/core";
-import { resolveSession, type FullSession, type Queryable } from "@oculus/db";
+import {
+  MAX_EAD_IMPORT_BYTES,
+  keepSessionInUse,
+  resolveSession,
+  type FullSession,
+  type Queryable,
+} from "@oculus/db";
 import {
   contextFromSession,
   type FileStore,
@@ -123,12 +161,13 @@ import {
 } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
-import { Transform, pipeline, type Readable } from "node:stream";
 import { fileReply } from "./file-replies.js";
+import { StreamCounter } from "./download-limits.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
+import { themeApiRoutes } from "./themes-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 
@@ -154,7 +193,9 @@ export interface ApiLogRecord {
     // The two-step alert notices (alert-notices.ts): people notified, as `code`.
     | "alert_notices"
     // Software updates (T-060): the step in `operation`, a version in `code`.
-    | "update_event";
+    | "update_event"
+    // OAI-PMH left a record out of a list as too slow to read (S-043b): its ID as `code`.
+    | "oai_record_skipped";
   readonly operation?: string;
   readonly code?: string;
   readonly name?: string;
@@ -183,6 +224,8 @@ export interface StaffApiOptions {
     readonly perUser?: number;
     readonly minBytes?: number;
     readonly windowMs?: number;
+    /** How often a running stream checks its session is still live (S-060b). */
+    readonly sessionCheckMs?: number;
   };
   /** People, roles and the audit trail (T-048, people-api.ts); left out, those routes aren't served. */
   readonly people?: PeopleApiOptions;
@@ -200,6 +243,12 @@ export const MAX_DOWNLOADS_PER_USER = 8;
 export const MIN_DOWNLOAD_BYTES = 64 * 1024;
 /** …of this many milliseconds, or it is cut off. */
 export const MIN_DOWNLOAD_WINDOW_MS = 10_000;
+/**
+ * A streamed file checks its session this often, and stops once the session
+ * has ended (S-060b): signed out, ended by a manager, the account disabled,
+ * the membership removed, timed out, from this process or another.
+ */
+export const DOWNLOAD_SESSION_CHECK_MS = 5_000;
 
 /** The headers carrying an upload's original name (percent-encoded UTF-8) and claimed type. */
 export const FILE_NAME_HEADER = "x-oculus-file-name";
@@ -231,6 +280,10 @@ export const BACKGROUND_HEADER = "x-oculus-background";
  * `Sec-Fetch-Site` (older browsers, other clients) a request counts. The
  * header with any value but `1`, or on a change, is `400 bad_request`.
  */
+
+/** Staff EAD exports one process runs at once (T-059b's review). */
+export const MAX_STAFF_EAD_EXPORTS = 2;
+
 export function isActivity(request: OculusRequest): boolean {
   const value = request.headers[BACKGROUND_HEADER];
   const read = request.method === "GET" || request.method === "HEAD";
@@ -345,7 +398,7 @@ export function onlyKeys(
   };
 }
 
-const VERSION_TAG = /^"v([1-9][0-9]{0,9})"$/;
+export const VERSION_TAG = /^"v([1-9][0-9]{0,9})"$/;
 const TYPE_TAG = /^"t-([A-Za-z0-9_-]{32})"$/;
 
 /** The service takes versions below 2^31 - 1; a bigger tag is malformed here, not refused there (S-032). */
@@ -355,7 +408,7 @@ const inVersionRange = (text: string): boolean => {
 };
 
 /** `If-Match: "v<N>"`: the version an edit started from (428 without, 400 malformed). */
-function ifMatchVersion(request: OculusRequest): number {
+export function ifMatchVersion(request: OculusRequest): number {
   const value = request.headers["if-match"];
   if (value === undefined) throw new Refusal(428, "precondition_required");
   const match = VERSION_TAG.exec(value);
@@ -370,7 +423,10 @@ function ifMatchVersion(request: OculusRequest): number {
  * `If-Match` with its tag; exactly one of them (428 without, 400 both or
  * malformed).
  */
-function newOrMatch(request: OculusRequest, pattern: RegExp): { readonly tag: string } | "new" {
+export function newOrMatch(
+  request: OculusRequest,
+  pattern: RegExp,
+): { readonly tag: string } | "new" {
   const match = request.headers["if-match"];
   const none = request.headers["if-none-match"];
   if (match === undefined && none === undefined) throw new Refusal(428, "precondition_required");
@@ -506,6 +562,8 @@ function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   if (codes.has("file_too_large")) return new Refusal(413, "payload_too_large");
   if (codes.has("quota_exceeded")) return new Refusal(413, "quota_exceeded");
   if (codes.has("disk_full")) return new Refusal(507, "disk_full");
+  // The session ended while an upload ran (S-060b).
+  if (codes.has("no_session")) return new Refusal(401, "unauthenticated");
   return undefined;
 }
 
@@ -523,6 +581,8 @@ const SERVER_FAULTS: ReadonlySet<string> = new Set([
   "unreadable_record",
   "unreadable_template",
   "unreadable_types",
+  // A stored theme core no longer accepts (T-079a): the server's, never the request's.
+  "unreadable_theme",
   "invalid_time",
 ]);
 const CONTEXT_CODES: ReadonlySet<string> = new Set([
@@ -552,7 +612,13 @@ export function refused(
           i.path.length === 1 &&
           VERSION_PATHS.has(String(i.path[0]))) ||
         (i.code === "unknown_template" && onPath(i, "key")) ||
+        // Another organization's accession and a missing one alike (T-066a).
+        (i.code === "unknown_accession" && onPath(i, "accessionId")) ||
+        // Another organization's proposed change and a missing one alike (T-035b2).
+        (i.code === "unknown_change" && onPath(i, "changeId")) ||
         (i.code === "unknown_share" && onPath(i, "shareId")) ||
+        // An EAD import that isn't there or isn't the person's to read (T-059c3).
+        (i.code === "unknown_import" && onPath(i, "importId")) ||
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
         // A share offered to a site that doesn't exist (or to its own home
         // site): the same 404 as any other unknown site (S-050).
@@ -577,6 +643,16 @@ export function refused(
   if (codes.has("search_timeout")) throw new Refusal(503, "search_timeout");
   if (codes.has("missing_reference") || codes.has("refused_by_database")) {
     throw new Refusal(409, "conflict");
+  }
+  // The approval step (T-035a, T-035b2; D-137, D-140): the request was
+  // sound but the record's or the proposal's state doesn't allow it, each
+  // with its own `error` so a screen can offer the next step (propose
+  // instead of save; read the waiting change).
+  for (const code of ["review_required", "already_pending", "not_pending"]) {
+    if (codes.has(code)) {
+      reply.status(409);
+      return { error: code, issues };
+    }
   }
   if (codes.has("version_conflict")) {
     reply.status(412);
@@ -611,6 +687,9 @@ export type Handler = (
   signed: { readonly session: FullSession; readonly context: ServiceContext },
 ) => Promise<unknown>;
 
+/** EAD uploads and original downloads running at once in one process (each holds up to 50 MiB). */
+export const MAX_EAD_TRANSFERS = 4;
+
 /** The staff API's routes, for `buildServer({ routes })`. */
 export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   const { db, service } = options;
@@ -624,6 +703,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
    * Wraps a handler with the session, CSRF, rate and context steps of the
    * module header. `unsafe` for every method but GET.
    */
+  // Staff EAD exports running now (T-059b's review).
+  let eadExportsRunning = 0;
+
   function signedIn(bucket: RateBucket, unsafe: boolean, handler: Handler) {
     return async (request: OculusRequest, reply: OculusReply): Promise<unknown> => {
       const token = request.cookies[OCULUS_COOKIES.session];
@@ -707,48 +789,82 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     perUser: options.downloads?.perUser ?? MAX_DOWNLOADS_PER_USER,
     minBytes: options.downloads?.minBytes ?? MIN_DOWNLOAD_BYTES,
     windowMs: options.downloads?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
+    sessionCheckMs: options.downloads?.sessionCheckMs ?? DOWNLOAD_SESSION_CHECK_MS,
   };
-  const streaming = new Map<string, number>();
+  // Counted per session and person, kept to the minimum rate (download-limits.ts).
+  const streaming = new StreamCounter(downloadLimits);
+
+  /**
+   * Transfers still running, by session (S-060b): one check per session
+   * every `sessionCheckMs`, by session ID (a new token from re-entering the
+   * password changes nothing), which also keeps the session in use, so a
+   * long download or upload doesn't hit the idle limit. Once the session is
+   * no longer a usable full session (signed out, ended by a manager, the
+   * account disabled, the membership removed, past its absolute end, from
+   * this process or another), every transfer of it is stopped. A database
+   * that can't answer for a moment stops nothing.
+   */
+  interface Watch {
+    readonly stops: Set<() => void>;
+    timer?: NodeJS.Timeout;
+    checking: boolean;
+  }
+  const watched = new Map<string, Watch>();
+  function watchSession(session: FullSession, stop: () => void): () => void {
+    let entry = watched.get(session.sessionId);
+    if (entry === undefined) {
+      const made: Watch = { stops: new Set(), checking: false };
+      made.timer = setInterval(() => {
+        if (made.checking) return;
+        made.checking = true;
+        keepSessionInUse(db, session.sessionId, session.userId, {
+          onError: (error) => {
+            log({ event: "session_error", ...redactedError(error) });
+          },
+        })
+          .then((state) => {
+            if (state !== "ended") return;
+            for (const each of [...made.stops]) each();
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            made.checking = false;
+          });
+      }, downloadLimits.sessionCheckMs);
+      made.timer.unref();
+      watched.set(session.sessionId, made);
+      entry = made;
+    }
+    const mine = entry;
+    mine.stops.add(stop);
+    return () => {
+      mine.stops.delete(stop);
+      if (mine.stops.size === 0 && watched.get(session.sessionId) === mine) {
+        clearInterval(mine.timer);
+        watched.delete(session.sessionId);
+      }
+    };
+  }
 
   /**
    * The opener, counted against the session and the person while its
-   * stream is open, and kept to the minimum rate.
+   * stream is open and kept to the minimum rate (`StreamCounter.wrap`), and
+   * stopped once its session has ended (S-060b); the watch keeps the session
+   * in use meanwhile.
    */
-  function counted(keys: readonly string[], open: () => Readable): () => Readable {
+  function counted(
+    keys: readonly string[],
+    session: FullSession,
+    open: () => Readable,
+  ): () => Readable {
+    const wrapped = streaming.wrap(keys, open);
     return () => {
-      const source = open();
-      for (const key of keys) streaming.set(key, (streaming.get(key) ?? 0) + 1);
-      let sent = 0;
-      let checked = 0;
-      const counter = new Transform({
-        transform(chunk: Buffer, _encoding, done) {
-          sent += chunk.byteLength;
-          done(null, chunk);
-        },
+      const stream = wrapped();
+      const unwatch = watchSession(session, () => {
+        stream.destroy(new Error("the session ended"));
       });
-      const timer = setInterval(() => {
-        if (sent - checked < downloadLimits.minBytes) {
-          counter.destroy(new Error("the download is too slow"));
-        }
-        checked = sent;
-      }, downloadLimits.windowMs);
-      timer.unref();
-      let released = false;
-      const release = (): void => {
-        if (released) return;
-        released = true;
-        clearInterval(timer);
-        for (const key of keys) {
-          const left = (streaming.get(key) ?? 1) - 1;
-          if (left <= 0) streaming.delete(key);
-          else streaming.set(key, left);
-        }
-      };
-      // A storage error reaches the counter (the reply's 500 or cut-off);
-      // the counter destroyed (client gone, too slow) closes the source.
-      pipeline(source, counter, () => undefined);
-      counter.once("close", release);
-      return counter;
+      stream.once("close", unwatch);
+      return stream;
     };
   }
 
@@ -762,8 +878,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   ): Promise<unknown> {
     const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
     if (
-      (streaming.get(keys[0] ?? "") ?? 0) >= downloadLimits.perSession ||
-      (streaming.get(keys[1] ?? "") ?? 0) >= downloadLimits.perUser
+      streaming.count(keys[0] ?? "") >= downloadLimits.perSession ||
+      streaming.count(keys[1] ?? "") >= downloadLimits.perUser
     ) {
       throw new Refusal(429, "too_many_downloads");
     }
@@ -780,10 +896,46 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     }
     const { file, open } = result.value;
     return fileReply({
-      body: counted(keys, open),
+      body: counted(keys, session, open),
       size: file.size,
       // The sniffed type (D-086); fileReply sends a download as
       // application/octet-stream whatever it is.
+      mediaType: file.mediaType,
+      fileName: file.name,
+      disposition: use === "view" ? "inline" : "attachment",
+    });
+  }
+
+  /** Download or view one of an accession's files (T-066a): as `readFileRoute`. */
+  async function readAccessionFileRoute(
+    request: OculusRequest,
+    reply: OculusReply,
+    session: FullSession,
+    context: ServiceContext,
+    use: "download" | "view",
+  ): Promise<unknown> {
+    const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
+    if (
+      streaming.count(keys[0] ?? "") >= downloadLimits.perSession ||
+      streaming.count(keys[1] ?? "") >= downloadLimits.perUser
+    ) {
+      throw new Refusal(429, "too_many_downloads");
+    }
+    const result = await service.accessionFileContent(
+      context,
+      request.params.id ?? "",
+      request.params.fileId ?? "",
+      use,
+    );
+    if (!result.ok) {
+      const fixed = fileRefusal(result);
+      if (fixed !== undefined) throw fixed;
+      return refused(result, reply, log);
+    }
+    const { file, open } = result.value;
+    return fileReply({
+      body: streaming.wrap(keys, open),
+      size: file.size,
       mediaType: file.mediaType,
       fileName: file.name,
       disposition: use === "view" ? "inline" : "attachment",
@@ -794,7 +946,156 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   // The route's own streaming cap is the store's per-file cap (D-086).
   const uploadLimit = files?.maxFileBytes ?? 1;
 
+  /**
+   * EAD transfers in flight (T-059c3's review): an upload is held whole in
+   * memory (up to 50 MiB, and copied once by the service) and so is an
+   * original on its way out, so a session runs one at a time and the
+   * process `MAX_EAD_TRANSFERS`; the next is `429 too_many_imports`.
+   */
+  const eadBySession = new Set<string>();
+  async function oneEadTransfer<T>(session: FullSession, work: () => Promise<T>): Promise<T> {
+    if (eadBySession.has(session.sessionId) || eadBySession.size >= MAX_EAD_TRANSFERS) {
+      throw new Refusal(429, "too_many_imports");
+    }
+    eadBySession.add(session.sessionId);
+    try {
+      return await work();
+    } finally {
+      eadBySession.delete(session.sessionId);
+    }
+  }
+
+  /**
+   * An EAD upload's input for the service (T-059c3): `?template=`,
+   * `?identifierType=`, `?fillMissing=1` and `?asCopy=1`, the file's name
+   * from `X-Oculus-File-Name`, and the whole body (at most
+   * `MAX_EAD_IMPORT_BYTES`, the route's cap while it streams). Nothing of
+   * the body is read until the query and the name are right, a declared
+   * length fits, and the person may import at the working site; the read
+   * stops if their session ends meanwhile (S-060b). The service checks
+   * every value again.
+   */
+  async function eadInput(
+    request: OculusRequest,
+    reply: OculusReply,
+    session: FullSession,
+    context: ServiceContext,
+  ): Promise<{ input: Record<string, unknown> } | { refusal: unknown }> {
+    const upload = request.upload;
+    if (upload === undefined) throw new Refusal(400, "bad_body");
+    const flag = (name: string): boolean | undefined => {
+      const value = queryText(request, name);
+      if (value === undefined) return undefined;
+      if (value !== "1" && value !== "0") throw new Refusal(400, "bad_query");
+      return value === "1";
+    };
+    const template = queryText(request, "template");
+    if (template === undefined) throw new Refusal(400, "bad_query");
+    const identifierType = queryText(request, "identifierType");
+    const fillMissing = flag("fillMissing");
+    const asCopy = flag("asCopy");
+    const fileName = uploadName(request);
+    const declared = upload.declaredBytes;
+    if (declared === 0) throw new Refusal(400, "empty_file");
+    if (declared !== undefined && declared > MAX_EAD_IMPORT_BYTES) {
+      throw new Refusal(413, "payload_too_large");
+    }
+    const may = await service.mayImportEad(context);
+    if (!may.ok) return { refusal: refused(may, reply, log) };
+    const sessionEnded = new AbortController();
+    const unwatch = watchSession(session, () => {
+      sessionEnded.abort();
+    });
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    try {
+      for await (const chunk of upload.chunks()) {
+        if (sessionEnded.signal.aborted) throw new Refusal(401, "unauthenticated");
+        size += chunk.byteLength;
+        if (size > MAX_EAD_IMPORT_BYTES) throw new Refusal(413, "payload_too_large");
+        parts.push(chunk);
+      }
+    } finally {
+      unwatch();
+    }
+    if (sessionEnded.signal.aborted) throw new Refusal(401, "unauthenticated");
+    if (size === 0) throw new Refusal(400, "empty_file");
+    return {
+      input: {
+        content: Buffer.concat(parts, size),
+        fileName,
+        templateKey: template,
+        ...(identifierType === undefined ? {} : { identifierType }),
+        ...(fillMissing === undefined ? {} : { fillMissing }),
+        ...(asCopy === undefined ? {} : { asCopy }),
+        // Still live and this person's when the units are made (S-060b).
+        sessionId: session.sessionId,
+      },
+    };
+  }
+
   return [
+    {
+      // An EAD import's dry run (T-059c3, D-107, D-142): the file is read
+      // and planned, nothing is written.
+      method: "POST",
+      path: "/api/ead-imports/plan",
+      upload: { maxBytes: MAX_EAD_IMPORT_BYTES },
+      handler: signedIn("import", true, (request, reply, { session, context }) =>
+        oneEadTransfer(session, async () => {
+          const read = await eadInput(request, reply, session, context);
+          if ("refusal" in read) return read.refusal;
+          const result = await service.planEadImport(context, read.input);
+          return answer(result, reply, (value) => value);
+        }),
+      ),
+    },
+    {
+      // The import itself: every unit as a draft, all or nothing. A file
+      // imported before is 409 already_imported unless ?asCopy=1.
+      method: "POST",
+      path: "/api/ead-imports",
+      upload: { maxBytes: MAX_EAD_IMPORT_BYTES },
+      handler: signedIn("import", true, (request, reply, { session, context }) =>
+        oneEadTransfer(session, async () => {
+          const read = await eadInput(request, reply, session, context);
+          if ("refusal" in read) return read.refusal;
+          const result = await service.importEad(context, read.input);
+          if (!result.ok && result.issues.some((i) => i.code === "no_session")) {
+            throw new Refusal(401, "unauthenticated");
+          }
+          if (!result.ok && result.issues.some((i) => i.code === "already_imported")) {
+            reply.status(409);
+            return { error: "already_imported", issues: result.issues };
+          }
+          return answer(result, reply, (value) => {
+            reply.status(201).header("location", `/api/records/${value.topRecordId}`);
+            return value;
+          });
+        }),
+      ),
+    },
+    {
+      // The original file (D-142), for those who may edit its top unit:
+      // always a download, never shown inline (it is XML and holds what the
+      // file marked staff-only).
+      method: "GET",
+      path: "/api/ead-imports/:id/original",
+      handler: signedIn("read", false, (request, reply, { session, context }) =>
+        // Held whole in memory on its way out, so counted like an upload.
+        oneEadTransfer(session, async () => {
+          const result = await service.eadImportOriginal(context, request.params.id ?? "");
+          if (!result.ok) return refused(result, reply, log);
+          return fileReply({
+            body: result.value.content,
+            size: result.value.content.byteLength,
+            mediaType: "application/xml",
+            fileName: result.value.name,
+            disposition: "attachment",
+          });
+        }),
+      ),
+    },
     {
       // Attach a file to a digital asset (M-002, D-086): the body is the
       // file's bytes, streamed to disk, never buffered. Everything about the
@@ -802,7 +1103,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       method: "POST",
       path: "/api/records/:id/files",
       upload: { maxBytes: uploadLimit },
-      handler: signedIn("write", true, async (request, reply, { context }) => {
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const expectedVersion = ifMatchVersion(request);
         const upload = request.upload;
         if (upload === undefined) throw new Refusal(400, "bad_body");
@@ -823,11 +1124,24 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         }
         // The smaller cap while scanning is on: the scanner's (S-040).
         const cap = check.value.maxFileBytes;
-        const received = await files.receive(context.organizationId, upload.chunks(), {
-          signal: request.signal,
-          usedBytes: check.value.usedBytes,
-          maxBytes: cap,
+        // Stopped if the session ends while the bytes arrive (S-060b).
+        const sessionEnded = new AbortController();
+        const unwatch = watchSession(session, () => {
+          sessionEnded.abort();
         });
+        let received: Awaited<ReturnType<typeof files.receive>>;
+        try {
+          received = await files.receive(context.organizationId, upload.chunks(), {
+            signal: AbortSignal.any([request.signal, sessionEnded.signal]),
+            usedBytes: check.value.usedBytes,
+            maxBytes: cap,
+          });
+        } catch (error) {
+          if (sessionEnded.signal.aborted) throw new Refusal(401, "unauthenticated");
+          throw error;
+        } finally {
+          unwatch();
+        }
         if (!received.ok) {
           switch (received.code) {
             case "empty_file":
@@ -845,6 +1159,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         }
         const result = await service.attachFile(context, id, received.file, {
           expectedVersion,
+          // Still live and this person's when the file is attached (S-060b).
+          sessionId: session.sessionId,
           name,
           ...(claimed === undefined ? {} : { claimedType: claimed }),
         });
@@ -925,6 +1241,121 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           fileName: "thumbnail.jpg",
           disposition: "inline",
         });
+      }),
+    },
+    {
+      // Attach a scanned deed (or extra pages, a letter) to an accession
+      // (T-066a, D-130): streamed as an asset's file is, after the person
+      // and the accession are checked. donors.edit; no If-Match, since the
+      // accession itself doesn't change.
+      method: "POST",
+      path: "/api/accessions/:id/files",
+      upload: { maxBytes: uploadLimit },
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const upload = request.upload;
+        if (upload === undefined) throw new Refusal(400, "bad_body");
+        const name = uploadName(request);
+        const claimed = claimedType(request, upload.contentType);
+        if (files === undefined) throw new Refusal(503, "files_unavailable");
+        const id = request.params.id ?? "";
+        const declared = upload.declaredBytes;
+        if (declared === 0) throw new Refusal(400, "empty_file");
+        const check = await service.mayAttachAccessionFile(context, id, {
+          ...(declared === undefined ? {} : { declaredBytes: declared }),
+        });
+        if (!check.ok) {
+          const fixed = fileRefusal(check);
+          if (fixed !== undefined) throw fixed;
+          return refused(check, reply, log);
+        }
+        const cap = check.value.maxFileBytes;
+        const received = await files.receive(context.organizationId, upload.chunks(), {
+          signal: request.signal,
+          usedBytes: check.value.usedBytes,
+          maxBytes: cap,
+        });
+        if (!received.ok) {
+          switch (received.code) {
+            case "empty_file":
+              throw new Refusal(400, "empty_file");
+            case "quota_exceeded":
+              throw new Refusal(413, "quota_exceeded");
+            case "disk_full":
+              throw new Refusal(507, "disk_full");
+            default:
+              throw cap < files.maxFileBytes
+                ? new Refusal(413, "too_large_to_scan")
+                : new Refusal(413, "payload_too_large");
+          }
+        }
+        const result = await service.attachAccessionFile(context, id, received.file, {
+          name,
+          ...(claimed === undefined ? {} : { claimedType: claimed }),
+        });
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        reply.status(result.value.created ? 201 : 200);
+        return { file: result.value.file, created: result.value.created };
+      }),
+    },
+    {
+      // Remove one file from an accession (T-066a): donors.edit. Its copy
+      // stays until the purge (S-052).
+      method: "DELETE",
+      path: "/api/accessions/:id/files/:fileId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const result = await service.removeAccessionFile(
+          context,
+          request.params.id ?? "",
+          request.params.fileId ?? "",
+        );
+        if (!result.ok && result.issues.some((i) => i.code === "unknown_file")) {
+          throw new Refusal(404, "not_found");
+        }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // Download one of an accession's files: an attachment, as any file.
+      method: "GET",
+      path: "/api/accessions/:id/files/:fileId/content",
+      handler: signedIn("read", false, (request, reply, { session, context }) =>
+        readAccessionFileRoute(request, reply, session, context, "download"),
+      ),
+    },
+    {
+      // Show one inline: plain images only, by the sniffed type.
+      method: "GET",
+      path: "/api/accessions/:id/files/:fileId/view",
+      handler: signedIn("read", false, (request, reply, { session, context }) =>
+        readAccessionFileRoute(request, reply, session, context, "view"),
+      ),
+    },
+    {
+      // An accession's files (donors.view): name, size, type, who, when, scan.
+      method: "GET",
+      path: "/api/accessions/:id/files",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listAccessionFiles(context, request.params.id ?? "");
+        return answer(result, reply, (value) => ({
+          files: value,
+          maxFileBytes: service.fileUploadLimit() ?? null,
+        }));
+      }),
+    },
+    {
+      // The item's "Deed of gift" panel (T-066a): the accession that
+      // produced the record, its deed status and files; for people who may
+      // read the record and work with donors, 403 for anyone else.
+      method: "GET",
+      path: "/api/records/:id/deed-of-gift",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.deedOfGift(context, recordId(request));
+        return answer(result, reply, (value) => value);
       }),
     },
     {
@@ -1048,6 +1479,100 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // Propose an edit of a published record while the approval step is on
+      // (T-035b2, D-140): the body PUT /api/records/:id takes, If-Match the
+      // version it starts from. Saved as asked; applied only when approved.
+      method: "POST",
+      path: "/api/records/:id/proposals",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(
+          body,
+          ["record", "identifiers", "confirmDropped", "confirmTemplateMove", "reason"],
+          reply,
+        );
+        if (extra) return extra;
+        const options: Record<string, unknown> = { expectedVersion };
+        for (const key of ["identifiers", "confirmDropped", "confirmTemplateMove", "reason"]) {
+          if (body[key] !== undefined) options[key] = body[key];
+        }
+        const result = await service.proposeRecordChange(
+          context,
+          recordId(request),
+          body.record,
+          options as never,
+        );
+        return answer(result, reply, (value) => {
+          reply.status(201).header("location", `/api/proposals/${value.id}`);
+          return { change: value };
+        });
+      }),
+    },
+    {
+      // The waiting changes of records the person may edit or publish, oldest first.
+      method: "GET",
+      path: "/api/proposals",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listPendingChanges(context);
+        // Without each change's request (a whole draft of the record, up to
+        // the body limit each): `GET /api/proposals/:changeId` has it.
+        return answer(result, reply, (value) => ({
+          changes: value.map((change) => ({
+            id: change.id,
+            recordId: change.recordId,
+            recordTitle: change.recordTitle,
+            siteId: change.siteId,
+            baseVersion: change.baseVersion,
+            reason: change.reason,
+            proposedBy: change.proposedBy,
+            proposedAt: change.proposedAt,
+            state: change.state,
+          })),
+        }));
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/proposals/:changeId",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readPendingChange(context, request.params.changeId ?? "");
+        return answer(result, reply, (value) => ({ change: value }));
+      }),
+    },
+    ...(["approve", "reject", "withdraw"] as const).map((move): OculusRoute => ({
+      // approve and reject: the publish permission; withdraw: the proposer.
+      method: "POST",
+      path: `/api/proposals/:changeId/${move}`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        let reason: unknown;
+        if (request.body !== undefined) {
+          const body = objectBody(request);
+          const extra = onlyKeys(body, move === "withdraw" ? [] : ["reason"], reply);
+          if (extra) return extra;
+          reason = body.reason;
+        }
+        const id = request.params.changeId ?? "";
+        const options = reason === undefined ? {} : { reason: reason as string };
+        if (move === "approve") {
+          const result = await service.approveRecordChange(context, id, options);
+          return answer(result, reply, (value) => {
+            reply.header("etag", `"v${String(value.saved.version)}"`);
+            return {
+              change: value.change,
+              record: value.saved.record,
+              version: value.saved.version,
+            };
+          });
+        }
+        const result =
+          move === "reject"
+            ? await service.rejectRecordChange(context, id, options)
+            : await service.withdrawRecordChange(context, id);
+        return answer(result, reply, (value) => ({ change: value }));
+      }),
+    })),
+    {
       method: "DELETE",
       path: "/api/records/:id",
       handler: signedIn("write", true, async (request, reply, { context }) => {
@@ -1136,6 +1661,39 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.siteAbilities(context);
         return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // An EAD file of an archival unit and the units below it (T-059b,
+      // D-120): `?version=ead2002` (default) or `ead3`. A download
+      // (fileReply: application/octet-stream, attachment, nosniff, the
+      // sandboxing CSP), never rendered as XML in the admin's origin.
+      method: "GET",
+      // Each export reads up to a whole finding aid (T-059b's review): its own
+      // rate bucket (`ead`, per session), and at most
+      // MAX_STAFF_EAD_EXPORTS at once in this process.
+      path: "/api/records/:id/ead",
+      handler: signedIn("ead", false, async (request, reply, { context }) => {
+        const version = queryText(request, "version");
+        if (eadExportsRunning >= MAX_STAFF_EAD_EXPORTS) throw new Refusal(503, "busy");
+        eadExportsRunning++;
+        let result: Awaited<ReturnType<typeof service.exportFindingAid>>;
+        try {
+          result = await service.exportFindingAid(context, recordId(request), {
+            ...(version === undefined ? {} : { version }),
+          });
+        } finally {
+          eadExportsRunning--;
+        }
+        if (!result.ok) return refused(result, reply, log);
+        const bytes = new TextEncoder().encode(result.value.xml);
+        return fileReply({
+          body: bytes,
+          size: bytes.byteLength,
+          mediaType: "application/xml",
+          fileName: result.value.fileName,
+          disposition: "attachment",
+        });
       }),
     },
     {
@@ -1230,6 +1788,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       : updateApiRoutes(options.updates, { service, log, signedIn })),
     // Clean up removed files (S-052): only where files are stored.
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
+    // Themes and each site's theme settings (T-079b, D-135).
+    ...themeApiRoutes({ service, log, signedIn }),
     {
       method: "GET",
       path: "/api/templates",
@@ -1253,11 +1813,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     {
       method: "PUT",
       path: "/api/templates/:key",
-      handler: signedIn("write", true, async (request, reply, { context }) => {
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
         const extra = onlyKeys(body, ["template", "confirm", "confirmPublished"], reply);
         if (extra) return extra;
+        // A template can make staff-only fields public on every published
+        // record, or take records off the public sites (S-060a).
+        recentSignIn(session);
         const template = body.template;
         const key = request.params.key;
         if (typeof template !== "object" || template === null || Array.isArray(template)) {
@@ -1306,7 +1869,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     {
       method: "PUT",
       path: "/api/templates/:key/dublin-core",
-      handler: signedIn("write", true, async (request, reply, { context }) => {
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
         const extra = onlyKeys(
@@ -1315,6 +1878,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           reply,
         );
         if (extra) return extra;
+        recentSignIn(session);
         const result = await service.saveDublinCoreMapping(
           context,
           request.params.key ?? "",
@@ -1348,7 +1912,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     {
       method: "PUT",
       path: "/api/identifier-types/:key",
-      handler: signedIn("write", true, async (request, reply, { context }) => {
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const precondition = newOrMatch(request, TYPE_TAG);
         const body = objectBody(request);
         const extra = onlyKeys(
@@ -1357,6 +1921,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           reply,
         );
         if (extra) return extra;
+        recentSignIn(session);
         const type = body.identifierType;
         const key = request.params.key;
         if (typeof type !== "object" || type === null || Array.isArray(type)) {
@@ -1597,6 +2162,27 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
+    {
+      // T-035a (D-137): whether records are reviewed before they are published.
+      method: "GET",
+      path: "/api/organization/approval-step",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.readApprovalStep(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/organization/approval-step",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["required"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        const result = await service.changeApprovalStep(context, body.required);
+        return answer(result, reply, (value) => value);
+      }),
+    },
   ];
 
   /** One of a share's moves (D-094): no body. */
@@ -1621,7 +2207,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
  * A change only a recently signed-in session may make (D-072, D-087): `403
  * reauthentication_required` otherwise, as T-037's `endUserSessions` answers.
  */
-function recentSignIn(session: FullSession): void {
+export function recentSignIn(session: FullSession): void {
   // Anyone else is the service's to refuse (`not_permitted`), so a person
   // who may not make the change is never told to sign in again for it.
   if (session.systemAdmin && !session.recentlyAuthenticated) {

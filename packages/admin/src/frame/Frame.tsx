@@ -4,7 +4,7 @@
  * with the person and signing out; the page in between. Every screen after
  * sign-in sits inside it. A skip link jumps past the sidebar.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Outlet, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -24,6 +24,7 @@ import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
+import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { IdleGuard } from "../idle/IdleGuard";
@@ -54,7 +55,28 @@ export function Frame() {
   const here = signedIn?.sites.find(
     (s) => s.siteId === siteId && s.organizationId === signedIn.organizationId,
   );
-  const abilities = useSiteAbilities(here?.siteId);
+  // A site with a password this session hasn't entered (T-019d3): its
+  // screens wait behind the password page, and nothing of it is asked for.
+  const locks = useSiteLocks(signedIn !== undefined && !signedIn.systemAdmin);
+  const locked =
+    here !== undefined && !(signedIn?.systemAdmin ?? false)
+      ? locks.data === undefined
+        ? // Once the question has failed, a later try (a site change, the
+          // window's focus) never hides the screens again while it runs.
+          locks.isError || locks.errorUpdatedAt > 0
+          ? false
+          : undefined
+        : locks.data.includes(here.siteId)
+      : false;
+  // Choosing another site asks again, so a password set since the page
+  // loaded shows its page instead of screens the server refuses.
+  const askedFor = useRef(siteId);
+  useEffect(() => {
+    if (askedFor.current === siteId) return;
+    askedFor.current = siteId;
+    void queries.invalidateQueries({ queryKey: SITE_LOCKS_KEY });
+  }, [queries, siteId]);
+  const abilities = useSiteAbilities(locked === false ? here?.siteId : undefined);
   const [status, setStatus] = useState<{
     tone: "green" | "amber";
     text: string;
@@ -181,7 +203,7 @@ export function Frame() {
             desktopOpen={person.opensPublicSites === "desktop"}
           />
         )}
-        {here === undefined ? null : (
+        {here === undefined || locked !== false ? null : (
           <ul className={styles.navList}>
             <li>
               <NavLink className={styles.navLink} to={`/sites/${here.siteId}`} end>
@@ -270,7 +292,13 @@ export function Frame() {
               </Button>
             )}
           </div>
-          <Outlet context={context} />
+          {here !== undefined && locked === true ? (
+            <UnlockSite key={here.siteId} siteId={here.siteId} siteName={here.siteName} />
+          ) : here !== undefined && locked === undefined ? (
+            <p role="status">Loading…</p>
+          ) : (
+            <Outlet context={context} />
+          )}
         </main>
       </div>
       {/* Signing out after a period of no use (T-062, D-098). Without the

@@ -48,8 +48,11 @@ import { FileCleanup } from "./settings/FileCleanup";
 import { Code } from "./screens/Code";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
+import { PublishingSettings } from "./settings/Publishing";
 import { DublinCoreScreen } from "./settings/DublinCoreEditor";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
+import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
+import { AcceptInvitation } from "./screens/AcceptInvitation";
 import { ResetComplete } from "./screens/ResetComplete";
 import { ResetRequest } from "./screens/ResetRequest";
 import { SetUp } from "./screens/SetUp";
@@ -140,6 +143,7 @@ export const ROUTES: RouteObject[] = [
       { path: "/sign-in/set-up", element: <SetUp /> },
       { path: "/forgot", element: <ResetRequest /> },
       { path: "/reset", element: <ResetComplete /> },
+      { path: "/invitation", element: <AcceptInvitation /> },
       {
         path: "/",
         element: <Frame />,
@@ -168,7 +172,13 @@ export const ROUTES: RouteObject[] = [
               { path: "templates/:key", element: <TemplateScreen /> },
               { path: "templates/:key/dublin-core", element: <DublinCoreScreen /> },
               { path: "new-template", element: <TemplateScreen isNew /> },
+              // ID number types (T-047a).
+              { path: "identifier-types", element: <IdentifierTypeList /> },
+              { path: "identifier-types/:key", element: <IdentifierTypeScreen /> },
+              { path: "new-identifier-type", element: <IdentifierTypeScreen isNew /> },
               { path: "sign-in", element: <SignInSettings /> },
+              // The review step (S-085a).
+              { path: "publishing", element: <PublishingSettings /> },
               // Virus scanning (S-040).
               { path: "files", element: <FileScanSettings /> },
               // Software updates (T-060).

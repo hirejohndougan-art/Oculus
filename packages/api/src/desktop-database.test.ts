@@ -8,6 +8,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { request as httpRequest } from "node:http";
@@ -16,9 +17,18 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { checkPublicReaderConnection, checkWriterConnection, openDatabase, sql } from "@oculus/db";
+import {
+  checkPublicReaderConnection,
+  checkWriterConnection,
+  createDatabase,
+  grantWriterRole,
+  migrate,
+  openDatabase,
+  sql,
+  Sql,
+} from "@oculus/db";
 import { runDesktop } from "./desktop-cli.js";
-import { READER_ONLY_FAILED, runDesktopDatabase } from "./desktop-database-cli.js";
+import { READER_ONLY_FAILED, SETUP_LOCK, runDesktopDatabase } from "./desktop-database-cli.js";
 import {
   addPgpassEntries,
   addressFor,
@@ -426,6 +436,86 @@ describe("npm run desktop:database, then npm run desktop", () => {
     expect(third.asked).toEqual([]);
   });
 
+  it("says an unfinished install's migrations don't match this release's, and changes nothing (S-055)", async () => {
+    const n = names("mismatch");
+    const first = answers([ADMIN_PASSWORD, ACCOUNT_PASSWORD, "a different password"]);
+    expect(
+      await runDesktopDatabase({
+        env: env(),
+        ask: first.ask,
+        out: () => undefined,
+        err: () => undefined,
+        names: n,
+      }),
+    ).toBe(1);
+    // As if it had been migrated by another release.
+    const address = new URL(server.url);
+    address.pathname = `/${n.database}`;
+    address.password = ADMIN_PASSWORD;
+    const admin = openDatabase(address.toString(), { max: 1 });
+    try {
+      await admin.execute(
+        sql`UPDATE public.oculus_migrations SET sha256 = repeat('0', 64) WHERE name = '0001_migrations_table.sql'`,
+      );
+    } finally {
+      await admin.close();
+    }
+    // The owner's password is read from the pgpass file, as the launcher does.
+    process.env.PGPASSFILE = join(folder, "pgpass");
+    const second = answers([ACCOUNT_PASSWORD, ACCOUNT_PASSWORD]);
+    const lines: string[] = [];
+    const code = await runDesktopDatabase({
+      env: env(),
+      ask: second.ask,
+      out: (l) => lines.push(l),
+      err: (l) => lines.push(`ERR ${l}`),
+      names: n,
+    });
+    expect(code).toBe(1);
+    expect(lines.join("\n")).toContain("migrations don't match this release's");
+    expect(lines.join("\n")).not.toContain("isn't an Oculus database");
+    expect(second.asked).toEqual([]);
+  });
+
+  it("names what in an unfinished install the migrations don't make, and changes nothing (S-055)", async () => {
+    const n = names("foreign");
+    const first = answers([ADMIN_PASSWORD, ACCOUNT_PASSWORD, "a different password"]);
+    expect(
+      await runDesktopDatabase({
+        env: env(),
+        ask: first.ask,
+        out: () => undefined,
+        err: () => undefined,
+        names: n,
+      }),
+    ).toBe(1);
+    // Someone else's table in it.
+    const address = new URL(server.url);
+    address.pathname = `/${n.database}`;
+    address.password = ADMIN_PASSWORD;
+    const admin = openDatabase(address.toString(), { max: 1 });
+    try {
+      await admin.execute(sql`CREATE TABLE public.theirs (id int)`);
+    } finally {
+      await admin.close();
+    }
+    // The owner's password is read from the pgpass file, as the launcher does.
+    process.env.PGPASSFILE = join(folder, "pgpass");
+    const second = answers([ACCOUNT_PASSWORD, ACCOUNT_PASSWORD]);
+    const lines: string[] = [];
+    const code = await runDesktopDatabase({
+      env: env(),
+      ask: second.ask,
+      out: (l) => lines.push(l),
+      err: (l) => lines.push(`ERR ${l}`),
+      names: n,
+    });
+    expect(code).toBe(1);
+    expect(lines.join("\n")).toContain("Not made by Oculus's migrations: relation theirs.");
+    expect(lines.join("\n")).not.toContain("isn't an Oculus database");
+    expect(second.asked).toEqual([]);
+  });
+
   it("removes what it made, pgpass lines included, when making the database fails", async () => {
     // An upper-case writer name is refused by grantWriterRole after both roles and the database exist.
     const n = {
@@ -698,6 +788,211 @@ describe("npm run desktop:database, then npm run desktop", () => {
     expect(again).toBe(1);
     expect(lines.join("\n")).toContain("already has");
     expect(readFileSync(join(folder, "pgpass"), "utf8")).toBe(before);
+  });
+
+  /** Runs statements as the server's administrator, in `database` (default postgres). */
+  async function asAdmin(statements: Sql[], database = "postgres"): Promise<void> {
+    const url = new URL(server.url);
+    url.password = encodeURIComponent(ADMIN_PASSWORD);
+    url.pathname = `/${database}`;
+    const admin = openDatabase(url.href, { max: 1 });
+    try {
+      for (const statement of statements) await admin.execute(statement);
+    } finally {
+      await admin.close();
+    }
+  }
+  function adminUrlFor(database: string): string {
+    const url = new URL(server.url);
+    url.password = encodeURIComponent(ADMIN_PASSWORD);
+    url.pathname = `/${database}`;
+    return url.href;
+  }
+  async function present(n: { database: string; owner: string; writer: string }) {
+    const url = new URL(server.url);
+    url.password = encodeURIComponent(ADMIN_PASSWORD);
+    const admin = openDatabase(url.href, { max: 1 });
+    try {
+      return (
+        await admin.rows<{ what: string }>(sql`
+          SELECT 'database' AS what FROM pg_database WHERE datname = ${n.database}
+          UNION ALL SELECT rolname FROM pg_roles WHERE rolname IN (${n.owner}, ${n.writer})
+          ORDER BY 1`)
+      ).map((r) => r.what);
+    } finally {
+      await admin.close();
+    }
+  }
+  function runWith(n: { database: string; owner: string; writer: string }, list: string[]) {
+    const lines: string[] = [];
+    const { ask, asked } = answers(list);
+    const done = runDesktopDatabase({
+      env: env(),
+      ask,
+      out: (l) => lines.push(l),
+      err: (l) => lines.push(`ERR ${l}`),
+      names: n,
+    });
+    return { done, lines, asked };
+  }
+
+  it("offers to remove an unfinished earlier run's roles and empty database, then starts again (S-034d)", async () => {
+    const n = { database: "t034d_left", owner: "t034d_left_owner", writer: "t034d_left_app" };
+    // As a run killed after migrating and granting, before desktop.json.
+    await asAdmin([sql`CREATE ROLE t034d_left_owner LOGIN`, sql`CREATE ROLE t034d_left_app LOGIN`]);
+    await createDatabase(adminUrlFor("postgres"), n.database);
+    await asAdmin([sql`ALTER DATABASE t034d_left OWNER TO t034d_left_owner`]);
+    await migrate({ connectionString: adminUrlFor(n.database), log: () => undefined });
+    const inside = openDatabase(adminUrlFor(n.database), { max: 1 });
+    try {
+      await inside.transaction((tx) => grantWriterRole(tx, n.writer));
+    } finally {
+      await inside.close();
+    }
+
+    const run = runWith(n, [ADMIN_PASSWORD, "yes", ACCOUNT_PASSWORD, ACCOUNT_PASSWORD]);
+    expect(await run.done).toBe(0);
+    const said = run.lines.join("\n");
+    expect(said).toContain("left by an earlier try");
+    expect(said).toContain("Removed. Starting again");
+    expect(said).not.toContain("ERR");
+    expect(run.asked.some((q) => q.startsWith("Remove it and start again?"))).toBe(true);
+    expect(existsSync(join(folder, "desktop.json"))).toBe(true);
+  });
+
+  it("keeps leftovers unless told yes", async () => {
+    const n = { database: "t034d_no", owner: "t034d_no_owner", writer: "t034d_no_app" };
+    await asAdmin([sql`CREATE ROLE t034d_no_owner LOGIN`, sql`CREATE ROLE t034d_no_app LOGIN`]);
+    const run = runWith(n, [ADMIN_PASSWORD, "y"]);
+    expect(await run.done).toBe(1);
+    expect(run.lines.join("\n")).toContain("Nothing was changed");
+    expect(await present(n)).toEqual(["t034d_no_app", "t034d_no_owner"]);
+    expect(existsSync(join(folder, "desktop.json"))).toBe(false);
+  });
+
+  it("refuses, without asking, roles that have more than Oculus gives them or rights elsewhere", async () => {
+    const n = { database: "t034d_more", owner: "t034d_more_owner", writer: "t034d_more_app" };
+    await asAdmin([
+      sql`CREATE ROLE t034d_more_owner LOGIN CREATEDB`,
+      sql`CREATE ROLE t034d_more_app LOGIN`,
+      sql`GRANT CONNECT ON DATABASE postgres TO t034d_more_app`,
+    ]);
+    const run = runWith(n, [ADMIN_PASSWORD, "yes"]);
+    expect(await run.done).toBe(1);
+    const said = run.lines.join("\n");
+    expect(said).toContain(`"t034d_more_owner" has more than Oculus gives it`);
+    expect(said).toContain(`"t034d_more_app" owns or has rights on things outside`);
+    expect(run.asked).toHaveLength(1);
+    expect(await present(n)).toEqual(["t034d_more_app", "t034d_more_owner"]);
+    await asAdmin([sql`REVOKE CONNECT ON DATABASE postgres FROM t034d_more_app`]);
+  });
+
+  it("refuses a role that belongs to a group", async () => {
+    const n = { database: "t034d_grp", owner: "t034d_grp_owner", writer: "t034d_grp_app" };
+    await asAdmin([
+      sql`CREATE ROLE t034d_grp_owner LOGIN`,
+      sql`CREATE ROLE t034d_grp_app LOGIN`,
+      sql`GRANT pg_read_all_data TO t034d_grp_app`,
+    ]);
+    const run = runWith(n, [ADMIN_PASSWORD, "yes"]);
+    expect(await run.done).toBe(1);
+    expect(run.lines.join("\n")).toContain("member of a group");
+    expect(await present(n)).toEqual(["t034d_grp_app", "t034d_grp_owner"]);
+  });
+
+  it("refuses a database with that name and no roles, owned by the administrator: it may be someone's own", async () => {
+    const n = { database: "t034d_own", owner: "t034d_own_owner", writer: "t034d_own_app" };
+    await createDatabase(adminUrlFor("postgres"), n.database);
+    const run = runWith(n, [ADMIN_PASSWORD, "yes"]);
+    expect(await run.done).toBe(1);
+    expect(run.lines.join("\n")).toContain("may be someone's own");
+    expect(await present(n)).toEqual(["database"]);
+  });
+
+  it("refuses a leftover database that holds anything", async () => {
+    const n = { database: "t034d_full", owner: "t034d_full_owner", writer: "t034d_full_app" };
+    await asAdmin([sql`CREATE ROLE t034d_full_owner LOGIN`]);
+    await createDatabase(adminUrlFor("postgres"), n.database);
+    await asAdmin([sql`ALTER DATABASE t034d_full OWNER TO t034d_full_owner`]);
+    await asAdmin([sql`CREATE TABLE public.notes (body text)`], n.database);
+    const run = runWith(n, [ADMIN_PASSWORD, "yes"]);
+    expect(await run.done).toBe(1);
+    expect(run.lines.join("\n")).toContain(`"t034d_full" isn't empty`);
+    expect(await present(n)).toEqual(["database", "t034d_full_owner"]);
+  });
+
+  it("checks the leftovers again after yes, and removes nothing that changed meanwhile (Stage 2 review)", async () => {
+    const n = { database: "t034d_race", owner: "t034d_race_owner", writer: "t034d_race_app" };
+    await asAdmin([sql`CREATE ROLE t034d_race_owner LOGIN`, sql`CREATE ROLE t034d_race_app LOGIN`]);
+    await createDatabase(adminUrlFor("postgres"), n.database);
+    await asAdmin([sql`ALTER DATABASE t034d_race OWNER TO t034d_race_owner`]);
+    const lines: string[] = [];
+    const list = [ADMIN_PASSWORD];
+    const code = await runDesktopDatabase({
+      env: env(),
+      ask: async (question: string) => {
+        if (question.startsWith("Remove it and start again?")) {
+          // Another run (or a person) puts something in it while the question waits.
+          await asAdmin([sql`CREATE TABLE public.notes (body text)`], n.database);
+          return "yes";
+        }
+        return list.shift();
+      },
+      out: (l) => lines.push(l),
+      err: (l) => lines.push(`ERR ${l}`),
+      names: n,
+    });
+    expect(code).toBe(1);
+    expect(lines.join("\n")).toContain("changed while you were answering");
+    expect(await present(n)).toEqual(["database", "t034d_race_app", "t034d_race_owner"]);
+  });
+
+  it("runs once at a time: a second window waits for the first, and a dead run's lock is taken over (Stage 2 review)", async () => {
+    // A lock held by a running process (this test's parent).
+    writeFileSync(join(folder, SETUP_LOCK), String(process.ppid));
+    const first = answers([ADMIN_PASSWORD]);
+    const lines: string[] = [];
+    const code = await runDesktopDatabase({
+      env: env(),
+      ask: first.ask,
+      out: (l) => lines.push(l),
+      err: (l) => lines.push(`ERR ${l}`),
+      names: names("lock"),
+    });
+    expect(code).toBe(1);
+    expect(first.asked).toEqual([]);
+    expect(lines.join("\n")).toContain("Another window is already setting up");
+    // One left by a process that has ended: taken over, and released after.
+    writeFileSync(join(folder, SETUP_LOCK), "2147483646");
+    const second = answers([undefined]);
+    await runDesktopDatabase({
+      env: env(),
+      ask: second.ask,
+      out: () => undefined,
+      err: () => undefined,
+      names: names("lock"),
+    });
+    expect(second.asked.length).toBe(1);
+    expect(existsSync(join(folder, SETUP_LOCK))).toBe(false);
+    expect(lines.join("\n")).toContain(join(folder, SETUP_LOCK));
+    // A lock with no ID in it, or one twelve hours old (its ID perhaps reused), is taken over.
+    for (const [text, hoursAgo] of [
+      ["", 1],
+      [String(process.ppid), 13],
+    ] as const) {
+      writeFileSync(join(folder, SETUP_LOCK), text);
+      const when = new Date(Date.now() - hoursAgo * 3_600_000);
+      utimesSync(join(folder, SETUP_LOCK), when, when);
+      const again = answers([undefined]);
+      await runDesktopDatabase({
+        env: env(),
+        ask: again.ask,
+        out: () => undefined,
+        err: () => undefined,
+        names: names("lock"),
+      });
+      expect([text, again.asked.length]).toEqual([text, 1]);
+    }
   });
 
   it("refuses when desktop.json already names a database, before asking anything", async () => {

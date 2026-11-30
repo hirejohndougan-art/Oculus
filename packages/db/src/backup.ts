@@ -33,7 +33,6 @@
  * ends them and removes every temporary file.
  */
 import { execFile, spawn } from "node:child_process";
-import { once } from "node:events";
 import { createHash, randomBytes } from "node:crypto";
 import { constants as fsConstants, existsSync, readdirSync } from "node:fs";
 import { link, lstat, open, rm, unlink, type FileHandle } from "node:fs/promises";
@@ -289,9 +288,43 @@ interface ToolIo {
   feed?: (input: Writable) => Promise<void>;
 }
 
-/** Writes a chunk, waiting while the pipe is full. */
+/**
+ * Writes a chunk, waiting while the pipe is full. A pipe destroyed while
+ * full never emits 'drain' (the tool exited exactly at a chunk boundary, or
+ * its runner destroyed the pipe when it exited): the wait is raced against
+ * the pipe closing, so it rejects instead of hanging (S-034c, item 12).
+ */
 export async function writeAll(stream: Writable, chunk: Buffer): Promise<void> {
-  if (!stream.write(chunk)) await once(stream, "drain");
+  if (stream.destroyed || stream.writableEnded) throw pipeClosed();
+  if (stream.write(chunk)) return;
+  // A write that destroys the pipe emits 'close' on the next tick: caught below.
+  await new Promise<void>((resolvePromise, rejectPromise) => {
+    const settle = (error?: unknown): void => {
+      stream.off("drain", onDrain);
+      stream.off("close", onClose);
+      stream.off("error", onError);
+      if (error === undefined) resolvePromise();
+      else rejectPromise(error instanceof Error ? error : pipeClosed());
+    };
+    const onDrain = (): void => {
+      settle();
+    };
+    const onClose = (): void => {
+      settle(pipeClosed());
+    };
+    const onError = (error: unknown): void => {
+      settle(error);
+    };
+    stream.on("drain", onDrain);
+    stream.on("close", onClose);
+    stream.on("error", onError);
+  });
+}
+
+function pipeClosed(): Error {
+  return Object.assign(new Error("The tool's input closed before it read everything."), {
+    code: "EPIPE",
+  });
 }
 
 /**
@@ -347,6 +380,8 @@ async function runTool(
     child.on("exit", (_code, sig) => {
       // The watchdog was killed: end the tool now, so its pipes close.
       if (sig !== null) killGroup("SIGKILL");
+      // Nothing reads the input any more: a write waiting for 'drain' ends.
+      (child.stdio[3] as Writable | null)?.destroy();
     });
     child.on("close", (code) => {
       resolvePromise(code);
@@ -437,7 +472,12 @@ async function runToolDirect(
   };
   const closed = new Promise<number | null>((resolvePromise) => {
     child.on("error", () => {
+      child.stdin?.destroy();
       resolvePromise(null);
+    });
+    child.on("exit", () => {
+      // Nothing reads the input any more: a write waiting for 'drain' ends.
+      child.stdin?.destroy();
     });
     child.on("close", (code) => {
       resolvePromise(code);
@@ -981,6 +1021,39 @@ export interface RestoreResult {
   pending: string[];
   /** A stop was asked for after pg_restore had committed; the restore is complete and checked. */
   stoppedAfterCommit: boolean;
+  /** What the restore ended once it was checked, so nothing from the backup lets anyone in (S-060c). */
+  signedOut: RestoreSignOut;
+}
+
+/**
+ * What a restore ends once the restored database is checked (S-060c, from
+ * the Phase 2 security review's L6). A backup holds the sign-ins of its own
+ * moment: sessions since ended, reset links since used or revoked. Restored
+ * as they were, they would let in whoever held them, which matters most in
+ * the incident a restore often answers. So every account's
+ * `sessions_valid_after` moves to now (every session from before is dead),
+ * the restored sessions are deleted, and the reset links still pending are
+ * deleted. Pending invitations and open two-step reset links are only
+ * counted, for a person to settle in People: revoking an invitation needs
+ * an active system admin (`invitations_settle_once`) and deleting a two-step
+ * reset link would drop the new set-up it requires. Tables a backup older
+ * than their migration lacks are skipped.
+ */
+export interface RestoreSignOut {
+  /** Accounts whose earlier sign-ins no longer count. */
+  readonly accounts: number;
+  /** Sessions restored from the backup and deleted. */
+  readonly sessions: number;
+  /** Password reset links that were still pending, deleted. */
+  readonly resetLinks: number;
+  /** Invitations still pending in the backup, left for a person to check. */
+  readonly pendingInvitations: number;
+  /**
+   * Accounts with a two-step reset link (an enrolment token) still open in
+   * the backup: it works again until it expires, with the backup's password.
+   * Left for a person: deleting it would drop the requirement it carries.
+   */
+  readonly openTwoStepResets: number;
 }
 
 /**
@@ -1259,11 +1332,90 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
     // asked for meanwhile, since it is what says whether the restore is good.
     options.onCommitted?.();
     log("Checking the restored database against the manifest...");
-    await verify(session, manifest, options.noPrivileges === true, roleBefore);
-    return { manifest, pending, stoppedAfterCommit };
+    try {
+      await verify(session, manifest, options.noPrivileges === true, roleBefore);
+    } catch (error) {
+      // The check refused the database, which already holds the backup's
+      // sign-ins and reset links: end them anyway (S-060's review), so a
+      // database someone goes on to use against this advice doesn't also
+      // take sign-ins from before the restore. The check's own error stands.
+      await signEveryoneOut(session).catch(() => undefined);
+      throw error;
+    }
+    log("Signing everyone out of the restored database...");
+    const signedOut = await signEveryoneOut(session);
+    return { manifest, pending, stoppedAfterCommit, signedOut };
   } finally {
     await session?.close().catch(() => undefined);
     await space.remove();
+  }
+}
+
+/** Ends every sign-in a restored backup carries (RestoreSignOut), in one transaction. */
+async function signEveryoneOut(session: Session): Promise<RestoreSignOut> {
+  try {
+    const [has] = await session.rows<{
+      valid_after: boolean;
+      sessions: boolean;
+      resets: boolean;
+      invitations: boolean;
+      enrolments: boolean;
+    }>(sql`
+      SELECT EXISTS (
+               SELECT 1 FROM pg_catalog.pg_attribute
+               WHERE attrelid = pg_catalog.to_regclass('public.users')
+                 AND attname = 'sessions_valid_after' AND NOT attisdropped
+             ) AS valid_after,
+             pg_catalog.to_regclass('public.sessions') IS NOT NULL AS sessions,
+             pg_catalog.to_regclass('public.password_resets') IS NOT NULL AS resets,
+             pg_catalog.to_regclass('public.invitations') IS NOT NULL AS invitations,
+             pg_catalog.to_regclass('public.second_step_enrolment_tokens') IS NOT NULL
+               AS enrolments`);
+    if (has === undefined) throw new Error("the catalog query returned no row");
+    await session.control("BEGIN");
+    // Sessions first, so they are counted (moving an account's
+    // sessions_valid_after ends its sessions too, by 0010's trigger).
+    const sessions = has.sessions ? await session.execute(sql`DELETE FROM public.sessions`) : 0;
+    // Forward only, to the database's clock (0010's trigger checks both):
+    // a session copied in later, from before now, still doesn't count.
+    const accounts = has.valid_after
+      ? await session.execute(sql`
+          UPDATE public.users SET sessions_valid_after = pg_catalog.clock_timestamp()
+          WHERE sessions_valid_after < pg_catalog.clock_timestamp()`)
+      : 0;
+    const resetLinks = has.resets
+      ? await session.execute(sql`
+          DELETE FROM public.password_resets WHERE used_at IS NULL AND revoked_at IS NULL`)
+      : 0;
+    const [invited] = has.invitations
+      ? await session.rows<{ n: number }>(sql`
+          SELECT pg_catalog.count(*)::pg_catalog.int4 AS n FROM public.invitations
+          WHERE accepted_at IS NULL AND revoked_at IS NULL
+            AND expires_at > pg_catalog.clock_timestamp()`)
+      : [];
+    const [enrolling] = has.enrolments
+      ? await session.rows<{ n: number }>(sql`
+          SELECT pg_catalog.count(DISTINCT user_id)::pg_catalog.int4 AS n
+          FROM public.second_step_enrolment_tokens
+          WHERE expires_at > pg_catalog.clock_timestamp()`)
+      : [];
+    await session.control("COMMIT");
+    return {
+      accounts,
+      sessions,
+      resetLinks,
+      pendingInvitations: invited?.n ?? 0,
+      openTwoStepResets: enrolling?.n ?? 0,
+    };
+  } catch (error) {
+    if (session.transactionState() !== "idle") {
+      await session.control("ROLLBACK").catch(() => undefined);
+    }
+    throw new BackupError(
+      "restore_failed",
+      "The backup was restored and checked, but signing everyone out of it failed, so sessions and reset links from the backup may still work. Don't use this database: drop it and restore again.",
+      { cause: error },
+    );
   }
 }
 

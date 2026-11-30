@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 /**
  * The service layer: the one writer of records and their related rows
  * (T-032, D-067).
@@ -98,12 +99,21 @@ import {
   isOrganizationId,
   isPlainObject,
   isRecordId,
+  isSessionId,
   isSiteId,
+  holdsForWholeCatalog,
   issue,
   newRecordId,
   readPlainData,
   templateMoveChanges,
   validateRecord,
+  findingAidFromUnits,
+  MAX_EAD_EXPORT_BYTES,
+  valueFitsField,
+  writeEad,
+  type EadExportField,
+  type EadExportUnit,
+  type EadVersion,
   type CatalogRecord,
   type Issue,
   type JsonValue,
@@ -112,12 +122,15 @@ import {
   type Permission,
   type RecordId,
   type RecordIdentifiers,
+  type SessionId,
   type SiteId,
   type WorkflowAction,
   type WorkflowState,
 } from "@oculus/core";
 import {
   RecordAccess,
+  NOT_PERMITTED_MESSAGE,
+  actorUser,
   createPermissions,
   publishPermission,
   editPermissions,
@@ -132,17 +145,38 @@ import type { FileStore } from "./file-store.js";
 import { fileScanQueue, type FileScanner, type FileScanQueueOptions } from "./file-scans.js";
 import type { ThumbnailRenderer } from "./thumbnails.js";
 import { fileOperations, type FileOperations } from "./files.js";
+import {
+  blockedIssues,
+  dryRunOf,
+  storedFileId,
+  findEadImports,
+  planFromInput,
+  readImportInput,
+  type EadImportOperations,
+} from "./ead-import.js";
 import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
+import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
+import { themeOperations, type ThemeOperations } from "./themes.js";
 import {
+  approvalRequired,
   changeWorkflowState,
+  decidePendingChange,
+  insertPendingChange,
+  listPendingChanges as listPendingChangesIn,
+  readPendingChange as readPendingChangeIn,
+  type PendingChange,
   checkWriterConnection,
   deleteRecord as deleteStoredRecord,
   fixedMessages,
   insertRecord,
   isActorId,
+  insertEadImport,
+  readEadImportContent,
+  readEadImportTop,
+  sessionIsUsable,
   lockArrangement,
   lockDefinition,
   linkedIds,
@@ -162,11 +196,17 @@ import {
   readRecordPlace,
   readStoredRecord,
   readTemplate,
+  readIdentifierTypes,
+  effectiveEntries,
+  findingAidUnitIds,
+  MAX_STAFF_FINDING_AID_UNITS,
   readVersion,
   readVersionSummaries,
   compareVersions,
   grantsScopedTo,
   hasRecordsBelow,
+  onAgreedLoan,
+  accessionUses,
   childrenOffSite,
   readWorkflowState,
   recordsInState,
@@ -213,13 +253,21 @@ export interface ServiceContext {
    * site).
    */
   readonly siteId?: SiteId | null;
+  /**
+   * The session the request came through (T-019d2, D-052, D-128): the
+   * person's grants then leave out every site with a password this session
+   * hasn't unlocked (db `loadAccess`), in every operation. Left out for jobs
+   * and commands, which no site password limits.
+   */
+  readonly sessionId?: SessionId | null;
 }
 
-/** The context as read: the organization, the actor and the working site. */
+/** The context as read: the organization, the actor, the working site and the session. */
 interface Who {
   readonly organizationId: OrganizationId;
   readonly actor: string;
   readonly siteId: SiteId | null;
+  readonly sessionId: SessionId | null;
 }
 
 /** A refusal: what is wrong, and for an edit conflict what changed since (names only, T-031). */
@@ -428,6 +476,18 @@ export interface RecordAbilities {
 }
 
 /** A record as read (staff view: every field). */
+/** An EAD export (T-059b): the file and what was left out of it. */
+export interface FindingAidFile {
+  readonly xml: string;
+  /** A download name: the top unit's ID and the version, `….xml`. */
+  readonly fileName: string;
+  readonly version: EadVersion;
+  /** How many units the file holds. */
+  readonly units: number;
+  /** Values left out (field keys and labels only) and units out of the person's sight. */
+  readonly notices: readonly Issue[];
+}
+
 export interface ReadRecord {
   readonly record: CatalogRecord;
   readonly version: number;
@@ -502,9 +562,27 @@ export interface RecordService
     ShareOperations,
     FileOperations,
     AccessionOperations,
-    StorageOperations {
+    StorageOperations,
+    ThemeOperations,
+    LoanOperations,
+    EadImportOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
+  /**
+   * An EAD file (T-059b, D-107, D-120) of an archival unit and the units
+   * below it on its site, for someone who may view it (`records.view`).
+   * Units below that they may not view are left out with everything under
+   * them. Staff-only values go in, each marked `audience="internal"`, and
+   * the file's header says so; numbers of identifier types that aren't
+   * public too. `options.version`: `ead2002` (the default, TARO's) or `ead3`.
+   * Refused for a record that isn't an archival unit (`not_archival_unit`)
+   * and past `MAX_STAFF_FINDING_AID_UNITS` units (`too_many_units`).
+   */
+  exportFindingAid(
+    context: ServiceContext,
+    recordId: RecordId,
+    options?: { readonly version?: unknown },
+  ): Promise<ServiceResult<FindingAidFile>>;
   /**
    * The record's history, oldest first, without content (T-043, D-082):
    * `records.view` and `records.history` where the record is now (D-072:
@@ -546,6 +624,49 @@ export interface RecordService
     draft: unknown,
     options?: CreateOptions,
   ): Promise<ServiceResult<SavedRecord>>;
+  /**
+   * While the organization's approval step is on (T-035b1, D-140): proposes
+   * an edit of a published record instead of saving it. The same draft and
+   * options `updateRecord` takes; checked now only for who may edit the
+   * record, that it is published and at `expectedVersion`, and that no
+   * other change of it waits (`already_pending`). Saved as it was asked.
+   */
+  proposeRecordChange(
+    context: ServiceContext,
+    recordId: RecordId,
+    draft: unknown,
+    options: UpdateOptions,
+  ): Promise<ServiceResult<PendingChange>>;
+  /** The waiting changes of records the person may see (at most 200, oldest first). */
+  listPendingChanges(context: ServiceContext): Promise<ServiceResult<readonly PendingChange[]>>;
+  /** One proposed change, for someone who may see its record (any state). */
+  readPendingChange(
+    context: ServiceContext,
+    changeId: string,
+  ): Promise<ServiceResult<PendingChange>>;
+  /**
+   * Approves a waiting change: the person needs the publish permission for
+   * the record (it changes what the public sees) and the edit permission;
+   * the update runs then, at the version it was proposed from, through
+   * every check a save makes. A refusal (the record changed since, a check
+   * that fails now) changes nothing and the change keeps waiting.
+   */
+  approveRecordChange(
+    context: ServiceContext,
+    changeId: string,
+    options?: { readonly reason?: string },
+  ): Promise<ServiceResult<{ readonly change: PendingChange; readonly saved: SavedRecord }>>;
+  /** Rejects a waiting change (the publish permission for the record). */
+  rejectRecordChange(
+    context: ServiceContext,
+    changeId: string,
+    options?: { readonly reason?: string },
+  ): Promise<ServiceResult<PendingChange>>;
+  /** Takes back one's own waiting change. */
+  withdrawRecordChange(
+    context: ServiceContext,
+    changeId: string,
+  ): Promise<ServiceResult<PendingChange>>;
   /**
    * Replaces the record's content with `draft` (its kind can't change; its
    * ID, organization and timestamps are the service's), checked, as its
@@ -821,12 +942,12 @@ const WRONG_ORGANIZATION = "This names another organization than the one you are
 
 /** The context, read safely: the organization, actor and working site, or a refusal. */
 function readContext(context: unknown): ServiceResult<Who> {
-  const extra = keyBeyond(context, new Set(["organizationId", "actor", "siteId"]));
+  const extra = keyBeyond(context, new Set(["organizationId", "actor", "siteId", "sessionId"]));
   if (extra !== undefined) {
     return refusal(
       ["context", extra],
       "unknown_property",
-      "The context is organizationId, actor and siteId.",
+      "The context is organizationId, actor, siteId and sessionId.",
     );
   }
   const organizationId = ownValue(context, "organizationId");
@@ -853,7 +974,15 @@ function readContext(context: unknown): ServiceResult<Who> {
       "The working site must be a lowercase version 4 UUID, or null.",
     );
   }
-  return { ok: true, value: { organizationId, actor, siteId } };
+  const sessionId = ownValue(context, "sessionId") ?? null;
+  if (sessionId !== null && !isSessionId(sessionId)) {
+    return refusal(
+      ["context", "sessionId"],
+      "invalid_session",
+      "The session must be a lowercase version 4 UUID, or null.",
+    );
+  }
+  return { ok: true, value: { organizationId, actor, siteId, sessionId } };
 }
 
 /** Options read safely: only `allowed` keys, own data properties. */
@@ -908,9 +1037,8 @@ async function templateMoveIssues(
   const unreadable = [
     issue(["templateKey"], "unknown_template", "The record's templates can't be read."),
   ];
-  const toKey = after.templateKey ?? "";
-  // A stored record always names its template (0002: NOT NULL).
-  const fromKey = before.templateKey ?? "";
+  const toKey = after.templateKey;
+  const fromKey = before.templateKey;
   await lockDefinition(tx, org, "template", fromKey);
   const [from, to] = [await readTemplate(tx, org, fromKey), await readTemplate(tx, org, toKey)];
   if (!from?.ok || !to?.ok) return unreadable;
@@ -1172,6 +1300,33 @@ async function moveIssues(
         "Roles on its site are granted for this unit. Change those grants first.",
       );
     }
+    // A record an agreed loan names keeps its site, for everyone (Stage 2
+    // review of T-018b): a loan shows only to people who may view every
+    // record it names, so moving its lender or an item to another site took
+    // an overdue loan off its own site's lists with nothing in its history.
+    if (await onAgreedLoan(tx, org, recordId)) {
+      return refusal(
+        ["siteId"],
+        "on_agreed_loan",
+        "An agreed loan names this record, so it stays on its site until the loan is closed.",
+      );
+    }
+    // A record an accession names (as produced, or as its source) or an
+    // agent with contact details carries that accession or contact into the
+    // other site's donor register (S-059a, D-148): moving it takes
+    // `donors.edit` on the site it leaves and on the one it goes to.
+    if (!checker.access.systemManager) {
+      const uses = await accessionUses(tx, org, recordId);
+      const holds = (site: SiteId | null | undefined) =>
+        site != null && holdsForWholeCatalog(checker.access, "donors.edit", site);
+      if ((uses.produced || uses.source) && !(holds(from.siteId) && holds(to.siteId))) {
+        return refusal(
+          ["siteId"],
+          "in_donor_register",
+          "An accession or a donor's contact details name it. Someone who works with donors on both sites can move it.",
+        );
+      }
+    }
     // Units filed under it and scans of it stay on its site: only a system
     // manager leaves them behind (items belong to one site).
     if (!checker.access.systemManager && (await hasRecordsBelow(tx, org, recordId))) {
@@ -1360,6 +1515,14 @@ function inheritsFromHidden(): ServiceRefusal {
 }
 
 /** Makes the service over `db`, a pool connected as the writer role. */
+
+/** How long a staff EAD export may take, each statement and in all (T-059b's review). */
+export const EAD_EXPORT_TIME_LIMIT_MS = 60_000;
+
+function exportTimeout(): ServiceResult<never> {
+  return refusal([], "timeout", "The finding aid took too long to read; export a unit lower down.");
+}
+
 export function createService(db: Database, options: ServiceOptions = {}): RecordService {
   const clock = options.now ?? (() => new Date());
   const attempts = options.attempts ?? 3;
@@ -1747,6 +1910,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               ),
             );
           }
+          // Who the definition change log names (migration 0058, D-117):
+          // its triggers read this for the rest of the transaction only.
+          await tx.rows(
+            sql`SELECT pg_catalog.set_config('oculus.actor', ${who.value.actor}, true)`,
+          );
+          // The session whose site unlocks the person's grants follow (db
+          // loadAccess, T-019d2); empty for a job, which nothing locks.
+          await tx.rows(
+            sql`SELECT pg_catalog.set_config('oculus.session', ${who.value.sessionId ?? ""}, true)`,
+          );
           const result = await work(tx, who.value);
           if (!result.ok) throw new Refused(result);
           return result;
@@ -1807,7 +1980,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     tx: Queryable,
     record: CatalogRecord,
   ): Promise<readonly Issue[]> {
-    const template = await readTemplate(tx, record.organizationId, record.templateKey ?? "");
+    const template = await readTemplate(tx, record.organizationId, record.templateKey);
     if (!template?.ok) {
       return [issue(["templateKey"], "unknown_template", "The record's template can't be read.")];
     }
@@ -1931,6 +2104,459 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     return denied ?? { ok: true, place, checker: allowed.value };
   }
 
+  /**
+   * The update a save makes (updateRecord's), in a transaction already
+   * open: also what approving a proposed change runs (T-035b1, D-140), so a
+   * change becomes public only through every check a save makes.
+   */
+  async function updateRecordIn(
+    tx: Queryable,
+    who: Who,
+    recordId: RecordId,
+    draftInput: unknown,
+    updateOptions: unknown,
+  ): Promise<ServiceResult<SavedRecord>> {
+    const org = who.organizationId;
+    if (!isRecordId(recordId)) {
+      return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
+    }
+    const opts = readOptions(updateOptions, [
+      "expectedVersion",
+      "identifiers",
+      "confirmDropped",
+      "confirmTemplateMove",
+      "reason",
+    ]);
+    if (!opts.ok) return opts;
+    const expected = readExpectedVersion(opts.value);
+    if (!expected.ok) return expected;
+    const reason = readReason(opts.value);
+    if (!reason.ok) return reason;
+    const confirmed = readConfirmDropped(opts.value);
+    if (!confirmed.ok) return confirmed;
+    const confirmedMove = readConfirmTemplateMove(opts.value);
+    if (!confirmedMove.ok) return confirmedMove;
+    const draft = readDraft(draftInput, org, "update");
+    if (!draft.ok) return draft;
+    const namedId = own(draft.value, "id");
+    if (namedId !== undefined && namedId !== recordId) {
+      return refusal(["id"], "wrong_record", "The draft is of another record.");
+    }
+    const content = contentOf(draft.value);
+
+    const allowed = await accessFor(tx, who);
+    if (!allowed.ok) return allowed;
+    const checker = allowed.value;
+    // Decide from the row as committed whether the edit moves the record
+    // (a unit's parent or level, an asset's represented record), and if
+    // so take the arrangement lock before the row's lock (D-065). A
+    // person with scoped grants holds it already (RecordAccess).
+    const seen = await readRecordPlace(tx, org, recordId);
+    if (seen === undefined) return noSuchRecord();
+    if (movesInArrangement(seen, content)) await lockArrangement(tx, org);
+    const identifiers = own(opts.value, "identifiers");
+    // The records below it first, so none is published meanwhile
+    // (S-020), when the edit may go ahead and can change what they
+    // inherit (S-028).
+    const atStake = await belowAtStake(
+      tx,
+      checker,
+      org,
+      recordId,
+      expected.value,
+      { all: [], any: editPermissions(seen.kind) },
+      (stored) => ({
+        fields: {},
+        ...(stored.siteId === undefined ? {} : { siteId: stored.siteId }),
+        ...content,
+        kind: stored.kind,
+        id: stored.id,
+        organizationId: org,
+        createdAt: stored.createdAt,
+        updatedAt: stored.updatedAt,
+      }),
+      identifiers !== undefined,
+    );
+    const lockedBelow = atStake ? await lockBelow(tx, checker, org, recordId) : undefined;
+    // Then the row, and its place as it stays until COMMIT: that is what
+    // the permissions are checked against.
+    const place = await lockedPlace(tx, org, recordId, "no_key_update");
+    if (place === undefined) return noSuchRecord();
+    const mayEdit = await checker.onRecord(
+      {
+        kind: place.kind,
+        id: recordId,
+        parentId: place.parentId,
+        represents: place.represents,
+        siteId: place.siteId,
+      },
+      [],
+      editPermissions(place.kind),
+    );
+    if (mayEdit) return mayEdit;
+    // Then the records above it (S-020), so what it inherits holds still.
+    if (!checker.access.systemManager) {
+      const above = await lockAbove(tx, org, [recordId]);
+      if (above) return above;
+    }
+    if (content.kind !== undefined && content.kind !== place.kind) {
+      return refusal(
+        ["kind"],
+        "kind_changed",
+        "A record's kind never changes; make a new record instead.",
+      );
+    }
+    if (place.version !== expected.value) {
+      const conflict = await versionConflict(tx, org, recordId, expected.value);
+      return {
+        ok: false,
+        issues: [
+          issue(
+            ["options", "expectedVersion"],
+            "version_conflict",
+            `The record was saved by someone else since version ${String(expected.value)}; it is now at version ${String(place.version)}. Read it again.`,
+          ),
+        ],
+        ...(conflict === undefined ? {} : { conflict }),
+      };
+    }
+    // Saved between the first look and the lock: the lock decision may
+    // be stale, so start again.
+    if (seen.version !== place.version) return retryRefusal();
+    const stored = await readStoredRecord(tx, org, recordId);
+    if (stored === undefined) {
+      return refusal(["recordId"], "unknown_record", "The organization has no such record.");
+    }
+    if (!stored.ok) {
+      return refusal(
+        ["recordId"],
+        "unreadable_record",
+        "The stored record no longer reads as a valid record; it needs repair.",
+      );
+    }
+    const before = stored.value.record;
+    // Confirming that a published record's values may become public
+    // changes the public output at once (D-076).
+    // (The row is locked, so its state holds.)
+    const state = await readWorkflowState(tx, org, recordId);
+    if (state?.state === "published" && (confirmedMove.value?.size ?? 0) > 0) {
+      const denied = await publicChangeRefused(tx, who, recordId, "confirm_made_public");
+      if (denied) return denied;
+    }
+    // What its public output shows from other records now (S-020): an
+    // edit may add sources only the editor can see.
+    const sourcesBefore =
+      state?.state === "published"
+        ? ((await publicValueSources(tx, org, recordId)) ?? [])
+        : undefined;
+    const stamp = now();
+    if (!stamp.ok) return stamp;
+    const valid = validateRecord({
+      fields: {},
+      // A draft that leaves out the home site keeps it (D-074): a record
+      // leaves its site only by naming another.
+      ...(before.siteId === undefined ? {} : { siteId: before.siteId }),
+      ...content,
+      kind: before.kind,
+      id: before.id,
+      organizationId: org,
+      createdAt: before.createdAt,
+      updatedAt: later(before.updatedAt, stamp.value),
+    });
+    if (!valid.ok) return valid;
+    const record = valid.value;
+    // Moving it (another parent, another represented record) needs the
+    // permission where it leaves and where it goes.
+    const moved = await moveIssues(tx, checker, recordId, before, record);
+    if (moved) return moved;
+    // What the published records below it (and scans of them) show from
+    // other records now (S-020), if the edit can change what they
+    // inherit (S-028): the same answer `belowAtStake` gave, now under
+    // the row lock (the record is still at the version it read).
+    const watching =
+      !checker.access.systemManager &&
+      (identifiers !== undefined || changesInheritance(before, record));
+    if (watching && lockedBelow === undefined) return retryRefusal();
+    const watch = watching
+      ? await watchDependents(tx, checker, org, recordId, placeIds(record), lockedBelow)
+      : NOTHING_WATCHED;
+    if (!watch.ok) return watch;
+    const dependentsBefore = watch.watched;
+    const compared = compareRecords(before, record);
+    if (!compared.ok) return compared;
+    if (compared.value.differences.length === 0 && identifiers === undefined) {
+      return {
+        ok: true,
+        value: Object.freeze({ record: before, version: stored.value.version, changed: false }),
+      };
+    }
+    let version = stored.value.version;
+    let saved = before;
+    if (compared.value.differences.length > 0) {
+      const below = await hiddenChildrenIssue(tx, checker, before, record, before.siteId ?? null);
+      if (below) return below;
+      const hiddenLinks = await checker.hiddenAmong(addedLinks(record, before));
+      const problems = await recordCheckIssues(tx, record, before, {
+        messages: "own",
+        identifierFields: false,
+        hiddenLinks,
+        hiddenParent: await parentHidden(checker, record),
+      });
+      if (problems.length > 0) return { ok: false, issues: problems };
+      if (before.templateKey !== record.templateKey) {
+        const moved = await templateMoveIssues(tx, before, record, confirmedMove.value);
+        if (moved.length > 0) return { ok: false, issues: moved };
+      }
+      const updated = await updateStoredRecord(tx, record, {
+        expectedVersion: expected.value,
+        actor: who.actor,
+        ...(reason.value === undefined ? {} : { reason: reason.value }),
+      });
+      if (!updated.ok) return updated;
+      version = updated.value.version;
+      saved = record;
+    }
+    if (identifiers !== undefined) {
+      // The template's versions can't change before COMMIT (the checks
+      // above took this lock when the record itself changed).
+      await lockDefinition(tx, org, "template", saved.templateKey);
+      const set = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
+      if (!set.ok) return set;
+    }
+    const fieldProblems = await identifierFieldProblems(tx, saved);
+    if (fieldProblems.length > 0) return { ok: false, issues: fieldProblems };
+    const terms = await refreshTerms(tx, org, recordId);
+    if (terms) return terms;
+    const unpublishable = await publishedStillPasses(tx, org, recordId, "own");
+    if (unpublishable) return unpublishable;
+    if (sourcesBefore !== undefined) {
+      const hidden = await hiddenSourcesRefusal(tx, checker, org, recordId, sourcesBefore);
+      if (hidden) return hidden;
+    }
+    const below = await dependentsRefusal(tx, checker, org, dependentsBefore);
+    if (below) return below;
+    return {
+      ok: true,
+      value: Object.freeze({
+        record: saved,
+        version,
+        changed: compared.value.differences.length > 0,
+      }),
+    };
+  }
+
+  const unknownChange = (): ServiceRefusal =>
+    refusal(["changeId"], "unknown_change", "There is no such proposed change here.");
+  const notPending = (): ServiceRefusal =>
+    refusal(
+      ["changeId"],
+      "not_pending",
+      "This change was already approved, rejected or withdrawn.",
+    );
+
+  /** A decision's optional reason: 1 to 2,000 characters. */
+  function decisionReason(options: unknown): ServiceResult<string | undefined> {
+    const opts = readOptions(options, ["reason"]);
+    if (!opts.ok) return opts;
+    const reason = readReason(opts.value);
+    if (!reason.ok) return reason;
+    if (reason.value !== undefined && (reason.value.length < 1 || reason.value.length > 2000)) {
+      return refusal(["options", "reason"], "invalid_reason", "A reason is 1 to 2,000 characters.");
+    }
+    return reason;
+  }
+
+  /**
+   * Whether the approval step holds changes of the record (T-035b1, D-140):
+   * the step is on (T-035a, D-137), and the record is published or a
+   * published record depends on it (one filed below it, or a scan of it or
+   * of one below). A published record shows values it inherits from records
+   * above it that aren't published themselves (D-016, D-076), so an edit of
+   * such a record changes public output as surely as an edit of a published
+   * one (the Stage 2 review's finding).
+   */
+  async function reviewHolds(
+    tx: Queryable,
+    org: OrganizationId,
+    recordId: RecordId,
+  ): Promise<boolean> {
+    if (!(await approvalRequired(tx, org))) return false;
+    const state = await readWorkflowState(tx, org, recordId);
+    if (state?.state === "published") return true;
+    return (await recordDependents(tx, org, recordId)).some((d) => d.published);
+  }
+
+  /**
+   * While the approval step holds the record's changes (`reviewHolds`), it
+   * isn't changed directly: its edits are proposed for review. Asked at the
+   * end of a write, under the row lock the write took, so it can't race a
+   * publish of the record; the refusal rolls the write back.
+   */
+  async function heldForReview(
+    tx: Queryable,
+    org: OrganizationId,
+    recordId: RecordId,
+  ): Promise<ServiceRefusal | undefined> {
+    if (!(await reviewHolds(tx, org, recordId))) return undefined;
+    return refusal(
+      ["recordId"],
+      "review_required",
+      "This organization reviews changes that reach the public: propose this change for review instead.",
+    );
+  }
+
+  /**
+   * What a decision on a proposed change checks before it locks any record
+   * row (so the update that follows takes its locks in D-065's order, and
+   * no shared lock is raised to an exclusive one): the actor's access for a
+   * write, and the record's place as committed. `unknown_change` unless the
+   * actor may view the record and edit or publish it; `not_permitted`
+   * without the publish permission there. The checks that count are made again under the row
+   * lock (`publicChangeRefused`, and `updateRecordIn`'s own).
+   */
+  async function mayDecide(
+    tx: Queryable,
+    who: Who,
+    recordId: RecordId,
+  ): Promise<ServiceRefusal | undefined> {
+    const allowed = await accessFor(tx, who);
+    if (!allowed.ok) return allowed;
+    const place = await readRecordPlace(tx, who.organizationId, recordId);
+    if (place === undefined) return unknownChange();
+    const target = {
+      kind: place.kind,
+      id: recordId,
+      parentId: place.parentId,
+      represents: place.represents,
+      siteId: place.siteId,
+    };
+    if (await allowed.value.onRecord(target, [])) return unknownChange();
+    if ((await allowed.value.onRecord(target, ["records.publish"])) === undefined) {
+      return undefined;
+    }
+    // Someone who may edit the record may read its proposals, so may know
+    // this one exists; to anyone else it is as unknown as a missing one.
+    return (await allowed.value.onRecord(target, [], editPermissions(place.kind))) === undefined
+      ? refusal([], "not_permitted", NOT_PERMITTED_MESSAGE)
+      : unknownChange();
+  }
+
+  /** Who reads a proposed change: someone who may edit the record or publish it. */
+  const proposalReaders = (kind: string): readonly Permission[] => [
+    ...editPermissions(kind),
+    "records.publish",
+  ];
+
+  /** `run` for a write of a record that the approval step may hold (`heldForReview`). */
+  function heldRun<T>(
+    operation: string,
+    context: unknown,
+    recordId: RecordId,
+    work: (tx: Queryable, who: Who) => Promise<ServiceResult<T>>,
+  ): Promise<ServiceResult<T>> {
+    return run(operation, context, async (tx, who) => {
+      const result = await work(tx, who);
+      if (!result.ok) return result;
+      return (await heldForReview(tx, who.organizationId, recordId)) ?? result;
+    });
+  }
+
+  /** Whether the actor may make a top-level archival unit at the working site (an import's top). */
+  async function mayImportHere(access: RecordAccess, who: Who): Promise<Refusal | undefined> {
+    if (who.siteId !== null && !(await access.worksOn(who.siteId))) {
+      return unknownSite(["context", "siteId"]);
+    }
+    return access.intoPlace(
+      positionOf({ kind: "archival_unit", parentId: null, siteId: who.siteId }),
+      createPermissions("archival_unit"),
+      false,
+    );
+  }
+
+  /**
+   * `createRecord`'s work in the caller's transaction: makes the record from
+   * `draftInput` with its identifiers, under every check `createRecord`
+   * makes (T-059c2's import makes each unit this way). `allowed` is the
+   * actor's access when the caller already read it in this transaction.
+   */
+  async function createOne(
+    tx: Queryable,
+    who: Who,
+    draftInput: unknown,
+    identifiers: unknown,
+    reason: string | undefined,
+    access?: RecordAccess,
+  ): Promise<ServiceResult<SavedRecord>> {
+    const draft = readDraft(draftInput, who.organizationId, "create");
+    if (!draft.ok) return draft;
+    // A new record joins the site the person is working in (D-074); a
+    // draft may name that site, never another.
+    const namedSite = own(draft.value, "siteId");
+    if (namedSite !== undefined && namedSite !== who.siteId) {
+      return refusal(["siteId"], "wrong_site", "A new record joins the site you are working in.");
+    }
+    const stamp = now();
+    if (!stamp.ok) return stamp;
+    const valid = validateRecord({
+      fields: {},
+      ...contentOf(draft.value),
+      ...(who.siteId === null ? {} : { siteId: who.siteId }),
+      id: newRecordId(),
+      organizationId: who.organizationId,
+      createdAt: stamp.value,
+      updatedAt: stamp.value,
+    });
+    if (!valid.ok) return valid;
+    const record = valid.value;
+    // Who may make it, where it goes (T-041), before any record is locked.
+    const allowed: ServiceResult<RecordAccess> =
+      access === undefined ? await accessFor(tx, who) : { ok: true, value: access };
+    if (!allowed.ok) return allowed;
+    // The working site must be one they have a role on (D-074): any
+    // other is answered as a site that doesn't exist.
+    if (who.siteId !== null && !(await allowed.value.worksOn(who.siteId))) {
+      return unknownSite(["context", "siteId"]);
+    }
+    // The arrangement lock before the parent is locked and checked (D-065).
+    if (record.kind === "archival_unit" && record.parentId !== undefined) {
+      await lockArrangement(tx, who.organizationId);
+    }
+    const denied = await allowed.value.intoPlace(
+      positionOf(record),
+      createPermissions(record.kind),
+      false,
+    );
+    if (denied) return denied;
+    // Links to records the actor can't view: as links to none (D-072).
+    const hiddenLinks = await allowed.value.hiddenAmong(addedLinks(record));
+    const problems = await recordCheckIssues(tx, record, undefined, {
+      messages: "own",
+      identifierFields: false,
+      hiddenLinks,
+    });
+    if (problems.length > 0) return { ok: false, issues: problems };
+    const inserted = await insertRecord(tx, record, {
+      actor: who.actor,
+      ...(reason === undefined ? {} : { reason }),
+    });
+    if (!inserted.ok) return inserted;
+    if (identifiers !== undefined) {
+      const saved = await saveIdentifierSet(
+        tx,
+        who.organizationId,
+        record.id,
+        identifiers,
+        new Set(),
+      );
+      if (!saved.ok) return saved;
+    }
+    const fieldProblems = await identifierFieldProblems(tx, record);
+    if (fieldProblems.length > 0) return { ok: false, issues: fieldProblems };
+    const terms = await refreshTerms(tx, who.organizationId, record.id);
+    if (terms) return terms;
+    return { ok: true, value: Object.freeze({ record, version: 1, changed: true }) };
+  }
+
   return Object.freeze({
     async createRecord(context, draftInput, createOptions) {
       return run("createRecord", context, async (tx, who) => {
@@ -1938,327 +2564,284 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (!opts.ok) return opts;
         const reason = readReason(opts.value);
         if (!reason.ok) return reason;
-        const draft = readDraft(draftInput, who.organizationId, "create");
-        if (!draft.ok) return draft;
-        // A new record joins the site the person is working in (D-074); a
-        // draft may name that site, never another.
-        const namedSite = own(draft.value, "siteId");
-        if (namedSite !== undefined && namedSite !== who.siteId) {
-          return refusal(
-            ["siteId"],
-            "wrong_site",
-            "A new record joins the site you are working in.",
-          );
-        }
-        const stamp = now();
-        if (!stamp.ok) return stamp;
-        const valid = validateRecord({
-          fields: {},
-          ...contentOf(draft.value),
-          ...(who.siteId === null ? {} : { siteId: who.siteId }),
-          id: newRecordId(),
-          organizationId: who.organizationId,
-          createdAt: stamp.value,
-          updatedAt: stamp.value,
-        });
-        if (!valid.ok) return valid;
-        const record = valid.value;
-        // Who may make it, where it goes (T-041), before any record is locked.
-        const allowed = await accessFor(tx, who);
-        if (!allowed.ok) return allowed;
-        // The working site must be one they have a role on (D-074): any
-        // other is answered as a site that doesn't exist.
-        if (who.siteId !== null && !(await allowed.value.worksOn(who.siteId))) {
-          return unknownSite(["context", "siteId"]);
-        }
-        // The arrangement lock before the parent is locked and checked (D-065).
-        if (record.kind === "archival_unit" && record.parentId !== undefined) {
-          await lockArrangement(tx, who.organizationId);
-        }
-        const denied = await allowed.value.intoPlace(
-          positionOf(record),
-          createPermissions(record.kind),
-          false,
-        );
-        if (denied) return denied;
-        if (record.templateKey === undefined) {
-          return refusal(["templateKey"], "no_template_key", "Every record names its template.");
-        }
-        // Links to records the actor can't view: as links to none (D-072).
-        const hiddenLinks = await allowed.value.hiddenAmong(addedLinks(record));
-        const problems = await recordCheckIssues(tx, record, undefined, {
-          messages: "own",
-          identifierFields: false,
-          hiddenLinks,
-        });
-        if (problems.length > 0) return { ok: false, issues: problems };
-        const inserted = await insertRecord(tx, record, {
-          actor: who.actor,
-          ...(reason.value === undefined ? {} : { reason: reason.value }),
-        });
-        if (!inserted.ok) return inserted;
-        const identifiers = own(opts.value, "identifiers");
-        if (identifiers !== undefined) {
-          const saved = await saveIdentifierSet(
-            tx,
-            who.organizationId,
-            record.id,
-            identifiers,
-            new Set(),
-          );
-          if (!saved.ok) return saved;
-        }
-        const fieldProblems = await identifierFieldProblems(tx, record);
-        if (fieldProblems.length > 0) return { ok: false, issues: fieldProblems };
-        const terms = await refreshTerms(tx, who.organizationId, record.id);
-        if (terms) return terms;
-        return { ok: true, value: Object.freeze({ record, version: 1, changed: true }) };
+        return createOne(tx, who, draftInput, own(opts.value, "identifiers"), reason.value);
       });
     },
 
     async updateRecord(context, recordId, draftInput, updateOptions) {
-      return run("updateRecord", context, async (tx, who) => {
-        const org = who.organizationId;
-        if (!isRecordId(recordId)) {
-          return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
-        }
-        const opts = readOptions(updateOptions, [
-          "expectedVersion",
-          "identifiers",
-          "confirmDropped",
-          "confirmTemplateMove",
-          "reason",
-        ]);
-        if (!opts.ok) return opts;
-        const expected = readExpectedVersion(opts.value);
-        if (!expected.ok) return expected;
-        const reason = readReason(opts.value);
-        if (!reason.ok) return reason;
-        const confirmed = readConfirmDropped(opts.value);
-        if (!confirmed.ok) return confirmed;
-        const confirmedMove = readConfirmTemplateMove(opts.value);
-        if (!confirmedMove.ok) return confirmedMove;
-        const draft = readDraft(draftInput, org, "update");
-        if (!draft.ok) return draft;
-        const namedId = own(draft.value, "id");
-        if (namedId !== undefined && namedId !== recordId) {
-          return refusal(["id"], "wrong_record", "The draft is of another record.");
-        }
-        const content = contentOf(draft.value);
+      return heldRun("updateRecord", context, recordId, (tx, who) =>
+        updateRecordIn(tx, who, recordId, draftInput, updateOptions),
+      );
+    },
 
-        const allowed = await accessFor(tx, who);
-        if (!allowed.ok) return allowed;
-        const checker = allowed.value;
-        // Decide from the row as committed whether the edit moves the record
-        // (a unit's parent or level, an asset's represented record), and if
-        // so take the arrangement lock before the row's lock (D-065). A
-        // person with scoped grants holds it already (RecordAccess).
-        const seen = await readRecordPlace(tx, org, recordId);
-        if (seen === undefined) return noSuchRecord();
-        if (movesInArrangement(seen, content)) await lockArrangement(tx, org);
-        const identifiers = own(opts.value, "identifiers");
-        // The records below it first, so none is published meanwhile
-        // (S-020), when the edit may go ahead and can change what they
-        // inherit (S-028).
-        const atStake = await belowAtStake(
-          tx,
-          checker,
-          org,
-          recordId,
-          expected.value,
-          { all: [], any: editPermissions(seen.kind) },
-          (stored) => ({
-            fields: {},
-            ...(stored.siteId === undefined ? {} : { siteId: stored.siteId }),
-            ...content,
-            kind: stored.kind,
-            id: stored.id,
-            organizationId: org,
-            createdAt: stored.createdAt,
-            updatedAt: stored.updatedAt,
-          }),
-          identifiers !== undefined,
-        );
-        const lockedBelow = atStake ? await lockBelow(tx, checker, org, recordId) : undefined;
-        // Then the row, and its place as it stays until COMMIT: that is what
-        // the permissions are checked against.
-        const place = await lockedPlace(tx, org, recordId, "no_key_update");
-        if (place === undefined) return noSuchRecord();
-        const mayEdit = await checker.onRecord(
-          {
-            kind: place.kind,
-            id: recordId,
-            parentId: place.parentId,
-            represents: place.represents,
-            siteId: place.siteId,
-          },
-          [],
-          editPermissions(place.kind),
-        );
-        if (mayEdit) return mayEdit;
-        // Then the records above it (S-020), so what it inherits holds still.
-        if (!checker.access.systemManager) {
-          const above = await lockAbove(tx, org, [recordId]);
-          if (above) return above;
-        }
-        if (content.kind !== undefined && content.kind !== place.kind) {
-          return refusal(
-            ["kind"],
-            "kind_changed",
-            "A record's kind never changes; make a new record instead.",
-          );
-        }
-        if (place.version !== expected.value) {
-          const conflict = await versionConflict(tx, org, recordId, expected.value);
-          return {
-            ok: false,
-            issues: [
-              issue(
-                ["options", "expectedVersion"],
-                "version_conflict",
-                `The record was saved by someone else since version ${String(expected.value)}; it is now at version ${String(place.version)}. Read it again.`,
-              ),
-            ],
-            ...(conflict === undefined ? {} : { conflict }),
-          };
-        }
-        // Saved between the first look and the lock: the lock decision may
-        // be stale, so start again.
-        if (seen.version !== place.version) return retryRefusal();
-        const stored = await readStoredRecord(tx, org, recordId);
-        if (stored === undefined) {
-          return refusal(["recordId"], "unknown_record", "The organization has no such record.");
-        }
-        if (!stored.ok) {
-          return refusal(
-            ["recordId"],
-            "unreadable_record",
-            "The stored record no longer reads as a valid record; it needs repair.",
-          );
-        }
-        const before = stored.value.record;
-        // Confirming that a published record's values may become public
-        // changes the public output at once (D-076).
-        // (The row is locked, so its state holds.)
-        const state = await readWorkflowState(tx, org, recordId);
-        if (state?.state === "published" && (confirmedMove.value?.size ?? 0) > 0) {
-          const denied = await publicChangeRefused(tx, who, recordId, "confirm_made_public");
-          if (denied) return denied;
-        }
-        // What its public output shows from other records now (S-020): an
-        // edit may add sources only the editor can see.
-        const sourcesBefore =
-          state?.state === "published"
-            ? ((await publicValueSources(tx, org, recordId)) ?? [])
-            : undefined;
-        const stamp = now();
-        if (!stamp.ok) return stamp;
-        const valid = validateRecord({
-          fields: {},
-          // A draft that leaves out the home site keeps it (D-074): a record
-          // leaves its site only by naming another.
-          ...(before.siteId === undefined ? {} : { siteId: before.siteId }),
-          ...content,
-          kind: before.kind,
-          id: before.id,
-          organizationId: org,
-          createdAt: before.createdAt,
-          updatedAt: later(before.updatedAt, stamp.value),
-        });
-        if (!valid.ok) return valid;
-        const record = valid.value;
-        // Moving it (another parent, another represented record) needs the
-        // permission where it leaves and where it goes.
-        const moved = await moveIssues(tx, checker, recordId, before, record);
-        if (moved) return moved;
-        // What the published records below it (and scans of them) show from
-        // other records now (S-020), if the edit can change what they
-        // inherit (S-028): the same answer `belowAtStake` gave, now under
-        // the row lock (the record is still at the version it read).
-        const watching =
-          !checker.access.systemManager &&
-          (identifiers !== undefined || changesInheritance(before, record));
-        if (watching && lockedBelow === undefined) return retryRefusal();
-        const watch = watching
-          ? await watchDependents(tx, checker, org, recordId, placeIds(record), lockedBelow)
-          : NOTHING_WATCHED;
-        if (!watch.ok) return watch;
-        const dependentsBefore = watch.watched;
-        if (record.templateKey === undefined) {
-          return refusal(["templateKey"], "no_template_key", "Every record names its template.");
-        }
-        const compared = compareRecords(before, record);
-        if (!compared.ok) return compared;
-        if (compared.value.differences.length === 0 && identifiers === undefined) {
-          return {
-            ok: true,
-            value: Object.freeze({ record: before, version: stored.value.version, changed: false }),
-          };
-        }
-        let version = stored.value.version;
-        let saved = before;
-        if (compared.value.differences.length > 0) {
-          const below = await hiddenChildrenIssue(
-            tx,
-            checker,
-            before,
-            record,
-            before.siteId ?? null,
-          );
-          if (below) return below;
-          const hiddenLinks = await checker.hiddenAmong(addedLinks(record, before));
-          const problems = await recordCheckIssues(tx, record, before, {
-            messages: "own",
-            identifierFields: false,
-            hiddenLinks,
-            hiddenParent: await parentHidden(checker, record),
-          });
-          if (problems.length > 0) return { ok: false, issues: problems };
-          if (before.templateKey !== record.templateKey) {
-            const moved = await templateMoveIssues(tx, before, record, confirmedMove.value);
-            if (moved.length > 0) return { ok: false, issues: moved };
+    async proposeRecordChange(context, recordId, draftInput, proposeOptions) {
+      return run(
+        "proposeRecordChange",
+        context,
+        async (tx, who): Promise<ServiceResult<PendingChange>> => {
+          const org = who.organizationId;
+          if (!isRecordId(recordId)) {
+            return refusal(
+              ["recordId"],
+              "invalid_id",
+              "A record ID is a lowercase version 4 UUID.",
+            );
           }
-          const updated = await updateStoredRecord(tx, record, {
-            expectedVersion: expected.value,
-            actor: who.actor,
-            ...(reason.value === undefined ? {} : { reason: reason.value }),
+          const opts = readOptions(proposeOptions, [
+            "expectedVersion",
+            "identifiers",
+            "confirmDropped",
+            "confirmTemplateMove",
+            "reason",
+          ]);
+          if (!opts.ok) return opts;
+          const expected = readExpectedVersion(opts.value);
+          if (!expected.ok) return expected;
+          const reason = readReason(opts.value);
+          if (!reason.ok) return reason;
+          if (
+            reason.value !== undefined &&
+            (reason.value.length < 1 || reason.value.length > 2000)
+          ) {
+            return refusal(
+              ["options", "reason"],
+              "invalid_reason",
+              "A reason is 1 to 2,000 characters.",
+            );
+          }
+          const draft = readDraft(draftInput, org, "update");
+          if (!draft.ok) return draft;
+          if (!(await approvalRequired(tx, org))) {
+            return refusal(
+              [],
+              "no_review_step",
+              "This organization doesn't review changes before they are published: save it directly.",
+            );
+          }
+          // The save itself, tried as the proposer and undone: a proposal is
+          // only what its proposer could have saved (the edit permission, the
+          // version, every check of the draft, and the moves, links and
+          // inherited values a person may make only where they can see,
+          // S-020). Approval runs it again as the approver, under its own
+          // locks: that is the check that counts.
+          await tx.execute(sql`SAVEPOINT oculus_proposal`);
+          const tried = await updateRecordIn(tx, who, recordId, draft.value, {
+            ...opts.value,
           });
-          if (!updated.ok) return updated;
-          version = updated.value.version;
-          saved = record;
+          await tx.execute(sql`ROLLBACK TO SAVEPOINT oculus_proposal`);
+          await tx.execute(sql`RELEASE SAVEPOINT oculus_proposal`);
+          if (!tried.ok) return tried;
+          if (!tried.value.changed && own(opts.value, "identifiers") === undefined) {
+            return refusal([], "no_change", "This draft changes nothing in the record.");
+          }
+          // Rolling back to the savepoint let go of the locks the try took.
+          // The row again, so the record is at the version tried, and in
+          // the state read below, when the proposal is stored.
+          const held = await lockedPlace(tx, org, recordId, "share");
+          if (held === undefined) return noSuchRecord();
+          if (held.version !== expected.value) return retryRefusal();
+          if (!(await reviewHolds(tx, org, recordId))) {
+            return refusal(
+              ["recordId"],
+              "not_published",
+              "Only changes that reach the public are reviewed: save this one directly.",
+            );
+          }
+          const user = actorUser(who.actor);
+          if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+          const options: Record<string, unknown> = {};
+          for (const key of ["identifiers", "confirmDropped", "confirmTemplateMove"]) {
+            const value = own(opts.value, key);
+            if (value !== undefined) options[key] = value;
+          }
+          const saved = await insertPendingChange(tx, {
+            organizationId: org,
+            id: randomUUID(),
+            recordId,
+            baseVersion: expected.value,
+            draft: draft.value,
+            options,
+            reason: reason.value ?? null,
+            proposedBy: user,
+          });
+          if (saved === undefined) {
+            return refusal(
+              ["recordId"],
+              "already_pending",
+              "Another change of this record is waiting for review: it must be approved, rejected or withdrawn first.",
+            );
+          }
+          return { ok: true, value: saved };
+        },
+      );
+    },
+
+    async listPendingChanges(context) {
+      return run("listPendingChanges", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        const all = await listPendingChangesIn(tx, who.organizationId);
+        const shown: PendingChange[] = [];
+        for (const change of all) {
+          // Only for records the person may edit or publish: a proposal is
+          // a whole draft of the record (old versions need a permission too).
+          const seen = await mayChange(
+            tx,
+            who,
+            change.recordId as RecordId,
+            "share",
+            [],
+            proposalReaders,
+          );
+          if (seen.ok) shown.push(change);
         }
-        if (identifiers !== undefined) {
-          // The template's versions can't change before COMMIT (the checks
-          // above took this lock when the record itself changed).
-          await lockDefinition(tx, org, "template", saved.templateKey ?? "");
-          const set = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
-          if (!set.ok) return set;
-        }
-        const fieldProblems = await identifierFieldProblems(tx, saved);
-        if (fieldProblems.length > 0) return { ok: false, issues: fieldProblems };
-        const terms = await refreshTerms(tx, org, recordId);
-        if (terms) return terms;
-        const unpublishable = await publishedStillPasses(tx, org, recordId, "own");
-        if (unpublishable) return unpublishable;
-        if (sourcesBefore !== undefined) {
-          const hidden = await hiddenSourcesRefusal(tx, checker, org, recordId, sourcesBefore);
-          if (hidden) return hidden;
-        }
-        const below = await dependentsRefusal(tx, checker, org, dependentsBefore);
-        if (below) return below;
-        return {
-          ok: true,
-          value: Object.freeze({
-            record: saved,
-            version,
-            changed: compared.value.differences.length > 0,
-          }),
-        };
+        return { ok: true, value: Object.freeze(shown) };
       });
     },
 
+    async readPendingChange(context, changeId) {
+      return run("readPendingChange", context, async (tx, who) => {
+        const change = await readPendingChangeIn(tx, who.organizationId, changeId);
+        if (change === undefined) return unknownChange();
+        const seen = await mayChange(
+          tx,
+          who,
+          change.recordId as RecordId,
+          "share",
+          [],
+          proposalReaders,
+        );
+        if (!seen.ok) return unknownChange();
+        return { ok: true, value: change };
+      });
+    },
+
+    async approveRecordChange(context, changeId, decideOptions = {}) {
+      return run(
+        "approveRecordChange",
+        context,
+        async (
+          tx,
+          who,
+        ): Promise<
+          ServiceResult<{ readonly change: PendingChange; readonly saved: SavedRecord }>
+        > => {
+          const org = who.organizationId;
+          const reason = decisionReason(decideOptions);
+          if (!reason.ok) return reason;
+          const change = await readPendingChangeIn(tx, org, changeId, { lock: true });
+          if (change === undefined) return unknownChange();
+          const recordId = change.recordId as RecordId;
+          // Approving changes what the public sees: the publish permission,
+          // looked at first without a row lock (`mayDecide`).
+          const early = await mayDecide(tx, who, recordId);
+          if (early) return early;
+          if (change.state !== "pending") return notPending();
+          const user = actorUser(who.actor);
+          if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+          const saved = await updateRecordIn(tx, who, recordId, change.request.draft, {
+            ...change.request.options,
+            expectedVersion: change.baseVersion,
+            ...((reason.value ?? change.reason ?? undefined) === undefined
+              ? {}
+              : { reason: reason.value ?? change.reason ?? undefined }),
+          });
+          if (!saved.ok) return saved;
+          // And again under the row lock the update took (a refusal here
+          // rolls the update back).
+          const denied = await publicChangeRefused(tx, who, recordId, "publish");
+          if (denied) return denied;
+          if (
+            !(await decidePendingChange(tx, org, change.id, {
+              state: "approved",
+              decidedBy: user,
+              reason: reason.value ?? null,
+              appliedVersion: saved.value.version,
+            }))
+          ) {
+            return notPending();
+          }
+          const after = await readPendingChangeIn(tx, org, change.id);
+          if (after === undefined) return unknownChange();
+          return { ok: true, value: Object.freeze({ change: after, saved: saved.value }) };
+        },
+      );
+    },
+
+    async rejectRecordChange(context, changeId, decideOptions = {}) {
+      return run(
+        "rejectRecordChange",
+        context,
+        async (tx, who): Promise<ServiceResult<PendingChange>> => {
+          const org = who.organizationId;
+          const reason = decisionReason(decideOptions);
+          if (!reason.ok) return reason;
+          const change = await readPendingChangeIn(tx, org, changeId, { lock: true });
+          if (change === undefined) return unknownChange();
+          const recordId = change.recordId as RecordId;
+          const early = await mayDecide(tx, who, recordId);
+          if (early) return early;
+          if (change.state !== "pending") return notPending();
+          const denied = await publicChangeRefused(tx, who, recordId, "publish");
+          if (denied) return denied;
+          const user = actorUser(who.actor);
+          if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+          if (
+            !(await decidePendingChange(tx, org, change.id, {
+              state: "rejected",
+              decidedBy: user,
+              reason: reason.value ?? null,
+            }))
+          ) {
+            return notPending();
+          }
+          const after = await readPendingChangeIn(tx, org, change.id);
+          return after === undefined ? unknownChange() : { ok: true, value: after };
+        },
+      );
+    },
+
+    async withdrawRecordChange(context, changeId) {
+      return run(
+        "withdrawRecordChange",
+        context,
+        async (tx, who): Promise<ServiceResult<PendingChange>> => {
+          const org = who.organizationId;
+          const change = await readPendingChangeIn(tx, org, changeId, { lock: true });
+          if (change === undefined) return unknownChange();
+          const seen = await mayChange(
+            tx,
+            who,
+            change.recordId as RecordId,
+            "share",
+            [],
+            proposalReaders,
+          );
+          if (!seen.ok) return unknownChange();
+          const user = actorUser(who.actor);
+          // Only the person who proposed it takes it back (asked before
+          // its state, which is the proposer's and the readers' to know).
+          if (user === undefined || user !== change.proposedBy) {
+            return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+          }
+          if (change.state !== "pending") return notPending();
+          if (
+            !(await decidePendingChange(tx, org, change.id, {
+              state: "withdrawn",
+              decidedBy: user,
+              reason: null,
+            }))
+          ) {
+            return notPending();
+          }
+          const after = await readPendingChangeIn(tx, org, change.id);
+          return after === undefined ? unknownChange() : { ok: true, value: after };
+        },
+      );
+    },
+
     async saveIdentifiers(context, recordId, identifiers, identifierOptions) {
-      return run("saveIdentifiers", context, async (tx, who) => {
+      return heldRun("saveIdentifiers", context, recordId, async (tx, who) => {
         const org = who.organizationId;
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
@@ -2284,7 +2867,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           );
         }
         // Its template's versions can't change before COMMIT (0008).
-        await lockDefinition(tx, org, "template", stored.value.record.templateKey ?? "");
+        await lockDefinition(tx, org, "template", stored.value.record.templateKey);
         const saved = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
         if (!saved.ok) return saved;
         const fieldProblems = await identifierFieldProblems(tx, stored.value.record);
@@ -2296,7 +2879,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     },
 
     async restoreVersion(context, recordId, version, restoreOptions) {
-      return run("restoreVersion", context, async (tx, who) => {
+      return heldRun("restoreVersion", context, recordId, async (tx, who) => {
         const org = who.organizationId;
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
@@ -2569,6 +3152,196 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       });
     },
 
+    async exportFindingAid(context, recordId, exportOptions) {
+      return run(
+        "exportFindingAid",
+        context,
+        async (tx, who): Promise<ServiceResult<FindingAidFile>> => {
+          if (!isRecordId(recordId)) {
+            return refusal(
+              ["recordId"],
+              "invalid_id",
+              "A record ID is a lowercase version 4 UUID.",
+            );
+          }
+          const asked: unknown = isPlainObject(exportOptions) ? exportOptions.version : undefined;
+          if (asked !== undefined && asked !== "ead2002" && asked !== "ead3") {
+            return refusal(
+              ["version"],
+              "invalid_ead_version",
+              'The version is "ead2002" or "ead3".',
+            );
+          }
+          const version: EadVersion = asked ?? "ead2002";
+          // Bounded like search (T-059b's review): every statement, and the
+          // whole read, stop after EAD_EXPORT_TIME_LIMIT_MS.
+          await tx.rows(
+            sql`SELECT set_config('statement_timeout', ${String(EAD_EXPORT_TIME_LIMIT_MS)}, true)`,
+          );
+          const until = Date.now() + EAD_EXPORT_TIME_LIMIT_MS;
+          try {
+            const allowed = await mayChange(tx, who, recordId, "share", []);
+            if (!allowed.ok) return allowed;
+            if (allowed.place.kind !== "archival_unit") {
+              return refusal(
+                ["recordId"],
+                "not_archival_unit",
+                "Only an archival unit (a fonds, series, collection, file or item) can be exported as EAD.",
+              );
+            }
+            const rows = await findingAidUnitIds(tx, who.organizationId, recordId);
+            if (rows.length > MAX_STAFF_FINDING_AID_UNITS) {
+              return refusal(
+                ["recordId"],
+                "too_many_units",
+                `A finding aid holds at most ${String(MAX_STAFF_FINDING_AID_UNITS)} units; export a unit lower down.`,
+              );
+            }
+            const types = await readIdentifierTypes(tx, who.organizationId);
+            const publicTypes = new Set(
+              types.ok ? types.value.filter((t) => t.public === true).map((t) => t.key) : [],
+            );
+            const templates = new Map<string, Awaited<ReturnType<typeof readTemplate>>>();
+            const units: EadExportUnit[] = [];
+            const notices: Issue[] = [];
+            const seen = new Set<string>();
+            for (const row of rows) {
+              if (Date.now() > until) return exportTimeout();
+              // Below a unit left out, nothing is placed (findingAidFromUnits).
+              if (row.parentId !== undefined && !seen.has(row.parentId)) continue;
+              const stored = await readStoredRecord(tx, who.organizationId, row.id);
+              if (stored?.ok !== true || stored.value.record.kind !== "archival_unit") {
+                notices.push(
+                  issue(
+                    [],
+                    "unit_unreadable",
+                    "A unit that can't be read as stored was left out, with everything below it; it needs repair.",
+                  ),
+                );
+                continue;
+              }
+              const record = stored.value.record;
+              if (row.id !== recordId) {
+                const target = await allowed.checker.target({
+                  kind: record.kind,
+                  id: record.id,
+                  parentId: record.parentId ?? null,
+                  represents: null,
+                  siteId: record.siteId ?? null,
+                });
+                if (!allowed.checker.allows(["records.view"], target)) {
+                  notices.push(
+                    issue(
+                      [],
+                      "unit_not_visible",
+                      "A unit you may not view was left out, with everything below it.",
+                    ),
+                  );
+                  continue;
+                }
+              }
+              const key = record.templateKey;
+              if (!templates.has(key))
+                templates.set(key, await readTemplate(tx, who.organizationId, key));
+              const template = templates.get(key);
+              const defs = new Map(
+                template?.ok === true ? template.value.template.fields.map((d) => [d.key, d]) : [],
+              );
+              const fields: EadExportField[] = [];
+              // Each value as core's effective record and public view see it
+              // (effective.ts): staff-only unless the public view of this unit
+              // holds it as core publishes it. Over-marking is safe; under-marking never.
+              // The top unit's inherited values too, only from units the person
+              // may view: visibleInherited locks the chain (FOR SHARE) and checks
+              // it first, so the entries read next come from that same chain.
+              const visible =
+                row.id === recordId && record.parentId !== undefined
+                  ? await visibleInherited(tx, who.organizationId, recordId, allowed.checker)
+                  : [];
+              const visibleFrom = new Set(visible.map((v) => `${v.key}\u0000${v.from}`));
+              const entries = await effectiveEntries(tx, who.organizationId, record.id);
+              if (entries === undefined) {
+                // Can't be checked: its own values go in marked staff-only, nothing inherited.
+                notices.push(
+                  issue(
+                    [record.id],
+                    "unit_unchecked",
+                    "This unit's values couldn't be checked, so its own values are marked staff-only and nothing it inherits is included.",
+                  ),
+                );
+              }
+              const all: [string, JsonValue, boolean][] =
+                entries === undefined
+                  ? Object.entries(record.fields).map(([k, v]): [string, JsonValue, boolean] => [
+                      k,
+                      v,
+                      false,
+                    ])
+                  : entries
+                      .filter((e) => e.own || visibleFrom.has(`${e.key}\u0000${e.from}`))
+                      .map((e): [string, JsonValue, boolean] => [
+                        e.key,
+                        e.value as JsonValue,
+                        e.visibility === "public",
+                      ]);
+              for (const [fieldKey, value, publicEffective] of all) {
+                const def = defs.get(fieldKey);
+                const shown =
+                  publicEffective && def?.visibility === "public" && valueFitsField(value, def);
+                fields.push({
+                  key: fieldKey,
+                  label: def?.label ?? fieldKey,
+                  kind: def?.kind ?? "text",
+                  value,
+                  staffOnly: !shown,
+                  ...(def?.options === undefined ? {} : { options: def.options }),
+                });
+              }
+              seen.add(record.id);
+              units.push({
+                id: record.id,
+                ...(row.id === recordId || record.parentId === undefined
+                  ? {}
+                  : { parentId: record.parentId }),
+                level: record.level,
+                title: record.title,
+                fields,
+              });
+            }
+            const made = findingAidFromUnits(recordId, units, {
+              audience: "staff",
+              publicIdentifierTypes: publicTypes,
+            });
+            if (!made.ok) return made;
+            const time = now();
+            if (!time.ok) return time;
+            const written = writeEad(made.value.findingAid, { version, generatedAt: time.value });
+            if (!written.ok) return written;
+            if (Buffer.byteLength(written.value.xml, "utf8") > MAX_EAD_EXPORT_BYTES) {
+              return refusal(
+                ["recordId"],
+                "too_large",
+                "This finding aid is too big for one file; export a unit lower down.",
+              );
+            }
+            return {
+              ok: true,
+              value: Object.freeze({
+                xml: written.value.xml,
+                fileName: `${recordId}-${version}.xml`,
+                version,
+                units: units.length,
+                notices: [...notices, ...made.value.notices, ...written.value.warnings],
+              }),
+            };
+          } catch (error) {
+            if (sqlState(error) === "57014") return exportTimeout();
+            throw error;
+          }
+        },
+      );
+    },
+
     async listVersions(context, recordId, listOptions) {
       return run("listVersions", context, async (tx, who): Promise<ServiceResult<VersionList>> => {
         if (!isRecordId(recordId)) {
@@ -2731,11 +3504,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             if (denied.issues.every((i) => i.code === "not_permitted")) return denied;
             return found(denied.issues);
           }
-          if (record.templateKey === undefined) {
-            return found([
-              issue(["templateKey"], "no_template_key", "Every record names its template."),
-            ]);
-          }
           const hiddenLinks = await allowed.value.hiddenAmong(addedLinks(record));
           return found(
             await recordCheckIssues(tx, record, undefined, {
@@ -2794,11 +3562,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (moved) {
           if (moved.issues.every((i) => i.code === "not_permitted")) return moved;
           return found(moved.issues);
-        }
-        if (record.templateKey === undefined) {
-          return found([
-            issue(["templateKey"], "no_template_key", "Every record names its template."),
-          ]);
         }
         const below = await hiddenChildrenIssue(
           tx,
@@ -3035,7 +3798,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       db,
       run,
       (tx, who, recordId, rowLock, all, any) =>
-        mayChange(tx, { ...who, siteId: null }, recordId, rowLock, all, any),
+        mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
       options.files,
       clock,
       options.thumbnails,
@@ -3054,10 +3817,148 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),
     ...storageOperations(run),
+    ...themeOperations(run),
+    ...loanOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),
     withdraw: workflowAction("withdraw"),
+
+    async mayImportEad(context) {
+      return run("mayImportEad", context, async (tx, who) => {
+        const allowed = await accessFor(tx, who, "read");
+        if (!allowed.ok) return allowed;
+        const denied = await mayImportHere(allowed.value, who);
+        return denied ?? { ok: true, value: true as const };
+      });
+    },
+
+    async planEadImport(context, input) {
+      const checked = readImportInput(input);
+      if (!checked.ok) return checked;
+      return run("planEadImport", context, async (tx, who) => {
+        const allowed = await accessFor(tx, who, "read");
+        if (!allowed.ok) return allowed;
+        const denied = await mayImportHere(allowed.value, who);
+        if (denied) return denied;
+        const planned = await planFromInput(tx, who.organizationId, checked.value);
+        if (!planned.ok) return planned;
+        const earlier = await findEadImports(tx, who.organizationId, checked.value.sha256);
+        // An earlier import at a site this person can't see is told (the
+        // import itself would be refused), without its record or who made it.
+        const tops = earlier.flatMap((e) => (e.topRecordId === null ? [] : [e.topRecordId]));
+        const hidden = await allowed.value.hiddenAmong(tops);
+        return { ok: true, value: dryRunOf(planned.value.plan, earlier, hidden) };
+      });
+    },
+
+    async importEad(context, input) {
+      const checked = readImportInput(input);
+      if (!checked.ok) return checked;
+      return run("importEad", context, async (tx, who) => {
+        const allowed = await accessFor(tx, who);
+        if (!allowed.ok) return allowed;
+        // The upload may have taken minutes: still this person's live
+        // session (S-060b, as attachFile; the person's row is held by now).
+        if (checked.value.sessionId !== undefined) {
+          const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+          if (user === undefined || !(await sessionIsUsable(tx, checked.value.sessionId, user))) {
+            return refusal([], "no_session", "Sign in again.");
+          }
+        }
+        const denied = await mayImportHere(allowed.value, who);
+        if (denied) return denied;
+        // Read and planned before the lock is taken: it costs a second or two
+        // for a large file, and everyone else's arrangement work waits on the lock.
+        const planned = await planFromInput(tx, who.organizationId, checked.value);
+        if (!planned.ok) return planned;
+        // One import at a time per organization, so "imported before?" holds
+        // until COMMIT; units are made under it anyway (D-065).
+        await lockArrangement(tx, who.organizationId);
+        const earlier = await findEadImports(tx, who.organizationId, checked.value.sha256);
+        if (earlier.length > 0 && checked.value.asCopy !== true) {
+          return refusal(
+            ["content"],
+            "already_imported",
+            "This file was imported before. Import it as a new copy to make its units again.",
+          );
+        }
+        const plan = planned.value.plan;
+        if (plan.report.blocked) return { ok: false, issues: blockedIssues(plan) };
+        const ids: RecordId[] = [];
+        const staffOnlyRecordIds: RecordId[] = [];
+        for (const [index, unit] of plan.units.entries()) {
+          const parentId = unit.parent === null ? undefined : ids[unit.parent];
+          if (unit.parent !== null && parentId === undefined) {
+            return refusal(["units", index], "unreadable", "The file's arrangement can't be read.");
+          }
+          const draft = {
+            kind: "archival_unit",
+            templateKey: planned.value.template.key,
+            level: unit.level,
+            title: unit.title,
+            fields: unit.fields,
+            ...(parentId === undefined ? {} : { parentId }),
+          };
+          const identifiers =
+            unit.identifiers.length === 0
+              ? undefined
+              : {
+                  current: unit.identifiers.map((id, i) => ({ ...id, primary: i === 0 })),
+                  former: [],
+                };
+          const made = await createOne(tx, who, draft, identifiers, "EAD import", allowed.value);
+          if (!made.ok) {
+            return {
+              ok: false,
+              issues: made.issues.map((i) => issue(["units", index, ...i.path], i.code, i.message)),
+            };
+          }
+          ids.push(made.value.record.id);
+          if (unit.staffOnly) staffOnlyRecordIds.push(made.value.record.id);
+        }
+        const [topRecordId] = ids;
+        if (topRecordId === undefined) {
+          return refusal(["content"], "unreadable", "The file holds no units.");
+        }
+        const importId = await insertEadImport(tx, {
+          organizationId: who.organizationId,
+          fileId: storedFileId(plan.report.fileId),
+          sha256: checked.value.sha256,
+          content: checked.value.content,
+          originalName: checked.value.fileName,
+          unitCount: ids.length,
+          topRecordId,
+          staffOnlyRecordIds,
+          asCopy: checked.value.asCopy === true,
+          createdBy: who.actor,
+        });
+        return {
+          ok: true,
+          value: Object.freeze({
+            importId,
+            topRecordId,
+            created: ids.length,
+            staffOnly: staffOnlyRecordIds.length,
+          }),
+        };
+      });
+    },
+
+    async eadImportOriginal(context, importId) {
+      const unknown = refusal(["importId"], "unknown_import", "There is no such import.");
+      return run("eadImportOriginal", context, async (tx, who) => {
+        if (typeof importId !== "string") return unknown;
+        // The right to have the file first; its bytes (up to 50 MiB) only then.
+        const found = await readEadImportTop(tx, who.organizationId, importId);
+        if (found?.topRecordId === undefined || found.topRecordId === null) return unknown;
+        const allowed = await mayChange(tx, who, found.topRecordId, "share", ["records.edit"]);
+        if (!allowed.ok) return unknown;
+        const content = await readEadImportContent(tx, who.organizationId, importId);
+        if (content === undefined) return unknown;
+        return { ok: true, value: Object.freeze({ name: found.name, content }) };
+      });
+    },
 
     async checkConnection() {
       return Object.freeze(await checkWriterConnection(db));
