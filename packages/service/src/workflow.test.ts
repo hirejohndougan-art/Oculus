@@ -2612,3 +2612,210 @@ describe("the approval step (T-035a, D-137)", () => {
     ).toMatchObject({ constraint: "organizations_approval_changed_by" });
   });
 });
+
+describe("pending changes while the approval step is on (T-035b1, D-140)", () => {
+  const rootActor = () => {
+    const root = folks?.root;
+    if (root === undefined) throw new Error("No people yet.");
+    return actorOf(root);
+  };
+  const note = (record: CatalogRecord, text: string) => ({
+    ...record,
+    fields: { ...record.fields, note: text },
+  });
+
+  async function publishedRecord() {
+    await ready();
+    const org = await organization();
+    const { record } = await create(org, objectDraft());
+    ok(await service.publish(ctx(org), record.id, { expectedVersion: 1 }));
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    return { org, record };
+  }
+
+  it("holds a published record's edits, identifiers and restores; drafts are edited as before", async () => {
+    const { org, record } = await publishedRecord();
+    expect(
+      codes(
+        await service.updateRecord(ctx(org), record.id, note(record, "Changed."), {
+          expectedVersion: 2,
+        }),
+      ),
+    ).toEqual(["review_required"]);
+    expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(2);
+    // A restore of an older version, different from now: held too.
+    const { record: other } = await create(org, objectDraft());
+    ok(
+      await service.updateRecord(ctx(org), other.id, note(other, "Second."), {
+        expectedVersion: 1,
+      }),
+    );
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), false));
+    ok(await service.publish(ctx(org), other.id, { expectedVersion: 2 }));
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    expect(
+      codes(
+        await service.restoreVersion(ctx(org), other.id, 1, {
+          expectedVersion: 3,
+          confirmMadePublic: ["note"],
+        }),
+      ),
+    ).toEqual(["review_required"]);
+    expect(ok(await readVersions(s.owner, org, other.id)).versions).toHaveLength(3);
+    const { record: draft } = await create(org, objectDraft());
+    ok(
+      await service.updateRecord(ctx(org), draft.id, note(draft, "A draft edit."), {
+        expectedVersion: 1,
+      }),
+    );
+  });
+
+  it("is proposed, then approved by someone who may publish, through every check a save makes", async () => {
+    const { org, record } = await publishedRecord();
+    const proposed = ok(
+      await service.proposeRecordChange(
+        ctx(org),
+        record.id,
+        note(record, "Tin, glass and a wire handle."),
+        {
+          expectedVersion: 2,
+          reason: "The handle was found.",
+        },
+      ),
+    );
+    expect(proposed).toMatchObject({
+      state: "pending",
+      baseVersion: 2,
+      reason: "The handle was found.",
+    });
+    // Nothing public changed yet.
+    expect((await publicText(org, record.id)).text).not.toContain("wire handle");
+    expect(ok(await service.listPendingChanges(ctx(org, BOB))).map((c) => c.id)).toEqual([
+      proposed.id,
+    ]);
+    // One change of a record waits at a time.
+    expect(
+      codes(
+        await service.proposeRecordChange(ctx(org, BOB), record.id, note(record, "Other."), {
+          expectedVersion: 2,
+        }),
+      ),
+    ).toEqual(["already_pending"]);
+
+    const approved = ok(await service.approveRecordChange(ctx(org, BOB), proposed.id));
+    expect(approved.change).toMatchObject({ state: "approved", appliedVersion: 3 });
+    expect(approved.saved.version).toBe(3);
+    expect((await publicText(org, record.id)).text).toContain("wire handle");
+    const history = ok(await readVersions(s.owner, org, record.id)).versions;
+    expect(history.at(-1)).toMatchObject({
+      version: 3,
+      actor: BOB,
+      reason: "The handle was found.",
+    });
+    expect(await stateOf(org, record.id)).toBe("published");
+    expect(codes(await service.approveRecordChange(ctx(org, BOB), proposed.id))).toEqual([
+      "not_pending",
+    ]);
+  });
+
+  it("is rejected or withdrawn, and changes nothing", async () => {
+    const { org, record } = await publishedRecord();
+    const one = ok(
+      await service.proposeRecordChange(ctx(org), record.id, note(record, "No."), {
+        expectedVersion: 2,
+      }),
+    );
+    // Only the person who proposed it takes it back.
+    expect(codes(await service.withdrawRecordChange(ctx(org, BOB), one.id))).toEqual([
+      "not_permitted",
+    ]);
+    expect(ok(await service.withdrawRecordChange(ctx(org), one.id)).state).toBe("withdrawn");
+    const two = ok(
+      await service.proposeRecordChange(ctx(org), record.id, note(record, "Still no."), {
+        expectedVersion: 2,
+      }),
+    );
+    const rejected = ok(
+      await service.rejectRecordChange(ctx(org, BOB), two.id, {
+        reason: "Not what the label says.",
+      }),
+    );
+    expect(rejected).toMatchObject({
+      state: "rejected",
+      decisionReason: "Not what the label says.",
+    });
+    expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(2);
+    expect(ok(await service.listPendingChanges(ctx(org))).length).toBe(0);
+    expect(
+      await refusal(s.owner.execute(sql`DELETE FROM public.pending_record_changes`)),
+    ).toMatchObject({ code: "23000" });
+    expect(
+      await refusal(
+        s.owner.execute(sql`UPDATE public.pending_record_changes SET state = 'approved'
+          WHERE id = ${two.id}::uuid`),
+      ),
+    ).toMatchObject({ constraint: "pending_record_changes_guard" });
+  });
+
+  it("needs the publish permission to approve or reject, and the record unchanged since", async () => {
+    const { org, record } = await publishedRecord();
+    const cataloger = await folks?.member(org, "Carol");
+    if (cataloger === undefined || folks === undefined) throw new Error("no people");
+    await grant(service, folks.root, org, {
+      userId: cataloger,
+      role: "cataloger",
+      siteId: siteFor(org),
+    });
+    const carol = actorOf(cataloger);
+    const proposed = ok(
+      await service.proposeRecordChange(ctx(org, carol), record.id, note(record, "Carol's note."), {
+        expectedVersion: 2,
+      }),
+    );
+    expect(codes(await service.approveRecordChange(ctx(org, carol), proposed.id))).toEqual([
+      "not_permitted",
+    ]);
+    expect(codes(await service.rejectRecordChange(ctx(org, carol), proposed.id))).toEqual([
+      "not_permitted",
+    ]);
+    // The record moves on (withdrawn and published again): the change is stale.
+    ok(await service.withdraw(ctx(org), record.id, { expectedVersion: 2 }));
+    ok(await service.submitForReview(ctx(org), record.id, { expectedVersion: 3 }));
+    ok(await service.publish(ctx(org), record.id, { expectedVersion: 4 }));
+    expect(codes(await service.approveRecordChange(ctx(org, BOB), proposed.id))).toContain(
+      "version_conflict",
+    );
+    expect(ok(await service.readPendingChange(ctx(org), proposed.id)).state).toBe("pending");
+  });
+
+  it("is only for published records while the step is on, and another organization's is unknown", async () => {
+    await ready();
+    const org = await organization();
+    const { record } = await create(org, objectDraft());
+    expect(
+      codes(
+        await service.proposeRecordChange(ctx(org), record.id, note(record, "x"), {
+          expectedVersion: 1,
+        }),
+      ),
+    ).toEqual(["no_review_step"]);
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    expect(
+      codes(
+        await service.proposeRecordChange(ctx(org), record.id, note(record, "x"), {
+          expectedVersion: 1,
+        }),
+      ),
+    ).toEqual(["not_published"]);
+    const other = await publishedRecord();
+    const theirs = ok(
+      await service.proposeRecordChange(ctx(other.org), other.record.id, note(other.record, "y"), {
+        expectedVersion: 2,
+      }),
+    );
+    expect(codes(await service.readPendingChange(ctx(org), theirs.id))).toEqual(["unknown_change"]);
+    expect(codes(await service.approveRecordChange(ctx(org), theirs.id))).toEqual([
+      "unknown_change",
+    ]);
+  });
+});

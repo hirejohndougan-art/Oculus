@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 /**
  * The service layer: the one writer of records and their related rows
  * (T-032, D-067).
@@ -118,6 +119,8 @@ import {
 } from "@oculus/core";
 import {
   RecordAccess,
+  NOT_PERMITTED_MESSAGE,
+  actorUser,
   createPermissions,
   publishPermission,
   editPermissions,
@@ -139,6 +142,11 @@ import { storageOperations, type StorageOperations } from "./storage.js";
 import {
   approvalRequired,
   changeWorkflowState,
+  decidePendingChange,
+  insertPendingChange,
+  listPendingChanges as listPendingChangesIn,
+  readPendingChange as readPendingChangeIn,
+  type PendingChange,
   checkWriterConnection,
   deleteRecord as deleteStoredRecord,
   fixedMessages,
@@ -547,6 +555,49 @@ export interface RecordService
     draft: unknown,
     options?: CreateOptions,
   ): Promise<ServiceResult<SavedRecord>>;
+  /**
+   * While the organization's approval step is on (T-035b1, D-140): proposes
+   * an edit of a published record instead of saving it. The same draft and
+   * options `updateRecord` takes; checked now only for who may edit the
+   * record, that it is published and at `expectedVersion`, and that no
+   * other change of it waits (`already_pending`). Saved as it was asked.
+   */
+  proposeRecordChange(
+    context: ServiceContext,
+    recordId: RecordId,
+    draft: unknown,
+    options: UpdateOptions,
+  ): Promise<ServiceResult<PendingChange>>;
+  /** The waiting changes of records the person may see (at most 200, oldest first). */
+  listPendingChanges(context: ServiceContext): Promise<ServiceResult<readonly PendingChange[]>>;
+  /** One proposed change, for someone who may see its record (any state). */
+  readPendingChange(
+    context: ServiceContext,
+    changeId: string,
+  ): Promise<ServiceResult<PendingChange>>;
+  /**
+   * Approves a waiting change: the person needs the publish permission for
+   * the record (it changes what the public sees) and the edit permission;
+   * the update runs then, at the version it was proposed from, through
+   * every check a save makes. A refusal (the record changed since, a check
+   * that fails now) changes nothing and the change keeps waiting.
+   */
+  approveRecordChange(
+    context: ServiceContext,
+    changeId: string,
+    options?: { readonly reason?: string },
+  ): Promise<ServiceResult<{ readonly change: PendingChange; readonly saved: SavedRecord }>>;
+  /** Rejects a waiting change (the publish permission for the record). */
+  rejectRecordChange(
+    context: ServiceContext,
+    changeId: string,
+    options?: { readonly reason?: string },
+  ): Promise<ServiceResult<PendingChange>>;
+  /** Takes back one's own waiting change. */
+  withdrawRecordChange(
+    context: ServiceContext,
+    changeId: string,
+  ): Promise<ServiceResult<PendingChange>>;
   /**
    * Replaces the record's content with `draft` (its kind can't change; its
    * ID, organization and timestamps are the service's), checked, as its
@@ -2181,6 +2232,27 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     };
   }
 
+  const unknownChange = (): ServiceRefusal =>
+    refusal(["changeId"], "unknown_change", "There is no such proposed change here.");
+  const notPending = (): ServiceRefusal =>
+    refusal(
+      ["changeId"],
+      "not_pending",
+      "This change was already approved, rejected or withdrawn.",
+    );
+
+  /** A decision's optional reason: 1 to 2,000 characters. */
+  function decisionReason(options: unknown): ServiceResult<string | undefined> {
+    const opts = readOptions(options, ["reason"]);
+    if (!opts.ok) return opts;
+    const reason = readReason(opts.value);
+    if (!reason.ok) return reason;
+    if (reason.value !== undefined && (reason.value.length < 1 || reason.value.length > 2000)) {
+      return refusal(["options", "reason"], "invalid_reason", "A reason is 1 to 2,000 characters.");
+    }
+    return reason;
+  }
+
   /**
    * While the organization's approval step is on (T-035a, D-137), a
    * published record isn't changed directly: its edits are proposed for
@@ -2305,6 +2377,241 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     async updateRecord(context, recordId, draftInput, updateOptions) {
       return heldRun("updateRecord", context, recordId, (tx, who) =>
         updateRecordIn(tx, who, recordId, draftInput, updateOptions),
+      );
+    },
+
+    async proposeRecordChange(context, recordId, draftInput, proposeOptions) {
+      return run(
+        "proposeRecordChange",
+        context,
+        async (tx, who): Promise<ServiceResult<PendingChange>> => {
+          const org = who.organizationId;
+          if (!isRecordId(recordId)) {
+            return refusal(
+              ["recordId"],
+              "invalid_id",
+              "A record ID is a lowercase version 4 UUID.",
+            );
+          }
+          const opts = readOptions(proposeOptions, [
+            "expectedVersion",
+            "identifiers",
+            "confirmDropped",
+            "confirmTemplateMove",
+            "reason",
+          ]);
+          if (!opts.ok) return opts;
+          const expected = readExpectedVersion(opts.value);
+          if (!expected.ok) return expected;
+          const reason = readReason(opts.value);
+          if (!reason.ok) return reason;
+          if (
+            reason.value !== undefined &&
+            (reason.value.length < 1 || reason.value.length > 2000)
+          ) {
+            return refusal(
+              ["options", "reason"],
+              "invalid_reason",
+              "A reason is 1 to 2,000 characters.",
+            );
+          }
+          const draft = readDraft(draftInput, org, "update");
+          if (!draft.ok) return draft;
+          if (!(await approvalRequired(tx, org))) {
+            return refusal(
+              [],
+              "no_review_step",
+              "This organization doesn't review changes before they are published: save it directly.",
+            );
+          }
+          const allowed = await mayChange(tx, who, recordId, "share", [], editPermissions);
+          if (!allowed.ok) return allowed;
+          if (allowed.place.version !== expected.value) {
+            const conflict = await versionConflict(tx, org, recordId, expected.value);
+            return {
+              ok: false,
+              issues: [
+                issue(
+                  ["options", "expectedVersion"],
+                  "version_conflict",
+                  `The record was saved by someone else since version ${String(expected.value)}; it is now at version ${String(allowed.place.version)}. Read it again.`,
+                ),
+              ],
+              ...(conflict === undefined ? {} : { conflict }),
+            };
+          }
+          const state = await readWorkflowState(tx, org, recordId);
+          if (state?.state !== "published") {
+            return refusal(
+              ["recordId"],
+              "not_published",
+              "Only a published record's changes are reviewed: save this one directly.",
+            );
+          }
+          const user = actorUser(who.actor);
+          if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+          const options: Record<string, unknown> = {};
+          for (const key of ["identifiers", "confirmDropped", "confirmTemplateMove"]) {
+            const value = own(opts.value, key);
+            if (value !== undefined) options[key] = value;
+          }
+          const saved = await insertPendingChange(tx, {
+            organizationId: org,
+            id: randomUUID(),
+            recordId,
+            baseVersion: expected.value,
+            draft: draft.value,
+            options,
+            reason: reason.value ?? null,
+            proposedBy: user,
+          });
+          if (saved === undefined) {
+            return refusal(
+              ["recordId"],
+              "already_pending",
+              "Another change of this record is waiting for review: it must be approved, rejected or withdrawn first.",
+            );
+          }
+          return { ok: true, value: saved };
+        },
+      );
+    },
+
+    async listPendingChanges(context) {
+      return run("listPendingChanges", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        const all = await listPendingChangesIn(tx, who.organizationId);
+        const shown: PendingChange[] = [];
+        for (const change of all) {
+          // Only the records the person may see (the usual read rule).
+          const seen = await mayChange(tx, who, change.recordId as RecordId, "share", []);
+          if (seen.ok) shown.push(change);
+        }
+        return { ok: true, value: Object.freeze(shown) };
+      });
+    },
+
+    async readPendingChange(context, changeId) {
+      return run("readPendingChange", context, async (tx, who) => {
+        const change = await readPendingChangeIn(tx, who.organizationId, changeId);
+        if (change === undefined) return unknownChange();
+        const seen = await mayChange(tx, who, change.recordId as RecordId, "share", []);
+        if (!seen.ok) return unknownChange();
+        return { ok: true, value: change };
+      });
+    },
+
+    async approveRecordChange(context, changeId, decideOptions = {}) {
+      return run(
+        "approveRecordChange",
+        context,
+        async (
+          tx,
+          who,
+        ): Promise<
+          ServiceResult<{ readonly change: PendingChange; readonly saved: SavedRecord }>
+        > => {
+          const org = who.organizationId;
+          const reason = decisionReason(decideOptions);
+          if (!reason.ok) return reason;
+          const change = await readPendingChangeIn(tx, org, changeId, { lock: true });
+          if (change === undefined) return unknownChange();
+          const recordId = change.recordId as RecordId;
+          const seen = await mayChange(tx, who, recordId, "share", []);
+          if (!seen.ok) return unknownChange();
+          if (change.state !== "pending") return notPending();
+          // Approving changes what the public sees: the publish permission.
+          const denied = await publicChangeRefused(tx, who, recordId, "publish");
+          if (denied) return denied;
+          const user = actorUser(who.actor);
+          if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+          const saved = await updateRecordIn(tx, who, recordId, change.request.draft, {
+            ...change.request.options,
+            expectedVersion: change.baseVersion,
+            ...((reason.value ?? change.reason ?? undefined) === undefined
+              ? {}
+              : { reason: reason.value ?? change.reason ?? undefined }),
+          });
+          if (!saved.ok) return saved;
+          if (
+            !(await decidePendingChange(tx, org, change.id, {
+              state: "approved",
+              decidedBy: user,
+              reason: reason.value ?? null,
+              appliedVersion: saved.value.version,
+            }))
+          ) {
+            return notPending();
+          }
+          const after = await readPendingChangeIn(tx, org, change.id);
+          if (after === undefined) return unknownChange();
+          return { ok: true, value: Object.freeze({ change: after, saved: saved.value }) };
+        },
+      );
+    },
+
+    async rejectRecordChange(context, changeId, decideOptions = {}) {
+      return run(
+        "rejectRecordChange",
+        context,
+        async (tx, who): Promise<ServiceResult<PendingChange>> => {
+          const org = who.organizationId;
+          const reason = decisionReason(decideOptions);
+          if (!reason.ok) return reason;
+          const change = await readPendingChangeIn(tx, org, changeId, { lock: true });
+          if (change === undefined) return unknownChange();
+          const recordId = change.recordId as RecordId;
+          const seen = await mayChange(tx, who, recordId, "share", []);
+          if (!seen.ok) return unknownChange();
+          if (change.state !== "pending") return notPending();
+          const denied = await publicChangeRefused(tx, who, recordId, "publish");
+          if (denied) return denied;
+          const user = actorUser(who.actor);
+          if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+          if (
+            !(await decidePendingChange(tx, org, change.id, {
+              state: "rejected",
+              decidedBy: user,
+              reason: reason.value ?? null,
+            }))
+          ) {
+            return notPending();
+          }
+          const after = await readPendingChangeIn(tx, org, change.id);
+          return after === undefined ? unknownChange() : { ok: true, value: after };
+        },
+      );
+    },
+
+    async withdrawRecordChange(context, changeId) {
+      return run(
+        "withdrawRecordChange",
+        context,
+        async (tx, who): Promise<ServiceResult<PendingChange>> => {
+          const org = who.organizationId;
+          const change = await readPendingChangeIn(tx, org, changeId, { lock: true });
+          if (change === undefined) return unknownChange();
+          const seen = await mayChange(tx, who, change.recordId as RecordId, "share", []);
+          if (!seen.ok) return unknownChange();
+          if (change.state !== "pending") return notPending();
+          const user = actorUser(who.actor);
+          // Only the person who proposed it takes it back.
+          if (user === undefined || user !== change.proposedBy) {
+            return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+          }
+          if (
+            !(await decidePendingChange(tx, org, change.id, {
+              state: "withdrawn",
+              decidedBy: user,
+              reason: null,
+            }))
+          ) {
+            return notPending();
+          }
+          const after = await readPendingChangeIn(tx, org, change.id);
+          return after === undefined ? unknownChange() : { ok: true, value: after };
+        },
       );
     },
 

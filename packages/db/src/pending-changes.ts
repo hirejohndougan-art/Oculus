@@ -38,7 +38,7 @@ interface Row {
   id: string;
   record_id: string;
   base_version: number;
-  request: { draft?: unknown; options?: Record<string, unknown> };
+  request: { draft?: unknown; options?: unknown };
   reason: string | null;
   proposed_by: string;
   proposed_at: string;
@@ -58,9 +58,10 @@ const COLUMNS = sql`
   p.decision_reason, p.applied_version`;
 
 function fromRow(row: Row): PendingChange {
-  const options =
-    typeof row.request.options === "object" && row.request.options !== null
-      ? row.request.options
+  const given = row.request.options;
+  const options: Readonly<Record<string, unknown>> =
+    typeof given === "object" && given !== null && !Array.isArray(given)
+      ? (given as Record<string, unknown>)
       : {};
   return Object.freeze({
     id: row.id,
