@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:27 CT — W4 (sprint) — S-059a Donor register scoped by site: accessions and donor contacts
+- Result: built, not reviewed (branch autopilot/S-059a, 6d6d049); S-059 split into S-059a and S-059b
+- What changed: John's Q-13 answer A: donor access on some sites shows, lists and changes only accessions connected to them, and only the contacts of donors connected to them; anything else answers like a missing one.
+- Decisions: D-148
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/service 322 passed, typecheck and lint clean
+- Next: S-059b (deed scans follow the rule). For John: nothing.
+
 ## 2026-11-30 04:27 CT — W1 (sprint) — T-080a Public pages: the decision, the page reply, the site's look and the 404 page
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: split T-080 into T-080a to T-080f. Branch autopilot/T-080a (dde57d7), on autopilot/T-079c merged with autopilot/T-078: an escaping `html` template and `pageReply` (the only HTML out, with a no-script CSP), migration 0086 `public_site_look` for the public reader, the site's stylesheet from its checked theme and adjustments (a plain default otherwise), its logo, the shared layout, and one page-not-found page for every unknown path a browser asks for (JSON for data requests as before).
