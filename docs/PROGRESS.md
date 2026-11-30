@@ -9,6 +9,22 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: independent subagent review: one blocking finding (PostgreSQL 18+), fixed; smaller findings fixed or documented. Bug and security check: lock before checks, SECURITY INVOKER and fixed search_path kept, error text names catalog objects only.
 - Gate: PASS (with main as merged at the time) · tests_passing 5264
 - For John: the PostgreSQL 18/19 fix is checked against the source, not run here (only PostgreSQL 16 in this sandbox); CI's PostgreSQL 19 job is the real test.
+## 2026-11-30 13:24 CT — W6 — T-086b1 Map with pins: the provider setting, the block, the map drawn without script
+- Result: built, not reviewed (filed task built in Stage 2, as John's answers say)
+- What changed: T-086b split into T-086b1 and T-086b2. A `mapTiles` System setting (OpenStreetMap by default, `null` for none), the `map` page block, migration 0116 for the provider and places' public positions, the map drawn as SVG tiles and pins with a list and the credit, and the image policy opened to the tile host only on map pages. Branch autopilot/T-086b1 (76f478b), base autopilot/T-086a.
+- Decisions: D-179
+- Review: n/a yet
+- Gate: not run yet; 4609 tests passed (api, core, admin, db migrate/roles/public/permissions, service themes/admin); typecheck, lint, Prettier clean
+- Needs John: none new. The site's privacy notice must mention the map provider (T-088d2's starter wording, for the attorney's review).
+- Next: T-086b2, then more Stage 2 reviews
+
+## 2026-11-30 13:18 CT — W10 — S-056 A test for the sign-in rehash racing a reset (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged autopilot/S-056 (one new test, packages/db/src/sign-in-rehash-race.test.ts) through integrate-S-056. No code changed.
+- Decisions: none
+- Review: independent subagent: safe, no real problems (nits only: the lock-wait statements aren't asserted; deadlock detection rests on the stats counter, as the existing tests). Bug and security check: test only, invented data, no secrets.
+- Gate: PASS · tests_passing 5277 (floor was 5276) on main as of 12:50 CT; main then moved by other reviewers' merges, so re-merged and re-ran typecheck, packages/db (599 passed) and lint; baseline raised to 5287 (main's 5286 plus this test) · npm audit clean
+- Note: my clone was shallow, which made the pre-sprint branches look like they shared no history with main; `git fetch --unshallow` fixes it.
 - Next: the next built branch in dependency order
 
 ## 2026-11-30 13:02 CT — W6 — T-058c2 IIIF Image API: rendering regions and sizes, cached (Stage 2)
