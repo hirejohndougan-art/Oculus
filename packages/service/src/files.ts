@@ -98,7 +98,7 @@ import {
   type Refusal,
 } from "./access.js";
 import type { Runner } from "./admin.js";
-import { holdsDonorPermission } from "./accessions.js";
+import { accessionConnected, donorSites, holdsDonorPermission } from "./accessions.js";
 import {
   LeaseLockBusy,
   type FileStore,
@@ -790,7 +790,14 @@ export function fileOperations(
     if (!holdsDonorPermission(access.value, permission)) return notPermitted();
     if (!isRecordId(accessionId)) return unknownAccession();
     const stored = await readStoredAccession(tx, who.organizationId, accessionId);
-    return stored === undefined ? unknownAccession() : undefined;
+    if (stored === undefined) return unknownAccession();
+    // Only an accession connected to the person's sites (S-059b, D-148;
+    // John, Q-13: deed scans follow the donor register's rule).
+    const sites = donorSites(access.value, permission);
+    if (!(await accessionConnected(tx, who.organizationId, sites, stored.definition))) {
+      return unknownAccession();
+    }
+    return undefined;
   }
 
   /** Lists files with their scans, as `listFiles` does. */
@@ -1784,6 +1791,22 @@ export function fileOperations(
           if (!access.ok) return access;
           if (!holdsDonorPermission(access.value, "donors.view")) return notPermitted();
           const producing = await accessionProducing(tx, who.organizationId, recordId);
+          // The producing accession's deed only if it is connected to the
+          // person's donor sites (S-059b, D-148).
+          if (producing !== undefined) {
+            const stored = await readStoredAccession(tx, who.organizationId, producing.accessionId);
+            if (
+              stored === undefined ||
+              !(await accessionConnected(
+                tx,
+                who.organizationId,
+                donorSites(access.value, "donors.view"),
+                stored.definition,
+              ))
+            ) {
+              return notPermitted();
+            }
+          }
           if (producing === undefined) {
             const none: DeedOfGiftPanel = { accession: null };
             return { ok: true, value: Object.freeze(none) };
