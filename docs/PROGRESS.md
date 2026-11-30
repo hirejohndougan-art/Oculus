@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 05:59 CT — W2 (sprint) — T-080f4 Locked and restricted sites: the setting in the admin
+- Result: built, not reviewed (branch autopilot/T-080f4, b28b8b7; base autopilot/T-080f3)
+- What changed: staff routes `GET`/`PUT /api/sites/:id/public-access` (site managers and system managers, recent sign-in for both); a Site settings page with Open / Password / Restricted and a note when no password is set; the changes in the audit trail.
+- Decisions: none (D-152)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db, service, api and admin 2498 passed, typecheck, lint and Prettier clean
+- Next: Stage 2 for the T-080f chain after T-080a and T-019d. For John: D-152's open question.
+
 ## 2026-11-30 05:52 CT — W1 (sprint) — T-067c2b Online deed form: steps on small screens and the language choice
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-067c2b (dbea9fa), on autopilot/T-067c2a. Each section (split again at page breaks) is a step; on a phone the form's script shows one step at a time with Back and Next, the send button on the last. With two or more approved translations offered, the top of the form links to each, named in its own language. Also fixed on the earlier branches while testing in a browser: a block shown only for some answers no longer blocks sending (T-067c1, b0b3264), a drawing now stands in for the required typed name, and the pad fits a phone (T-067c2a, 81189d2).
