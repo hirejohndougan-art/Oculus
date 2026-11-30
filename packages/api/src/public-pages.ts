@@ -40,7 +40,15 @@ import { StreamCounter } from "./download-limits.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
 import { html, pageReply, wantsPage, type PageReply, type SafeHtml } from "./pages.js";
-import { clientKey, originOf, ReadSlots, PUBLIC_POOL_SIZE } from "./public-api.js";
+import {
+  clientKey,
+  originOf,
+  ReadSlots,
+  PUBLIC_POOL_SIZE,
+  type PublicItemView,
+  type PublicPageHooks,
+} from "./public-api.js";
+import { MANIFEST_IMAGE_TYPES, TERM_LABELS } from "./iiif.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute } from "./routes.js";
@@ -55,6 +63,8 @@ export interface Look {
   readonly shape: Theme["shape"];
   readonly header: Theme["header"];
   readonly footer: Theme["footer"];
+  /** The layout chosen for each page template (D-132). */
+  readonly layouts: Theme["layouts"];
   /** The logo's alternative text, when the logo may be shown. */
   readonly logo:
     | {
@@ -103,6 +113,16 @@ export const DEFAULT_LOOK: Omit<Look, "siteName" | "logo"> = Object.freeze({
   shape: Object.freeze({ corner: 4, borderWidth: 1, shadow: "none", spacing: "regular" }),
   header: Object.freeze({ style: "bar", rule: "none" }),
   footer: Object.freeze({ rule: "thin" }),
+  layouts: Object.freeze({
+    item: "side",
+    collection: "list",
+    findingAid: "tree",
+    search: "list",
+    entity: "side",
+    notFound: "standard",
+    restricted: "standard",
+    password: "standard",
+  }),
 });
 
 /** Font stacks for D-132's closed list (the bundled fonts first, when served; system fonts after). */
@@ -157,6 +177,7 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean): Look {
     shape: theme.value.shape,
     header: theme.value.header,
     footer: theme.value.footer,
+    layouts: theme.value.layouts,
   });
 }
 
@@ -204,6 +225,11 @@ export function siteCss(look: Look): string {
     `.muted{color:${color(c.muted)}}`,
     `.site-footer{background:${color(c.footerBackground)};color:${color(c.footerText)};border-top:${rule(look.footer.rule)} ${color(c.border)};padding:${unit(1.25)};font-size:0.9rem}`,
     `.site-footer a{color:${color(c.footerText)}}`,
+    // The item page (T-080b): side by side on wide screens, stacked otherwise.
+    `.item-body{display:grid;gap:${unit(1.5)}}`,
+    "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
+    `dl.fields{margin:0}dl.fields dt{font-weight:700;margin-top:${unit(0.75)}}dl.fields dd{margin:0}`,
+    `.files{padding-left:${unit(1.25)}}`,
     "",
   ].join("\n");
 }
@@ -264,6 +290,112 @@ export function notFoundPage(look: Look): PageReply {
  */
 export const MAX_LOGO_STREAMS = 16;
 
+/** A value as the page shows it: a link for an http(s) address, else text. */
+function valueHtml(value: string): SafeHtml {
+  return /^https?:\/\/[^\s"<>]+$/i.test(value)
+    ? html`<a href="${value}">${value}</a>`
+    : html`${value}`;
+}
+
+/** "14 KB", "3.1 MB": a file's size for people. */
+function sizeText(bytes: number): string {
+  if (bytes < 1024) return `${String(bytes)} bytes`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit] ?? "TB"}`;
+}
+
+/** What kind of file it is, in words, by its sniffed type. */
+function kindText(mediaType: string): string {
+  if (mediaType.startsWith("image/")) return `${mediaType.slice(6).toUpperCase()} image`;
+  if (mediaType === "application/pdf") return "PDF";
+  if (mediaType.startsWith("audio/")) return "Audio";
+  if (mediaType.startsWith("video/")) return "Video";
+  if (mediaType === "text/plain") return "Text";
+  return "File";
+}
+
+/**
+ * A public record's page (T-080b): its title, its public Dublin Core values
+ * with their labels, its files to download (and its IIIF manifest when it
+ * has images), and where a shared item comes from. Only `publicOutput`'s
+ * public forms reach it (never `staffWarnings`); every value is escaped.
+ */
+export function itemPage(look: Look, view: PublicItemView): PageReply {
+  const titles = view.dublinCore.title ?? [];
+  const title = titles[0] ?? "Untitled";
+  const terms = Object.entries(view.dublinCore).filter(
+    (entry): entry is [string, readonly string[]] =>
+      entry[0] !== "title" &&
+      Object.hasOwn(TERM_LABELS, entry[0]) &&
+      Array.isArray(entry[1]) &&
+      entry[1].length > 0,
+  );
+  const fields =
+    terms.length === 0
+      ? html``
+      : html`<dl class="fields">
+          ${terms.map(
+            ([term, values]) =>
+              html`<dt>${TERM_LABELS[term] ?? term}</dt>
+                ${values.map((v) => html`<dd>${valueHtml(v)}</dd>`)}`,
+          )}
+        </dl>`;
+  const images = view.files.some((f) => MANIFEST_IMAGE_TYPES.has(f.mediaType));
+  const files =
+    view.files.length === 0
+      ? html``
+      : html`<section class="panel" aria-labelledby="item-files">
+          <h2 id="item-files">Files</h2>
+          <ul class="files">
+            ${view.files.map(
+              (f, n) =>
+                html`<li>
+                  <a href="${f.url}" download>Download file ${n + 1}</a>
+                  <span class="muted">(${kindText(f.mediaType)}, ${sizeText(f.size)})</span>
+                </li>`,
+            )}
+          </ul>
+          ${
+            images
+              ? html`<p>
+                  <a href="/iiif/${view.recordId}/manifest">IIIF manifest</a>
+                  <span class="muted">for viewers that show IIIF images</span>
+                </p>`
+              : ""
+          }
+        </section>`;
+  const layoutName = look.layouts.item === "stack" ? "stack" : "side";
+  return pageReply(
+    200,
+    layout(look, {
+      title,
+      main: html`<article class="item layout-${layoutName}">
+        <h1>${titles.length > 1 ? titles.join(" / ") : title}</h1>
+        ${
+          view.sharedFrom === undefined
+            ? ""
+            : html`<p class="muted">
+                Shared from ${view.sharedFrom.site}, ${view.sharedFrom.organization}
+              </p>`
+        }
+        <div class="item-body">
+          <section class="panel" aria-labelledby="item-about">
+            <h2 id="item-about">About this item</h2>
+            ${terms.length === 0 ? html`<p class="muted">No description has been published.</p>` : fields}
+          </section>
+          ${files}
+        </div>
+      </article>`,
+    }),
+  );
+}
+
 export interface PublicPageOptions {
   /** The public reader's pool (D-080). */
   readonly db: Database;
@@ -299,6 +431,8 @@ export interface PublicPageOptions {
  */
 export function publicPages(options: PublicPageOptions): {
   readonly routes: OculusRoute[];
+  /** The pages `publicApiRoutes` answers with when a page is asked for (T-080b). */
+  readonly hooks: PublicPageHooks;
   readonly notFoundPage: (request: {
     readonly protocol: string;
     readonly host: string;
@@ -415,6 +549,18 @@ export function publicPages(options: PublicPageOptions): {
         },
       },
     ],
+    hooks: {
+      async item(site, view) {
+        const stored = await read(site);
+        return stored === undefined
+          ? undefined
+          : itemPage(lookOf(stored, logoServed(stored)), view);
+      },
+      async notFound(site) {
+        const stored = await read(site);
+        return stored === undefined ? undefined : notFoundPage(lookOf(stored, logoServed(stored)));
+      },
+    },
     async notFoundPage(request) {
       if (!wantsPage(request.accept)) return undefined;
       let origin: string | undefined;

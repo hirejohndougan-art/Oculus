@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { contrastReport, THEME_COLOR_ROLES } from "@oculus/core";
 import type { PublicSiteLook } from "@oculus/db";
 import { html } from "./pages.js";
-import { DEFAULT_LOOK, layout, lookOf, notFoundPage, siteCss } from "./public-pages.js";
+import { DEFAULT_LOOK, itemPage, layout, lookOf, notFoundPage, siteCss } from "./public-pages.js";
 
 const theme = {
   format: "oculus-theme",
@@ -172,5 +172,43 @@ describe("the layout", () => {
     expect(a.status).toBe(404);
     expect(a.body).toBe(b.body);
     expect(a.body).toContain("<h1>Page not found</h1>");
+  });
+});
+
+describe("the item page (T-080b)", () => {
+  const view = {
+    id: "https://archive.example.org/records/r",
+    recordId: "00000000-0000-4000-8000-000000000001",
+    dublinCore: {
+      title: ["An invented quilt"],
+      description: ["Pieced <cotton> & wool."],
+      relation: ["javascript:alert(1)", "https://example.org/related"],
+    },
+    files: [],
+  };
+
+  it("links only http(s) values, escapes the rest, and says where a shared item comes from", () => {
+    const page = itemPage(lookOf(stored(), false), {
+      ...view,
+      sharedFrom: { site: "Invented <Library>", organization: "Invented Org" },
+    }).body;
+    expect(page).toContain("Pieced &lt;cotton&gt; &amp; wool.");
+    expect(page).toContain('<a href="https://example.org/related">');
+    expect(page).not.toContain('href="javascript:');
+    expect(page).toContain("javascript:alert(1)");
+    expect(page).toContain("Shared from Invented &lt;Library&gt;, Invented Org");
+    expect(page).not.toContain("IIIF manifest");
+    expect(page).toContain('class="item layout-side"');
+  });
+
+  it("follows the theme's item layout", () => {
+    const look = lookOf(
+      stored({
+        theme: { ...theme, layouts: { ...theme.layouts, item: "stack" } },
+        adjustments: {},
+      }),
+      false,
+    );
+    expect(itemPage(look, view).body).toContain('class="item layout-stack"');
   });
 });

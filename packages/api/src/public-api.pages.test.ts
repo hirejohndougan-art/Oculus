@@ -29,7 +29,17 @@ import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { CSRF_HEADER } from "./staff-api.js";
-import { actorOf, fullSession, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+import {
+  INC,
+  actorOf,
+  fullSession,
+  makeAs,
+  makeObject,
+  makeWorld,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
 import { DEFAULT_LOOK, publicPages } from "./public-pages.js";
 
 const ADMIN = "http://localhost";
@@ -351,5 +361,108 @@ describe("the public pages' limit", () => {
       const after = await ask("/no-such-page", BROWSER);
       expect([after.statusCode, after.json()]).toEqual([404, { error: "not_found" }]);
     }
+  });
+});
+
+// T-080b: a public record's page, for requests that ask for a page.
+describe("a public record's page", () => {
+  const ids: Record<string, string> = {};
+
+  beforeAll(async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    for (const key of ["t-object", "t-asset"]) {
+      ok(
+        await w.service.saveDublinCoreMapping(
+          as,
+          key,
+          {
+            entries: [
+              { field: "rights", term: "rights" },
+              ...(key === "t-object" ? [{ field: "note", term: "description" }] : []),
+            ],
+          },
+          { expectedVersion: 0 },
+        ),
+      );
+    }
+    ids.object = (await makeObject(w, w.a, w.a1, "An invented <lantern> & lamp")).id;
+    await publishAs(w, w.a, ids.object);
+    ids.draft = (await makeObject(w, w.a, w.a1, "An invented draft lantern")).id;
+    ids.asset = await makeAs(w, w.a, w.a1, {
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title: "An invented harbour photograph",
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const png = pngOf(640, 480, new Uint8Array([0]));
+    const r = await app.inject({
+      method: "POST",
+      url: `/api/records/${ids.asset}/files`,
+      headers: {
+        host: "localhost",
+        origin: ADMIN,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+        "content-type": "application/octet-stream",
+        "if-match": '"v1"',
+        "x-oculus-file-name": "Private%20donor%20name.png",
+      },
+      payload: png,
+    });
+    expect([200, 201], r.body).toContain(r.statusCode);
+    ids.file = r.json<{ file: { id: string } }>().file.id;
+    await publishAs(w, w.a, ids.asset);
+  });
+
+  it("shows its public values, escaped, and nothing staff-only", async () => {
+    const r = await get(`/records/${ids.object ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toBe("text/html; charset=utf-8");
+    expect(String(r.headers["content-security-policy"])).not.toContain("script-src");
+    expect(r.body).toContain("<h1>An invented &lt;lantern&gt; &amp; lamp</h1>");
+    expect(r.body).toContain("<dt>Description</dt>");
+    expect(r.body).toContain("Tin.");
+    expect(r.body).toContain('<a href="http://rightsstatements.org/vocab/InC/1.0/">');
+    expect(r.body).not.toContain("Back room.");
+    expect(r.body).not.toContain("staffWarnings");
+    expect(r.body).not.toMatch(/<script/i);
+    // A data request still gets the JSON.
+    const data = await get(`/records/${ids.object ?? ""}`, "application/json");
+    expect(Object.keys(data.json<Record<string, unknown>>()).sort()).toEqual([
+      "dublinCore",
+      "id",
+      "jsonLd",
+    ]);
+  });
+
+  it("lists a digital asset's files by number and type, never by name, with its IIIF manifest", async () => {
+    const r = await get(`/records/${ids.asset ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain(
+      `href="${PUBLIC}/records/${ids.asset ?? ""}/files/${ids.file ?? ""}" download`,
+    );
+    expect(r.body).toContain("Download file 1");
+    expect(r.body).toContain("PNG image");
+    expect(r.body).not.toContain("Private");
+    expect(r.body).toContain(`href="/iiif/${ids.asset ?? ""}/manifest"`);
+  });
+
+  it("answers every 'not here' asked for as a page with the same page-not-found page", async () => {
+    const unknown = await get("/no-such-page", BROWSER);
+    for (const path of [
+      `/records/${ids.draft ?? ""}`,
+      "/records/00000000-0000-4000-8000-000000000999",
+      "/records/not-an-id",
+      `/records/${ids.object ?? ""}/files/00000000-0000-4000-8000-000000000999`,
+      `/records/${ids.draft ?? ""}/files/${ids.file ?? ""}`,
+      `/iiif/${ids.object ?? ""}/manifest`,
+    ]) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode, r.body]).toEqual([path, 404, unknown.body]);
+    }
+    // As data, the JSON 404 as before.
+    const data = await get(`/records/${ids.draft ?? ""}`, "application/json");
+    expect([data.statusCode, data.json()]).toEqual([404, { error: "not_found" }]);
   });
 });
