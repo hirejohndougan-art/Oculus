@@ -20,7 +20,7 @@ export function AdminNav() {
   });
   // Deed of gift templates (T-069e): shown when the server lists them.
   const deeds = useQuery({
-    queryKey: ["deed-templates"],
+    queryKey: ["deed-templates", "access"],
     queryFn: () => api<unknown>("/api/deed-templates"),
   });
   const links: [string, string][] = [];
