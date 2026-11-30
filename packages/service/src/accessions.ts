@@ -184,9 +184,7 @@ export function donorSites(
   const sites = new Set<string>();
   for (const g of access.grants) {
     if (g.scope !== null) continue;
-    const held =
-      (ROLE_PERMISSIONS[g.role] as readonly RolePermission[] | undefined)?.includes(permission) ??
-      false;
+    const held = grantPermissions(g).includes(permission);
     if (!held) continue;
     if (g.siteId === null) return "all";
     sites.add(g.siteId);
