@@ -85,13 +85,24 @@
  * decoder is `503 busy`, and an address already waiting for
  * `MAX_PUBLIC_IIIF_RENDERINGS` renderings is `429 too_many_downloads`
  * (the decoder is shared by every visitor). Replies go out through `iiifImageReply` and
- * `iiifInfoReply`, which another site may load (CORS, D-136).
+ * `iiifInfoReply`, which another site may load (CORS, D-136). An item
+ * shared in from another site has its image service here too, read by its
+ * home site's rules as its download is (S-089a: both go through
+ * `publicFile`), named under its home site's host when that is one of
+ * this server's.
  */
-import { isRecordId, type DublinCoreValues } from "@oculus/core";
+import {
+  isRecordId,
+  MAX_EAD_EXPORT_BYTES,
+  writeEad,
+  type DublinCoreValues,
+  type RecordId,
+} from "@oculus/core";
 import {
   isDatabaseTimeout,
   MAX_PUBLIC_READ_BUDGET_MS,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
+  readPublicFindingAid,
   PUBLIC_READ_TIME_LIMIT_MS,
   TimeLimitError,
   readPublicRecord,
@@ -157,6 +168,13 @@ export function publicPoolOptions(max = PUBLIC_POOL_SIZE): {
 export interface PublicApiOptions {
   /** The public reader's pool (D-080), checked at startup (public-sites.ts). */
   readonly db: Database;
+  /**
+   * The server's staff connection, for the EAD export's list of candidate
+   * units only (T-059b's review: never a listing function for the public
+   * reader, D-095, D-105); every value is read through `db`. Left out, there
+   * is no public EAD route.
+   */
+  readonly staffDb?: Database;
   /** The public hosts and their sites, resolved at startup (`checkPublicSites`). */
   readonly sites: readonly PublicSite[];
   readonly log?: (record: ApiLogRecord) => void;
@@ -636,21 +654,40 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     return listed.filter((f) => publicFileServed(f, files.scanLimitBytes));
   };
 
-  /**
-   * A file the public may have, by every check the download route makes
-   * (the host's site and the public limit, the record's public output, the
-   * file listed and served); the unknown path's 404 otherwise.
-   */
-  const publicFile = async (
+  /** A file request's site, record and file IDs, checked; the unknown path's 404 otherwise. */
+  const fileRequest = (
     request: OculusRequest,
-  ): Promise<{ readonly site: PublicSite; readonly id: string; readonly file: PublicFile }> => {
+  ): { readonly site: PublicSite; readonly id: RecordId; readonly fileId: string } => {
     const site = siteFor(request);
     if (files === undefined) throw NOT_FOUND();
     const id = request.params.id ?? "";
     const fileId = request.params.fileId ?? "";
     if (!isRecordId(id) || !FILE_ID.test(fileId)) throw NOT_FOUND();
+    return { site, id, fileId };
+  };
+
+  /**
+   * A file the public may have on `site`: the one check the download route
+   * and the IIIF routes share (S-089a). The record's public output reads
+   * first (the site's own, else an item shared into it, T-041f/T-058e, read
+   * for its home site by its rules), then the file must be listed and
+   * served by the scan rules. `owner` is whose stored copy it is and
+   * `origin` the host its URLs are named under (a shared item's home site's,
+   * when that is one of this server's). The unknown path's 404 otherwise.
+   */
+  const publicFile = async (
+    site: PublicSite,
+    id: RecordId,
+    fileId: string,
+  ): Promise<{
+    readonly file: PublicFile;
+    readonly owner: PublicSite["organizationId"];
+    readonly origin: string;
+  }> => {
     if (!slots.take()) throw new Refusal(503, "busy");
     let file: PublicFile | undefined;
+    let owner = site.organizationId;
+    let origin = site.origin;
     let operation = "readPublicRecord";
     const limits = outputLimits(site, id);
     try {
@@ -662,6 +699,26 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         limits.answered();
         operation = "readPublicRecordFiles";
         file = (await servedFiles(site, id)).find((f) => f.id === fileId);
+      } else {
+        // An item shared into the site: its home site's files, by its rules.
+        operation = "readSharedPublicRecord";
+        const shared = await readSharedPublicRecord(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          id,
+          {
+            baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
+            timeLimitMs: limits.limit.timeLimitMs,
+            budgetMs: leftOf(limits.limit.budgetMs, limits.started),
+          },
+        );
+        if (shared.ok) {
+          operation = "readPublicRecordFiles";
+          owner = shared.value.home.organizationId;
+          origin = homeOrigin(shared.value.home) ?? site.origin;
+          file = (await servedFiles(shared.value.home, id)).find((f) => f.id === fileId);
+        }
       }
     } catch (error) {
       limits.timedOut(operation, error);
@@ -670,7 +727,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       slots.give();
     }
     if (file === undefined) throw NOT_FOUND();
-    return { site, id, file };
+    return { file, owner, origin };
   };
 
   /** A IIIF answer's refusal as the reply: the spec's 400/501, a 404 for no image service. */
@@ -706,7 +763,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             method: "GET",
             path: "/records/:id/files/:fileId/iiif",
             handler: async (request, reply) => {
-              const { id, file } = await publicFile(request);
+              const { site, id, fileId } = fileRequest(request);
+              const { file } = await publicFile(site, id, fileId);
               reply.status(303);
               reply.header("location", `/records/${id}/files/${file.id}/iiif/info.json`);
               return { location: `/records/${id}/files/${file.id}/iiif/info.json` };
@@ -716,16 +774,17 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             method: "GET",
             path: "/records/:id/files/:fileId/iiif/info.json",
             handler: async (request, reply) => {
-              const { site, id, file } = await publicFile(request);
+              const { site, id, fileId } = fileRequest(request);
+              const { file, owner, origin } = await publicFile(site, id, fileId);
               const info = await iiifInformation(
                 files.store,
                 {
-                  organizationId: site.organizationId,
+                  organizationId: owner,
                   sha256: file.sha256,
                   size: file.size,
                   mediaType: file.mediaType,
                 },
-                `${site.origin}/records/${id}/files/${file.id}/iiif`,
+                `${origin}/records/${id}/files/${file.id}/iiif`,
               );
               if (!info.ok) return iiifRefusal(info, reply);
               return iiifInfoReply(info.value as unknown as Readonly<Record<string, unknown>>);
@@ -742,18 +801,19 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               // Counted from here until the rendering is made (or refused),
               // even if the client has gone by then: a decode once queued
               // runs to its end, so it stays this address's until it has.
+              const { site, id, fileId } = fileRequest(request);
               const client = `client:${clientKey(request.ip)}`;
               if (renderings.count(client) >= iiifPerClient) {
                 throw new Refusal(429, "too_many_downloads");
               }
               const release = renderings.hold([client]);
               try {
-                const { site, file } = await publicFile(request);
+                const { file, owner } = await publicFile(site, id, fileId);
                 const answer = await iiifImage(
                   files.store,
                   iiif,
                   {
-                    organizationId: site.organizationId,
+                    organizationId: owner,
                     sha256: file.sha256,
                     size: file.size,
                     mediaType: file.mediaType,
@@ -775,8 +835,106 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           },
         ];
 
+  // One public EAD export at a time per process (T-059b): each reads up to
+  // MAX_PUBLIC_FINDING_AID_UNITS records, so they never take every slot.
+  const eadSlots = new ReadSlots(1);
+
+  const staffDb = options.staffDb;
+  const eadRoutes: OculusRoute[] =
+    staffDb === undefined
+      ? []
+      : [
+          {
+            // A finding aid's "Download EAD" (T-059b, D-107, D-120): the archival
+            // unit and the published units below it, only what this site shows
+            // (readPublicFindingAid, through the public reader). `?version=ead3`
+            // for EAD3; EAD 2002 otherwise. Everything a visitor could tell apart
+            // answers 404 as an unknown record does; a download, never rendered.
+            method: "GET",
+            path: "/records/:id/ead",
+            handler: async (request) => {
+              const origin = originOf(request);
+              const site = origin === undefined ? undefined : byOrigin.get(origin);
+              if (site === undefined) throw NOT_FOUND();
+              if (!limiter.take(clientKey(request.ip), "ead")) {
+                throw new Refusal(429, "rate_limited");
+              }
+              const id = request.params.id ?? "";
+              if (!isRecordId(id)) throw NOT_FOUND();
+              const asked = request.query.version;
+              if (asked !== undefined && asked !== "ead2002" && asked !== "ead3") throw NOT_FOUND();
+              const version = asked ?? "ead2002";
+              if (!eadSlots.take()) throw new Refusal(503, "busy");
+              if (!slots.take()) {
+                eadSlots.give();
+                throw new Refusal(503, "busy");
+              }
+              let xml: string | undefined;
+              let timedOut: boolean;
+              try {
+                const read = await readPublicFindingAid(
+                  options.db,
+                  site.organizationId,
+                  site.siteId,
+                  id,
+                  {
+                    staffDb,
+                    baseUrl: `${site.origin}/records/`,
+                    ...(options.timeLimitMs === undefined
+                      ? {}
+                      : { timeLimitMs: options.timeLimitMs }),
+                  },
+                );
+                timedOut = !read.ok && read.issues.some((i) => i.code === "timeout");
+                // Written while the slots are still held, so they bound this work too.
+                const written = read.ok
+                  ? writeEad(read.value.findingAid, {
+                      version,
+                      generatedAt: new Date(options.clock?.() ?? Date.now()).toISOString(),
+                    })
+                  : undefined;
+                if (
+                  written?.ok === true &&
+                  Buffer.byteLength(written.value.xml, "utf8") <= MAX_EAD_EXPORT_BYTES
+                ) {
+                  xml = written.value.xml;
+                }
+              } catch (error) {
+                if (isDatabaseTimeout(error)) {
+                  log({
+                    event: "service_error",
+                    operation: "readPublicFindingAid",
+                    name: "timeout",
+                  });
+                  throw new Refusal(503, "busy");
+                }
+                log({
+                  event: "service_error",
+                  operation: "readPublicFindingAid",
+                  name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                });
+                throw new Refusal(503, "unavailable");
+              } finally {
+                slots.give();
+                eadSlots.give();
+              }
+              if (timedOut) throw new Refusal(503, "busy");
+              if (xml === undefined) throw NOT_FOUND();
+              const bytes = new TextEncoder().encode(xml);
+              return fileReply({
+                body: bytes,
+                size: bytes.byteLength,
+                mediaType: "application/xml",
+                fileName: `${id}-${version}.xml`,
+                disposition: "attachment",
+              });
+            },
+          },
+        ];
+
   return [
     ...iiifRoutes,
+    ...eadRoutes,
     {
       method: "GET",
       path: "/records/:id",
@@ -987,11 +1145,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       method: "GET",
       path: "/records/:id/files/:fileId",
       handler: async (request) => {
-        const site = siteFor(request);
+        const { site, id, fileId } = fileRequest(request);
         if (files === undefined) throw NOT_FOUND();
-        const id = request.params.id ?? "";
-        const fileId = request.params.fileId ?? "";
-        if (!isRecordId(id) || !FILE_ID.test(fileId)) throw NOT_FOUND();
         const client = `client:${clientKey(request.ip)}`;
         if (streams.count(client) >= perClient) throw new Refusal(429, "too_many_downloads");
         // Counted from here, before any waiting, until the reply is over
@@ -1000,51 +1155,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         // in the server's buffers still counts while its connection is open.
         const release = streams.hold([client]);
         try {
-          if (!slots.take()) throw new Refusal(503, "busy");
-          let file: PublicFile | undefined;
-          /** Whose file it is: the site's own, or a shared item's home organization's (T-058e). */
-          let owner = site.organizationId;
-          let operation = "readPublicRecord";
-          const limits = outputLimits(site, id);
-          try {
-            const result = await readPublicRecord(
-              options.db,
-              site.organizationId,
-              site.siteId,
-              id,
-              { baseUrl: `${site.origin}/records/`, ...limits.limit },
-            );
-            if (result.ok) {
-              limits.answered();
-              operation = "readPublicRecordFiles";
-              file = (await servedFiles(site, id)).find((f) => f.id === fileId);
-            } else {
-              // An item shared into the site: its home site's files, by its rules.
-              operation = "readSharedPublicRecord";
-              const shared = await readSharedPublicRecord(
-                options.db,
-                site.organizationId,
-                site.siteId,
-                id,
-                {
-                  baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
-                  timeLimitMs: limits.limit.timeLimitMs,
-                  budgetMs: leftOf(limits.limit.budgetMs, limits.started),
-                },
-              );
-              if (shared.ok) {
-                operation = "readPublicRecordFiles";
-                owner = shared.value.home.organizationId;
-                file = (await servedFiles(shared.value.home, id)).find((f) => f.id === fileId);
-              }
-            }
-          } catch (error) {
-            limits.timedOut(operation, error);
-            throw fault(operation, error);
-          } finally {
-            slots.give();
-          }
-          if (file === undefined) throw NOT_FOUND();
+          const { file, owner } = await publicFile(site, id, fileId);
           const open = await files.store.openContent(owner, file.sha256, file.size);
           if (open === undefined) {
             // The stored copy is missing or isn't right: a fault, not the visitor's.

@@ -153,6 +153,7 @@ export {
   MAX_REGISTRY_TEMPLATES,
   indexTemplates,
   isTemplateRegistry,
+  valueFitsField,
 } from "./templates.js";
 export type {
   FieldKind,
@@ -615,6 +616,7 @@ export {
   throttleAttempt,
   throttleDelaySeconds,
   throttleAccountKey,
+  throttleNetworkKey,
   throttleSourceKey,
   throttleReauthKey,
   decideSignInAttempt,
@@ -919,3 +921,28 @@ export type {
   EadImportReport,
   EadImportPlan,
 } from "./ead-import.js";
+export { MAX_EAD_EXPORT_BYTES, MAX_EXPORT_UNITS, findingAidFromUnits } from "./ead-export.js";
+export type {
+  EadAudience,
+  EadExport,
+  EadExportField,
+  EadExportOptions,
+  EadExportUnit,
+} from "./ead-export.js";
+export {
+  validateDeedAnswers,
+  visibleDeedBlocks,
+  signatureSvg,
+  canonicalJson,
+  deedSubmissionDigest,
+  SIGNATURE_LIMITS,
+  DEED_ANSWER_LIMITS,
+  DEED_FORM_LIMITS,
+} from "./deed-submissions.js";
+export type {
+  DeedAnswers,
+  DeedSignature,
+  DrawnSignature,
+  TypedSignature,
+  SignedDeedContent,
+} from "./deed-submissions.js";
