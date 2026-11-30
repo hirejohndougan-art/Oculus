@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 05:16 CT — W2 (sprint) — T-080f2 Locked and restricted sites: the public access setting and visitor unlocks
+- Result: built, not reviewed (branch autopilot/T-080f2, 18a3c44; base autopilot/T-080f1)
+- What changed: migration 0092 (`site_public_access`, its append-only log, `site_visitor_unlocks`, the `site-public:` and `visitor:` counters); core's public access values, visitor tokens and counter keys; db `readPublicAccess`, `writePublicAccess`, `unlockSiteForVisitor`, `visitorUnlocked` and the cleanup of ended unlocks; service `readSitePublicAccess`/`setSitePublicAccess` for site managers and system managers.
+- Decisions: D-152 (built note: writer's connection for visitors' unlocks; visitors' wrong tries counted, not logged)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, db, service and api 5137 passed, typecheck, lint and Prettier clean
+- Next: T-080f3 (the gate and the unlock form) and T-080f4 (the setting in the admin). For John: D-152's open question (visitors share the staff site password) still stands.
+
 ## 2026-11-30 05:17 CT — W3 (sprint) — T-067f2 Signed deed forms: staff API routes
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-067f2 (ad7ce7b), on autopilot/T-067f: `/api/deed-submissions` list and read (with `digestMatches`), review once with an accession (the PDF filed, `filing` in the reply) or reject, file the PDF again, and download it (always as a download).
