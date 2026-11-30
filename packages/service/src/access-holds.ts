@@ -224,7 +224,9 @@ export async function applyAccessHolds(
   let unknownDay = 0;
   let organizationsFailed = 0;
   const milliseconds = (value: number | undefined, fallback: number): string =>
-    String(Math.max(1, Math.trunc(Number.isFinite(value) ? (value as number) : fallback)));
+    String(
+      Math.max(1, Math.trunc(value !== undefined && Number.isFinite(value) ? value : fallback)),
+    );
   const lockTimeout = milliseconds(options.lockTimeoutMs, 5_000);
   const statementTimeout = milliseconds(options.statementTimeoutMs, 60_000);
   /** The pass's own time limits, for this transaction only. */
