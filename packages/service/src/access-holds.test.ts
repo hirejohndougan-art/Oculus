@@ -32,6 +32,7 @@ import {
 } from "@oculus/db";
 import {
   freshDatabase,
+  storeDirectVersion,
   testServerUrl,
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
@@ -616,6 +617,186 @@ describe("the access-holds pass (T-034f)", () => {
     expect([report.published, report.blocked, report.failed]).toEqual([0, 1, 0]);
     expect(await stateOf(w, w.vase.id)).toBe("withdrawn");
     expect(await isPublic(w, w.vase.id)).toBe(false);
+  });
+
+  it("leaves a record for a person after an identifier-only save (S-109; they write a version since S-061)", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await s.owner.transaction((q) =>
+        insertIdentifierType(q, {
+          organizationId: w.org,
+          key: "object_number",
+          label: "Object number",
+          uniqueness: "all_time",
+          public: true,
+        }),
+      ),
+    );
+    const input = accessionInput(w, { records: [{ recordId: w.vase.id, label: "Vase" }] });
+    const made = ok(await service.createAccession(donors(w), input));
+    expect((await pass(w)).withdrawn).toBe(1);
+    // Only its numbers change while the pass has it withdrawn.
+    const vase = ok(await service.readRecord(root(w), w.vase.id));
+    const saved = ok(
+      await service.saveIdentifiers(
+        root(w),
+        w.vase.id,
+        { current: [{ type: "object_number", value: "INV-1909-7", primary: true }], former: [] },
+        { expectedVersion: vase.version },
+      ),
+    );
+    expect(saved.version).toBe(vase.version + 1);
+    ok(
+      await service.updateAccession(
+        donors(w),
+        made.accession.id,
+        { ...input, deedStatus: "signed" },
+        { expectedVersion: 1 },
+      ),
+    );
+    // Its newest version is a person's now: not the pass's to publish, so
+    // the new number doesn't go public without anyone deciding it.
+    expect(await pass(w)).toMatchObject({ published: 0, blocked: 0, stillHeld: 0, failed: 0 });
+    expect(await stateOf(w, w.vase.id)).toBe("withdrawn");
+    expect(await isPublic(w, w.vase.id)).toBe(false);
+  });
+
+  it("sees an edit above whose transaction began before the withdrawal and wrote after it (S-109)", async () => {
+    await ready();
+    const w = await world();
+    // Only the item is held: the fonds above it stays published and editable.
+    const input = accessionInput(w, { records: [{ recordId: w.item.id, label: "Item" }] });
+    const made = ok(await service.createAccession(donors(w), input));
+    let write: () => void = () => undefined;
+    const mayWrite = new Promise<void>((resolve) => {
+      write = resolve;
+    });
+    let began: () => void = () => undefined;
+    const hasBegun = new Promise<void>((resolve) => {
+      began = resolve;
+    });
+    // A direct writer's transaction: begun (its versions' time is fixed
+    // here) before the pass runs, writing the fonds only afterwards.
+    const edit = s.owner.transaction(async (q) => {
+      await q.rows(sql`SELECT now()`);
+      began();
+      await mayWrite;
+      await q.execute(sql`
+        UPDATE public.records
+        SET title = 'Invented letters fonds, retitled meanwhile', version = version + 1,
+            updated_at = date_trunc('milliseconds', clock_timestamp()) + interval '1 millisecond'
+        WHERE organization_id = ${w.org}::uuid AND id = ${w.fonds.id}::uuid`);
+      await storeDirectVersion(q, w.org, w.fonds.id);
+    });
+    try {
+      await hasBegun;
+      await new Promise((r) => setTimeout(r, 20));
+      expect(await pass(w)).toMatchObject({ withdrawn: 1, failed: 0 });
+    } finally {
+      write();
+      await edit;
+    }
+    // The edit is stamped before the withdrawal, though it was written after.
+    const [stamps] = await s.owner.rows<{ earlier: boolean }>(sql`
+      SELECT (SELECT max(recorded_at) FROM public.record_versions
+              WHERE organization_id = ${w.org}::uuid AND record_id = ${w.fonds.id}::uuid)
+           < (SELECT max(recorded_at) FROM public.record_versions
+              WHERE organization_id = ${w.org}::uuid AND record_id = ${w.item.id}::uuid)
+             AS earlier`);
+    expect(stamps?.earlier).toBe(true);
+    ok(
+      await service.updateAccession(
+        donors(w),
+        made.accession.id,
+        { ...input, deedStatus: "signed" },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(await pass(w)).toMatchObject({ published: 0, blocked: 1, failed: 0 });
+    expect(await stateOf(w, w.item.id)).toBe("withdrawn");
+  });
+
+  it("holds an edit above back until its withdrawal has committed (S-109)", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await service.createAccession(
+        donors(w),
+        accessionInput(w, { records: [{ recordId: w.item.id, label: "Item" }] }),
+      ),
+    );
+    // A dry run rolls each record back by an error: caught here while the
+    // step's transaction is still open, another session tries the fonds.
+    const other = openDatabase(s.testDb.url, { max: 1 });
+    const seen: boolean[] = [];
+    try {
+      const report = applyAccessHolds(
+        {
+          ...s.writer,
+          transaction: (work) =>
+            s.writer.transaction(async (tx) => {
+              const done = await work(tx).catch(async (error: unknown) => {
+                // Before the pass's transaction ends: can the fonds be edited?
+                const blocked = await other
+                  .transaction(async (q) => {
+                    await q.execute(sql`SET LOCAL lock_timeout = '200ms'`);
+                    await q.rows(sql`
+                      SELECT 1 FROM public.records
+                      WHERE organization_id = ${w.org}::uuid AND id = ${w.fonds.id}::uuid
+                      FOR NO KEY UPDATE`);
+                    return false;
+                  })
+                  .catch(() => true);
+                seen.push(blocked);
+                throw error;
+              });
+              return done;
+            }),
+        },
+        { apply: false, organizationId: w.org },
+      );
+      expect(await report).toMatchObject({ dryRun: true, withdrawn: 1 });
+      // The item's withdrawal held the fonds above it locked.
+      expect(seen).toContain(true);
+    } finally {
+      await other.close();
+    }
+  });
+
+  it("publishes no record that has a change waiting for approval, even once the step is off (S-109, D-140)", async () => {
+    await ready();
+    const w = await world();
+    const input = accessionInput(w, { records: [{ recordId: w.vase.id, label: "Vase" }] });
+    // The step is on; a change of the published vase is proposed and waits.
+    ok(await writeApprovalStep(s.owner, w.org, true, w.root));
+    const vase = ok(await service.readRecord(root(w), w.vase.id));
+    const change = ok(
+      await service.proposeRecordChange(
+        root(w),
+        w.vase.id,
+        { ...vase.record, fields: { ...vase.record.fields, description: "A vase, proposed." } },
+        { expectedVersion: vase.version },
+      ),
+    );
+    const made = ok(await service.createAccession(donors(w), input));
+    expect((await pass(w)).withdrawn).toBe(1);
+    // The step is turned off and the deed signed: the change still waits.
+    ok(await writeApprovalStep(s.owner, w.org, false, w.root));
+    ok(
+      await service.updateAccession(
+        donors(w),
+        made.accession.id,
+        { ...input, deedStatus: "signed" },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(await pass(w)).toMatchObject({ published: 0, blocked: 1, failed: 0 });
+    expect(await stateOf(w, w.vase.id)).toBe("withdrawn");
+    // Taken back by its proposer: nothing waits, and the pass publishes it.
+    ok(await service.withdrawRecordChange(root(w), change.id));
+    expect(await pass(w)).toMatchObject({ published: 1, blocked: 0, failed: 0 });
+    expect(await stateOf(w, w.vase.id)).toBe("published");
   });
 
   it("leaves publishing to the reviewer when the approval step is on (blocked, not failed)", async () => {

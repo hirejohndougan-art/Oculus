@@ -150,6 +150,16 @@ export async function lockRecordState(
  * since `recordId`'s version `version` was written: a change whose values
  * the record would show (inherited, D-013) that nobody decided to publish
  * through it. True also when that version can't be found.
+ *
+ * "Since" is asked two ways (S-109): a version stamped later (`recorded_at`
+ * is its transaction's start), or one written by a later transaction
+ * (`written_in`). The stamp alone misses an edit whose transaction began
+ * before the withdrawal's and wrote after it, and two stamps in the same
+ * millisecond; the pass's withdrawal locks the records above first, so such
+ * an edit can only take its own lock, and so its transaction ID, after the
+ * withdrawal has committed. Counting a transaction that began later but
+ * committed before the withdrawal locked the record errs toward leaving the
+ * record for a person.
  */
 export async function changedAboveSince(
   db: Queryable,
@@ -170,7 +180,7 @@ export async function changedAboveSince(
       WHERE r.organization_id = ${organizationId}::uuid AND x.id IS NOT NULL
     ),
     since AS (
-      SELECT recorded_at FROM public.record_versions
+      SELECT recorded_at, written_in FROM public.record_versions
       WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
         AND version = ${version}::integer
     )
@@ -178,9 +188,27 @@ export async function changedAboveSince(
         OR EXISTS (
           SELECT 1 FROM public.record_versions v JOIN up ON v.record_id = up.id, since
           WHERE v.organization_id = ${organizationId}::uuid
-            AND v.actor <> ${actor} AND v.recorded_at > since.recorded_at
+            AND v.actor <> ${actor}
+            AND (v.recorded_at > since.recorded_at OR v.written_in > since.written_in)
         ) AS changed`);
   return row?.changed !== false;
+}
+
+/**
+ * Whether a change of `recordId` is waiting for approval (D-140; S-109): a
+ * record with one is a reviewer's to decide, never the pass's to publish.
+ */
+export async function hasPendingChange(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  const rows = await db.rows(sql`
+    SELECT 1 FROM public.pending_record_changes
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+      AND state = 'pending'
+    LIMIT 1`);
+  return rows.length > 0;
 }
 
 /**

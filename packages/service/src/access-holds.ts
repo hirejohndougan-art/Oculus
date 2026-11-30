@@ -33,6 +33,11 @@
  * Runs with the writer's connection (`npm run holds`, the desktop at start),
  * never the public reader's. Not a person's operation: no permission is
  * checked, and the change log names the pass.
+ * For the same reason it runs neither the deployment's
+ * `mayChangePublicOutput` hook nor the hidden-sources check (S-109, D-123):
+ * both ask what a person may put out, and the pass only puts back what a
+ * person published, leaving alone any record where something a person
+ * would have had to decide has changed since.
  */
 import { type OrganizationId, type RecordId } from "@oculus/core";
 import {
@@ -40,11 +45,14 @@ import {
   approvalRequired,
   changedAboveSince,
   filesChangedSince,
+  hasPendingChange,
   lockRecordState,
+  lockRecordsShared,
   organizationDay,
   organizationIds,
   publishCheckIssues,
   publishedPerhapsHeld,
+  recordClosureIds,
   withdrawnBy,
   MAX_HOLD_CANDIDATES,
   sql,
@@ -148,11 +156,37 @@ type Step = (
   id: RecordId,
 ) => Promise<{ outcome: Outcome; keep: boolean }>;
 
+/** The set of records above changed while it was being locked: run the record again. */
+class MovedAbove extends Error {
+  readonly code = "40001";
+  constructor() {
+    super("the records above changed meanwhile");
+  }
+}
+
+/**
+ * Locks every record above `id` (its parents and the records it represents,
+ * all the way up) `FOR SHARE`, as the service's `lockAbove` does (S-020),
+ * after the record's own row lock and the holds lock: an edit of any of
+ * them waits for this transaction, so "changed above since the withdrawal"
+ * has a clear before and after (S-109). A chain too long to read is left
+ * unlocked (the publish check refuses such a record anyway).
+ */
+async function lockAbove(tx: Queryable, org: OrganizationId, id: RecordId): Promise<void> {
+  const first = await recordClosureIds(tx, org, [id]);
+  if (first === undefined) return;
+  await lockRecordsShared(tx, org, first);
+  const again = await recordClosureIds(tx, org, [id]);
+  if (again?.join() !== first.join()) throw new MovedAbove();
+}
+
 const withdrawIfHeld: Step = async (tx, org, id) => {
   const state = await lockRecordState(tx, org, id);
   if (state?.state !== "published") return { outcome: "skipped", keep: false };
   const issues = await publishCheckIssues(tx, org, id, { lock: true });
   if (!issues.some((i) => HOLD_CODES.has(i.code))) return { outcome: "skipped", keep: false };
+  // Nothing above it changes between here and COMMIT (S-109).
+  await lockAbove(tx, org, id);
   const changed = await changeWorkflowState(tx, org, id, "withdraw", {
     expectedVersion: state.version,
     actor: ACCESS_HOLDS_ACTOR,
@@ -180,6 +214,9 @@ const publishIfFree: Step = async (tx, org, id) => {
   // With the approval step on, a withdrawn record is published only through
   // review (D-137): the pass never stands in for the reviewer.
   if (await approvalRequired(tx, org)) return { outcome: "blocked", keep: false };
+  // A change waiting for approval (D-140) stays with its reviewer even after
+  // the step is turned off: the pass publishes no record that has one (S-109).
+  if (await hasPendingChange(tx, org, id)) return { outcome: "blocked", keep: false };
   const changed = await changeWorkflowState(tx, org, id, "publish", {
     expectedVersion: state.version,
     actor: ACCESS_HOLDS_ACTOR,
@@ -189,7 +226,16 @@ const publishIfFree: Step = async (tx, org, id) => {
   // On the record as it is now, published, as the service's publish checks
   // it; any issue rolls the change back.
   const issues = await publishCheckIssues(tx, org, id, { lock: true });
-  if (issues.length === 0) return { outcome: "published", keep: true };
+  if (issues.length === 0) {
+    // Asked again with the records above locked (after the holds lock, the
+    // service's own order): an edit above that committed since the first
+    // look is seen, and none can land before COMMIT (S-109).
+    await lockAbove(tx, org, id);
+    if (await changedAboveSince(tx, org, id, state.version, ACCESS_HOLDS_ACTOR)) {
+      return { outcome: "blocked", keep: false };
+    }
+    return { outcome: "published", keep: true };
+  }
   return {
     outcome: issues.some((i) => HOLD_CODES.has(i.code)) ? "still_held" : "blocked",
     keep: false,

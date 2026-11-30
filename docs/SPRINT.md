@@ -228,7 +228,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-106, D-185 | P2a | S-104 and S-105 (S-106 their follow-up task, D-185 a decision entry; each released if unused) |
 | S-107, D-186, D-187 | P2b | S-094b (D-186) and S-083 (D-187); S-107 a follow-up task (each released if unused) |
 | S-114 (was S-108, which W23 also used) | W21 | S-091's follow-ups: the second step's address counter after right codes; right site passwords that end unrecorded (filed) |
-| D-189, S-110 | P2b | T-034g and S-109 (D-189 a decision entry, S-110 a follow-up task; each released if unused) |
+| ~~D-189, S-110~~ (released) | P2b | T-034g and S-109 used neither: T-034g amends D-103, S-109 amends D-123 |
 | S-116 | W18 | T-071's review: the desktop's public sites, smaller notes (filed) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
