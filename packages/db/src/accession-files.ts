@@ -275,7 +275,8 @@ export interface DeedEvent {
   readonly signedOn: string | null;
   /** The person who saved that version (the service's signed-in person). */
   readonly recordedBy: string;
-  readonly recordedByName: string;
+  /** Their name, for a system manager or a present member of the organization; else null. */
+  readonly recordedByName: string | null;
   readonly recordedAt: string;
 }
 
@@ -293,7 +294,7 @@ export async function readDeedEvents(
     to_status: string;
     signed_on: string | null;
     recorded_by: string;
-    recorded_by_name: string;
+    recorded_by_name: string | null;
     recorded_at: string;
   }>(sql`
     SELECT e.accession_version, e.from_status, e.to_status,
@@ -301,9 +302,15 @@ export async function readDeedEvents(
       u.display_name AS recorded_by_name,
       to_char(e.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS recorded_at
     FROM public.accession_deed_events e
-    JOIN public.users u ON u.id = e.recorded_by
+    -- Named as the audit trail names people (people.ts): system managers and
+    -- the organization's present members; anyone else by ID only.
+    LEFT JOIN public.users u ON u.id = e.recorded_by
+      AND (u.system_admin
+           OR EXISTS (SELECT 1 FROM public.organization_members m
+                      WHERE m.organization_id = e.organization_id AND m.user_id = u.id))
     WHERE e.organization_id = ${organizationId}::uuid AND e.accession_id = ${accessionId}::uuid
-    ORDER BY e.recorded_at DESC, e.accession_version DESC
+    -- By version: it only goes up, whatever the clock did between saves.
+    ORDER BY e.accession_version DESC
     LIMIT 200`);
   // The newest 200 (Stage 2 review: the oldest 200 left the deed panel
   // showing a stale signing), handed back oldest first.

@@ -479,6 +479,21 @@ describe("a deed marked signed in the change log (T-066c)", () => {
     expect((unsigned.json.accession as { signing: unknown }).signing).toBeNull();
   });
 
+  it("names who recorded a change only as the audit trail would (Stage 2 review)", async () => {
+    const stool = await makeObject(w, w.a, w.a1, "An invented stool");
+    const id = await accession(w.db, w.a, w.root, "2026.003", [stool.id]);
+    // Saved by someone who isn't a member of this organization (only owner SQL can; a person
+    // who has since left reads the same way), then by a member.
+    await resave(id, w.stranger, (d) => ({ ...d, deedStatus: "sent" }));
+    await resave(id, w.donor, (d) => ({ ...d, deedStatus: "signed", deedSignedOn: "2026-04-03" }));
+    const history = await send(`/api/accessions/${id}/deed-history`, { as: "donor" });
+    const events = history.json.events as { recordedBy: string; recordedByName: string | null }[];
+    expect(events.map((e) => e.recordedBy)).toEqual([w.root, w.stranger, w.donor]);
+    expect(typeof events[0]?.recordedByName).toBe("string");
+    expect(events[1]?.recordedByName).toBeNull();
+    expect(typeof events[2]?.recordedByName).toBe("string");
+  });
+
   it("can't be changed or removed, and is read only by people who work with donors", async () => {
     await expect(
       w.db.execute(sql`UPDATE public.accession_deed_events SET to_status = 'signed'`),

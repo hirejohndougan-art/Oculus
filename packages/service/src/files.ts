@@ -526,7 +526,7 @@ export interface DeedOfGiftPanel {
     readonly signing: {
       readonly signedOn: string | null;
       readonly recordedBy: string;
-      readonly recordedByName: string;
+      readonly recordedByName: string | null;
       readonly recordedAt: string;
     } | null;
     readonly files: readonly ListedAccessionFile[];

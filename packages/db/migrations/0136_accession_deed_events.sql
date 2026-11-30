@@ -38,8 +38,27 @@ CREATE TRIGGER accession_deed_events_no_truncate BEFORE TRUNCATE ON public.acces
 ALTER TABLE public.accession_deed_events ENABLE ALWAYS TRIGGER accession_deed_events_append_only;
 ALTER TABLE public.accession_deed_events ENABLE ALWAYS TRIGGER accession_deed_events_no_truncate;
 
+-- The signing day as a date, or NULL when the stored text isn't a real day.
+-- The service only saves real days (core checks them); a row written some
+-- other way must not stop an accession's save, nor this migration.
+CREATE FUNCTION public.accession_deed_day(value text) RETURNS date
+LANGUAGE plpgsql IMMUTABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF value IS NULL OR value !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN
+    RETURN NULL;
+  END IF;
+  RETURN value::date;
+EXCEPTION WHEN others THEN
+  RETURN NULL;
+END
+$$;
+
 -- Written from each saved accession whose deed status or signing date is
 -- new or changed (as the owner: the writer has no privilege on the log).
+-- An accession with no deed status (0046 allows it; the service never saves
+-- one) has nothing to log.
 CREATE FUNCTION public.accession_deed_events_write() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
@@ -48,6 +67,9 @@ DECLARE
   before_status text;
   before_signed text;
 BEGIN
+  IF NEW.deed_status IS NULL THEN
+    RETURN NULL;
+  END IF;
   IF TG_OP = 'UPDATE' THEN
     before_status := OLD.deed_status;
     before_signed := OLD.definition ->> 'deedSignedOn';
@@ -58,7 +80,8 @@ BEGIN
     INSERT INTO public.accession_deed_events (organization_id, accession_id, accession_version,
       from_status, to_status, signed_on, recorded_by, recorded_at)
     VALUES (NEW.organization_id, NEW.id, NEW.version, before_status, NEW.deed_status,
-      (NEW.definition ->> 'deedSignedOn')::date, NEW.updated_by, NEW.updated_at);
+      public.accession_deed_day(NEW.definition ->> 'deedSignedOn'), NEW.updated_by,
+      NEW.updated_at);
   END IF;
   RETURN NULL;
 END
@@ -68,10 +91,28 @@ CREATE TRIGGER accession_deed_events_write AFTER INSERT OR UPDATE ON public.acce
   FOR EACH ROW EXECUTE FUNCTION public.accession_deed_events_write();
 ALTER TABLE public.accessions ENABLE ALWAYS TRIGGER accession_deed_events_write;
 
--- The deeds already recorded: one row each, as of their current version
--- (who saved that version; the earlier history is in accession_versions).
+-- The deeds already recorded, from the history 0046 has kept
+-- (accession_versions): one row for each version whose deed status or
+-- signing day differs from the version before it, with who saved that
+-- version and when. So an accession marked signed at version 2 and edited
+-- since still says who marked it signed (Stage 2 review: one row from the
+-- current version credited the last person to save anything).
 INSERT INTO public.accession_deed_events (organization_id, accession_id, accession_version,
   from_status, to_status, signed_on, recorded_by, recorded_at)
-SELECT a.organization_id, a.id, a.version, NULL, a.deed_status,
-  (a.definition ->> 'deedSignedOn')::date, a.updated_by, a.updated_at
-FROM public.accessions a;
+SELECT h.organization_id, h.accession_id, h.version, h.before_status, h.status,
+  public.accession_deed_day(h.signed), h.saved_by, h.saved_at
+FROM (
+  SELECT v.organization_id, v.accession_id, v.version, v.saved_by, v.saved_at,
+    v.definition ->> 'deedStatus' AS status,
+    v.definition ->> 'deedSignedOn' AS signed,
+    lag(v.definition ->> 'deedStatus') OVER w AS before_status,
+    lag(v.definition ->> 'deedSignedOn') OVER w AS before_signed,
+    lag(v.version) OVER w AS before_version
+  FROM public.accession_versions v
+  WINDOW w AS (PARTITION BY v.organization_id, v.accession_id ORDER BY v.version)
+) h
+WHERE h.status IN ('missing', 'sent', 'signed', 'not_needed')
+  AND (h.before_version IS NULL
+       OR h.status IS DISTINCT FROM h.before_status
+       OR h.signed IS DISTINCT FROM h.before_signed)
+ORDER BY h.organization_id, h.accession_id, h.version;
