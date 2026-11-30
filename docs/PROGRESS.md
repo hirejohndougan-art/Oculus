@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:44 CT — W5 — T-069a Deed templates: decision and the form model in core
+- Result: built, not reviewed (sprint Stage 1); T-069 split into T-069a to T-069g first
+- What changed: branch autopilot/T-069a (9e289c9): D-139 and core's deed template model with its two checks, tests.
+- Decisions: D-139
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2,857 passed, typecheck, lint, Prettier
+- Next: T-069b (the nine starters as data) and T-069g (blank PDF) can start from autopilot/T-069a; T-069c needs T-066's branches too. For John: D-139 records how the builder's forms are shaped; nothing to decide.
+
 ## 2026-11-30 03:42 CT — W3 (sprint) — T-059c4 EAD import: admin screen
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-059c4 (on autopilot/T-059c3): "Import a finding aid" (`/sites/:siteId/import-ead`, linked for people who may make archival units): choose the file, template, optional identifier type and "fill missing"; check it (dry run) and read the report (units by level, blocked units and their missing fields, staff-only units, earlier imports with "as a new copy", names, level changes, warnings, unmapped), then import as drafts and open the top unit. `api()` takes a `file`. 4 screen tests.
