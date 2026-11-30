@@ -526,19 +526,39 @@ describe("checkSettingsFolder (S-034c item 5)", () => {
   it.runIf(posix)("accepts a folder, desktop.json and key only this person can change", () => {
     writeFileSync(join(folder, "desktop.json"), "{}\n", { mode: 0o600 });
     writeFileSync(join(folder, "secret-key"), "x\n", { mode: 0o600 });
-    expect(codeOf(() => checkSettingsFolder(folder, "linux", me()))).toBeUndefined();
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", me());
+      }),
+    ).toBeUndefined();
   });
 
   it.runIf(posix)("refuses a folder others can write to", () => {
     chmodSync(folder, 0o777);
-    expect(codeOf(() => checkSettingsFolder(folder, "linux", me()))).toBe("settings_exposed");
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", me());
+      }),
+    ).toBe("settings_exposed");
     chmodSync(folder, 0o770);
-    expect(codeOf(() => checkSettingsFolder(folder, "linux", me()))).toBe("settings_exposed");
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", me());
+      }),
+    ).toBe("settings_exposed");
     // A sticky bit doesn't help the folder itself: others could add files to it.
     chmodSync(folder, 0o1777);
-    expect(codeOf(() => checkSettingsFolder(folder, "linux", me()))).toBe("settings_exposed");
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", me());
+      }),
+    ).toBe("settings_exposed");
     chmodSync(folder, 0o755);
-    expect(codeOf(() => checkSettingsFolder(folder, "linux", me()))).toBeUndefined();
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", me());
+      }),
+    ).toBeUndefined();
   });
 
   it.runIf(posix)("refuses a desktop.json or key others can change", () => {
@@ -557,14 +577,22 @@ describe("checkSettingsFolder (S-034c item 5)", () => {
     const key = join(folder, "secret-key");
     writeFileSync(key, "x\n");
     chmodSync(key, 0o620);
-    expect(codeOf(() => checkSettingsFolder(folder, "linux", me()))).toBe("settings_exposed");
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", me());
+      }),
+    ).toBe("settings_exposed");
   });
 
   it.runIf(posix)("refuses a folder or file that belongs to another account", () => {
     const settings = join(folder, "desktop.json");
     writeFileSync(settings, "{}\n", { mode: 0o600 });
     const uid = givenAway(settings);
-    expect(codeOf(() => checkSettingsFolder(folder, "linux", uid))).toBe("settings_exposed");
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", uid);
+      }),
+    ).toBe("settings_exposed");
   });
 
   it.runIf(posix)(
@@ -574,9 +602,17 @@ describe("checkSettingsFolder (S-034c item 5)", () => {
       const inside = join(shared, "oculus");
       mkdirSync(inside, { recursive: true, mode: 0o700 });
       chmodSync(shared, 0o777);
-      expect(codeOf(() => checkSettingsFolder(inside, "linux", me()))).toBe("settings_exposed");
+      expect(
+        codeOf(() => {
+          checkSettingsFolder(inside, "linux", me());
+        }),
+      ).toBe("settings_exposed");
       chmodSync(shared, 0o1777);
-      expect(codeOf(() => checkSettingsFolder(inside, "linux", me()))).toBeUndefined();
+      expect(
+        codeOf(() => {
+          checkSettingsFolder(inside, "linux", me());
+        }),
+      ).toBeUndefined();
     },
   );
 
@@ -588,18 +624,32 @@ describe("checkSettingsFolder (S-034c item 5)", () => {
     const inside = join(folder, "oculus");
     mkdirSync(inside, { mode: 0o700 });
     symlinkSync(real, join(inside, "desktop.json"));
-    expect(codeOf(() => checkSettingsFolder(inside, "linux", me()))).toBeUndefined();
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(inside, "linux", me());
+      }),
+    ).toBeUndefined();
     chmodSync(elsewhere, 0o777);
-    expect(codeOf(() => checkSettingsFolder(inside, "linux", me()))).toBe("settings_exposed");
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(inside, "linux", me());
+      }),
+    ).toBe("settings_exposed");
     expect(changeableByOthers(join(inside, "desktop.json"), me())).toContain(elsewhere);
   });
 
   it("has nothing to check for a missing folder, or on Windows", () => {
     expect(
-      codeOf(() => checkSettingsFolder(join(folder, "missing"), "linux", 1000)),
+      codeOf(() => {
+        checkSettingsFolder(join(folder, "missing"), "linux", 1000);
+      }),
     ).toBeUndefined();
     if (posix) chmodSync(folder, 0o777);
-    expect(codeOf(() => checkSettingsFolder(folder, "win32", 1000))).toBeUndefined();
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "win32", 1000);
+      }),
+    ).toBeUndefined();
   });
 });
 

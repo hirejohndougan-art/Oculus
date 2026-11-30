@@ -297,7 +297,7 @@ interface ToolIo {
 export async function writeAll(stream: Writable, chunk: Buffer): Promise<void> {
   if (stream.destroyed || stream.writableEnded) throw pipeClosed();
   if (stream.write(chunk)) return;
-  if (stream.destroyed) throw pipeClosed();
+  // A write that destroys the pipe emits 'close' on the next tick: caught below.
   await new Promise<void>((resolvePromise, rejectPromise) => {
     const settle = (error?: unknown): void => {
       stream.off("drain", onDrain);

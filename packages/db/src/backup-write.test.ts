@@ -10,7 +10,7 @@ import { writeAll } from "./backup.js";
 function stuckPipe(): Writable {
   return new Writable({
     highWaterMark: 4,
-    write(_chunk, _encoding, _callback) {
+    write() {
       // Never calls back: the reader stopped reading.
     },
   });
