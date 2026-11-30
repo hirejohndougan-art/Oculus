@@ -1,6 +1,7 @@
 /**
  * EAD imports (T-059c2, D-107, D-142; migration 0077): the record of each
- * confirmed import, with the original file's bytes, so the same file is
+ * confirmed import, with the original file's bytes (virus-scanned first
+ * when a scanner is set up: S-074, migration 0088), so the same file is
  * refused the next time unless imported as a new copy. Rows are only ever
  * added (the writer has INSERT only); the service writes one in the same
  * transaction as the units it made.
@@ -83,6 +84,12 @@ export interface NewEadImport {
   readonly topRecordId: RecordId;
   readonly asCopy: boolean;
   readonly createdBy: string;
+  /**
+   * The virus scan (S-074, migration 0088): `clean` with the scanner's
+   * time, or `not_scanned` when no scanner is set up. Infected files are
+   * never stored.
+   */
+  readonly scan: { readonly state: "clean"; readonly at: Date } | { readonly state: "not_scanned" };
 }
 
 /** Records one import, stamped now by the database; returns its ID. */
@@ -91,11 +98,12 @@ export async function insertEadImport(tx: Queryable, entry: NewEadImport): Promi
   await tx.execute(sql`
     INSERT INTO public.ead_imports
       (organization_id, id, file_id, sha256, byte_size, content, original_name, unit_count,
-       top_record_id, as_copy, created_by)
+       top_record_id, as_copy, created_by, scan, scanned_at)
     VALUES (${entry.organizationId}::uuid, ${id}::uuid, ${entry.fileId ?? null}::text,
             ${entry.sha256}, ${entry.content.byteLength}::integer, ${Buffer.from(entry.content)},
             ${entry.originalName}, ${entry.unitCount}::integer, ${entry.topRecordId}::uuid,
-            ${entry.asCopy}, ${entry.createdBy})`);
+            ${entry.asCopy}, ${entry.createdBy}, ${entry.scan.state},
+            ${entry.scan.state === "clean" ? entry.scan.at.toISOString() : null}::timestamptz)`);
   return id;
 }
 

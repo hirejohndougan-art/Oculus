@@ -117,6 +117,12 @@ function refusalText(error: unknown): string {
   switch (error.code) {
     case "already_imported":
       return "This file was imported before. Choose “Import it again as a new copy” to make its units again.";
+    case "infected_file":
+      return "The virus scanner found a virus in this file, so nothing was imported and the file wasn't kept.";
+    case "too_large_to_scan":
+      return "This file is larger than the virus scanner takes, so it can't be imported.";
+    case "scan_failed":
+      return "The file couldn't be scanned for viruses just now, so nothing was imported. Try again in a minute.";
     case "payload_too_large":
       return "The file is too large to import (at most 50 MB).";
     case "not_permitted":

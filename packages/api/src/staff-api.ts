@@ -102,7 +102,9 @@
  * upload (at most `MAX_EAD_IMPORT_BYTES`, counted as it streams; its name in
  * `X-Oculus-File-Name`) with `?template=`, `?identifierType=`,
  * `?fillMissing=1` and `?asCopy=1`, in their own rate bucket (`import`).
- * The same file again is `409 already_imported` unless `asCopy=1`.
+ * The same file again is `409 already_imported` unless `asCopy=1`. With a
+ * virus scanner set up the file is scanned before anything is imported
+ * (S-074): `422 infected_file`, `413 too_large_to_scan`, `503 scan_failed`.
  * `GET /api/ead-imports/:id/original` downloads the original file, always
  * as an attachment, for those who may edit its top unit; anyone else, and
  * an import that doesn't exist, get the same `404 not_found`.
@@ -869,6 +871,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         if (!result.ok && result.issues.some((i) => i.code === "already_imported")) {
           reply.status(409);
           return { error: "already_imported", issues: result.issues };
+        }
+        // The original's virus scan (S-074): as uploads' own codes.
+        if (!result.ok) {
+          const codes = new Set(result.issues.map((i) => i.code));
+          if (codes.has("infected_file")) throw new Refusal(422, "infected_file");
+          if (codes.has("too_large_to_scan")) throw new Refusal(413, "too_large_to_scan");
+          if (codes.has("scan_failed")) throw new Refusal(503, "scan_failed");
         }
         return answer(result, reply, (value) => {
           reply.status(201).header("location", `/api/records/${value.topRecordId}`);

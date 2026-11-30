@@ -34,6 +34,7 @@ import {
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
+import type { FileScanner } from "./file-scans.js";
 import { EAD2002_SAMPLE } from "../../core/src/ead.fixtures.js";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 
@@ -369,5 +370,68 @@ describe("EAD import through the service", () => {
         VALUES (${w.org}::uuid, gen_random_uuid(), ${"0".repeat(64)}, 3, '\x616263'::bytea,
           'x.xml', 1, ${done.topRecordId}::uuid, false, 'system:test')`),
     ).rejects.toMatchObject({ constraint: "ead_imports_sha256_content" });
+  });
+
+  it("scans the original first when a scanner is set up, and keeps only clean files (S-074)", async () => {
+    await ready();
+    const w = await world();
+    const calls: number[] = [];
+    let answer: Awaited<ReturnType<FileScanner["scan"]>> = { ok: true, verdict: "clean" };
+    const scanner: FileScanner = {
+      maxBytes: 1024 * 1024,
+      timeoutMs: 1000,
+      scan: async (source, size) => {
+        calls.push(size);
+        // The whole file reaches the scanner.
+        let read = 0;
+        for await (const chunk of source) read += (chunk as Buffer).length;
+        expect(read).toBe(size);
+        return answer;
+      },
+    };
+    const scanned = createService(s.writer, { scanner });
+    // No permission: refused before the scanner is asked.
+    expect(codes(await scanned.importEad(at(w, w.reader), input()))).toEqual(["not_permitted"]);
+    expect(calls).toEqual([]);
+    answer = { ok: true, verdict: "infected", signature: "Eicar-Test-Signature" };
+    expect(codes(await scanned.importEad(at(w, w.cataloger), input()))).toEqual(["infected_file"]);
+    answer = { ok: false, failure: "unavailable" };
+    expect(codes(await scanned.importEad(at(w, w.cataloger), input()))).toEqual(["scan_failed"]);
+    expect(await recordCount(w.org)).toBe(0);
+    const [none] = await s.owner.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM public.ead_imports WHERE organization_id = ${w.org}::uuid`);
+    expect(none?.n).toBe(0);
+    answer = { ok: true, verdict: "clean" };
+    ok(await scanned.importEad(at(w, w.cataloger), input()));
+    expect(calls).toHaveLength(3);
+    const [kept] = await s.owner.rows<{ scan: string; at: boolean }>(sql`
+      SELECT scan, scanned_at IS NOT NULL AS at FROM public.ead_imports
+      WHERE organization_id = ${w.org}::uuid`);
+    expect(kept).toEqual({ scan: "clean", at: true });
+    // Larger than the scanner takes: refused, never sent to it.
+    const small = createService(s.writer, { scanner: { ...scanner, maxBytes: 10 } });
+    expect(
+      codes(
+        await small.importEad(
+          at(w, w.cataloger),
+          input({ asCopy: true, identifierType: undefined }),
+        ),
+      ),
+    ).toEqual(["too_large_to_scan"]);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("keeps the original as not scanned when no scanner is set up", async () => {
+    await ready();
+    const w = await world();
+    ok(await service.importEad(at(w, w.cataloger), input()));
+    const [kept] = await s.owner.rows<{ scan: string; at: string | null }>(sql`
+      SELECT scan, scanned_at::text AS at FROM public.ead_imports
+      WHERE organization_id = ${w.org}::uuid`);
+    expect(kept).toEqual({ scan: "not_scanned", at: null });
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_imports SET scan = 'clean', scanned_at = now()
+                          WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
   });
 });
