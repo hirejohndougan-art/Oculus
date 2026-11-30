@@ -123,7 +123,7 @@ beforeAll(async () => {
     }),
   });
   // Donor relations on the second site only: the first site's register is out of sight.
-  const elsewhere = await w.member(w.a, "Donors elsewhere");
+  const elsewhere = await w.member(w.a, "Elsewhere");
   await grant(w.service, w.root, w.a, {
     userId: elsewhere,
     role: "donor_relations",
@@ -165,6 +165,7 @@ beforeAll(async () => {
         number: { type: "accession_number", value: "2026.900" },
         sourceAgent: { recordId: bAgent, label: "An invented library donor" },
         receivedOn: "2026-02-01",
+        materials: "Invented papers.",
         method: "gift",
         deedStatus: "missing",
         records: [],
@@ -268,7 +269,7 @@ describe("accessions over the staff API (T-073a)", () => {
       method: "POST",
       body: { accession: input("2026.002", []), organizationId: w.b },
     });
-    expect(extra.status).toBe(400);
+    expect(extra.status).toBe(422);
   });
 
   it("answer another organization's, an out-of-sight and a missing accession alike", async () => {
