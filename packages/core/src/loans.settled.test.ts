@@ -1,8 +1,9 @@
 // D-118 (T-018b with T-018a and S-013): an agreed loan is over only when
 // every item is settled, by a linked end move or an explicit, recorded way
 // (notSent, notReceived, kept by an accession, renewed by a later loan in);
-// and a loan's record found in our care (or at the borrower's) that no open
-// loan explains makes the loan unknown, whatever its dates say. Each attack
+// and a loan's record found in our care (or at the borrower's) in a move no
+// loan explains is reported, while its loan stays owed whatever its dates
+// say. Each attack
 // from T-018a's three failed reviews and S-013's review has a test here.
 // Every record, place and person is invented.
 import { afterEach, describe, expect, it } from "vitest";
@@ -12,6 +13,7 @@ import {
   indexMoves,
   loanProblems,
   loanState,
+  newAccessionId,
   newLoanId,
   newLocationId,
   newMoveId,
@@ -649,5 +651,155 @@ describe("third review: loans out and their due dates", () => {
     const b = ok(indexLoans(ok(indexMoves(index, [home, out, moveOn, back])), [loan]));
     expect(ok(loanState(b, loan.id)).phase).toBe("closed");
     expect(ok(unexplainedLoanMoves(b)).map((m) => m.id)).toEqual([moveOn.id]);
+  });
+});
+
+// Stage 2 review (W12, 2026-11-30): three ways a loan still looked over.
+describe("review fixes: part-returned loans, relinked ends and kept items", () => {
+  it("a loan with one item back and another never linked is not shown as returned (S-013)", () => {
+    const lamp = newRecordId();
+    const lantern = newRecordId();
+    const arrived = move(lamp, shelf.id, "2026-06-05", "placement");
+    const left = move(lamp, lenderPlace.id, "2026-07-01", "departure");
+    // The lantern is on a shelf, in a move no loan names.
+    const stray = move(lantern, shelf.id, "2026-06-06", "placement");
+    const loan = loanIn([
+      { recordId: lamp, arrivalMoveId: arrived.id, departureMoveId: left.id },
+      { recordId: lantern },
+    ]);
+    const book = ok(indexLoans(log([arrived, left, stray]), [loan], NOW));
+    const state = ok(loanState(book, loan.id));
+    expect(state.unsettled).toEqual([lantern]);
+    expect(state.phase).toBe("part_returned");
+    expect(ok(overdueLoans(book, "2026-11-25")).map((s) => s.loan.id)).toEqual([loan.id]);
+  });
+
+  it("a loan out with one item back and another not sent yet is part_returned", () => {
+    const lamp = newRecordId();
+    const lantern = newRecordId();
+    const home = move(lamp, shelf.id, "2026-05-01", "placement");
+    const sent = move(lamp, borrowerPlace.id, "2026-06-05", "loan_out", {
+      expectedReturnOn: "2026-10-31",
+    });
+    const back = move(lamp, shelf.id, "2026-07-01", "return");
+    const loan = loanOut([
+      { recordId: lamp, loanOutMoveId: sent.id, returnMoveId: back.id },
+      { recordId: lantern },
+    ]);
+    const book = ok(indexLoans(log([home, sent, back]), [loan], NOW));
+    expect(ok(loanState(book, loan.id)).phase).toBe("part_returned");
+    // Every item settled: returned.
+    const done = ok(
+      withLoan(
+        book,
+        {
+          ...loan,
+          items: [loan.items[0], { recordId: lantern, notSent: true }],
+        },
+        NOW,
+      ),
+    );
+    expect(ok(loanState(done, loan.id)).phase).toBe("returned");
+  });
+
+  it("an item can't be relinked to an older arrival and departure while its later arrival stands", () => {
+    const lantern = newRecordId();
+    const real = move(lantern, shelf.id, "2026-06-20", "placement");
+    const loan = loanIn([{ recordId: lantern, arrivalMoveId: real.id }]);
+    // Two back-dated moves, as storage's own save accepts them.
+    const early = move(lantern, shelf.id, "2026-06-02", "placement");
+    const gone = move(lantern, lenderPlace.id, "2026-06-03", "departure");
+    const book = ok(indexLoans(log([real, early, gone]), [loan], NOW));
+    const relinked = withLoan(
+      book,
+      {
+        ...loan,
+        items: [{ recordId: lantern, arrivalMoveId: early.id, departureMoveId: gone.id }],
+      },
+      NOW,
+    );
+    expect(codes(relinked)).toEqual(["moved_since"]);
+    // In two steps (the start first, while the later arrival isn't stray yet).
+    const first = move(lantern, shelf.id, "2026-06-02", "placement");
+    const twoStep = ok(indexLoans(log([real, first]), [loan], NOW));
+    const started = ok(
+      withLoan(twoStep, { ...loan, items: [{ recordId: lantern, arrivalMoveId: first.id }] }, NOW),
+    );
+    const away = move(lantern, lenderPlace.id, "2026-06-03", "departure");
+    const later = ok(reindexLoans(started, log([real, first, away])));
+    expect(
+      codes(
+        withLoan(
+          later,
+          {
+            ...loan,
+            items: [{ recordId: lantern, arrivalMoveId: first.id, departureMoveId: away.id }],
+          },
+          NOW,
+        ),
+      ),
+    ).toEqual(["moved_since"]);
+    expect(ok(overdueLoans(later, "2026-11-25")).map((s) => s.loan.id)).toEqual([loan.id]);
+  });
+
+  it("a loan out item can't be relinked to an older loan_out and return while its later loan_out stands", () => {
+    const lamp = newRecordId();
+    const home = move(lamp, shelf.id, "2026-05-01", "placement");
+    const real = move(lamp, borrowerPlace.id, "2026-06-20", "loan_out", {
+      expectedReturnOn: "2026-10-31",
+    });
+    const loan = loanOut([{ recordId: lamp, loanOutMoveId: real.id }]);
+    const early = move(lamp, borrowerPlace.id, "2026-06-02", "loan_out", {
+      expectedReturnOn: "2026-10-31",
+    });
+    const back = move(lamp, shelf.id, "2026-06-03", "return");
+    const book = ok(indexLoans(log([home, real, early, back]), [loan], NOW));
+    expect(
+      codes(
+        withLoan(
+          book,
+          { ...loan, items: [{ recordId: lamp, loanOutMoveId: early.id, returnMoveId: back.id }] },
+          NOW,
+        ),
+      ),
+    ).toEqual(["moved_since"]);
+  });
+
+  it("an honest departure is linked, and a later arrival on a new loan doesn't block edits", () => {
+    const lantern = newRecordId();
+    const arrived = move(lantern, shelf.id, "2026-06-05", "placement");
+    const left = move(lantern, lenderPlace.id, "2026-07-01", "departure");
+    const loan = loanIn([{ recordId: lantern, arrivalMoveId: arrived.id }]);
+    const book = ok(indexLoans(log([arrived, left]), [loan], NOW));
+    const settled = {
+      ...loan,
+      items: [{ recordId: lantern, arrivalMoveId: arrived.id, departureMoveId: left.id }],
+    };
+    const done = ok(withLoan(book, settled, NOW));
+    // It comes again, before its new loan is on file: the old loan can still be edited and closed.
+    const again = move(lantern, shelf.id, "2026-09-01", "placement");
+    const since = ok(reindexLoans(done, log([arrived, left, again])));
+    const closed = ok(
+      withLoan(since, { ...settled, status: "closed", statusOn: "2026-09-02" }, NOW),
+    );
+    expect(ok(loanState(closed, loan.id)).phase).toBe("closed");
+  });
+
+  it("an item whose accession no longer names it is not settled as kept", () => {
+    const lantern = newRecordId();
+    const ACC = newAccessionId();
+    const arrived = move(lantern, shelf.id, "2026-06-05", "placement");
+    const loan = loanIn([{ recordId: lantern, arrivalMoveId: arrived.id, keptByAccessionId: ACC }]);
+    const named = ok(
+      indexLoans(log([arrived]), [loan], NOW, { accessions: new Map([[ACC, [lantern]]]) }),
+    );
+    expect(ok(loanState(named, loan.id)).items[0]?.settledBy).toBe("kept");
+    const dropped = ok(
+      indexLoans(log([arrived]), [loan], NOW, { accessions: new Map([[ACC, []]]) }),
+    );
+    const state = ok(loanState(dropped, loan.id));
+    expect(state.items[0]?.settledBy).toBeNull();
+    expect(state.unsettled).toEqual([lantern]);
+    expect(state.phase).toBe("unknown");
   });
 });

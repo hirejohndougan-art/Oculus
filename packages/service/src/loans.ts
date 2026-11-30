@@ -638,6 +638,35 @@ export function loanOperations(run: Runner): LoanOperations {
           return CONFLICT();
         }
         const before = loanById(b.book, id);
+        if (before !== undefined && (before.status === "agreed" || before.status === "closed")) {
+          // An agreed or closed loan reaches no new site (Stage 2 review): a
+          // loan is shown only to people who may view every record it names,
+          // and an agreed loan keeps its items for good, so one item (or a
+          // lender) from another site would take it off its own site's lists,
+          // the overdue list too, with no way back.
+          const sites = new Set<string>();
+          for (const recordId of recordsOf(before)) {
+            const place = await placeOf(tx, who.organizationId, recordId);
+            if (place?.siteId != null) sites.add(place.siteId);
+          }
+          const had = new Set<string>(recordsOf(before));
+          const added: [RecordId, (string | number)[]][] = [];
+          if (!had.has(next.agentId)) added.push([next.agentId, ["loan", "agentId"]]);
+          next.items.forEach((item, j) => {
+            if (!had.has(item.recordId))
+              added.push([item.recordId, ["loan", "items", j, "recordId"]]);
+          });
+          for (const [recordId, path] of added) {
+            const place = await placeOf(tx, who.organizationId, recordId);
+            if (place?.siteId == null || !sites.has(place.siteId)) {
+              return refusal(
+                path,
+                "site_added",
+                `This loan is ${before.status}, so it takes only records of the sites it already covers. Record a new loan for another site's records.`,
+              );
+            }
+          }
+        }
         const markerOf = (loan: Loan | undefined, recordId: RecordId, key: string): unknown =>
           (
             loan?.items.find((i) => i.recordId === recordId) as Record<string, unknown> | undefined
@@ -675,8 +704,10 @@ export function loanOperations(run: Runner): LoanOperations {
                 "records.edit",
               ))
             ) {
+              // Exactly core's answer for a loan that isn't there (Stage 2
+              // review: a different path told the two apart).
               return refusal(
-                ["loan", "items"],
+                ["items", next.items.indexOf(item), "continuesLoanId"],
                 "renewal_mismatch",
                 "This item continues no open item of that loan: it must be an agreed loan in from the same lender, listing this record, not yet gone back, kept or marked notReceived.",
               );

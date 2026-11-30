@@ -2,7 +2,7 @@
 // S-013, D-118), over a fresh database as the writer role: a loan and its
 // moves saved together, the overdue list worked out from what is stored
 // (never from anything the caller sends), a borrowed record found here
-// unlinked making its loan unknown, accessions read by the service for
+// unlinked reported while its loan stays owed, accessions read by the service for
 // "kept", who may see and change loans, condition checks against the
 // stored loans, and nothing readable by the public reader. Every person,
 // place and record here is invented.
@@ -584,6 +584,129 @@ describe("loans through the service (T-018b, D-118)", () => {
     expect(results.flatMap((r) => codes(r))).toEqual(["version_conflict"]);
     // Only the winner's move was written.
     expect(ok(await service.recordStorage(ctx(w, w.reader), w.lantern.id)).history).toHaveLength(1);
+  });
+});
+
+// Stage 2 review (W12, 2026-11-30).
+describe("review fixes: a loan can't be hidden from its site, and renewals tell nothing", () => {
+  /** A second site in `w`'s organization, with an object and an agent on it, and a person on both sites. */
+  async function secondSite(w: World) {
+    const site = await makeSite(service, w.root, w.org, `Invented annex ${String(count)}`);
+    const both = await folks.member(w.org, `both-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: both, role: "cataloger", siteId: w.site });
+    await grant(service, w.root, w.org, { userId: both, role: "cataloger", siteId: site });
+    const at = { organizationId: w.org, actor: actorOf(w.root), siteId: site };
+    const make = async (kind: "object" | "agent", title: string) =>
+      ok(
+        await service.createRecord(at, {
+          kind,
+          ...(kind === "agent" ? { agentType: "organization" } : {}),
+          title,
+          templateKey: kind === "agent" ? "t-agent" : "t-object",
+          fields: {},
+        } as never),
+      ).record;
+    return {
+      site,
+      both,
+      trunk: await make("object", "Invented annex trunk"),
+      agent: await make("agent", "Invented Annex Lender"),
+    };
+  }
+
+  it("an agreed loan takes no item or lender from a site it didn't already reach", async () => {
+    await ready();
+    const w = await world();
+    const annex = await secondSite(w);
+    const saved = ok(
+      await service.saveLoan(ctx(w, w.cataloger), null, loanIn(w), { expectedVersion: 0 }),
+    );
+    expect(ok(await service.overdueLoans(ctx(w, w.reader))).map((x) => x.loan.id)).toEqual([
+      saved.loan.id,
+    ]);
+    // A cataloger on both sites adds the annex's record, marked as never coming.
+    const widened = await service.saveLoan(
+      ctx(w, annex.both),
+      saved.loan.id,
+      loanIn(w, {
+        items: [{ recordId: w.lantern.id }, { recordId: annex.trunk.id, notReceived: true }],
+      }),
+      { expectedVersion: 1 },
+    );
+    expect(codes(widened)).toEqual(["site_added"]);
+    // Nor a lender on the other site (nothing has moved, so core would let the lender change).
+    expect(
+      codes(
+        await service.saveLoan(
+          ctx(w, annex.both),
+          saved.loan.id,
+          loanIn(w, { agentId: annex.agent.id }),
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["site_added"]);
+    // The site's own people still see it, late.
+    expect(ok(await service.overdueLoans(ctx(w, w.reader))).map((x) => x.loan.id)).toEqual([
+      saved.loan.id,
+    ]);
+    expect(ok(await service.readLoan(ctx(w, w.reader), saved.loan.id)).version).toBe(1);
+    // Another record of the same site may still join it, and a new loan may span both sites.
+    ok(
+      await service.saveLoan(
+        ctx(w, annex.both),
+        saved.loan.id,
+        loanIn(w, { items: [{ recordId: w.lantern.id }, { recordId: w.print.id }] }),
+        { expectedVersion: 1 },
+      ),
+    );
+    ok(
+      await service.saveLoan(
+        ctx(w, annex.both),
+        null,
+        loanIn(w, {
+          number: "LI-2026-002",
+          items: [{ recordId: annex.trunk.id, notReceived: true }],
+        }),
+        { expectedVersion: 0 },
+      ),
+    );
+  });
+
+  it("a renewal naming a loan the person can't see answers exactly like one naming no loan", async () => {
+    await ready();
+    const w = await world();
+    const annex = await secondSite(w);
+    // A loan in from the same lender that reaches the annex: the site's cataloger can't see it.
+    const hidden = ok(
+      await service.saveLoan(
+        ctx(w, annex.both),
+        null,
+        loanIn(w, {
+          number: "LI-2026-009",
+          items: [{ recordId: w.lantern.id }, { recordId: annex.trunk.id }],
+        }),
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(codes(await service.readLoan(ctx(w, w.cataloger), hidden.loan.id))).toEqual([
+      "unknown_loan",
+    ]);
+    const renewal = (continuesLoanId: string) =>
+      service.saveLoan(
+        ctx(w, w.cataloger),
+        null,
+        loanIn(w, {
+          number: "LI-2027-001",
+          beginOn: "2026-11-01",
+          endOn: "2027-03-31",
+          items: [{ recordId: w.lantern.id, continuesLoanId }],
+        }),
+        { expectedVersion: 0 },
+      );
+    const theirs = await renewal(hidden.loan.id);
+    const missing = await renewal("0b0f8a55-1f0e-4c7b-8d53-7b1c2f6f9a10");
+    expect(codes(theirs)).toEqual(["renewal_mismatch"]);
+    expect(JSON.stringify(theirs)).toBe(JSON.stringify(missing));
   });
 });
 
