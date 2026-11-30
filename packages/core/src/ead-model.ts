@@ -538,7 +538,8 @@ class Checker {
       if (typeof e.quantity === "string" && !DECIMAL.test(e.quantity)) {
         this.issues.add([...at, "quantity"], "not_a_number", "Must be a number such as 2 or 2.5.");
       }
-      this.text(e.unit, [...at, "unit"], true);
+      // Written as `extent/@unit` in EAD 2002, so it must fit an attribute.
+      this.attr(e.unit, [...at, "unit"], true);
       this.oneOf(e.measure, ["carrier", "materialtype"], [...at, "measure"], false);
     });
     this.list(u.creators, [...path, "creators"], (v, at) => {
