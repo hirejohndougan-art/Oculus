@@ -217,6 +217,8 @@ export const PROPERTY_LABELS: Readonly<Record<string, string>> = {
 
 /** A difference's name in words: a property's, or the field's label in the template (its key without one). */
 export function differenceLabel(name: string, template: FieldTemplate | undefined): string {
+  // A change of numbers (S-061): `identifiers.<type key>`.
+  if (name.startsWith("identifiers.")) return `ID numbers (${name.slice(12)})`;
   if (!name.startsWith("fields.")) return PROPERTY_LABELS[name] ?? name;
   const key = name.slice(7);
   return template?.fields.find((f) => f.key === key)?.label ?? key;

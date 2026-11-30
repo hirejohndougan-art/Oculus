@@ -274,6 +274,7 @@ describe("what a proposed draft would change (S-098a)", () => {
     expect(differenceLabel("fields.other", template)).toBe("other");
     expect(differenceLabel("fields.note", undefined)).toBe("note");
     expect(differenceLabel("parentId", template)).toBe("Filed under");
+    expect(differenceLabel("identifiers.accession", template)).toBe("ID numbers (accession)");
     expect(differenceLabel("unknownProperty", template)).toBe("unknownProperty");
   });
 });
