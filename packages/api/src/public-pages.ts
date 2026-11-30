@@ -30,8 +30,16 @@
  * - **The site's own pages** (D-161): a path no route answers is looked up
  *   among the site's live pages (lower case, a trailing slash ignored) and,
  *   when one is there, drawn from its blocks with status 200: headings and
- *   paragraphs as text, lists of links as the menus' links. An image block
- *   is left out until T-084d4 draws it with the record's public image.
+ *   paragraphs as text, lists of links as the menus' links, and an image
+ *   block (T-084d4) as the first image of a digital asset whose public
+ *   output may be read on the site and whose file the public file rules
+ *   serve (T-058a: the same reads and the same scan check), with the
+ *   block's description as its alternative text; an image block with no
+ *   such image is left out, never named.
+ * - **Page images** (`GET /site/images/:recordId/:fileId`, T-084d4): such
+ *   a file sent `inline` so an `<img>` can show it (the download route
+ *   sends every file as an attachment); only raster images the file
+ *   replies allow inline, under the same checks, and 404 otherwise.
  * - **Page not found** (D-133): for a request on a public host that asks
  *   for a page (`wantsPage`), every other path nothing answers gets the
  *   same 404 page, byte for byte; a request for data gets the JSON 404 as
@@ -41,6 +49,7 @@ import {
   contrastReport,
   effectiveTheme,
   isPageAddress,
+  isRecordId,
   validateSiteMenus,
   validateSitePage,
   validateTheme,
@@ -52,10 +61,13 @@ import {
   type ThemeFont,
 } from "@oculus/core";
 import {
+  readPublicRecord,
+  readPublicRecordFiles,
   readPublicSiteLook,
   readPublicSitePage,
   type Database,
   type PublicSiteLook,
+  type PublicFile,
   type PublicSitePage,
 } from "@oculus/db";
 import { shownScanState, type FileStore } from "@oculus/service";
@@ -65,6 +77,7 @@ import { html, pageReply, wantsPage, type PageReply, type SafeHtml } from "./pag
 import {
   clientKey,
   originOf,
+  publicFileServed,
   ReadSlots,
   PUBLIC_POOL_SIZE,
   type PublicItemView,
@@ -299,6 +312,8 @@ export function siteCss(look: Look): string {
     `.site-header .site-nav a{font-size:1rem;font-weight:400;text-transform:${look.text.navigationCase === "uppercase" ? "uppercase" : "none"};text-decoration:underline}`,
     `.site-footer .site-nav{margin-bottom:${unit(0.75)}}`,
     `.page-links{padding-left:1.25rem}`,
+    `.page-image{margin:${unit(1.25)} 0}.page-image img{max-width:100%;height:auto}`,
+    `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
     `.item-body{display:grid;gap:${unit(1.5)}}`,
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
@@ -355,8 +370,25 @@ export function layout(
     </html> `;
 }
 
+/** A stored file's ID (as T-058a's download route checks it). */
+const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** The most image blocks' records read for one page (T-084d4). */
+export const MAX_PAGE_IMAGES = 20;
+
+/** An image block's picture: the record's file to show (T-084d4). */
+export interface PageImage {
+  readonly recordId: string;
+  readonly fileId: string;
+}
+
 /** One of the site's own pages (D-161), drawn from its checked blocks. */
-export function sitePage(look: Look, page: SitePage, found: PublicSitePage): PageReply {
+export function sitePage(
+  look: Look,
+  page: SitePage,
+  found: PublicSitePage,
+  images: ReadonlyMap<string, PageImage> = new Map(),
+): PageReply {
   const records = new Set(found.publicRecords);
   const blocks = page.blocks.map((block) => {
     switch (block.type) {
@@ -371,9 +403,16 @@ export function sitePage(look: Look, page: SitePage, found: PublicSitePage): Pag
           ${links.map((l) => html`<li><a href="${l.href}">${l.label}</a></li>`)}
         </ul>`;
       }
-      case "image":
-        // T-084d4 draws it with the record's public image.
-        return "";
+      case "image": {
+        const image = records.has(block.recordId) ? images.get(block.recordId) : undefined;
+        if (image === undefined) return "";
+        return html`<figure class="page-image">
+          <img
+            src="/site/images/${image.recordId}/${image.fileId}"
+            alt="${block.description}"
+          />${block.caption === undefined ? "" : html`<figcaption>${block.caption}</figcaption>`}
+        </figure>`;
+      }
     }
   });
   return pageReply(
@@ -601,6 +640,76 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /**
+   * The record's image files the public may see on the site: its public
+   * output must read (every rule of `readPublicRecord`), then its files as
+   * the download route lists them, images only, the scan rules applied.
+   * Run while holding a read slot.
+   */
+  const publicImages = async (
+    site: PublicSite,
+    recordId: string,
+    scanLimitBytes: number | undefined,
+  ): Promise<readonly PublicFile[]> => {
+    if (!isRecordId(recordId)) return [];
+    const output = await readPublicRecord(options.db, site.organizationId, site.siteId, recordId, {
+      baseUrl: `${site.origin}/records/`,
+      ...timeLimit,
+    });
+    if (!output.ok) return [];
+    const listed = await readPublicRecordFiles(
+      options.db,
+      site.organizationId,
+      site.siteId,
+      recordId,
+      timeLimit,
+    );
+    return listed.filter(
+      (f) => MANIFEST_IMAGE_TYPES.has(f.mediaType) && publicFileServed(f, scanLimitBytes),
+    );
+  };
+
+  /**
+   * The picture of each image block whose record is public on the site: its
+   * first image file the public file rules serve (T-084d4). At most
+   * `MAX_PAGE_IMAGES` records are read for a page.
+   */
+  const pageImages = async (
+    site: PublicSite,
+    page: SitePage,
+    found: PublicSitePage,
+  ): Promise<ReadonlyMap<string, PageImage> | "unavailable"> => {
+    const out = new Map<string, PageImage>();
+    const files = options.files;
+    if (files === undefined) return out;
+    const records = new Set(found.publicRecords);
+    const wanted = [
+      ...new Set(
+        page.blocks.flatMap((b) =>
+          b.type === "image" && records.has(b.recordId) ? [b.recordId] : [],
+        ),
+      ),
+    ].slice(0, MAX_PAGE_IMAGES);
+    if (wanted.length === 0) return out;
+    if (!slots.take()) return "unavailable";
+    try {
+      for (const recordId of wanted) {
+        const [file] = await publicImages(site, recordId, files.scanLimitBytes);
+        if (file !== undefined) out.set(recordId, Object.freeze({ recordId, fileId: file.id }));
+      }
+      return out;
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "pageImages",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
   /** The site's live page at `address`; "unavailable" when it can't be read now. */
   const readPage = async (
     site: PublicSite,
@@ -673,6 +782,48 @@ export function publicPages(options: PublicPageOptions): {
           });
         },
       },
+      {
+        // An image of a site's page, shown inline (T-084d4).
+        method: "GET",
+        path: "/site/images/:recordId/:fileId",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const files = options.files;
+          if (files === undefined) throw new Refusal(404, "not_found");
+          const recordId = request.params.recordId ?? "";
+          const fileId = request.params.fileId ?? "";
+          if (!isRecordId(recordId) || !FILE_ID.test(fileId)) throw new Refusal(404, "not_found");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          let file: PublicFile | undefined;
+          try {
+            file = (await publicImages(site, recordId, files.scanLimitBytes)).find(
+              (f) => f.id === fileId,
+            );
+          } catch (error) {
+            log({
+              event: "service_error",
+              operation: "pageImage",
+              name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+            });
+            throw new Refusal(503, "unavailable");
+          } finally {
+            slots.give();
+          }
+          if (file === undefined) throw new Refusal(404, "not_found");
+          const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
+          if (open === undefined) {
+            log({ event: "service_error", operation: "pageImage", name: "missing_copy" });
+            throw new Refusal(503, "unavailable");
+          }
+          return fileReply({
+            body: open,
+            size: file.size,
+            mediaType: file.mediaType,
+            fileName: "image",
+            disposition: "inline",
+          });
+        },
+      },
     ],
     hooks: {
       async item(site, view) {
@@ -711,7 +862,11 @@ export function publicPages(options: PublicPageOptions): {
         if (found !== undefined) {
           const page = validateSitePage(found.page);
           // A stored page core refuses is never drawn as it is.
-          if (page.ok && page.value.address === address) return sitePage(look, page.value, found);
+          if (page.ok && page.value.address === address) {
+            const images = await pageImages(site, page.value, found);
+            if (images === "unavailable") return undefined;
+            return sitePage(look, page.value, found, images);
+          }
         }
       }
       return notFoundPage(look);
