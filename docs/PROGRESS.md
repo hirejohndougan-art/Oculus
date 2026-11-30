@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:38 CT — W24 — S-114 Counters: the second step's address counter after right codes, and right site passwords that end unrecorded
+- Result: built, not reviewed (the merge trains merge it)
+- What changed: branch autopilot/S-114 (984dd52c): second-factor.ts keeps what each attempt stamped and gives the time back with the failure; site-passwords.ts gives a right password back when its unlock isn't recorded; accounts.ts gives the known address's counter its time back after `busy`. Five tests, each failing without the change.
+- Decisions: D-068 and D-128 amended (item 3 left as it is, with the reason)
+- Review: n/a (Stage 2b: reviewed later)
+- Gate: not run in full; packages/db 693 passed, api sign-in and site-password tests 45 passed; type check, lint, Prettier clean
+- Next: the next not-started task
+
 ## 2026-11-30 17:33 CT — W18 — S-101b Download limits: the synchronous open, abandoned lookups, and a limit on all public downloads together
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: branch autopilot/S-101b. A stored copy is opened off the main thread when its reply goes out (`openPlainFile`, file-store.ts). On the public file route: a request that ended keeps its address's count until its lookup settles (`releaseWhenAbandoned`); past two checks of the files folder given up and still out, a download is `503 busy` without starting another (`HungChecks`); every address together is held to 64 downloads at once, `OCULUS_PUBLIC_DOWNLOADS_TOTAL` (1 to 4096). README updated.
