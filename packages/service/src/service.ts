@@ -3538,6 +3538,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       (code) => {
         onError?.(Object.assign(new Error(code), { code }), "files");
       },
+      // Deciding a held file change changes what the public sees (S-082).
+      (tx, who, recordId) => publicChangeRefused(tx, who, recordId, "publish"),
     ),
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),

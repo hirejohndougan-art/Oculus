@@ -83,6 +83,7 @@ const ALL_TABLES = [
   "storage_locations",
   "storage_moves",
   "stored_file_events",
+  "stored_file_holds",
   "stored_files",
   "system_events",
   "system_settings",

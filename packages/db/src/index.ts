@@ -622,3 +622,19 @@ export {
   readPendingChange,
 } from "./pending-changes.js";
 export type { PendingChange, PendingChangeState } from "./pending-changes.js";
+export {
+  FILE_HOLD_TABLE_PRIVILEGES,
+  MAX_FILE_HOLD_LIST,
+  decideFileHold,
+  insertFileRemovalHold,
+  listWaitingFileHolds,
+  readFileHold,
+  waitingFileHold,
+  waitingFileHoldsOf,
+} from "./file-holds.js";
+export type {
+  FileHold,
+  FileHoldChange,
+  FileHoldState,
+  WaitingFileHold,
+} from "./file-holds.js";
