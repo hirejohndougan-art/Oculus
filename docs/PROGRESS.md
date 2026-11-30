@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:02 CT — W5 — T-077 Decision: themes are data only
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-077 (a10dfe1): D-132 and `packages/core/src/themes.ts` (the theme format, the install check with WCAG contrast, tests).
+- Decisions: D-132 (records design decision 4, made on John's behalf; his to overturn)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2,853 passed, typecheck, lint, Prettier
+- Next: Stage 2 review of T-077; T-079 (theme settings model) can start from this branch. For John: D-132 states decisions 4–6 of the design notes in full; overturn any you disagree with.
+
 ## 2026-11-30 02:58 CT — W3 (sprint) — S-034g Desktop: a way out when the secret key is truly lost
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/S-034g (c6d8454 … 9fb2e35): migration 0073 (`second_factor_key_losses`, owner-only and append-only; the factor guard lets set-ups be revoked without an admin pass only in the transaction that wrote such a row; `system_events` kind `second_factors_key_lost` with `factor_count`); db `secondFactorKeyUse` and `revokeLostKeySecondFactors` (revokes set-ups sealed with keys not kept, signs everyone out, clears the revoked people's code counters, logs it); `npm run desktop:two-step-reset` with a typed confirmation, moving an unusable key file aside; audit trail line in the admin; DESKTOP.md section; launcher refusals point to it.
