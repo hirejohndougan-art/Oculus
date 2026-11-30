@@ -131,6 +131,7 @@ import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
+import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { accessionsApiRoutes } from "./accessions-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
@@ -493,7 +494,7 @@ function claimedType(request: OculusRequest, contentType: string): string | unde
 }
 
 /** The file codes of the service, as HTTP refusals; `undefined` for anything else. */
-function fileRefusal(result: ServiceRefusal): Refusal | undefined {
+export function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   const codes = new Set(result.issues.map((i) => i.code));
   // A file the asset doesn't have: the same reply as a missing record.
   if (codes.has("unknown_file")) return new Refusal(404, "not_found");
@@ -1402,6 +1403,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
     // Deed of gift templates (T-069d, D-145).
     ...deedTemplateApiRoutes({ service, log, signedIn }),
+    ...deedSubmissionApiRoutes({ service, log, signedIn }),
     // Accessions and donor contacts (T-073).
     ...accessionsApiRoutes({ service, log, signedIn }),
     {
