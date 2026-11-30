@@ -209,6 +209,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-184 | W25 | S-068: the validator the tests check EAD3 exports with (released if unused) |
 | S-103 | W20 | T-047a's review: the ID number and template screens' follow-ups |
 | S-106, D-185 | P2a | S-104 and S-105 (S-106 their follow-up task, D-185 a decision entry; each released if unused) |
+| S-107, D-186, D-187 | P2b | S-094b (D-186) and S-083 (D-187); S-107 a follow-up task (each released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
