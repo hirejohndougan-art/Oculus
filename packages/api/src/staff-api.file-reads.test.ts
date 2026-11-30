@@ -56,7 +56,8 @@ import {
   pendingSession,
   type World,
 } from "./staff-api.fixtures.js";
-import { grant } from "../../service/src/people.fixtures.js";
+import { actorOf, grant } from "../../service/src/people.fixtures.js";
+import { RENDERING_VERSION } from "../../service/src/thumbnail-worker.js";
 import {
   alphBigTables,
   decodeJpeg,
@@ -78,6 +79,8 @@ import {
 
 const ORIGIN = "http://localhost";
 const MAX_FILE = 64 * 1024 * 1024;
+// A cached thumbnail's name ends in the rendering version (S-079b).
+const THUMB = `${RENDERING_VERSION}.jpg`;
 
 let w: World;
 let filesDir: string;
@@ -552,12 +555,39 @@ describe("thumbnails", () => {
 
   it("caches thumbnails beside the copies, for this user alone", () => {
     const folder = join(filesDir, w.a, "thumbnails", "small", sha(JPEG).slice(0, 2));
-    const path = join(folder, `${sha(JPEG)}.v1.jpg`);
+    const path = join(folder, `${sha(JPEG)}.${THUMB}`);
     expect(lstatSync(path).isFile()).toBe(true);
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(statSync(folder).mode & 0o777).toBe(0o700);
     expect(statSync(join(filesDir, w.a, "thumbnails")).mode & 0o777).toBe(0o700);
   });
+
+  it("makes a thumbnail but keeps none while the disk is down to the uploads' reserve (S-079b)", async () => {
+    const asset = await makeAs(w, w.a, w.a1, assetDraft("An invented photograph on a full disk"));
+    const body = makeJpeg(70, 50);
+    const id = await add(asset, body, "full-disk.jpg");
+    let writes = 0;
+    const full: FileStore = {
+      ...store,
+      lowOnSpace: () => Promise.resolve(true),
+      writeThumbnail: (...args) => {
+        writes += 1;
+        return store.writeThumbnail(...args);
+      },
+    };
+    const lowService = createService(w.db, { files: full, thumbnails: renderer });
+    const context = { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 };
+    const made = await lowService.fileThumbnail(context, asset as never, id, "small");
+    expect(made.ok).toBe(true);
+    if (made.ok) expect(decodeJpeg(made.value.jpeg).width).toBe(70);
+    expect(writes).toBe(0);
+    const folder = join(filesDir, w.a, "thumbnails", "small", sha(body).slice(0, 2));
+    expect(existsSync(join(folder, `${sha(body)}.${THUMB}`))).toBe(false);
+    // With room again, it is made and kept as before.
+    const r = await send(fileUrl(asset, id, "thumbnail"), { as: "cataloger" });
+    expect(r.status).toBe(200);
+    expect(existsSync(join(folder, `${sha(body)}.${THUMB}`))).toBe(true);
+  }, 60_000);
 
   it("makes none of active types or anything else", async () => {
     for (const kind of Object.keys(ACTIVE)) {
@@ -628,7 +658,7 @@ describe("thumbnails", () => {
     const planted = makeJpeg(7, 7);
     const aFolder = join(filesDir, w.a, "thumbnails", "small", prefix);
     mkdirSync(aFolder, { recursive: true, mode: 0o700 });
-    writeFileSync(join(aFolder, `${sha(shared)}.v1.jpg`), planted, { mode: 0o600 });
+    writeFileSync(join(aFolder, `${sha(shared)}.${THUMB}`), planted, { mode: 0o600 });
     // B gets its own thumbnail, never A's entry.
     const b = await send(fileUrl(theirs, theirId, "thumbnail"), { as: "stranger" });
     expect(b.status).toBe(200);
@@ -639,19 +669,19 @@ describe("thumbnails", () => {
     expect(a.body.equals(planted)).toBe(true);
     // A link planted in B's cache, to A's entry, is never followed: B's
     // thumbnail is made again and the link replaced by a plain file.
-    const bPath = join(filesDir, w.b, "thumbnails", "medium", prefix, `${sha(shared)}.v1.jpg`);
+    const bPath = join(filesDir, w.b, "thumbnails", "medium", prefix, `${sha(shared)}.${THUMB}`);
     mkdirSync(join(filesDir, w.b, "thumbnails", "medium", prefix), {
       recursive: true,
       mode: 0o700,
     });
-    symlinkSync(join(aFolder, `${sha(shared)}.v1.jpg`), bPath);
+    symlinkSync(join(aFolder, `${sha(shared)}.${THUMB}`), bPath);
     const linked = await send(`${fileUrl(theirs, theirId, "thumbnail")}?size=medium`, {
       as: "stranger",
     });
     expect(linked.status).toBe(200);
     expect(linked.body.equals(planted)).toBe(false);
     expect(lstatSync(bPath).isSymbolicLink()).toBe(false);
-    expect(readFileSync(join(aFolder, `${sha(shared)}.v1.jpg`)).equals(planted)).toBe(true);
+    expect(readFileSync(join(aFolder, `${sha(shared)}.${THUMB}`)).equals(planted)).toBe(true);
     // A linked folder is refused too: no cache read through it.
     const cFolder = join(filesDir, w.b, "thumbnails", "small");
     rmSync(cFolder, { recursive: true, force: true });
@@ -670,7 +700,7 @@ describe("thumbnails", () => {
       (await send(`${fileUrl(asset, id, "thumbnail")}?size=medium`, { as: "cataloger" })).status,
     ).toBe(200);
     const thumb = (size: string) =>
-      join(filesDir, w.a, "thumbnails", size, sha(body).slice(0, 2), `${sha(body)}.v1.jpg`);
+      join(filesDir, w.a, "thumbnails", size, sha(body).slice(0, 2), `${sha(body)}.${THUMB}`);
     // The copy last used ten days ago by the file system's clock, so the
     // purge may take it (S-052).
     const tenDays = new Date(Date.now() - 10 * 86_400_000);
@@ -708,8 +738,8 @@ describe("thumbnails", () => {
     expect(readdirSync(join(filesDir, w.a, "trash", sha(body))).sort()).toEqual([
       "content",
       "marked",
-      "thumbnail-medium-v1.jpg",
-      "thumbnail-small-v1.jpg",
+      `thumbnail-medium-${THUMB}`,
+      `thumbnail-small-${THUMB}`,
     ]);
   });
 });
