@@ -199,6 +199,39 @@ export function useProposals(siteId: string) {
   });
 }
 
+/** One waiting change with the draft it proposes (`GET /api/proposals/:changeId`). */
+export interface ProposalDetail extends Proposal {
+  readonly request: {
+    readonly draft: unknown;
+    readonly options: Readonly<Record<string, unknown>>;
+  };
+}
+
+/**
+ * A waiting change's draft beside its record as it is now (S-098a), read
+ * when the reviewer asks to see what it changes, and again each time they
+ * ask: never from the editor's kept copy, which may be older.
+ */
+export function useProposalComparison(siteId: string, change: Proposal) {
+  return useQuery({
+    queryKey: ["proposal-comparison", change.id],
+    queryFn: async () => {
+      const [detail, now] = await Promise.all([
+        api<{ change: ProposalDetail }>(`/api/proposals/${encodeURIComponent(change.id)}`, {
+          site: siteId,
+        }),
+        api<ReadRecordReply>(`/api/records/${encodeURIComponent(change.recordId)}`, {
+          site: siteId,
+        }),
+      ]);
+      return { change: detail.change, now };
+    },
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+}
+
 /** Approves or rejects one change (the server checks the publish permission). */
 export function decideProposal(
   siteId: string,

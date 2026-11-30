@@ -9,7 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 import { forgetLists } from "./listMemory";
-import { A1, RECORD_ID, TYPES_REPLY } from "./records.fixtures";
+import { A1, RECORD_ID, TEMPLATES_REPLY, TYPES_REPLY, recordReply } from "./records.fixtures";
 
 afterEach(() => {
   cleanup();
@@ -258,6 +258,155 @@ describe("Changes waiting for approval (T-049)", () => {
     });
     expect(within(group).getByRole("button", { name: "Approve" })).toBeTruthy();
     expect(within(group).getByRole("button", { name: "Reject" })).toBeTruthy();
+  });
+
+  describe("what a change does, shown before the decision (S-098a)", () => {
+    const DETAIL = {
+      ...CHANGE,
+      request: {
+        draft: {
+          siteId: SITE_1,
+          kind: "object",
+          title: "An invented lantern",
+          templateKey: "t-object",
+          fields: { note: "Tin, with <b>a new wick</b>.", provenance: "Found on the dock." },
+        },
+        options: {},
+      },
+    };
+    const detailRoute = `GET /api/proposals/${CHANGE.id}`;
+    const recordRoute = `GET /api/records/${RECORD_ID}`;
+    const show = { name: "Show what this change does" };
+
+    it("reads the draft and the record only when asked, and lists each field now and as proposed", async () => {
+      const sent = server(
+        {
+          ...EMPTY_QUEUE,
+          "GET /api/proposals": [200, { changes: [CHANGE] }],
+          "GET /api/templates": [200, TEMPLATES_REPLY],
+          [detailRoute]: [200, { change: DETAIL }],
+          [recordRoute]: [200, recordReply({ state: "published" })],
+        },
+        true,
+      );
+      const { container } = renderAt(`/sites/${SITE_1}/review`);
+      const section = await screen.findByRole("region", { name: "Changes waiting for approval" });
+      const group = await within(section).findByRole("group", {
+        name: `What the change of ${CHANGE.recordTitle} does`,
+      });
+      const button = within(group).getByRole("button", show);
+      expect(button.getAttribute("aria-expanded")).toBe("false");
+      // Nothing of the draft is read until someone asks.
+      expect(sent.some((r) => r.path === `/api/proposals/${CHANGE.id}`)).toBe(false);
+
+      const user = userEvent.setup();
+      await user.click(button);
+      const table = await within(group).findByRole("table");
+      const rows = [...table.querySelectorAll("tr")].map((row) =>
+        [...row.querySelectorAll("th, td")].map((c) => c.textContent),
+      );
+      expect(rows).toEqual([
+        ["Field", "Now", "Proposed"],
+        ["Web link", "Bad link · url: javascript:alert(1)", "(none)"],
+        ["Note", "Tin.", "Tin, with <b>a new wick</b>."],
+        ["Provenance", "(none)", "Found on the dock."],
+      ]);
+      // The draft's text is text, and nothing in it became a link.
+      expect(container.querySelector("b")).toBeNull();
+      expect(within(table).queryByRole("link")).toBeNull();
+      expect(within(group).queryByText(/has been saved since/)).toBeNull();
+      expect(within(group).queryByText(/ID numbers/)).toBeNull();
+      for (const path of [`/api/proposals/${CHANGE.id}`, `/api/records/${RECORD_ID}`]) {
+        expect(sent.find((r) => r.path === path)?.headers["x-oculus-site"]).toBe(SITE_1);
+      }
+      const hide = within(group).getByRole("button", { name: "Hide what this change does" });
+      expect(hide.getAttribute("aria-expanded")).toBe("true");
+      await user.click(hide);
+      expect(within(group).queryByRole("table")).toBeNull();
+    });
+
+    it("warns when the record was saved since, shows proposed ID numbers, and says when nothing changes", async () => {
+      server(
+        {
+          ...EMPTY_QUEUE,
+          "GET /api/proposals": [200, { changes: [CHANGE] }],
+          "GET /api/templates": [200, TEMPLATES_REPLY],
+          [detailRoute]: [
+            200,
+            {
+              change: {
+                ...DETAIL,
+                request: {
+                  draft: recordReply().record,
+                  options: {
+                    identifiers: {
+                      current: [{ type: "accession", value: "1986.4.1" }],
+                      former: [{ type: "accession", value: "X-12" }],
+                    },
+                  },
+                },
+              },
+            },
+          ],
+          [recordRoute]: [200, recordReply({ state: "published", version: 5 })],
+        },
+        true,
+      );
+      renderAt(`/sites/${SITE_1}/review`);
+      const section = await screen.findByRole("region", { name: "Changes waiting for approval" });
+      const user = userEvent.setup();
+      await user.click(await within(section).findByRole("button", show));
+      expect(
+        await within(section).findByText(
+          /it is at version 5; the change started from version 3\), so the change can't be applied/,
+        ),
+      ).toBeTruthy();
+      expect(
+        within(section).getByText("The proposed fields are the same as the record's now."),
+      ).toBeTruthy();
+      expect(within(section).queryByRole("table")).toBeNull();
+      expect(within(section).getByText("Current: 1986.4.1 · type: accession")).toBeTruthy();
+      expect(within(section).getByText("Former: X-12 · type: accession")).toBeTruthy();
+    });
+
+    it("says so when the change or its record is gone, or what was proposed isn't a record", async () => {
+      server(
+        {
+          ...EMPTY_QUEUE,
+          "GET /api/proposals": [
+            200,
+            { changes: [CHANGE, { ...CHANGE, id: OTHER_SITE.id, recordTitle: "Another" }] },
+          ],
+          "GET /api/templates": [200, TEMPLATES_REPLY],
+          [detailRoute]: [200, { change: DETAIL }],
+          [`GET /api/proposals/${OTHER_SITE.id}`]: [
+            200,
+            { change: { ...DETAIL, id: OTHER_SITE.id, request: { draft: "text", options: {} } } },
+          ],
+          [recordRoute]: (() => {
+            let asked = 0;
+            return () => {
+              asked += 1;
+              return asked === 1 ? [404, { error: "not_found" }] : [200, recordReply()];
+            };
+          })(),
+        },
+        true,
+      );
+      renderAt(`/sites/${SITE_1}/review`);
+      const section = await screen.findByRole("region", { name: "Changes waiting for approval" });
+      const user = userEvent.setup();
+      const buttons = await within(section).findAllByRole("button", show);
+      expect(buttons).toHaveLength(2);
+      await user.click(buttons[0] as HTMLElement);
+      expect(
+        await within(section).findByText(/The change or its record can't be read any more/),
+      ).toBeTruthy();
+      await user.click(buttons[1] as HTMLElement);
+      expect(await within(section).findByText(/what was proposed isn't a record/)).toBeTruthy();
+      // Deciding is still offered: the server decides either way.
+      expect(within(section).getAllByRole("button", { name: "Reject" })).toHaveLength(2);
+    });
   });
 
   it("says why a decision was refused", async () => {
