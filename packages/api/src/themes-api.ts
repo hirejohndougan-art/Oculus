@@ -23,6 +23,16 @@
  *   pair and the ratio); ones close to the line are saved and listed in
  *   `warnings`.
  *
+ * - `GET /api/sites/:id/design`: the site's design drafts (T-084b, D-149):
+ *   `{ draft: { theme } }`, `theme` null without a draft.
+ * - `PUT /api/sites/:id/design/theme` `{ themeKey, adjustments }` (with
+ *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
+ *   saves the theme settings as a draft, checked as the live ones are.
+ * - `POST /api/sites/:id/design/publish` `{}`: publishes every draft
+ *   (`409`-style refusals: `published_changed` when the live settings
+ *   changed since the draft started, `nothing_to_publish`).
+ * - `DELETE /api/sites/:id/design/draft`: throws the drafts away.
+ *
  * A theme is data only (D-132): nothing in a request or a reply here is
  * ever run, fetched or written into a page as markup.
  */
@@ -151,6 +161,54 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.version)}"`);
         return { settings: result.value };
+      }),
+    },
+    // A site's design kept as a draft until published (T-084b, D-149).
+    {
+      method: "GET",
+      path: "/api/sites/:id/design",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readSiteDesignDraft(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return { draft: result.value };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/design/theme",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["themeKey", "adjustments"], reply);
+        if (extra) return extra;
+        const result = await service.saveSiteThemeDraft(context, request.params.id ?? "", body, {
+          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.settings.version)}"`);
+        return { theme: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/design/publish",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        const result = await service.publishSiteDesign(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:id/design/draft",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const result = await service.discardSiteDesignDraft(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
       }),
     },
   ];

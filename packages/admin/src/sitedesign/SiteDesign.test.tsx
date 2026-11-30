@@ -80,6 +80,7 @@ function server(routes: Record<string, Reply | ((s: Sent) => Reply)>) {
     "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
     "GET /api/themes": [200, { themes: THEMES }],
     [`GET /api/sites/${SITE_1}/logo`]: [404, { error: "not_found" }],
+    [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
     ...routes,
   });
 }
@@ -127,14 +128,21 @@ describe("who sees Design", () => {
   });
 });
 
+const DRAFT = (settings: object, version = 1) => ({
+  settings: { ...VIEW, ...settings, version },
+  basedOn: 1,
+  changedAt: "2026-11-30T10:00:00.000Z",
+});
+
 describe("themes", () => {
-  it("chooses a theme: the first time with If-None-Match, keeping no markup from the theme", async () => {
-    let settings: unknown = null;
+  it("chooses a theme as a draft: the first time with If-None-Match, keeping no markup", async () => {
+    let draft: unknown = null;
     const sent = server({
-      [`GET /api/sites/${SITE_1}/theme`]: () => [200, { settings }],
-      [`PUT /api/sites/${SITE_1}/theme`]: () => {
-        settings = VIEW;
-        return [200, { settings: VIEW }];
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: draft } }],
+      [`PUT /api/sites/${SITE_1}/design/theme`]: () => {
+        draft = DRAFT({});
+        return [200, { theme: draft }];
       },
     });
     renderAt(`${DESIGN}/themes`);
@@ -147,13 +155,24 @@ describe("themes", () => {
     expect(screen.getAllByText(/An <b>invented<\/b> theme/).length).toBe(2);
     expect(document.querySelector("b")).toBeNull();
     expect(await screen.findByText("This site's theme")).toBeTruthy();
+    // Not live yet: the bar says so.
+    expect(await screen.findByText(/Not published yet: the theme, colours and fonts/)).toBeTruthy();
   });
 
-  it("changes theme with If-Match, keeping the site's own colours", async () => {
-    const own = { ...VIEW, adjustments: { colors: { accent: "#e0b341" } }, version: 4 };
+  it("changes the draft's theme with If-Match on the draft's version, keeping the site's own colours", async () => {
+    const draft = DRAFT({ adjustments: { colors: { accent: "#e0b341" } } }, 2);
     const sent = server({
-      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: own }],
-      [`PUT /api/sites/${SITE_1}/theme`]: [200, { settings: { ...own, themeKey: "plain-access" } }],
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: { ...VIEW, version: 4 } }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: draft } }],
+      [`PUT /api/sites/${SITE_1}/design/theme`]: [
+        200,
+        {
+          theme: {
+            ...draft,
+            settings: { ...draft.settings, themeKey: "plain-access", version: 3 },
+          },
+        },
+      ],
     });
     renderAt(`${DESIGN}/themes`);
     await userEvent.click(await screen.findByRole("button", { name: "Use Plain Access" }));
@@ -163,7 +182,64 @@ describe("themes", () => {
       themeKey: "plain-access",
       adjustments: { colors: { accent: "#e0b341" } },
     });
-    expect(put?.headers["if-match"]).toBe('"v4"');
+    expect(put?.headers["if-match"]).toBe('"v2"');
+  });
+});
+
+describe("publishing", () => {
+  it("publishes the draft, and the bar goes", async () => {
+    let draft: unknown = DRAFT({});
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: draft } }],
+      [`POST /api/sites/${SITE_1}/design/publish`]: () => {
+        draft = null;
+        return [200, { published: ["theme"] }];
+      },
+    });
+    renderAt(`${DESIGN}/themes`);
+    await userEvent.click(await screen.findByRole("button", { name: "Publish changes" }));
+    expect(
+      await screen.findByText(/Published. The public site shows your changes now./),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Not published yet/)).toBeNull();
+    const post = sent.find((s) => s.method === "POST");
+    expect(post?.body).toEqual({});
+    expect(post?.headers["x-oculus-csrf"]).toBe("f".repeat(43));
+  });
+
+  it("says why a publish was refused, and discards only after asking", async () => {
+    let draft: unknown = DRAFT({});
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: draft } }],
+      [`POST /api/sites/${SITE_1}/design/publish`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["theme"],
+              code: "published_changed",
+              message: "The site's live theme settings were changed since this draft was started.",
+            },
+          ],
+        },
+      ],
+      [`DELETE /api/sites/${SITE_1}/design/draft`]: () => {
+        draft = null;
+        return [200, { discarded: ["theme"] }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/themes`);
+    await user.click(await screen.findByRole("button", { name: "Publish changes" }));
+    expect(await screen.findByText(/were changed since this draft was started/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(sent.some((s) => s.method === "DELETE")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Throw them away" }));
+    expect(await screen.findByText(/Your changes were thrown away/)).toBeTruthy();
+    expect(sent.some((s) => s.method === "DELETE")).toBe(true);
   });
 });
 
@@ -177,15 +253,16 @@ describe("theme settings", () => {
   it("sends only the changed colours and fonts, and catches a malformed colour first", async () => {
     const sent = server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
-      [`PUT /api/sites/${SITE_1}/theme`]: (s) => [
+      [`PUT /api/sites/${SITE_1}/design/theme`]: (s) => [
         200,
         {
-          settings: {
-            ...VIEW,
-            adjustments: s.body as object,
-            version: 2,
-            warnings: [{ foreground: "link", background: "surface", ratio: 4.61, minimum: 4.5 }],
-          },
+          theme: DRAFT(
+            {
+              adjustments: (s.body as { adjustments: object }).adjustments,
+              warnings: [{ foreground: "link", background: "surface", ratio: 4.61, minimum: 4.5 }],
+            },
+            1,
+          ),
         },
       ],
     });
@@ -205,14 +282,14 @@ describe("theme settings", () => {
       themeKey: "reading-room",
       adjustments: { colors: { link: "#2a5f8a" } },
     });
-    expect(put?.headers["if-match"]).toBe('"v1"');
+    expect(put?.headers["if-none-match"]).toBe("*");
     expect(await screen.findByText(/Links on Card and panel background: 4.61 to 1/)).toBeTruthy();
   });
 
   it("shows the server's contrast refusal as text", async () => {
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
-      [`PUT /api/sites/${SITE_1}/theme`]: [
+      [`PUT /api/sites/${SITE_1}/design/theme`]: [
         422,
         {
           error: "invalid",

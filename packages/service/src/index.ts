@@ -156,7 +156,13 @@ export {
   applyAccessHolds,
 } from "./access-holds.js";
 export type { AccessHoldsOptions, AccessHoldsReport } from "./access-holds.js";
-export type { InstalledTheme, SiteThemeView, ThemeOperations } from "./themes.js";
+export type {
+  InstalledTheme,
+  SiteDesignDraft,
+  SiteThemeView,
+  ThemeDraftView,
+  ThemeOperations,
+} from "./themes.js";
 export type {
   EadImportOperations,
   EadImportInput,

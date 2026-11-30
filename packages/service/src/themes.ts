@@ -45,8 +45,12 @@ import {
   type UserId,
 } from "@oculus/core";
 import {
+  deleteDesignDrafts,
+  insertDesignPublication,
   listThemes,
+  readDesignDrafts,
   readSiteTheme,
+  writeDesignDraft,
   readTheme,
   siteOfOrganization,
   sitesUsingTheme,
@@ -112,6 +116,53 @@ export interface ThemeOperations {
     settings: unknown,
     options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<SiteThemeView>>;
+  /**
+   * The site's design drafts (T-084b, D-149): today the theme settings'
+   * draft (`null` when there is none), with what it draws with. For the
+   * site's managers, as `readSiteTheme`.
+   */
+  readSiteDesignDraft(context: unknown, siteId: unknown): Promise<ServiceResult<SiteDesignDraft>>;
+  /**
+   * Saves the site's theme settings as a draft, checked as `saveSiteTheme`
+   * checks them (the contrast check included); the live settings don't
+   * change until it is published. `expectedVersion` is the draft's own (0
+   * for a new draft, which starts from the live settings' version).
+   */
+  saveSiteThemeDraft(
+    context: unknown,
+    siteId: unknown,
+    settings: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<ThemeDraftView>>;
+  /**
+   * Publishes every draft of the site's design: each part is checked again
+   * and copied into its live table, and the drafts go, in one transaction,
+   * logged. Refused (`published_changed`) when a part's live settings were
+   * changed since its draft started; `nothing_to_publish` without drafts.
+   */
+  publishSiteDesign(
+    context: unknown,
+    siteId: unknown,
+  ): Promise<ServiceResult<{ readonly published: readonly string[] }>>;
+  /** Throws the site's design drafts away (logged); `discarded` lists the parts, maybe none. */
+  discardSiteDesignDraft(
+    context: unknown,
+    siteId: unknown,
+  ): Promise<ServiceResult<{ readonly discarded: readonly string[] }>>;
+}
+
+/** A draft of the site's theme settings (T-084b). */
+export interface ThemeDraftView {
+  /** What the draft would show, as `readSiteTheme` gives the live settings (version: the draft's). */
+  readonly settings: SiteThemeView;
+  /** The live settings' version it started from (0: none yet). */
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
+/** The site's design drafts (T-084b): the parts with a draft. */
+export interface SiteDesignDraft {
+  readonly theme: ThemeDraftView | null;
 }
 
 type Refusal = ServiceRefusal;
@@ -190,6 +241,74 @@ export function themeOperations(run: Runner): ThemeOperations {
     // One the person can't manage answers like a missing one.
     if (!permits(access, "site.settings", { on: "site", siteId })) return UNKNOWN_SITE();
     return { ok: true, siteId };
+  }
+
+  /**
+   * A site's `{ themeKey, adjustments }` (untrusted, or a stored draft)
+   * checked as `saveSiteTheme` checks them, under the theme row's shared
+   * lock when `lock`: the theme, the adjustments, the view (version 0) and
+   * the contrast problems (empty when it passes).
+   */
+  async function checkSettings(
+    tx: Queryable,
+    settings: unknown,
+    lock: boolean,
+  ): Promise<
+    | {
+        ok: true;
+        theme: Theme;
+        adjustments: ThemeAdjustments;
+        view: SiteThemeView;
+        problems: readonly ContrastFinding[];
+      }
+    | { ok: false; refusal: Refusal }
+  > {
+    if (!hasOnly(settings, ["themeKey", "adjustments"])) {
+      return {
+        ok: false,
+        refusal: refusal(
+          ["settings"],
+          "invalid_request",
+          "A site's theme settings are { themeKey, adjustments }.",
+        ),
+      };
+    }
+    const themeKey = own(settings, "themeKey");
+    if (typeof themeKey !== "string") return { ok: false, refusal: UNKNOWN_THEME() };
+    const adjustments = validateThemeAdjustments(own(settings, "adjustments") ?? {});
+    if (!adjustments.ok) {
+      return {
+        ok: false,
+        refusal: {
+          ok: false,
+          issues: adjustments.issues.map((i) =>
+            issue(["adjustments", ...i.path], i.code, i.message),
+          ),
+        },
+      };
+    }
+    const row = await readTheme(tx, themeKey, lock ? { lock: "share" } : {});
+    if (row === undefined) return { ok: false, refusal: UNKNOWN_THEME() };
+    const theme = checked(row.theme);
+    if (theme === undefined) return { ok: false, refusal: UNREADABLE() };
+    const result = view(theme, adjustments.value, 0);
+    if (result.ok) {
+      return { ok: true, theme, adjustments: adjustments.value, view: result.value, problems: [] };
+    }
+    const effective = effectiveTheme(theme, adjustments.value);
+    return {
+      ok: true,
+      theme,
+      adjustments: adjustments.value,
+      view: Object.freeze({
+        themeKey: theme.key,
+        adjustments: adjustments.value,
+        version: 0,
+        effective,
+        warnings: Object.freeze([]),
+      }),
+      problems: result.problems,
+    };
   }
 
   /** The stored theme, checked again by core; undefined when core refuses it. */
@@ -393,6 +512,166 @@ export function themeOperations(run: Runner): ThemeOperations {
           ok: true,
           value: Object.freeze({ ...result.value, version: written.value.version }),
         };
+      });
+    },
+
+    readSiteDesignDraft(context, siteId) {
+      return run(
+        "readSiteDesignDraft",
+        context,
+        async (tx, who): Promise<ServiceResult<SiteDesignDraft>> => {
+          const may = await accessOf(tx, who);
+          if (!may.ok) return may;
+          const site = await managedSite(tx, who.organizationId, may.access, siteId);
+          if (!site.ok) return site;
+          const drafts = await readDesignDrafts(tx, who.organizationId, site.siteId);
+          const stored = drafts.find((d) => d.part === "theme");
+          if (stored === undefined) {
+            const none: SiteDesignDraft = { theme: null };
+            return { ok: true, value: Object.freeze(none) };
+          }
+          const checkedDraft = await checkSettings(tx, stored.document, false);
+          if (!checkedDraft.ok) return UNREADABLE();
+          const settings = Object.freeze({
+            ...checkedDraft.view,
+            version: stored.version,
+            // A draft that now fails (a check made stricter since) shows its problems.
+            warnings:
+              checkedDraft.problems.length > 0 ? checkedDraft.problems : checkedDraft.view.warnings,
+          });
+          return {
+            ok: true,
+            value: Object.freeze({
+              theme: Object.freeze({
+                settings,
+                basedOn: stored.basedOn,
+                changedAt: stored.changedAt,
+              }),
+            }),
+          };
+        },
+      );
+    },
+
+    saveSiteThemeDraft(context, siteId, settings, options) {
+      return run("saveSiteThemeDraft", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const expected = counter(own(options, "expectedVersion"));
+        if (expected === undefined) return BAD_NUMBER("expectedVersion");
+        const result = await checkSettings(tx, settings, true);
+        if (!result.ok) return result.refusal;
+        if (result.problems.length > 0)
+          return lowContrast(result.problems, ["adjustments", "colors"]);
+        const live = await readSiteTheme(tx, who.organizationId, site.siteId);
+        const written = await writeDesignDraft(
+          tx,
+          who.organizationId,
+          site.siteId,
+          "theme",
+          {
+            document: { themeKey: result.theme.key, adjustments: result.adjustments },
+            basedOn: live?.version ?? 0,
+          },
+          expected,
+          may.userId,
+        );
+        if (!written.ok) {
+          return {
+            ok: false,
+            issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
+          };
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            settings: Object.freeze({ ...result.view, version: written.value.version }),
+            basedOn: written.value.basedOn,
+            changedAt: new Date().toISOString(),
+          }),
+        };
+      });
+    },
+
+    publishSiteDesign(context, siteId) {
+      return run("publishSiteDesign", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const drafts = await readDesignDrafts(tx, who.organizationId, site.siteId, { lock: true });
+        if (drafts.length === 0) {
+          return refusal(["siteId"], "nothing_to_publish", "This site has no changes to publish.");
+        }
+        for (const draft of drafts) {
+          if (draft.part !== "theme") {
+            return refusal(
+              ["part"],
+              "unknown_part",
+              `This version of Oculus can't publish the ${draft.part} draft yet.`,
+            );
+          }
+          // The theme row's shared lock first, as every site save takes it (D-135).
+          const result = await checkSettings(tx, draft.document, true);
+          if (!result.ok) return result.refusal;
+          if (result.problems.length > 0) {
+            return lowContrast(result.problems, ["adjustments", "colors"]);
+          }
+          const live = await readSiteTheme(tx, who.organizationId, site.siteId, { lock: true });
+          const liveVersion = live?.version ?? 0;
+          if (liveVersion !== draft.basedOn) {
+            return refusal(
+              ["theme"],
+              "published_changed",
+              "The site's live theme settings were changed since this draft was started. Discard the draft and start again from what is live.",
+            );
+          }
+          const written = await writeSiteTheme(
+            tx,
+            who.organizationId,
+            site.siteId,
+            { themeKey: result.theme.key, adjustments: result.adjustments },
+            liveVersion,
+            may.userId,
+          );
+          if (!written.ok) {
+            return {
+              ok: false,
+              issues: written.issues.map((i) => issue(["theme", ...i.path], i.code, i.message)),
+            };
+          }
+        }
+        const parts = await deleteDesignDrafts(tx, who.organizationId, site.siteId);
+        await insertDesignPublication(tx, {
+          organizationId: who.organizationId,
+          siteId: site.siteId,
+          actorId: may.userId,
+          action: "published",
+          parts,
+        });
+        return { ok: true, value: Object.freeze({ published: parts }) };
+      });
+    },
+
+    discardSiteDesignDraft(context, siteId) {
+      return run("discardSiteDesignDraft", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const parts = await deleteDesignDrafts(tx, who.organizationId, site.siteId);
+        if (parts.length > 0) {
+          await insertDesignPublication(tx, {
+            organizationId: who.organizationId,
+            siteId: site.siteId,
+            actorId: may.userId,
+            action: "discarded",
+            parts,
+          });
+        }
+        return { ok: true, value: Object.freeze({ discarded: parts }) };
       });
     },
   };

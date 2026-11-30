@@ -732,3 +732,12 @@ export {
   writePublicAccess,
 } from "./site-public-access.js";
 export type { PublicAccessState, VisitorUnlockResult } from "./site-public-access.js";
+export {
+  DESIGN_PARTS,
+  SITE_DESIGN_TABLE_PRIVILEGES,
+  deleteDesignDrafts,
+  insertDesignPublication,
+  readDesignDrafts,
+  writeDesignDraft,
+} from "./site-designs.js";
+export type { DesignPart, StoredDesignDraft } from "./site-designs.js";
