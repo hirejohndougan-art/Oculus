@@ -1179,6 +1179,44 @@ describe("public subject counts come from public output only (T-034d, D-095)", (
   }, 60_000);
 });
 
+describe("a record whose stored template can't be read (T-012b)", () => {
+  it("refuses the publish check, and says nothing of the record", async () => {
+    await ready();
+    const org = await organization();
+    const { record } = await create(org, objectDraft());
+    expect(await s.owner.transaction((q) => publishCheckIssues(q, org, record.id))).toEqual([]);
+
+    // As if a stored template definition were damaged: the registry is made
+    // without it, so the record's template is unknown, never guessed. Stored
+    // template versions can't be changed, so as a superuser with the table's
+    // triggers off, in a transaction that is rolled back.
+    const superuser = openDatabase(s.testDb.url, { max: 1 });
+    let found: readonly Issue[] = [];
+    try {
+      await superuser
+        .transaction(async (q) => {
+          await q.execute(sql`ALTER TABLE public.template_versions DISABLE TRIGGER USER`);
+          const changed = await q.execute(sql`
+            UPDATE public.template_versions SET definition = definition || '{"fields": 7}'::jsonb
+            WHERE organization_id = ${org}::uuid AND key = ${record.templateKey}`);
+          expect(changed).toBeGreaterThan(0);
+          found = await publishCheckIssues(q, org, record.id);
+          throw new Error("roll back");
+        })
+        .catch((error: unknown) => {
+          if (!(error instanceof Error) || error.message !== "roll back") throw error;
+        });
+    } finally {
+      await superuser.close();
+    }
+    expect(found.map((i) => i.code)).toEqual(["unknown_template"]);
+    expect(JSON.stringify(found)).not.toContain(record.title);
+
+    // Rolled back: the template reads again.
+    expect(await s.owner.transaction((q) => publishCheckIssues(q, org, record.id))).toEqual([]);
+  });
+});
+
 describe("an organization whose stored time zone stops being known (T-034e, D-103)", () => {
   it("refuses publishing and public output rather than guess the day", async () => {
     await ready();

@@ -519,11 +519,6 @@ export async function refreshRecordTerms(
     }
     if (!record.ok) return unindexed(record.issues);
     const templateKey = record.value.templateKey;
-    if (templateKey === undefined) {
-      return unindexed([
-        issue(["templateKey"], "no_template_key", "The record names no template."),
-      ]);
-    }
     const stored = await readTemplate(db, org, templateKey);
     if (stored === undefined) {
       return unindexed([
