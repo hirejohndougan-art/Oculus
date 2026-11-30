@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 05:52 CT — W1 (sprint) — T-067c2b Online deed form: steps on small screens and the language choice
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067c2b (dbea9fa), on autopilot/T-067c2a. Each section (split again at page breaks) is a step; on a phone the form's script shows one step at a time with Back and Next, the send button on the last. With two or more approved translations offered, the top of the form links to each, named in its own language. Also fixed on the earlier branches while testing in a browser: a block shown only for some answers no longer blocks sending (T-067c1, b0b3264), a drawing now stands in for the required typed name, and the pad fits a phone (T-067c2a, 81189d2).
+- Decisions: D-147 extended (on the branches)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api, service and db (2232) passed; walked through in headless Chromium; typecheck, lint, Prettier clean
+- Next: T-067c2c (files). For John: the form's own wording (buttons, problem messages) is English in every language; translating it needs a task if he wants it.
+
 ## 2026-11-30 05:33 CT — W2 (sprint) — T-080f3 Locked and restricted sites: the gate and the unlock form
 - Result: built, not reviewed (branch autopilot/T-080f3, 1bc0864; base autopilot/T-080f2)
 - What changed: a `publicGate` hook in server.ts (before every route and the 404 page); public-pages.ts's gate answers the password or restricted page (or one JSON 403) for every path of a locked or restricted site unless the visitor cookie unlocks it; `POST /site/unlock` (form) sets `__Host-oculus_visitor` and answers 303 to a safe return path; admin-server wires both with the writer's pool for the setting and unlocks.
