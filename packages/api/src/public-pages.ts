@@ -498,7 +498,7 @@ export function searchPage(look: Look, outcome: SearchOutcome): PageReply {
       }
       ${
         more && page < MAX_SEARCH_PAGE
-          ? html`<p><a href="/search?q=${at}&page=${page + 1}" rel="next">More results</a></p>`
+          ? html`<p><a href="/search?q=${at}&amp;page=${page + 1}" rel="next">More results</a></p>`
           : ""
       }
       ${page > 1 ? html`<p><a href="/search?q=${at}">Back to the first results</a></p>` : ""}`;
