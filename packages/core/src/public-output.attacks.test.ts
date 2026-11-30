@@ -1,6 +1,7 @@
 // Attack tests for public output: staff values trying to get out, forged
 // public views, hostile mappings and options, injection, and huge inputs.
 import { afterEach, describe, expect, it } from "vitest";
+import { registryOf } from "./template-registry.fixtures.js";
 import {
   MAX_OUTPUT_CHARS,
   MAX_RECORD_SET,
@@ -19,6 +20,7 @@ import {
   type PublicRecord,
   type RecordId,
   type RecordIdentifiers,
+  type TemplateRegistry,
   type Validated,
 } from "./index.js";
 import {
@@ -78,7 +80,7 @@ describe("staff values never reach any output form", () => {
         creator: "SECRET-inherited-through-staff",
         family_secret: "SECRET-inherited-staff",
       },
-      { level: "fonds" },
+      { level: "fonds", templateKey: "fonds" },
     );
     const item = record(
       "archival_unit",
@@ -90,9 +92,7 @@ describe("staff values never reach any output form", () => {
       },
       { level: "item", parentId: fonds.id },
     );
-    const result = effectiveRecord(item.id, [item, fonds], (r) =>
-      r.id === fonds.id ? fondsTemplate : TPL,
-    );
+    const result = effectiveRecord(item.id, [item, fonds], registryOf(TPL, fondsTemplate));
     if (!result.ok) throw new Error(JSON.stringify(result.issues));
     // The staff values really are in the effective record.
     const keys = result.value.entries.map((e) => e.key);
@@ -611,7 +611,7 @@ describe("injection", () => {
     for (const bad of [ch(1), ch(0x0b), ch(0xd800), ch(0xdc00), ch(0xfffe), ch(0xffff), ch(0x7f)]) {
       const item = record("object", `T${bad}`, { rights: { uri: CNE }, description: `x${bad}` });
       expect(validateRecord(item).ok).toBe(false);
-      expect(effectiveRecord(item.id, [item], () => TPL).ok).toBe(false);
+      expect(effectiveRecord(item.id, [item], registryOf(TPL)).ok).toBe(false);
       const fine = record("object", "I", { rights: { uri: CNE } });
       const view = viewOf([fine], fine.id);
       expect(
@@ -835,21 +835,24 @@ describe("a parent's template changed after the view was made (security run 2026
   // The fonds's template marks `creator` public and inherited when the view is
   // made; then an admin makes it staff. The item's inherited value is staff now.
   function staleView() {
-    let fondsTemplate = template(TPL.fields, "fonds");
     const fonds = record(
       "archival_unit",
       "Fonds",
       { rights: { uri: CNE }, creator: "SECRET-now-staff" },
-      { level: "fonds" },
+      { level: "fonds", templateKey: "fonds" },
     );
     const item = record("archival_unit", "Item", {}, { level: "item", parentId: fonds.id });
-    const lookup = (r: { id: string }) => (r.id === fonds.id ? fondsTemplate : TPL);
-    const built = effectiveRecord(item.id, [item, fonds], lookup);
+    const built = effectiveRecord(
+      item.id,
+      [item, fonds],
+      registryOf(TPL, template(TPL.fields, "fonds")),
+    );
     if (!built.ok) throw new Error(JSON.stringify(built.issues));
     const view = publicView(built.value);
     if (view === undefined) throw new Error("no view");
     expect(view.fields.creator).toBe("SECRET-now-staff");
-    fondsTemplate = staffCreator("fonds");
+    // The registry as it is after an admin made the fonds's creator staff.
+    const lookup = registryOf(TPL, staffCreator("fonds"));
     return { view, item, lookup, fondsId: fonds.id };
   }
 
@@ -885,7 +888,7 @@ describe("a parent's template changed after the view was made (security run 2026
     }
   });
 
-  it("refuses when templateFor now finds no template, throws, or isn't a function", () => {
+  it("refuses when templateFor now finds no template, or isn't a registry (a lookup function included)", () => {
     const { view, item } = staleView();
     const run = (templateFor: unknown) =>
       publicOutput(view, CREATOR_MAP, {
@@ -894,18 +897,14 @@ describe("a parent's template changed after the view was made (security run 2026
         accessions: accessionsFor(view),
         published: [item.id],
         checkers: CHECKERS,
-        templateFor: templateFor as () => undefined,
+        templateFor: templateFor as TemplateRegistry,
       });
-    expect(codes(run(() => undefined))).toEqual(["template_changed"]);
-    expect(
-      codes(
-        run(() => {
-          throw new Error("boom");
-        }),
-      ),
-    ).toEqual(["template_lookup_failed"]);
+    // A registry without the fonds's template: its template has changed.
+    expect(codes(run(registryOf(TPL)))).toEqual(["template_changed"]);
+    // Lookup functions were removed (T-012b): one is refused outright.
+    expect(codes(run(() => TPL))).toEqual(["invalid_options"]);
     expect(codes(run("TPL"))).toEqual(["invalid_options"]);
-    expect(codes(run(new Proxy(() => TPL, {})))).toEqual(["invalid_options"]);
+    expect(codes(run(new Proxy(registryOf(TPL), {})))).toEqual(["invalid_options"]);
   });
 
   it("still publishes when no template along the way has changed", () => {
@@ -914,13 +913,12 @@ describe("a parent's template changed after the view was made (security run 2026
       "archival_unit",
       "Fonds",
       { rights: { uri: CNE }, creator: "Public creator" },
-      { level: "fonds" },
+      { level: "fonds", templateKey: "fonds" },
     );
     const item = record("archival_unit", "Item", {}, { level: "item", parentId: fonds.id });
-    // Fresh copies each call: compared as data, not by identity.
-    const lookup = (r: { id: string }) =>
-      r.id === fonds.id ? structuredClone(fondsTemplate) : structuredClone(TPL);
-    const built = effectiveRecord(item.id, [item, fonds], lookup);
+    const built = effectiveRecord(item.id, [item, fonds], registryOf(TPL, fondsTemplate));
+    // A registry made again from fresh copies: compared as data, not by identity.
+    const lookup = registryOf(structuredClone(TPL), structuredClone(fondsTemplate));
     if (!built.ok) throw new Error(JSON.stringify(built.issues));
     const view = publicView(built.value);
     if (view === undefined) throw new Error("no view");
@@ -961,7 +959,7 @@ describe("the records changed after the view was made (S-001a)", () => {
       { level: "fonds" },
     );
     const item = record("archival_unit", "Item", {}, { level: "item", parentId: fonds.id });
-    const lookup = () => TPL;
+    const lookup = registryOf(TPL);
     const built = effectiveRecord(item.id, [item, fonds, other], lookup);
     if (!built.ok) throw new Error(JSON.stringify(built.issues));
     const view = publicView(built.value);
@@ -976,7 +974,7 @@ describe("the records changed after the view was made (S-001a)", () => {
       accessions: accessionsFor(view),
       published: [id as PublicRecord["id"]],
       checkers: CHECKERS,
-      templateFor: () => TPL,
+      templateFor: registryOf(TPL),
       records: records as readonly never[],
       ...extra,
     });
@@ -1035,27 +1033,11 @@ describe("the records changed after the view was made (S-001a)", () => {
     expect(codes(run(view, item.id, Object.freeze({ size: 3 })))).toEqual(["invalid_options"]);
   });
 
-  it("asks templateFor with the records as they are now", () => {
-    const { view, item, fonds, other } = keptView();
-    const seen: unknown[] = [];
-    const copies = structuredClone([item, fonds, other]);
-    const result = run(view, item.id, copies, {
-      templateFor: (r: unknown) => {
-        seen.push(r);
-        return TPL;
-      },
-    });
-    expect(result.ok).toBe(true);
-    expect(seen).toHaveLength(2);
-    // Validated copies of the current set, not the records the view holds.
-    expect(seen).toEqual([copies[0], copies[1]]);
-  });
-
   it("still publishes from fresh copies of unchanged records", () => {
     const { view, item, fonds, other } = keptView();
     const result = ok(
       run(view, item.id, structuredClone([other, fonds, item]), {
-        templateFor: () => structuredClone(TPL),
+        templateFor: registryOf(structuredClone(TPL)),
       }),
     );
     expect(everything(result)).toContain("SECRET-old-creator");
@@ -1112,13 +1094,13 @@ describe("records are published only under the template they name", () => {
     expect(everything(out)).toContain("SECRET-donor-name");
   });
 
-  it("never builds a view under another template from a lookup that ignores the record's key", () => {
+  it("never builds a view under another template when the registry lacks the record's", () => {
     const item = keyedItem("donor-records");
-    const built = effectiveRecord(item.id, [item], () => TPL, { checkers: CHECKERS });
-    expect(codes(built)).toEqual(["template_mismatch"]);
+    const built = effectiveRecord(item.id, [item], registryOf(TPL), { checkers: CHECKERS });
+    expect(codes(built)).toEqual(["unknown_template"]);
   });
 
-  it("refuses a kept view when the lookup now gives the record another template", () => {
+  it("refuses a kept view when the registry no longer holds the record's template", () => {
     const item = keyedItem("donor-records");
     const built = effectiveRecord(item.id, [item], registry(STAFF_HOLDER), { checkers: CHECKERS });
     if (!built.ok) throw new Error(JSON.stringify(built.issues));
@@ -1133,10 +1115,10 @@ describe("records are published only under the template they name", () => {
         accessions: accessionsFor(view),
         published: [item.id],
         checkers: CHECKERS,
-        templateFor: () => TPL,
+        templateFor: registryOf(TPL),
       },
     );
-    expect(codes(result)).toEqual(["template_mismatch"]);
+    expect(codes(result)).toEqual(["template_changed"]);
     expect(result.ok ? [] : result.issues[0]?.path).toEqual(["templateFor"]);
     expect(JSON.stringify(result)).not.toContain("SECRET");
   });
@@ -1169,18 +1151,25 @@ describe("records are published only under the template they name", () => {
     expect(publicView(fresh.value)?.fields.holder).toBeUndefined();
   });
 
-  it("refuses a record with no templateKey when templateFor is a registry", () => {
+  it("refuses a record with no templateKey", () => {
     const item = record("object", "Chair", { rights: { uri: CNE } });
     const view = viewOf([item], item.id);
+    const keyless: Record<string, unknown> = { ...item };
+    delete keyless.templateKey;
+    expect(codes(effectiveRecord(item.id, [keyless as never], registry(TPL)))).toEqual([
+      "invalid_record",
+    ]);
     const result = publicOutput(view, MAPPING, {
       ...nowOf(view),
+      records: [keyless as never],
       baseUrl: BASE,
       accessions: accessionsFor(view),
       published: [item.id],
       checkers: CHECKERS,
       templateFor: registry(TPL),
     });
-    expect(codes(result)).toEqual(["no_template_key"]);
+    // A keyless record is not a valid record: it is not the one the view was made from.
+    expect(codes(result)).toEqual(["record_changed"]);
   });
 
   it("refuses a registry-shaped object as templateFor", () => {
@@ -1213,7 +1202,7 @@ describe("public output won't use another organization's records (D-019)", () =>
       { level: "fonds" },
     );
     const item = record("archival_unit", "Item", {}, { level: "item", parentId: fonds.id });
-    const built = effectiveRecord(item.id, [item, fonds], () => TPL);
+    const built = effectiveRecord(item.id, [item, fonds], registryOf(TPL));
     if (!built.ok) throw new Error(JSON.stringify(built.issues));
     const view = publicView(built.value);
     if (view === undefined) throw new Error("no view");
@@ -1228,7 +1217,7 @@ describe("public output won't use another organization's records (D-019)", () =>
       accessions: accessionsFor(view),
       published: [item.id],
       checkers: CHECKERS,
-      templateFor: () => TPL,
+      templateFor: registryOf(TPL),
     };
     expect(
       publicOutput(view, CREATOR_MAP, { ...nowOf(view), ...options, records: [item, fonds] }).ok,
@@ -1273,7 +1262,7 @@ describe("another organization's identifier checker can't publish a staff number
       rights: { uri: CNE },
       number: { type: "accession_number", value: "SECRET-0001" },
     });
-    const built = effectiveRecord(item.id, [item], () => TPL, { checkers: other });
+    const built = effectiveRecord(item.id, [item], registryOf(TPL), { checkers: other });
     if (!built.ok) throw new Error(JSON.stringify(built.issues));
     expect(built.value.entries.find((e) => e.key === "number")?.visibility).toBe("staff");
     expect(built.value.notes.map((n) => n.code)).toContain("wrong_organization_checker");
@@ -1320,7 +1309,7 @@ describe("a set entry that doesn't say its organization refuses the set (second 
       accessions: accessionsFor(view),
       published: [item.id],
       checkers: CHECKERS,
-      templateFor: () => TPL,
+      templateFor: registryOf(TPL),
       records: [item, fonds, stray] as never,
     });
     expect(codes(out)).toEqual(["mixed_organizations"]);
@@ -1359,7 +1348,7 @@ describe("public output publishes only numbers the record holds (D-038)", () => 
 
   it("refuses a view made without the record's identifiers", () => {
     const item = itemWith(PUBLIC_NUMBER);
-    const built = effectiveRecord(item.id, [item], () => TPL, { checkers: CHECKERS });
+    const built = effectiveRecord(item.id, [item], registryOf(TPL), { checkers: CHECKERS });
     if (!built.ok) throw new Error(JSON.stringify(built.issues));
     const view = publicView(built.value);
     if (view === undefined) throw new Error("no view");
@@ -1378,7 +1367,7 @@ describe("public output publishes only numbers the record holds (D-038)", () => 
         former: [],
       },
     ];
-    const built = effectiveRecord(item.id, [item], () => TPL, {
+    const built = effectiveRecord(item.id, [item], registryOf(TPL), {
       checkers: CHECKERS,
       identifiers: identifiers as never,
     });
@@ -1484,7 +1473,7 @@ describe("a kept view can't publish a retired number (T-014 review)", () => {
       ],
       former: [],
     };
-    const built = effectiveRecord(item.id, [item], () => TPL, {
+    const built = effectiveRecord(item.id, [item], registryOf(TPL), {
       checkers: CHECKERS,
       identifiers: [before],
     });
@@ -1543,7 +1532,7 @@ describe("a kept view can't publish a retired number (T-014 review)", () => {
       const result = publicOutput(view, MAP, options(item.id, { identifiers: [set] }));
       expect(codes(result)).toEqual(["invalid_identifiers"]);
       expect(JSON.stringify(result)).not.toContain("2026.015");
-      const fresh = effectiveRecord(item.id, [item], () => TPL, {
+      const fresh = effectiveRecord(item.id, [item], registryOf(TPL), {
         checkers: CHECKERS,
         identifiers: [set],
       });
@@ -1568,7 +1557,7 @@ describe("a kept view can't publish a retired number (T-014 review)", () => {
       current: [{ type: "made_up_type", value: "SECRET-9", primary: true }],
       former: [],
     };
-    const built = effectiveRecord(item.id, [item], () => TPL, {
+    const built = effectiveRecord(item.id, [item], registryOf(TPL), {
       checkers: CHECKERS,
       identifiers: [set],
     });

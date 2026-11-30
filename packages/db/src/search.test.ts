@@ -3,7 +3,7 @@
 // former numbers through the identifier key, the index following every
 // record write, organizations kept apart, hostile and oversized queries, and
 // paging. All data is invented.
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   STANDARD_PRESETS,
   createRecord,
@@ -52,6 +52,11 @@ async function ready(): Promise<void> {
   })();
   db = (await setup).db;
 }
+
+// Warm the setup before the first test, under the suite's longer hook limit
+// (U-008). A failure stays in `setup`, so with no database each test still
+// fails on its own when it calls ready().
+beforeAll(() => ready().catch(() => undefined));
 
 afterAll(async () => {
   const done = await setup?.catch(() => undefined);
@@ -219,6 +224,11 @@ describe("words", () => {
     expect(await ids(org, '"bayou ferry"')).toEqual([a.id]);
     expect((await ids(org, "ferry -bayou")).sort()).toEqual([c.id]);
     expect((await ids(org, "landing or tickets")).sort()).toEqual([a.id, c.id].sort());
+    // AND binds tighter than or: "bayou landing or tickets" is
+    // (bayou AND landing) OR tickets (S-014: D-066's note).
+    expect((await ids(org, "bayou landing or tickets")).sort()).toEqual([a.id, c.id].sort());
+    // A dash with spaces around it excludes the next word, as "-bayou" does.
+    expect(await ids(org, "ferry - bayou")).toEqual([c.id]);
     expect(await ids(org, "-bayou")).toEqual([]);
     expect(await ids(org, "!!! ...")).toEqual([]);
   });
@@ -407,7 +417,18 @@ describe("keeping the index in step", () => {
           PERFORM public.rebuild_search_documents();
         END $$`),
       ),
-    ).rejects.toMatchObject({ code: "42501" });
+    ).rejects.toMatchObject({ code: "42501", message: "must be owner of index records_search" });
+    // A role without the app's grants is refused at the lock (S-014: D-066's wording).
+    await expect(
+      tx((q) =>
+        q.execute(sql`DO $$ BEGIN
+          CREATE ROLE oculus_test_s014_no_grants NOLOGIN;
+          GRANT USAGE ON SCHEMA public TO oculus_test_s014_no_grants;
+          SET LOCAL ROLE oculus_test_s014_no_grants;
+          PERFORM public.rebuild_search_documents();
+        END $$`),
+      ),
+    ).rejects.toMatchObject({ code: "42501", message: "permission denied for table records" });
     // Stand-in for a server whose Unicode tables or locale changed: the fold
     // now spells "w" as "v". Stored documents keep the old fold, so the
     // folded query no longer meets them until they are rebuilt.
@@ -455,6 +476,95 @@ describe("keeping the index in step", () => {
       ),
     ).rejects.toMatchObject({ code: "428C9" });
   });
+
+  it("refuses to rebuild, changing nothing, while anything else is built on the document (S-014)", async () => {
+    await ready();
+    const org = await organization();
+    const r = await record(org, "Invented lighthouse lens");
+    const columnNumber = async (): Promise<number | undefined> =>
+      (
+        await db.rows<{ n: number }>(
+          sql`SELECT attnum AS n FROM pg_attribute
+              WHERE attrelid = 'public.records'::regclass AND attname = 'search_document'
+                AND NOT attisdropped`,
+        )
+      )[0]?.n;
+    const before = await columnNumber();
+    // Each would be dropped with the column (the index and the statistics
+    // silently, the view with an error); the rebuild now names them first.
+    const extras = [
+      [
+        sql`CREATE INDEX oculus_test_s014_partial ON public.records (organization_id)
+            WHERE search_document IS NOT NULL`,
+        sql`DROP INDEX public.oculus_test_s014_partial`,
+        "index public.oculus_test_s014_partial",
+      ],
+      [
+        sql`CREATE STATISTICS public.oculus_test_s014_stats ON organization_id, search_document
+            FROM public.records`,
+        sql`DROP STATISTICS public.oculus_test_s014_stats`,
+        "statistics object public.oculus_test_s014_stats",
+      ],
+      [
+        sql`CREATE VIEW public.oculus_test_s014_view AS SELECT search_document FROM public.records`,
+        sql`DROP VIEW public.oculus_test_s014_view`,
+        "rule _RETURN on view public.oculus_test_s014_view",
+      ],
+    ] as const;
+    for (const [create, drop, named] of extras) {
+      await db.execute(create);
+      try {
+        await expect(
+          db.execute(sql`SELECT public.rebuild_search_documents()`),
+        ).rejects.toMatchObject({
+          code: "2BP01",
+          message: expect.stringContaining(named) as string,
+        });
+        // Nothing changed: the same column, the extra object and the index kept.
+        expect(await columnNumber()).toBe(before);
+        expect(await ids(org, "lighthouse")).toEqual([r.id]);
+      } finally {
+        await db.execute(drop);
+      }
+    }
+    await db.execute(sql`SELECT public.rebuild_search_documents()`);
+    expect(await columnNumber()).toBeGreaterThan(before ?? 0);
+    expect(await ids(org, "lighthouse")).toEqual([r.id]);
+  });
+
+  it(
+    "refuses to rebuild when records is out of column numbers, before dropping anything (S-014)",
+    { timeout: 120_000 },
+    async () => {
+      await ready();
+      // Used up in a transaction that is rolled back: each column added and
+      // dropped takes a number for good, as each rebuild does.
+      await expect(
+        tx((q) =>
+          q.execute(sql`DO $$
+          BEGIN
+            WHILE (SELECT max(attnum) FROM pg_attribute
+                   WHERE attrelid = 'public.records'::regclass) < 1590 LOOP
+              ALTER TABLE public.records ADD COLUMN oculus_test_s014_slot integer;
+              ALTER TABLE public.records DROP COLUMN oculus_test_s014_slot;
+            END LOOP;
+            PERFORM public.rebuild_search_documents();
+            -- Without the guard the rebuild succeeds: fail here, so the
+            -- numbers used up are still rolled back.
+            RAISE EXCEPTION 'the rebuild did not refuse' USING ERRCODE = 'P0001';
+          END $$`),
+        ),
+      ).rejects.toMatchObject({
+        code: "54011",
+        message: expect.stringContaining("dump and restore") as string,
+      });
+      const [count] = await db.rows<{ n: number }>(
+        sql`SELECT count(*)::int AS n FROM pg_attribute
+          WHERE attrelid = 'public.records'::regclass AND attname = 'search_document'`,
+      );
+      expect(count?.n).toBe(1);
+    },
+  );
 
   it("stays under the 1 MB tsvector limit for the densest text known (hyphenated pairs)", async () => {
     await ready();

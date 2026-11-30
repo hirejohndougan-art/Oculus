@@ -42,7 +42,9 @@
  * - the virus scanner's settings (`OCULUS_CLAMD_*`, file-scanning.ts,
  *   S-040, D-113) are malformed. None set is fine: files are then
  *   `not_scanned` and served as before; in production that is logged as a
- *   `startup_warning` (`files_not_scanned`), and a scanner set up but not
+ *   `startup_warning` (`files_not_scanned`) and said in plain words on
+ *   standard error (`SCANNING_OFF_WARNING`; John, 2026-11-30, S-040b: warn
+ *   and keep running, never refuse to start), and a scanner set up but not
  *   answering as `clamd_unreachable` (it is tried again by the queue).
  *
  * It warns loudly (a `startup_warning` log record) when the database
@@ -223,7 +225,24 @@ export const DEFAULT_ADMIN_DIR = join(
   "dist",
 );
 
+/** The plain-language start-up line when no virus scanner is set up (S-040b). */
+export const SCANNING_OFF_WARNING =
+  "Oculus warning: no virus scanner is set up (OCULUS_CLAMD_SOCKET or OCULUS_CLAMD_HOST), so uploaded files are served without being scanned for viruses. Oculus keeps running; install ClamAV and set one of them to turn scanning on.";
+
+function warnOnStderr(line: string): void {
+  try {
+    process.stderr.write(`${line}\n`);
+  } catch {
+    // A warning can't stop the start.
+  }
+}
+
 export interface AdminServerOptions {
+  /**
+   * Where plain-language start-up warnings for people go (S-040b); default:
+   * standard error. Fixed-shape records still go to `log`.
+   */
+  readonly warn?: (line: string) => void;
   /** The writer's pool (D-067). */
   readonly db: Database;
   /**
@@ -428,7 +447,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // Virus scanning (S-040, D-113): only with clamd set up.
   const scanning = scannerFromEnv(env);
   if (scanning === undefined && production) {
+    // John (2026-11-30, S-040b): warn and keep running, never refuse to
+    // start. The record for log tools, and one plain line for people.
     log({ event: "startup_warning", code: "files_not_scanned" });
+    try {
+      (options.warn ?? warnOnStderr)(SCANNING_OFF_WARNING);
+    } catch {
+      // A warning can't stop the start, whoever writes it (review, W17).
+    }
   }
   // Uploads over the scanner's limit are refused while scanning is on
   // (S-040 review S1): the file cap is then really the scanner's.
@@ -481,7 +507,17 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     }),
     ...(publicDb === undefined || publicSites.length === 0
       ? []
-      : publicApiRoutes({ db: publicDb, sites: publicSites, log, slots: publicSlots })),
+      : publicApiRoutes({
+          db: publicDb,
+          sites: publicSites,
+          log,
+          slots: publicSlots,
+          // Published files (T-058a, D-131), by the same scan rules as staff reads.
+          files: {
+            store: files,
+            ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
+          },
+        })),
     // OAI-PMH (T-050c, D-105): only with an adminEmail for Identify.
     ...(publicDb === undefined || publicSites.length === 0 || oaiEmail === undefined
       ? []
