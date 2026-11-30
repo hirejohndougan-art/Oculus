@@ -3,6 +3,14 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
+## 2026-11-30 17:27 CT — W20 — S-103b ID number and template screens: focus and "Saved." after a save, and errors by field (Stage 2b)
+- Result: built, not reviewed
+- What changed: branch autopilot/S-103b (8343634a, on integrate-S-103a): both settings editors move focus to the "Saved." note after a save; an ID number type's problems appear on the fields they name. Tests fail without the change. S-103c split off (links to records, the cached list, renaming a much-used public type).
+- Decisions: none
+- Review: not yet (Stage 2b: the trains merge, one chat reviews later)
+- Gate: not run (build only); packages/admin/src/settings tests, typecheck, lint and Prettier pass
+- Next: S-103c
+
 ## 2026-11-30 17:30 CT — W25 — S-068 Validate EAD3 exports against the EAD3 schema in the tests
 - Result: built, not reviewed for Stage 2b's purposes (W25 built it, finished a full review and passed the gate, then stopped before merging on John's 17:17 CT instruction; the trains merge integrate-S-068)
 - What changed: the EAD3 1.1.1 schema (SAA-SDT/EAD3 v1.1.1, CC0) kept in `packages/core/vendor/ead3/` with its license, source and SHA-256; `xmllint-wasm` 5.3.0 (MIT, libxml2 as WebAssembly) as a development dependency; `packages/core/src/ead.schema.fixtures.ts` checks every EAD3 file the eight EAD test files write, and `ead.schema.test.ts` presses on the schema's types and shows the check can fail. The check found a real fault: `writeEad` took generation times the schema refuses (no seconds, days and times that don't exist, years past 2099); they are now refused, with tests that failed before. The license check asks for a `VENDORED.json` entry beside schema files too.
