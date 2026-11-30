@@ -118,6 +118,7 @@ import {
   type FileReply,
 } from "./file-replies.js";
 import { SECURITY_HEADERS } from "./headers.js";
+import { isPageReply, PAGE_SECURITY_HEADERS, type PageReply } from "./pages.js";
 import { failsOriginCheck, originsFromEnv } from "./origin.js";
 import { RouteTable, pathOf, pathProblem } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
@@ -196,6 +197,15 @@ export interface ServerOptions {
   readonly admin?: { readonly origin: string; readonly files: AdminFiles };
   /** Called once when the server closes, after requests have ended (background work, S-038). */
   readonly onClose?: () => Promise<void>;
+  /**
+   * A public host's page-not-found page (T-080a, D-147): asked for every
+   * GET or HEAD no route answers; `undefined` keeps the JSON 404.
+   */
+  readonly notFoundPage?: (request: {
+    readonly protocol: string;
+    readonly host: string;
+    readonly accept: string | undefined;
+  }) => Promise<PageReply | undefined>;
 }
 
 function chooseTimeouts(overrides: Partial<ServerTimeouts> = {}): ServerTimeouts {
@@ -331,6 +341,9 @@ function logLateFailure(request: FastifyRequest, fresh: Refusal, thrown: unknown
 /** Requests answered with a file (M-001, D-089): they get `FILE_SECURITY_HEADERS` in onSend. */
 const fileReplies = new WeakSet<FastifyRequest>();
 
+/** Requests answered with a server-built page (T-080a, D-147): `PAGE_SECURITY_HEADERS` in onSend. */
+const pageReplies = new WeakSet<FastifyRequest>();
+
 /**
  * The upload view of an upload route's body (routes.ts `OculusUpload`): the
  * bytes, counted as they arrive and refused past `maxBytes`, read once. The
@@ -449,12 +462,14 @@ function addRoute(
           : uploadView(request, route.upload.maxBytes, controller.signal);
       let body: unknown;
       let file: FileReply | undefined;
+      let page: PageReply | undefined;
       try {
         const result: unknown = await handler(
           oculusRequest(request, controller.signal, upload),
           oculusReply(reply, () => running),
         );
         if (isFileReply(result)) file = result;
+        else if (isPageReply(result)) page = result;
         // Copied as plain data before Fastify sees it: a Response, stream or
         // Buffer would skip the header checks below (routes.ts).
         else body = resultBody(result);
@@ -475,6 +490,12 @@ function addRoute(
       }
       // Timed out (the 503 is already sent) or the client has gone.
       if (ended()) return undefined;
+      if (page !== undefined) {
+        // A page (pages.ts): exactly the page headers, whatever the handler set.
+        for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
+        pageReplies.add(request);
+        return reply.code(page.status).send(page.body);
+      }
       if (file !== undefined) {
         // A file (file-replies.ts): exactly its own headers, whatever the
         // handler set, always a 200, with the file headers.
@@ -789,7 +810,9 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       ? ADMIN_SECURITY_HEADERS
       : fileReplies.has(request)
         ? FILE_SECURITY_HEADERS
-        : SECURITY_HEADERS;
+        : pageReplies.has(request)
+          ? PAGE_SECURITY_HEADERS
+          : SECURITY_HEADERS;
     for (const [name, value] of Object.entries(headers)) void reply.header(name, value);
     // Any body not read to its end (refused before or while it arrived, on
     // any route): the connection closes after the reply, so the rest never
@@ -844,6 +867,29 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       }
     }
     const wrongMethod = allowed.length > 0 && !allowed.includes(request.method);
+    // A public host's page-not-found page (T-080a, D-147), for a request
+    // that asks for a page: the same page for every path nothing answers.
+    const notFoundPage = options.notFoundPage;
+    if (
+      notFoundPage !== undefined &&
+      !wrongMethod &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      return notFoundPage({
+        protocol: request.protocol,
+        host: request.host,
+        accept: request.headers.accept,
+      }).then(
+        (page) => {
+          if (page === undefined || !isPageReply(page)) {
+            return reply.code(404).send({ error: "not_found" });
+          }
+          pageReplies.add(request);
+          return reply.code(page.status).send(page.body);
+        },
+        () => reply.code(404).send({ error: "not_found" }),
+      );
+    }
     if (wrongMethod) reply.header("allow", allowed.join(", "));
     return reply
       .code(wrongMethod ? 405 : 404)

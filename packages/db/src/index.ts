@@ -613,3 +613,5 @@ export {
   updateSiteLogoDescription,
 } from "./site-logos.js";
 export type { SiteLogo } from "./site-logos.js";
+export { readPublicSiteLook } from "./public-look.js";
+export type { PublicSiteLook } from "./public-look.js";
