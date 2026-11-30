@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 06:44 CT — W2 (sprint) — T-084c Site Design: Menus
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084c (2c3fe39), on autopilot/T-084e. The main and footer menus as data (core `validateSiteMenus`: home, record, search and http(s) links with plain labels), migration 0098's live `site_menus`, the `menus` draft part published with the rest of the design, `GET /api/sites/:id/menus` and `PUT /api/sites/:id/design/menus`, and the admin's Menus tab.
+- Decisions: D-159 (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db and core (3501), service themes (18), api themes (9), admin (254) passed; typecheck, lint, Prettier clean
+
 ## 2026-11-30 06:29 CT — W1 (sprint) — T-067c2c2 Online deed form files: the page and the upload route
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-067c2c2 (bc8def5), on autopilot/T-067c2c1. Donors can add photos, PDFs and file lists on the online form: the form's script sends each chosen file at once to a new upload route on the site's host (sealed to that page, rate-limited), lists them with Remove buttons, and the signed form keeps them. Without script the page still says to send files separately. Unsent forms' files expire on the server's file sweep.
