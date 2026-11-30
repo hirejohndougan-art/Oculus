@@ -179,6 +179,23 @@ class Notices {
   }
 }
 
+/** `text` cut to `max` characters, with the cut reported: nothing is shortened silently. */
+function cutNoted(
+  text: string,
+  max: number,
+  what: string,
+  where: string,
+  notices: Notices,
+): string {
+  if (text.length <= max) return text;
+  notices.add(
+    where,
+    "text_cut",
+    `${what} is longer than ${String(max)} characters, so only its start is imported; the whole text is in the original file.`,
+  );
+  return cut(text, max);
+}
+
 function unitPath(path: readonly number[]): string {
   return `/units/${path.length === 0 ? "top" : path.join("/")}`;
 }
@@ -191,7 +208,7 @@ function term(
   where: string,
   notices: Notices,
 ): { label: string; uri?: string; vocabulary?: string } | undefined {
-  const text = cut(label, MAX_TEXT_LENGTH);
+  const text = cutNoted(label, MAX_TEXT_LENGTH, "A name or term", where, notices);
   if (identifier !== undefined && webUrlProblem(identifier) === undefined) {
     const named = source?.toLowerCase();
     const vocabularies = ["lcsh", "lcnaf", "lcgft"];
@@ -296,9 +313,21 @@ class UnitValues {
       if (field === undefined || list.length === 0) continue;
       const texts = list.filter((x): x is string => typeof x === "string");
       if (field.kind === "long_text") {
-        out[key] = cut(texts.join("\n\n"), field.maxLength ?? MAX_LONG_TEXT_LENGTH);
+        out[key] = cutNoted(
+          texts.join("\n\n"),
+          field.maxLength ?? MAX_LONG_TEXT_LENGTH,
+          `The text for ${shown(field.label)}`,
+          this.where,
+          this.notices,
+        );
       } else if (field.kind === "text" && !field.repeatable) {
-        out[key] = cut(texts.join("; "), field.maxLength ?? MAX_TEXT_LENGTH);
+        out[key] = cutNoted(
+          texts.join("; "),
+          field.maxLength ?? MAX_TEXT_LENGTH,
+          `The text for ${shown(field.label)}`,
+          this.where,
+          this.notices,
+        );
       } else if (field.repeatable) {
         out[key] = list;
       } else {
@@ -440,7 +469,9 @@ function mapUnit(
       noteName(names, point, where);
     }
     if (point.element === "geogname" && places !== undefined) {
-      const place: Record<string, JsonValue> = { label: cut(point.label, MAX_TEXT_LENGTH) };
+      const place: Record<string, JsonValue> = {
+        label: cutNoted(point.label, MAX_TEXT_LENGTH, "A place name", where, notices),
+      };
       if (point.identifier !== undefined && webUrlProblem(point.identifier) === undefined) {
         place.uri = point.identifier;
       }
@@ -462,7 +493,9 @@ function mapUnit(
       continue;
     }
     const value: Record<string, JsonValue> = { url: link.url };
-    if (link.label !== undefined) value.label = cut(link.label, MAX_TEXT_LENGTH);
+    if (link.label !== undefined) {
+      value.label = cutNoted(link.label, MAX_TEXT_LENGTH, "A link's label", where, notices);
+    }
     v.push(DIGITAL_OBJECTS_FIELD, value);
   }
   return v;
@@ -543,12 +576,17 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
         title = unit.dates[0]?.text ?? "Untitled";
         notices.add(where, "no_title", `This unit has no title; it is called ${shown(title)}.`);
       }
-      title = cut(title, MAX_TITLE_LENGTH);
+      title = cutNoted(title, MAX_TITLE_LENGTH, "The title", where, notices);
       let built = values.build();
       const filled: string[] = [];
+      const filledBefore = new Set<string>();
       let missing: string[] = [];
-      // Up to three rounds: drop refused values, then fill or name what's missing.
-      for (let round = 0; round < 3; round += 1) {
+      // Drop refused values, fill or name what's missing, and check again
+      // until the draft passes or a required field can't be had. A round
+      // either drops a field for good or fills one that is never filled
+      // twice, so the rounds end; the cap is only a guard.
+      const dropped = new Set<string>();
+      const check = (): { refused: Set<string>; missing: Set<string> } | Validated<never> => {
         const record = validateRecord({
           kind: "archival_unit",
           id: newRecordId(),
@@ -567,16 +605,32 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
             `A unit at ${where} can't be a record: ${record.issues[0]?.message ?? ""}`,
           );
         }
-        const checked = checkRecordAgainstTemplate(record.value, template.value, {
-          // The service checks identifiers and places against the database.
-          checkers: { identifier: () => [], place: () => [] },
-          allowMissingInherited: true,
-        });
-        const { refused, missing: absent } = refusedKeys(checked);
-        if (refused.size === 0 && absent.size === 0) break;
+        return refusedKeys(
+          checkRecordAgainstTemplate(record.value, template.value, {
+            // The service checks identifiers and places against the database.
+            checkers: { identifier: () => [], place: () => [] },
+            allowMissingInherited: true,
+          }),
+        );
+      };
+      let settled = false;
+      for (let round = 0; round <= fields.size * 3 + 3 && !settled; round += 1) {
+        const result = check();
+        if ("ok" in result) return result;
+        const { refused, missing: absent } = result;
+        missing = [];
+        if (refused.size === 0 && absent.size === 0) {
+          settled = true;
+          break;
+        }
         if (refused.size > 0) {
           built = Object.fromEntries(Object.entries(built).filter(([key]) => !refused.has(key)));
           for (const key of refused) {
+            dropped.add(key);
+            // A placeholder the template refuses (a short maximum length, a
+            // pattern) is not a filled field.
+            const at = filled.indexOf(key);
+            if (at >= 0) filled.splice(at, 1);
             notices.add(
               where,
               "value_refused",
@@ -585,31 +639,48 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
           }
           continue;
         }
-        missing = [];
+        let filledNow = false;
         built = { ...built };
         for (const key of absent) {
           const field = fields.get(key);
-          if (options.fillMissing === true && field !== undefined) {
-            if (field.kind === "text" || field.kind === "long_text") {
-              built[key] = field.repeatable ? [MISSING_TEXT] : MISSING_TEXT;
-              filled.push(key);
-              continue;
-            }
-            if (field.kind === "date") {
-              built[key] = field.repeatable ? [MISSING_DATE] : MISSING_DATE;
-              filled.push(key);
-              continue;
-            }
+          // Never fill a field whose placeholder the template already refused.
+          const canFill =
+            options.fillMissing === true &&
+            field !== undefined &&
+            !(dropped.has(key) && filledBefore.has(key));
+          if (canFill && (field.kind === "text" || field.kind === "long_text")) {
+            built[key] = field.repeatable ? [MISSING_TEXT] : MISSING_TEXT;
+          } else if (canFill && field.kind === "date") {
+            built[key] = field.repeatable ? [MISSING_DATE] : MISSING_DATE;
+          } else {
+            missing.push(key);
+            continue;
           }
-          missing.push(key);
+          filled.push(key);
+          filledBefore.add(key);
+          filledNow = true;
         }
-        if (missing.length > 0) break;
+        // Nothing more to try: what is still missing blocks the import.
+        if (!filledNow) settled = true;
       }
-      const identifiers = values.identifiers.filter(
-        (id) =>
-          Object.hasOwn(built, "reference_code") &&
-          JSON.stringify(built.reference_code) === JSON.stringify(id),
-      );
+      if (!settled) {
+        // Unreachable while the count above holds; if it ever doesn't, the
+        // draft is blocked rather than passed unchecked.
+        const result = check();
+        if ("ok" in result) return result;
+        missing = [...new Set([...result.refused, ...result.missing])];
+      }
+      // The identifiers the record must hold: those its reference code
+      // still names (one value, or a list when the field is repeatable).
+      const kept = Object.hasOwn(built, "reference_code")
+        ? new Set(
+            (Array.isArray(built.reference_code)
+              ? built.reference_code
+              : [built.reference_code]
+            ).map((value) => JSON.stringify(value)),
+          )
+        : new Set<string>();
+      const identifiers = values.identifiers.filter((id) => kept.has(JSON.stringify(id)));
       const parentKey = path.slice(0, -1).join("/");
       const parent = path.length === 0 ? null : (indexOf.get(parentKey) ?? null);
       indexOf.set(path.join("/"), units.length);

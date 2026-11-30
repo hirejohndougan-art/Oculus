@@ -13,6 +13,7 @@ import {
   type EadRead,
   type FieldTemplate,
   type Validated,
+  validateTemplate,
 } from "./index.js";
 import { EAD2002_SAMPLE, EAD3_SAMPLE } from "./ead.fixtures.js";
 
@@ -200,5 +201,90 @@ describe("planEadImport", () => {
     const p = ok(plan(SAMPLE, { template: shortTitle, fillMissing: true }));
     // Cut to the field's length rather than refused.
     expect(unitAt(p, []).fields.repository).toBe("Examp");
+  });
+});
+
+// From T-059c1's Stage 2 review (W15, 2026-11-30).
+describe("planEadImport: the Stage 2 review's fixes", () => {
+  const NS = 'xmlns="urn:isbn:1-931666-22-9"';
+  const HEAD = `<eadheader><eadid>x</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader>`;
+  const file = (inner: string): EadRead =>
+    ok(readEad(`<ead ${NS}>${HEAD}<archdesc level="collection">${inner}</archdesc></ead>`));
+  const withField = (key: string, patch: Record<string, unknown>): FieldTemplate =>
+    ok(
+      validateTemplate({
+        ...DACS,
+        fields: DACS.fields.map((f) => (f.key === key ? { ...f, ...patch } : f)),
+      }),
+    );
+
+  it("blocks the import when the template refuses the placeholder for a missing required field", () => {
+    // The placeholder is longer than this field allows. The plan used to
+    // fill it, see it refused, fill it again and stop there: not blocked,
+    // the field listed as filled (twice), and a value in the draft that the
+    // template refuses.
+    const template = withField("scope_and_content", { required: true, maxLength: 5 });
+    const p = ok(
+      planEadImport(file(`<did><unittitle>A</unittitle><unitid>1</unitid></did>`), {
+        template,
+        identifierType: "legacy_code",
+        fillMissing: true,
+      }),
+    );
+    const top = unitAt(p, []);
+    expect(top.missing).toContain("scope_and_content");
+    expect(top.filled).not.toContain("scope_and_content");
+    expect(Object.keys(top.fields)).not.toContain("scope_and_content");
+    expect(new Set(top.filled).size).toBe(top.filled.length);
+    expect(p.report.blocked).toBe(true);
+  });
+
+  it("still fills a required field whose own value was refused", () => {
+    const template = withField("scope_and_content", { required: true, maxLength: 60 });
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>A</unittitle></did><scopecontent><p>${"long ".repeat(40)}</p><p>second</p></scopecontent>`,
+        ),
+        { template, fillMissing: true },
+      ),
+    );
+    const top = unitAt(p, []);
+    // Cut to the field's length (reported), so nothing is refused or filled.
+    expect(top.fields.scope_and_content).toHaveLength(60);
+    expect(codes(p)).toContain("text_cut");
+    expect(top.filled).not.toContain("scope_and_content");
+  });
+
+  it("reports every text it shortens", () => {
+    const paragraphs = Array.from({ length: 3 }, () => `<p>${"w ".repeat(49_000)}</p>`).join("");
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>${"T".repeat(3000)}</unittitle><origination><persname>${"N".repeat(3000)}</persname></origination></did><scopecontent>${paragraphs}</scopecontent>`,
+        ),
+        { template: DACS, fillMissing: true },
+      ),
+    );
+    const cuts = p.report.warnings.filter((w) => w.code === "text_cut");
+    expect(cuts.map((w) => w.message.split(" is longer")[0])).toEqual(
+      expect.arrayContaining(["The title", "A name or term"]),
+    );
+    expect(cuts.some((w) => w.message.includes("Scope and content"))).toBe(true);
+    expect(cuts).toHaveLength(3);
+  });
+
+  it("holds the identifier of a repeatable reference code", () => {
+    const template = withField("reference_code", { repeatable: true });
+    const p = ok(
+      planEadImport(file(`<did><unittitle>A</unittitle><unitid>MS-9</unitid></did>`), {
+        template,
+        identifierType: "legacy_code",
+        fillMissing: true,
+      }),
+    );
+    const top = unitAt(p, []);
+    expect(top.fields.reference_code).toEqual([{ type: "legacy_code", value: "MS-9" }]);
+    expect(top.identifiers).toEqual([{ type: "legacy_code", value: "MS-9" }]);
   });
 });
