@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 12:06 CT — W6 — T-088i2 Exhibits: the Exhibits tab on Design
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: a Design › Exhibits tab lists, adds, edits and removes exhibits (title, cover page, ordered pages, summary, days), saved with the pages as read. Branch autopilot/T-088i2 (27fe960), base autopilot/T-088i1.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 262 passed; typecheck, lint, Prettier clean
+- Next: the first ready task on the roadmap
+
 ## 2026-11-30 12:04 CT — W8 — T-088j4 News and events in the admin
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: Design › News and Design › Events: write, edit, publish or keep as draft, delete after asking; other sites' coming events imported as drafts (D-028). Branch autopilot/T-088j4 (814c8caf), base autopilot/T-088j3.
