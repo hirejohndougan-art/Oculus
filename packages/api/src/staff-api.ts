@@ -89,6 +89,12 @@
  * the changes also need a recent sign-in (`403 reauthentication_required`).
  * `GET`/`PUT /api/organization/time-zone` read the organization's time
  * zone and local day, and set it (system managers, recent sign-in; T-034e).
+ * Proposed changes (T-035b2, D-140): while the approval step is on,
+ * `POST /api/records/:id/proposals` (the body `PUT /api/records/:id` takes,
+ * `If-Match` the version it starts from) proposes an edit of a published
+ * record; `GET /api/proposals` and `/api/proposals/:changeId` read them;
+ * `POST /api/proposals/:changeId/approve`, `/reject` (`{ "reason" }`
+ * optional; the publish permission) and `/withdraw` (the proposer) decide.
  * `GET`/`PUT /api/organization/approval-step` read and turn on or off the
  * approval step (`{ "required": true }`; system managers, recent sign-in;
  * T-035a): while it is on, only a record ready for review is published.
@@ -555,6 +561,8 @@ export function refused(
           i.path.length === 1 &&
           VERSION_PATHS.has(String(i.path[0]))) ||
         (i.code === "unknown_template" && onPath(i, "key")) ||
+        // Another organization's proposed change and a missing one alike (T-035b2).
+        (i.code === "unknown_change" && onPath(i, "changeId")) ||
         (i.code === "unknown_share" && onPath(i, "shareId")) ||
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
         // A share offered to a site that doesn't exist (or to its own home
@@ -1050,6 +1058,86 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
       }),
     },
+    {
+      // Propose an edit of a published record while the approval step is on
+      // (T-035b2, D-140): the body PUT /api/records/:id takes, If-Match the
+      // version it starts from. Saved as asked; applied only when approved.
+      method: "POST",
+      path: "/api/records/:id/proposals",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(
+          body,
+          ["record", "identifiers", "confirmDropped", "confirmTemplateMove", "reason"],
+          reply,
+        );
+        if (extra) return extra;
+        const options: Record<string, unknown> = { expectedVersion };
+        for (const key of ["identifiers", "confirmDropped", "confirmTemplateMove", "reason"]) {
+          if (body[key] !== undefined) options[key] = body[key];
+        }
+        const result = await service.proposeRecordChange(
+          context,
+          recordId(request),
+          body.record,
+          options as never,
+        );
+        return answer(result, reply, (value) => {
+          reply.status(201);
+          return { change: value };
+        });
+      }),
+    },
+    {
+      // The waiting changes of records the person may see, oldest first.
+      method: "GET",
+      path: "/api/proposals",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listPendingChanges(context);
+        return answer(result, reply, (value) => ({ changes: value }));
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/proposals/:changeId",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readPendingChange(context, request.params.changeId ?? "");
+        return answer(result, reply, (value) => ({ change: value }));
+      }),
+    },
+    ...(["approve", "reject", "withdraw"] as const).map((move): OculusRoute => ({
+      // approve and reject: the publish permission; withdraw: the proposer.
+      method: "POST",
+      path: `/api/proposals/:changeId/${move}`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        let reason: unknown;
+        if (request.body !== undefined) {
+          const body = objectBody(request);
+          const extra = onlyKeys(body, move === "withdraw" ? [] : ["reason"], reply);
+          if (extra) return extra;
+          reason = body.reason;
+        }
+        const id = request.params.changeId ?? "";
+        const options = reason === undefined ? {} : { reason: reason as string };
+        if (move === "approve") {
+          const result = await service.approveRecordChange(context, id, options);
+          return answer(result, reply, (value) => {
+            reply.header("etag", `"v${String(value.saved.version)}"`);
+            return {
+              change: value.change,
+              record: value.saved.record,
+              version: value.saved.version,
+            };
+          });
+        }
+        const result =
+          move === "reject"
+            ? await service.rejectRecordChange(context, id, options)
+            : await service.withdrawRecordChange(context, id);
+        return answer(result, reply, (value) => ({ change: value }));
+      }),
+    })),
     {
       method: "DELETE",
       path: "/api/records/:id",
