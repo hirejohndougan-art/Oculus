@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:41 CT — W17 — S-085a System settings: the approval step's switch
+- Result: built, not reviewed (Stage 2 found no built branch ready, so one ready task was built)
+- What changed: a Publishing tab in System settings shows whether records are reviewed before they are published and turns the step on or off, confirmed in the page, with a recent sign-in when the server asks. Branch autopilot/S-085a (9b27defd), base main. S-085 split into S-085a and S-085b (the record screens, after T-035b2 and T-049).
+- Decisions: none
+- Review: n/a (waiting its Stage 2 review)
+- Gate: not run in full; packages/admin settings 71 passed; type check, lint, Prettier, build and the settings end-to-end test (accessibility rules) clean
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 15:40 CT — W12 — T-019d3 Site passwords: admin screens (Stage 2)
 - Result: done (reviewed and merged); T-019d is done with it
 - What changed: merged integrate-T-019d3 (W2's autopilot/T-019d3 with main) and review fixes with tests: the audit trail's cursor accepts a site password line (paging failed whenever a page ended on one); the frame asks for the locks again on a site change and on coming back to the window, and for everything after an unlock (rights refused while locked stayed refused); cancelling the password form or a removal drops a change waiting for "Confirm it's you"; the saved password isn't kept by the screen; "Entered the password of <site>" in the trail; focus goes to the new password field and the saved message is announced; the unlock page's h1 is a page title (DESIGN.md).
