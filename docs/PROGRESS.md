@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:38 CT — W1 (sprint) — T-080b Public pages: the item page
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-080b (7043d97), on autopilot/T-080a merged with autopilot/T-058f and autopilot/T-058e: `GET /records/:id` answers the item page to browsers (title, public Dublin Core values with labels, numbered file downloads, IIIF manifest link, "shared from") and JSON to data clients; every 404 of the record, file and manifest routes is the site's page-not-found page when a page is asked for.
+- Decisions: D-147 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api with the migration tests 1329 passed; typecheck, lint, Prettier clean
+- Next: T-080c, T-080d, T-080e are ready on T-080b. For John: nothing.
+
 ## 2026-11-30 04:35 CT — W3 (sprint) — S-074 Scan the original EAD file like other uploads
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/S-074 (on autopilot/T-059c4): with a scanner set up, an EAD import checks who may import, then scans the whole file, and imports only a clean one: infected (`422 infected_file`, never stored), too large for the scanner (`413`) and no answer (`503 scan_failed`) all import nothing; migration 0088 records `scan`/`scanned_at` on `ead_imports` (fixed like the rest of the row); without a scanner the original is kept as `not_scanned`. Admin wording for the three refusals. 3 tests. Follow-up S-075 filed (rescans after signature updates).
