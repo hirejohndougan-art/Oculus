@@ -24,6 +24,10 @@
  * - **Page not found** (D-133): for a request on a public host that asks
  *   for a page (`wantsPage`), every path nothing answers gets the same 404
  *   page, byte for byte; a request for data gets the JSON 404 as before.
+ * - **The password page and the restricted page** (T-080f1, D-152): what
+ *   every page request on a locked or restricted site gets, whatever its
+ *   path. They name the site only, never a record (D-133), and are `403`.
+ *   The gate that sends them is T-080f3's; here they are only drawn.
  */
 import {
   isRecordId,
@@ -264,6 +268,12 @@ export function siteCss(look: Look): string {
     `.tree{padding-left:${unit(1.25)}}`,
     `.pager{display:flex;gap:${unit(1)};margin-top:${unit(1)}}`,
     `.browse{padding-left:${unit(1.25)}}`,
+    `label{display:block;font-weight:600;margin-bottom:${unit(0.25)}}`,
+    `input[type=password]{font:inherit;color:${color(c.text)};background:${color(c.inputBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)};width:100%;max-width:24rem;box-sizing:border-box}`,
+    `input:focus-visible,button:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
+    `input[aria-invalid=true]{border-color:${color(c.highlight)};border-width:2px}`,
+    `button{font:inherit;font-weight:600;color:${color(c.onAccent)};background:${color(c.accent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)} ${unit(1.25)};margin-top:${unit(0.75)};cursor:pointer}`,
+    `.error{color:${color(c.highlight)};font-weight:600}`,
     "",
   ].join("\n");
 }
@@ -838,6 +848,124 @@ export function parseBrowsePoint(value: string | undefined): ShownRecord | "bad"
   const m = BROWSE_POINT.exec(value);
   if (m?.[1] === undefined || m[2] === undefined || Number.isNaN(Date.parse(m[1]))) return "bad";
   return { stamp: m[1], id: m[2] };
+}
+
+/** The longest return path the password form carries back. */
+export const RETURN_PATH_MAX = 2048;
+
+/**
+ * Where a visitor goes after unlocking a site: a path on this same host
+ * (with its query), or `/`. Anything that could leave the host (`//x`,
+ * `/\x`, a scheme, a backslash or a control character anywhere), or is
+ * too long, is `/`: never an open redirect.
+ */
+export function safeReturnPath(value: unknown): string {
+  if (typeof value !== "string" || value.length === 0 || value.length > RETURN_PATH_MAX) return "/";
+  if (!value.startsWith("/") || value.startsWith("//")) return "/";
+  // Browsers read a backslash as "/", and URL parsers drop tabs and newlines.
+  for (const ch of value) {
+    const code = ch.charCodeAt(0);
+    if (ch === "\\" || code < 0x20 || code === 0x7f) return "/";
+  }
+  let url: URL;
+  try {
+    url = new URL(value, "http://site.invalid");
+  } catch {
+    return "/";
+  }
+  if (url.origin !== "http://site.invalid") return "/";
+  // "/.//x" is "//x" once dot segments go: checked again after parsing.
+  const path = `${url.pathname}${url.search}`;
+  return path.startsWith("//") || path.length > RETURN_PATH_MAX ? "/" : path;
+}
+
+/** What the password page tells the visitor, besides asking. */
+export type PasswordPageState =
+  | { readonly kind: "ask" }
+  | { readonly kind: "wrong" }
+  | { readonly kind: "throttled"; readonly retryAfterSeconds: number };
+
+/**
+ * The password page (D-152, D-133): what every page request on a site with
+ * a password gets until the visitor has entered it, whatever the path, so
+ * it never tells whether anything is there. It names the site only. The
+ * form posts the password and the path to come back to (`safeReturnPath`)
+ * to `/site/unlock` on the same host (the page's policy allows forms to
+ * this origin only). `403`, not `401`: there is no HTTP authentication
+ * scheme to name in `WWW-Authenticate` (RFC 9110 §15.5.2).
+ */
+export function passwordPage(
+  look: Look,
+  options: { readonly state: PasswordPageState; readonly returnTo: string },
+): PageReply {
+  const state = options.state;
+  const returnTo = safeReturnPath(options.returnTo);
+  let error: SafeHtml | string = "";
+  if (state.kind === "wrong") {
+    error = html`<p class="error" id="password-error">
+      That password isn't right. Check it and try again.
+    </p>`;
+  } else if (state.kind === "throttled") {
+    const seconds = Number.isFinite(state.retryAfterSeconds)
+      ? Math.max(1, Math.ceil(state.retryAfterSeconds))
+      : 60;
+    const minutes = Math.ceil(seconds / 60);
+    error = html`<p class="error" id="password-error">
+      Too many tries. Wait ${minutes} ${minutes === 1 ? "minute" : "minutes"}, then try again.
+    </p>`;
+  }
+  const invalid =
+    state.kind === "ask" ? "" : html` aria-invalid="true" aria-describedby="password-error"`;
+  return pageReply(
+    403,
+    layout(look, {
+      title: `${state.kind === "ask" ? "" : "Error: "}This site needs a password`,
+      main: html`<h1>This site needs a password</h1>
+        <div class="panel">
+          <p>
+            ${look.siteName} shares this site with a small group of people. Enter the password you
+            were given.
+          </p>
+          ${error}
+          <form method="post" action="/site/unlock">
+            <input type="hidden" name="return" value="${returnTo}" />
+            <label for="site-password">Password</label>
+            <input
+              type="password"
+              id="site-password"
+              name="password"
+              autocomplete="current-password"
+              maxlength="1024"
+              required${invalid}
+            />
+            <button type="submit">Open the site</button>
+          </form>
+          <p class="muted">Don't have it? Ask ${look.siteName} for it.</p>
+        </div>`,
+    }),
+  );
+}
+
+/**
+ * The restricted page (D-152, D-133): what every page request on a site a
+ * site manager has closed to the public gets, whatever the path. The same
+ * bytes for every path; it names the site only, never a record, and links
+ * nowhere inside the site (all of it is closed). `403`.
+ */
+export function restrictedPage(look: Look): PageReply {
+  return pageReply(
+    403,
+    layout(look, {
+      title: "This site is restricted",
+      main: html`<h1>This site is restricted</h1>
+        <div class="panel">
+          <p>
+            ${look.siteName} has limited who can see this site. If you think you should be able to,
+            ask ${look.siteName}.
+          </p>
+        </div>`,
+    }),
+  );
 }
 
 export interface PublicPageOptions {
