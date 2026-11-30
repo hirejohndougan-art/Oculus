@@ -115,7 +115,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - What changed: independent subagent review (safe: permissions, grants, locks, re-checks). Fixed: stored adjustments core no longer accepts are read as none (`unreadableAdjustments`, with the version to save from) and don't block a theme's new version; migration 0079's triggers hold the first revision and version to 1; an install's `version_conflict` has one path. 3 tests. Merged main three times (T-077's review fixes, then T-058a, S-014 and others).
 - Decisions: D-135 (review note)
 - Review: independent subagent, 1 should-fix and 2 minor fixed, 1 minor left (theme list capped at 1,000)
-- Gate: PASS twice · tests_passing 5,327 · npm audit clean. Main then moved by 116 files while the gate ran; the overlap with T-079a was only export indexes, migrate.test and service.ts wiring, so the final merge was checked with typecheck, lint and the core, db and service suites (4,010 passed) rather than a fourth full gate; U-009 runs the full gate on main at the end of Stage 2.
+- Gate: PASS twice · tests_passing 5,327 · npm audit clean. Main then moved by 116 files while the gate ran; the overlap with T-079a was only export indexes, migrate.test and service.ts wiring, so the later merges were checked with typecheck, lint and the core, db and service suites (4,010, then 4,081 passed) and, for a last clean merge of 50 files, typecheck and the theme and migration tests, rather than a fourth full gate; U-009 runs the full gate on main at the end of Stage 2.
 - Next: T-079b (theme routes), on top of T-079a
 
 ## 2026-11-30 14:18 CT — W6 — S-034d Desktop: pgpass read by Oculus, and leftover roles (Stage 2)
