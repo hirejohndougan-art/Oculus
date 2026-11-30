@@ -7,9 +7,32 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - What changed: merged integrate-T-078 (W5's autopilot/T-078 with main): D-133 and its tests. Review fixes: D-133's OAI-PMH sentence was wrong for records marked deleted and understated who sees them; its list of cases lacked shared items and moves; the tests compared headers in only four cases and never tried HEAD. Now every case, shared items included, GET and HEAD, plus an OAI-PMH test for a record deleted after being shown and one taken back before any pass. No code changed: nothing was found to fix.
 - Decisions: D-133 (amended in review)
 - Review: full. Independent subagent: no must-fix, no path tells a private record from an unknown one; three should-fix items in D-133 and test gaps, all done. Own bug and security check: the same result.
-- Gate: PASS · tests_passing 5289 (was 5287) · npm audit clean
+- Gate: PASS · tests_passing 5300 (was 5298) · npm audit clean
 - Needs John: Q-14, whether a site's OAI-PMH should keep listing withdrawn records as "deleted" (ID and date only; recommended: keep).
 - Next: the next built branch in dependency order (T-078 was one of T-080a's bases)
+
+## 2026-11-30 13:04 CT — W7 — S-014 Search rebuild and docs follow-ups (Stage 2 review)
+- Result: done (reviewed and merged)
+- What changed: W5's migration 0074 (the rebuild refuses to drop what else depends on `search_document`, and when 10 or fewer column numbers are left) and D-066 notes; review fixes: the column's own NOT NULL (a `pg_constraint` row from PostgreSQL 18 on) exempted, what the guard can't see documented, the column-number test always rolls back.
+- Decisions: D-066 notes
+- Review: independent subagent review: one blocking finding (PostgreSQL 18+), fixed; smaller findings fixed or documented. Bug and security check: lock before checks, SECURITY INVOKER and fixed search_path kept, error text names catalog objects only.
+- Gate: PASS twice (5264, then 5288 with main as it was at 13:40 CT); main then moved again by S-056 alone (one new db test file), so after merging it I re-ran all of packages/db (601 passed), typecheck and Prettier rather than a third full run · tests_passing floor 5298 (T-077's raise, merged meanwhile; S-014 adds none past it)
+- For John: the PostgreSQL 18/19 fix is checked against the source, not run here (only PostgreSQL 16 in this sandbox); CI's PostgreSQL 19 job is the real test.
+## 2026-11-30 13:30 CT — W6 — T-086b2 Map with pins: System settings › Maps and the block in the Pages tab
+- Result: built, not reviewed
+- What changed: a Maps tab in System settings (OpenStreetMap default, another provider, or none, with the privacy note), and the map block's places in the Pages tab. Branch autopilot/T-086b2 (e2a7b7d).
+- Decisions: none
+- Review: n/a yet
+- Gate: not run yet; packages/admin 268 passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews
+## 2026-11-30 13:35 CT — W9 — T-077 Decision: themes are data only (Stage 2 review and merge)
+- Result: done (reviewed, fixed, merged)
+- What changed: independent subagent review of autopilot/T-077 (safe: nothing reaches CSS or HTML). Fixed: an unknown key named in the issue path only, never in its message; only a whole formatVersion above 1 is "newer"; `contrastProblems` skips colours not yet checked instead of throwing (3 tests). Filed T-077a (contrast pairs for where inputs, the accent and focus rings are drawn, after T-080). Merged main into integrate-T-077 twice.
+- Decisions: D-132 (review note)
+- Review: independent subagent, findings above; bug and security check: no other findings
+- Gate: PASS · tests_passing 5,298 (was 5,286 on main) · npm audit clean. Main then moved again with S-056 (a new db test and the baseline only, disjoint from T-077): merged, and typecheck, lint and the core and db suites (3,470) re-run on the merged tree rather than a third full gate; U-009 runs the full gate on main at the end of Stage 2.
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 13:24 CT — W6 — T-086b1 Map with pins: the provider setting, the block, the map drawn without script
 - Result: built, not reviewed (filed task built in Stage 2, as John's answers say)
 - What changed: T-086b split into T-086b1 and T-086b2. A `mapTiles` System setting (OpenStreetMap by default, `null` for none), the `map` page block, migration 0116 for the provider and places' public positions, the map drawn as SVG tiles and pins with a list and the credit, and the image policy opened to the tile host only on map pages. Branch autopilot/T-086b1 (76f478b), base autopilot/T-086a.
