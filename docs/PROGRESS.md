@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 10:45 CT — W6 — T-073c1 Accessions and donors: a donor list route, a donor/agent search and a record picker
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: `listDonors` in the service and `GET /api/donors` (S-059a's site rule; label from the agent record), the Donors screen from it (with a contact column), and donor and record pickers on the accession form that search the catalog. T-073c split into T-073c1 to T-073c3. Branch autopilot/T-073c1 (a501499), base autopilot/T-073b.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); service accessions, api staff-api.accessions and packages/admin tests pass; typecheck, lint, Prettier clean
+- Next: T-073c2
+
 ## 2026-11-30 — W1 (sprint) — John's answer on W1's open items
 - Result: recorded; no code changed
 - What changed: John said "go with your recommendations". Filed T-089 (the deed form's own wording in the template's language, Spanish first). Already settled earlier in SPRINT.md's answers: public files named by ID (D-131), Q-13, S-040b. T-067d2 is W5's (claimed).
