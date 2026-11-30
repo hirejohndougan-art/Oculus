@@ -3,7 +3,9 @@
  *
  * - An allowlist: a handler may write only the headers in `HANDLER_HEADERS`,
  *   each with a value of a fixed form, and the Content-Type through
- *   `type()`. Everything else is refused, so no handler can add CORS,
+ *   `type()`. Everything else is refused, so no handler can add CORS (only
+ *   a route marked `anyOrigin` gets `Access-Control-Allow-Origin: *` on its
+ *   successful replies, from the server, T-058f),
  *   framing, caching, `Refresh`, `Link` (preconnect, preload), `Alt-Svc`,
  *   `NEL`/`Report-To`, `WWW-Authenticate`, proxy instructions
  *   (`X-Accel-Redirect`, `X-Sendfile`) or a header nobody has thought of yet.

@@ -3041,9 +3041,14 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
       "unknown_change",
     ]);
     expect(ok(await service.listPendingChanges(ctx(org, dana)))).toEqual([]);
-    expect(codes(await service.rejectRecordChange(ctx(org, dana), proposed.id))).toEqual([
-      "not_permitted",
-    ]);
+    // To her it is as unknown as a missing one, whatever she asks of it.
+    for (const asked of [
+      service.rejectRecordChange(ctx(org, dana), proposed.id),
+      service.approveRecordChange(ctx(org, dana), proposed.id),
+      service.withdrawRecordChange(ctx(org, dana), proposed.id),
+    ]) {
+      expect(codes(await asked)).toEqual(["unknown_change"]);
+    }
     expect(ok(await service.readPendingChange(ctx(org, BOB), proposed.id)).state).toBe("pending");
   });
 });
