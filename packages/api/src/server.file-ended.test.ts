@@ -12,11 +12,16 @@ import type { FastifyInstance } from "fastify";
 import { fileReply } from "./file-replies.js";
 import { testServer } from "./test-server.fixtures.js";
 
-const failing = vi.hoisted(() => ({ on: false }));
+const failing = vi.hoisted(() => ({ on: false, bytes: false }));
 vi.mock("./file-replies.js", async (original) => {
   const actual = await original<typeof import("./file-replies.js")>();
   return {
     ...actual,
+    // Asked of every reply whose bytes are in hand, before anything is sent.
+    isIiifReply: (value: unknown) => {
+      if (failing.bytes) throw new Error("an invented failure before the bytes are sent");
+      return actual.isIiifReply(value);
+    },
     sendFileStream: (...args: Parameters<typeof actual.sendFileStream>) => {
       if (failing.on) throw new Error("an invented failure before the stream is handed over");
       return actual.sendFileStream(...args);
@@ -27,6 +32,7 @@ vi.mock("./file-replies.js", async (original) => {
 let app: FastifyInstance | undefined;
 afterEach(async () => {
   failing.on = false;
+  failing.bytes = false;
   await app?.close();
   app = undefined;
 });
@@ -90,5 +96,46 @@ describe("a failure between the handler and the stream", () => {
     failing.on = false;
     expect(await statusOf(port)).toBe(200);
     expect([ended, opened]).toEqual([2, 1]);
+  });
+
+  // S-101a (3): and before the reply is taken over, the ordinary 500.
+  it("answers the ordinary 500 and still calls ended when sending bytes in hand fails", async () => {
+    const logLines: string[] = [];
+    let ended = 0;
+    ({ app } = await testServer(
+      { logger: { stream: { write: (line: string) => void logLines.push(line) } } },
+      [
+        {
+          method: "GET",
+          path: "/stream",
+          handler: () =>
+            fileReply({
+              body: Buffer.from("0123456789"),
+              size: 10,
+              mediaType: "image/png",
+              fileName: "p",
+              ended: () => ended++,
+            }),
+        },
+      ],
+    ));
+    failing.bytes = true;
+    const refused = await app.inject({
+      method: "GET",
+      url: "/stream",
+      headers: { host: "localhost" },
+    });
+    expect([refused.statusCode, refused.json()]).toEqual([500, { error: "internal_error" }]);
+    expect(ended).toBe(1);
+    // Logged as any handler's 500 is: the server's own summary of the failure.
+    expect(logLines.some((l) => l.includes('"statusCode":500') || l.includes("500"))).toBe(true);
+    failing.bytes = false;
+    const whole = await app.inject({
+      method: "GET",
+      url: "/stream",
+      headers: { host: "localhost" },
+    });
+    expect([whole.statusCode, whole.body]).toEqual([200, "0123456789"]);
+    expect(ended).toBe(2);
   });
 });

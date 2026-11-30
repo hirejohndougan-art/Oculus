@@ -243,6 +243,52 @@ describe("deed scans kept with the accession (T-066a)", () => {
     expect(after?.kept).toBe(false);
   });
 
+  // S-101a (S-081, D-182): counted from the check, as a record's file is.
+  it("keep a burst of downloads from one session to its cap, and free the count", async () => {
+    const made = await send(`/api/accessions/${ids.a ?? ""}/files`, {
+      as: "donor",
+      method: "POST",
+      body: pdf(),
+      name: "An invented deed for the burst.pdf",
+    });
+    expect([200, 201]).toContain(made.status);
+    const fileId = (made.json.file as { id: string }).id;
+    const capped = await buildServer({
+      env: { OCULUS_ORIGINS: ORIGIN },
+      logger: false,
+      routes: staffApiRoutes({
+        db: w.db,
+        service: createService(w.db, { files: store }),
+        files: store,
+        downloads: { perSession: 1 },
+        rateLimits: { write: 10_000, read: 10_000 },
+      }),
+    });
+    const read = (url: string) =>
+      capped.inject({
+        method: "GET",
+        url,
+        headers: {
+          host: "localhost",
+          origin: ORIGIN,
+          cookie: `${OCULUS_COOKIES.session}=${tokens.donor ?? ""}`,
+        },
+      });
+    try {
+      const url = `/api/accessions/${ids.a ?? ""}/files/${fileId}/content`;
+      const burst = await Promise.all([read(url), read(url), read(url)]);
+      expect(burst.map((r) => r.statusCode).sort()).toEqual([200, 429, 429]);
+      // Freed after the one sent whole, and after a refusal (another organization's accession).
+      expect((await read(url)).statusCode).toBe(200);
+      expect(
+        (await read(`/api/accessions/${ids.b ?? ""}/files/${fileId}/content`)).statusCode,
+      ).toBe(404);
+      expect((await read(url)).statusCode).toBe(200);
+    } finally {
+      await capped.close();
+    }
+  });
+
   it("are read by site and system managers, never by a cataloger or a read-only person", async () => {
     const made = await send(`/api/accessions/${ids.a ?? ""}/files`, {
       as: "manager",
