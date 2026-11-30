@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:32 CT — W2 (sprint) — T-019d2 Site passwords: API routes and the service check on every site request
+- Result: built, not reviewed (branch autopilot/T-019d2, c683652; base autopilot/T-019d1)
+- What changed: the service context takes the session's ID; the runner sets `oculus.session`; db `loadAccess` leaves locked sites out of a person's grants (system managers and jobs not limited), so every operation refuses a locked site as one with no role. Routes: `POST /api/sites/:id/unlock`, `GET /api/site-locks`, `GET`/`PUT`/`DELETE /api/sites/:id/password`.
+- Decisions: D-128 amended (how every request is checked; system managers exempt)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, db, service and api tests 5007 passed, typecheck, lint and Prettier clean
+- Next: T-019d3 (screens). For John: system managers aren't limited by site passwords (D-128); say if they should be.
+
 ## 2026-11-30 03:26 CT — W4 (sprint) — T-058c2 IIIF Image API: rendering regions and sizes, cached
 - Result: built, not reviewed (branch autopilot/T-058c2, a1cb27a, on autopilot/T-058c1)
 - What changed: region jobs in the thumbnail decoder process (`renderRegion`, crop-and-reduce without a full-size copy); service `iiifInformation` and `iiifImage`; core `iiifListed`; the file store's IIIF cache (listed tiles and sizes only), moved into the trash with its content.
