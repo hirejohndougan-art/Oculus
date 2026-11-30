@@ -79,6 +79,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0071, D-124 | W1 | S-040a |
 | D-125 | W5 | S-057 |
 | D-126 | W4 | S-034c |
+| D-127 | W4 | S-034d |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
