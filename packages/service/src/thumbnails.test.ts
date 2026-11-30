@@ -259,7 +259,7 @@ describe("libwebp's decoder, built here (S-057, D-125)", () => {
 
   it("refuses a decoder older than 1.3.2", async () => {
     // A stand-in module with the same exports whose version is 1.1.0.
-    const file = join(tmpdir(), `oculus-old-webp-${process.pid}.wasm`);
+    const file = join(tmpdir(), `oculus-old-webp-${String(process.pid)}.wasm`);
     writeFileSync(file, oldDecoderModule(0x010100));
     try {
       await expect(instantiateWebp(file)).rejects.toThrow("older than 1.3.2");

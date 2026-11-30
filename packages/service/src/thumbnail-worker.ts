@@ -32,8 +32,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { fstatSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 
 /** The formats Oculus makes thumbnails of (sniffed types, D-086). */
@@ -1424,19 +1423,20 @@ const WEBP_OUT_OF_MEMORY = 1;
 /** A new instance of the decoder, its version checked. */
 export async function instantiateWebp(file: string = WEBP_WASM): Promise<WebpExports> {
   const { randomFillSync } = await import("node:crypto");
-  let memory: { readonly buffer: ArrayBuffer } | undefined;
+  // Set once the instance exists; random_get is never called before that.
+  const host: { memory?: { readonly buffer: ArrayBuffer } } = {};
   const { exports } = await wasm.instantiate(await wasm.compile(readFileSync(file)), {
     // Its only import: wasi-libc seeds its allocator's check value once.
     wasi_snapshot_preview1: {
       random_get(pointer: number, length: number): number {
-        if (memory === undefined) return 8; // EBADF: nothing to fill yet
-        randomFillSync(new Uint8Array(memory.buffer, pointer, length));
+        if (host.memory === undefined) return 8; // EBADF: nothing to fill yet
+        randomFillSync(new Uint8Array(host.memory.buffer, pointer, length));
         return 0;
       },
     },
   });
   const decoder = exports as WebpExports;
-  memory = decoder.memory;
+  host.memory = decoder.memory;
   decoder._initialize();
   if (decoder.oculus_decoder_version() < WEBP_DECODER_MIN_VERSION) {
     throw new Error("libwebp decoder older than 1.3.2");
