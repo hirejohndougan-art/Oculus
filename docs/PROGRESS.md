@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:34 CT — W1 (sprint) — T-066b Deed scans: admin screens
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-066b (3f13d4b), on autopilot/T-066a merged with autopilot/T-073: the accession screen's "Deed of gift and other scans" panel (list, upload, view, download, remove asked first) and every record's "Deed of gift" panel (deed status, link to the accession, its scans; nothing at all for people without donor permissions).
+- Decisions: D-130 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 246 tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2: T-018b, T-073, T-066a, then T-066b. For John: nothing.
+
 ## 2026-11-30 03:33 CT — W5 — T-079a Theme settings: installed themes and each site's choice and adjustments
 - Result: built, not reviewed (sprint Stage 1); T-079 split into T-079a to T-079c first
 - What changed: branch autopilot/T-079a (on autopilot/T-077; last 9c04514): migration 0079, db and service theme operations, core's site adjustments and contrast report with warnings, tests; S-073 filed (theme changes in the change log).
