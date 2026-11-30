@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:00 CT — W6 — T-073c2 Accessions and donors: a leave-without-saving guard and list filters
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the accession form asks before leaving with unsaved changes; the Accessions list filters the loaded accessions by words, deed status and method. Branch autopilot/T-073c2 (8385fdc), base autopilot/T-073c1.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 247 passed; typecheck, lint, Prettier clean
+- Next: T-073c3 (needs T-069's templates)
+
 ## 2026-11-30 10:47 CT — W5 (sprint) — T-067d2 Donor links in the admin, emailing a link, and tablet mode
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-067d2 (1c3cb7a), base autopilot/T-067d1. Intake "Donor links" screen (make from an approved form, copy, email, open in tablet mode, withdraw); `emailTo` on POST /api/deed-form-links through the mail outbox, the link withdrawn if the hand-off fails; the reply's full `url` from the server's public sites; tablet mode ends on a hand-back page showing nothing sent.
