@@ -641,3 +641,14 @@ export { readPublicSiteLook, readPublicSitePage } from "./public-look.js";
 export type { PublicSiteLook, PublicSitePage } from "./public-look.js";
 export { readPublicRecordFiles } from "./public-files.js";
 export type { PublicFile } from "./public-files.js";
+export {
+  MAX_REDIRECT_PAGE,
+  SITE_REDIRECT_TABLE_PRIVILEGES,
+  countSiteRedirects,
+  deleteSiteRedirect,
+  listSiteRedirects,
+  readPublicSiteRedirect,
+  readSiteRedirect,
+  writeSiteRedirect,
+} from "./site-redirects.js";
+export type { StoredSiteRedirect } from "./site-redirects.js";

@@ -23,6 +23,7 @@ import { DEFINITION_EVENT_TABLE_PRIVILEGES } from "./definition-events.js";
 import { SYSTEM_EVENT_TABLE_PRIVILEGES } from "./system-events.js";
 import { SITE_DESIGN_TABLE_PRIVILEGES } from "./site-designs.js";
 import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
+import { SITE_REDIRECT_TABLE_PRIVILEGES } from "./site-redirects.js";
 import { SITE_PAGE_TABLE_PRIVILEGES } from "./site-pages.js";
 import { SITE_HEADER_FOOTER_TABLE_PRIVILEGES } from "./site-header-footers.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
@@ -137,6 +138,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_DESIGN_TABLE_PRIVILEGES,
   // A site's live menus (T-084c, D-159): made and changed, never deleted.
   ...SITE_MENU_TABLE_PRIVILEGES,
+  // A site's redirects from old links (T-088a, D-167): made, changed and removed.
+  ...SITE_REDIRECT_TABLE_PRIVILEGES,
   ...SITE_PAGE_TABLE_PRIVILEGES,
   ...SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
   // A site's logo (T-079c, D-138): set, described, replaced or taken off; its log append-only.
@@ -661,6 +664,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_look(uuid, uuid)",
   // T-084d3 (D-161): one of a site's own pages, at its address.
   "public.public_site_page(uuid, uuid, text)",
+  // T-088a (D-167): where one of a site's old links now goes.
+  "public.public_site_redirect(uuid, uuid, text)",
   // T-058a (D-131): a published digital asset's files.
   "public.public_record_files(uuid, uuid, uuid)",
 ]);
