@@ -5,10 +5,42 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 ## 2026-11-30 13:45 CT — W13 (second session) — T-035a The approval step setting, and publishing only reviewed records while it is on (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-035a (W4's autopilot/T-035a with main). Review fix: `changeWorkflowState` read the approval step without holding it, so a publish that read "off" could commit after a system manager turned the step on; `approvalRequired` now locks the organization's row `FOR SHARE` and turning the step on or off waits for publishes in flight (an ordered two-connection test fails without it). D-137 amended with that. Migration 0080 keeps its number: main's highest is now 0080.
-- Decisions: D-137 (amended). Filed S-081 (the admin has no switch for the setting and still offers Publish on a draft while it is on).
+- Decisions: D-137 (amended). Filed S-083 (the admin has no switch for the setting and still offers Publish on a draft while it is on).
 - Review: full. Independent subagent review: no must-fix; the race (fixed), and notes left on the roadmap line (an insert of a published row isn't checked by the trigger and no code does one; who changed the setting is shown to all staff; no separation of duties until T-035b). Bug and security check: routes mirror the time zone's (session, CSRF, recent sign-in, system managers only, the session's organization only); the new lock can't deadlock with the other lockers of the organization row (adding an identifier type, the time zone), which lock no record row afterwards.
-- Gate: PASS · tests_passing 5294 (was 5286) · npm audit clean
+- Gate: PASS · tests_passing 5306 (was 5298; 5294 on the tree before S-056 and T-077 merged) · npm audit clean
 - Next: T-035b1 (its base is now on main), then T-035b2 and T-049
+## 2026-11-30 13:30 CT — W6 — T-086b2 Map with pins: System settings › Maps and the block in the Pages tab
+- Result: built, not reviewed
+- What changed: a Maps tab in System settings (OpenStreetMap default, another provider, or none, with the privacy note), and the map block's places in the Pages tab. Branch autopilot/T-086b2 (e2a7b7d).
+- Decisions: none
+- Review: n/a yet
+- Gate: not run yet; packages/admin 268 passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews
+## 2026-11-30 13:35 CT — W9 — T-077 Decision: themes are data only (Stage 2 review and merge)
+- Result: done (reviewed, fixed, merged)
+- What changed: independent subagent review of autopilot/T-077 (safe: nothing reaches CSS or HTML). Fixed: an unknown key named in the issue path only, never in its message; only a whole formatVersion above 1 is "newer"; `contrastProblems` skips colours not yet checked instead of throwing (3 tests). Filed T-077a (contrast pairs for where inputs, the accent and focus rings are drawn, after T-080). Merged main into integrate-T-077 twice.
+- Decisions: D-132 (review note)
+- Review: independent subagent, findings above; bug and security check: no other findings
+- Gate: PASS · tests_passing 5,298 (was 5,286 on main) · npm audit clean. Main then moved again with S-056 (a new db test and the baseline only, disjoint from T-077): merged, and typecheck, lint and the core and db suites (3,470) re-run on the merged tree rather than a third full gate; U-009 runs the full gate on main at the end of Stage 2.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 13:24 CT — W6 — T-086b1 Map with pins: the provider setting, the block, the map drawn without script
+- Result: built, not reviewed (filed task built in Stage 2, as John's answers say)
+- What changed: T-086b split into T-086b1 and T-086b2. A `mapTiles` System setting (OpenStreetMap by default, `null` for none), the `map` page block, migration 0116 for the provider and places' public positions, the map drawn as SVG tiles and pins with a list and the credit, and the image policy opened to the tile host only on map pages. Branch autopilot/T-086b1 (76f478b), base autopilot/T-086a.
+- Decisions: D-179
+- Review: n/a yet
+- Gate: not run yet; 4609 tests passed (api, core, admin, db migrate/roles/public/permissions, service themes/admin); typecheck, lint, Prettier clean
+- Needs John: none new. The site's privacy notice must mention the map provider (T-088d2's starter wording, for the attorney's review).
+- Next: T-086b2, then more Stage 2 reviews
+
+## 2026-11-30 13:18 CT — W10 — S-056 A test for the sign-in rehash racing a reset (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged autopilot/S-056 (one new test, packages/db/src/sign-in-rehash-race.test.ts) through integrate-S-056. No code changed.
+- Decisions: none
+- Review: independent subagent: safe, no real problems (nits only: the lock-wait statements aren't asserted; deadlock detection rests on the stats counter, as the existing tests). Bug and security check: test only, invented data, no secrets.
+- Gate: PASS · tests_passing 5277 (floor was 5276) on main as of 12:50 CT; main then moved by other reviewers' merges, so re-merged and re-ran typecheck, packages/db (599 passed) and lint; baseline raised to 5287 (main's 5286 plus this test) · npm audit clean
+- Note: my clone was shallow, which made the pre-sprint branches look like they shared no history with main; `git fetch --unshallow` fixes it.
+- Next: the next built branch in dependency order
 
 ## 2026-11-30 13:02 CT — W6 — T-058c2 IIIF Image API: rendering regions and sizes, cached (Stage 2)
 - Result: done (reviewed and merged)
