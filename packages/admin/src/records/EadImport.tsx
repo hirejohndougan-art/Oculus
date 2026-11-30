@@ -1,5 +1,5 @@
 /**
- * Import a finding aid (T-059c4, D-107, D-140, D-141): choose an EAD file,
+ * Import a finding aid (T-059c4, D-107, D-141, D-142): choose an EAD file,
  * the template its units will follow and, optionally, the identifier type
  * for its unit IDs; check it (the server's dry run, which saves nothing);
  * read the report; then import every unit as a draft, all or nothing.
