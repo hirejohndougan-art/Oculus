@@ -577,7 +577,8 @@ describe("records", () => {
         title: "No template",
       }),
     );
-    const { templateKey: _dropped, ...keyless } = keyed;
+    const keyless: Record<string, unknown> = { ...keyed };
+    Reflect.deleteProperty(keyless, "templateKey");
     expect(codes(await insertRecordInTx(db, keyless))).toEqual(["template_key_required"]);
     expect(codes(await insertRecordInTx(db, { ...keyless, kind: "spaceship" }))).toEqual([
       "template_key_required",

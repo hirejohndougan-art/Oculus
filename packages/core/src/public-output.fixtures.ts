@@ -22,6 +22,7 @@ import {
   type RecordKind,
   type AccessionRegister,
   type OrganizationId,
+  type TemplateRegistry,
 } from "./index.js";
 import { registryOf } from "./template-registry.fixtures.js";
 
@@ -293,16 +294,17 @@ export function accessionsFor(viewOrEffective: unknown): AccessionRegister {
  */
 export function nowOf(viewOrEffective: unknown): {
   readonly records: readonly CatalogRecord[];
-  readonly templateFor: (record: CatalogRecord) => FieldTemplate | undefined;
+  readonly templateFor: TemplateRegistry;
 } {
   const view = isEffectiveRecord(viewOrEffective)
     ? publicView(viewOrEffective as EffectiveRecord)
     : viewOrEffective;
   const origin = publicViewOrigin(view);
-  if (origin === undefined) return { records: [], templateFor: () => undefined };
-  const templates = new Map(origin.chain.map((step) => [step.record.id, step.template]));
+  if (origin === undefined) return { records: [], templateFor: registryOf() };
+  // One template per key (the chain's records name them, D-029).
+  const templates = new Map(origin.chain.map((step) => [step.template.key, step.template]));
   return {
     records: origin.chain.map((step) => step.record),
-    templateFor: (r) => templates.get(r.id),
+    templateFor: registryOf(...templates.values()),
   };
 }
