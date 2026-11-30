@@ -68,6 +68,19 @@ export interface PublicSubjectsOptions {
    * D-108): `buildAdminServer` turns this on when OAI-PMH is served.
    */
   readonly oaiStamps?: boolean;
+  /**
+   * Records the OAI-PMH lists stepped past as too slow that have read again
+   * since (S-105; the server's `SlowReads`): with `oaiStamps`, each pass
+   * gives them a new datestamp, so a harvester asking with `from` meets them.
+   */
+  readonly recovered?: {
+    pending(site: { readonly organizationId: string; readonly siteId: string }): boolean;
+    take(site: { readonly organizationId: string; readonly siteId: string }): string[];
+    putBack(
+      site: { readonly organizationId: string; readonly siteId: string },
+      ids: readonly string[],
+    ): void;
+  };
 }
 
 /** What a public site shows. */
@@ -247,7 +260,10 @@ export class PublicSubjects {
     if (state.counting || this.stopped) return;
     const now = this.clock();
     const good = state.good;
-    if (good?.marker === marker) {
+    // S-105: a record waiting for its new datestamp is a change to store too.
+    const restampWaiting =
+      this.options.oaiStamps === true && (this.options.recovered?.pending(state.site) ?? false);
+    if (good?.marker === marker && !restampWaiting) {
       state.changedSince = undefined;
     } else {
       state.changedSince ??= now;
@@ -287,10 +303,19 @@ export class PublicSubjects {
         // From the same snapshot the counts came from: a record whose
         // oai_dc changed gets a new datestamp, one no longer shown is marked.
         // A failed write is its own problem: the counts are still kept.
+        // S-105: records the lists stepped past that read again get the time now.
+        const restamp = this.options.recovered?.take(state.site) ?? [];
         try {
-          await writeOaiStamps(this.options.db, organizationId, siteId, result.value.fingerprints);
+          await writeOaiStamps(
+            this.options.db,
+            organizationId,
+            siteId,
+            result.value.fingerprints,
+            restamp,
+          );
           state.oaiStamped = done;
         } catch (error) {
+          this.options.recovered?.putBack(state.site, restamp);
           state.oaiProblem = { code: "unavailable", at: this.clock() };
           this.log({
             event: "service_error",

@@ -21,6 +21,7 @@ export {
   openDatabase,
   typeParsers,
   ConnectionLostError,
+  IdleLimitError,
   isDatabaseTimeout,
   TimeLimitError,
   createDatabase,
@@ -95,6 +96,7 @@ export {
   oaiStoredStamp,
   writeOaiStamps,
   MAX_OAI_CANDIDATES,
+  MAX_OAI_RESTAMPS,
   OAI_READ_TIME_LIMIT_MS,
 } from "./oai.js";
 export type { OaiCandidate, OaiListOptions, OaiReadOptions } from "./oai.js";
@@ -104,6 +106,7 @@ export {
   readPublicRecord,
   readSharedPublicRecord,
   PUBLIC_READ_TIME_LIMIT_MS,
+  POOL_WAIT_NOTICED_MS,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
   MAX_PUBLIC_READ_BUDGET_MS,
   publicValueSources,

@@ -245,8 +245,22 @@ export const PUBLIC_READ_BUDGET_MS = 15_000;
 export const SLOW_READ_MEMORY_MS = 24 * 60 * 60 * 1000;
 /** The most records remembered as slow; the longest unseen is forgotten first. */
 export const SLOW_READ_MAX_RECORDS = 1_000;
+/**
+ * The most IDs remembered as slow that nothing has vouched for (S-105): no
+ * list named them and no read of them has answered. Kept apart, so IDs made
+ * up by a client during a slow spell can't push real records' marks out.
+ */
+export const SLOW_READ_MAX_UNLISTED = 100;
 /** Strikes against a record count at most this often (S-043b), so one slow spell is one strike. */
 export const SLOW_READ_STRIKE_GAP_MS = 5 * 60_000;
+/** The most records remembered as stepped past by the lists, or read again since (S-105). */
+export const SLOW_READ_MAX_SKIPPED = 1_000;
+
+interface SlowMark {
+  strikes: number;
+  at: number;
+  struckAt?: number;
+}
 
 /**
  * The records whose public reads ran out of time (S-043b), in this
@@ -258,15 +272,30 @@ export const SLOW_READ_STRIKE_GAP_MS = 5 * 60_000;
  * always too slow and not one caught in a short slow spell; a read at the
  * larger limit that answers clears them. Forgotten `SLOW_READ_MEMORY_MS`
  * after its last timeout, or on restart; only a site and a record ID are
- * kept (the ID as the request gave it, once it reads as a record ID: one
- * that names no public record can be marked too while the database is slow
- * for everything, and is forgotten like the rest).
+ * kept.
+ *
+ * S-105: the lists strike only when another record of the site read in time
+ * right then (the routes ask; `strikeDue`, `quickOne`), so a database that
+ * is slow for everything costs no record its place in a harvest. An ID
+ * nothing has vouched for (the request's own, never read and never listed)
+ * is kept among at most `SLOW_READ_MAX_UNLISTED` of its kind. A record the
+ * lists stepped past is remembered (`skipped`) until a read of it answers:
+ * the background pass then gives it a new datestamp (`take`), so a
+ * harvester asking with `from` meets it.
  */
 export class SlowReads {
   readonly limitMs: number;
   readonly budgetMs: number;
   private readonly clock: () => number;
-  private readonly marks = new Map<string, { strikes: number; at: number; struckAt?: number }>();
+  private readonly marks = new Map<string, SlowMark>();
+  /** Marks for IDs nothing has vouched for (S-105). */
+  private readonly unlisted = new Map<string, SlowMark>();
+  /** Records the lists stepped past that haven't read since (S-105). */
+  private readonly steppedPast = new Set<string>();
+  /** Stepped-past records that read again: waiting for a new datestamp (S-105). */
+  private readonly recovered = new Set<string>();
+  /** Per site, the last record that read within the normal limit (S-105). */
+  private readonly quick = new Map<string, string>();
   constructor(options: { limitMs?: number; budgetMs?: number; clock?: () => number } = {}) {
     this.limitMs = options.limitMs ?? SLOW_READ_TIME_LIMIT_MS;
     checkTimeLimit(this.limitMs);
@@ -280,13 +309,17 @@ export class SlowReads {
     }
     this.clock = options.clock ?? Date.now;
   }
-  private mark(key: string): { strikes: number; at: number; struckAt?: number } | undefined {
-    const found = this.marks.get(key);
-    if (found !== undefined && this.clock() - found.at > SLOW_READ_MEMORY_MS) {
-      this.marks.delete(key);
-      return undefined;
+  private mark(key: string): SlowMark | undefined {
+    for (const kept of [this.marks, this.unlisted]) {
+      const found = kept.get(key);
+      if (found === undefined) continue;
+      if (this.clock() - found.at > SLOW_READ_MEMORY_MS) {
+        kept.delete(key);
+        return undefined;
+      }
+      return found;
     }
-    return found;
+    return undefined;
   }
   /** Whether the record's read ran out of time (and isn't forgotten yet). */
   isSlow(key: string): boolean {
@@ -296,18 +329,37 @@ export class SlowReads {
   strikes(key: string): number {
     return this.mark(key)?.strikes ?? 0;
   }
-  /** A read of the record ran out of time: known slow from now on. */
-  timedOut(key: string): void {
+  /**
+   * A read of the record ran out of time: known slow from now on. `listed`
+   * says the ID is a real record's (an OAI-PMH list named it); otherwise an
+   * ID not yet vouched for stays among the `SLOW_READ_MAX_UNLISTED` (S-105).
+   */
+  timedOut(key: string, listed = false): void {
     const found = this.mark(key) ?? { strikes: 0, at: 0 };
     found.at = this.clock();
-    // Re-inserted, so the Map's order is least recently timed out first.
+    const vouched = listed || this.marks.has(key);
+    // Re-inserted, so each Map's order is least recently timed out first.
     this.marks.delete(key);
-    this.marks.set(key, found);
-    while (this.marks.size > SLOW_READ_MAX_RECORDS) {
-      const oldest = this.marks.keys().next().value;
+    this.unlisted.delete(key);
+    const kept = vouched ? this.marks : this.unlisted;
+    kept.set(key, found);
+    const most = vouched ? SLOW_READ_MAX_RECORDS : SLOW_READ_MAX_UNLISTED;
+    while (kept.size > most) {
+      const oldest = kept.keys().next().value;
       if (oldest === undefined) break;
-      this.marks.delete(oldest);
+      kept.delete(oldest);
     }
+  }
+  /**
+   * Whether a list's read at the larger limit that ran out of time now
+   * would count as a strike (S-105): none yet, or the last at least
+   * `SLOW_READ_STRIKE_GAP_MS` ago. The lists then check that another record
+   * reads in time before they call `strike`.
+   */
+  strikeDue(key: string): boolean {
+    const found = this.mark(key);
+    if (found === undefined) return false;
+    return found.struckAt === undefined || this.clock() - found.struckAt >= SLOW_READ_STRIKE_GAP_MS;
   }
   /**
    * A list's read at the larger limit ran out of time (after `timedOut`):
@@ -325,19 +377,100 @@ export class SlowReads {
     return found.strikes;
   }
   /**
-   * A read at the larger limit came back in time: no strikes. One that came
-   * back within the normal limit (`quick`) is no longer known slow at all,
-   * so a short slow spell doesn't mark records for a day.
+   * A read of the record came back in time. `quick` says it came within the
+   * normal limit, `shown` that it gave the record's public output (not "not
+   * available"). Called for every read (S-105); it does nothing for a
+   * record that is neither known slow nor stepped past by the lists.
+   *
+   * Known slow: no strikes any more; and, when quick, not known slow at
+   * all, so a short slow spell doesn't mark records for a day. Not quick,
+   * its ID is vouched for from now on. Stepped past by the lists and shown
+   * now: it waits for a new datestamp (`take`).
    */
-  answered(key: string, quick = false): void {
+  answered(key: string, quick = false, shown = true): void {
+    if (shown) {
+      if (quick) this.quick.set(siteOfKey(key), key);
+      if (this.steppedPast.delete(key)) {
+        this.recovered.add(key);
+        trim(this.recovered, SLOW_READ_MAX_SKIPPED);
+      }
+    }
     const found = this.mark(key);
     if (found === undefined) return;
     if (quick) {
       this.marks.delete(key);
+      this.unlisted.delete(key);
       return;
     }
     found.strikes = 0;
     delete found.struckAt;
+    if (shown && this.unlisted.delete(key)) {
+      this.marks.set(key, found);
+      while (this.marks.size > SLOW_READ_MAX_RECORDS) {
+        const oldest = this.marks.keys().next().value;
+        if (oldest === undefined) break;
+        this.marks.delete(oldest);
+      }
+    }
+  }
+  /** The last record of `key`'s site that read within the normal limit, if not `key` itself (S-105). */
+  quickOne(key: string): string | undefined {
+    const found = this.quick.get(siteOfKey(key));
+    return found === undefined || found === key
+      ? undefined
+      : found.slice(found.lastIndexOf(":") + 1);
+  }
+  /** A list stepped past the record (S-105): remembered until a read of it answers. */
+  skipped(key: string): void {
+    this.recovered.delete(key);
+    this.steppedPast.add(key);
+    trim(this.steppedPast, SLOW_READ_MAX_SKIPPED);
+  }
+  /**
+   * The site's records the lists stepped past that have read again since
+   * (S-105), for the background pass to give new datestamps; forgotten here
+   * (at most `MAX_OAI_RESTAMPS` are ever kept). `putBack` returns them when
+   * the write failed; `pending` says whether any wait.
+   */
+  pending(site: { readonly organizationId: string; readonly siteId: string }): boolean {
+    const prefix = `${site.organizationId}:${site.siteId}:`;
+    for (const key of this.recovered) if (key.startsWith(prefix)) return true;
+    return false;
+  }
+  take(site: { readonly organizationId: string; readonly siteId: string }): string[] {
+    const prefix = `${site.organizationId}:${site.siteId}:`;
+    const ids: string[] = [];
+    for (const key of this.recovered) {
+      if (!key.startsWith(prefix)) continue;
+      this.recovered.delete(key);
+      ids.push(key.slice(prefix.length));
+    }
+    return ids;
+  }
+  putBack(
+    site: { readonly organizationId: string; readonly siteId: string },
+    ids: readonly string[],
+  ): void {
+    for (const id of ids) {
+      const key = `${site.organizationId}:${site.siteId}:${id}`;
+      // Stepped past again meanwhile: it waits for its next read instead.
+      if (!this.steppedPast.has(key)) this.recovered.add(key);
+    }
+    trim(this.recovered, SLOW_READ_MAX_SKIPPED);
+  }
+}
+
+/** The site part of a `slowKey`. */
+function siteOfKey(key: string): string {
+  return key.slice(0, Math.max(0, key.lastIndexOf(":")));
+}
+
+/** Drops a set's oldest entries past `most`. */
+function trim(set: Set<string>, most: number): void {
+  while (set.size > most) {
+    const oldest = set.values().next().value;
+    if (oldest === undefined) break;
+    set.delete(oldest);
   }
 }
 
@@ -476,30 +609,43 @@ export class ReadSlots {
  * A read's `timeLimitMs` and `budgetMs` (S-043b): the routes' own limit
  * (or `readPublicRecord`'s default) with at most `PUBLIC_READ_BUDGET_MS` in
  * all, or for a record known to be slow `slowReads`'s larger limit (never
- * below the routes' own) and its budget.
+ * below the routes' own) and its budget. `idleLimitMs` (S-104) is the
+ * largest limit any read beside it may run under: `beside`'s larger limit
+ * when the routes keep slow records (they always do), so a read waiting
+ * between two statements while a known-slow record's output is worked out
+ * doesn't have its connection ended by the server.
  */
 export function readLimit(
   timeLimitMs: number | undefined,
   slowReads: SlowReads | undefined,
-): { timeLimitMs: number; budgetMs: number } {
+  beside: SlowReads | undefined = slowReads,
+): { timeLimitMs: number; budgetMs: number; idleLimitMs: number } {
   const own = timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  const idleLimitMs = Math.max(own, beside?.limitMs ?? 0);
   if (slowReads === undefined) {
-    return { timeLimitMs: own, budgetMs: Math.min(3 * own, PUBLIC_READ_BUDGET_MS) };
+    return { timeLimitMs: own, budgetMs: Math.min(3 * own, PUBLIC_READ_BUDGET_MS), idleLimitMs };
   }
   const limit = Math.max(slowReads.limitMs, own);
   return {
     timeLimitMs: limit,
     budgetMs: Math.max(slowReads.budgetMs, Math.min(limit, PUBLIC_READ_BUDGET_MS)),
+    idleLimitMs: Math.max(limit, idleLimitMs),
   };
 }
 
 /**
  * Whether a read ran out of time on its own (S-043b): a statement or a gap
  * past its limit (SQLSTATE 57014, `TimeLimitError` included), never the
- * pool's wait for a connection, which says nothing about the record.
+ * pool's wait for a connection (nor a budget that wait used up, S-104) or a
+ * connection the server ended while another read held the event loop
+ * (`IdleLimitError`, S-104), which say nothing about the record.
  */
 export function ownTimeout(thrown: unknown): boolean {
-  return isDatabaseTimeout(thrown) && (thrown as { code?: unknown }).code === "57014";
+  return (
+    isDatabaseTimeout(thrown) &&
+    (thrown as { code?: unknown }).code === "57014" &&
+    !(thrown instanceof TimeLimitError && !thrown.own)
+  );
 }
 
 /** What is left of `budgetMs` since `started`; none left is a time limit (S-043b). */
@@ -590,14 +736,13 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   const outputLimits = (site: PublicSite, id: string) => {
     const key = slowKey(site, id);
     const slow = slowReads.isSlow(key);
-    const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined);
+    const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined, slowReads);
     const started = Date.now();
     return {
       limit,
       started,
       /** The record's own output read in time: no strikes, and no longer slow if within the normal limit. */
       answered: (): void => {
-        if (!slow) return;
         const quickMs = readLimit(options.timeLimitMs, undefined).timeLimitMs;
         slowReads.answered(key, Date.now() - started <= quickMs);
       },
@@ -768,6 +913,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
             timeLimitMs: limits.limit.timeLimitMs,
             budgetMs: leftOf(limits.limit.budgetMs, limits.started),
+            idleLimitMs: limits.limit.idleLimitMs,
           },
         );
         if (shared.ok) {
@@ -1008,7 +1154,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         // A record whose read ran out of time before gets the larger limit (S-043b).
         const key = slowKey(site, id);
         const slow = slowReads.isSlow(key);
-        const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined);
+        const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined, slowReads);
         // Both reads below share one budget, so the request ends inside the server's reply time.
         const started = Date.now();
         const quickMs = readLimit(options.timeLimitMs, undefined).timeLimitMs;
@@ -1037,6 +1183,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
                 timeLimitMs: limit.timeLimitMs,
                 budgetMs: leftOf(limit.budgetMs, started),
+                idleLimitMs: limit.idleLimitMs,
               },
             );
             // A shared item's files, as its home site serves them (T-058e).
@@ -1048,7 +1195,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             }
           }
           // The output's own time: the files' list isn't the record's slowness.
-          if (slow) slowReads.answered(key, Date.now() - started - filesMs <= quickMs);
+          // (A shared item's or an unknown ID's answer vouches for nothing, S-105.)
+          slowReads.answered(key, Date.now() - started - filesMs <= quickMs, result.ok);
         } catch (error) {
           // A time limit that ran out (S-037) is busy, as when every slot is
           // taken, and the record is read with the larger limit next time

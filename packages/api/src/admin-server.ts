@@ -489,6 +489,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           log,
           // OAI-PMH's lists read the datestamps this pass stores (S-041, D-108).
           oaiStamps: oaiEmail !== undefined,
+          // Records the lists stepped past that read again get new datestamps (S-105).
+          recovered: slowReads,
         });
 
   // Public downloads at once per client address (D-182): refused here when malformed.
