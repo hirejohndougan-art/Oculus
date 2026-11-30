@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:15 CT — W15 — T-059c1 EAD import: the dry-run plan in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-059c1 (W3's autopilot/T-059c1 with main). Review fixes in `planEadImport`, each with a test that failed before (18 new tests): the check rounds end only on a draft that passes or a field named as missing (a placeholder the template refused was filled twice and passed as importable); a "required" problem below a field is a refused value (a template limited to checked vocabularies blocked every file with a local term and kept the term); only the refused values of a list are dropped, the same value twice is imported once, lists stop at 500; cuts never leave a trailing space and titles are made one line (either refused the whole file); a unit past a record's own limits has its longest list or largest text halved instead of refusing the file; a repeatable text field gets a list; every cut, every identifier that can't be kept and every value sent to the notes is reported or labelled; duplicate unit IDs are warned about; drafts are frozen all the way down.
+- Decisions: D-141 amended (the rules above, and what a staff-only unit's flag has to carry for T-059c2)
+- Review: full. Two independent subagent reviews (the second after the fixes: no must-fix; its three should-fix items fixed too) and W15's own check. Neither found staff-only note text in a public field (about 25 marked positions against 7 template variants). Left as roadmap notes: planning cost per unit and the 2,000-notice cap (S-069 e to h); T-059c2's reviewer must check the `staffOnly` flag is kept with the drafts.
+- Gate: PASS · tests_passing 5774 (main's 5743 plus this task's 31) · npm audit clean. The full gate passed on the branch with main merged at 14:38 CT; main moved during the run, so after the last merge only the type check and the tests of `packages/core` were run again (the change is core's `ead-import.ts`, its test and one index export).
+- Next: T-059c2 (W15)
 ## 2026-11-30 14:43 CT — W17 — S-054d A wrong code's count can't be lost to a busy database (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-S-054d (Chat S's pre-sprint autopilot/S-054d with main); migration renumbered 0059 to 0122. Review fixes, each with a test that failed before: no foreign key from a code check to its factor (a deadlock with the lost-key reset and the pass trigger); the cleanup skips check rows someone holds; a wait's alert marks only in-flight codes told; a check that threw drops its row.
@@ -118,6 +125,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: full. Independent subagent review: safe (no security hole, data loss or leak; the banner's route is system managers only and the text is a constant); seven low items, four fixed, the rest noted on the roadmap line. Bug and security checks: nothing more.
 - Gate: PASS three times on integrate-S-040b (5281, 5304, then 5306 with main as of S-014; this branch adds 5 tests) · npm audit clean. Main moved by many merges during each 28-minute run, so after the last pass main was merged in once more (docs conflict only; no file of this change touched) and checked with Prettier, lint, the type check and the changed files' tests rather than a fourth full run; baseline raised to main's 5492 plus 5 = 5497.
 - Next: the next built branch in dependency order
+## 2026-11-30 14:47 CT — W9 — T-079a Theme settings: storage and service (Stage 2 review and merge)
+- Result: done (reviewed, fixed, merged)
+- What changed: independent subagent review (safe: permissions, grants, locks, re-checks). Fixed: stored adjustments core no longer accepts are read as none (`unreadableAdjustments`, with the version to save from) and don't block a theme's new version; migration 0079's triggers hold the first revision and version to 1; an install's `version_conflict` has one path. 3 tests. Merged main three times (T-077's review fixes, then T-058a, S-014 and others).
+- Decisions: D-135 (review note)
+- Review: independent subagent, 1 should-fix and 2 minor fixed, 1 minor left (theme list capped at 1,000)
+- Gate: PASS twice · tests_passing 5,327 · npm audit clean. Main then moved by 116 files while the gate ran; the overlap with T-079a was only export indexes, migrate.test and service.ts wiring, so the later merges were checked with typecheck, lint and the core, db and service suites (4,010, then 4,081 passed) and, for a last clean merge of 50 files, typecheck and the theme and migration tests, rather than a fourth full gate; U-009 runs the full gate on main at the end of Stage 2.
+- Next: T-079b (theme routes), on top of T-079a
 
 ## 2026-11-30 14:18 CT — W6 — S-034d Desktop: pgpass read by Oculus, and leftover roles (Stage 2)
 - Result: done (reviewed and merged)

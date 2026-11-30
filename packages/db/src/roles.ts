@@ -122,6 +122,11 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Stored OAI-PMH datestamps (S-041, D-108): made and moved by the
   // background pass; a record that stops being shown is marked, never deleted.
   oai_datestamps: ["INSERT", "UPDATE"],
+  // Themes and each site's theme settings (T-079a, D-135): installed and
+  // installed again (UPDATE also for the lock a site's save takes), chosen
+  // and adjusted; never deleted by the writer.
+  themes: ["INSERT", "UPDATE"],
+  site_themes: ["INSERT", "UPDATE"],
 });
 
 /**
