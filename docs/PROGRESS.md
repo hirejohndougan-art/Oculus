@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 07:42 CT — W2 (sprint) — T-084d4 Site pages: image blocks on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084d4 (73d55c4), on autopilot/T-084d3 merged with autopilot/T-080b. A page's image block shows the named digital asset's first public image, with the block's description as its alternative text and its caption, sent inline from a new `/site/images/` route under the public file rules; anything else is left out.
+- Decisions: D-161 note (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db and api, admin sitedesign (1904) passed; typecheck, lint, Prettier clean
+
 ## 2026-11-30 07:23 CT — W2 (sprint) — T-084d3 Site pages: drawn on the public host
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-084d3 (66a7b86), on autopilot/T-084d2 merged with autopilot/T-080a. A site's live pages are drawn at their address on its public host (headings, text and links as text), and its menus in every page's banner and footer; links to records not public on the site, and to pages not live, are left out. Migration 0101 (public reads only). T-084d4 (image blocks) filed.
