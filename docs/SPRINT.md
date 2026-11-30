@@ -183,6 +183,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | ~~migration 0130~~ (released) | build run | T-059b: its review removed the migration (no public reader listing function), so 0130 is unused |
 | S-093 | build run | T-074a's review: tests that decode real AC data in subsampled and progressive JPEGs |
 | S-091 | W12 | T-019d1's review: the whole site's wait after right passwords; rehashing the site's hash |
+| S-109 | W12 | T-034f's review: what the access-holds pass still can't see |
 | S-099 | W12 | T-019d3's review: a site locked while someone works in it; the unlock page in the end-to-end run |
 | S-100 | W14 | T-070's gate run: the desktop settings-folder tests and a world-writable temporary folder |
 | migration 0123, S-092 | W10 | S-061's renumbering (was 0068; main passed it); S-092 the database refusing an identifier change without a version (from S-061's review) |
@@ -204,7 +205,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-098 | W13 (second session) | T-049's review: show what a proposed change changes before it is approved |
 | migration 0129 (was 0057) | W18 | T-041a's review: custom roles' migration moves above main's highest |
 | D-180 | F1 | S-077 (D-180 used, on autopilot/S-077; migration 0131 released, unused) |
-| migration 0132, D-181, S-100 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-100 its follow-up task, if one is needed) |
+| migration 0138 (was 0132; 0132 released, unused), D-181, S-100 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-100 its follow-up task). Main reached 0133 before S-082 merged, so its migration moves above main's highest and every reservation. 0138 redefines `public_record_files` (0076) to leave out a file whose attach is held and not approved: **a migration that redefines that function and merges later (S-040a's 0135 for its released mark) must keep that `NOT EXISTS`**; packages/api's public-api.file-holds test fails if it is dropped |
 | D-182, S-101 | F4 | S-081 (S-101 its follow-up task, if one is needed) |
 | D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (D-183 used, on autopilot/S-094a; migration 0134 released, unused) |
 | D-183, S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (S-102 its follow-up task, if one is needed) |
