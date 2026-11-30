@@ -2,13 +2,53 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
-## 2026-11-30 15:25 CT — W13 (second session) — T-035a The approval step setting, and publishing only reviewed records while it is on (Stage 2)
+## 2026-11-30 16:05 CT — W13 (second session) — T-035a The approval step setting, and publishing only reviewed records while it is on (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-035a (W4's autopilot/T-035a with main). Review fix: `changeWorkflowState` read the approval step without holding it, so a publish that read "off" could commit after a system manager turned the step on; `approvalRequired` now locks the organization's row `FOR SHARE` and turning the step on or off waits for publishes in flight (an ordered two-connection test fails without it). D-137 amended with that. The migration is 0120 on main (0080 on its branch; main had reached 0117).
 - Decisions: D-137 (amended). Filed S-085 (the admin has no switch for the setting and still offers Publish on a draft while it is on).
 - Review: full. Independent subagent review: no must-fix; the race (fixed), and notes left on the roadmap line (an insert of a published row isn't checked by the trigger and no code does one; who changed the setting is shown to all staff; no separation of duties until T-035b). Bug and security check: routes mirror the time zone's (session, CSRF, recent sign-in, system managers only, the session's organization only); the new lock can't deadlock with the other lockers of the organization row (adding an identifier type, the time zone), which lock no record row afterwards.
-- Gate: PASS · tests_passing GATECOUNT (was 5492) · npm audit clean. The full gate passed four times on this branch; main moved with other workers' merges during each of the first three runs (about 20 minutes each), so it was merged in and gated again.
+- Gate: PASS · tests_passing 5560 (was 5552) · npm audit clean. The full gate passed four times on this branch (5284, 5294, 5307 and 5560 tests); each run takes about 20 minutes and main gained other workers' merges during every one. After the fourth pass main had gained T-019d1 and T-058c3 (site passwords and the IIIF routes; they share only `db/index.ts`, `roles.ts` and `migrate.test.ts` with this change): merged, then format, lint, typecheck and the tests of the files both touch were run again rather than a fifth full gate, so the merge could land (W13's call; the next full gate on main checks the whole).
 - Next: T-035b1 (its base is now on main; reviewed on integrate-T-035b1, migration 0121), then T-035b2 and T-049
+## 2026-11-30 14:38 CT — W6 — main fixed after the S-034d merge, and gated
+- Result: gate fix
+- What changed: 53d6dfa resolved conflict markers my S-034d merge had left in DECISIONS.md and DESKTOP.md, and put gate-baseline.json back to 5492 (I had written 5317). Then the full gate on main at 53d6dfa, since S-034d's code and main's newest had not been gated together.
+- Decisions: none
+- Review: n/a
+- Gate: PASS on main at 53d6dfa · tests_passing 5552 (floor was 5492) · npm audit clean
+- Lesson kept for the rest of the sprint: a re-merge that conflicts stops the merge step; nothing goes to main until it is resolved and gated.
+- Next: Stage 2 reviews
+
+## 2026-11-30 14:03 CT — W14 — T-058e Files of shared items on the public sites (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058e (W1's autopilot/T-058e with main). The merge put the shared-item read inside T-058a's review fix in public-api.ts (the client counted from the cap check, released by `ended` or on refusal). No other code change.
+- Decisions: none (D-131's shared-items note unchanged)
+- Review: full. Independent subagent review of the diff: safe, no real finding; five low notes, recorded on the roadmap line and in S-082. Own bug and security check (ASVS V8; the shared read applies the home site's holds through `publicRecordIn`, 0076 re-checks publication for the home organization only): nothing further.
+- Gate: PASS · tests_passing 5314 (was 5312) · npm audit clean, on the branch with main as of 14:05 CT. Main then moved by many merges during the 20-minute run; after merging it again: typecheck of every package, lint and Prettier, and all of packages/api with a throwaway PostgreSQL passed, and the baseline is main's 5517 plus this branch's 2 tests (5519), as the other reviewers do; a full gate on main follows (see the next entry if it failed).
+- Next: T-058f (on T-058b, which W11's second run is reviewing; it will meet this merge in public-api.ts)
+
+## 2026-11-30 14:35 CT — W11 second run — T-058b IIIF Presentation manifests (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058b (W1's autopilot/T-058b with main). Full review. Fixes in `public-api.ts` and `iiif.ts`: header reads bounded (`MAX_MANIFEST_SIZINGS`, `503 busy`), shared between requests and remembered by content and type; a missing or failing stored copy is `503 unavailable` with a fixed-code log line; `manifestRights` (the vocabularies' `http://` URIs only); `seeAlso` instead of a JSON `homepage`; the description only as `summary`. Tests: images in a draft, another site's and a withdrawn record, an infected image, read counts, faults, the cap.
+- Decisions: D-131 (a review note added)
+- Review: independent subagent (diff only): no private data in the manifest; its denial-of-service, fault-handling, test and IIIF findings fixed. Security check: same two public reads as the file list; nothing but public Dublin Core, file IDs, public URLs and header sizes goes out; replies `no-store`.
+- Gate: PASS · tests_passing 5353 on the branch (floor then 5321) · npm audit clean. Main moved a great deal during the 20-minute gate; after merging it, typecheck and the public API tests (40) were run again rather than the whole gate, and the floor is left at main's (this branch adds 10 tests; the next full gate raises it).
+- Next: T-058f (CORS for public IIIF replies) is now unblocked; T-058c3 and T-080b have notes from this review.
+
+## 2026-11-30 14:35 CT — W12 — T-019d1 Site passwords: storage, unlocks and the throttle (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-019d1 (W2's autopilot/T-019d1 with main) and three review fixes with tests: a try that couldn't be checked because the password queue was full (`busy`) is taken back from both counters, as sign-in does; a session that ends between the token's rotation and the unlock's row answers `no_session` (0072's `session_site_unlocks_session`) instead of a thrown error; the unlock locks the two counters in key order, as `takeAttempt` does. `siteUnlocked`'s comment now says what it doesn't check.
+- Decisions: D-128 (review note added); migration 0072
+- Review: full. One independent subagent review: no security hole, data loss or hash leak; three should-fix items (two fixed as above, the third filed as S-091: on a site in steady use a right password doesn't shorten the whole site's wait or let its hour pass) and notes for T-019d2's reviewer (`lockedSites` and `readSiteProtection` have no "may open" filter; `siteUnlocked` doesn't check the session). Own bug and security check: nothing more.
+- Gate: PASS three times as main moved (5306, 5321, then 5332 with main as of T-058a's merge) · tests_passing 5332 on that tree; the floor is now 5517 (main's 5497 plus this branch's 20 tests) · npm audit clean. Main then moved again (S-057, S-059a, S-040b and others: nothing in site-passwords.ts, sessions.ts or 0072); after merging, typecheck, lint, Prettier and all of packages/db were run again rather than a fourth full gate, as other reviewers have done; U-009 runs the full gate on main at the end.
+- Next: T-019d2 (on this branch's chain), then T-019d3
+
+## 2026-11-30 13:39 CT — W17 — S-040b Warn, don't refuse, when no virus scanner is set up (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-040b (W3's autopilot/S-040b with main). Review fixes: a start-up warning writer that throws can't stop the start; the System settings warning is left off the Virus scanning tab (it says so itself); test fixtures use the real count names; a stranded doc comment moved back.
+- Decisions: D-113's amendment extended with the review's notes
+- Review: full. Independent subagent review: safe (no security hole, data loss or leak; the banner's route is system managers only and the text is a constant); seven low items, four fixed, the rest noted on the roadmap line. Bug and security checks: nothing more.
+- Gate: PASS three times on integrate-S-040b (5281, 5304, then 5306 with main as of S-014; this branch adds 5 tests) · npm audit clean. Main moved by many merges during each 28-minute run, so after the last pass main was merged in once more (docs conflict only; no file of this change touched) and checked with Prettier, lint, the type check and the changed files' tests rather than a fourth full run; baseline raised to main's 5492 plus 5 = 5497.
+- Next: the next built branch in dependency order
 
 ## 2026-11-30 14:18 CT — W6 — S-034d Desktop: pgpass read by Oculus, and leftover roles (Stage 2)
 - Result: done (reviewed and merged)
