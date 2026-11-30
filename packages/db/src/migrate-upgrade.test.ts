@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { openDatabase, type Database, type Queryable } from "./client.js";
 import { defaultMigrationsDir, migrate, MIGRATION_FILE } from "./migrate.js";
+import { BUILT_IN_ROLES } from "@oculus/core";
 import { sql } from "./sql.js";
 import { freshDatabase, storeDirectVersion, type TestDatabase } from "./test-database.fixtures.js";
 
@@ -47,6 +48,9 @@ const COVERED = [
   // shape checks. That table is newer than the seed (0058), so its rows are
   // written and upgraded by a test of their own below.
   "0128_theme_events.sql",
+  // 0129 (T-041a's review, W18) replaces role_assignments' CHECK of the
+  // role's name (the seed's grants, one of each built-in role).
+  "0129_custom_roles.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -77,6 +81,7 @@ function migrationsUpTo(last: string): string {
 interface Seeded {
   org: string;
   admin: string;
+  member: string;
   siteA: string;
   siteB: string;
   shares: Record<"offered" | "accepted" | "declined" | "withdrawn" | "removed", string>;
@@ -198,7 +203,46 @@ async function seed(db: Database): Promise<Seeded> {
     await db.execute(sql`INSERT INTO public.second_step_alerts (id, user_id, failures)
       VALUES (${id}::uuid, ${admin}::uuid, ${5 + 10 * i})`);
   }
-  return { org, admin, siteA, siteB, shares, records, throttleKeys, signInKeys, events, alerts };
+  // One grant of each built-in role, as 0013's CHECK allowed them (0129
+  // replaces that CHECK with a shape check and a trigger for new grants).
+  const member = randomUUID();
+  await db.transaction(async (q) => {
+    // A member joins by an invitation accepted in the same transaction.
+    const invitation = randomUUID();
+    await q.execute(sql`
+      INSERT INTO public.invitations (organization_id, id, email, token_hash, invited_by, expires_at)
+      VALUES (${org}::uuid, ${invitation}::uuid, 'member@example.test', sha256(${invitation}::bytea),
+              ${admin}::uuid, now() + interval '1 day')`);
+    await q.execute(sql`
+      UPDATE public.invitations SET accepted_at = clock_timestamp(), accepted_by = ${member}::uuid
+      WHERE id = ${invitation}::uuid`);
+    await q.execute(sql`
+      INSERT INTO public.users (id, email, display_name, password_hash, created_by_invitation)
+      VALUES (${member}::uuid, 'member@example.test', 'Member', ${PLACEHOLDER_HASH},
+              ${invitation}::uuid)`);
+    await q.execute(sql`
+      INSERT INTO public.organization_members (organization_id, user_id, invitation_id)
+      VALUES (${org}::uuid, ${member}::uuid, ${invitation}::uuid)`);
+    for (const role of BUILT_IN_ROLES) {
+      await q.execute(sql`
+        INSERT INTO public.role_assignments (organization_id, id, user_id, role, site_id, granted_by)
+        VALUES (${org}::uuid, gen_random_uuid(), ${member}::uuid, ${role}, ${siteA}::uuid,
+                ${admin}::uuid)`);
+    }
+  });
+  return {
+    org,
+    admin,
+    member,
+    siteA,
+    siteB,
+    shares,
+    records,
+    throttleKeys,
+    signInKeys,
+    events,
+    alerts,
+  };
 }
 
 async function migratedTo(last: string | undefined): Promise<{ db: Database; url: string }> {
@@ -282,6 +326,26 @@ describe("upgrading a database that holds data", () => {
     // …and 0040's new key shape is now accepted beside them.
     await db.execute(sql`INSERT INTO public.second_step_throttles (key, failures)
       VALUES (${`wrong:${seeded.admin}`}, 1)`);
+
+    // Roles (0129): every old grant kept under the new shape check; a new
+    // grant still names a built-in role or one of the organization's own.
+    expect(
+      (
+        await db.rows<{ role: string }>(
+          sql`SELECT role FROM public.role_assignments WHERE user_id = ${seeded.member}::uuid`,
+        )
+      )
+        .map((r) => r.role)
+        .sort(),
+    ).toEqual([...BUILT_IN_ROLES].sort());
+    const grant = (role: string, site: string) => sql`
+      INSERT INTO public.role_assignments (organization_id, id, user_id, role, site_id, granted_by)
+      VALUES (${seeded.org}::uuid, gen_random_uuid(), ${seeded.member}::uuid, ${role},
+              ${site}::uuid, ${seeded.admin}::uuid)`;
+    await db.execute(grant("read_only", seeded.siteB));
+    await expect(db.execute(grant("made_up", seeded.siteB))).rejects.toThrow(
+      /built-in role or one of the organization/,
+    );
 
     // The change log: both old rows, unchanged, the new columns empty.
     expect(
