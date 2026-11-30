@@ -252,7 +252,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0140 (was 0086), S-113 | W23 | T-080a's review: main passed 0086, so `public_site_look`'s migration moves above main's highest and every reservation (step 2); S-113 its follow-up task, if one is needed |
 | migration 0147 | W23 | S-108: a log of a site logo's descriptions (used, on autopilot/S-108; a note under D-138, no new decision number) |
 | S-103 | W20 | T-047a's review: the ID number and template screens' follow-ups |
-| S-106, D-185 | P2a | S-104 and S-105 (S-106 their follow-up task, D-185 a decision entry; each released if unused) |
+| ~~S-106, D-185~~ (released) | P2a | S-104 and S-105: both unused (D-100 amended on the branch; no follow-up filed) |
 | D-186 | P2b | S-094b (D-186 used, on integrate-P2b). D-187 and S-107 released, unused: S-083 amends D-148 |
 | S-114 (was S-108, which W23 also used) | W21 | S-091's follow-ups: the second step's address counter after right codes; right site passwords that end unrecorded (filed) |
 | ~~D-189, S-110~~ (released) | P2b | T-034g and S-109 used neither: T-034g amends D-103, S-109 amends D-123 |
