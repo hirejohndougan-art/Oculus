@@ -142,6 +142,24 @@ export async function listAccessions(
   return Object.freeze(rows.map(stored));
 }
 
+/**
+ * The accessions whose source is `agentId` (at most 200, newest first):
+ * which accessions a donor's contact details are connected to (S-059a).
+ */
+export async function accessionsFromSource(
+  db: Queryable,
+  organizationId: OrganizationId,
+  agentId: RecordId,
+): Promise<readonly StoredAccession[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(agentId)) return [];
+  const rows = await db.rows<AccessionRow>(sql`
+    SELECT ${COLUMNS} FROM public.accessions
+    WHERE organization_id = ${organizationId}::uuid AND source_agent_id = ${agentId}::uuid
+    ORDER BY created_at DESC, id DESC
+    LIMIT 200`);
+  return Object.freeze(rows.map(stored));
+}
+
 /** The accessions that produced `recordId`, oldest first. */
 export async function accessionsProducing(
   db: Queryable,

@@ -517,6 +517,7 @@ export {
   ACCESSION_TABLE_PRIVILEGES,
   MAX_ACCESSION_PAGE,
   accessionUses,
+  accessionsFromSource,
   accessionsProducing,
   deleteDonorContact,
   insertAccession,
