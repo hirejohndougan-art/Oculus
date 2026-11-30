@@ -580,8 +580,8 @@ describe("records", () => {
     const keyless: Record<string, unknown> = { ...keyed };
     Reflect.deleteProperty(keyless, "templateKey");
     expect(codes(await insertRecordInTx(db, keyless))).toEqual(["template_key_required"]);
+    // An unknown kind is refused on its own, before the other checks.
     expect(codes(await insertRecordInTx(db, { ...keyless, kind: "spaceship" }))).toEqual([
-      "template_key_required",
       "invalid_kind",
     ]);
     expect(codes(await insertRecordInTx(db, { ...keyed, templateKey: "Not A Key" }))).toEqual([
