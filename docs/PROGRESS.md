@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:26 CT — W10 — T-088c3 Search and sharing settings in the admin
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: a "Search and sharing" tab on Design: ask search engines not to list the site (with a note that this hides nothing) and the site's description, saved live through T-088c1's routes. Branch autopilot/T-088c3 (a7929bc3), base autopilot/T-088c1.
+- Decisions: D-169 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin (261) passed; typecheck, lint, Prettier clean
+- Next: the next ready task
+
 ## 2026-11-30 11:22 CT — W10 — T-088d Site editor: legal pages
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: the privacy notice, terms of use and accessibility statement have fixed addresses (`/privacy`, `/terms-of-use`, `/accessibility`); a site's live page there is linked from a Legal list in every public page's footer; the Pages tab shows the three places and adds a missing one. No starter wording: filed T-088d2 (needs John). Branch autopilot/T-088d (6fb6549), base autopilot/T-081b.
