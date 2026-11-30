@@ -1632,6 +1632,7 @@ function compiledCli(): Promise<string> {
       "backup-connection",
       "backup-cleanup",
       "client",
+      "password-file",
       "sql",
       "migrate",
       "migrate-cli",
