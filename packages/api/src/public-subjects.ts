@@ -31,6 +31,7 @@ import {
   publicOutputMarker,
   publicTermCountsForStaff,
   writeOaiStamps,
+  writePublicSearchDocuments,
   type Database,
   type PublicTermCount,
 } from "@oculus/db";
@@ -68,6 +69,12 @@ export interface PublicSubjectsOptions {
    * D-108): `buildAdminServer` turns this on when OAI-PMH is served.
    */
   readonly oaiStamps?: boolean;
+  /**
+   * Also replace each site's public search index from the same pass
+   * (T-080d2, D-153): the words of each shown record's public output only.
+   * `buildAdminServer` turns this on with the public pages.
+   */
+  readonly searchIndex?: boolean;
 }
 
 /** What a public site shows. */
@@ -295,6 +302,25 @@ export class PublicSubjects {
           this.log({
             event: "service_error",
             operation: "oaiStamps",
+            name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+          });
+        }
+      }
+      if (this.options.searchIndex === true) {
+        // The same snapshot again; a failed write leaves the last set, which
+        // the search page only ever uses as a list of IDs to read again
+        // through the public reader.
+        try {
+          await writePublicSearchDocuments(
+            this.options.db,
+            organizationId,
+            siteId,
+            result.value.searchTexts,
+          );
+        } catch (error) {
+          this.log({
+            event: "service_error",
+            operation: "publicSearchIndex",
             name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
           });
         }

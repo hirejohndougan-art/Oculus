@@ -462,6 +462,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           log,
           // OAI-PMH's lists read the datestamps this pass stores (S-041, D-108).
           oaiStamps: oaiEmail !== undefined,
+          // The public search page's index (T-080d2, D-153): sites are
+          // public here, so their pages are served.
+          searchIndex: true,
         });
 
   // Public downloads at once per client address (D-182): refused here when malformed.
@@ -510,7 +513,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ? undefined
       : publicPages({
           db: publicDb,
-          // Only to list which records a site shows, for /browse (T-080d1).
+          // Only to list which records a site shows, for /browse (T-080d1)
+          // and /search (T-080d2); each is read again through publicDb.
           listDb: options.db,
           sites: publicSites,
           log,

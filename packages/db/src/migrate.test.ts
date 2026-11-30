@@ -56,6 +56,7 @@ const ALL_TABLES = [
   "password_resets",
   "pending_record_changes",
   "people_events",
+  "public_search_documents",
   "record_identifiers",
   "record_shares",
   "record_term_index",

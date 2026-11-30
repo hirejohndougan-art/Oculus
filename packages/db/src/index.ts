@@ -100,6 +100,12 @@ export {
 } from "./oai.js";
 export type { OaiCandidate, OaiListOptions, OaiReadOptions, ShownRecord } from "./oai.js";
 export {
+  searchShownOnSite,
+  writePublicSearchDocuments,
+  MAX_PUBLIC_SEARCH_OFFSET,
+  MAX_PUBLIC_SEARCH_QUERY,
+} from "./public-search.js";
+export {
   changeWorkflowState,
   publishCheckIssues,
   readPublicRecord,
@@ -134,6 +140,7 @@ export {
   publicTermCountsForStaff,
   publicOutputMarker,
   MAX_PUBLIC_COUNT_RECORDS,
+  MAX_PUBLIC_SEARCH_TEXT,
 } from "./public-terms.js";
 export type {
   PublicTermCount,
