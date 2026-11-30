@@ -39,6 +39,9 @@
  *   `npm run files:purge`, unless `OCULUS_FILES_AUTO_PURGE=on` (default
  *   off), which runs one purge step every 25 hours (S-052: a day and an
  *   hour, so a second step due a day after the first is never just missed);
+ * - `OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS` (D-182: files one client address
+ *   may be downloading from the public sites at once, default 8) isn't a
+ *   whole number from 1 to 256;
  * - the database carries the mark of a restore that didn't finish
  *   (S-094a, D-183; `restoreUnfinished`): sign-ins and reset links from the
  *   backup may still work in it;
@@ -90,7 +93,13 @@ import { isProduction } from "./environment.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
 import { trustedProxyFromEnv } from "./proxy.js";
 import { OAI_ADMIN_EMAIL_ENV, oaiAdminEmail, oaiPmhRoutes } from "./oai-pmh.js";
-import { PUBLIC_POOL_SIZE, publicApiRoutes, ReadSlots, SlowReads } from "./public-api.js";
+import {
+  PUBLIC_POOL_SIZE,
+  publicApiRoutes,
+  publicDownloadsFromEnv,
+  ReadSlots,
+  SlowReads,
+} from "./public-api.js";
 import { PublicSubjects, publicSubjectsRoutes } from "./public-subjects.js";
 import {
   PUBLIC_DATABASE_URL_ENV,
@@ -454,6 +463,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           oaiStamps: oaiEmail !== undefined,
         });
 
+  // Public downloads at once per client address (D-182): refused here when malformed.
+  const publicDownloads = publicDownloadsFromEnv(env);
   const files = await fileStoreFromEnv(env);
   // Virus scanning (S-040, D-113): only with clamd set up.
   const scanning = scannerFromEnv(env);
@@ -532,6 +543,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           // Published files (T-058a, D-131), by the same scan rules as staff reads.
           files: {
             store: files,
+            // Downloads at once per client address (D-182).
+            ...(publicDownloads === undefined ? {} : { downloads: { perClient: publicDownloads } }),
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
             // The IIIF Image API (T-058c3, D-136): a decoder of the public
             // side's own, with thumbnails; stopped with the server.

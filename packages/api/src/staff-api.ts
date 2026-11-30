@@ -82,7 +82,13 @@
  * the scanner takes is `413 too_large_to_scan`. System managers read `GET /api/system/file-scans` (on or off, and
  * the organization's counts) and queue every clean and failed file again
  * with `POST /api/system/file-scans/rescan` (recent sign-in; `409
- * scanning_off` without a scanner).
+ * scanning_off` without a scanner). `GET /api/system/file-scans/quarantined`
+ * lists the quarantined files and `POST /api/system/file-scans/release`
+ * (`{ sha256, signature, reason }`, recent sign-in) releases one the scanner
+ * wrongly flagged, logged and scanned afresh (S-040a, D-124; `409
+ * scanning_off`, `409 not_quarantined` also when no stored file names it,
+ * `409 scan_changed`, `413 too_large_to_scan` when the scanner couldn't take
+ * it).
  * System settings (T-048a, D-087): `POST /api/sites` and `PUT
  * /api/sites/:id` make and rename a site (in the session's organization, or
  * the `organizationId` given), and `GET`/`PUT /api/system-settings` read and
@@ -162,8 +168,13 @@ import {
 } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
-import { fileReply } from "./file-replies.js";
-import { StreamCounter } from "./download-limits.js";
+import { fileReply, type FileReply } from "./file-replies.js";
+import {
+  MIN_DOWNLOAD_BYTES,
+  MIN_DOWNLOAD_WINDOW_MS,
+  StreamCounter,
+  releaseWhenAborted,
+} from "./download-limits.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
@@ -240,10 +251,8 @@ export interface StaffApiOptions {
 export const MAX_DOWNLOADS_PER_SESSION = 4;
 /** Files streamed at once per person, across all their sessions (M-003). */
 export const MAX_DOWNLOADS_PER_USER = 8;
-/** A streamed file must send at least this many bytes in every window… */
-export const MIN_DOWNLOAD_BYTES = 64 * 1024;
-/** …of this many milliseconds, or it is cut off. */
-export const MIN_DOWNLOAD_WINDOW_MS = 10_000;
+// Moved to download-limits.ts (S-081); still exported from here for callers.
+export { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS };
 /**
  * A streamed file checks its session this often, and stops once the session
  * has ended (S-060b): signed out, ended by a manager, the account disabled,
@@ -555,6 +564,10 @@ function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   if (codes.has("scan_pending")) return new Refusal(409, "scan_pending");
   if (codes.has("scan_failed")) return new Refusal(409, "scan_failed");
   if (codes.has("scanning_off")) return new Refusal(409, "scanning_off");
+  // Releasing a false positive (S-040a): no longer quarantined, or found
+  // infected with something else since the page was loaded.
+  if (codes.has("not_quarantined")) return new Refusal(409, "not_quarantined");
+  if (codes.has("scan_changed")) return new Refusal(409, "scan_changed");
   // Larger than the scanner takes: it could never be scanned, so never kept.
   if (codes.has("too_large_to_scan")) return new Refusal(413, "too_large_to_scan");
   if (codes.has("no_thumbnail")) return new Refusal(422, "no_thumbnail");
@@ -851,17 +864,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   }
 
   /**
-   * The opener, counted against the session and the person while its
-   * stream is open and kept to the minimum rate (`StreamCounter.wrap`), and
+   * The opener, kept to the minimum rate (`StreamCounter.wrap`; the count
+   * against the session and the person is the route's own hold), and
    * stopped once its session has ended (S-060b); the watch keeps the session
    * in use meanwhile.
    */
-  function counted(
-    keys: readonly string[],
-    session: FullSession,
-    open: () => Readable,
-  ): () => Readable {
-    const wrapped = streaming.wrap(keys, open);
+  function rateKept(session: FullSession, open: () => Readable): () => Readable {
+    const wrapped = streaming.wrap([], open);
     return () => {
       const stream = wrapped();
       const unwatch = watchSession(session, () => {
@@ -872,13 +881,31 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     };
   }
 
-  /** Download or view one file (M-003): the service checks, fileReply sends. */
-  async function readFileRoute(
+  /**
+   * A streamed file for a signed-in person (M-003; S-081, D-182), for every
+   * staff route that streams one. The session's and the person's caps are
+   * checked and the download counted at once, before `work` reads anything,
+   * until the reply is over (the server calls `ended`), as the public route
+   * does (T-058a's review): requests arriving together can't all pass the
+   * check, and a small file a slow client leaves in the server's buffers
+   * still counts while its connection is open. The count is freed too when
+   * `work` answers without a file or throws, and when the request ends
+   * while it still waits. `work` returns `send(...)` for the file: kept to
+   * the minimum rate, no longer than its size can take at it, and stopped
+   * when its session ends.
+   */
+  async function countedDownload(
     request: OculusRequest,
-    reply: OculusReply,
     session: FullSession,
-    context: ServiceContext,
-    use: "download" | "view",
+    work: (
+      send: (file: {
+        readonly open: () => Readable;
+        readonly size: number;
+        readonly mediaType: string;
+        readonly fileName: string;
+        readonly disposition: "inline" | "attachment";
+      }) => FileReply,
+    ) => Promise<unknown>,
   ): Promise<unknown> {
     const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
     if (
@@ -887,62 +914,91 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ) {
       throw new Refusal(429, "too_many_downloads");
     }
-    const result = await service.fileContent(
-      context,
-      recordId(request),
-      request.params.fileId ?? "",
-      use,
-    );
-    if (!result.ok) {
-      const fixed = fileRefusal(result);
-      if (fixed !== undefined) throw fixed;
-      return refused(result, reply, log);
+    const release = streaming.hold(keys);
+    releaseWhenAborted(request.signal, release);
+    // Whether `work` made the file reply, whose `ended` then frees the count.
+    const sent = { value: false };
+    try {
+      const result = await work(({ open, ...file }) => {
+        const deadlineMs = streaming.deadlineMs(file.size);
+        const made = fileReply({
+          ...file,
+          body: rateKept(session, open),
+          ended: release,
+          ...(deadlineMs === undefined ? {} : { deadlineMs }),
+        });
+        sent.value = true;
+        return made;
+      });
+      if (!sent.value) release();
+      return result;
+    } catch (error) {
+      release();
+      throw error;
     }
-    const { file, open } = result.value;
-    return fileReply({
-      body: counted(keys, session, open),
-      size: file.size,
-      // The sniffed type (D-086); fileReply sends a download as
-      // application/octet-stream whatever it is.
-      mediaType: file.mediaType,
-      fileName: file.name,
-      disposition: use === "view" ? "inline" : "attachment",
+  }
+
+  /** Download or view one file (M-003): the service checks, fileReply sends. */
+  function readFileRoute(
+    request: OculusRequest,
+    reply: OculusReply,
+    session: FullSession,
+    context: ServiceContext,
+    use: "download" | "view",
+  ): Promise<unknown> {
+    return countedDownload(request, session, async (send) => {
+      const result = await service.fileContent(
+        context,
+        recordId(request),
+        request.params.fileId ?? "",
+        use,
+      );
+      if (!result.ok) {
+        const fixed = fileRefusal(result);
+        if (fixed !== undefined) throw fixed;
+        return refused(result, reply, log);
+      }
+      const { file, open } = result.value;
+      return send({
+        open,
+        size: file.size,
+        // The sniffed type (D-086); fileReply sends a download as
+        // application/octet-stream whatever it is.
+        mediaType: file.mediaType,
+        fileName: file.name,
+        disposition: use === "view" ? "inline" : "attachment",
+      });
     });
   }
 
   /** Download or view one of an accession's files (T-066a): as `readFileRoute`. */
-  async function readAccessionFileRoute(
+  function readAccessionFileRoute(
     request: OculusRequest,
     reply: OculusReply,
     session: FullSession,
     context: ServiceContext,
     use: "download" | "view",
   ): Promise<unknown> {
-    const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
-    if (
-      streaming.count(keys[0] ?? "") >= downloadLimits.perSession ||
-      streaming.count(keys[1] ?? "") >= downloadLimits.perUser
-    ) {
-      throw new Refusal(429, "too_many_downloads");
-    }
-    const result = await service.accessionFileContent(
-      context,
-      request.params.id ?? "",
-      request.params.fileId ?? "",
-      use,
-    );
-    if (!result.ok) {
-      const fixed = fileRefusal(result);
-      if (fixed !== undefined) throw fixed;
-      return refused(result, reply, log);
-    }
-    const { file, open } = result.value;
-    return fileReply({
-      body: streaming.wrap(keys, open),
-      size: file.size,
-      mediaType: file.mediaType,
-      fileName: file.name,
-      disposition: use === "view" ? "inline" : "attachment",
+    return countedDownload(request, session, async (send) => {
+      const result = await service.accessionFileContent(
+        context,
+        request.params.id ?? "",
+        request.params.fileId ?? "",
+        use,
+      );
+      if (!result.ok) {
+        const fixed = fileRefusal(result);
+        if (fixed !== undefined) throw fixed;
+        return refused(result, reply, log);
+      }
+      const { file, open } = result.value;
+      return send({
+        open,
+        size: file.size,
+        mediaType: file.mediaType,
+        fileName: file.name,
+        disposition: use === "view" ? "inline" : "attachment",
+      });
     });
   }
 
@@ -1411,29 +1467,24 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       // The logo itself, to show in the admin: inline, a plain image by its sniffed type.
       method: "GET",
       path: "/api/sites/:siteId/logo/content",
-      handler: signedIn("read", false, async (request, reply, { session, context }) => {
-        const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
-        if (
-          streaming.count(keys[0] ?? "") >= downloadLimits.perSession ||
-          streaming.count(keys[1] ?? "") >= downloadLimits.perUser
-        ) {
-          throw new Refusal(429, "too_many_downloads");
-        }
-        const result = await service.siteLogoContent(context, request.params.siteId ?? "");
-        if (!result.ok) {
-          const fixed = fileRefusal(result);
-          if (fixed !== undefined) throw fixed;
-          return refused(result, reply, log);
-        }
-        const { logo, open } = result.value;
-        return fileReply({
-          body: counted(keys, session, open),
-          size: logo.size,
-          mediaType: logo.mediaType,
-          fileName: `logo.${logo.mediaType === "image/jpeg" ? "jpg" : logo.mediaType.slice(6)}`,
-          disposition: "inline",
-        });
-      }),
+      handler: signedIn("read", false, (request, reply, { session, context }) =>
+        countedDownload(request, session, async (send) => {
+          const result = await service.siteLogoContent(context, request.params.siteId ?? "");
+          if (!result.ok) {
+            const fixed = fileRefusal(result);
+            if (fixed !== undefined) throw fixed;
+            return refused(result, reply, log);
+          }
+          const { logo, open } = result.value;
+          return send({
+            open,
+            size: logo.size,
+            mediaType: logo.mediaType,
+            fileName: `logo.${logo.mediaType === "image/jpeg" ? "jpg" : logo.mediaType.slice(6)}`,
+            disposition: "inline",
+          });
+        }),
+      ),
     },
     {
       // Remove one file from an accession (T-066a): donors.edit. Its copy
@@ -2173,6 +2224,37 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         if (extra) return extra;
         recentSignIn(session);
         const result = await service.rescanFiles(context);
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+        }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // Releasing a false positive (S-040a, D-124): the quarantined files,
+    // and releasing one with a reason, logged and scanned afresh. System
+    // managers only; the release needs a recent sign-in.
+    {
+      method: "GET",
+      path: "/api/system/file-scans/quarantined",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listQuarantinedFiles(context);
+        return answer(result, reply, (value) => ({ quarantined: value }));
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/file-scans/release",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["sha256", "signature", "reason"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        const result = await service.releaseQuarantinedFile(context, {
+          sha256: body.sha256,
+          signature: body.signature,
+          reason: body.reason,
+        });
         if (!result.ok) {
           const fixed = fileRefusal(result);
           if (fixed !== undefined) throw fixed;
