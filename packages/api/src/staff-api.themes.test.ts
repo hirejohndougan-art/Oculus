@@ -1,0 +1,301 @@
+// Themes and a site's theme settings over HTTP (T-079b, D-135, on D-132),
+// against a fresh migrated database: every route with no session, every
+// change without CSRF; installing as a system manager (recent sign-in, the
+// ETag revision, a new version with If-Match), a site manager choosing and
+// adjusting a theme (If-None-Match then If-Match, low contrast refused,
+// warnings returned), and a site out of reach answering the unknown path's
+// 404 byte for byte. Every person, site and theme is invented.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor, newSiteId, type OrganizationId, type UserId } from "@oculus/core";
+import type { FastifyInstance } from "fastify";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { buildServer } from "./server.js";
+import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes, type ApiLogRecord } from "./staff-api.js";
+import { fullSession, makeWorld, staleReauth, type World } from "./staff-api.fixtures.js";
+import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
+
+let w: World;
+let app: FastifyInstance;
+const logged: ApiLogRecord[] = [];
+const tokens: Record<string, string> = {};
+const sessions: Record<string, string> = {};
+
+beforeAll(async () => {
+  w = await makeWorld({ onError: serviceErrorLogger((r) => logged.push(r)) });
+  app = await buildServer({
+    env: TEST_ENV,
+    routes: staffApiRoutes({ db: w.db, service: w.service, log: (r) => logged.push(r) }),
+  });
+  const make = async (name: string, user: UserId, org: OrganizationId) => {
+    const s = await fullSession(w.db, user, org);
+    tokens[name] = s.token;
+    sessions[name] = s.sessionId;
+  };
+  await make("root", w.root, w.a);
+  await make("staleRoot", w.root, w.a);
+  await make("manager", w.manager, w.a);
+  await make("cataloger", w.cataloger, w.a);
+  await make("stranger", w.stranger, w.b);
+  await staleReauth(w.db, sessions.staleRoot ?? "", 3600);
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await w.db.close();
+  await w.testDb.drop();
+});
+
+interface Call {
+  as?: string;
+  body?: unknown;
+  csrf?: boolean;
+  headers?: Record<string, string>;
+}
+
+async function call(method: string, url: string, c: Call = {}) {
+  const token = c.as === undefined ? undefined : tokens[c.as];
+  const headers: Record<string, string> = { origin: SAME_ORIGIN.origin, ...c.headers };
+  if (token !== undefined) headers.cookie = `${OCULUS_COOKIES.session}=${token}`;
+  if ((c.csrf ?? method !== "GET") && token !== undefined) {
+    headers[CSRF_HEADER] = csrfTokenFor(token) ?? "";
+  }
+  let payload: string | undefined;
+  if (c.body !== undefined) {
+    payload = JSON.stringify(c.body);
+    headers["content-type"] = "application/json";
+  }
+  const res = await app.inject({
+    method: method as "GET",
+    url,
+    headers,
+    ...(payload === undefined ? {} : { payload }),
+  });
+  let json: unknown;
+  try {
+    json = JSON.parse(res.body);
+  } catch {
+    json = undefined;
+  }
+  return { status: res.statusCode, json: json as Record<string, unknown>, res };
+}
+
+function shape(r: Awaited<ReturnType<typeof call>>) {
+  const headers = { ...r.res.headers };
+  delete headers.date;
+  return { status: r.status, body: r.res.body, headers };
+}
+
+const issueCodes = (r: Awaited<ReturnType<typeof call>>): string[] =>
+  ((r.json.issues as { code: string }[] | undefined) ?? []).map((i) => i.code);
+
+const COLORS = {
+  page: "#e5e9ef",
+  surface: "#ffffff",
+  text: "#3a3a3a",
+  heading: "#111111",
+  muted: "#4a5056",
+  accent: "#f0792d",
+  onAccent: "#1a1a1a",
+  highlight: "#8a4310",
+  link: "#1d4f73",
+  border: "#d7dce2",
+  inputBorder: "#767f88",
+  inputBackground: "#ffffff",
+  headerBackground: "#3c3c3c",
+  headerText: "#ffffff",
+  headerTitle: "#ffffff",
+  footerBackground: "#3c3c3c",
+  footerText: "#c9cdd1",
+  placeholderBackground: "#c9d0d8",
+  placeholderText: "#3c434b",
+};
+
+function themeFile(key: string, version = "1.0.0", colors: Partial<typeof COLORS> = {}) {
+  return {
+    format: "oculus-theme",
+    formatVersion: 1,
+    key,
+    name: "Invented Reading Room",
+    version,
+    license: "MIT",
+    colors: { ...COLORS, ...colors },
+    fonts: { heading: "roboto", body: "open-sans", mono: "system-mono" },
+    text: { baseSize: 16, headingWeight: 700, headingCase: "none", navigationCase: "none" },
+    shape: { corner: 6, borderWidth: 1, shadow: "none", spacing: "regular" },
+    header: { style: "bar", rule: "none" },
+    footer: { rule: "none" },
+    layouts: {
+      item: "side",
+      collection: "list",
+      findingAid: "tree",
+      search: "list",
+      entity: "side",
+      notFound: "standard",
+      restricted: "standard",
+      password: "standard",
+    },
+  };
+}
+
+describe("theme routes: the usual gates", () => {
+  it("need a session, and CSRF for every change", async () => {
+    for (const [method, url] of [
+      ["GET", "/api/themes"],
+      ["POST", "/api/themes"],
+      ["PUT", "/api/themes/invented-x"],
+      ["GET", `/api/sites/${w.a1}/theme`],
+      ["PUT", `/api/sites/${w.a1}/theme`],
+    ] as const) {
+      expect([method, url, (await call(method, url)).status]).toEqual([method, url, 401]);
+    }
+    for (const [method, url] of [
+      ["POST", "/api/themes"],
+      ["PUT", "/api/themes/invented-x"],
+      ["PUT", `/api/sites/${w.a1}/theme`],
+    ] as const) {
+      const r = await call(method, url, { as: "root", csrf: false, body: {} });
+      expect([method, url, r.status]).toEqual([method, url, 403]);
+    }
+  });
+});
+
+describe("installing themes over HTTP", () => {
+  it("installs for a system manager with a recent sign-in, then a new version with If-Match", async () => {
+    const key = "invented-http-one";
+    expect(
+      (await call("POST", "/api/themes", { as: "manager", body: { theme: themeFile(key) } }))
+        .status,
+    ).toBe(403);
+    expect(
+      (await call("POST", "/api/themes", { as: "staleRoot", body: { theme: themeFile(key) } }))
+        .json,
+    ).toEqual({ error: "reauthentication_required" });
+    const made = await call("POST", "/api/themes", { as: "root", body: { theme: themeFile(key) } });
+    expect(made.status).toBe(201);
+    expect(made.res.headers.etag).toBe('"v1"');
+    expect(made.json.revision).toBe(1);
+    expect(made.json.warnings).toEqual([]);
+    // Again as new: a version conflict.
+    expect(
+      (await call("POST", "/api/themes", { as: "root", body: { theme: themeFile(key) } })).status,
+    ).toBe(412);
+    // A new version: If-Match is required, and the file's key must be the path's.
+    expect(
+      (await call("PUT", `/api/themes/${key}`, { as: "root", body: { theme: themeFile(key) } }))
+        .status,
+    ).toBe(428);
+    const other = await call("PUT", `/api/themes/${key}`, {
+      as: "root",
+      headers: { "if-match": '"v1"' },
+      body: { theme: themeFile("invented-other") },
+    });
+    expect([other.status, issueCodes(other)]).toEqual([422, ["key_mismatch"]]);
+    const updated = await call("PUT", `/api/themes/${key}`, {
+      as: "root",
+      headers: { "if-match": '"v1"' },
+      body: { theme: themeFile(key, "1.1.0") },
+    });
+    expect([updated.status, updated.res.headers.etag]).toEqual([200, '"v2"']);
+    // Not installed: the unknown path's 404.
+    const missing = await call("PUT", "/api/themes/invented-missing", {
+      as: "root",
+      headers: { "if-match": '"v1"' },
+      body: { theme: themeFile("invented-missing") },
+    });
+    expect([missing.status, missing.json]).toEqual([404, { error: "not_found" }]);
+    // The list: for system managers and site managers, not catalogers.
+    const listed = await call("GET", "/api/themes", { as: "manager" });
+    expect(listed.status).toBe(200);
+    expect((listed.json.themes as { theme: { key: string } }[]).map((t) => t.theme.key)).toContain(
+      key,
+    );
+    expect((await call("GET", "/api/themes", { as: "cataloger" })).status).toBe(403);
+  });
+
+  it("refuses a theme core refuses, with its issues", async () => {
+    const bad = { ...themeFile("invented-http-bad"), css: "body{}" };
+    const r = await call("POST", "/api/themes", { as: "root", body: { theme: bad } });
+    expect([r.status, issueCodes(r)]).toEqual([422, ["unknown_key"]]);
+    const extra = await call("POST", "/api/themes", {
+      as: "root",
+      body: { theme: themeFile("invented-http-extra"), install: true },
+    });
+    expect(extra.status).toBe(422);
+  });
+});
+
+describe("a site's theme settings over HTTP", () => {
+  it("are chosen with If-None-Match, changed with If-Match, refused in low contrast", async () => {
+    const key = "invented-http-site";
+    expect(
+      (await call("POST", "/api/themes", { as: "root", body: { theme: themeFile(key) } })).status,
+    ).toBe(201);
+    const none = await call("GET", `/api/sites/${w.a1}/theme`, { as: "manager" });
+    expect([none.status, none.json, none.res.headers.etag]).toEqual([
+      200,
+      { settings: null },
+      undefined,
+    ]);
+    expect(
+      (
+        await call("PUT", `/api/sites/${w.a1}/theme`, {
+          as: "manager",
+          body: { themeKey: key, adjustments: {} },
+        })
+      ).status,
+    ).toBe(428);
+    const low = await call("PUT", `/api/sites/${w.a1}/theme`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { themeKey: key, adjustments: { colors: { text: "#9a9a9a" } } },
+    });
+    expect(low.status).toBe(422);
+    expect(new Set(issueCodes(low))).toEqual(new Set(["low_contrast"]));
+    const saved = await call("PUT", `/api/sites/${w.a1}/theme`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { themeKey: key, adjustments: { colors: { muted: "#686868" } } },
+    });
+    expect([saved.status, saved.res.headers.etag]).toEqual([200, '"v1"']);
+    const settings = saved.json.settings as {
+      effective: { colors: Record<string, string> };
+      warnings: { foreground: string }[];
+    };
+    expect(settings.effective.colors.muted).toBe("#686868");
+    expect(settings.warnings.map((f) => f.foreground)).toContain("muted");
+    const read = await call("GET", `/api/sites/${w.a1}/theme`, { as: "manager" });
+    expect([read.status, read.res.headers.etag, read.json]).toEqual([200, '"v1"', saved.json]);
+    const stale = await call("PUT", `/api/sites/${w.a1}/theme`, {
+      as: "manager",
+      headers: { "if-match": '"v7"' },
+      body: { themeKey: key, adjustments: {} },
+    });
+    expect(stale.status).toBe(412);
+    const next = await call("PUT", `/api/sites/${w.a1}/theme`, {
+      as: "manager",
+      headers: { "if-match": '"v1"' },
+      body: { themeKey: key, adjustments: {} },
+    });
+    expect([next.status, next.res.headers.etag]).toEqual([200, '"v2"']);
+  });
+
+  it("answer the unknown path's 404 for any site out of reach, byte for byte", async () => {
+    const unknown = await call("GET", `/api/sites/${newSiteId()}/theme`, { as: "manager" });
+    expect(unknown.status).toBe(404);
+    for (const [who, site] of [
+      ["manager", w.a2],
+      ["manager", w.b1],
+      ["cataloger", w.a1],
+      ["stranger", w.a1],
+    ] as const) {
+      const r = await call("GET", `/api/sites/${site}/theme`, { as: who });
+      expect([who, site, shape(r)]).toEqual([who, site, shape(unknown)]);
+      const put = await call("PUT", `/api/sites/${site}/theme`, {
+        as: who,
+        headers: { "if-none-match": "*" },
+        body: { themeKey: "invented-http-site", adjustments: {} },
+      });
+      expect([who, site, put.status, put.json]).toEqual([who, site, 404, { error: "not_found" }]);
+    }
+  });
+});
