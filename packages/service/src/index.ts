@@ -110,6 +110,7 @@ export type {
   FileOperations,
   FileScanState,
   FileScanStatus,
+  QuarantineRelease,
   ListedFile,
   FileStoreProblem,
   FileStoreWarning,

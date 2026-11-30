@@ -503,7 +503,8 @@ export function isReleaseReason(value: unknown): value is string {
   return (
     typeof value === "string" &&
     value.trim() !== "" &&
-    [...value].length <= RELEASE_REASON_MAX &&
+    // Code points, as PostgreSQL's char_length counts them.
+    value.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "_").length <= RELEASE_REASON_MAX &&
     // eslint-disable-next-line no-control-regex
     !/[\u0000-\u001f\u007f-\u009f]/u.test(value)
   );
