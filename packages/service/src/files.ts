@@ -1864,7 +1864,9 @@ export function fileOperations(
             const latest = events.at(-1);
             if (marked !== undefined) {
               signing = Object.freeze({
-                signedOn: latest?.signedOn ?? marked.signedOn,
+                // The day as the accession gives it now: none once it was
+                // taken off, never an earlier one (Stage 2 review).
+                signedOn: latest === undefined ? marked.signedOn : latest.signedOn,
                 recordedBy: marked.recordedBy,
                 recordedByName: marked.recordedByName,
                 recordedAt: marked.recordedAt,

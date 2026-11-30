@@ -279,7 +279,7 @@ export interface DeedEvent {
   readonly recordedAt: string;
 }
 
-/** STAFF ONLY: the accession's deed changes, oldest first (at most 200). */
+/** STAFF ONLY: the accession's deed changes, oldest first (the newest 200 at most). */
 export async function readDeedEvents(
   db: Queryable,
   organizationId: OrganizationId,
@@ -303,10 +303,12 @@ export async function readDeedEvents(
     FROM public.accession_deed_events e
     JOIN public.users u ON u.id = e.recorded_by
     WHERE e.organization_id = ${organizationId}::uuid AND e.accession_id = ${accessionId}::uuid
-    ORDER BY e.recorded_at, e.accession_version
+    ORDER BY e.recorded_at DESC, e.accession_version DESC
     LIMIT 200`);
+  // The newest 200 (Stage 2 review: the oldest 200 left the deed panel
+  // showing a stale signing), handed back oldest first.
   return Object.freeze(
-    rows.map((r) =>
+    rows.reverse().map((r) =>
       Object.freeze({
         accessionVersion: r.accession_version,
         fromStatus: r.from_status,

@@ -359,7 +359,7 @@ describe("deed scans kept with the accession (T-066a)", () => {
       const rows = await w.db.rows<{ t: string; ok: boolean }>(sql`
         SELECT t, has_table_privilege(${role}, 'public.' || t, 'SELECT') AS ok
         FROM unnest(ARRAY['accession_files', 'accession_file_events', 'stored_contents',
-                          'stored_content_events']) AS t`);
+                          'stored_content_events', 'accession_deed_events']) AS t`);
       expect(rows.filter((r) => r.ok)).toEqual([]);
     } finally {
       await w.db.transaction(async (q) => {
@@ -432,6 +432,42 @@ describe("a deed marked signed in the change log (T-066c)", () => {
     expect(signing.recordedBy).toBe(w.manager);
     expect(signing.signedOn).toBe("2026-04-01");
     expect(typeof signing.recordedByName).toBe("string");
+
+    // The signing day taken off again, still signed: no day shown, not the old one
+    // (Stage 2 review).
+    await resave(id, w.donor, (d) => {
+      const rest = { ...d };
+      delete rest.deedSignedOn;
+      return rest;
+    });
+    const undated = await send(`/api/records/${lamp.id}/deed-of-gift`, { as: "manager" });
+    const still = (undated.json.accession as { signing: Record<string, unknown> }).signing;
+    expect(still.signedOn).toBeNull();
+    expect(still.recordedBy).toBe(w.manager);
+    await resave(id, w.donor, (d) => ({ ...d, deedSignedOn: "2026-04-01" }));
+
+    // Past 200 changes, the panel and the history go by the newest ones (Stage 2 review).
+    for (let n = 0; n < 101; n += 1) {
+      await resave(id, w.donor, (d) => {
+        const rest = { ...d };
+        delete rest.deedSignedOn;
+        return { ...rest, deedStatus: "sent" };
+      });
+      await resave(id, w.root, (d) => ({
+        ...d,
+        deedStatus: "signed",
+        deedSignedOn: "2026-05-05",
+      }));
+    }
+    const busy = await send(`/api/records/${lamp.id}/deed-of-gift`, { as: "manager" });
+    const newest = (busy.json.accession as { signing: Record<string, unknown> }).signing;
+    expect(newest.signedOn).toBe("2026-05-05");
+    expect(newest.recordedBy).toBe(w.root);
+    const long = await send(`/api/accessions/${id}/deed-history`, { as: "donor" });
+    const kept = long.json.events as { accessionVersion: number; signedOn: string | null }[];
+    expect(kept).toHaveLength(200);
+    expect(kept.at(-1)?.signedOn).toBe("2026-05-05");
+    expect(kept.at(-1)?.accessionVersion).toBeGreaterThan(kept[0]?.accessionVersion ?? 0);
 
     // Not signed any more: no signing on the panel.
     await resave(id, w.donor, (d) => {
