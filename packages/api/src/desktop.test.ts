@@ -1,11 +1,15 @@
 import { spawn } from "node:child_process";
 import {
   chmodSync,
+  chownSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
@@ -17,6 +21,8 @@ import { loadSecretKeyring } from "@oculus/db";
 import {
   appWindowArgs,
   browserCandidates,
+  changeableByOthers,
+  checkSettingsFolder,
   chooseDatabaseUrl,
   choosePort,
   DesktopError,
@@ -27,6 +33,9 @@ import {
   databaseLabel,
   instanceAnswers,
   instanceProof,
+  finishUpdateBackups,
+  noteUpdateBackup,
+  pruneUpdateBackups,
   readDesktopSettings,
   readLock,
   settingsFolder,
@@ -497,5 +506,322 @@ describe("loadOrCreateSecretKey with two-step set-ups in the database", () => {
     expect(existsSync(join(folder, "secret-key"))).toBe(false);
     loadOrCreateSecretKey(folder, {}, "linux", true);
     expect(loadOrCreateSecretKey(folder, {}, "linux", false).created).toBe(false);
+  });
+});
+
+describe("checkSettingsFolder (S-034c item 5)", () => {
+  const posix = process.platform !== "win32";
+  const me = (): number => statSync(folder).uid;
+  /**
+   * Makes `path` belong to someone else, as far as the check can tell:
+   * root really gives it away; anyone else asks the check about another
+   * user id. Returns the user id to check with.
+   */
+  function givenAway(path: string): number {
+    if (process.getuid?.() === 0) {
+      chownSync(path, 65_534, 65_534);
+      return 0;
+    }
+    return me() + 1;
+  }
+
+  it.runIf(posix)("accepts a folder, desktop.json and key only this person can change", () => {
+    writeFileSync(join(folder, "desktop.json"), "{}\n", { mode: 0o600 });
+    writeFileSync(join(folder, "secret-key"), "x\n", { mode: 0o600 });
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", me());
+      }),
+    ).toBeUndefined();
+  });
+
+  it.runIf(posix)("refuses a folder others can write to", () => {
+    chmodSync(folder, 0o777);
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", me());
+      }),
+    ).toBe("settings_exposed");
+    chmodSync(folder, 0o770);
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", me());
+      }),
+    ).toBe("settings_exposed");
+    // A sticky bit doesn't help the folder itself: others could add files to it.
+    chmodSync(folder, 0o1777);
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", me());
+      }),
+    ).toBe("settings_exposed");
+    chmodSync(folder, 0o755);
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", me());
+      }),
+    ).toBeUndefined();
+  });
+
+  it.runIf(posix)("refuses a desktop.json or key others can change", () => {
+    const settings = join(folder, "desktop.json");
+    writeFileSync(settings, "{}\n");
+    chmodSync(settings, 0o666);
+    let error: unknown;
+    try {
+      checkSettingsFolder(folder, "linux", me());
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(DesktopError);
+    expect((error as DesktopError).message).toContain(settings);
+    chmodSync(settings, 0o600);
+    const key = join(folder, "secret-key");
+    writeFileSync(key, "x\n");
+    chmodSync(key, 0o620);
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", me());
+      }),
+    ).toBe("settings_exposed");
+  });
+
+  it.runIf(posix)("names the path that is the problem and the remedy that fits it", () => {
+    const messageOf = (run: () => void): string => {
+      try {
+        run();
+      } catch (error) {
+        return error instanceof DesktopError ? error.message : "";
+      }
+      return "";
+    };
+    // A folder above the settings: the remedy names that folder, not the settings.
+    const inside = join(folder, "it's shared", "oculus");
+    mkdirSync(inside, { recursive: true, mode: 0o700 });
+    chmodSync(join(folder, "it's shared"), 0o777);
+    const mode = messageOf(() => {
+      checkSettingsFolder(inside, "linux", me());
+    });
+    expect(mode).toContain(`chmod go-w '${join(folder, "it'\\''s shared")}'`);
+    expect(mode).not.toContain("chown");
+    chmodSync(join(folder, "it's shared"), 0o700);
+    // Another account's: changing the mode wouldn't help.
+    const settings = join(inside, "desktop.json");
+    writeFileSync(settings, "{}\n", { mode: 0o600 });
+    const uid = givenAway(settings);
+    const owner = messageOf(() => {
+      checkSettingsFolder(inside, "linux", uid);
+    });
+    expect(owner).toContain("belongs to another account");
+    expect(owner).toContain("chown");
+    expect(owner).not.toContain("chmod");
+  });
+
+  it.runIf(posix)("refuses a folder or file that belongs to another account", () => {
+    const settings = join(folder, "desktop.json");
+    writeFileSync(settings, "{}\n", { mode: 0o600 });
+    const uid = givenAway(settings);
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", uid);
+      }),
+    ).toBe("settings_exposed");
+  });
+
+  it.runIf(posix)(
+    "refuses a folder inside one others can write to, unless it is sticky (as /tmp)",
+    () => {
+      const shared = join(folder, "shared");
+      const inside = join(shared, "oculus");
+      mkdirSync(inside, { recursive: true, mode: 0o700 });
+      chmodSync(shared, 0o777);
+      expect(
+        codeOf(() => {
+          checkSettingsFolder(inside, "linux", me());
+        }),
+      ).toBe("settings_exposed");
+      chmodSync(shared, 0o1777);
+      expect(
+        codeOf(() => {
+          checkSettingsFolder(inside, "linux", me());
+        }),
+      ).toBeUndefined();
+    },
+  );
+
+  it.runIf(posix)("follows a symbolic link to where the file really is", () => {
+    const elsewhere = join(folder, "elsewhere");
+    mkdirSync(elsewhere, { mode: 0o700 });
+    const real = join(elsewhere, "desktop.json");
+    writeFileSync(real, "{}\n", { mode: 0o600 });
+    const inside = join(folder, "oculus");
+    mkdirSync(inside, { mode: 0o700 });
+    symlinkSync(real, join(inside, "desktop.json"));
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(inside, "linux", me());
+      }),
+    ).toBeUndefined();
+    chmodSync(elsewhere, 0o777);
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(inside, "linux", me());
+      }),
+    ).toBe("settings_exposed");
+    expect(changeableByOthers(join(inside, "desktop.json"), me())).toContain(elsewhere);
+  });
+
+  it("has nothing to check for a missing folder, or on Windows", () => {
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(join(folder, "missing"), "linux", 1000);
+      }),
+    ).toBeUndefined();
+    if (posix) chmodSync(folder, 0o777);
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "win32", 1000);
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("pruneUpdateBackups (S-034c item 13)", () => {
+  const name = (month: number): string =>
+    `before-update-2026-${String(month).padStart(2, "0")}-01T00-00-00-000Z.oculus-backup`;
+
+  it("keeps the newest, by the time in the name, and removes the rest", () => {
+    for (const month of [3, 1, 2, 5, 4]) writeFileSync(join(folder, name(month)), "x");
+    expect(pruneUpdateBackups(folder, 2).sort()).toEqual([name(1), name(2), name(3)]);
+    expect(readdirSync(folder).sort()).toEqual([name(4), name(5)]);
+  });
+
+  it("never touches other names, folders or symbolic links", () => {
+    for (const month of [1, 2, 3]) writeFileSync(join(folder, name(month)), "x");
+    const others = [
+      "my-backup.oculus-backup",
+      "before-update-2025-12-01T00-00-00-000Z.oculus-backup.tmp",
+      "before-update-renamed.oculus-backup",
+    ];
+    for (const other of others) writeFileSync(join(folder, other), "x");
+    mkdirSync(join(folder, name(0)));
+    const target = join(folder, "target");
+    writeFileSync(target, "x");
+    symlinkSync(target, join(folder, "before-update-2025-11-01T00-00-00-000Z.oculus-backup"));
+    expect(pruneUpdateBackups(folder, 1).sort()).toEqual([name(1), name(2)]);
+    const left = readdirSync(folder);
+    for (const other of [...others, name(0), name(3), "target"]) expect(left).toContain(other);
+    expect(left).toContain("before-update-2025-11-01T00-00-00-000Z.oculus-backup");
+  });
+
+  it("always keeps the backup just made, and at least one", () => {
+    for (const month of [1, 2, 3]) writeFileSync(join(folder, name(month)), "x");
+    expect(pruneUpdateBackups(folder, 0, name(1)).sort()).toEqual([name(2)]);
+    expect(readdirSync(folder).sort()).toEqual([name(1), name(3)]);
+  });
+
+  it("does nothing for a missing folder", () => {
+    expect(pruneUpdateBackups(join(folder, "missing"), 5)).toEqual([]);
+  });
+
+  // From S-034c's reviews: migrations commit one file at a time, so each
+  // retry of a failing update backed up a half-updated database and pruned;
+  // after `keep` retries the backup of the database as it was had gone.
+  const NOTE = "update-not-finished";
+  const X = "oculus as me on localhost";
+  const noted = (): string => readFileSync(join(folder, NOTE), "utf8").split("\n")[0] ?? "";
+
+  it("keeps the backup made before an update's first try, however many retries it took", () => {
+    writeFileSync(join(folder, name(1)), "an earlier update");
+    // The first try: its backup is noted. Nothing is pruned while it fails.
+    writeFileSync(join(folder, name(2)), "the database as it was");
+    noteUpdateBackup(folder, name(2), X);
+    for (const month of [3, 4, 5, 6]) {
+      writeFileSync(join(folder, name(month)), "half updated");
+      noteUpdateBackup(folder, name(month), X);
+    }
+    expect(noted()).toBe(name(2));
+    // The update goes in at last.
+    expect(finishUpdateBackups(folder, 2, X, name(6)).sort()).toEqual([name(1), name(3), name(4)]);
+    expect(readdirSync(folder).sort()).toEqual([name(2), name(5), name(6)]);
+    // The next update starts its own note.
+    writeFileSync(join(folder, name(7)), "x");
+    noteUpdateBackup(folder, name(7), X);
+    expect(noted()).toBe(name(7));
+    expect(finishUpdateBackups(folder, 2, X, name(7)).sort()).toEqual([name(2), name(5)]);
+    expect(readdirSync(folder).sort()).toEqual([name(6), name(7)]);
+  });
+
+  it("an update finished by hand takes the note away, and a start with nothing to update prunes nothing", () => {
+    for (const month of [1, 2, 3]) writeFileSync(join(folder, name(month)), "x");
+    expect(finishUpdateBackups(folder, 1, X)).toEqual([]);
+    expect(readdirSync(folder).sort()).toEqual([name(1), name(2), name(3)]);
+    noteUpdateBackup(folder, name(1), X);
+    expect(finishUpdateBackups(folder, 1, X).sort()).toEqual([name(2)]);
+    expect(readdirSync(folder).sort()).toEqual([name(1), name(3)]);
+  });
+
+  it("with backups turned off, a finished update still takes the note away and removes no backup", () => {
+    for (const month of [1, 2, 3]) writeFileSync(join(folder, name(month)), "x");
+    noteUpdateBackup(folder, name(1), X);
+    // As the launcher calls it when "backupBeforeUpdate" is false.
+    expect(finishUpdateBackups(folder, Number.MAX_SAFE_INTEGER, X)).toEqual([]);
+    expect(readdirSync(folder).sort()).toEqual([name(1), name(2), name(3)]);
+    // So the next update's first backup is noted, not mistaken for a retry's.
+    noteUpdateBackup(folder, name(3), X);
+    expect(noted()).toBe(name(3));
+  });
+
+  it("a note cut short, empty, or naming a backup that is gone is replaced by the next try's", () => {
+    for (const month of [1, 2]) writeFileSync(join(folder, name(month)), "x");
+    for (const broken of ["", "before-update-2026", `${name(9)}\n${X}\n`]) {
+      writeFileSync(join(folder, NOTE), broken);
+      noteUpdateBackup(folder, name(1), X);
+      expect(noted()).toBe(name(1));
+      rmSync(join(folder, NOTE));
+    }
+  });
+
+  it("an unusable note prunes nothing, removes nothing but itself, and never follows a link", () => {
+    for (const month of [1, 2, 3]) writeFileSync(join(folder, name(month)), "x");
+    writeFileSync(join(folder, "mine.oculus-backup"), "x");
+    const all = [name(1), name(2), name(3), "mine.oculus-backup"].sort();
+    // Naming something that isn't the launcher's.
+    writeFileSync(join(folder, NOTE), "../mine.oculus-backup\n");
+    expect(finishUpdateBackups(folder, 1, X, name(3))).toEqual([]);
+    expect(readdirSync(folder).sort()).toEqual(all);
+    // A link: removed itself, its target untouched, nothing pruned.
+    symlinkSync(join(folder, name(1)), join(folder, NOTE));
+    expect(finishUpdateBackups(folder, 1, X)).toEqual([]);
+    expect(readdirSync(folder).sort()).toEqual(all);
+    // A folder can't be removed or replaced: nothing is ever pruned past it.
+    mkdirSync(join(folder, NOTE));
+    writeFileSync(join(folder, NOTE, "kept"), "x");
+    noteUpdateBackup(folder, name(3), X);
+    expect(finishUpdateBackups(folder, 1, X, name(3))).toEqual([]);
+    expect(readdirSync(folder).sort()).toEqual([...all, NOTE].sort());
+    expect(readdirSync(join(folder, NOTE))).toEqual(["kept"]);
+  });
+
+  it("another database's unfinished update keeps its note and its first backup", () => {
+    for (const month of [1, 2, 3, 4]) writeFileSync(join(folder, name(month)), "x");
+    noteUpdateBackup(folder, name(1), X);
+    const other = "another as me on localhost";
+    // A start on an up-to-date database changes nothing.
+    expect(finishUpdateBackups(folder, 1, other)).toEqual([]);
+    expect(noted()).toBe(name(1));
+    // An update of the other database prunes, but not X's way back.
+    expect(finishUpdateBackups(folder, 1, other, name(4)).sort()).toEqual([name(2), name(3)]);
+    expect(noted()).toBe(name(1));
+    expect(readdirSync(folder).sort()).toEqual([name(1), name(4), NOTE].sort());
+  });
+
+  it("reads keepUpdateBackups from desktop.json, a whole number from 1 to 1000", () => {
+    writeFileSync(join(folder, "desktop.json"), JSON.stringify({ keepUpdateBackups: 3 }));
+    expect(readDesktopSettings(folder).keepUpdateBackups).toBe(3);
+    for (const bad of [0, 1001, 2.5, "3", null]) {
+      writeFileSync(join(folder, "desktop.json"), JSON.stringify({ keepUpdateBackups: bad }));
+      expect(codeOf(() => readDesktopSettings(folder))).toBe("settings_invalid");
+    }
   });
 });
