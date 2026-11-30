@@ -12,6 +12,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 ## 2026-11-30 16:20 CT — F1 — S-077 The file jobs' views: every kind of file, whatever order the branches merge in
 
+## 2026-11-30 16:00 CT — W13 (second session) — T-049 Admin: review queue (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-049 (W4's autopilot/T-049 with main). Review fixes on the proposals section: the decisions are offered only to people who may publish on the site; a decision's result is a status message and focus stays in the section; refusals are worded by what happened and the list is read again; records of no site are listed; the controls are grouped under the record's name; the list route's summary carries the record's title and site. The end-to-end pass now covers the review page with a change waiting (Alfa, and approving by keyboard).
+- Decisions: none. Filed S-098 (show what a proposal changes before it is approved; a Propose button and a withdraw screen are still missing).
+- Review: full. Independent subagent review: the SQL join and `FOR UPDATE OF p` are sound and no title reaches someone who may not see the record; five should-fix on the screen (four fixed, the missing comparison filed as S-098).
+- Gate: PASS · tests_passing 5863 on this branch at the full run (5 of them new), the end-to-end pass with the review page included · npm audit clean. Main gained other workers' merges during the run: merged again, then format, typecheck and this change's tests rather than another full run (as for the rest of the chain). The floor stays main's.
+- Next: S-085, S-086 and S-098 (the approval step's follow-ups), or the next built branch
 ## 2026-11-30 15:59 CT — W15 — T-059c2 EAD import: saving the plan through the service (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-059c2 (W3's autopilot/T-059c2 with main; migration 0077 renumbered 0127; `service.ts` taken from main with the import's changes applied again, `createOne` still line for line main's `createRecord`). Review fixes with tests: the staff-only mark of imported units is kept (`ead_imports.staff_only_record_ids`, the count in the answer, a first line in each such draft's staff notes); one import makes at most 5,000 units, refused before planning; `fitLevels` rewritten so every tree passes the arrangement (an item over a fonds-level unit passed the dry run and failed at the end; a collection over a subfonds was flattened to files); the file's own identifier is kept to 1,000 characters; the dry run's list of earlier imports leaves out the record ID and the person for someone who can't view that record; the file is read and planned before the arrangement lock.
