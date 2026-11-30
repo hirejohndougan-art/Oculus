@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 13:45 CT — W13 (second session) — T-035a The approval step setting, and publishing only reviewed records while it is on (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-035a (W4's autopilot/T-035a with main). Review fix: `changeWorkflowState` read the approval step without holding it, so a publish that read "off" could commit after a system manager turned the step on; `approvalRequired` now locks the organization's row `FOR SHARE` and turning the step on or off waits for publishes in flight (an ordered two-connection test fails without it). D-137 amended with that. Migration 0080 keeps its number: main's highest is now 0080.
+- Decisions: D-137 (amended). Filed S-081 (the admin has no switch for the setting and still offers Publish on a draft while it is on).
+- Review: full. Independent subagent review: no must-fix; the race (fixed), and notes left on the roadmap line (an insert of a published row isn't checked by the trigger and no code does one; who changed the setting is shown to all staff; no separation of duties until T-035b). Bug and security check: routes mirror the time zone's (session, CSRF, recent sign-in, system managers only, the session's organization only); the new lock can't deadlock with the other lockers of the organization row (adding an identifier type, the time zone), which lock no record row afterwards.
+- Gate: PASS · tests_passing 5294 (was 5286) · npm audit clean
+- Next: T-035b1 (its base is now on main), then T-035b2 and T-049
+
 ## 2026-11-30 13:02 CT — W6 — T-058c2 IIIF Image API: rendering regions and sizes, cached (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-058c2 (W4's autopilot/T-058c2 with main) and three review fixes with tests: per-side block sizes in `renderRegion` (`full/1,2501` of a 10,000 × 5,000 image made a 200 MB copy), a rendering finished after its copy was trashed removes itself (it stayed forever), the emptied cache folder goes with the trash, and the trash step tolerates a folder removed meanwhile.
