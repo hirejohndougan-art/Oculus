@@ -244,6 +244,9 @@ describe("the record editor's form", () => {
   });
 });
 
+/** The question before an imported staff-only unit is published (S-096b). */
+const ASK_STAFF_ONLY = "Publish a unit that was marked staff-only?";
+
 describe("workflow and delete", () => {
   it("publishes with If-Match and shows why it can't when the server refuses", async () => {
     const sent = server([200, recordReply({ can: ALL })], {
@@ -264,6 +267,83 @@ describe("workflow and delete", () => {
     expect(screen.getByText("Choose a rights statement.")).toBeTruthy();
     const post = sent.find((s) => s.path === `${API}/publish`);
     expect(post?.headers["if-match"]).toBe('"v3"');
+  });
+
+  // S-096b (D-188): an imported unit its finding aid marked staff-only.
+  it("says a unit was marked staff-only and asks before publishing it, sending the confirmation only then", async () => {
+    const sent = server(
+      [200, { ...recordReply({ can: ALL }), staffOnlyImport: { unit: true, above: false } }],
+      { [`POST ${API}/publish`]: [200, {}] },
+    );
+    renderAt(PATH);
+    await opened();
+    expect(
+      screen.getByText(
+        /The finding aid this unit was imported from marked it staff-only\..*You will be asked to confirm that you have read it when you publish it\./,
+      ),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    // Nothing is sent until the person confirms; saying no sends nothing.
+    const asked = await screen.findByRole("region", { name: ASK_STAFF_ONLY });
+    expect(sent.some((s) => s.path === `${API}/publish`)).toBe(false);
+    await userEvent.click(within(asked).getByRole("button", { name: "Don't publish" }));
+    expect(screen.queryByRole("region", { name: ASK_STAFF_ONLY })).toBeNull();
+    expect(sent.some((s) => s.path === `${API}/publish`)).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await userEvent.click(
+      within(await screen.findByRole("region", { name: ASK_STAFF_ONLY })).getByRole("button", {
+        name: "I have read it. Publish",
+      }),
+    );
+    expect(await screen.findByText("Published. It is on the public site now.")).toBeTruthy();
+    const posts = sent.filter((s) => s.path === `${API}/publish`);
+    expect(posts.map((s) => s.body)).toEqual([{ confirmStaffOnlyRead: true }]);
+    expect(posts[0]?.headers["if-match"]).toBe('"v3"');
+  });
+
+  it("asks too when only the server knows the unit is marked, and sends no confirmation for other records", async () => {
+    let confirmed = false;
+    const sent = server([200, recordReply({ can: ALL })], {
+      [`POST ${API}/publish`]: (s) => {
+        confirmed = (s.body as { confirmStaffOnlyRead?: boolean }).confirmStaffOnlyRead === true;
+        return confirmed ? [200, {}] : [409, { error: "staff_only_unconfirmed", issues: [] }];
+      },
+    });
+    renderAt(PATH);
+    await opened();
+    expect(screen.queryByText(/marked it staff-only/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await userEvent.click(
+      within(await screen.findByRole("region", { name: ASK_STAFF_ONLY })).getByRole("button", {
+        name: "I have read it. Publish",
+      }),
+    );
+    expect(await screen.findByText("Published. It is on the public site now.")).toBeTruthy();
+    expect(sent.filter((s) => s.path === `${API}/publish`).map((s) => s.body)).toEqual([
+      {},
+      { confirmStaffOnlyRead: true },
+    ]);
+  });
+
+  it("tells someone who can't publish, and a unit under a marked one, why it can't be published yet", async () => {
+    server([
+      200,
+      { ...recordReply({ can: CATALOGER }), staffOnlyImport: { unit: true, above: false } },
+    ]);
+    renderAt(PATH);
+    await opened();
+    expect(
+      screen.getByText(/Someone who may publish has to confirm that they have read it first\./),
+    ).toBeTruthy();
+    cleanup();
+    server([200, { ...recordReply({ can: ALL }), staffOnlyImport: { unit: true, above: true } }]);
+    renderAt(PATH);
+    await opened();
+    expect(
+      screen.getByText(
+        /A unit above this one was marked staff-only .* nobody has confirmed reading it yet\./,
+      ),
+    ).toBeTruthy();
   });
 
   it("says when the template has no Dublin Core mapping, so no public site shows the record (T-050e)", async () => {

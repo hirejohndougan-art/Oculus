@@ -651,6 +651,9 @@ describe("EAD import: the Stage 2 review's fixes", () => {
     expect(await markOf(w.cataloger, "Invented appraisal")).toEqual({ unit: true, above: true });
     expect(await markOf(w.cataloger, "Open letters")).toBeUndefined();
     expect(await markOf(w.root, "Invented donor file")).toEqual({ unit: true, above: false });
+    // Someone who can only read it isn't told.
+    expect(await markOf(w.reader, "Invented donor file")).toBeUndefined();
+    expect(await markOf(w.reader, "Invented appraisal")).toBeUndefined();
     // Confirmed with its publish, the unit's mark is gone, and the unit under it is no longer held by it.
     const all = await s.owner.rows<{ id: RecordId }>(sql`
       SELECT id::text AS id FROM public.records WHERE organization_id = ${w.org}::uuid`);

@@ -68,6 +68,13 @@ interface Status {
   readonly text: string;
 }
 
+/** An imported unit its finding aid marked staff-only, not yet confirmed (S-096b, D-188). */
+const STAFF_ONLY_UNIT =
+  "The finding aid this unit was imported from marked it staff-only. Its title, dates, names, identifiers and links are in ordinary fields, which the public site shows once it is published: read it through before publishing.";
+/** A unit under one that is marked and unconfirmed: its inherited values would go public. */
+const STAFF_ONLY_ABOVE =
+  "A unit above this one was marked staff-only in the finding aid it was imported from, and nobody has confirmed reading it yet. This unit can't be published until that one has been published once, with the confirmation.";
+
 /** After publishing a record whose template has no Dublin Core mapping (D-096). */
 const PUBLISHED_UNSHOWN =
   "Published, but no public site shows it yet: its template has no Dublin Core mapping that fits it.";
@@ -299,6 +306,8 @@ function Editor(props: EditorProps) {
   const [moveIssues, setMoveIssues] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
+  // Publishing an imported staff-only unit asks first (S-096b, D-188).
+  const [askStaffOnly, setAskStaffOnly] = useState(false);
   const lastChecked = useRef("");
   const leaving = useRef(false);
 
@@ -461,15 +470,21 @@ function Editor(props: EditorProps) {
     await queries.invalidateQueries({ queryKey: recordKey(reply.record.id) });
   }
 
-  async function move(which: WorkflowMove) {
+  async function move(which: WorkflowMove, confirmedStaffOnly = false) {
     if (reply === undefined || busy) return;
+    // An imported unit its finding aid marked staff-only: the server
+    // publishes it only with the person's word that they have read it.
+    if (which === "publish" && reply.staffOnlyImport?.unit === true && !confirmedStaffOnly) {
+      setAskStaffOnly(true);
+      return;
+    }
     setBusy(true);
     setStatus(undefined);
     setMoveIssues([]);
     try {
       await api(`${base}/${which}`, {
         method: "POST",
-        body: {},
+        body: confirmedStaffOnly ? { confirmStaffOnlyRead: true } : {},
         ifMatch: reply.version,
         site: siteId,
       });
@@ -484,6 +499,15 @@ function Editor(props: EditorProps) {
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
         setConflict({ changed: [] });
+      } else if (
+        which === "publish" &&
+        !confirmedStaffOnly &&
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.code === "staff_only_unconfirmed"
+      ) {
+        // The page didn't know yet (it was loaded before the import's mark was read): ask now.
+        setAskStaffOnly(true);
       } else {
         const found = error instanceof ApiError ? issuesIn(error.body) : [];
         if (found.length > 0) {
@@ -566,6 +590,35 @@ function Editor(props: EditorProps) {
       {moves.length > 0 && dirty ? (
         <p className={styles.meta}>Save or discard your changes before changing the status.</p>
       ) : null}
+      {reply?.staffOnlyImport !== undefined && state !== "published" ? (
+        <Note tone="amber">
+          {reply.staffOnlyImport.above
+            ? STAFF_ONLY_ABOVE
+            : can.publish
+              ? `${STAFF_ONLY_UNIT} You will be asked to confirm that you have read it when you publish it.`
+              : `${STAFF_ONLY_UNIT} Someone who may publish has to confirm that they have read it first.`}
+        </Note>
+      ) : null}
+      <ConfirmPanel
+        isOpen={askStaffOnly}
+        title="Publish a unit that was marked staff-only?"
+        confirmLabel="I have read it. Publish"
+        cancelLabel="Don't publish"
+        busy={busy}
+        onCancel={() => {
+          setAskStaffOnly(false);
+        }}
+        onConfirm={() => {
+          setAskStaffOnly(false);
+          void move("publish", true);
+        }}
+      >
+        <p>
+          The finding aid this unit was imported from marked it staff-only. Its title, dates, names,
+          identifiers and links are in ordinary fields, so publishing puts them on the public site.
+          Your confirmation is kept in the record's history with your name.
+        </p>
+      </ConfirmPanel>
       {unmapped && (state === "published" || can.publish) ? (
         <Note tone="amber">
           {state === "published"

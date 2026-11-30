@@ -510,7 +510,7 @@ export interface ReadRecord {
    */
   readonly inherited: readonly InheritedValue[];
   /**
-   * For an archival unit an EAD import made (S-096b, D-188), told only to
+   * For a record an EAD import made (S-096b, D-188), told only to
    * someone who may edit or publish it, and only while it holds: `unit`,
    * the file marked this unit staff-only and nobody has confirmed reading
    * it; `above`, a unit above it is such a unit. Either keeps it from
@@ -3222,7 +3222,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         // those who may change or publish it, so the editor can say so
         // before they try; never while it is published (nothing is asked then).
         let staffOnlyImport: ReadRecord["staffOnlyImport"];
-        if (record.kind === "archival_unit" && (can.edit || can.publish)) {
+        if (can.edit || can.publish) {
           const unit = await staffOnlyReviewPending(tx, who.organizationId, recordId);
           const above = await underUnconfirmedStaffOnly(tx, who.organizationId, recordId);
           if (unit || above) staffOnlyImport = Object.freeze({ unit, above });
