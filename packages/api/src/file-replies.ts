@@ -250,6 +250,88 @@ export function fileReply(input: FileReplyInput): FileReply {
   return reply;
 }
 
+/**
+ * Set on IIIF Image API replies (T-058c3, D-136) in place of
+ * `FILE_SECURITY_HEADERS`: the same, except that another site may load
+ * them (`Cross-Origin-Resource-Policy: cross-origin`, and CORS for anyone,
+ * `Access-Control-Allow-Origin: *`, never with credentials), as the
+ * Image API asks of level 1 servers (compliance §4: CORS) so that viewers
+ * and manifests on other sites can show published images. Only replies made
+ * by `iiifImageReply` (a JPEG Oculus rendered itself) and `iiifInfoReply`
+ * (an image information document) get them; a stored file never does.
+ */
+export const IIIF_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
+  ...FILE_SECURITY_HEADERS,
+  "cross-origin-resource-policy": "cross-origin",
+  "access-control-allow-origin": "*",
+  link: '<http://iiif.io/api/image/3/level1.json>;rel="profile"',
+});
+
+/** The biggest IIIF reply (16 MiB; a 3,000 × 3,000 JPEG is far smaller). */
+export const MAX_IIIF_REPLY = 16 * 2 ** 20;
+
+const iiifMade = new WeakSet<object>();
+
+/** Whether `value` is a reply `iiifImageReply` or `iiifInfoReply` made. */
+export function isIiifReply(value: unknown): value is FileReply {
+  return typeof value === "object" && value !== null && iiifMade.has(value);
+}
+
+/**
+ * A rendered IIIF image: JPEG bytes Oculus's own decoder process made
+ * (T-058c2), never a stored file. Checked to start with a JPEG's SOI and
+ * APP0/DQT marker, sent inline as `image/jpeg`.
+ */
+export function iiifImageReply(jpeg: Uint8Array): FileReply {
+  if (
+    !(jpeg instanceof Uint8Array) ||
+    jpeg.byteLength < 4 ||
+    jpeg.byteLength > MAX_IIIF_REPLY ||
+    jpeg[0] !== 0xff ||
+    jpeg[1] !== 0xd8 ||
+    jpeg[2] !== 0xff
+  ) {
+    throw new Error("a IIIF image reply is a JPEG");
+  }
+  const headers = Object.freeze({
+    "content-type": "image/jpeg",
+    "content-disposition": "inline",
+    "content-length": String(jpeg.byteLength),
+  });
+  const reply: FileReply = Object.freeze({
+    headers,
+    body: Buffer.from(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength),
+  });
+  made.add(reply);
+  iiifMade.add(reply);
+  return reply;
+}
+
+/**
+ * An image information document (IIIF Image API §5.1): JSON-LD with the
+ * Image API's profile, as `application/ld+json`. Only an object whose
+ * `type` is `ImageService3` and `@context` the Image API's.
+ */
+export function iiifInfoReply(info: Readonly<Record<string, unknown>>): FileReply {
+  if (
+    typeof info !== "object" ||
+    info["@context"] !== "http://iiif.io/api/image/3/context.json" ||
+    info.type !== "ImageService3"
+  ) {
+    throw new Error("a IIIF information reply is an ImageService3 document");
+  }
+  const bytes = Buffer.from(JSON.stringify(info), "utf8");
+  if (bytes.byteLength > MAX_IIIF_REPLY) throw new Error("the IIIF information is too large");
+  const headers = Object.freeze({
+    "content-type": 'application/ld+json;profile="http://iiif.io/api/image/3/context.json"',
+    "content-length": String(bytes.byteLength),
+  });
+  const reply: FileReply = Object.freeze({ headers, body: bytes });
+  made.add(reply);
+  iiifMade.add(reply);
+  return reply;
+}
+
 /** The start every OAI-PMH reply has: the XML declaration, then OAI-PMH's root element. */
 export const OAI_PMH_PROLOGUE =
   '<?xml version="1.0" encoding="UTF-8"?>\n<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"';

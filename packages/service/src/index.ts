@@ -154,3 +154,5 @@ export type {
   UnexplainedLoanMoves,
 } from "./loans.js";
 export type { SiteLogoContent, SiteLogoOperations, SiteLogoView } from "./site-logos.js";
+export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
+export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";

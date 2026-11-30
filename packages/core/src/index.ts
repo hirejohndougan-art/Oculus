@@ -787,3 +787,19 @@ export type {
   ContrastFinding,
   ContrastReport,
 } from "./themes.js";
+export {
+  iiifImageRequest,
+  iiifImageInformation,
+  iiifListed,
+  IIIF_OUTPUT_LIMITS,
+  IIIF_TILE_WIDTH,
+} from "./iiif-image.js";
+export type {
+  IiifAnswer,
+  IiifImageInformation,
+  IiifImageRequest,
+  IiifLimits,
+  IiifRefusal,
+  IiifRendering,
+  ImageSize,
+} from "./iiif-image.js";
