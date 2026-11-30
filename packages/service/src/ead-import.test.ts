@@ -12,11 +12,13 @@ import {
   templateFromPreset,
   type Issue,
   type OrganizationId,
+  type RecordId,
   type SiteId,
   type UserId,
   type Validated,
 } from "@oculus/core";
 import {
+  changeWorkflowState,
   grantPublicReaderRole,
   grantWriterRole,
   insertIdentifierType,
@@ -24,6 +26,7 @@ import {
   insertTemplateVersion,
   migrate,
   openDatabase,
+  readStoredRecord,
   sql,
   type Database,
   type Queryable,
@@ -408,6 +411,170 @@ describe("EAD import: the Stage 2 review's fixes", () => {
     }
     const again = ok(await service.planEadImport(at(w, w.cataloger), input({ content })));
     expect(again.earlier.map((e) => e.staffOnlyUnits)).toEqual([2]);
+  });
+
+  it("publishes an imported staff-only unit only after a person who may publish confirms reading it (S-096a)", async () => {
+    await ready();
+    const w = await world();
+    const content = xml(
+      `<dsc><c level="series" audience="internal"><did><unittitle>Invented donor file</unittitle></did><c level="file"><did><unittitle>Invented appraisal</unittitle></did></c></c><c level="file"><did><unittitle>Open letters</unittitle></did></c></dsc>`,
+    );
+    ok(await service.importEad(at(w, w.cataloger), input({ content })));
+    const unit = async (title: string) => {
+      const [row] = await s.owner.rows<{ id: RecordId; version: number; state: string }>(sql`
+        SELECT id::text AS id, version, workflow_state AS state FROM public.records
+        WHERE organization_id = ${w.org}::uuid AND title = ${title}`);
+      if (row === undefined) throw new Error(`no unit ${title}`);
+      return row;
+    };
+    // Every unit gets a rights statement, so only the mark stands in a publish's way.
+    const all = await s.owner.rows<{ id: RecordId }>(sql`
+      SELECT id::text AS id FROM public.records WHERE organization_id = ${w.org}::uuid`);
+    for (const { id } of all) {
+      const stored = ok(await readStoredRecord(s.owner, w.org, id));
+      ok(
+        await service.updateRecord(
+          at(w, w.root),
+          id,
+          {
+            ...stored.record,
+            fields: {
+              ...stored.record.fields,
+              rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" },
+            },
+          },
+          { expectedVersion: stored.version },
+        ),
+      );
+    }
+    const confirmations = () =>
+      s.owner.rows<{ record: string; by: string }>(sql`
+        SELECT record_id::text AS record, confirmed_by AS by FROM public.ead_staff_only_reviews
+        WHERE organization_id = ${w.org}::uuid ORDER BY confirmed_at`);
+    const [top] = await s.owner.rows<{ id: RecordId; version: number }>(sql`
+      SELECT id::text AS id, version FROM public.records
+      WHERE organization_id = ${w.org}::uuid AND parent_id IS NULL`);
+    if (top === undefined) throw new Error("no top unit");
+    const root = at(w, w.root);
+
+    // Unmarked units publish as before, with nothing to confirm.
+    ok(await service.publish(root, top.id, { expectedVersion: top.version }));
+    const open = await unit("Open letters");
+    ok(await service.publish(root, open.id, { expectedVersion: open.version }));
+
+    // A marked unit: refused without the confirmation, and it stays a draft.
+    const series = await unit("Invented donor file");
+    const plain = await service.publish(root, series.id, { expectedVersion: series.version });
+    expect(codes(plain)).toEqual(["staff_only_unconfirmed"]);
+    expect(
+      codes(
+        await service.publish(root, series.id, {
+          expectedVersion: series.version,
+          confirmStaffOnlyRead: false,
+        }),
+      ),
+    ).toEqual(["staff_only_unconfirmed"]);
+    expect(
+      codes(
+        await service.publish(root, series.id, {
+          expectedVersion: series.version,
+          confirmStaffOnlyRead: "yes",
+        } as never),
+      ),
+    ).toEqual(["invalid_option"]);
+    // Someone who may not publish learns nothing of the mark, confirming or not.
+    const denied = await service.publish(at(w, w.cataloger), series.id, {
+      expectedVersion: series.version,
+      confirmStaffOnlyRead: true,
+    });
+    expect(denied.ok).toBe(false);
+    expect(codes(denied)).not.toContain("staff_only_unconfirmed");
+    expect(
+      codes(
+        await service.publish(at(w, w.cataloger), series.id, { expectedVersion: series.version }),
+      ),
+    ).toEqual(codes(denied));
+    // The other workflow actions take no confirmation.
+    expect(
+      codes(
+        await service.submitForReview(root, series.id, {
+          expectedVersion: series.version,
+          confirmStaffOnlyRead: true,
+        }),
+      ),
+    ).toEqual(["unknown_property"]);
+    // Past the service, the database refuses it for any writer.
+    await expect(
+      s.owner.transaction((q) =>
+        changeWorkflowState(q, w.org, series.id, "publish", {
+          expectedVersion: series.version,
+          actor: actorOf(w.root),
+        }),
+      ),
+    ).rejects.toThrow(/staff-only/);
+    // A confirmation whose publish doesn't go through is not kept.
+    expect(
+      codes(
+        await service.publish(root, series.id, {
+          expectedVersion: series.version + 5,
+          confirmStaffOnlyRead: true,
+        }),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect((await unit("Invented donor file")).state).toBe("draft");
+    expect(await confirmations()).toEqual([]);
+
+    // Through review too: sent for review, it still needs the confirmation.
+    const sent = ok(
+      await service.submitForReview(root, series.id, { expectedVersion: series.version }),
+    );
+    expect(
+      codes(await service.publish(root, series.id, { expectedVersion: sent.version })),
+    ).toEqual(["staff_only_unconfirmed"]);
+
+    // Confirmed: published, with who confirmed kept.
+    const published = ok(
+      await service.publish(root, series.id, {
+        expectedVersion: sent.version,
+        confirmStaffOnlyRead: true,
+      }),
+    );
+    expect(published.state).toBe("published");
+    expect(await confirmations()).toEqual([{ record: series.id, by: actorOf(w.root) }]);
+    // The unit under it has its own mark and its own confirmation.
+    const under = await unit("Invented appraisal");
+    expect(
+      codes(await service.publish(root, under.id, { expectedVersion: under.version })),
+    ).toEqual(["staff_only_unconfirmed"]);
+    // Once confirmed, withdrawing and publishing again asks nothing more.
+    const withdrawn = ok(
+      await service.withdraw(root, series.id, { expectedVersion: published.version }),
+    );
+    ok(await service.publish(root, series.id, { expectedVersion: withdrawn.version }));
+    expect(await confirmations()).toHaveLength(1);
+
+    // A confirmation is only added, only for a marked record, never changed or removed.
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_staff_only_reviews SET confirmed_by = confirmed_by
+        WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toThrow(/never changed or removed/);
+    await expect(
+      s.owner.execute(sql`DELETE FROM public.ead_staff_only_reviews
+        WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toThrow(/never changed or removed/);
+    await expect(s.owner.execute(sql`TRUNCATE public.ead_staff_only_reviews`)).rejects.toThrow(
+      /never changed or removed/,
+    );
+    await expect(
+      s.owner.execute(sql`INSERT INTO public.ead_staff_only_reviews
+        (organization_id, record_id, confirmed_by)
+        VALUES (${w.org}::uuid, ${open.id}::uuid, ${actorOf(w.root)})`),
+    ).rejects.toThrow(/marked staff-only/);
+    await expect(
+      s.owner.execute(sql`INSERT INTO public.ead_staff_only_reviews
+        (organization_id, record_id, confirmed_by)
+        VALUES (${w.org}::uuid, ${under.id}::uuid, 'system:access-holds')`),
+    ).rejects.toThrow();
   });
 
   it("refuses a file with more units than one import makes, before planning, and writes nothing", async () => {

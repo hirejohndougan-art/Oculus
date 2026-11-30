@@ -14,6 +14,8 @@ import { sql } from "./sql.js";
 export const EAD_IMPORT_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     ead_imports: Object.freeze(["INSERT"]),
+    // Confirmations that an imported staff-only unit was read (S-096a): only added.
+    ead_staff_only_reviews: Object.freeze(["INSERT"]),
   });
 
 /** The biggest EAD file kept (the table's check; core's XML cap is the same 50 MiB). */
@@ -106,4 +108,39 @@ export async function insertEadImport(tx: Queryable, entry: NewEadImport): Promi
             ${[...entry.staffOnlyRecordIds]}::uuid[],
             ${entry.asCopy}, ${entry.createdBy})`);
   return id;
+}
+
+/**
+ * Whether an EAD import marked the record staff-only and nobody has yet
+ * confirmed reading it (S-096a, D-188; migration 0139). Such a record can't
+ * be published: the database refuses it for every writer
+ * (`records_staff_only_review`), and the service asks first to say why.
+ */
+export async function staffOnlyReviewPending(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  const [row] = await db.rows<{ pending: boolean }>(sql`
+    SELECT public.record_staff_only_unconfirmed(${organizationId}::uuid, ${recordId}::uuid)
+      AS pending`);
+  return row?.pending === true;
+}
+
+/**
+ * Stores a person's confirmation that they have read an imported
+ * staff-only unit, stamped by the database; one per record, kept for good.
+ * `actor` is `user:<id>`. The caller has already checked the person may
+ * publish the record, and calls this in the transaction that publishes it.
+ */
+export async function confirmStaffOnlyReview(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  actor: string,
+): Promise<void> {
+  await tx.execute(sql`
+    INSERT INTO public.ead_staff_only_reviews (organization_id, record_id, confirmed_by)
+    VALUES (${organizationId}::uuid, ${recordId}::uuid, ${actor})
+    ON CONFLICT (organization_id, record_id) DO NOTHING`);
 }

@@ -38,6 +38,7 @@ import { type OrganizationId, type RecordId } from "@oculus/core";
 import {
   changeWorkflowState,
   approvalRequired,
+  staffOnlyReviewPending,
   changedAboveSince,
   filesChangedSince,
   lockRecordState,
@@ -180,6 +181,9 @@ const publishIfFree: Step = async (tx, org, id) => {
   // With the approval step on, a withdrawn record is published only through
   // review (D-137): the pass never stands in for the reviewer.
   if (await approvalRequired(tx, org)) return { outcome: "blocked", keep: false };
+  // An imported staff-only unit nobody has confirmed reading (S-096a, D-188):
+  // a person's to publish (the database would refuse it here anyway).
+  if (await staffOnlyReviewPending(tx, org, id)) return { outcome: "blocked", keep: false };
   const changed = await changeWorkflowState(tx, org, id, "publish", {
     expectedVersion: state.version,
     actor: ACCESS_HOLDS_ACTOR,

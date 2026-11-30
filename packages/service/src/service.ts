@@ -173,7 +173,9 @@ import {
   fixedMessages,
   insertRecord,
   isActorId,
+  confirmStaffOnlyReview,
   insertEadImport,
+  staffOnlyReviewPending,
   lockArrangement,
   lockDefinition,
   linkedIds,
@@ -343,6 +345,13 @@ export interface WorkflowOptions {
   readonly expectedVersion: number;
   /** Why, for the change log (optional). */
   readonly reason?: string;
+  /**
+   * Publish only (S-096a, D-188): `true` says the person has read this
+   * record, which an EAD import marked staff-only, and means to publish it.
+   * Without it such a record is refused (`staff_only_unconfirmed`); the
+   * confirmation is stored with who and when, once, with the publish.
+   */
+  readonly confirmStaffOnlyRead?: boolean;
 }
 
 /** A change of a record's workflow state, as stored. */
@@ -1820,8 +1829,21 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
         }
-        const opts = readOptions(workflowOptions, ["expectedVersion", "reason"]);
+        const opts = readOptions(
+          workflowOptions,
+          action === "publish"
+            ? ["expectedVersion", "reason", "confirmStaffOnlyRead"]
+            : ["expectedVersion", "reason"],
+        );
         if (!opts.ok) return opts;
+        const confirmed = own(opts.value, "confirmStaffOnlyRead");
+        if (confirmed !== undefined && typeof confirmed !== "boolean") {
+          return refusal(
+            ["options", "confirmStaffOnlyRead"],
+            "invalid_option",
+            "confirmStaffOnlyRead is true or false.",
+          );
+        }
         const expected = readExpectedVersion(opts.value);
         if (!expected.ok) return expected;
         const reason = readReason(opts.value);
@@ -1843,6 +1865,28 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         } else {
           const allowed = await mayChange(tx, who, recordId, "no_key_update", [], editPermissions);
           if (!allowed.ok) return allowed;
+        }
+        if (action === "publish" && (await staffOnlyReviewPending(tx, org, recordId))) {
+          // An imported staff-only unit (S-096a, D-188): asked only after
+          // the person was found allowed to publish this record, so nobody
+          // else learns of the mark. The confirmation is stored in this
+          // transaction: kept only if the publish goes through. The
+          // database refuses the publish without it, whoever writes.
+          if (confirmed !== true) {
+            return refusal(
+              ["options", "confirmStaffOnlyRead"],
+              "staff_only_unconfirmed",
+              "The file this record was imported from marked it staff-only. Read it, then confirm to publish it.",
+            );
+          }
+          if (!who.actor.startsWith("user:")) {
+            return refusal(
+              [],
+              "staff_only_unconfirmed",
+              "Only a person confirms a staff-only unit.",
+            );
+          }
+          await confirmStaffOnlyReview(tx, org, recordId, who.actor);
         }
         const changed = await changeWorkflowState(tx, org, recordId, action, {
           expectedVersion: expected.value,
