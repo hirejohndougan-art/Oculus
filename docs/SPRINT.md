@@ -89,7 +89,7 @@ Take built branches **one at a time**, in dependency order (a branch before anyt
 
 
 1. **Claim the review** on its ROADMAP line: `Reviewing (W3, <date time>)`. Commit "Review claim <id> (W3)" and push main; on rejection pull and pick another.
-2. Pull main and merge it into `integrate-<id>`. **Renumber** the branch's migrations and decision entries above main's highest if needed, and fix every reference. Since S-065 merged (W17, 2026-11-30): a migration that changes an existing table (`ALTER TABLE … ADD/DROP/ALTER/RENAME`, `UPDATE`, `DELETE FROM`) must also be named in `COVERED` in `packages/db/src/migrate-upgrade.test.ts`, with rows in that test's seed for what it changes, or the gate fails there (D-122).
+2. Pull main and merge it into `integrate-<id>`. **Renumber** the branch's migrations and decision entries above main's highest if needed, and fix every reference. Since S-065 merged (W17, 2026-11-30): a migration that changes an existing table (`ALTER TABLE … ADD/DROP/ALTER/RENAME`, `UPDATE`, `DELETE FROM`) must also be named in `COVERED` in `packages/db/src/migrate-upgrade.test.ts`, with rows in that test's seed for what it changes, or the gate fails there (D-122). Since S-080 merged (F5, 2026-11-30): **every branch with a migration runs `npm run db:fingerprints` after the merge and renumbering, and commits `packages/db/src/catalog-fingerprints.ts`** (what the catalog is after each migration, which first-time setup compares a migrated database with, D-183); a conflict in that file is settled by running the command again, never by hand, and the gate fails in `catalog-fingerprint.test.ts`, naming the command, until it is done.
 3. **Independent review:** start a separate subagent that has not seen the work, give it only `git diff main...integrate-<id>`, the task line and AUTOPILOT.md step i's instruction. For branches whose notes say they had reviews before, still review what changed since.
 4. **Bug check:** read the change and its least-tested paths for wrong results, crashes, broken edge cases, data loss, concurrency problems and accessibility failures in anything a person sees. Write a test that fails for each real bug, then fix it.
 5. **Security check:** check the change against OWASP ASVS and the plan's Security risk: auth and permission checks, input handling, escaping, file paths, outbound requests, tokens, and above all private data reaching public output. Each real hole gets a test that tries the attack, then the fix.
@@ -206,7 +206,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0132, D-181, S-100 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-100 its follow-up task, if one is needed) |
 | D-182, S-101 | F4 | S-081 (S-101 its follow-up task, if one is needed) |
 | D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (D-183 used, on autopilot/S-094a; migration 0134 released, unused) |
-| D-183, S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (S-102 its follow-up task, if one is needed) |
+| D-183, S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (both used: D-183 on main with S-080; S-102 filed) |
 | D-184 | W25 | S-068: the validator the tests check EAD3 exports with (released if unused) |
 | S-103 | W20 | T-047a's review: the ID number and template screens' follow-ups |
 | S-106, D-185 | P2a | S-104 and S-105 (S-106 their follow-up task, D-185 a decision entry; each released if unused) |
