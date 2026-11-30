@@ -1602,6 +1602,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     throw new RangeError("searchTimeoutMs is a whole number from 1 to 30,000.");
   }
   const mayChangePublicOutput = options.mayChangePublicOutput ?? publishPermission;
+  /** A deployment's own rule for who publishes (S-086 item 9): it decides approvals too. */
+  const publishHookGiven = options.mayChangePublicOutput !== undefined;
   if (typeof mayChangePublicOutput !== "function") {
     throw new TypeError("mayChangePublicOutput is a function.");
   }
@@ -2480,7 +2482,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
    * no shared lock is raised to an exclusive one): the actor's access for a
    * write, and the record's place as committed. `unknown_change` unless the
    * actor may view the record and edit or publish it; `not_permitted`
-   * without the publish permission there. The checks that count are made again under the row
+   * without the publish permission there, unless the deployment gave its own
+   * `mayChangePublicOutput`, which then decides (S-086 item 9). The checks that count are made again under the row
    * lock (`publicChangeRefused`, and `updateRecordIn`'s own).
    */
   async function mayDecide(
@@ -2505,9 +2508,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     }
     // Someone who may edit the record may read its proposals, so may know
     // this one exists; to anyone else it is as unknown as a missing one.
-    return (await allowed.value.onRecord(target, [], editPermissions(place.kind))) === undefined
-      ? refusal([], "not_permitted", NOT_PERMITTED_MESSAGE)
-      : unknownChange();
+    if ((await allowed.value.onRecord(target, [], editPermissions(place.kind))) !== undefined) {
+      return unknownChange();
+    }
+    // S-086 item 9: a deployment's `mayChangePublicOutput` may let more
+    // people publish than the roles do; then it, not `records.publish`,
+    // decides (asked under the row lock, `publicChangeRefused`).
+    return publishHookGiven ? undefined : refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
   }
 
   /** Who reads a proposed change: someone who may edit the record or publish it. */

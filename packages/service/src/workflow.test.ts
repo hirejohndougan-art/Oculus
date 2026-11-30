@@ -3022,6 +3022,53 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
     expect((await publicText(org, file.id)).text).not.toContain("renamed");
   });
 
+  it("lets a deployment's own publish rule decide approvals, for people who may read proposals (S-086 item 9)", async () => {
+    const { org, record } = await publishedRecord();
+    if (folks === undefined) throw new Error("not ready");
+    const cataloger = await folks.member(org, "Cathy");
+    await grant(service, folks.root, org, {
+      userId: cataloger,
+      role: "cataloger",
+      siteId: siteFor(org),
+    });
+    const reader = await folks.member(org, "Rita");
+    await grant(service, folks.root, org, {
+      userId: reader,
+      role: "read_only",
+      siteId: siteFor(org),
+    });
+    const cathy = actorOf(cataloger);
+    const rita = actorOf(reader);
+    // The deployment lets Cathy publish, and nobody else.
+    const widened = createService(s.writer, {
+      now: () => NOW,
+      mayChangePublicOutput: async (_tx, request) =>
+        request.actor === cathy
+          ? undefined
+          : { ok: false, issues: [{ path: [], code: "not_permitted", message: "No." }] },
+    });
+    const proposed = ok(
+      await service.proposeRecordChange(ctx(org), record.id, note(record, "Widened."), {
+        expectedVersion: 2,
+      }),
+    );
+    // Without the hook, the role decides: Cathy can't.
+    expect(codes(await service.approveRecordChange(ctx(org, cathy), proposed.id))).toEqual([
+      "not_permitted",
+    ]);
+    // Rita can't read proposals: it stays unknown to her, hook or not.
+    expect(codes(await widened.rejectRecordChange(ctx(org, rita), proposed.id))).toEqual([
+      "unknown_change",
+    ]);
+    // Bob holds the role, but this deployment's rule says no.
+    expect(codes(await widened.approveRecordChange(ctx(org, BOB), proposed.id))).toEqual([
+      "not_permitted",
+    ]);
+    const approved = ok(await widened.approveRecordChange(ctx(org, cathy), proposed.id));
+    expect(approved.change).toMatchObject({ state: "approved", appliedVersion: 3 });
+    expect((await publicText(org, record.id)).text).toContain("Widened.");
+  });
+
   it("shows proposals only to people who may edit or publish the record", async () => {
     const { org, record } = await publishedRecord();
     if (folks === undefined) throw new Error("not ready");
