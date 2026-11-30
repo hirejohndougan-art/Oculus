@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 12:02 CT — W6 — T-088i1 Exhibits: in the pages document, checked by core, drawn on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088i split into T-088i1 and T-088i2. An exhibit is a cover page and an ordered list of the site's pages, kept in the pages document; core checks it; migration 0111 gives the public page its exhibit; the cover shows the summary, days and the exhibit's menu, each page its place with previous and next; the Pages tab keeps exhibits on save. Branch autopilot/T-088i1 (16ee11c), base autopilot/T-086a.
+- Decisions: D-175
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 4363 tests passed (api, core, db migrate/roles/public, service themes, admin sitedesign); typecheck, lint, Prettier clean
+- Stage 2: 0111 and W9's 0108 both redefine `public_site_page`; merge one on top of the other keeping both.
+- Next: T-088i2
+
 ## 2026-11-30 12:00 CT — W9 — T-088g Site editor: popups
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: a page's `popup` (one global block and a title) drawn as a non-modal box after the page's content, closed without script; migration 0115 (`public_site_page` carries the popup's global block and its public records); Popup fields in the Pages tab. Branch autopilot/T-088g (7d87476), base autopilot/T-088f2.
