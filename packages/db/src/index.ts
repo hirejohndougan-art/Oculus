@@ -670,11 +670,13 @@ export {
   insertSiteLogo,
   insertSiteLogoEvent,
   isLogoDescription,
+  listSiteLogoDescriptions,
+  MAX_LOGO_DESCRIPTIONS,
   nextSiteLogoVersion,
   readSiteLogo,
   updateSiteLogoDescription,
 } from "./site-logos.js";
-export type { SiteLogo } from "./site-logos.js";
+export type { SiteLogo, SiteLogoDescription } from "./site-logos.js";
 
 export {
   MAX_PUBLIC_FINDING_AID_UNITS,

@@ -178,4 +178,5 @@ export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-imag
 export { blankDeedPdf } from "./deed-pdf.js";
 export type { DeedPdf, DeedPdfValues } from "./deed-pdf.js";
 export type { SiteLogoContent, SiteLogoOperations, SiteLogoView } from "./site-logos.js";
+export { logoMotion } from "./site-logos.js";
 export type { EadImportOriginal } from "./ead-import.js";

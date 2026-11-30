@@ -12,13 +12,13 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
 import { endSession, organizationFileBytes, sql } from "@oculus/db";
-import { createService, openFileStore, type FileStore } from "@oculus/service";
+import { createService, logoMotion, openFileStore, type FileStore } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes } from "./staff-api.js";
 import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
-import { pngOf, webpHeader } from "../../service/src/images.fixtures.js";
+import { pngFrom, pngOf, webpHeader } from "../../service/src/images.fixtures.js";
 import { actorOf } from "../../service/src/people.fixtures.js";
 
 const ORIGIN = "http://localhost";
@@ -55,6 +55,40 @@ function call(
     payload = JSON.stringify(options.body);
   }
   return app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
+}
+
+/** A PNG's IHDR data: 8-bit greyscale. */
+function ihdr(width: number, height: number): Uint8Array {
+  const data = Buffer.alloc(13);
+  data.writeUInt32BE(width, 0);
+  data.writeUInt32BE(height, 4);
+  data[8] = 8;
+  return data;
+}
+/** An animated PNG: an `acTL` chunk before the first `IDAT`. */
+const APNG = pngFrom([
+  ["IHDR", ihdr(64, 64)],
+  ["acTL", Buffer.from([0, 0, 0, 2, 0, 0, 0, 0])],
+  ["IDAT", new Uint8Array([0])],
+  ["IEND", new Uint8Array(0)],
+]);
+/** The same, with 5,000 bytes of text first: its `acTL` is past the bytes read for sniffing. */
+const APNG_LATE = pngFrom([
+  ["IHDR", ihdr(64, 64)],
+  ["tEXt", Buffer.alloc(5000, 0x41)],
+  ["acTL", Buffer.from([0, 0, 0, 2, 0, 0, 0, 0])],
+  ["IDAT", new Uint8Array([0])],
+  ["IEND", new Uint8Array(0)],
+]);
+/** A WebP whose `VP8X` header says animated (flag 0x02), 64 by 64. */
+function webpX(flags: number): Buffer {
+  const chunk = Buffer.concat([
+    Buffer.from("VP8X"),
+    Buffer.from([10, 0, 0, 0, flags, 0, 0, 0, 63, 0, 0, 63, 0, 0]),
+  ]);
+  const size = Buffer.alloc(4);
+  size.writeUInt32LE(4 + chunk.length);
+  return Buffer.concat([Buffer.from("RIFF"), size, Buffer.from("WEBP"), chunk]);
 }
 
 const logoUrl = (site: string) => `/api/sites/${site}/logo`;
@@ -321,6 +355,96 @@ describe("a site's logo", () => {
       { description: "A live session's logo", sessionId: live },
     );
     expect(ok.ok).toBe(true);
+  });
+
+  it("is a still image: an animated PNG or WebP is refused, whatever its size (S-108)", async () => {
+    await call("DELETE", logoUrl(w.a2), "root");
+    for (const [what, body] of [
+      ["an animated PNG", APNG],
+      ["an animated PNG whose animation chunk is past the first 4 KiB", APNG_LATE],
+      ["an animated WebP", webpX(0x02)],
+      [
+        "an animated WebP longer than the bytes read",
+        Buffer.concat([webpX(0x02), Buffer.alloc(6000)]),
+      ],
+    ] as const) {
+      const r = await upload(w.a2, body, "Moving");
+      expect([what, r.statusCode]).toEqual([what, 422]);
+      expect([what, r.body.includes("animated")]).toEqual([what, true]);
+    }
+    expect((await call("GET", logoUrl(w.a2), "root")).json()).toEqual({ logo: null });
+    // Told from the first bytes alone.
+    expect(logoMotion("image/png", PNG)).toBe("still");
+    expect(logoMotion("image/png", APNG)).toBe("animated");
+    expect(logoMotion("image/png", APNG_LATE.subarray(0, 4096))).toBe("unknown");
+    expect(logoMotion("image/png", APNG_LATE)).toBe("animated");
+    expect(logoMotion("image/webp", WEBP)).toBe("still");
+    expect(logoMotion("image/webp", webpX(0x10))).toBe("still");
+    expect(logoMotion("image/webp", webpX(0x12))).toBe("animated");
+    expect(logoMotion("image/jpeg", new Uint8Array([0xff, 0xd8, 0xff]))).toBe("still");
+    expect(logoMotion("image/gif", new Uint8Array(20))).toBe("unknown");
+  });
+
+  it("keeps every description its logos have had, with who and when (S-108)", async () => {
+    await call("DELETE", logoUrl(w.a2), "root");
+    const before = (await call("GET", `${logoUrl(w.a2)}/history`, "root")).json<{
+      descriptions: unknown[];
+    }>().descriptions.length;
+    const first = (await upload(w.a2, PNG, "The first words")).json<{
+      logo: { id: string; version: number };
+    }>().logo;
+    const again = await call("PUT", `${logoUrl(w.a2)}/description`, "root", {
+      body: { description: "Better words" },
+      ifMatch: `"v${String(first.version)}"`,
+    });
+    expect(again.statusCode, again.body).toBe(200);
+    const second = (await upload(w.a2, WEBP, "A new image")).json<{
+      logo: { id: string; version: number };
+    }>().logo;
+    expect((await call("DELETE", logoUrl(w.a2), "root")).statusCode).toBe(200);
+    const history = (await call("GET", `${logoUrl(w.a2)}/history`, "root")).json<{
+      descriptions: {
+        logoId: string;
+        version: number;
+        description: string;
+        actor: string;
+        at: string;
+      }[];
+    }>().descriptions;
+    // Newest first; the removed and the replaced logos' words are still there.
+    expect(
+      history.slice(0, history.length - before).map((d) => [d.logoId, d.version, d.description]),
+    ).toEqual([
+      [second.id, second.version, "A new image"],
+      [first.id, first.version + 1, "Better words"],
+      [first.id, first.version, "The first words"],
+    ]);
+    expect(history[0]?.actor).toBe(actorOf(w.root));
+    expect(history[0]?.at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+    // Only for people who manage the site's settings, as the logo itself.
+    expect((await call("GET", `${logoUrl(w.a2)}/history`, "manager")).statusCode).toBe(404);
+    expect((await call("GET", `${logoUrl(w.a2)}/history`, "cataloger")).statusCode).toBe(404);
+    expect((await call("GET", `${logoUrl(w.a2)}/history`, "stranger")).statusCode).toBe(404);
+    expect((await call("GET", `${logoUrl(w.b1)}/history`, "root")).statusCode).toBe(404);
+    // The database writes it with the row, whoever changes the words, and nothing rewrites it.
+    expect((await upload(w.a2, PNG, "Set over the API")).statusCode).toBe(201);
+    await w.db.execute(sql`UPDATE public.site_logos SET description = 'Changed in the database',
+      version = version + 1 WHERE site_id = ${w.a2}::uuid`);
+    const logged = await w.db.rows<{ description: string }>(sql`
+      SELECT description FROM public.site_logo_descriptions WHERE site_id = ${w.a2}::uuid
+      ORDER BY version DESC LIMIT 2`);
+    expect(logged.map((row) => row.description)).toEqual([
+      "Changed in the database",
+      "Set over the API",
+    ]);
+    await expect(
+      w.db.execute(sql`UPDATE public.site_logo_descriptions SET description = 'Rewritten'
+        WHERE site_id = ${w.a2}::uuid`),
+    ).rejects.toThrow();
+    await expect(
+      w.db.execute(sql`DELETE FROM public.site_logo_descriptions WHERE site_id = ${w.a2}::uuid`),
+    ).rejects.toThrow();
+    await call("DELETE", logoUrl(w.a2), "root");
   });
 
   it("is guarded by the database: the image never changes in place, and the log is append-only", async () => {
