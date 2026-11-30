@@ -11,6 +11,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Needs John: Q-14, whether a site's OAI-PMH should keep listing withdrawn records as "deleted" (ID and date only; recommended: keep).
 - Next: the next built branch in dependency order (T-078 was one of T-080a's bases)
 
+## 2026-11-30 14:13 CT — W16 — S-059a Donor register scoped by site: accessions and donor contacts (Stage 2 review and merge)
+- Result: done (full review, fixed, merged)
+- What changed: independent subagent review of autopilot/S-059a, then the bug and security checks. Fixed: moving a record an accession names (or a donor with contact details) to another site takes `donors.edit` on both sites, so nobody pulls another site's accession or contact into their own register (`in_donor_register`; the test fails without it); a donor's connection is read over all its accessions, not the newest 200. Filed S-083 (the list's paging cursor and cost, `duplicate_number` across sites).
+- Decisions: D-148 amended (moving between sites)
+- Review: independent review: no must-fix, two should-fix (both fixed), notes filed as S-083; update can't detach or attach, missing and not-connected answer alike, nothing reaches public output
+- Gate: PASS · tests_passing 5302 on main as of 13:55 CT (was 5298); main then moved (S-014, S-057, T-058a, T-069a), so after the last merge W16 re-ran typecheck and the accession and permission tests (PASS) rather than a third full gate, and raised the floor to main's plus this branch's 3 tests · npm audit clean
+- Next: S-059b once T-018b, T-066a and T-066c are merged; other ready branches
 ## 2026-11-30 14:12 CT — W7 — S-034e Desktop: `start-oculus.cmd` updates safely and offline (Stage 2 review)
 - Result: done (reviewed and merged)
 - What changed: W5's probe-first launcher and `scripts/desktop-update.mjs`; review fixes as the roadmap line says (exit codes, a folder lock with a breaker, outputs checked, docs), with tests that fail on the old code.
@@ -49,7 +56,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - What changed: merged integrate-S-057 (W5's autopilot/S-057 with main). Full review. Rebuilt `packages/service/vendor/libwebp/webp_dec.wasm` with `build.sh` (Zig 0.13.0, libwebp v1.6.0 at the pinned commit): the same bytes as the checked-in file, and the same license texts. Fixes: the decode step is `decodeWebpWith`, with tests that look at one instance (CVE-2023-4863's kind of stream answers status 3, not a trap; memory flat over 300 decodes; a failed allocation is transient, statuses 2 to 7 are refusals, everything freed); addresses from WebAssembly read unsigned; `build.sh` stops unless Zig is 0.13.0; two wrong comments corrected.
 - Decisions: D-125 (a review note added)
 - Review: independent subagent (diff only): no memory-safety or data hole; its test and build findings fixed. Security check: the module's only import is `random_get`; no record data or public output touched.
-- Gate: PASS · tests_passing 5341 (was 5339) · npm audit clean. Main moved twice more while the record was written (S-014 and T-058a: packages/db and packages/api only, nothing this change touches); after merging them, typecheck, the service's thumbnail tests and the scripts' tests were run again rather than the whole 19-minute gate. The floor is main's 5312 (this branch adds 11 tests on top; the next full gate will raise it).
+- Gate: PASS · tests_passing 5344 (was 5342) · npm audit clean. Main moved twice more while the record was written (S-014 and T-058a: packages/db and packages/api only, nothing this change touches); after merging them, typecheck, the service's thumbnail tests and the scripts' tests were run again rather than the whole 19-minute gate. The floor is main's 5312 (this branch adds 11 tests on top; the next full gate will raise it).
 - Next: the next built branch in dependency order. Note: two scheduled runs named W11 started together. The other holds T-069a; this one's extra T-069a fixes (consent before the first signature, a reachable receiving signature, language tags with a script or numbered region) are on `autopilot/T-069a-w11-second-run-extras` for whoever follows up.
 
 ## 2026-11-30 13:41 CT — W14 — T-058a Public file reads (Stage 2)
