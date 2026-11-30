@@ -83,6 +83,7 @@ import {
   MAX_PUBLIC_SEARCH_OFFSET,
   MAX_PUBLIC_SEARCH_QUERY,
   facetsOfSearch,
+  facetsOfSite,
   isDecade,
   isFacetValue,
   searchShownOnSite,
@@ -392,6 +393,7 @@ export function siteCss(look: Look): string {
     `.page-search{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.5)};margin:${unit(1)} 0}.page-search label{flex-basis:100%;font-weight:700}`,
     `.page-feature{margin:${unit(1.25)} 0}.page-feature img{display:block;max-width:100%;height:auto}.page-feature figcaption{margin-top:${unit(0.5)}}`,
     `.page-feature figcaption span{display:block;color:${color(c.muted)};font-size:0.9rem}`,
+    `.page-items,.page-tree,.page-facets{margin:${unit(1.25)} 0}`,
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
     `.item-body{display:grid;gap:${unit(1.5)}}`,
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
@@ -476,9 +478,51 @@ export interface PageCollections {
   readonly featured: ReadonlyMap<string, BrowseEntry>;
   /** Newest first; as many as the largest recent block asks for. */
   readonly recent: readonly BrowseEntry[];
+  /** The whole site's facet counts, for a facets block (T-085b). */
+  readonly facets?: SearchFacets;
+  /** Each item grid's or finding-aid tree's unit, by the block's place on the page (T-085b). */
+  readonly units?: ReadonlyMap<number, PageUnit>;
+}
+
+/** The unit an item grid or finding-aid tree shows: its public title and its public parts. */
+export interface PageUnit {
+  readonly recordId: string;
+  readonly title: string;
+  readonly contents: UnitContents;
 }
 
 const NO_COLLECTIONS: PageCollections = { featured: new Map(), recent: [] };
+
+/** The most item grids and finding-aid trees read for one page (T-085b). */
+export const MAX_PAGE_UNITS = 4;
+
+/** A page's facets block: each facet's commonest values as links to the site's search. */
+function facetsBlockHtml(heading: string, facets: SearchFacets | undefined): SafeHtml | string {
+  if (facets === undefined) return "";
+  const groups: [keyof PublicSearchFilters, readonly FacetCount[]][] = [
+    ["type", facets.types],
+    ["subject", facets.subjects],
+    ["decade", facets.decades],
+  ];
+  const shown = groups.filter(([, counts]) => counts.length > 0);
+  if (shown.length === 0) return "";
+  return html`<nav aria-label="${heading}" class="facets page-facets">
+    <h2>${heading}</h2>
+    ${shown.map(
+      ([facet, counts]) =>
+        html`<h3>${FACET_HEADINGS[facet]}</h3>
+          <ul>
+            ${counts.map((c) => {
+              const value = facet === "decade" ? Number(c.value) : c.value;
+              return html`<li>
+                <a href="${searchHref("", { [facet]: value })}">${facetLabel(facet, value)}</a>
+                <span class="muted">(${c.count})</span>
+              </li>`;
+            })}
+          </ul>`,
+    )}
+  </nav>`;
+}
 
 /** The most featured blocks' records read for one page (T-085a). */
 export const MAX_PAGE_FEATURES = 12;
@@ -550,11 +594,32 @@ export function sitePage(
           <p><a href="/browse">Browse the whole collection</a></p>
         </section>`;
       }
-      // Drawn from T-085b on: nothing until then.
       case "facets":
-      case "items":
-      case "tree":
-        return "";
+        return facetsBlockHtml(block.heading ?? "Browse the collection", collections.facets);
+      case "items": {
+        // A grid of the unit's public parts; nothing while it isn't public here.
+        const unit = records.has(block.recordId) ? collections.units?.get(index) : undefined;
+        if (unit === undefined || unit.contents.parts.length === 0) return "";
+        const href = `/records/${unit.recordId}`;
+        return html`<section class="page-items">
+          <h2><a href="${href}">${unit.title}</a></h2>
+          <ul class="contents grid">
+            ${unit.contents.parts.map(
+              (p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`,
+            )}
+          </ul>
+          ${unit.contents.next ? html`<p><a href="${href}">See everything in ${unit.title}</a></p>` : ""}
+        </section>`;
+      }
+      case "tree": {
+        const unit = records.has(block.recordId) ? collections.units?.get(index) : undefined;
+        if (unit === undefined || unit.contents.parts.length === 0) return "";
+        return html`<section class="page-tree">
+          <h2><a href="/records/${unit.recordId}">${unit.title}</a></h2>
+          ${treeHtml(unit.contents.parts)}
+          ${unit.contents.cut ? html`<p class="muted">Not every part is shown here.</p>` : ""}
+        </section>`;
+      }
     }
   });
   return pageReply(
@@ -1322,6 +1387,9 @@ export function publicPages(options: PublicPageOptions): {
     recordId: string,
     look: Look,
     page: number,
+    // A page's item grid or finding-aid tree (T-085b) asks for its shape.
+    shape: "auto" | "list" | "tree" = "auto",
+    pageSize = CONTENTS_PAGE,
   ): Promise<UnitContents | undefined> => {
     if (!isRecordId(recordId)) return undefined;
     if (!slots.take()) return undefined;
@@ -1335,15 +1403,17 @@ export function publicPages(options: PublicPageOptions): {
       );
       if (first === undefined) return undefined;
       const tree =
-        look.layouts.findingAid === "tree" &&
-        (first.level === "fonds" || first.level === "collection");
+        shape === "tree" ||
+        (shape === "auto" &&
+          look.layouts.findingAid === "tree" &&
+          (first.level === "fonds" || first.level === "collection"));
       if (!tree) {
         const contents = await readPublicRecordContents(
           options.db,
           site.organizationId,
           site.siteId,
           recordId,
-          { offset: (page - 1) * CONTENTS_PAGE, limit: CONTENTS_PAGE, ...timeLimit },
+          { offset: (page - 1) * pageSize, limit: pageSize, ...timeLimit },
         );
         if (contents === undefined) return undefined;
         const parts: ContentsPart[] = [];
@@ -1429,6 +1499,7 @@ export function publicPages(options: PublicPageOptions): {
     site: PublicSite,
     page: SitePage,
     found: PublicSitePage,
+    look: Look,
   ): Promise<PageCollections> => {
     const records = new Set(found.publicRecords);
     const wanted = [
@@ -1439,10 +1510,45 @@ export function publicPages(options: PublicPageOptions): {
       ),
     ].slice(0, MAX_PAGE_FEATURES);
     const recentCount = Math.max(0, ...page.blocks.map((b) => (b.type === "recent" ? b.count : 0)));
-    if (wanted.length === 0 && recentCount === 0) return NO_COLLECTIONS;
+    const wantsFacets = page.blocks.some((b) => b.type === "facets");
+    // Item grids and trees of units public here, the first few only.
+    const unitBlocks = page.blocks
+      .map((b, index) => ({ b, index }))
+      .filter(({ b }) => (b.type === "items" || b.type === "tree") && records.has(b.recordId))
+      .slice(0, MAX_PAGE_UNITS);
+    if (wanted.length === 0 && recentCount === 0 && !wantsFacets && unitBlocks.length === 0) {
+      return NO_COLLECTIONS;
+    }
     const featured = new Map<string, BrowseEntry>();
     const recent: BrowseEntry[] = [];
-    if (!slots.take()) return NO_COLLECTIONS;
+    let facets: SearchFacets | undefined;
+    const units = new Map<number, PageUnit>();
+    // Each grid or tree takes its own read slot, as the unit's own page does.
+    for (const { b, index } of unitBlocks) {
+      if (b.type !== "items" && b.type !== "tree") continue;
+      try {
+        const contents =
+          b.type === "items"
+            ? await unitContents(site, b.recordId, look, 1, "list", b.count)
+            : await unitContents(site, b.recordId, look, 1, "tree");
+        if (contents === undefined) continue;
+        if (!slots.take()) continue;
+        let title: string | undefined;
+        try {
+          title = await partTitle(site, b.recordId);
+        } finally {
+          slots.give();
+        }
+        if (title !== undefined) units.set(index, { recordId: b.recordId, title, contents });
+      } catch (error) {
+        log({
+          event: "service_error",
+          operation: "pageUnits",
+          name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+        });
+      }
+    }
+    if (!slots.take()) return { featured, recent, units };
     try {
       for (const id of wanted) {
         const entry = await entryOf(site, id);
@@ -1460,6 +1566,9 @@ export function publicPages(options: PublicPageOptions): {
           if (entry !== undefined) recent.push(entry);
         }
       }
+      if (wantsFacets && listDb !== undefined) {
+        facets = await facetsOfSite(listDb, site.organizationId, site.siteId, timeLimit);
+      }
     } catch (error) {
       log({
         event: "service_error",
@@ -1473,7 +1582,7 @@ export function publicPages(options: PublicPageOptions): {
     } finally {
       slots.give();
     }
-    return { featured, recent };
+    return { featured, recent, units, ...(facets === undefined ? {} : { facets }) };
   };
 
   const failed = (operation: string, error: unknown): Refusal => {
@@ -1821,7 +1930,7 @@ export function publicPages(options: PublicPageOptions): {
           if (page.ok && page.value.address === address) {
             const images = await pageImages(site, page.value, found);
             if (images === "unavailable") return undefined;
-            const collections = await pageCollections(site, page.value, found);
+            const collections = await pageCollections(site, page.value, found, look);
             return sitePage(look, page.value, found, images, collections);
           }
         }
