@@ -558,6 +558,103 @@ describe("upgrading a database that holds data", () => {
     ).toEqual([{ state: "pending", released: true }]);
   });
 
+  it("writes the deed log from the accessions' kept history (0146), whoever saved them last", async () => {
+    // Everything before 0146: accessions and their versions, no deed log.
+    const { db, url } = await migratedTo("0146");
+    const org = randomUUID();
+    const pat = randomUUID();
+    const lee = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${pat}::uuid, 'pat@example.test', 'Pat Invented', ${PLACEHOLDER_HASH}, true, true)`);
+      // Lee: invited by Pat and accepted, the only way a second account is made.
+      const invitation = randomUUID();
+      await q.execute(sql`
+        INSERT INTO public.invitations
+          (organization_id, id, email, token_hash, invited_by, expires_at)
+        VALUES (${org}::uuid, ${invitation}::uuid, 'lee@example.test', sha256('invented'::bytea),
+                ${pat}::uuid, now() + interval '1 day')`);
+      await q.execute(sql`
+        UPDATE public.invitations SET accepted_at = clock_timestamp(), accepted_by = ${lee}::uuid
+        WHERE id = ${invitation}::uuid`);
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, created_by_invitation)
+        VALUES (${lee}::uuid, 'lee@example.test', 'Lee Invented', ${PLACEHOLDER_HASH},
+                ${invitation}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.organization_members (organization_id, user_id, invitation_id)
+        VALUES (${org}::uuid, ${lee}::uuid, ${invitation}::uuid)`);
+    });
+    const definition = (id: string, number: string, extra: Record<string, unknown>) =>
+      JSON.stringify({
+        id,
+        organizationId: org,
+        number: { type: "accession_number", value: number },
+        receivedOn: "2026-03-14",
+        method: "gift",
+        records: [],
+        ...extra,
+      });
+    const insert = async (number: string, extra: Record<string, unknown>): Promise<string> => {
+      const id = randomUUID();
+      await db.execute(sql`INSERT INTO public.accessions
+        (organization_id, id, definition, number_key, created_by, updated_by)
+        VALUES (${org}::uuid, ${id}::uuid, ${definition(id, number, extra)}::jsonb, ${number},
+                ${pat}::uuid, ${pat}::uuid)`);
+      return id;
+    };
+    const resave = async (
+      id: string,
+      number: string,
+      by: string,
+      version: number,
+      extra: Record<string, unknown>,
+    ): Promise<void> => {
+      await db.execute(sql`UPDATE public.accessions
+        SET definition = ${definition(id, number, extra)}::jsonb, version = ${version}::integer,
+            updated_by = ${by}::uuid
+        WHERE id = ${id}::uuid`);
+    };
+    // Sent, then marked signed by Pat, then a note fixed by Lee.
+    const signed = await insert("2026.001", { deedStatus: "sent" });
+    const mark = { deedStatus: "signed", deedSignedOn: "2026-03-20" };
+    await resave(signed, "2026.001", pat, 2, mark);
+    await resave(signed, "2026.001", lee, 3, { ...mark, materials: "Invented: one box" });
+    // Rows only direct SQL could have written: no deed status, and a day that isn't one.
+    const bare = await insert("2026.002", {});
+    const badDay = await insert("2026.003", { deedStatus: "signed", deedSignedOn: "2026-02-30" });
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0146_accession_deed_events.sql");
+    const log = async (id: string) =>
+      (
+        await db.rows<{ v: number; f: string | null; t: string; d: string | null; by: string }>(sql`
+          SELECT accession_version AS v, from_status AS f, to_status AS t,
+                 to_char(signed_on, 'YYYY-MM-DD') AS d, recorded_by::text AS by
+          FROM public.accession_deed_events WHERE accession_id = ${id}::uuid
+          ORDER BY accession_version`)
+      ).map((r) => [r.v, r.f, r.t, r.d, r.by]);
+    // Pat marked it signed; Lee's later save changed nothing about the deed.
+    expect(await log(signed)).toEqual([
+      [1, null, "sent", null, pat],
+      [2, "sent", "signed", "2026-03-20", pat],
+    ]);
+    expect(await log(bare)).toEqual([]);
+    expect(await log(badDay)).toEqual([[1, null, "signed", null, pat]]);
+    // And such rows still save afterwards, logged or left out the same way.
+    await resave(bare, "2026.002", lee, 2, { materials: "Invented" });
+    await resave(badDay, "2026.003", lee, 2, { deedStatus: "signed", deedSignedOn: "soon" });
+    expect(await log(bare)).toEqual([]);
+    expect(await log(badDay)).toEqual([
+      [1, null, "signed", null, pat],
+      [2, "signed", "signed", null, lee],
+    ]);
+  });
+
   it("names every later migration that changes an existing table", () => {
     const changes =
       /^(ALTER TABLE (ONLY )?public\.\w+\s+(ADD|DROP|ALTER|RENAME)\b|UPDATE public\.|DELETE FROM public\.)/im;

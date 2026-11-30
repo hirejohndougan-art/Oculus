@@ -571,8 +571,9 @@ export {
   insertAccessionFile,
   insertAccessionFileEvent,
   listAccessionFiles,
+  readDeedEvents,
 } from "./accession-files.js";
-export type { AccessionFile, NewAccessionFile } from "./accession-files.js";
+export type { AccessionFile, DeedEvent, NewAccessionFile } from "./accession-files.js";
 export type { SaveOutcome, StoredAccession, StoredDonorContact } from "./accessions.js";
 export {
   STORAGE_TABLE_PRIVILEGES,

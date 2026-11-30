@@ -1535,6 +1535,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // The accession's deed changes from the change log (T-066c): each
+      // status or signing-date change, who recorded it and when.
+      method: "GET",
+      path: "/api/accessions/:id/deed-history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.deedHistory(context, request.params.id ?? "");
+        return answer(result, reply, (value) => ({ events: value }));
+      }),
+    },
+    {
       // The item's "Deed of gift" panel (T-066a): the accession that
       // produced the record, its deed status and files; for people who may
       // read the record and work with donors, 403 for anyone else.
