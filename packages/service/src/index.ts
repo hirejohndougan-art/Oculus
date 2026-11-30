@@ -3,7 +3,7 @@
  * (T-032, D-067), checking who may do what in the same transaction (T-041,
  * D-072). No HTTP here; `packages/api` wraps it (T-042).
  */
-export { createService, MAX_VERSION_PAGE } from "./service.js";
+export { createService, MAX_VERSION_PAGE, PENDING_PAGE } from "./service.js";
 export type {
   RecordService,
   ServiceContext,
@@ -11,6 +11,7 @@ export type {
   ServiceResult,
   ServiceRefusal,
   SavedRecord,
+  PendingChangePage,
   DroppedNumber,
   CreateOptions,
   UpdateOptions,

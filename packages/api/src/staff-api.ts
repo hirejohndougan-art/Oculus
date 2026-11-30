@@ -101,9 +101,11 @@
  * `POST /api/records/:id/proposals` (the body `PUT /api/records/:id` takes,
  * `If-Match` the version it starts from) proposes an edit of a published
  * record; `GET /api/proposals` lists the waiting ones (without their
- * drafts) and `/api/proposals/:changeId` reads one;
+ * drafts), 50 a page with `next` the `?after=` for the page that follows
+ * (`null` when none does), and `/api/proposals/:changeId` reads one;
  * `POST /api/proposals/:changeId/approve`, `/reject` (`{ "reason" }`
  * optional; the publish permission) and `/withdraw` (the proposer) decide.
+ * A proposal over 4 MiB as stored is `422 proposal_too_large`.
  * A save the step holds is `409 review_required`; a second waiting change
  * `409 already_pending`; a change already decided `409 not_pending`.
  * `GET`/`PUT /api/organization/approval-step` read and turn on or off the
@@ -1695,15 +1697,22 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
-      // The waiting changes of records the person may edit or publish, oldest first.
+      // The waiting changes of records the person may edit or publish, oldest
+      // first, a page at a time: `?after=` the `next` of the page before
+      // (`null` when nothing follows; S-086 item 2).
       method: "GET",
       path: "/api/proposals",
-      handler: signedIn("read", false, async (_request, reply, { context }) => {
-        const result = await service.listPendingChanges(context);
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const after = queryText(request, "after");
+        const result = await service.listPendingChanges(
+          context,
+          after === undefined ? {} : { after },
+        );
         // Without each change's request (a whole draft of the record, up to
         // the body limit each): `GET /api/proposals/:changeId` has it.
         return answer(result, reply, (value) => ({
-          changes: value.map((change) => ({
+          next: value.next,
+          changes: value.changes.map((change) => ({
             id: change.id,
             recordId: change.recordId,
             recordTitle: change.recordTitle,
