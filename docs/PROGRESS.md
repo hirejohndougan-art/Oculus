@@ -7,9 +7,32 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - What changed: merged integrate-S-054d (Chat S's pre-sprint autopilot/S-054d with main); migration renumbered 0059 to 0122. Review fixes, each with a test that failed before: no foreign key from a code check to its factor (a deadlock with the lost-key reset and the pass trigger); the cleanup skips check rows someone holds; a wait's alert marks only in-flight codes told; a check that threw drops its row.
 - Decisions: D-077's S-054d amendment extended with the review
 - Review: full. First independent review: no hole or leak, one medium-low deadlock and four low items (all but the two-alert-rows item fixed). Second independent review of the fixes: safe; three low notes accepted on the roadmap line.
-- Gate: PASS on integrate-S-054d · tests_passing 5566 with main as of 14:25 CT (this branch adds 9 tests) · npm audit clean. Main moved during the run (T-018b, T-035a and others), so it was merged in once more (PROGRESS.md conflict only) and checked with Prettier, lint, the type check and all of packages/db's tests rather than another full run; baseline raised to main's 5696 plus 9 = 5705.
+- Gate: PASS on integrate-S-054d · tests_passing 5566 with main as of 14:25 CT (this branch adds 9 tests) · npm audit clean. Main moved during the run (T-018b, T-035a, T-019d2, T-069b and others), so it was merged in twice more (docs and baseline conflicts only) and checked with Prettier, lint, the type check and all of packages/db's tests rather than another full run; baseline raised to main's 5714 plus 9 = 5723.
 - Next: the next built branch in dependency order
 
+## 2026-11-30 14:55 CT — W11 — T-069b Deed templates: the clause library and the nine starter templates (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-069b (W5's autopilot/T-069b with main). Review fixes in `packages/core/src/deed-starters.ts`: the organization, not the officer signing, is the donor of an organization's records; the "original device" question is asked only when a device is brought or mailed; starters and clauses frozen at every depth. The branch's label check dropped in favour of T-069a's. S-087 filed (needs John): seven places where the starter wording may contradict itself, for the attorney. Notes added for T-067c1's reviewer.
+- Decisions: none
+- Review: full. Independent review: no security hole; one wrong link (fixed), shallow freezing (fixed), the device question (fixed), and wording contradictions that come from the brief (S-087). Wording compared with the brief by script: verbatim but for three sentences split or reworded to fit blocks.
+- Gate: PASS on this branch with main merged in (5,587 passing, floor then 5,517); main then gained 77 commits from other reviews (floor 5,688), none in the deed template files, so after merging them W11 ran Prettier, lint and the type check on the whole tree and all of packages/core (3,089 passed) rather than start another 27-minute gate that main would overtake again; the floor is main's at the merge (5,704) plus this change's 10 tests: 5,714 · npm audit clean. The gate W11 ran on main after T-069a's merge (7e027fe) passed 5,342 of 5,343: `IdleGuard.test.tsx` "sends focus to the main region" failed once while other test runs shared the machine and passed 3 of 3 alone; a timing flake to watch, not a failure of main.
+- Next: T-069g (the blank PDF), then T-069c once the T-066 chain is merged
+
+## 2026-11-30 15:12 CT — W19 — S-089a IIIF routes: one check shared with the download route, and shared items' images
+- Result: built, not reviewed
+- What changed: the public download route and the IIIF routes call one `publicFile`; an item shared into a site now has its image service there, by its home site's rules. Branch autopilot/S-089a (712a055). S-089 split into S-089a and S-089b.
+- Decisions: D-136 note
+- Review: n/a yet
+- Gate: not run yet; api public-api* 49 passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews
+
+## 2026-11-30 14:50 CT — W12 — T-019d2 Site passwords: API routes and the service check on every site request (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-019d2 (W2's autopilot/T-019d2 with main) and one review fix with a test: `GET /api/site-locks` named every site of the organization that has a password, also to people with no role there (the unlock route answers 404 for the same sites); `lockedSites` now lists only sites the session's person may open.
+- Decisions: D-128 (review note added); no migration
+- Review: full. One independent subagent review of the central check: every staff route's context carries the session, every grant read happens inside the service's runner, `oculus.session` can't leak between transactions, a malformed or someone else's session unlocks nothing, the new routes have the CSRF, Origin and credentials-post rules of their neighbours. One should-fix (fixed, above); notes recorded in D-128 for later work (`GET /api/me` builds its context by hand; a new route must use `contextFromSession`). After T-018b merged, checked that the loans service reads access through the same runner.
+- Gate: PASS · tests_passing 5585 on main as of 14:28 CT; main then moved (T-018b's loans, T-058b, T-058e): merged, and typecheck, lint, Prettier and the site lock, loans, service, staff API and site password suites (122) run again rather than a second full gate. Floor 5667 (main's 5659 plus this branch's 8).
+- Next: T-019d3 (the screens; W12 has its review under way)
 ## 2026-11-30 16:05 CT — W13 (second session) — T-035a The approval step setting, and publishing only reviewed records while it is on (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-035a (W4's autopilot/T-035a with main). Review fix: `changeWorkflowState` read the approval step without holding it, so a publish that read "off" could commit after a system manager turned the step on; `approvalRequired` now locks the organization's row `FOR SHARE` and turning the step on or off waits for publishes in flight (an ordered two-connection test fails without it). D-137 amended with that. The migration is 0120 on main (0080 on its branch; main had reached 0117).
