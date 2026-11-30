@@ -141,7 +141,7 @@ describe("system_events", () => {
     expect(WRITER_PRIVILEGES.system_events).toEqual(["INSERT"]);
   });
 
-  it("has every 0030 trigger enabled ALWAYS", async () => {
+  it("has every trigger (0030's and 0117's) enabled ALWAYS", async () => {
     const rows = await w.db.rows<{ name: string; enabled: string }>(sql`
       SELECT t.tgname AS name, t.tgenabled::text AS enabled
       FROM pg_trigger t
@@ -149,6 +149,8 @@ describe("system_events", () => {
       ORDER BY 1`);
     expect(rows).toEqual([
       { name: "system_events_append_only", enabled: "A" },
+      // 0117 (S-034g): only a lost-key reset logs its line.
+      { name: "system_events_check_key_loss", enabled: "A" },
       { name: "system_events_check_new", enabled: "A" },
       { name: "system_events_no_truncate", enabled: "A" },
     ]);

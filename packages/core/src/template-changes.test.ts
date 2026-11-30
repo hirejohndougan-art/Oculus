@@ -39,6 +39,7 @@ function record(id: string, fields: Record<string, unknown>): Record<string, unk
     id,
     title: "Postcard",
     organizationId: ORG,
+    templateKey: "t",
     createdAt: T,
     updatedAt: T,
     fields,
@@ -353,14 +354,26 @@ describe("templateMoveChanges (T-012a)", () => {
     expect(JSON.stringify(r)).not.toMatch(/left over|"x"|"y"|"z"/);
   });
 
-  it("leaves out values typed in during the move, and a keyless stored record is allowed", () => {
+  it("leaves out values typed in during the move", () => {
     const r = templateMoveChanges(
-      { ...record(A, {}) },
+      { ...record(A, {}), templateKey: "objects" },
       { ...record(A, { note: "new" }), templateKey: "postcards" },
       from,
       to,
     );
     expect(r).toEqual({ ok: true, value: { changes: [], needsConfirmation: false } });
+  });
+
+  it("refuses a stored record that names no template (T-012b)", () => {
+    const keyless = record(A, {});
+    Reflect.deleteProperty(keyless, "templateKey");
+    const r = templateMoveChanges(
+      keyless,
+      { ...record(A, { note: "new" }), templateKey: "postcards" },
+      from,
+      to,
+    );
+    expect(r.ok ? [] : r.issues.map((i) => i.code)).toEqual(["invalid_record"]);
   });
 
   it("refuses one template, two records, records of other templates and other organizations", () => {

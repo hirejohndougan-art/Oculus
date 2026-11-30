@@ -58,12 +58,20 @@ CREATE TRIGGER zzzz_site_themes_keep_identity BEFORE UPDATE ON public.site_theme
 ALTER TABLE public.site_themes ENABLE ALWAYS TRIGGER zzzz_site_themes_keep_identity;
 
 -- Every change is the next revision or version, so an edit's check can't
--- miss one (even by direct SQL as the writer).
+-- miss one (even by direct SQL as the writer); the first is always 1.
 CREATE FUNCTION public.themes_next_revision() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.revision IS DISTINCT FROM 1 THEN
+      RAISE EXCEPTION 'A theme''s first install is revision 1.'
+        USING ERRCODE = 'integrity_constraint_violation',
+              CONSTRAINT = 'themes_next_revision';
+    END IF;
+    RETURN NEW;
+  END IF;
   IF NEW.revision IS DISTINCT FROM OLD.revision + 1 THEN
     RAISE EXCEPTION 'A theme''s new install is its next revision.'
       USING ERRCODE = 'integrity_constraint_violation',
@@ -72,7 +80,7 @@ BEGIN
   RETURN NEW;
 END
 $$;
-CREATE TRIGGER themes_next_revision BEFORE UPDATE ON public.themes
+CREATE TRIGGER themes_next_revision BEFORE INSERT OR UPDATE ON public.themes
   FOR EACH ROW EXECUTE FUNCTION public.themes_next_revision();
 ALTER TABLE public.themes ENABLE ALWAYS TRIGGER themes_next_revision;
 
@@ -81,6 +89,14 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.version IS DISTINCT FROM 1 THEN
+      RAISE EXCEPTION 'A site''s first theme settings are version 1.'
+        USING ERRCODE = 'integrity_constraint_violation',
+              CONSTRAINT = 'site_themes_next_version';
+    END IF;
+    RETURN NEW;
+  END IF;
   IF NEW.version IS DISTINCT FROM OLD.version + 1 THEN
     RAISE EXCEPTION 'A site''s theme settings change is the next version.'
       USING ERRCODE = 'integrity_constraint_violation',
@@ -89,6 +105,6 @@ BEGIN
   RETURN NEW;
 END
 $$;
-CREATE TRIGGER site_themes_next_version BEFORE UPDATE ON public.site_themes
+CREATE TRIGGER site_themes_next_version BEFORE INSERT OR UPDATE ON public.site_themes
   FOR EACH ROW EXECUTE FUNCTION public.site_themes_next_version();
 ALTER TABLE public.site_themes ENABLE ALWAYS TRIGGER site_themes_next_version;

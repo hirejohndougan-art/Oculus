@@ -205,6 +205,66 @@ describe("GET /records/:id on a public host", () => {
     }
   });
 
+  it("a record that was public and is now withdrawn or deleted answers as one that never existed (T-078, D-133)", async () => {
+    const ctx = { organizationId: w.a, actor: actorOf(w.root) };
+    const withdrawn = (await makeObject(w, w.a, w.a1, "An invented withdrawn lantern")).id;
+    await publishAs(w, w.a, withdrawn);
+    const deleted = (await makeObject(w, w.a, w.a1, "An invented deleted lantern")).id;
+    await publishAs(w, w.a, deleted);
+    // Public first: the same reads answer 200 while they are published.
+    for (const id of [withdrawn, deleted]) {
+      expect((await get("127.0.0.1", `/records/${id}`)).statusCode).toBe(200);
+    }
+    ok(await w.service.withdraw(ctx, withdrawn as never, { expectedVersion: 2 }));
+    ok(await w.service.withdraw(ctx, deleted as never, { expectedVersion: 2 }));
+    ok(await w.service.deleteRecord(ctx, deleted as never, { expectedVersion: 3 }));
+    const unknown = await get("127.0.0.1", "/no-such-path");
+    // Every header a visitor sees, but the per-request ones.
+    const visible = (headers: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(headers).filter(([name]) => !["date", "x-request-id"].includes(name)),
+      );
+    // HEAD too (Fastify answers it for every GET route): the same headers, no body.
+    const unknownHead = await app.inject({
+      method: "HEAD",
+      url: "/no-such-path",
+      headers: { host: "127.0.0.1" },
+    });
+    expect(unknownHead.statusCode).toBe(404);
+    // Every case D-133 lists that this file can set up (shared items: public-api.shares.test.ts).
+    for (const id of [
+      withdrawn,
+      deleted,
+      draft,
+      unmapped,
+      otherSite,
+      otherOrg,
+      newRecordId(),
+      "not-an-id",
+    ]) {
+      const reply = await get("127.0.0.1", `/records/${id}`);
+      expect([id, reply.statusCode, reply.body, visible(reply.headers)]).toEqual([
+        id,
+        404,
+        unknown.body,
+        visible(unknown.headers),
+      ]);
+      // Never its name: not in the body, the headers or anywhere else in the reply.
+      expect(JSON.stringify([reply.headers, reply.body])).not.toContain("lantern");
+      const head = await app.inject({
+        method: "HEAD",
+        url: `/records/${id}`,
+        headers: { host: "127.0.0.1" },
+      });
+      expect([id, head.statusCode, head.body, visible(head.headers)]).toEqual([
+        id,
+        unknownHead.statusCode,
+        unknownHead.body,
+        visible(unknownHead.headers),
+      ]);
+    }
+  });
+
   it("the admin's host and other hosts get 404 for any record", async () => {
     for (const host of ["localhost", "unlisted.example.org", "127.0.0.1:8080"]) {
       const reply = await get(host, `/records/${published}`);
