@@ -144,6 +144,7 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
+import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import {
   approvalRequired,
   changeWorkflowState,
@@ -528,6 +529,7 @@ export interface RecordService
     AccessionOperations,
     StorageOperations,
     ThemeOperations,
+    SiteLogoOperations,
     LoanOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
@@ -2400,6 +2402,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       return (await heldForReview(tx, who.organizationId, recordId)) ?? result;
     });
   }
+  // One scan queue for every kind of file (S-040): assets', accessions' and logos'.
+  const scanQueue =
+    options.scanner === undefined || options.files === undefined
+      ? undefined
+      : fileScanQueue(db, options.files, options.scanner, {
+          ...options.scanQueue,
+          ...(onError === undefined ? {} : { onError }),
+        });
+  const fileWarning = (code: string): void => {
+    onError?.(Object.assign(new Error(code), { code }), "files");
+  };
 
   return Object.freeze({
     async createRecord(context, draftInput, createOptions) {
@@ -3529,16 +3542,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       options.thumbnails,
       options.thumbnailLimits,
       options.thumbnailsEnabled,
-      options.scanner === undefined || options.files === undefined
-        ? undefined
-        : fileScanQueue(db, options.files, options.scanner, {
-            ...options.scanQueue,
-            ...(onError === undefined ? {} : { onError }),
-          }),
-      (code) => {
-        onError?.(Object.assign(new Error(code), { code }), "files");
-      },
+      scanQueue,
+      fileWarning,
     ),
+    // A site's logo (T-079c, D-138): a file of its own, through the same queue.
+    ...siteLogoOperations(run, options.files, scanQueue, fileWarning),
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),
     ...storageOperations(run),

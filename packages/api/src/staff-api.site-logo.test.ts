@@ -1,0 +1,244 @@
+// A site's logo (T-079c, D-138, migration 0135) over the staff API against
+// a fresh migrated database and a throwaway files folder: set with a text
+// description (required), shown inline, described again from the version
+// read, replaced and taken off, each logged; only a PNG, JPEG or WebP
+// within its limits; only for people who manage that site's settings
+// (another site, another organization's, or none to manage: 404); its copy
+// counted in the quota and kept from the purge while a logo names it.
+// Every name and byte is invented.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor } from "@oculus/core";
+import { organizationFileBytes, sql } from "@oculus/db";
+import { createService, openFileStore, type FileStore } from "@oculus/service";
+import type { FastifyInstance } from "fastify";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { buildServer } from "./server.js";
+import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes } from "./staff-api.js";
+import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
+import { pngOf, webpHeader } from "../../service/src/images.fixtures.js";
+
+const ORIGIN = "http://localhost";
+
+let w: World;
+let filesDir: string;
+let store: FileStore;
+let app: FastifyInstance;
+const tokens: Record<string, string> = {};
+
+const PNG = pngOf(320, 120, new Uint8Array([0]));
+const WEBP = webpHeader(200, 80);
+
+function call(
+  method: "GET" | "POST" | "PUT" | "DELETE",
+  url: string,
+  as: string,
+  options: { body?: Buffer | Record<string, unknown>; ifMatch?: string } = {},
+) {
+  const token = tokens[as] ?? "";
+  const headers: Record<string, string> = {
+    host: "localhost",
+    origin: ORIGIN,
+    cookie: `${OCULUS_COOKIES.session}=${token}`,
+  };
+  if (method !== "GET") headers[CSRF_HEADER] = csrfTokenFor(token) ?? "";
+  if (options.ifMatch !== undefined) headers["if-match"] = options.ifMatch;
+  let payload: string | Buffer | undefined;
+  if (Buffer.isBuffer(options.body)) {
+    headers["content-type"] = "application/octet-stream";
+    payload = options.body;
+  } else if (options.body !== undefined) {
+    headers["content-type"] = "application/json";
+    payload = JSON.stringify(options.body);
+  }
+  return app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
+}
+
+const logoUrl = (site: string) => `/api/sites/${site}/logo`;
+const upload = (site: string, body: Buffer, description: string | undefined, as = "root") =>
+  call(
+    "POST",
+    `${logoUrl(site)}${description === undefined ? "" : `?description=${encodeURIComponent(description)}`}`,
+    as,
+    { body },
+  );
+
+async function events(site: string) {
+  return w.db.rows<{ kind: string; sha256: string }>(sql`
+    SELECT kind, sha256 FROM public.site_logo_events WHERE site_id = ${site}::uuid
+    ORDER BY occurred_at, id`);
+}
+
+beforeAll(async () => {
+  w = await makeWorld();
+  filesDir = mkdtempSync(join(tmpdir(), "oculus-site-logo-"));
+  store = await openFileStore({ dir: filesDir, maxFileBytes: 8 * 1024 * 1024 });
+  expect(await createService(w.db, { files: store }).bindFileStore()).toEqual({ ok: true });
+  const service = createService(w.db, {
+    onError: serviceErrorLogger(() => undefined),
+    files: store,
+  });
+  app = await buildServer({
+    env: { OCULUS_ORIGINS: ORIGIN },
+    logger: false,
+    routes: staffApiRoutes({
+      db: w.db,
+      service,
+      files: store,
+      rateLimits: { write: 10_000, read: 10_000 },
+    }),
+  });
+  for (const [name, user, org] of [
+    ["root", w.root, w.a],
+    ["manager", w.manager, w.a],
+    ["cataloger", w.cataloger, w.a],
+    ["stranger", w.stranger, w.b],
+  ] as const) {
+    tokens[name] = (await fullSession(w.db, user, org)).token;
+  }
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await w.db.close();
+  await w.testDb.drop();
+  rmSync(filesDir, { recursive: true, force: true });
+});
+
+describe("a site's logo", () => {
+  it("is set with its description, read back, and shown inline", async () => {
+    expect((await call("GET", logoUrl(w.a1), "root")).json()).toEqual({ logo: null });
+    const before = await organizationFileBytes(w.db, w.a);
+    const set = await upload(w.a1, PNG, "  Invented Historical Society, a lighthouse  ");
+    expect(set.statusCode, set.body).toBe(201);
+    expect(set.json<{ logo: Record<string, unknown> }>().logo).toMatchObject({
+      mediaType: "image/png",
+      width: 320,
+      height: 120,
+      size: PNG.length,
+      description: "Invented Historical Society, a lighthouse",
+      version: 1,
+      scan: "not_scanned",
+    });
+    expect((await call("GET", logoUrl(w.a1), "root")).json<{ logo: unknown }>().logo).toMatchObject(
+      { description: "Invented Historical Society, a lighthouse" },
+    );
+    const shown = await call("GET", `${logoUrl(w.a1)}/content`, "root");
+    expect(shown.statusCode).toBe(200);
+    expect(shown.headers["content-type"]).toBe("image/png");
+    expect(shown.headers["content-disposition"]).toMatch(/^inline/);
+    expect(shown.rawPayload.equals(PNG)).toBe(true);
+    // Counted in the organization's quota.
+    expect(await organizationFileBytes(w.db, w.a)).toBe(before + PNG.length);
+    expect((await events(w.a1)).map((e) => e.kind)).toEqual(["placing", "attached"]);
+  });
+
+  it("refuses a logo without a description, or one that isn't a plain image within its limits", async () => {
+    for (const [what, body, description, status] of [
+      ["no description", PNG, undefined, 422],
+      ["a blank description", PNG, "   ", 422],
+      ["two lines", PNG, "one\ntwo", 422],
+      ["too long a description", PNG, "x".repeat(251), 422],
+      ["text", Buffer.from("not an image at all"), "Text", 422],
+      ["SVG", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'), "Vector", 422],
+      ["too wide", pngOf(4001, 10, new Uint8Array([0])), "Wide", 422],
+      ["over 2 MB", Buffer.concat([PNG, Buffer.alloc(2 * 1024 * 1024)]), "Huge", 413],
+    ] as const) {
+      const r = await upload(w.a2, body, description);
+      expect([what, r.statusCode]).toEqual([what, status]);
+    }
+    expect((await call("GET", logoUrl(w.a2), "root")).json()).toEqual({ logo: null });
+  });
+
+  it("is only for people who manage the site's settings; others' sites answer 404", async () => {
+    // A1's site manager may set A1's, not A2's.
+    expect((await upload(w.a1, WEBP, "A1's manager's logo", "manager")).statusCode).toBe(201);
+    expect((await upload(w.a2, WEBP, "Not theirs", "manager")).statusCode).toBe(404);
+    expect((await call("GET", logoUrl(w.a2), "manager")).statusCode).toBe(404);
+    // A cataloger manages no site.
+    expect((await upload(w.a1, WEBP, "No", "cataloger")).statusCode).toBe(404);
+    expect((await call("GET", logoUrl(w.a1), "cataloger")).statusCode).toBe(404);
+    expect((await call("DELETE", logoUrl(w.a1), "cataloger")).statusCode).toBe(404);
+    // Another organization's site, a made-up site and a malformed ID: the same 404.
+    for (const site of [w.b1, "00000000-0000-4000-8000-000000000999", "not-a-site"]) {
+      expect([site, (await call("GET", logoUrl(site), "root")).statusCode]).toEqual([site, 404]);
+      expect([site, (await upload(site, PNG, "x")).statusCode]).toEqual([site, 404]);
+    }
+    expect((await call("GET", logoUrl(w.a1), "stranger")).statusCode).toBe(404);
+  });
+
+  it("is replaced by a new one, the old copy logged as removed and no longer kept", async () => {
+    const old = (
+      await w.db.rows<{ sha256: string }>(sql`
+      SELECT sha256 FROM public.site_logos WHERE site_id = ${w.a1}::uuid`)
+    )[0]?.sha256;
+    const r = await upload(w.a1, PNG, "Back to the lighthouse");
+    expect(r.statusCode).toBe(201);
+    const kinds = (await events(w.a1)).map((e) => e.kind);
+    expect(kinds.slice(-3)).toEqual(["placing", "removed", "attached"]);
+    const kept = await w.db.rows<{ old: boolean; now: boolean }>(sql`
+      SELECT public.stored_content_kept(${w.a}::uuid, ${old ?? ""}) AS old,
+        public.stored_content_kept(${w.a}::uuid,
+          (SELECT sha256 FROM public.site_logos WHERE site_id = ${w.a1}::uuid)) AS now`);
+    expect(kept).toEqual([{ old: false, now: true }]);
+  });
+
+  it("is described again from the version read", async () => {
+    const current = (await call("GET", logoUrl(w.a1), "root")).json<{
+      logo: { version: number };
+    }>().logo;
+    const ok = await call("PUT", `${logoUrl(w.a1)}/description`, "root", {
+      body: { description: "The Society's lighthouse, in blue" },
+      ifMatch: `"v${String(current.version)}"`,
+    });
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json<{ logo: { version: number; description: string } }>().logo).toMatchObject({
+      version: current.version + 1,
+      description: "The Society's lighthouse, in blue",
+    });
+    const stale = await call("PUT", `${logoUrl(w.a1)}/description`, "root", {
+      body: { description: "Stale" },
+      ifMatch: `"v${String(current.version)}"`,
+    });
+    expect(stale.statusCode).toBe(412);
+    const missing = await call("PUT", `${logoUrl(w.a1)}/description`, "root", {
+      body: { description: "No If-Match" },
+    });
+    expect(missing.statusCode).toBe(428);
+    const bad = await call("PUT", `${logoUrl(w.a1)}/description`, "root", {
+      body: { description: "" },
+      ifMatch: `"v${String(current.version + 1)}"`,
+    });
+    expect(bad.statusCode).toBe(422);
+  });
+
+  it("is taken off, logged, and then answers as none", async () => {
+    const r = await call("DELETE", logoUrl(w.a1), "root");
+    expect([r.statusCode, r.json()]).toEqual([200, { removed: true }]);
+    expect((await call("GET", logoUrl(w.a1), "root")).json()).toEqual({ logo: null });
+    expect((await call("GET", `${logoUrl(w.a1)}/content`, "root")).statusCode).toBe(404);
+    expect((await call("DELETE", logoUrl(w.a1), "root")).statusCode).toBe(404);
+    expect((await events(w.a1)).at(-1)?.kind).toBe("removed");
+  });
+
+  it("is guarded by the database: the image never changes in place, and the log is append-only", async () => {
+    expect((await upload(w.a2, PNG, "A2's logo")).statusCode).toBe(201);
+    await expect(
+      w.db.execute(sql`UPDATE public.site_logos SET width = 1, version = version + 1
+        WHERE site_id = ${w.a2}::uuid`),
+    ).rejects.toThrow(/never changes in place/);
+    await expect(
+      w.db.execute(sql`UPDATE public.site_logos SET description = 'Skipped a version',
+        version = version + 2 WHERE site_id = ${w.a2}::uuid`),
+    ).rejects.toThrow(/next version/);
+    await expect(
+      w.db.execute(sql`UPDATE public.site_logos SET media_type = 'image/svg+xml'
+        WHERE site_id = ${w.a2}::uuid`),
+    ).rejects.toThrow();
+    await expect(
+      w.db.execute(sql`DELETE FROM public.site_logo_events WHERE site_id = ${w.a2}::uuid`),
+    ).rejects.toThrow();
+  });
+});

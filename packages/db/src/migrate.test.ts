@@ -79,6 +79,8 @@ const ALL_TABLES = [
   "sign_in_throttles",
   "site_password_events",
   "site_passwords",
+  "site_logo_events",
+  "site_logos",
   "site_themes",
   "sites",
   "storage_levels",
