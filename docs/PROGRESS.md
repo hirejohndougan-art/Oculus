@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:55 CT — P2a — U-009 The full gate on main; S-104 and S-105 handed to the merge trains
+- Result: done (U-009); built, not merged (S-104 and S-105, on integrate-S-104, for the trains under Stage 2b)
+- What changed: U-009: no code. `npm ci` and `npm run gate` on main at 0882679d passed every step. S-104 and S-105 (one branch, the same files): a public read's idle limit on the server covers the slowest read beside it, a connection the server ends for idling answers `busy` and isn't held against the record, the pool's wait is inside a read's budget; OAI-PMH lists strike a slow record only while another record reads in time, and a record they stepped past gets a new datestamp once it reads again. 17 new tests on the branch.
+- Decisions: D-100 amended on the branch (D-185 and S-106 released unused)
+- Review: S-104 and S-105 had their full review before Stage 2b began (independent subagent: no blocker; its should-fix and two smaller points fixed with tests); the full gate passed on the branch with main merged at 17:06 CT (6,083 tests). Not merged by P2a (John, 17:17 CT). U-009: n/a.
+- Gate: PASS on main · tests_passing 6102 (floor 6039, left for the trains to raise) · npm audit clean
+- Next: the trains merge integrate-S-104 and the other built Phase 2 branches (S-083, S-094a, S-094b, S-092, T-034g, S-109, S-063, S-066); T-051 stays John's. Phase 2 is at 100% once those are merged.
 ## 2026-11-30 18:30 CT — W21 — T-047b2 Record types: the Settings screen
 - Result: built, not reviewed (Stage 2b: for the merge trains)
 - What changed: on autopilot/T-047b2 (e2f7253, on top of autopilot/T-047b1): Settings › Record types (the list; one type's form with name, description, kind and the template new records start from; the server's issues by field; the change-of-kind confirmation; the stale-copy note), its routes and tab, and the screens in the end-to-end settings run.
