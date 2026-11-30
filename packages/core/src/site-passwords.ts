@@ -19,7 +19,9 @@
  *   gets about as far as one person, and nobody is ever locked out for good.
  *   The per-site wait is shorter than sign-in's address wait: anyone with a
  *   role on the site can push it, and it should never keep colleagues out
- *   for long.
+ *   for long. A right password gives the site's counter its try back, the
+ *   time too (S-091, D-128's amendment), so the wait and the hour run from
+ *   the last wrong try, however many people open the site meanwhile.
  */
 import { issue, type Issue, type Validated } from "./issues.js";
 import { checkNewPassword, passwordContextWords, type PasswordContext } from "./passwords.js";
