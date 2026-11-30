@@ -80,7 +80,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-125 | W5 | S-057 (used, on autopilot/S-057) |
 | D-126 | W4 | S-034c |
 | D-127 | W4 | S-034d |
-| migration 0072, D-128 | W2 | T-019d |
+| migration 0072, D-128 | W2 | T-019d1 |
 | migration 0073, D-129 | W3 | S-034g |
 | migration 0074 | W5 | S-014 (used, on autopilot/S-014) |
 | migration 0075, D-130, T-066a to T-066c | W4 | T-066 |

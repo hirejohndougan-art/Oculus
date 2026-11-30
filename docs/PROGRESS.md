@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 02:56 CT — W2 (sprint) — T-019d1 Site passwords: storage, unlocks and the throttle
+- Result: built, not reviewed (branch autopilot/T-019d1, a0e956f)
+- What changed: split T-019d into T-019d1 to T-019d3. Migration 0072: `site_passwords` (hash or none, a version every change raises), `session_site_unlocks` (tied to the session, counted only under the current version), `site_password_events` (append-only), two new throttle keys. Core: `checkNewSitePassword` (15 characters, also without the site's words), `SITE_THROTTLE`, keys. Db: `setSitePassword`/`removeSitePassword` (recently re-authenticated system manager), `unlockSite` (throttled, logged, new token), `siteUnlocked`, `lockedSites`, `readSiteProtection`; the cleanup forgets site counters by their rules.
+- Decisions: D-128
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, db, service and api tests passed (3460 + 1539), typecheck, lint and Prettier clean
+- Next: T-019d2 (routes and the check on every site request), then T-019d3 (screens). For John: nothing.
+
 ## 2026-11-30 02:54 CT — W5 — S-014 Search rebuild and docs follow-ups
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/S-014 (00e99d3): migration 0074 makes the search rebuild refuse what it would silently drop and a table out of column numbers; D-066's notes corrected and extended; tests.
