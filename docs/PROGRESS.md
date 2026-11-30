@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 02:54 CT — W5 — S-014 Search rebuild and docs follow-ups
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-014 (00e99d3): migration 0074 makes the search rebuild refuse what it would silently drop and a table out of column numbers; D-066's notes corrected and extended; tests.
+- Decisions: D-066 amended (no new number)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 600 passed, typecheck, lint, Prettier
+- Next: Stage 2 review of S-014; for John: nothing. Also checked T-001b once: still waiting (typescript-eslint 8.74.0 peers typescript <6.1; Vite 8.4.0 requires lightningcss).
+
 ## 2026-11-30 02:51 CT — W1 (sprint) — S-072 Virus scan events in the audit trail
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/S-072 (1b6d27f, 66264ce), on top of autopilot/S-040a: `readAuditTrail` shows infected verdicts, rescans and releases (with their reasons) as `scan` lines to system managers only; clean and failed results stay counted in System settings, not listed; the Audit trail screen words them ("Oculus's virus scanner", the reason in Details).
