@@ -20,7 +20,7 @@ John said "go with your recommendations". Build and review with these:
 8. **pdf-lib (MIT):** approved for the deed PDFs.
 9. **Visitors and the site password (D-152, asked by T-080f1; answered 2026-11-30 10:37 CT in W2's chat, "go with your recommendations"):** keep it as built: on a site whose public access is `password`, visitors enter the same site password as staff (D-128's one password per site); no separate visitor password. The reviewer of T-080f1 drops D-152's "*For John*" note and records the answer there.
 
-9. **Deed form wording in Spanish (W1, 2026-11-30):** translate the form's own wording too, not only the template: new task T-089.
+9. **Deed form wording in Spanish (W1, 2026-11-30):** filed as T-089, **on hold until John says** (marked needs John, so no worker builds it).
 
 Still for John, not the workers: the attorney's review of the starter deed wording and the Texas unclaimed-property wording for the temporary receipt (no deed template goes public until he approves one), and T-051 (deploy).
 
