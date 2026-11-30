@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:33 CT — W5 — T-067a Online deed form: the decision, and answers and signatures in core
+- Result: built, not reviewed (sprint Stage 1); T-067 split into T-067a to T-067e first
+- What changed: branch autopilot/T-067a (on autopilot/T-069b; b3129a9): D-150 and core's checks of a donor's answers and signatures, the SVG of a drawn signature, the digest of what was signed, the form's abuse limits; tests.
+- Decisions: D-150
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2,873 passed, typecheck, lint, Prettier
+- Next: T-067b (storage and service) from autopilot/T-067a merged with autopilot/T-069f and the T-066 branches. For John: the e-signature consent wording and D-150's proof list need the Society's attorney.
+
 ## 2026-11-30 04:32 CT — W4 (sprint) — S-059b Donor register scoped by site: deed scans and the deed panel
 - Result: built, not reviewed (branch autopilot/S-059b, 3af11f7; base T-066c + S-059a cherry-picked)
 - What changed: deed scans, deed history and the item's deed panel follow S-059a's rule (John, Q-13).
