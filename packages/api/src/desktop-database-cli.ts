@@ -32,6 +32,7 @@ import { pathToFileURL } from "node:url";
 import {
   createDatabase,
   checkBeforeSetup,
+  databaseBeforeSetup,
   describeFound,
   dropDatabase,
   grantIdentityRead,
