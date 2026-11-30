@@ -11,6 +11,7 @@ import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes, type ApiLogRecord } from "./staff-api.js";
+import { sql } from "@oculus/db";
 import { fullSession, makeWorld, staleReauth, type World } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
 
@@ -297,5 +298,62 @@ describe("a site's theme settings over HTTP", () => {
       });
       expect([who, site, put.status, put.json]).toEqual([who, site, 404, { error: "not_found" }]);
     }
+  });
+});
+
+describe("review fixes (T-079b, Stage 2, W9)", () => {
+  it("answers who and how recently before checking an update's file", async () => {
+    const key = "invented-order";
+    expect(
+      (await call("POST", "/api/themes", { as: "root", body: { theme: themeFile(key) } })).status,
+    ).toBe(201);
+    const mismatched = { theme: themeFile("invented-other-order") };
+    const headers = { "if-match": '"v1"' };
+    const cataloger = await call("PUT", `/api/themes/${key}`, {
+      as: "cataloger",
+      headers,
+      body: mismatched,
+    });
+    expect([cataloger.status, cataloger.json]).toEqual([403, { error: "not_permitted" }]);
+    const manager = await call("PUT", `/api/themes/${key}`, {
+      as: "manager",
+      headers,
+      body: mismatched,
+    });
+    expect([manager.status, manager.json]).toEqual([403, { error: "not_permitted" }]);
+    const stale = await call("PUT", `/api/themes/${key}`, {
+      as: "staleRoot",
+      headers,
+      body: mismatched,
+    });
+    expect(stale.json).toEqual({ error: "reauthentication_required" });
+  });
+
+  it("answers a stored theme core no longer accepts as the server's fault, logged", async () => {
+    const key = "invented-broken";
+    expect(
+      (await call("POST", "/api/themes", { as: "root", body: { theme: themeFile(key) } })).status,
+    ).toBe(201);
+    const site = w.a2;
+    const chosen = await call("GET", `/api/sites/${site}/theme`, { as: "root" });
+    const settings = chosen.json.settings as { version: number } | null;
+    const saved = await call("PUT", `/api/sites/${site}/theme`, {
+      as: "root",
+      headers:
+        settings === null
+          ? { "if-none-match": "*" }
+          : { "if-match": `"v${String(settings.version)}"` },
+      body: { themeKey: key, adjustments: {} },
+    });
+    expect(saved.status).toBe(200);
+    // A theme row a later, stricter core refuses (written past the service).
+    await w.db.execute(sql`
+      UPDATE public.themes SET theme = theme - 'colors', revision = revision + 1 WHERE key = ${key}`);
+    logged.length = 0;
+    const read = await call("GET", `/api/sites/${site}/theme`, { as: "root" });
+    expect([read.status, read.json]).toEqual([500, { error: "internal_error" }]);
+    expect(logged).toContainEqual(
+      expect.objectContaining({ event: "refused_5xx", code: "unreadable_theme" }),
+    );
   });
 });

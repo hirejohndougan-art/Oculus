@@ -532,6 +532,8 @@ const SERVER_FAULTS: ReadonlySet<string> = new Set([
   "unreadable_record",
   "unreadable_template",
   "unreadable_types",
+  // A stored theme core no longer accepts (T-079a): the server's, never the request's.
+  "unreadable_theme",
   "invalid_time",
 ]);
 const CONTEXT_CODES: ReadonlySet<string> = new Set([
