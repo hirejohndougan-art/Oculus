@@ -203,8 +203,8 @@ export function waitText(seconds: number): string {
 }
 
 export interface UploadOptions {
-  /** The record's version the upload starts from: `If-Match: "v<n>"`. */
-  readonly ifMatch: number;
+  /** The record's version the upload starts from: `If-Match: "v<n>"` (none for a site's logo). */
+  readonly ifMatch?: number;
   /** The working site (`X-Oculus-Site`). */
   readonly site: string;
   /** Called as bytes go out. */
@@ -231,7 +231,9 @@ export function uploadFile<T>(path: string, file: File, options: UploadOptions):
     xhr.setRequestHeader("accept", "application/json");
     xhr.setRequestHeader("content-type", "application/octet-stream");
     if (csrfToken !== undefined) xhr.setRequestHeader("x-oculus-csrf", csrfToken);
-    xhr.setRequestHeader("if-match", `"v${String(options.ifMatch)}"`);
+    if (options.ifMatch !== undefined) {
+      xhr.setRequestHeader("if-match", `"v${String(options.ifMatch)}"`);
+    }
     xhr.setRequestHeader("x-oculus-site", options.site);
     xhr.setRequestHeader("x-oculus-file-name", encodeURIComponent(file.name));
     const type = file.type.toLowerCase();

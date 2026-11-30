@@ -23,6 +23,7 @@ import { AdminNav } from "../people/AdminNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
+import { useSiteTheme } from "../sitedesign/SiteDesign";
 import { useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { IdleGuard } from "../idle/IdleGuard";
@@ -54,6 +55,9 @@ export function Frame() {
     (s) => s.siteId === siteId && s.organizationId === signedIn.organizationId,
   );
   const abilities = useSiteAbilities(here?.siteId);
+  // The Design link for those who may change the site's look (T-084a): the
+  // server answers its theme settings only to them.
+  const design = useSiteTheme(here?.siteId);
   const [status, setStatus] = useState<{
     tone: "green" | "amber";
     text: string;
@@ -183,6 +187,13 @@ export function Frame() {
                 Shared with this site
               </NavLink>
             </li>
+            {design.data !== undefined ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/design`}>
+                  Design
+                </NavLink>
+              </li>
+            ) : null}
             {abilities.data?.review === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/review`}>

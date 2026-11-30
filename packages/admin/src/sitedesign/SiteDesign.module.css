@@ -1,0 +1,84 @@
+/* A site's Design (T-084a), after design/DESIGN.md §4 to §6: theme cards,
+   colour swatches, the colour fields and the logo. Tabs, panels and fields
+   come from the System settings and item screens' styles. */
+.themeList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.themeCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.themeName {
+  margin: 0;
+  font: 600 var(--size-card-title) var(--font-heading);
+  color: var(--ink);
+}
+.current {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text);
+}
+.swatches {
+  display: flex;
+  gap: 6px;
+}
+.swatch {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  stroke: var(--border-input);
+}
+.colorGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px 18px;
+}
+.colorRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.colorRow > .swatch {
+  margin-top: 34px;
+}
+.colorInput {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.logoNow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.logoImage {
+  max-width: 320px;
+  max-height: 120px;
+  width: auto;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-soft);
+}
+.logoForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 520px;
+}
+.fileLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text-label);
+}
