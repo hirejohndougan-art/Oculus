@@ -25,6 +25,7 @@ import {
 import {
   WRITER_PRIVILEGES,
   checkPublicReaderConnection,
+  changeWorkflowState,
   checkWriterConnection,
   grantPublicReaderRole,
   grantWriterRole,
@@ -42,6 +43,7 @@ import {
   readWorkflowState,
   sql,
   updateIdentifierType,
+  writeApprovalStep,
   type Database,
   type Queryable,
   type Row,
@@ -2610,6 +2612,34 @@ describe("the approval step (T-035a, D-137)", () => {
           UPDATE public.organizations SET approval_required = false WHERE id = ${org}::uuid`),
       ),
     ).toMatchObject({ constraint: "organizations_approval_changed_by" });
+  });
+
+  it("makes turning the step on wait for a publish in flight", async () => {
+    await ready();
+    const org = await organization();
+    const root = folks?.root;
+    if (root === undefined) throw new Error("No people yet.");
+    const { record } = await create(org, objectDraft());
+    await s.writer.transaction(async (tx) => {
+      // The publish has read "off" and changed the row, but not committed.
+      const moved = await changeWorkflowState(tx, org, record.id, "publish", {
+        expectedVersion: 1,
+        actor: ALICE,
+      });
+      expect(moved.ok).toBe(true);
+      // Without the lock this would commit first, and the draft would be
+      // published after the step went on.
+      const early = await refusal(
+        s.writer2.transaction(async (other) => {
+          await other.execute(sql`SET LOCAL lock_timeout = '300ms'`);
+          await writeApprovalStep(other, org, true, root);
+        }),
+      );
+      expect(early).toMatchObject({ code: "55P03" });
+    });
+    // Once the publish has committed, the step turns on as usual.
+    ok(await service.changeApprovalStep(rootCtx(org), true));
+    expect(await stateOf(org, record.id)).toBe("published");
   });
 });
 

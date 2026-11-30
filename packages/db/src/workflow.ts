@@ -379,7 +379,8 @@ export async function changeWorkflowState(
         `The record was saved by someone else since version ${String(expected)}; it is now at version ${String(locked.version)}. Read it again.`,
       );
     }
-    // The organization's approval step (T-035a, D-137), read in this transaction.
+    // The organization's approval step (T-035a, D-137), read in this transaction
+    // and held still until it ends (approvalRequired locks the row FOR SHARE).
     const move = applyWorkflowAction(locked.workflow_state, action, {
       approvalRequired: await approvalRequired(db, org),
     });
