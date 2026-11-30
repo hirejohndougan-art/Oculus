@@ -1,6 +1,6 @@
 /**
  * Scanned deeds of gift kept with their accession (T-066a, D-130): the rows
- * of `accession_files` and their log, `accession_file_events` (0124). The
+ * of `accession_files` and their log, `accession_file_events` (0133). The
  * bytes are the organization's content-addressed copies, shared with
  * digital assets' files (stored-files.ts): the same file lock, the same
  * quota (each content once), the same virus scan and purge, which read both
@@ -168,7 +168,7 @@ export async function countAccessionFiles(
 /**
  * Inserts one row. The caller (the service) has checked the person, the
  * accession and the organization's total under `lockOrganizationFiles`;
- * the database checks one content has one size (0124).
+ * the database checks one content has one size (0133).
  */
 export async function insertAccessionFile(
   tx: Queryable,
