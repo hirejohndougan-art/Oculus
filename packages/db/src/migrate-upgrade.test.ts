@@ -449,13 +449,9 @@ describe("upgrading a database that holds data", () => {
     expect(after.map((v) => ({ record: v.record, version: v.version, row: v.row }))).toEqual(
       before,
     );
-    expect(after.map((v) => [v.record, v.version, v.identifiers])).toEqual(
-      [
-        [kept, 1, {}],
-        [changed, 1, null],
-        [changed, 2, {}],
-      ].sort((a, b) => String(a[0]).localeCompare(String(b[0])) || Number(a[1]) - Number(b[1])),
-    );
+    const snapshot = (record: string, version: number) =>
+      after.find((v) => v.record === record && v.version === version)?.identifiers;
+    expect([snapshot(kept, 1), snapshot(changed, 1), snapshot(changed, 2)]).toEqual([{}, null, {}]);
     // The append-only guard is on again, firing always.
     expect(
       await db.rows(sql`SELECT tgenabled::text AS mode FROM pg_catalog.pg_trigger
