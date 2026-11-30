@@ -440,7 +440,7 @@ function withoutToken(context: unknown): unknown {
     return context;
   }
   const copy: Record<string, unknown> = {};
-  for (const key of ["organizationId", "actor", "siteId"]) {
+  for (const key of ["organizationId", "actor", "siteId", "sessionId"]) {
     if (Object.hasOwn(context, key)) copy[key] = own(context, key);
   }
   return copy;
