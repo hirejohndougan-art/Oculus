@@ -66,6 +66,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: not run (Stage 1); all of packages/api against a throwaway PostgreSQL (1276 passed), typecheck, lint, Prettier clean
 - Next: T-080f2 (storage and service, migration 0092). For John: D-152's first point: a site password alone doesn't close the public site (a per-site setting does), and visitors share the staff site password rather than having one of their own. The leftover branch autopilot/T-080f (the merge base, 626971f) couldn't be deleted from here; it can go.
 
+## 2026-11-30 05:45 CT — W4 (sprint) — T-073a Accessions and donors: staff API routes
+- Result: built, not reviewed (branch autopilot/T-073a, d679a11, on autopilot/S-059b); T-073 split into T-073a and T-073b (the screens, filed)
+- What changed: `/api/accessions` (list, log, read, change with versions; saves name the records they hold back) and `/api/donors/:agentId/contact` (read, save, remove); removing a donor's contact details now follows S-059's site rule.
+- Decisions: D-156
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck, lint and Prettier clean
+- Next: T-073b (the screens). For John: nothing.
+
 ## 2026-11-30 05:20 CT — W4 (sprint) — T-080d3 Public pages: search facets
 - Result: built, not reviewed (branch autopilot/T-080d3, 6c4ef93, on autopilot/T-080d2)
 - What changed: migration 0096 adds type, subject and decade values to each public search document (public Dublin Core only); `/search` narrows by them and shows the top 10 of each on the first page.
