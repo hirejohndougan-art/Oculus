@@ -4,7 +4,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkFonts, findFontFiles, isAllowed } from "./check-licenses.mjs";
+import {
+  checkFonts,
+  checkVendored,
+  findFontFiles,
+  findVendoredFiles,
+  isAllowed,
+} from "./check-licenses.mjs";
 
 describe("license check (D-002)", () => {
   it.each(["MIT", "ISC", "BSD-3-Clause", "Apache-2.0", "0BSD", "BlueOak-1.0.0"])(
@@ -107,5 +113,64 @@ describe("font files (D-073)", () => {
     const root = join(import.meta.dirname, "..");
     expect(findFontFiles(root).length).toBeGreaterThan(0);
     expect(checkFonts(root)).toEqual([]);
+  });
+});
+
+describe("vendored WebAssembly (S-057, D-125)", () => {
+  const dirs = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+  const wasmBytes = Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
+  const sha = createHash("sha256").update(wasmBytes).digest("hex");
+  function tree(manifest, { license = true } = {}) {
+    const root = mkdtempSync(join(tmpdir(), "oculus-vendored-"));
+    dirs.push(root);
+    const vendor = join(root, "vendor", "x");
+    mkdirSync(vendor, { recursive: true });
+    writeFileSync(join(vendor, "x.wasm"), wasmBytes);
+    if (license) writeFileSync(join(vendor, "COPYING"), "BSD-3-Clause");
+    writeFileSync(join(vendor, "PATENTS"), "patent grant");
+    if (manifest !== undefined) writeFileSync(join(vendor, "VENDORED.json"), manifest);
+    // A dependency's own WebAssembly is checked as the dependency.
+    mkdirSync(join(root, "node_modules", "y"), { recursive: true });
+    writeFileSync(join(root, "node_modules", "y", "y.wasm"), wasmBytes);
+    return root;
+  }
+  const entry = (over = {}) =>
+    JSON.stringify({
+      files: {
+        "x.wasm": {
+          license: "BSD-3-Clause AND MIT",
+          licenseFiles: ["COPYING", "PATENTS"],
+          sha256: sha,
+          ...over,
+        },
+      },
+    });
+
+  it("passes a listed file under a code license with its license texts and hash", () => {
+    const root = tree(entry());
+    expect(findVendoredFiles(root)).toHaveLength(1);
+    expect(checkVendored(root)).toEqual([]);
+  });
+
+  it("refuses an unlisted, copyleft, font-only-licensed, unexplained or changed file", () => {
+    expect(checkVendored(tree(undefined))[0]).toMatch(/not listed in a VENDORED.json/);
+    expect(checkVendored(tree("{"))[0]).toMatch(/can't be read/);
+    expect(checkVendored(tree(entry({ license: "LGPL-2.1" })))[0]).toMatch(/not allowed/);
+    expect(checkVendored(tree(entry({ license: "OFL-1.1" })))[0]).toMatch(/not allowed/);
+    expect(checkVendored(tree(entry(), { license: false }))[0]).toMatch(/license text/);
+    expect(checkVendored(tree(entry({ licenseFiles: [] })))[0]).toMatch(/license text/);
+    expect(checkVendored(tree(entry({ licenseFiles: ["../COPYING"] })))[0]).toMatch(/license text/);
+    expect(checkVendored(tree(entry({ sha256: "0".repeat(64) })))[0]).toMatch(/SHA-256/);
+  });
+
+  it("finds the WebP decoder in this repository, passing", () => {
+    const root = join(import.meta.dirname, "..");
+    expect(findVendoredFiles(root).map((file) => file.slice(root.length + 1))).toEqual([
+      join("packages", "service", "vendor", "libwebp", "webp_dec.wasm"),
+    ]);
+    expect(checkVendored(root)).toEqual([]);
   });
 });

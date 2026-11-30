@@ -17,6 +17,7 @@
 import pg from "pg";
 import { isSql, type Sql } from "./sql.js";
 import { resolveConnection } from "./backup-connection.js";
+import { passwordFromEnvironment, type PasswordLookup } from "./password-file.js";
 
 /** A row as `pg` returns it. */
 export type Row = object;
@@ -145,9 +146,22 @@ export type ConnectionTarget = string | ConnectionSettings;
  * one rule holds everywhere (D-064, S-017): a socket or this machine may skip
  * TLS; any other host always gets a verified certificate.
  */
+/**
+ * pg 8 calls a password function with its connection parameters and takes
+ * `undefined` as "no password" (lib/client.js `_getPassword`); @types/pg
+ * types it as taking nothing and always giving a string.
+ */
+const driverPassword = ((info: PasswordLookup) =>
+  passwordFromEnvironment(info)) as unknown as () => Promise<string>;
+
 export function clientConfig(target: ConnectionTarget): pg.ClientConfig {
   const common = { types: typeParsers, options: SESSION_OPTIONS };
   const settings = typeof target === "string" ? resolveConnection(target).node : target;
+  // No password of its own: PGPASSWORD or the password file, read here
+  // rather than by pg's deprecated pgpass path (S-034d, D-127).
+  if (settings.password === undefined) {
+    return { ...settings, password: driverPassword, ...common };
+  }
   return { ...settings, ...common };
 }
 

@@ -1,7 +1,7 @@
 // Comparing and restoring record versions (record-versions.ts compareVersions,
 // record-restore.ts, T-030) and edit-conflict protection (updateRecord's
 // conflict, T-031), D-065. Conflicts are tested with two connections.
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createRecord,
   newOrganizationId,
@@ -66,6 +66,11 @@ async function ready(): Promise<void> {
   })();
   ({ db, other } = await setup);
 }
+
+// Warm the setup before the first test, under the suite's longer hook limit
+// (U-008). A failure stays in `setup`, so with no database each test still
+// fails on its own when it calls ready().
+beforeAll(() => ready().catch(() => undefined));
 
 afterAll(async () => {
   const done = await setup?.catch(() => undefined);
@@ -368,6 +373,20 @@ describe("edit conflicts (T-031)", () => {
       expectedVersion: 7,
       currentVersion: 3,
     });
+  });
+
+  it("refuses a save that takes the template's name off a record (T-012b), and writes no version", async () => {
+    await ready();
+    const org = await organization();
+    const record = await insert(object(org));
+    const keyless: Record<string, unknown> = { ...record, title: "No template", updatedAt: LATER };
+    Reflect.deleteProperty(keyless, "templateKey");
+    const refused = await save(keyless as unknown as CatalogRecord, 1);
+    expect(codes(refused)).toEqual(["template_key_required"]);
+    expect(refused.ok || "conflict" in refused).toBe(false);
+    const current = ok(await readStoredRecord(db, org, record.id));
+    expect(current.version).toBe(1);
+    expect(current.record.templateKey).toBe(record.templateKey);
   });
 
   it("other refusals carry no conflict", async () => {

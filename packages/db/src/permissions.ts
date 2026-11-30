@@ -122,8 +122,70 @@ export async function loadAccess(
   return Object.freeze({
     organizationId,
     systemManager: user.system_admin,
-    grants: Object.freeze(grants),
+    grants: Object.freeze(
+      user.system_admin ? grants : await withoutLockedSites(db, organizationId, userId, grants),
+    ),
   });
+}
+
+/**
+ * The grants with every site the request's session hasn't unlocked left
+ * out (T-019d2, D-052, D-128). The service's transaction runner names the
+ * session in `oculus.session` (transaction-local, from the context the API
+ * builds from the signed-in session); without it (a job, a command, a test)
+ * nothing is left out. With it, a site that has a password counts only if
+ * that session, the person's own, unlocked it under the current version; a
+ * session ID that isn't a UUID, or names someone else's session or none,
+ * unlocks nothing. A grant on that site is dropped, and a grant on every
+ * site becomes one grant per site of the organization still open, so no
+ * rule (core's `permits`, `worksOnSite`, the service's site lists) can
+ * reach a locked site through it. System managers are never limited: they
+ * set and remove site passwords (D-128).
+ */
+async function withoutLockedSites(
+  db: Queryable,
+  organizationId: OrganizationId,
+  userId: UserId,
+  grants: readonly RoleGrant[],
+): Promise<readonly RoleGrant[]> {
+  const [setting] = await db.rows<{ session: string | null }>(sql`
+    SELECT nullif(pg_catalog.current_setting('oculus.session', true), '') AS session`);
+  const session = setting?.session ?? null;
+  if (session === null || grants.length === 0) return grants;
+  const sessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(session)
+    ? session
+    : null;
+  const locked = await db.rows<{ site_id: string }>(sql`
+    SELECT p.site_id::text AS site_id
+    FROM public.site_passwords p
+    WHERE p.organization_id = ${organizationId}::uuid AND p.password_hash IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM public.session_site_unlocks u
+        JOIN public.sessions s ON s.id = u.session_id
+        WHERE u.session_id = ${sessionId}::uuid AND s.user_id = ${userId}::uuid
+          AND u.organization_id = p.organization_id AND u.site_id = p.site_id
+          AND u.password_version = p.version)`);
+  if (locked.length === 0) return grants;
+  const closed = new Set(locked.map((r) => r.site_id));
+  const everySite = grants.some((g) => g.siteId === null)
+    ? (
+        await db.rows<{ id: string }>(sql`
+          SELECT id::text AS id FROM public.sites
+          WHERE organization_id = ${organizationId}::uuid ORDER BY id`)
+      )
+        .map((r) => r.id)
+        .filter((id) => !closed.has(id))
+    : [];
+  const open: RoleGrant[] = [];
+  for (const grant of grants) {
+    if (grant.siteId !== null) {
+      if (!closed.has(grant.siteId)) open.push(grant);
+      continue;
+    }
+    for (const siteId of everySite)
+      open.push(Object.freeze({ ...grant, siteId: siteId as SiteId }));
+  }
+  return open;
 }
 
 /**
@@ -388,7 +450,12 @@ function refused<T>(path: (string | number)[], code: string, message: string): V
   return { ok: false, issues: [issue(path, code, message)] };
 }
 
-/** Stores a new site (checked by core's `validateSite`). The organization must exist. */
+/**
+ * Stores a new site (checked by core's `validateSite`). The organization must exist.
+ * No secret (a site password or its hash, D-052) ever goes on the site
+ * row: every change of it is copied for good into the append-only change
+ * log (migration 0058, D-117).
+ */
 export async function insertSite(db: Queryable, input: unknown): Promise<Validated<Site>> {
   const organizationId: unknown =
     typeof input === "object" && input !== null

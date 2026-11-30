@@ -25,6 +25,7 @@ function base(extra: Record<string, unknown> = {}): Record<string, unknown> {
     id: ID,
     title: "Dickinson Station and Park",
     organizationId: ORG,
+    templateKey: "objects",
     createdAt: T,
     updatedAt: T,
     fields: {},
@@ -224,6 +225,7 @@ describe("validateRecord: common properties", () => {
         "invalid_timestamp",
         "not_an_object",
         "required",
+        "template_key_required",
         "unknown_property",
       ].sort(),
     );
@@ -346,6 +348,7 @@ describe("createRecord", () => {
     const r = createRecord(
       {
         organizationId: ORG,
+        templateKey: "objects",
         kind: "agent",
         title: "Galveston, Houston and Henderson Railroad",
         agentType: "organization",
@@ -361,8 +364,14 @@ describe("createRecord", () => {
   });
 
   it("makes a different ID each time", () => {
-    const a = createRecord({ organizationId: ORG, kind: "object", title: "Plow" }, now);
-    const b = createRecord({ organizationId: ORG, kind: "object", title: "Plow" }, now);
+    const a = createRecord(
+      { organizationId: ORG, templateKey: "objects", kind: "object", title: "Plow" },
+      now,
+    );
+    const b = createRecord(
+      { organizationId: ORG, templateKey: "objects", kind: "object", title: "Plow" },
+      now,
+    );
     expect(a.ok && b.ok && a.value.id !== b.value.id).toBe(true);
   });
 
@@ -370,6 +379,7 @@ describe("createRecord", () => {
     const r = createRecord(
       {
         organizationId: ORG,
+        templateKey: "objects",
         kind: "archival_unit",
         title: "Loading Strawberries",
         level: "item",
@@ -386,6 +396,7 @@ describe("createRecord", () => {
       title: "Plow",
       id: ID,
       organizationId: ORG,
+      templateKey: "objects",
       createdAt: "2000-01-01T00:00:00Z",
     } as never;
     const r = createRecord(sneaky, now);
@@ -396,13 +407,21 @@ describe("createRecord", () => {
   });
 
   it("reports problems instead of making a bad record", () => {
-    const r = createRecord({ organizationId: ORG, kind: "object", title: "  " }, now);
+    const r = createRecord(
+      { organizationId: ORG, templateKey: "objects", kind: "object", title: "  " },
+      now,
+    );
     expect(codes(r)).toEqual(["required"]);
   });
 
   it("uses the current time by default", () => {
     const before = Date.now();
-    const r = createRecord({ organizationId: ORG, kind: "event", title: "The Galveston Storm" });
+    const r = createRecord({
+      organizationId: ORG,
+      templateKey: "objects",
+      kind: "event",
+      title: "The Galveston Storm",
+    });
     expect(r.ok).toBe(true);
     if (r.ok) expect(Date.parse(r.value.createdAt)).toBeGreaterThanOrEqual(before - 1);
     expect(newRecordId()).not.toBe(r.ok ? r.value.id : "");
@@ -415,10 +434,33 @@ describe("templateKey (D-029)", () => {
     expect(r.ok && r.value.templateKey).toBe("spectrum-object");
   });
 
-  it("is optional, for records stored before records named their template", () => {
-    const r = validateRecord(base({ kind: "object" }));
-    expect(r.ok).toBe(true);
-    expect(r.ok && "templateKey" in r.value).toBe(false);
+  it("is required: a record without one is refused (T-012b)", () => {
+    const keyless: Record<string, unknown> = { ...base({ kind: "object" }) };
+    delete keyless.templateKey;
+    expect(codes(validateRecord(keyless))).toEqual(["template_key_required"]);
+    expect(paths(validateRecord(keyless))).toEqual(["templateKey"]);
+    // An own property that is undefined is refused as plain data, never read as a key.
+    expect(codes(validateRecord({ ...keyless, templateKey: undefined }))).toEqual([
+      "undefined_value",
+    ]);
+    expect(
+      codes(createRecord({ organizationId: ORG, kind: "object", title: "Chair" } as never)),
+    ).toEqual(["template_key_required"]);
+  });
+
+  it("isn't read from a polluted Object.prototype", () => {
+    const keyless: Record<string, unknown> = { ...base({ kind: "object" }) };
+    delete keyless.templateKey;
+    const proto = Object.prototype as Record<string, unknown>;
+    proto.templateKey = "objects";
+    try {
+      expect(codes(validateRecord(keyless))).toEqual(["template_key_required"]);
+      expect(
+        codes(createRecord({ organizationId: ORG, kind: "object", title: "Chair" } as never)),
+      ).toEqual(["template_key_required"]);
+    } finally {
+      delete proto.templateKey;
+    }
   });
 
   it("takes the same keys validateTemplate takes for a template", () => {
