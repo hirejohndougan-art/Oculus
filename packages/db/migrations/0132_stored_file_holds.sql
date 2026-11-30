@@ -101,8 +101,10 @@ ALTER TABLE public.stored_file_holds ENABLE ALWAYS TRIGGER stored_file_holds_no_
 -- until the transaction ends (as `approvalRequired` locks the organization,
 -- 0120's rule): turning the step on, or publishing the asset, waits for an
 -- attach that read "off" or "not published", so neither can commit between
--- this look and the file's row. An origin trigger on purpose (not ALWAYS):
--- rows copied in by replication or a restore keep the holds they came with.
+-- this look and the file's row. ALWAYS, like every trigger here (the writer
+-- check refuses any other). A restore doesn't fire it: pg_restore loads the
+-- rows before it makes the triggers (D-064), so files keep the holds they
+-- were backed up with.
 CREATE FUNCTION public.stored_files_hold_new() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
@@ -129,6 +131,7 @@ $$;
 
 CREATE TRIGGER stored_files_hold_new AFTER INSERT ON public.stored_files
   FOR EACH ROW EXECUTE FUNCTION public.stored_files_hold_new();
+ALTER TABLE public.stored_files ENABLE ALWAYS TRIGGER stored_files_hold_new;
 
 -- The public sites' read (0076), now without a file whose attach was held
 -- and isn't approved: waiting, and also rejected or withdrawn (the service

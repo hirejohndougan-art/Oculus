@@ -179,8 +179,7 @@ export interface AttachedFile {
 
 /** What `removeFile` did: took the file off, or asked a reviewer to (S-082). */
 export type RemovedFile =
-  | { readonly removed: true }
-  | { readonly removed: false; readonly hold: FileHold };
+  { readonly removed: true } | { readonly removed: false; readonly hold: FileHold };
 
 /** A file's waiting change, as the asset's file list shows it. */
 export interface ListedFileHold {
@@ -969,7 +968,9 @@ export function fileOperations(
         return refusal(["holdId"], "unknown_file", "The record no longer has this file.");
       }
       if (remove && file !== undefined) await takeOff(tx, who, recordId, file);
-      if (!(await decideFileHold(tx, who.organizationId, hold.id, { state, decidedBy: who.actor }))) {
+      if (
+        !(await decideFileHold(tx, who.organizationId, hold.id, { state, decidedBy: who.actor }))
+      ) {
         return holdDecided();
       }
       const after = await readFileHold(tx, who.organizationId, hold.id);
@@ -1223,77 +1224,73 @@ export function fileOperations(
     },
 
     async removeFile(context, recordId, fileId, options) {
-      return run(
-        "removeFile",
-        context,
-        async (tx, who): Promise<ServiceResult<RemovedFile>> => {
-          const allowed = await placeFor(tx, who, recordId, options.expectedVersion);
-          if (!allowed.ok) return allowed;
-          await lockOrganizationFiles(tx, who.organizationId);
-          const file = await findStoredFileById(tx, who.organizationId, recordId, fileId);
-          if (file === undefined) {
-            return refusal(["fileId"], "unknown_file", "The record has no such file.");
-          }
-          // records.edit removes any file; a Scanner (media.attach alone)
-          // only the files they attached themselves.
-          const place = allowed.place;
-          const target = await allowed.checker.target({
-            kind: place.kind,
-            id: recordId,
-            parentId: place.parentId,
-            represents: place.represents,
-            siteId: place.siteId,
-          });
-          if (!allowed.checker.allows(["records.edit"], target) && file.createdBy !== who.actor) {
-            return notPermitted();
-          }
-          // The approval step (S-082, D-181), under the record's row lock
-          // and the file lock.
-          const waiting = await waitingFileHold(tx, who.organizationId, fileId, { lock: true });
-          if (waiting?.change === "remove") {
-            return refusal(
-              ["fileId"],
-              "already_pending",
-              "Removing this file is already waiting for review.",
-            );
-          }
-          if (waiting === undefined) {
-            // A public file of a published asset: its removal is reviewed.
-            // (The record's row is locked, so it isn't published meanwhile;
-            // `approvalRequired` holds the setting still until COMMIT.)
-            const state = await readWorkflowState(tx, who.organizationId, recordId);
-            if (state?.state === "published" && (await approvalRequired(tx, who.organizationId))) {
-              const hold = await insertFileRemovalHold(tx, {
-                organizationId: who.organizationId,
-                id: randomUUID(),
-                recordId,
-                fileId,
-                proposedBy: who.actor,
-              });
-              if (hold === undefined) {
-                return refusal(
-                  ["fileId"],
-                  "already_pending",
-                  "Removing this file is already waiting for review.",
-                );
-              }
-              return { ok: true, value: Object.freeze({ removed: false as const, hold }) };
-            }
-          }
-          if (!(await takeOff(tx, who, recordId, file))) {
-            return refusal(["fileId"], "unknown_file", "The record has no such file.");
-          }
-          // A file whose own attach still waited was never public: taken
-          // off at once, and its hold ends here.
-          if (waiting !== undefined) {
-            await decideFileHold(tx, who.organizationId, waiting.id, {
-              state: "withdrawn",
-              decidedBy: who.actor,
+      return run("removeFile", context, async (tx, who): Promise<ServiceResult<RemovedFile>> => {
+        const allowed = await placeFor(tx, who, recordId, options.expectedVersion);
+        if (!allowed.ok) return allowed;
+        await lockOrganizationFiles(tx, who.organizationId);
+        const file = await findStoredFileById(tx, who.organizationId, recordId, fileId);
+        if (file === undefined) {
+          return refusal(["fileId"], "unknown_file", "The record has no such file.");
+        }
+        // records.edit removes any file; a Scanner (media.attach alone)
+        // only the files they attached themselves.
+        const place = allowed.place;
+        const target = await allowed.checker.target({
+          kind: place.kind,
+          id: recordId,
+          parentId: place.parentId,
+          represents: place.represents,
+          siteId: place.siteId,
+        });
+        if (!allowed.checker.allows(["records.edit"], target) && file.createdBy !== who.actor) {
+          return notPermitted();
+        }
+        // The approval step (S-082, D-181), under the record's row lock
+        // and the file lock.
+        const waiting = await waitingFileHold(tx, who.organizationId, fileId, { lock: true });
+        if (waiting?.change === "remove") {
+          return refusal(
+            ["fileId"],
+            "already_pending",
+            "Removing this file is already waiting for review.",
+          );
+        }
+        if (waiting === undefined) {
+          // A public file of a published asset: its removal is reviewed.
+          // (The record's row is locked, so it isn't published meanwhile;
+          // `approvalRequired` holds the setting still until COMMIT.)
+          const state = await readWorkflowState(tx, who.organizationId, recordId);
+          if (state?.state === "published" && (await approvalRequired(tx, who.organizationId))) {
+            const hold = await insertFileRemovalHold(tx, {
+              organizationId: who.organizationId,
+              id: randomUUID(),
+              recordId,
+              fileId,
+              proposedBy: who.actor,
             });
+            if (hold === undefined) {
+              return refusal(
+                ["fileId"],
+                "already_pending",
+                "Removing this file is already waiting for review.",
+              );
+            }
+            return { ok: true, value: Object.freeze({ removed: false as const, hold }) };
           }
-          return { ok: true, value: Object.freeze({ removed: true as const }) };
-        },
-      );
+        }
+        if (!(await takeOff(tx, who, recordId, file))) {
+          return refusal(["fileId"], "unknown_file", "The record has no such file.");
+        }
+        // A file whose own attach still waited was never public: taken
+        // off at once, and its hold ends here.
+        if (waiting !== undefined) {
+          await decideFileHold(tx, who.organizationId, waiting.id, {
+            state: "withdrawn",
+            decidedBy: who.actor,
+          });
+        }
+        return { ok: true, value: Object.freeze({ removed: true as const }) };
+      });
     },
 
     async listFileHolds(context) {

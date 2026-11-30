@@ -632,9 +632,4 @@ export {
   waitingFileHold,
   waitingFileHoldsOf,
 } from "./file-holds.js";
-export type {
-  FileHold,
-  FileHoldChange,
-  FileHoldState,
-  WaitingFileHold,
-} from "./file-holds.js";
+export type { FileHold, FileHoldChange, FileHoldState, WaitingFileHold } from "./file-holds.js";
