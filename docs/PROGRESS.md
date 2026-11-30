@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 06:50 CT — build run (sprint) — T-081a Starter themes: the five as theme data in core
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-081 into T-081a to T-081c. Branch autopilot/T-081a (c250077), on autopilot/T-084e: `packages/core/src/starter-themes.ts` with Reading Room, Library Stacks, Plain Access, Finding Aid First and Museum Label from the design notes, each passing the install check as an uploaded file with no contrast warning; Plain Access held as the floor (AAA text contrast, 20 px text, 3 px borders).
+- Decisions: D-132 note (on the branch): font stand-ins until T-081b, Reading Room's input border, what "the floor" means
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2908 passed; typecheck, lint, Prettier clean
+- Next: T-081b (bundle the design's fonts) and T-081c (offer the starters on every install). For John: whether "Plain Access sets the floor" should mean more than the D-132 note says.
+
 ## 2026-11-30 06:44 CT — W2 (sprint) — T-084c Site Design: Menus
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-084c (2c3fe39), on autopilot/T-084e. The main and footer menus as data (core `validateSiteMenus`: home, record, search and http(s) links with plain labels), migration 0098's live `site_menus`, the `menus` draft part published with the rest of the design, `GET /api/sites/:id/menus` and `PUT /api/sites/:id/design/menus`, and the admin's Menus tab.
