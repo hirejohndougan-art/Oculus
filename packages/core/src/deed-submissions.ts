@@ -88,11 +88,47 @@ export const DEED_FORM_LIMITS = Object.freeze({
 
 const READ_LIMITS: ReadLimits = {
   maxDepth: 6,
-  maxValues: 40_000,
+  // Room for several drawn signatures at their limit (20,000 numbers each);
+  // the request's size limit (DEED_FORM_LIMITS) is the nearer bound.
+  maxValues: 150_000,
   maxStringLength: 10_000,
   maxKeyLength: 40,
   maxTotalChars: 400_000,
 };
+
+/** An object's own value for a key: never something inherited (a block may be called anything). */
+function own(object: Readonly<Record<string, unknown>>, key: string): unknown {
+  return Object.hasOwn(object, key) ? object[key] : undefined;
+}
+
+/** Characters that show nothing: spaces, separators, format and control characters, and the blank fillers. */
+const INVISIBLE = /[\s\p{Z}\p{C}\u3164\u2800\u115f\u1160\uffa0]/gu;
+/** True if a text shows nothing to a reader. */
+function blank(value: string): boolean {
+  return value.replace(INVISIBLE, "") === "";
+}
+
+const TEXT_TYPES: ReadonlySet<string> = new Set([
+  "shortAnswer",
+  "longAnswer",
+  "name",
+  "address",
+  "email",
+  "phone",
+  "date",
+  "singleChoice",
+]);
+const LIST_TYPES: ReadonlySet<string> = new Set(["multipleChoice", "itemList", "file"]);
+
+/** No answer: nothing, null, or the block's own kind of empty ("" for text, [] for a list). */
+function unanswered(block: DeedBlock, value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    (value === "" && TEXT_TYPES.has(block.type)) ||
+    (Array.isArray(value) && value.length === 0 && LIST_TYPES.has(block.type))
+  );
+}
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const EMAIL =
@@ -118,7 +154,7 @@ export function visibleDeedBlocks(
       const condition = block.showIf;
       if (condition !== undefined) {
         if (!seen.has(condition.block)) continue;
-        const answer = answers[condition.block];
+        const answer = own(answers, condition.block);
         const picked = Array.isArray(answer)
           ? answer.filter((a): a is string => typeof a === "string")
           : typeof answer === "string"
@@ -165,17 +201,12 @@ export function validateDeedAnswers(
       }
     }
     for (const block of visible) {
-      const value = data[block.id];
+      const value = own(data, block.id);
       if (!answerable(block)) {
         if (value !== undefined) checkAnswer(block, value, [block.id], issues);
         continue;
       }
-      const empty =
-        value === undefined ||
-        value === null ||
-        value === "" ||
-        (Array.isArray(value) && value.length === 0);
-      if (empty) {
+      if (unanswered(block, value)) {
         if (block.required === true) {
           issues.add([block.id], "required", `"${blockName(block)}" needs an answer.`);
         }
@@ -204,7 +235,7 @@ function text(
   longest: number,
   issues: IssueList,
 ): string | undefined {
-  if (typeof value !== "string" || value.trim() === "" || value.length > longest) {
+  if (typeof value !== "string" || blank(value) || value.length > longest) {
     issues.add(path, "invalid_text", `This is text of 1 to ${String(longest)} characters.`);
     return undefined;
   }
@@ -218,7 +249,7 @@ function oneLine(
   issues: IssueList,
 ): string | undefined {
   const t = text(value, path, longest, issues);
-  if (t !== undefined && /[\r\n]/.test(t)) {
+  if (t !== undefined && /[\r\n\u2028\u2029]/.test(t)) {
     issues.add(path, "invalid_text", "This is one line.");
     return undefined;
   }
@@ -267,7 +298,10 @@ function checkAnswer(
         value.length > DEED_ANSWER_LIMITS.phone ||
         !PHONE.test(value) ||
         (us
-          ? !(digits.length === 10 || (digits.length === 11 && digits.startsWith("1")))
+          ? !(
+              (digits.length === 10 && !value.trim().startsWith("+")) ||
+              (digits.length === 11 && digits.startsWith("1"))
+            )
           : digits.length < 5 || digits.length > 15)
       ) {
         issues.add(
@@ -367,7 +401,8 @@ function checkAnswer(
     }
     case "initials":
     case "signature":
-      checkSignature(value, path, issues);
+      // Initials may always be typed; a signature only where the template offers it.
+      checkSignature(value, path, block.type === "initials" || block.allowTyped === true, issues);
       return;
   }
 }
@@ -375,6 +410,7 @@ function checkAnswer(
 function checkSignature(
   value: unknown,
   path: readonly (string | number)[],
+  typedAllowed: boolean,
   issues: IssueList,
 ): void {
   if (!isPlainObject(value)) {
@@ -382,6 +418,10 @@ function checkSignature(
     return;
   }
   if (value.kind === "typed") {
+    if (!typedAllowed) {
+      issues.add(path, "invalid_signature", "This signature is drawn, not typed.");
+      return;
+    }
     if (Object.keys(value).sort().join(",") !== "kind,name") {
       issues.add(path, "invalid_signature", 'A typed signature is { kind: "typed", name }.');
       return;
@@ -427,7 +467,7 @@ function checkSignature(
     return;
   }
   let points = 0;
-  let longest = 0;
+  let moved = false;
   for (const stroke of strokes) {
     if (
       !Array.isArray(stroke) ||
@@ -460,7 +500,9 @@ function checkSignature(
       }
     }
     points += stroke.length / 2;
-    longest = Math.max(longest, stroke.length / 2);
+    for (let i = 2; i < stroke.length && !moved; i += 2) {
+      moved = stroke[i] !== stroke[0] || stroke[i + 1] !== stroke[1];
+    }
   }
   if (points > SIGNATURE_LIMITS.maxPoints) {
     issues.add(
@@ -468,8 +510,8 @@ function checkSignature(
       "invalid_signature",
       `A drawn signature has at most ${String(SIGNATURE_LIMITS.maxPoints)} points.`,
     );
-  } else if (longest < 2) {
-    // Taps alone are no signature.
+  } else if (!moved) {
+    // Taps alone, or a stroke that never leaves its first point, are no signature.
     issues.add(path, "empty_signature", "Draw your signature, or type your name instead.");
   }
 }
@@ -496,19 +538,35 @@ export function signatureSvg(signature: DrawnSignature): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><path d="${d}" fill="none" stroke="#111111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
-/** JSON with object keys sorted at every level: the same text for the same data. */
+/**
+ * JSON with object keys sorted at every level: the same text for the same
+ * data, and never the same text for different data. Anything JSON can't
+ * hold as it is (a Date, a Map, a hole or `undefined` in a list, a number
+ * that isn't finite, a BigInt, a function) is a RangeError, not a quiet
+ * `{}` or `null`; an object's `undefined` properties are left out, as JSON
+ * leaves them.
+ */
 export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (Array.isArray(value)) {
+    const items: string[] = [];
+    for (let i = 0; i < value.length; i += 1) {
+      if (!Object.hasOwn(value, i) || value[i] === undefined) throw new RangeError("not JSON");
+      items.push(canonicalJson(value[i]));
+    }
+    return `[${items.join(",")}]`;
+  }
   if (value !== null && typeof value === "object") {
+    const proto: unknown = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) throw new RangeError("not JSON");
     const entries = Object.entries(value as Record<string, unknown>)
       .filter(([, v]) => v !== undefined)
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
   }
-  if (typeof value === "number" && !Number.isFinite(value)) throw new RangeError("not JSON");
-  // undefined (a lone value) and functions have no JSON form: null, as JSON.stringify writes in arrays.
-  const json = JSON.stringify(value) as string | undefined;
-  return json ?? "null";
+  if (typeof value === "string" || typeof value === "boolean" || value === null)
+    return JSON.stringify(value);
+  if (typeof value === "number" && Number.isFinite(value)) return JSON.stringify(value);
+  throw new RangeError("not JSON");
 }
 
 /** What a signed submission's digest covers. */
@@ -530,6 +588,6 @@ export interface SignedDeedContent {
 /** SHA-256 (hex) over the canonical JSON of what was signed (D-150). */
 export function deedSubmissionDigest(content: SignedDeedContent): string {
   return createHash("sha256")
-    .update(canonicalJson({ v: 1, ...content }), "utf8")
+    .update(canonicalJson({ ...content, v: 1 }), "utf8")
     .digest("hex");
 }
