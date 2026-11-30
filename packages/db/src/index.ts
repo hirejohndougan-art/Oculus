@@ -556,6 +556,19 @@ export {
 } from "./storage.js";
 export type { StorageSaveOutcome, StoredDefinition, StoredStorage } from "./storage.js";
 export {
+  LOAN_TABLE_PRIVILEGES,
+  insertConditionCheck,
+  insertLoan,
+  loanUses,
+  onAgreedLoan,
+  readAccessionRecordsMap,
+  readConditionChecks,
+  readLoanHistory,
+  readLoans,
+  updateLoan,
+} from "./loans.js";
+export type { LoanSaveOutcome, StoredLoan, StoredLoanVersion } from "./loans.js";
+export {
   SYSTEM_EVENT_KINDS,
   SYSTEM_EVENT_TABLE_PRIVILEGES,
   insertSystemEvent,
@@ -581,5 +594,16 @@ export {
   writeSiteTheme,
 } from "./themes.js";
 export type { StoredTheme, StoredSiteTheme } from "./themes.js";
+export {
+  SITE_PASSWORD_TABLE_PRIVILEGES,
+  WRONG_SITE_PASSWORD,
+  lockedSites,
+  readSiteProtection,
+  removeSitePassword,
+  setSitePassword,
+  siteUnlocked,
+  unlockSite,
+} from "./site-passwords.js";
+export type { SiteProtection, UnlockResult } from "./site-passwords.js";
 export { readPublicRecordFiles } from "./public-files.js";
 export type { PublicFile } from "./public-files.js";

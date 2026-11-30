@@ -136,6 +136,7 @@ import { fileOperations, type FileOperations } from "./files.js";
 import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
+import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
 import {
@@ -169,6 +170,7 @@ import {
   compareVersions,
   grantsScopedTo,
   hasRecordsBelow,
+  onAgreedLoan,
   accessionUses,
   childrenOffSite,
   readWorkflowState,
@@ -506,7 +508,8 @@ export interface RecordService
     FileOperations,
     AccessionOperations,
     StorageOperations,
-    ThemeOperations {
+    ThemeOperations,
+    LoanOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -1173,6 +1176,17 @@ async function moveIssues(
         ["siteId"],
         "has_role_grants",
         "Roles on its site are granted for this unit. Change those grants first.",
+      );
+    }
+    // A record an agreed loan names keeps its site, for everyone (Stage 2
+    // review of T-018b): a loan shows only to people who may view every
+    // record it names, so moving its lender or an item to another site took
+    // an overdue loan off its own site's lists with nothing in its history.
+    if (await onAgreedLoan(tx, org, recordId)) {
+      return refusal(
+        ["siteId"],
+        "on_agreed_loan",
+        "An agreed loan names this record, so it stays on its site until the loan is closed.",
       );
     }
     // A record an accession names (as produced, or as its source) or an
@@ -3063,6 +3077,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...accessionOperations(run),
     ...storageOperations(run),
     ...themeOperations(run),
+    ...loanOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),
