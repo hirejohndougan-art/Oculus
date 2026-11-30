@@ -17,15 +17,13 @@
  *
  * **One organization only.** The caller names its organization, and gives
  * that organization's records (a list or an `indexRecords` lookup) and
- * templates (a registry from `indexTemplates`, or a lookup function).
+ * templates (a registry from `indexTemplates`).
  * Records of another organization, a set mixing organizations, or another
  * organization's template registry refuse the whole report, with messages
  * that name nothing. Titles are looked up only in the records given, so a
  * link to an ID that isn't one of them (another organization's record, a
  * deleted one, one whose ID is used twice or that isn't valid) is never
- * quoted: it is only counted in `unknownTargets`. A template the lookup
- * returns for another organization is refused for that record, which is
- * listed in `skipped`.
+ * quoted: it is only counted in `unknownTargets`.
  *
  * Only a record's own values are read (inherited values are its ancestors'
  * own values, reported there), in the fields its template makes
@@ -38,7 +36,7 @@ import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
 import { types } from "node:util";
 import { isOrganizationId } from "./organizations.js";
 import { isRecordId, type RecordId } from "./record-id.js";
-import { isTemplateSource, recordSet, templateFromSource } from "./effective.js";
+import { recordSet, templateFromRegistry } from "./effective.js";
 import { isTemplateRegistry, templateRegistryOrganization } from "./templates.js";
 
 /** One link whose label differs from the linked record's current title. */
@@ -142,18 +140,16 @@ function report(
       `The options must be a plain object, and maxEntries a whole number from 1 to ${String(MAX_STALE_LINK_LABELS)}.`,
     );
   }
-  if (!isTemplateSource(templates)) {
+  if (!isTemplateRegistry(templates)) {
     return refuse(
       ["templates"],
       "invalid_templates",
-      "The templates must be a registry from indexTemplates or a lookup function.",
+      "The templates must be a registry from indexTemplates.",
     );
   }
   // Another organization's registry is refused before any record is read.
-  if (isTemplateRegistry(templates)) {
-    const owner = templateRegistryOrganization(templates);
-    if (owner !== undefined && owner !== organizationId) return WRONG_ORGANIZATION("templates");
-  }
+  const owner = templateRegistryOrganization(templates);
+  if (owner !== undefined && owner !== organizationId) return WRONG_ORGANIZATION("templates");
   const found = recordSet(recordsInput);
   if (!found.ok) return refuse(["records"], found.issues[0]?.code ?? "unreadable", READ_FAILED);
   // The set's organization is read from every entry, valid or not, so
@@ -179,7 +175,7 @@ function report(
       skip(id, "invalid_record");
       continue;
     }
-    const template = templateFromSource(record, templates);
+    const template = templateFromRegistry(record, templates);
     if (!template.ok) {
       skip(id, template.issues[0]?.code ?? "unreadable");
       continue;
