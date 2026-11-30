@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 02:44 CT — W5 — S-034e Desktop: `start-oculus.cmd` updates safely and offline
+- Result: built, not reviewed (sprint Stage 1); split first: item 8 (lost secret key) is now S-034g
+- What changed: branch autopilot/S-034e (b73769a, c64a92f): `desktop-probe-cli.js` (probeLock: is Oculus running here, without taking the lock); `scripts/desktop-update.mjs` installs only on a lockfile change and builds only on a source change, no git, one update at a time; `start-oculus.cmd` asks the probe first; DESKTOP.md.
+- Decisions: none (D-088's launcher, extended)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api desktop tests and scripts 134 passed, typecheck, lint, Prettier
+- Next: Stage 2 review of S-034e; for John: the .cmd needs one try on a real Windows 11 (with S-034f's checklist)
+
 ## 2026-11-30 02:43 CT — W4 (sprint) — S-034f Desktop: check the Edge app window on a real Windows 11
 - Result: built, not reviewed (checklist only; branch autopilot/S-034f, 0555278)
 - What changed: DESKTOP.md gains a six-step checklist for a real Windows 11 computer (first-run profile, closing promptly with Startup boost and background apps on, beside an everyday Edge, Alt+F4 and taskbar close, a restart).
