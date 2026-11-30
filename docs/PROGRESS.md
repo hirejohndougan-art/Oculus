@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:51 CT — W24 — T-076a Loans and condition checks: staff API routes
+- Result: built, not reviewed (the merge trains merge it)
+- What changed: branch autopilot/T-076a (12949f04): ten routes for T-018b's loan and condition-check operations in packages/api/src/loans-api.ts, mounted in staff-api.ts; one 404 for every loan that isn't the person's. T-076 split into T-076a (this) and T-076b (the screens and the rest).
+- Decisions: D-191
+- Review: n/a (Stage 2b: reviewed later)
+- Gate: not run in full; packages/api 1,453 passed; type check, lint, Prettier clean
+- Next: the next not-started task (T-076b needs this merged first)
+
 ## 2026-11-30 17:51 CT — W8 (Stage 2b) — S-086b2c Pending changes: which other writes are held, and the hook's wider publishers.
 - Result: built, not reviewed
 - What changed: branch autopilot/S-086b2c, last commit 6576c727; base: main; D-193 (John to confirm), no migration. Item 4 is a decision only: nothing else is held (deletions can't reach public output; withdrawing, definitions, shares and site design are left to the people who may make them; files are S-082's). Item 9: with a deployment's own mayChangePublicOutput, approve and reject no longer refuse early for want of records.publish; the rule decides under the row lock. Who reads proposals is unchanged. Tests run: service workflow, api proposals, typecheck, lint, Prettier.
