@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 // never prints the database password or the secret key.
 import { EventEmitter } from "node:events";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -537,6 +538,19 @@ describe("npm run desktop", () => {
     expect(printed).not.toContain(PASSWORD);
     expect(printed).not.toContain(key);
   });
+
+  it.runIf(process.platform !== "win32")(
+    "refuses a settings folder others can change, before reading desktop.json (S-034c)",
+    async () => {
+      writeFileSync(join(folder, "desktop.json"), JSON.stringify({ port: 4781 }), { mode: 0o600 });
+      chmodSync(folder, 0o777);
+      const run = start();
+      expect(await run.done).toBe(1);
+      expect(run.lines.join("\n")).toContain("can be changed by other people");
+      expect(run.windows).toHaveLength(0);
+      expect(existsSync(join(folder, "secret-key"))).toBe(false);
+    },
+  );
 
   it("refuses an OCULUS_PORT that isn't a port", async () => {
     const run = start({ env: { OCULUS_PORT: "80" } });

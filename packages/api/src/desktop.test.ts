@@ -1,11 +1,14 @@
 import { spawn } from "node:child_process";
 import {
   chmodSync,
+  chownSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
@@ -17,6 +20,8 @@ import { loadSecretKeyring } from "@oculus/db";
 import {
   appWindowArgs,
   browserCandidates,
+  changeableByOthers,
+  checkSettingsFolder,
   chooseDatabaseUrl,
   choosePort,
   DesktopError,
@@ -497,5 +502,101 @@ describe("loadOrCreateSecretKey with two-step set-ups in the database", () => {
     expect(existsSync(join(folder, "secret-key"))).toBe(false);
     loadOrCreateSecretKey(folder, {}, "linux", true);
     expect(loadOrCreateSecretKey(folder, {}, "linux", false).created).toBe(false);
+  });
+});
+
+describe("checkSettingsFolder (S-034c item 5)", () => {
+  const posix = process.platform !== "win32";
+  const me = (): number => statSync(folder).uid;
+  /**
+   * Makes `path` belong to someone else, as far as the check can tell:
+   * root really gives it away; anyone else asks the check about another
+   * user id. Returns the user id to check with.
+   */
+  function givenAway(path: string): number {
+    if (process.getuid?.() === 0) {
+      chownSync(path, 65_534, 65_534);
+      return 0;
+    }
+    return me() + 1;
+  }
+
+  it.runIf(posix)("accepts a folder, desktop.json and key only this person can change", () => {
+    writeFileSync(join(folder, "desktop.json"), "{}\n", { mode: 0o600 });
+    writeFileSync(join(folder, "secret-key"), "x\n", { mode: 0o600 });
+    expect(codeOf(() => checkSettingsFolder(folder, "linux", me()))).toBeUndefined();
+  });
+
+  it.runIf(posix)("refuses a folder others can write to", () => {
+    chmodSync(folder, 0o777);
+    expect(codeOf(() => checkSettingsFolder(folder, "linux", me()))).toBe("settings_exposed");
+    chmodSync(folder, 0o770);
+    expect(codeOf(() => checkSettingsFolder(folder, "linux", me()))).toBe("settings_exposed");
+    // A sticky bit doesn't help the folder itself: others could add files to it.
+    chmodSync(folder, 0o1777);
+    expect(codeOf(() => checkSettingsFolder(folder, "linux", me()))).toBe("settings_exposed");
+    chmodSync(folder, 0o755);
+    expect(codeOf(() => checkSettingsFolder(folder, "linux", me()))).toBeUndefined();
+  });
+
+  it.runIf(posix)("refuses a desktop.json or key others can change", () => {
+    const settings = join(folder, "desktop.json");
+    writeFileSync(settings, "{}\n");
+    chmodSync(settings, 0o666);
+    let error: unknown;
+    try {
+      checkSettingsFolder(folder, "linux", me());
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(DesktopError);
+    expect((error as DesktopError).message).toContain(settings);
+    chmodSync(settings, 0o600);
+    const key = join(folder, "secret-key");
+    writeFileSync(key, "x\n");
+    chmodSync(key, 0o620);
+    expect(codeOf(() => checkSettingsFolder(folder, "linux", me()))).toBe("settings_exposed");
+  });
+
+  it.runIf(posix)("refuses a folder or file that belongs to another account", () => {
+    const settings = join(folder, "desktop.json");
+    writeFileSync(settings, "{}\n", { mode: 0o600 });
+    const uid = givenAway(settings);
+    expect(codeOf(() => checkSettingsFolder(folder, "linux", uid))).toBe("settings_exposed");
+  });
+
+  it.runIf(posix)(
+    "refuses a folder inside one others can write to, unless it is sticky (as /tmp)",
+    () => {
+      const shared = join(folder, "shared");
+      const inside = join(shared, "oculus");
+      mkdirSync(inside, { recursive: true, mode: 0o700 });
+      chmodSync(shared, 0o777);
+      expect(codeOf(() => checkSettingsFolder(inside, "linux", me()))).toBe("settings_exposed");
+      chmodSync(shared, 0o1777);
+      expect(codeOf(() => checkSettingsFolder(inside, "linux", me()))).toBeUndefined();
+    },
+  );
+
+  it.runIf(posix)("follows a symbolic link to where the file really is", () => {
+    const elsewhere = join(folder, "elsewhere");
+    mkdirSync(elsewhere, { mode: 0o700 });
+    const real = join(elsewhere, "desktop.json");
+    writeFileSync(real, "{}\n", { mode: 0o600 });
+    const inside = join(folder, "oculus");
+    mkdirSync(inside, { mode: 0o700 });
+    symlinkSync(real, join(inside, "desktop.json"));
+    expect(codeOf(() => checkSettingsFolder(inside, "linux", me()))).toBeUndefined();
+    chmodSync(elsewhere, 0o777);
+    expect(codeOf(() => checkSettingsFolder(inside, "linux", me()))).toBe("settings_exposed");
+    expect(changeableByOthers(join(inside, "desktop.json"), me())).toContain(elsewhere);
+  });
+
+  it("has nothing to check for a missing folder, or on Windows", () => {
+    expect(
+      codeOf(() => checkSettingsFolder(join(folder, "missing"), "linux", 1000)),
+    ).toBeUndefined();
+    if (posix) chmodSync(folder, 0o777);
+    expect(codeOf(() => checkSettingsFolder(folder, "win32", 1000))).toBeUndefined();
   });
 });

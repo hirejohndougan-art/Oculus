@@ -26,16 +26,18 @@ import {
   closeSync,
   existsSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
   writeSync,
 } from "node:fs";
 import { createServer } from "node:net";
-import { join, win32 } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import { loadSecretKeyring, SECRET_KEY_VARIABLE } from "@oculus/db";
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -50,6 +52,7 @@ export class DesktopError extends Error {
       | "password_in_settings"
       | "no_database"
       | "secret_key_exposed"
+      | "settings_exposed"
       | "secret_key_missing"
       | "secret_key_invalid",
     message: string,
@@ -111,6 +114,65 @@ export function windowsSettingsWarning(platform: NodeJS.Platform, env: Env): str
 /** Makes the settings folder if it's missing, readable only by its owner. */
 export function ensureSettingsFolder(folder: string): void {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
+}
+
+/** This process's user id, or undefined where there is none (Windows). */
+function currentUid(): number | undefined {
+  return typeof process.getuid === "function" ? process.getuid() : undefined;
+}
+
+/**
+ * Why someone other than this person (or root) could change `path`, or
+ * undefined when nobody else can. The path's real location is checked (a
+ * symbolic link is followed), and so is every folder above it: a folder
+ * others can write to lets them rename what's inside and put their own in
+ * its place, unless it has the sticky bit (as /tmp does), which stops that.
+ */
+export function changeableByOthers(path: string, uid: number): string | undefined {
+  let current = realpathSync(path);
+  let first = true;
+  for (;;) {
+    const info = lstatSync(current);
+    if (info.uid !== uid && info.uid !== 0) {
+      return `${current} belongs to another account on this computer`;
+    }
+    const othersWrite = (info.mode & 0o022) !== 0;
+    const sticky = (info.mode & 0o1000) !== 0;
+    if (othersWrite && (first || !sticky)) {
+      return `${current} can be changed by other people on this computer`;
+    }
+    const parent = dirname(current);
+    if (parent === current) return undefined;
+    current = parent;
+    first = false;
+  }
+}
+
+/**
+ * Refuses a settings folder, `desktop.json` or secret key that someone else
+ * on this computer could change (S-034c, item 5): `desktop.json` names the
+ * database the launcher signs in to and the key seals two-step sign-in, so
+ * either could be swapped for one of theirs. The folder may already exist,
+ * or OCULUS_DESKTOP_HOME may point somewhere shared. Skipped on Windows,
+ * where `windowsSettingsWarning` says what can't be checked. A missing
+ * folder or file is nothing to refuse.
+ */
+export function checkSettingsFolder(
+  folder: string,
+  platform: NodeJS.Platform,
+  uid: number | undefined = currentUid(),
+): void {
+  if (platform === "win32" || uid === undefined || !existsSync(folder)) return;
+  for (const path of [folder, join(folder, SETTINGS_FILE), join(folder, KEY_FILE)]) {
+    if (!existsSync(path)) continue;
+    const problem = changeableByOthers(path, uid);
+    if (problem !== undefined) {
+      throw new DesktopError(
+        "settings_exposed",
+        `${problem}, so they could change Oculus's settings or secret key (${path}). Make the folder and its files yours and writable only by you (for example \`chmod 700\` on the folder and \`chmod 600\` on its files), or set ${DESKTOP_HOME_VARIABLE} to a folder only you can change, and start Oculus again.`,
+      );
+    }
+  }
 }
 
 export interface DesktopSettings {

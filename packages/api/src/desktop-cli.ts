@@ -58,6 +58,7 @@ import {
   DEFAULT_DESKTOP_PORT,
   DesktopError,
   databaseLabel,
+  checkSettingsFolder,
   ensureSettingsFolder,
   findAppBrowser,
   INSTANCE_PATH,
@@ -85,6 +86,8 @@ export interface WindowProcess {
 export interface DesktopOptions {
   env: Env;
   platform?: NodeJS.Platform;
+  /** The user id the settings folder must belong to (tests; default this process's). */
+  uid?: number;
   home?: string;
   out: Line;
   err: Line;
@@ -305,6 +308,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     const warning = windowsSettingsWarning(platform, env);
     if (warning !== undefined) err(warning);
     ensureSettingsFolder(folder);
+    checkSettingsFolder(folder, platform, options.uid);
     const settings = readDesktopSettings(folder);
     url = chooseDatabaseUrl(env, settings, folder);
     // The owner's address goes with the settings' writer address only: an
