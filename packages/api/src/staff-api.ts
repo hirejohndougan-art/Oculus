@@ -93,6 +93,12 @@
  * zone and local day, and set it (system managers, recent sign-in; T-034e).
  * An unknown site is `404 not_found`.
  *
+ * A site's public access (T-080f4, D-152): `GET`/`PUT
+ * /api/sites/:id/public-access` (`{ access }`: open, password or
+ * restricted; `If-None-Match: *` the first time, then `If-Match: "v<N>"`),
+ * for the site's managers and system managers, every change with the
+ * password entered in the last 10 minutes; any other site is 404.
+ *
  * Dublin Core mappings (T-050b, D-096): `GET`/`PUT
  * /api/templates/:key/dublin-core`, a template's stored mapping
  * (`If-None-Match: *` for the first, `If-Match: "v<N>"` after; a change
@@ -1723,7 +1729,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(body, ["access"], reply);
         if (extra) return extra;
-        recentSignIn(session);
+        // Whoever may change it, site managers included, must have entered
+        // their password in the last 10 minutes (D-152); anyone else gets
+        // the missing site's 404 first, never a prompt to sign in again.
+        const may = await service.readSitePublicAccess(context, request.params.id ?? "");
+        if (!may.ok) return answer(may, reply, () => ({}));
+        if (!session.recentlyAuthenticated) throw new Refusal(403, "reauthentication_required");
         const result = await service.setSitePublicAccess(
           context,
           request.params.id ?? "",
