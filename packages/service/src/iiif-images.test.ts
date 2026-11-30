@@ -86,12 +86,32 @@ describe("iiifInformation and iiifImage (T-058c2)", () => {
       const stamp = await store.copyStamp(org, source.sha256);
       if (stamp === undefined) throw new Error("no stamp");
       expect(await store.trashContent(org, source.sha256, stamp.mtimeNs)).toBe("trashed");
-      expect(readdirSync(cacheFolder)).toEqual([]);
+      // The emptied folder goes too (Stage 2 review: the hash isn't left as a name).
+      expect(existsSync(cacheFolder)).toBe(false);
       expect(readdirSync(join(dir, org, "trash", source.sha256))).toContain(
         `iiif-${iiifCacheKey(first.value.canonical)}.jpg`,
       );
     },
   );
+
+  it("never leaves a rendering behind that finished after its copy was trashed", async () => {
+    // Stage 2 review: a render running while the purge trashed the copy
+    // wrote its file afterwards, and nothing ever removed it.
+    const source = await stored(makeJpeg(40, 30), "image/jpeg");
+    const stamp = await store.copyStamp(org, source.sha256);
+    if (stamp === undefined) throw new Error("no stamp");
+    expect(await store.trashContent(org, source.sha256, stamp.mtimeNs)).toBe("trashed");
+    const late = makeJpeg(8, 8);
+    await store.writeIiifImage(org, source.sha256, "0123456789abcdef0123456789abcdef", late);
+    const cacheFolder = join(dir, org, "iiif", source.sha256.slice(0, 2), source.sha256);
+    expect(existsSync(cacheFolder)).toBe(false);
+    // While the copy is there, a rendering stays.
+    const kept = await stored(makeJpeg(41, 30), "image/jpeg");
+    await store.writeIiifImage(org, kept.sha256, "0123456789abcdef0123456789abcdef", late);
+    expect(readdirSync(join(dir, org, "iiif", kept.sha256.slice(0, 2), kept.sha256))).toEqual([
+      "0123456789abcdef0123456789abcdef.jpg",
+    ]);
+  });
 
   it("answers the spec's refusals before decoding anything", async () => {
     const source = await stored(makeJpeg(300, 200), "image/jpeg");
