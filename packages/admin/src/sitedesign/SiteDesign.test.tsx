@@ -123,7 +123,7 @@ describe("who sees Design", () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`${DESIGN}/themes`);
     });
-    await userEvent.click(within(tabs).getByRole("link", { name: "Menus" }));
+    await userEvent.click(within(tabs).getByRole("link", { name: "Pages" }));
     expect(await screen.findByText(/isn't built yet/)).toBeTruthy();
   });
 });
@@ -613,5 +613,102 @@ describe("page templates (T-084e)", () => {
       themeKey: "reading-room",
       adjustments: { layouts: { collection: "grid" }, colors: { link: "#0b3d5c" } },
     });
+  });
+});
+
+describe("menus (T-084c)", () => {
+  const LIVE = {
+    menus: {
+      main: [
+        { label: "Home", link: { type: "home" } },
+        { label: "<b>Maps</b>", link: { type: "search", query: "maps" } },
+      ],
+      footer: [],
+    },
+    version: 3,
+  };
+  const MENUS_DRAFT = (menus: object, version = 1) => ({
+    menus,
+    version,
+    basedOn: 3,
+    changedAt: "2026-11-30T10:00:00.000Z",
+  });
+
+  it("starts from the live menus, edits them in order and saves a draft with If-None-Match", async () => {
+    let draft: unknown = null;
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/menus`]: [200, LIVE],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: null, menus: draft } }],
+      [`PUT /api/sites/${SITE_1}/design/menus`]: (put) => {
+        draft = MENUS_DRAFT(put.body as object);
+        return [200, { menus: draft }];
+      },
+    });
+    renderAt(`${DESIGN}/menus`);
+    const maps = await screen.findByRole("group", { name: "Main menu: <b>Maps</b>" });
+    // A label is text, never markup.
+    expect(document.querySelector("form b")).toBeNull();
+    await userEvent.click(within(maps).getByRole("button", { name: "Move up" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add a link to the footer menu" }));
+    const added = screen.getByRole("group", { name: "Footer menu: link 1" });
+    await userEvent.type(within(added).getByRole("textbox", { name: /Label/ }), "Visit us");
+    await userEvent.click(within(added).getByRole("button", { name: /Goes to/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "A web address" }));
+    await userEvent.type(
+      within(screen.getByRole("group", { name: "Footer menu: Visit us" })).getByRole("textbox", {
+        name: /Web address/,
+      }),
+      "https://example.org/visit",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
+    expect(await screen.findByText("Menus saved in the draft. Publish to show them.")).toBeTruthy();
+    const put = sent.find((x) => x.method === "PUT");
+    expect(put?.headers["if-none-match"]).toBe("*");
+    expect(put?.body).toEqual({
+      main: [
+        { label: "<b>Maps</b>", link: { type: "search", query: "maps" } },
+        { label: "Home", link: { type: "home" } },
+      ],
+      footer: [{ label: "Visit us", link: { type: "url", url: "https://example.org/visit" } }],
+    });
+    expect(await screen.findByText(/Not published yet: the menus/)).toBeTruthy();
+  });
+
+  it("edits the draft over the live menus with If-Match, and shows a refusal by its link", async () => {
+    const draft = MENUS_DRAFT(
+      {
+        main: [{ label: "Lantern", link: { type: "record", recordId: "not-an-id" } }],
+        footer: [],
+      },
+      2,
+    );
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/menus`]: [200, LIVE],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, menus: draft } }],
+      [`PUT /api/sites/${SITE_1}/design/menus`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["menus", "main", 0, "link", "recordId"],
+              code: "invalid_record",
+              message: "Link to a record by its ID.",
+            },
+          ],
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/menus`);
+    const lantern = await screen.findByRole("group", { name: "Main menu: Lantern" });
+    expect(screen.queryByRole("group", { name: "Main menu: Home" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
+    expect(await within(lantern).findByText("Link to a record by its ID.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.headers["if-match"]).toBe('"v2"');
+    await userEvent.click(within(lantern).getByRole("button", { name: "Remove" }));
+    expect(screen.queryByRole("group", { name: "Main menu: Lantern" })).toBeNull();
+    expect(screen.getAllByText("No links yet.")).toHaveLength(2);
   });
 });

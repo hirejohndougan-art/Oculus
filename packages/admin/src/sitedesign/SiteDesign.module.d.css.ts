@@ -11,6 +11,9 @@ declare const styles: {
   readonly logoImage: string;
   readonly logoNow: string;
   readonly status: string;
+  readonly menu: string;
+  readonly menuList: string;
+  readonly menuRow: string;
   readonly swatch: string;
   readonly swatches: string;
   readonly themeCard: string;

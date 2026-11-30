@@ -25,6 +25,7 @@ import { EAD_IMPORT_TABLE_PRIVILEGES } from "./ead-imports.js";
 import { SITE_PASSWORD_TABLE_PRIVILEGES } from "./site-passwords.js";
 import { SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES } from "./site-public-access.js";
 import { SITE_DESIGN_TABLE_PRIVILEGES } from "./site-designs.js";
+import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
@@ -152,6 +153,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // A site's design drafts (T-084b, D-149): saved and deleted; their log
   // insert only.
   ...SITE_DESIGN_TABLE_PRIVILEGES,
+  // A site's live menus (T-084c, D-159): made and changed, never deleted.
+  ...SITE_MENU_TABLE_PRIVILEGES,
   // A site's logo (T-079c, D-138): set, described, replaced or taken off; its log append-only.
   ...SITE_LOGO_TABLE_PRIVILEGES,
 });

@@ -181,7 +181,41 @@ export interface ThemeDraftView {
   readonly changedAt: string;
 }
 
-/** The site's design drafts (T-084b). */
+/** A link in one of the site's menus (T-084c, D-159; core's site-menus.ts). */
+export type MenuLink =
+  | { readonly type: "home" }
+  | { readonly type: "record"; readonly recordId: string }
+  | { readonly type: "search"; readonly query: string }
+  | { readonly type: "url"; readonly url: string };
+
+export interface MenuItem {
+  readonly label: string;
+  readonly link: MenuLink;
+}
+
+export const MENU_NAMES = ["main", "footer"] as const;
+export type MenuName = (typeof MENU_NAMES)[number];
+export type SiteMenus = Readonly<Record<MenuName, readonly MenuItem[]>>;
+export const MAX_MENU_ITEMS = 30;
+export const MAX_MENU_LABEL = 60;
+
+/** The site's live menus (`GET /api/sites/:id/menus`). */
+export interface SiteMenusView {
+  readonly menus: SiteMenus;
+  readonly version: number;
+}
+
+/** A draft of the site's menus (T-084c). */
+export interface MenusDraftView {
+  readonly menus: SiteMenus;
+  readonly version: number;
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
+/** The site's design drafts (T-084b): the parts with a draft. */
 export interface SiteDesignDraft {
   readonly theme: ThemeDraftView | null;
+  /** Absent from a server before T-084c. */
+  readonly menus?: MenusDraftView | null;
 }

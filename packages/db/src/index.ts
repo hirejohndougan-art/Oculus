@@ -741,3 +741,10 @@ export {
   writeDesignDraft,
 } from "./site-designs.js";
 export type { DesignPart, StoredDesignDraft } from "./site-designs.js";
+export {
+  SITE_MENU_TABLE_PRIVILEGES,
+  readSiteMenus,
+  recordsNotInOrganization,
+  writeSiteMenus,
+} from "./site-menus.js";
+export type { StoredSiteMenus } from "./site-menus.js";
