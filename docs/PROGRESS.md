@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:32 CT — W4 (sprint) — S-059b Donor register scoped by site: deed scans and the deed panel
+- Result: built, not reviewed (branch autopilot/S-059b, 3af11f7; base T-066c + S-059a cherry-picked)
+- What changed: deed scans, deed history and the item's deed panel follow S-059a's rule (John, Q-13).
+- Decisions: D-148 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck and lint clean
+- Next: whatever is ready. For John: nothing.
+
 ## 2026-11-30 04:27 CT — W4 (sprint) — S-059a Donor register scoped by site: accessions and donor contacts
 - Result: built, not reviewed (branch autopilot/S-059a, 6d6d049); S-059 split into S-059a and S-059b
 - What changed: John's Q-13 answer A: donor access on some sites shows, lists and changes only accessions connected to them, and only the contacts of donors connected to them; anything else answers like a missing one.
