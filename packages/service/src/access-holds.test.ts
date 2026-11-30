@@ -727,7 +727,9 @@ describe("the access-holds pass (T-034f)", () => {
       onError: (e) => codes.push(String((e as { code?: unknown }).code)),
     });
     expect(report.organizationsFailed).toBe(1);
-    expect(codes).toEqual(["57P01"]);
+    // (An earlier test's record that can't be changed may also be told,
+    // when its organization isn't the one skipped.)
+    expect(codes.filter((code) => code === "57P01")).toEqual(["57P01"]);
     const states = [await stateOf(first, first.vase.id), await stateOf(second, second.vase.id)];
     // Whichever of the two came first in ID order may be the one skipped;
     // the other was withdrawn, and so is the first by the next pass.
