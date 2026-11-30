@@ -839,3 +839,16 @@ export {
   starterTheme,
   starterThemeFile,
 } from "./starter-themes.js";
+export {
+  isNewsDate,
+  isNewsSlug,
+  MAX_EVENT_PLACE,
+  MAX_EVENT_SPAN_MS,
+  MAX_NEWS_PARAGRAPH,
+  MAX_NEWS_PARAGRAPHS,
+  MAX_NEWS_SLUG,
+  MAX_NEWS_TITLE,
+  validateNewsPost,
+  validateSiteEvent,
+} from "./site-news.js";
+export type { NewsPost, SiteEvent } from "./site-news.js";
