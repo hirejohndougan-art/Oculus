@@ -692,8 +692,6 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     scans = setInterval(() => void scan(), FILE_SCAN_EVERY_MS);
     scans.unref();
   }
-  // Started once the server is built, so a start that fails counts nothing.
-  publicSubjects?.start();
   if (options.housekeeping !== false) {
     const times: HousekeepingTimes =
       typeof options.housekeeping === "object" ? options.housekeeping : {};
