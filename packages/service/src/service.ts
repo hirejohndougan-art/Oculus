@@ -1180,7 +1180,7 @@ async function moveIssues(
     // `donors.edit` on the site it leaves and on the one it goes to.
     if (!checker.access.systemManager) {
       const uses = await accessionUses(tx, org, recordId);
-      const holds = (site: SiteId | null) =>
+      const holds = (site: SiteId | null | undefined) =>
         site != null && holdsForWholeCatalog(checker.access, "donors.edit", site);
       if ((uses.produced || uses.source) && !(holds(from.siteId) && holds(to.siteId))) {
         return refusal(
