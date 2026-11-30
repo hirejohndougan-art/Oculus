@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:55 CT — W4 (sprint) — T-035b1 Pending changes: storage and the service
+- Result: built, not reviewed (branch autopilot/T-035b1, c0ebeb6, on autopilot/T-035a); T-035b split into T-035b1 and T-035b2
+- What changed: migration 0082 `pending_record_changes`; while the approval step is on, a published record's edits, identifier saves and restores are refused (`review_required`) and proposed instead; approve (publish permission; replays the update through every check), reject, withdraw.
+- Decisions: D-140 (edits of drafts aren't held; self-approval allowed)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/service 385 passed, typecheck and lint clean
+- Next: T-035b2 (API routes). For John: D-140 reads "holds edits" as edits of published records only; say if drafts should be held too.
+
 ## 2026-11-30 03:49 CT — W5 — T-069b Deed templates: the shared clause library and the nine starter templates as data
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-069b (on autopilot/T-069a; 444d1df): the clause library and nine starters as data, each passing the approval checks; labels checked for merge fields too.
