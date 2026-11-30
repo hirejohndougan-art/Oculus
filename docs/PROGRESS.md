@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:59 CT — W8 — T-088h3b Forms: form blocks in the Pages tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the Pages tab reads, adds and edits a page's form block (kind and introduction; one a page), never in headers and footers. Branch autopilot/T-088h3b (632a488a), base autopilot/T-088h1.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 261 passed; typecheck, lint, Prettier clean
+- Next: T-088j4 (news and events in the admin)
+
 ## 2026-11-30 11:56 CT — W8 — T-088j2 News and events on the public host
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: migration 0114's public functions; /news, /news/<address>, /events and /events/<id> drawn on the site's host, published items only, times in the organization's zone; news and events reserved as page addresses. Branch autopilot/T-088j2 (ddba6187), base autopilot/T-088j1.
