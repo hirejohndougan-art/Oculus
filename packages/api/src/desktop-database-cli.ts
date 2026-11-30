@@ -418,7 +418,7 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
         await removeLeftovers(admin, adminUrl, names);
       } catch {
         err(
-          `Couldn't remove ${listed}. In pgAdmin, remove the database "${names.database}" and the roles "${names.owner}" and "${names.writer}" before trying again.`,
+          `Couldn't remove ${listed}. In pgAdmin, remove the database "${names.database}" and the roles "${names.owner}", "${names.writer}" and "${names.reader}" before trying again.`,
         );
         return 1;
       }
@@ -597,6 +597,51 @@ async function resume(
 }
 
 /**
+ * Why roles of these names aren't simply ones this command made, or none
+ * when each that exists is a plain LOGIN role (no superuser, CREATEROLE,
+ * CREATEDB, REPLICATION or BYPASSRLS; no memberships either way) that owns
+ * or holds rights on nothing in any database but `database` (`pg_shdepend`
+ * covers every database of the cluster). `found`: how many of them exist.
+ */
+async function roleProblems(
+  admin: Database,
+  database: string,
+  roleNames: readonly string[],
+): Promise<{ problems: string[]; found: number }> {
+  const problems: string[] = [];
+  const roles = await admin.rows<{ name: string; plain: boolean; members: boolean }>(sql`
+    SELECT r.rolname AS name,
+           r.rolcanlogin AND NOT (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb
+                                  OR r.rolreplication OR r.rolbypassrls) AS plain,
+           EXISTS (SELECT 1 FROM pg_auth_members m
+                   WHERE m.member = r.oid OR m.roleid = r.oid) AS members
+    FROM pg_roles r WHERE r.rolname = ANY (${[...roleNames]}::text[]) ORDER BY r.rolname`);
+  for (const role of roles) {
+    if (!role.plain) problems.push(`the role "${role.name}" has more than Oculus gives it`);
+    if (role.members)
+      problems.push(`the role "${role.name}" is a member of a group, or has members`);
+  }
+  // Anything a role owns or has rights on, in any database, other than
+  // Oculus's database itself and what is inside it (dropped with it).
+  const elsewhere = await admin.rows<{ name: string }>(sql`
+    WITH oculus AS (SELECT (SELECT oid FROM pg_database WHERE datname = ${database}) AS oid)
+    SELECT DISTINCT a.rolname AS name
+    FROM pg_shdepend d JOIN pg_roles a ON a.oid = d.refobjid, oculus
+    WHERE d.refclassid = 'pg_authid'::regclass
+      AND a.rolname = ANY (${[...roleNames]}::text[])
+      AND d.deptype <> 'p'
+      -- With no Oculus database, oculus.oid is null and nothing is excused.
+      AND NOT (d.dbid = 0 AND d.classid = 'pg_database'::regclass
+               AND d.objid IS NOT DISTINCT FROM oculus.oid)
+      AND d.dbid IS DISTINCT FROM oculus.oid
+    ORDER BY 1`);
+  for (const role of elsewhere) {
+    problems.push(`the role "${role.name}" owns or has rights on things outside "${database}"`);
+  }
+  return { problems, found: roles.length };
+}
+
+/**
  * Why what PostgreSQL already has under Oculus's names isn't simply an
  * earlier, unfinished run's (S-034d, item 10), or [] when it is and can be
  * removed: a run killed after making the roles and before writing
@@ -618,44 +663,19 @@ async function leftoverProblems(
   admin: Database,
   adminInDatabase: string,
   adminUser: string,
-  names: { database: string; owner: string; writer: string },
+  names: { database: string; owner: string; writer: string; reader: string },
 ): Promise<string[]> {
-  const problems: string[] = [];
-  const roles = await admin.rows<{ name: string; plain: boolean; members: boolean }>(sql`
-    SELECT r.rolname AS name,
-           r.rolcanlogin AND NOT (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb
-                                  OR r.rolreplication OR r.rolbypassrls) AS plain,
-           EXISTS (SELECT 1 FROM pg_auth_members m
-                   WHERE m.member = r.oid OR m.roleid = r.oid) AS members
-    FROM pg_roles r WHERE r.rolname IN (${names.owner}, ${names.writer}) ORDER BY r.rolname`);
-  for (const role of roles) {
-    if (!role.plain) problems.push(`the role "${role.name}" has more than Oculus gives it`);
-    if (role.members)
-      problems.push(`the role "${role.name}" is a member of a group, or has members`);
-  }
+  // The public sites' reader too (T-071's Stage 2 review): a run stopped
+  // after making the roles leaves all three.
+  const { problems, found: roles } = await roleProblems(admin, names.database, [
+    names.owner,
+    names.writer,
+    names.reader,
+  ]);
   const [database] = await admin.rows<{ owner: string }>(sql`
     SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = ${names.database}`);
-  // Anything a role owns or has rights on, in any database, other than
-  // Oculus's database itself and what is inside it (dropped with it).
-  const elsewhere = await admin.rows<{ name: string }>(sql`
-    WITH oculus AS (SELECT (SELECT oid FROM pg_database WHERE datname = ${names.database}) AS oid)
-    SELECT DISTINCT a.rolname AS name
-    FROM pg_shdepend d JOIN pg_roles a ON a.oid = d.refobjid, oculus
-    WHERE d.refclassid = 'pg_authid'::regclass
-      AND a.rolname IN (${names.owner}, ${names.writer})
-      AND d.deptype <> 'p'
-      -- With no Oculus database, oculus.oid is null and nothing is excused.
-      AND NOT (d.dbid = 0 AND d.classid = 'pg_database'::regclass
-               AND d.objid IS NOT DISTINCT FROM oculus.oid)
-      AND d.dbid IS DISTINCT FROM oculus.oid
-    ORDER BY 1`);
-  for (const role of elsewhere) {
-    problems.push(
-      `the role "${role.name}" owns or has rights on things outside "${names.database}"`,
-    );
-  }
   if (database !== undefined) {
-    if (roles.length === 0 && database.owner !== names.owner) {
+    if (roles === 0 && database.owner !== names.owner) {
       problems.push(`the database "${names.database}" may be someone's own`);
     } else if (database.owner !== names.owner && database.owner !== adminUser) {
       problems.push(`the database "${names.database}" belongs to "${database.owner}"`);
@@ -686,9 +706,11 @@ async function leftoverProblems(
 async function removeLeftovers(
   admin: Database,
   adminUrl: string,
-  names: { database: string; owner: string; writer: string },
+  names: { database: string; owner: string; writer: string; reader: string },
 ): Promise<void> {
   await dropDatabase(adminUrl, names.database);
+  // The reader's one right (USAGE on the schema) went with the database.
+  await formatted(admin, "DROP ROLE IF EXISTS %I", [names.reader]);
   await formatted(admin, "DROP ROLE IF EXISTS %I", [names.writer]);
   await formatted(admin, "DROP ROLE IF EXISTS %I", [names.owner]);
 }
@@ -792,10 +814,44 @@ async function addPublicReader(input: {
     }
     const existing = await admin.rows(sql`SELECT 1 FROM pg_roles WHERE rolname = ${input.reader}`);
     if (existing.length > 0) {
-      err(
-        `PostgreSQL already has the role ${input.reader}. Nothing was changed. If it's from an earlier try, remove it in pgAdmin (or ask for help) and run this again.`,
+      // Left by an earlier add that was stopped before desktop.json was
+      // written (T-071's Stage 2 review)? Only if it is a plain role with
+      // rights nowhere but in Oculus's own database; then, on a typed yes,
+      // its one right is taken back and it is made again. Anything else is
+      // someone's own and is left alone.
+      const { problems } = await roleProblems(admin, ownerDatabase, [input.reader]);
+      if (problems.length > 0) {
+        err(
+          `PostgreSQL already has the role ${input.reader}, and ${problems.join("; ")}. Nothing was changed; Oculus works as before, without public sites.`,
+        );
+        return READER_ONLY_FAILED;
+      }
+      out(
+        `PostgreSQL already has the role ${input.reader}, left by an earlier try that didn't finish. It can only read what the public may see.`,
       );
-      return READER_ONLY_FAILED;
+      const answer = await ask("Remove it and make it again? Type yes to remove it: ", {
+        secret: false,
+      });
+      if (answer?.trim().toLowerCase() !== "yes") {
+        err("Nothing was changed; Oculus works as before, without public sites.");
+        return READER_ONLY_FAILED;
+      }
+      const again = await roleProblems(admin, ownerDatabase, [input.reader]);
+      if (again.problems.length > 0) {
+        err(`The role ${input.reader} changed while you were answering. Nothing was changed.`);
+        return READER_ONLY_FAILED;
+      }
+      const asOwner = openDatabase(input.ownerAddress, {
+        applicationName: "oculus-desktop-database",
+        max: 1,
+      });
+      try {
+        // A role that holds a privilege can't be dropped.
+        await formatted(asOwner, "REVOKE USAGE ON SCHEMA public FROM %I", [input.reader]);
+      } finally {
+        await asOwner.close();
+      }
+      await formatted(admin, "DROP ROLE %I", [input.reader]);
     }
     await formatted(admin, "CREATE ROLE %I LOGIN PASSWORD %L", [
       input.reader,

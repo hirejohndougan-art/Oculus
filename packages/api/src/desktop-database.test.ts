@@ -743,6 +743,40 @@ describe("npm run desktop:database, then npm run desktop", () => {
         sql`SELECT 1 FROM pg_roles WHERE rolname = 't057_clash_public'`,
       );
       expect(kept).toHaveLength(1);
+
+      // T-071's Stage 2 review: an add stopped before desktop.json was
+      // written left the role, and every later run refused it for good.
+      // One with rights outside Oculus's database is someone's own: refused
+      // without a question.
+      await admin.execute(sql`GRANT CONNECT ON DATABASE postgres TO t057_clash_public`);
+      const own = answers([ADMIN_PASSWORD, "yes"]);
+      const refused: string[] = [];
+      expect(
+        await runDesktopDatabase({
+          env: env(),
+          ask: own.ask,
+          out: () => undefined,
+          err: (l) => refused.push(l),
+          names: n,
+        }),
+      ).toBe(READER_ONLY_FAILED);
+      expect(own.asked).toHaveLength(1);
+      expect(refused.join("\n")).toContain("owns or has rights on things outside");
+      await admin.execute(sql`REVOKE CONNECT ON DATABASE postgres FROM t057_clash_public`);
+      // A plain leftover is removed on a typed yes and made again.
+      const again = answers([ADMIN_PASSWORD, "yes"]);
+      expect(
+        await runDesktopDatabase({
+          env: env(),
+          ask: again.ask,
+          out: () => undefined,
+          err: () => undefined,
+          names: n,
+        }),
+      ).toBe(0);
+      expect(again.asked.some((q) => q.startsWith("Remove it and make it again?"))).toBe(true);
+      const after = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+      expect(String(after.publicDatabaseUrl)).toContain("t057_clash_public");
     } finally {
       await admin.close();
     }
@@ -808,7 +842,7 @@ describe("npm run desktop:database, then npm run desktop", () => {
     url.pathname = `/${database}`;
     return url.href;
   }
-  async function present(n: { database: string; owner: string; writer: string }) {
+  async function present(n: { database: string; owner: string; writer: string; reader?: string }) {
     const url = new URL(server.url);
     url.password = encodeURIComponent(ADMIN_PASSWORD);
     const admin = openDatabase(url.href, { max: 1 });
@@ -816,14 +850,20 @@ describe("npm run desktop:database, then npm run desktop", () => {
       return (
         await admin.rows<{ what: string }>(sql`
           SELECT 'database' AS what FROM pg_database WHERE datname = ${n.database}
-          UNION ALL SELECT rolname FROM pg_roles WHERE rolname IN (${n.owner}, ${n.writer})
+          UNION ALL SELECT rolname FROM pg_roles
+          WHERE rolname IN (${n.owner}, ${n.writer}, ${n.reader ?? ""})
           ORDER BY 1`)
       ).map((r) => r.what);
     } finally {
       await admin.close();
     }
   }
-  function runWith(n: { database: string; owner: string; writer: string }, list: string[]) {
+  function runWith(
+    given: { database: string; owner: string; writer: string; reader?: string },
+    list: string[],
+  ) {
+    // Never the real reader's name on the test server (T-071's Stage 2 review).
+    const n = { ...given, reader: given.reader ?? `${given.database}_public` };
     const lines: string[] = [];
     const { ask, asked } = answers(list);
     const done = runDesktopDatabase({
@@ -858,6 +898,57 @@ describe("npm run desktop:database, then npm run desktop", () => {
     expect(said).not.toContain("ERR");
     expect(run.asked.some((q) => q.startsWith("Remove it and start again?"))).toBe(true);
     expect(existsSync(join(folder, "desktop.json"))).toBe(true);
+  });
+
+  // T-071's Stage 2 review: main's leftover handling (S-034d) knew two
+  // roles, and T-071 made a third. A run stopped after making the roles
+  // then removed two, failed on the third and undid everything.
+  it("takes the public reader for a leftover too, and starts again in the same run", async () => {
+    const n = {
+      database: "t071_left",
+      owner: "t071_left_owner",
+      writer: "t071_left_app",
+      reader: "t071_left_public",
+    };
+    await asAdmin([
+      sql`CREATE ROLE t071_left_owner LOGIN`,
+      sql`CREATE ROLE t071_left_app LOGIN`,
+      sql`CREATE ROLE t071_left_public LOGIN`,
+    ]);
+    const run = runWith(n, [ADMIN_PASSWORD, "yes", ACCOUNT_PASSWORD, ACCOUNT_PASSWORD]);
+    expect(await run.done).toBe(0);
+    const said = run.lines.join("\n");
+    expect(said).toContain("role t071_left_public");
+    expect(said).toContain("Removed. Starting again");
+    expect(said).not.toContain("ERR");
+    const settings = JSON.parse(readFileSync(join(folder, "desktop.json"), "utf8")) as Record<
+      string,
+      unknown
+    >;
+    expect(String(settings.publicDatabaseUrl)).toContain("t071_left_public");
+  });
+
+  it("refuses a reader that has more than Oculus gives it, and drops nothing", async () => {
+    const n = {
+      database: "t071_more",
+      owner: "t071_more_owner",
+      writer: "t071_more_app",
+      reader: "t071_more_public",
+    };
+    await asAdmin([
+      sql`CREATE ROLE t071_more_owner LOGIN`,
+      sql`CREATE ROLE t071_more_app LOGIN`,
+      sql`CREATE ROLE t071_more_public LOGIN`,
+      sql`GRANT CONNECT ON DATABASE postgres TO t071_more_public`,
+    ]);
+    const run = runWith(n, [ADMIN_PASSWORD, "yes"]);
+    expect(await run.done).toBe(1);
+    expect(run.lines.join("\n")).toContain(
+      `"t071_more_public" owns or has rights on things outside`,
+    );
+    expect(run.asked).toHaveLength(1);
+    expect(await present(n)).toEqual(["t071_more_app", "t071_more_owner", "t071_more_public"]);
+    await asAdmin([sql`REVOKE CONNECT ON DATABASE postgres FROM t071_more_public`]);
   });
 
   it("keeps leftovers unless told yes", async () => {
