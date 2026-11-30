@@ -167,6 +167,17 @@ export type AuditEntry =
       readonly title: string | null;
       readonly deleted?: boolean;
       readonly targetSiteId: string | null;
+    }
+  | {
+      /** A site's password set or removed, a wrong one typed, or the site unlocked (T-019d3). */
+      readonly type: "site_password";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: string;
+      readonly siteId: string;
+      readonly version: number;
     };
 
 export interface AuditPage {
