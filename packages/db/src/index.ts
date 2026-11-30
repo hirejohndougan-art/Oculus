@@ -680,5 +680,7 @@ export {
   MAX_EAD_IMPORT_BYTES,
   findEadImports,
   insertEadImport,
+  readEadImportContent,
+  readEadImportTop,
 } from "./ead-imports.js";
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";

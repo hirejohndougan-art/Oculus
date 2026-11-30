@@ -113,6 +113,21 @@
  * type also needs a recent sign-in (`403 reauthentication_required`, S-060a):
  * each can show staff-only values on every published record.
  *
+ * EAD import (T-059c3, D-107, D-142): `POST /api/ead-imports/plan` (the
+ * dry run) and `POST /api/ead-imports` (the import) take the file as a raw
+ * upload (at most `MAX_EAD_IMPORT_BYTES`, counted as it streams; its name in
+ * `X-Oculus-File-Name`) with `?template=`, `?identifierType=`,
+ * `?fillMissing=1` and `?asCopy=1`, in their own rate bucket (`import`).
+ * The same file again is `409 already_imported` unless `asCopy=1`.
+ * Nothing of the body is read until the query, the name, a declared length
+ * and the person's right to import are checked; a session runs one EAD
+ * transfer at a time and the process `MAX_EAD_TRANSFERS` (`429
+ * too_many_imports`); a session that ends while the file arrives makes
+ * nothing (`401`).
+ * `GET /api/ead-imports/:id/original` downloads the original file, always
+ * as an attachment, for those who may edit its top unit; anyone else, and
+ * an import that doesn't exist, get the same `404 not_found`.
+ *
  * Not here: signing in, the second step, password reset and signing out
  * (T-045 adds those routes beside these, with `credentials: true` for the
  * 8 KiB limit, and writes the cookie through the reply's cookie writer).
@@ -130,6 +145,7 @@ import {
   type RecordId,
 } from "@oculus/core";
 import {
+  MAX_EAD_IMPORT_BYTES,
   keepSessionInUse,
   LOGO_MAX_BYTES,
   resolveSession,
@@ -603,6 +619,8 @@ export function refused(
         // Another organization's proposed change and a missing one alike (T-035b2).
         (i.code === "unknown_change" && onPath(i, "changeId")) ||
         (i.code === "unknown_share" && onPath(i, "shareId")) ||
+        // An EAD import that isn't there or isn't the person's to read (T-059c3).
+        (i.code === "unknown_import" && onPath(i, "importId")) ||
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
         // A site with no logo (T-079c): as any missing thing.
         (i.code === "no_logo" && onPath(i, "siteId")) ||
@@ -672,6 +690,9 @@ export type Handler = (
   reply: OculusReply,
   signed: { readonly session: FullSession; readonly context: ServiceContext },
 ) => Promise<unknown>;
+
+/** EAD uploads and original downloads running at once in one process (each holds up to 50 MiB). */
+export const MAX_EAD_TRANSFERS = 4;
 
 /** The staff API's routes, for `buildServer({ routes })`. */
 export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
@@ -929,7 +950,156 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   // The route's own streaming cap is the store's per-file cap (D-086).
   const uploadLimit = files?.maxFileBytes ?? 1;
 
+  /**
+   * EAD transfers in flight (T-059c3's review): an upload is held whole in
+   * memory (up to 50 MiB, and copied once by the service) and so is an
+   * original on its way out, so a session runs one at a time and the
+   * process `MAX_EAD_TRANSFERS`; the next is `429 too_many_imports`.
+   */
+  const eadBySession = new Set<string>();
+  async function oneEadTransfer<T>(session: FullSession, work: () => Promise<T>): Promise<T> {
+    if (eadBySession.has(session.sessionId) || eadBySession.size >= MAX_EAD_TRANSFERS) {
+      throw new Refusal(429, "too_many_imports");
+    }
+    eadBySession.add(session.sessionId);
+    try {
+      return await work();
+    } finally {
+      eadBySession.delete(session.sessionId);
+    }
+  }
+
+  /**
+   * An EAD upload's input for the service (T-059c3): `?template=`,
+   * `?identifierType=`, `?fillMissing=1` and `?asCopy=1`, the file's name
+   * from `X-Oculus-File-Name`, and the whole body (at most
+   * `MAX_EAD_IMPORT_BYTES`, the route's cap while it streams). Nothing of
+   * the body is read until the query and the name are right, a declared
+   * length fits, and the person may import at the working site; the read
+   * stops if their session ends meanwhile (S-060b). The service checks
+   * every value again.
+   */
+  async function eadInput(
+    request: OculusRequest,
+    reply: OculusReply,
+    session: FullSession,
+    context: ServiceContext,
+  ): Promise<{ input: Record<string, unknown> } | { refusal: unknown }> {
+    const upload = request.upload;
+    if (upload === undefined) throw new Refusal(400, "bad_body");
+    const flag = (name: string): boolean | undefined => {
+      const value = queryText(request, name);
+      if (value === undefined) return undefined;
+      if (value !== "1" && value !== "0") throw new Refusal(400, "bad_query");
+      return value === "1";
+    };
+    const template = queryText(request, "template");
+    if (template === undefined) throw new Refusal(400, "bad_query");
+    const identifierType = queryText(request, "identifierType");
+    const fillMissing = flag("fillMissing");
+    const asCopy = flag("asCopy");
+    const fileName = uploadName(request);
+    const declared = upload.declaredBytes;
+    if (declared === 0) throw new Refusal(400, "empty_file");
+    if (declared !== undefined && declared > MAX_EAD_IMPORT_BYTES) {
+      throw new Refusal(413, "payload_too_large");
+    }
+    const may = await service.mayImportEad(context);
+    if (!may.ok) return { refusal: refused(may, reply, log) };
+    const sessionEnded = new AbortController();
+    const unwatch = watchSession(session, () => {
+      sessionEnded.abort();
+    });
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    try {
+      for await (const chunk of upload.chunks()) {
+        if (sessionEnded.signal.aborted) throw new Refusal(401, "unauthenticated");
+        size += chunk.byteLength;
+        if (size > MAX_EAD_IMPORT_BYTES) throw new Refusal(413, "payload_too_large");
+        parts.push(chunk);
+      }
+    } finally {
+      unwatch();
+    }
+    if (sessionEnded.signal.aborted) throw new Refusal(401, "unauthenticated");
+    if (size === 0) throw new Refusal(400, "empty_file");
+    return {
+      input: {
+        content: Buffer.concat(parts, size),
+        fileName,
+        templateKey: template,
+        ...(identifierType === undefined ? {} : { identifierType }),
+        ...(fillMissing === undefined ? {} : { fillMissing }),
+        ...(asCopy === undefined ? {} : { asCopy }),
+        // Still live and this person's when the units are made (S-060b).
+        sessionId: session.sessionId,
+      },
+    };
+  }
+
   return [
+    {
+      // An EAD import's dry run (T-059c3, D-107, D-142): the file is read
+      // and planned, nothing is written.
+      method: "POST",
+      path: "/api/ead-imports/plan",
+      upload: { maxBytes: MAX_EAD_IMPORT_BYTES },
+      handler: signedIn("import", true, (request, reply, { session, context }) =>
+        oneEadTransfer(session, async () => {
+          const read = await eadInput(request, reply, session, context);
+          if ("refusal" in read) return read.refusal;
+          const result = await service.planEadImport(context, read.input);
+          return answer(result, reply, (value) => value);
+        }),
+      ),
+    },
+    {
+      // The import itself: every unit as a draft, all or nothing. A file
+      // imported before is 409 already_imported unless ?asCopy=1.
+      method: "POST",
+      path: "/api/ead-imports",
+      upload: { maxBytes: MAX_EAD_IMPORT_BYTES },
+      handler: signedIn("import", true, (request, reply, { session, context }) =>
+        oneEadTransfer(session, async () => {
+          const read = await eadInput(request, reply, session, context);
+          if ("refusal" in read) return read.refusal;
+          const result = await service.importEad(context, read.input);
+          if (!result.ok && result.issues.some((i) => i.code === "no_session")) {
+            throw new Refusal(401, "unauthenticated");
+          }
+          if (!result.ok && result.issues.some((i) => i.code === "already_imported")) {
+            reply.status(409);
+            return { error: "already_imported", issues: result.issues };
+          }
+          return answer(result, reply, (value) => {
+            reply.status(201).header("location", `/api/records/${value.topRecordId}`);
+            return value;
+          });
+        }),
+      ),
+    },
+    {
+      // The original file (D-142), for those who may edit its top unit:
+      // always a download, never shown inline (it is XML and holds what the
+      // file marked staff-only).
+      method: "GET",
+      path: "/api/ead-imports/:id/original",
+      handler: signedIn("read", false, (request, reply, { session, context }) =>
+        // Held whole in memory on its way out, so counted like an upload.
+        oneEadTransfer(session, async () => {
+          const result = await service.eadImportOriginal(context, request.params.id ?? "");
+          if (!result.ok) return refused(result, reply, log);
+          return fileReply({
+            body: result.value.content,
+            size: result.value.content.byteLength,
+            mediaType: "application/xml",
+            fileName: result.value.name,
+            disposition: "attachment",
+          });
+        }),
+      ),
+    },
     {
       // Attach a file to a digital asset (M-002, D-086): the body is the
       // file's bytes, streamed to disk, never buffered. Everything about the
