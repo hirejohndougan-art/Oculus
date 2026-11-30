@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:48 CT — W8 — T-088j1 News and events: documents, storage, service and staff routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088j split into j1 to j4. A site's news posts and events, each a checked document and a draft or published, with staff routes for the site's managers. Branch autopilot/T-088j1 (74b89472), base autopilot/T-088b.
+- Decisions: D-176
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); core, api, db and service tests passed; typecheck, lint, Prettier clean
+- Next: T-088j2 (public pages), T-088j3 (importing events), T-088j4 (admin)
+
 ## 2026-11-30 11:44 CT — W9 — T-088f1 Global blocks: in the pages document, read and drawn on the public host
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: T-088f split into T-088f1 and T-088f2. Core: `globals` in the pages document and a `global` page block (placed by ID, never nested); migration 0108 (`public_site_page` carries the placed global blocks and their public records); the public host draws them in place; the service checks their records; the Pages tab keeps them unchanged. Branch autopilot/T-088f (c99d6d9), base autopilot/T-084f2.
