@@ -627,7 +627,7 @@ describe("pages (T-084d2)", () => {
 });
 
 describe("collection blocks on pages (T-085a)", () => {
-  it("keeps a collection block it can't edit yet exactly as it was read", async () => {
+  it("keeps a collection block exactly as it was read when only moved", async () => {
     const FEATURED = {
       type: "featured",
       recordId: "7b3e5d2f-4c6a-4b8e-9f1a-2b3c4d5e6f7a",
@@ -658,7 +658,11 @@ describe("collection blocks on pages (T-085a)", () => {
     const page = await screen.findByRole("group", { name: "Page: Collections" });
     await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
     const featured = screen.getByRole("group", { name: "Block 2: Featured item" });
-    expect(within(featured).getByText(/Featured item: kept as it is/)).toBeTruthy();
+    // T-085c: its settings are shown in fields now, as read.
+    expect(
+      within(featured).getByRole<HTMLInputElement>("textbox", { name: /featured record's ID/ })
+        .value,
+    ).toBe(FEATURED.recordId);
     expect(screen.getByRole("group", { name: "Block 1: Search box" })).toBeTruthy();
     // Moving it is fine; its settings go back untouched.
     await userEvent.click(within(featured).getByRole("button", { name: "Move up" }));
@@ -676,6 +680,159 @@ describe("collection blocks on pages (T-085a)", () => {
         },
       ],
     });
+  });
+});
+
+describe("collection blocks edited on pages (T-085c)", () => {
+  const COLLECTION = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+  const PAGE = {
+    id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+    title: "Collections",
+    address: "/collections",
+    blocks: [],
+  };
+  function pagesServer(extra: Record<string, Reply | ((s: Sent) => Reply)> = {}) {
+    return server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [PAGE] }, version: 1 }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, pages: null } }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+      ...extra,
+    });
+  }
+  async function add(name: string) {
+    await userEvent.click(screen.getByRole("button", { name: /A new block/ }));
+    await userEvent.click(await screen.findByRole("option", { name }));
+    await userEvent.click(screen.getByRole("button", { name: "Add the block" }));
+  }
+
+  it("adds the six blocks with their settings and sends them as core reads them", async () => {
+    const sent = pagesServer({
+      [`GET /api/records?q=lantern+letters&limit=10`]: [
+        200,
+        {
+          records: [
+            {
+              recordId: COLLECTION,
+              title: "The lantern letters",
+              kind: "archival_unit",
+              recordTypeKey: null,
+              siteId: SITE_1,
+              state: "published",
+              version: 1,
+              updatedAt: "2026-11-30T10:00:00.000Z",
+            },
+          ],
+          next: null,
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/pages`);
+    const page = await screen.findByRole("group", { name: "Page: Collections" });
+    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    for (const name of [
+      "Search box",
+      "Browse facets",
+      "Item grid",
+      "Finding-aid tree",
+      "Featured item",
+      "Recent additions",
+    ]) {
+      await add(name);
+    }
+    const block = (n: number, name: string) =>
+      screen.getByRole("group", { name: `Block ${String(n)}: ${name}` });
+    await userEvent.type(
+      within(block(1, "Search box")).getByRole("textbox", { name: /Search box label/ }),
+      "Search the letters",
+    );
+    // The item grid's collection found by words and chosen with Use.
+    const grid = block(3, "Item grid");
+    await userEvent.type(
+      within(grid).getByRole("textbox", { name: "Find a record by words" }),
+      "lantern letters",
+    );
+    await userEvent.click(within(grid).getByRole("button", { name: "Find" }));
+    await userEvent.click(
+      await within(grid).findByRole("button", { name: "Use The lantern letters" }),
+    );
+    expect(
+      within(grid).getByRole<HTMLInputElement>("textbox", { name: /collection's record ID/ }).value,
+    ).toBe(COLLECTION);
+    const count = within(grid).getByRole("textbox", { name: /How many items/ });
+    await userEvent.clear(count);
+    await userEvent.type(count, "24");
+    await userEvent.type(
+      within(block(4, "Finding-aid tree")).getByRole("textbox", { name: /fonds' record ID/ }),
+      COLLECTION,
+    );
+    const featured = block(5, "Featured item");
+    await userEvent.type(
+      within(featured).getByRole("textbox", { name: /featured record's ID/ }),
+      COLLECTION,
+    );
+    await userEvent.type(
+      within(featured).getByRole("textbox", { name: /What the image shows/ }),
+      "A bundle of letters",
+    );
+    await userEvent.type(
+      within(block(6, "Recent additions")).getByRole("textbox", { name: /Heading/ }),
+      "New this month",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [
+        {
+          ...PAGE,
+          blocks: [
+            { type: "search", label: "Search the letters" },
+            { type: "facets" },
+            { type: "items", recordId: COLLECTION, count: 24 },
+            { type: "tree", recordId: COLLECTION },
+            { type: "featured", recordId: COLLECTION, description: "A bundle of letters" },
+            { type: "recent", heading: "New this month", count: 6 },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("sends a count that isn't a whole number as null, for the server's reason", async () => {
+    const sent = pagesServer();
+    renderAt(`${DESIGN}/pages`);
+    const page = await screen.findByRole("group", { name: "Page: Collections" });
+    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    await add("Recent additions");
+    const count = screen.getByRole("textbox", { name: /How many records/ });
+    await userEvent.clear(count);
+    await userEvent.type(count, "a few");
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [{ ...PAGE, blocks: [{ type: "recent", count: null }] }],
+    });
+  });
+
+  it("aren't offered in headers and footers", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [] }, version: 0 }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+    });
+    renderAt(`${DESIGN}/headers-footers`);
+    await userEvent.click(await screen.findByRole("button", { name: /A new header block/ }));
+    expect(await screen.findByRole("option", { name: "Heading" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Item grid" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Search box" })).toBeNull();
   });
 });
 

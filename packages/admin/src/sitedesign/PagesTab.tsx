@@ -6,6 +6,12 @@
  * draft (`PUT /api/sites/:id/design/pages`, D-149) over the live ones
  * (`GET /api/sites/:id/pages`) and published with the rest of the design.
  *
+ * The collection blocks (T-085c): a search box, browse facets, an item
+ * grid, a finding-aid tree, a featured item and recent additions, each with
+ * its settings; a record is chosen by its ID or found by words
+ * (`GET /api/records?q=`, the staff list, so only records the person may
+ * see). What visitors see of them is decided by the public pages (D-080).
+ *
  * The server checks the pages whole (core's `validateSitePages`): addresses
  * the public site already uses are refused, and so is any markup; its
  * reasons are shown by the page and block they are about. Every value is
@@ -16,13 +22,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
+import type { ListedRecord } from "../records/model";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { LinkFields, linkItemOf, linkRowOf, newKey, reasonsAt, type LinkRow } from "./links";
 import {
+  MAX_GRID_ITEMS,
   MAX_MENU_LABEL,
+  MAX_RECENT_ITEMS,
+  MAX_SEARCH_LABEL,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_BLOCKS,
   MAX_PAGE_TITLE,
@@ -48,8 +58,8 @@ export interface BlockRow {
   readonly description: string;
   readonly caption: string;
   readonly links: readonly LinkRow[];
-  /** A collection block (T-085a), sent back exactly as it was read. */
-  readonly kept?: PageBlock;
+  /** An item grid's or recent additions' number of records, as typed. */
+  readonly count: string;
 }
 
 interface PageRow {
@@ -65,6 +75,18 @@ export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "image", label: "A record's image" },
   { id: "links", label: "List of links" },
 ];
+
+/** The collection blocks (T-085): pages only, never headers and footers. */
+export const COLLECTION_CHOICES: readonly { id: BlockType; label: string }[] = [
+  { id: "search", label: "Search box" },
+  { id: "facets", label: "Browse facets" },
+  { id: "items", label: "Item grid" },
+  { id: "tree", label: "Finding-aid tree" },
+  { id: "featured", label: "Featured item" },
+  { id: "recent", label: "Recent additions" },
+];
+
+const PAGE_CHOICES = [...BLOCK_CHOICES, ...COLLECTION_CHOICES];
 
 export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   heading: "Heading",
@@ -106,8 +128,17 @@ export function emptyBlock(type: BlockType): BlockRow {
     description: "",
     caption: "",
     links: type === "links" ? [linkRowOf({ label: "", link: { type: "home" } })] : [],
+    count: type === "items" ? "12" : type === "recent" ? "6" : "",
   };
 }
+
+/** A typed number as a number when it is a whole one; otherwise NaN (sent as null), for the server to refuse. */
+function countOf(text: string): number {
+  const n = Number(text.trim());
+  return text.trim() !== "" && Number.isInteger(n) ? n : Number.NaN;
+}
+
+const optional = (key: string, text: string) => (text.trim() === "" ? {} : { [key]: text });
 
 export function blockRowOf(block: PageBlock): BlockRow {
   const row = emptyBlock(block.type);
@@ -125,11 +156,27 @@ export function blockRowOf(block: PageBlock): BlockRow {
       };
     case "links":
       return { ...row, links: block.items.map(linkRowOf) };
-    default:
-      // A collection block (T-085a): kept whole, not edited here yet.
-      return { ...row, kept: block };
+    case "search":
+      return { ...row, text: textOf(block.label) };
+    case "facets":
+      return { ...row, text: textOf(block.heading) };
+    case "recent":
+      return { ...row, text: textOf(block.heading), count: String(block.count) };
+    case "items":
+      return { ...row, recordId: block.recordId, count: String(block.count) };
+    case "tree":
+      return { ...row, recordId: block.recordId };
+    case "featured":
+      return {
+        ...row,
+        recordId: block.recordId,
+        description: block.description,
+        caption: textOf(block.caption),
+      };
   }
 }
+
+const textOf = (value: string | undefined): string => value ?? "";
 
 export function blockOf(row: BlockRow): PageBlock {
   switch (row.type) {
@@ -153,8 +200,23 @@ export function blockOf(row: BlockRow): PageBlock {
       };
     case "links":
       return { type: "links", items: row.links.map(linkItemOf) };
-    default:
-      return row.kept ?? { type: row.type };
+    case "search":
+      return { type: "search", ...optional("label", row.text) };
+    case "facets":
+      return { type: "facets", ...optional("heading", row.text) };
+    case "recent":
+      return { type: "recent", ...optional("heading", row.text), count: countOf(row.count) };
+    case "items":
+      return { type: "items", recordId: row.recordId.trim(), count: countOf(row.count) };
+    case "tree":
+      return { type: "tree", recordId: row.recordId.trim() };
+    case "featured":
+      return {
+        type: "featured",
+        recordId: row.recordId.trim(),
+        description: row.description,
+        ...optional("caption", row.caption),
+      };
   }
 }
 
@@ -368,6 +430,7 @@ function PagesForm(props: {
                 >
                   <BlockFields
                     block={block}
+                    siteId={siteId}
                     pages={choices}
                     onChange={(changed) => {
                       changeBlock(page.id, block.key, () => changed);
@@ -413,9 +476,9 @@ function PagesForm(props: {
             <Choice
               label="A new block"
               value={adding}
-              options={BLOCK_CHOICES}
+              options={PAGE_CHOICES}
               onChange={(value) => {
-                setAdding(BLOCK_CHOICES.find((c) => c.id === value)?.id ?? "text");
+                setAdding(PAGE_CHOICES.find((c) => c.id === value)?.id ?? "text");
               }}
             />
             <Button
@@ -445,10 +508,81 @@ function PagesForm(props: {
   );
 }
 
+/**
+ * A record chosen by its ID, or found by words in the staff list (at most
+ * 10 shown) and chosen with Use.
+ */
+function RecordChoice(props: {
+  readonly label: string;
+  readonly help: string;
+  readonly siteId: string | undefined;
+  readonly value: string;
+  readonly onChange: (recordId: string) => void;
+}) {
+  const [words, setWords] = useState("");
+  const find = useMutation({
+    mutationFn: async (q: string) =>
+      (
+        await api<{ records: ListedRecord[] }>(
+          `/api/records?${new URLSearchParams({ q, limit: "10" }).toString()}`,
+          props.siteId === undefined ? {} : { site: props.siteId },
+        )
+      ).records,
+  });
+  return (
+    <div className={styles.blockLinks}>
+      <TextInput
+        label={props.label}
+        help={props.help}
+        value={props.value}
+        isRequired
+        onChange={props.onChange}
+      />
+      <div className={settings.row}>
+        <TextInput label="Find a record by words" value={words} onChange={setWords} />
+        <Button
+          variant="secondary"
+          isDisabled={words.trim() === "" || find.isPending}
+          onPress={() => {
+            find.mutate(words.trim());
+          }}
+        >
+          Find
+        </Button>
+      </div>
+      {find.error === null ? null : <Note tone="amber">{problemText(find.error)}</Note>}
+      {find.data === undefined ? null : find.data.length === 0 ? (
+        <p className={records.meta} role="status">
+          No records match.
+        </p>
+      ) : (
+        <ul className={styles.menuList} aria-label="Records found">
+          {find.data.map((r) => (
+            <li key={r.recordId} className={settings.row}>
+              <span>{r.title}</span>
+              <Button
+                variant="secondary"
+                isDisabled={r.recordId === props.value}
+                onPress={() => {
+                  props.onChange(r.recordId);
+                }}
+              >
+                {r.recordId === props.value ? "Chosen" : `Use ${r.title}`}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function BlockFields(props: {
   readonly block: BlockRow;
   readonly pages: readonly SitePage[];
   readonly onChange: (block: BlockRow) => void;
+  /** The site, for finding records (the collection blocks). */
+  readonly siteId?: string;
 }) {
   const { block, onChange } = props;
   switch (block.type) {
@@ -567,11 +701,105 @@ export function BlockFields(props: {
           </Button>
         </div>
       );
-    default:
+    case "search":
       return (
-        <p className={records.meta}>
-          {`${BLOCK_NAMES[block.type]}: kept as it is. Its settings can't be changed here yet.`}
-        </p>
+        <TextInput
+          label="Search box label (optional)"
+          help="Left empty: Search the collection."
+          value={block.text}
+          maxLength={MAX_SEARCH_LABEL}
+          onChange={(text) => {
+            onChange({ ...block, text });
+          }}
+        />
+      );
+    case "facets":
+    case "recent":
+      return (
+        <>
+          <TextInput
+            label="Heading (optional)"
+            value={block.text}
+            maxLength={200}
+            onChange={(text) => {
+              onChange({ ...block, text });
+            }}
+          />
+          {block.type === "recent" ? (
+            <TextInput
+              label="How many records"
+              help={`1 to ${String(MAX_RECENT_ITEMS)}: the site's most recently added or changed public records.`}
+              value={block.count}
+              isRequired
+              onChange={(count) => {
+                onChange({ ...block, count });
+              }}
+            />
+          ) : (
+            <p className={records.meta}>The site&apos;s browse facets, as links to searches.</p>
+          )}
+        </>
+      );
+    case "items":
+    case "tree":
+      return (
+        <>
+          <RecordChoice
+            label={block.type === "items" ? "The collection's record ID" : "The fonds' record ID"}
+            help={
+              block.type === "items"
+                ? "Its published parts show as a grid while it is public on this site."
+                : "Its published finding-aid tree shows while it is public on this site."
+            }
+            siteId={props.siteId}
+            value={block.recordId}
+            onChange={(recordId) => {
+              onChange({ ...block, recordId });
+            }}
+          />
+          {block.type === "items" ? (
+            <TextInput
+              label="How many items"
+              help={`1 to ${String(MAX_GRID_ITEMS)}.`}
+              value={block.count}
+              isRequired
+              onChange={(count) => {
+                onChange({ ...block, count });
+              }}
+            />
+          ) : null}
+        </>
+      );
+    case "featured":
+      return (
+        <>
+          <RecordChoice
+            label="The featured record's ID"
+            help="Shown with its image and title while it is public on this site."
+            siteId={props.siteId}
+            value={block.recordId}
+            onChange={(recordId) => {
+              onChange({ ...block, recordId });
+            }}
+          />
+          <TextInput
+            label="What the image shows, in words"
+            value={block.description}
+            maxLength={250}
+            isRequired
+            onChange={(description) => {
+              onChange({ ...block, description });
+            }}
+          />
+          <TextInput
+            label="Caption (optional)"
+            value={block.caption}
+            maxLength={500}
+            onChange={(caption) => {
+              onChange({ ...block, caption });
+            }}
+          />
+        </>
       );
   }
 }
