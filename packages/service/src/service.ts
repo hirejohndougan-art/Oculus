@@ -99,6 +99,7 @@ import {
   isPlainObject,
   isRecordId,
   isSiteId,
+  holdsForWholeCatalog,
   issue,
   newRecordId,
   readPlainData,
@@ -167,6 +168,7 @@ import {
   compareVersions,
   grantsScopedTo,
   hasRecordsBelow,
+  accessionUses,
   childrenOffSite,
   readWorkflowState,
   recordsInState,
@@ -1171,6 +1173,22 @@ async function moveIssues(
         "has_role_grants",
         "Roles on its site are granted for this unit. Change those grants first.",
       );
+    }
+    // A record an accession names (as produced, or as its source) or an
+    // agent with contact details carries that accession or contact into the
+    // other site's donor register (S-059a, D-148): moving it takes
+    // `donors.edit` on the site it leaves and on the one it goes to.
+    if (!checker.access.systemManager) {
+      const uses = await accessionUses(tx, org, recordId);
+      const holds = (site: SiteId | null) =>
+        site != null && holdsForWholeCatalog(checker.access, "donors.edit", site);
+      if ((uses.produced || uses.source) && !(holds(from.siteId) && holds(to.siteId))) {
+        return refusal(
+          ["siteId"],
+          "in_donor_register",
+          "An accession or a donor's contact details name it. Someone who works with donors on both sites can move it.",
+        );
+      }
     }
     // Units filed under it and scans of it stay on its site: only a system
     // manager leaves them behind (items belong to one site).

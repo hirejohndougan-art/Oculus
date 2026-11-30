@@ -521,7 +521,6 @@ export {
   ACCESSION_TABLE_PRIVILEGES,
   MAX_ACCESSION_PAGE,
   accessionUses,
-  accessionsFromSource,
   accessionsProducing,
   deleteDonorContact,
   insertAccession,
@@ -534,6 +533,7 @@ export {
   readAccessionRecords,
   publishedBelow,
   readDonorContact,
+  recordsNamedWithSource,
   saveDonorContact,
   updateAccession,
 } from "./accessions.js";

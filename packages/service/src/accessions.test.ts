@@ -24,6 +24,7 @@ import {
   grantWriterRole,
   insertIdentifierType,
   insertOrganization,
+  recordsNamedWithSource,
   insertTemplateVersion,
   lockAccessionHolds,
   migrate,
@@ -883,5 +884,130 @@ describe("the donor register scoped by site (S-059a, D-148; Q-13: A)", () => {
       ),
     );
     ok(await service.readDonorContact(ctx(w, w.donorStaff), donorB.id));
+  });
+});
+
+describe("the donor register can't be reached by moving records (S-059a's review)", () => {
+  it("refuses moving a named record or a donor to a site without donor access on both", async () => {
+    await ready();
+    const w = await world();
+    const site2 = await makeSite(service, w.root, w.org, "Invented second site");
+    // Catalogs on both sites; works with donors on the second only.
+    const mover = await folks.member(w.org, `mover-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: mover, role: "cataloger", siteId: w.site });
+    await grant(service, w.root, w.org, { userId: mover, role: "cataloger", siteId: site2 });
+    await grant(service, w.root, w.org, { userId: mover, role: "donor_relations", siteId: site2 });
+    const atA = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const cup = ok(
+      await service.createRecord(atA, {
+        kind: "object",
+        title: "Invented red cup",
+        templateKey: "t-object",
+        fields: {
+          description: "A cup.",
+          rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" },
+        },
+      }),
+    ).record;
+    const plain = ok(
+      await service.createRecord(atA, {
+        kind: "object",
+        title: "Invented plain cup",
+        templateKey: "t-object",
+        fields: {
+          description: "A cup.",
+          rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" },
+        },
+      }),
+    ).record;
+    const giver = ok(
+      await service.createRecord(atA, {
+        kind: "agent",
+        agentType: "person",
+        title: "Invented third donor",
+        templateKey: "t-agent",
+        fields: {},
+      }),
+    ).record;
+    const acc = ok(
+      await service.createAccession(
+        ctx(w, w.root),
+        accessionInput(w, { records: [{ recordId: cup.id, label: "Cup" }] }),
+      ),
+    );
+    ok(
+      await service.saveDonorContact(
+        ctx(w, w.root),
+        giver.id,
+        { email: "c@example.org" },
+        { expectedVersion: 0 },
+      ),
+    );
+    const asMover = { organizationId: w.org, actor: actorOf(mover), siteId: w.site };
+    const move = async (r: { id: RecordId }, who = asMover) => {
+      const now = ok(await service.readRecord(who, r.id));
+      return service.updateRecord(
+        who,
+        r.id,
+        { ...now.record, siteId: site2 },
+        { expectedVersion: now.version },
+      );
+    };
+    // The named record and the donor with contact details stay where they are.
+    expect(codes(await move(cup))).toEqual(["in_donor_register"]);
+    expect(codes(await move(giver))).toEqual(["in_donor_register"]);
+    expect(codes(await service.readAccession(ctx(w, mover), acc.accession.id))).toEqual([
+      "unknown_accession",
+    ]);
+    expect(codes(await service.readDonorContact(ctx(w, mover), giver.id))).toEqual([
+      "unknown_contact",
+    ]);
+    // A record no accession names moves as before.
+    ok(await move(plain));
+    // With donor access on both sites the move goes through.
+    await grant(service, w.root, w.org, { userId: mover, role: "donor_relations", siteId: w.site });
+    ok(await move(cup));
+  });
+
+  it("finds a donor's connection among any number of accessions", async () => {
+    await ready();
+    const w = await world();
+    const site2 = await makeSite(service, w.root, w.org, "Invented second site");
+    const managerB = await folks.member(w.org, `manager-b2-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: managerB, role: "site_manager", siteId: site2 });
+    const bowl = ok(
+      await service.createRecord(
+        { organizationId: w.org, actor: actorOf(w.root), siteId: site2 },
+        {
+          kind: "object",
+          title: "Invented green bowl",
+          templateKey: "t-object",
+          fields: {
+            description: "A bowl.",
+            rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" },
+          },
+        },
+      ),
+    ).record;
+    ok(
+      await service.saveDonorContact(
+        ctx(w, w.root),
+        w.donor.id,
+        { email: "a@example.org" },
+        { expectedVersion: 0 },
+      ),
+    );
+    // Site A's donor gave one thing to site B.
+    ok(
+      await service.createAccession(
+        ctx(w, w.root),
+        accessionInput(w, { records: [{ recordId: bowl.id, label: "Bowl" }] }),
+      ),
+    );
+    expect((await recordsNamedWithSource(s.owner, w.org, w.donor.id)).slice().sort()).toEqual(
+      [bowl.id, w.donor.id].sort(),
+    );
+    expect(await recordsNamedWithSource(s.owner, w.org, bowl.id)).toEqual([]);
+    ok(await service.readDonorContact(ctx(w, managerB), w.donor.id));
   });
 });

@@ -9,11 +9,15 @@
  * its home on a site where they hold the permission for the whole catalog;
  * and only the contact details of donors connected to them (the agent's
  * own home site, or the source of an accession they see). Any other
- * accession or contact answers exactly like a missing one.
+ * accession or contact answers exactly like a missing one. Moving a named
+ * record or a donor to another site would carry the accession or contact
+ * with it, so that move takes `donors.edit` on both sites (service.ts,
+ * `moveIssues`: `in_donor_register`).
+ *
  * **Who.** Reading takes `donors.view`, changing `donors.edit` (D-036: the
  * Donor relations role, and managers), from a grant on the whole catalog
- * of any of the organization's sites: accessions belong to the
- * organization, not to a site. Anyone else, and anything of another
+ * of any of the organization's sites: an accession has no site of its own
+ * (D-114), so "Which" above decides by the records it names. Anyone else, and anything of another
  * organization, answers `not_permitted` or exactly like a missing
  * accession (`unknown_accession`).
  *
@@ -58,7 +62,7 @@ import {
   deleteDonorContact,
   insertAccession,
   lockAccessionHolds,
-  accessionsFromSource,
+  recordsNamedWithSource,
   sitesBelow,
   listAccessions,
   numberUsedBefore,
@@ -337,11 +341,11 @@ export function accessionOperations(run: Runner): AccessionOperations {
   ): Promise<boolean> {
     if (sites === "all") return true;
     if (sites.size === 0) return false;
-    for (const site of await sitesBelow(tx, org, [agentId])) {
+    // The agent, and every record named by an accession it is the source
+    // of, in one read (no limit on how many accessions that is).
+    const named = [agentId, ...(await recordsNamedWithSource(tx, org, agentId))];
+    for (const site of await sitesBelow(tx, org, named)) {
       if (site !== null && sites.has(site)) return true;
-    }
-    for (const row of await accessionsFromSource(tx, org, agentId)) {
-      if (await connected(tx, org, sites, row.definition)) return true;
     }
     return false;
   }
