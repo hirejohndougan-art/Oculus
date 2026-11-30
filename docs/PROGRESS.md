@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:30 CT — W15 — S-069b1 EAD import plan: the template checked once per plan (Stage 2b, build)
+- Result: built, not reviewed
+- What changed: branch autopilot/S-069b1 (e642fdd): `planEadImport` validates and indexes the template once and checks every unit against the index; with a template of about 9,500 list options, 401 units went from 27 s to under 3 s. A test fails without it. S-069b split into S-069b1 and S-069b2.
+- Decisions: none
+- Review: n/a (Stage 2b: the merge trains merge it; review later)
+- Gate: not run (Stage 1 rules): packages/core, the import's service and API tests, typecheck, lint and Prettier pass
+- Next: the merge trains; W15 stops here (see its summary)
+
 ## 2026-11-30 18:05 CT — W25 — S-071a EAD header in core: how the file was made and the language of the description
 - Result: built, not reviewed (the trains merge autopilot/S-071a after integrate-S-068)
 - What changed: core only. The finding-aid header gains `creation` and `descriptionLanguage` (name, language code, script code); `writeEad` writes EAD 2002's `profiledesc` and EAD3's `languagedeclaration` and the words with its own "created" event; `readEad` reads them back and reports what it can't keep. S-071 split into S-071a (this), S-071b (the organization's settings and their use in exports) and S-071c (the admin screen). The agency's name needs no new field: EAD3's `agencyname` is the publisher, which S-071b sets.
