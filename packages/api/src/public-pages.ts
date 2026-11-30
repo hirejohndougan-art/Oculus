@@ -848,8 +848,8 @@ export function publicPages(options: PublicPageOptions): {
         main: html`<h1>This link has run out</h1>
           <div class="panel">
             <p>
-              Links that open the site for editing work once, for a few minutes. Open the site
-              again from its Design in the admin.
+              Links that open the site for editing work once, for a few minutes. Open the site again
+              from its Design in the admin.
             </p>
             <p><a href="/">Go to the home page of ${look.siteName}</a></p>
           </div>`,

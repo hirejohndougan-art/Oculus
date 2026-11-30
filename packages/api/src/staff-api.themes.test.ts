@@ -523,6 +523,24 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
   });
 });
 
+describe("the editor pass without public sites (T-087a)", () => {
+  it("answers 409 no_public_host to the site's manager, 404 to anyone else", async () => {
+    const mine = await call("POST", `/api/sites/${w.a1}/editor-pass`, { as: "manager", body: {} });
+    expect(mine.status).toBe(409);
+    expect(mine.json).toEqual({ error: "no_public_host" });
+    for (const [who, site] of [
+      ["manager", w.a2],
+      ["cataloger", w.a1],
+      ["stranger", w.a1],
+    ] as const) {
+      expect(
+        (await call("POST", `/api/sites/${site}/editor-pass`, { as: who, body: {} })).status,
+      ).toBe(404);
+    }
+    expect((await call("POST", `/api/sites/${w.a1}/editor-pass`, { body: {} })).status).toBe(401);
+  });
+});
+
 describe("a site's header and footer over HTTP (T-084f1)", () => {
   it("saves them as a draft, publishes them live, and answers 404 out of reach", async () => {
     const site = w.a1;
