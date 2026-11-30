@@ -64,11 +64,25 @@ const TERM_LABELS: Readonly<Record<string, string>> = Object.freeze({
 
 /**
  * A rights URI IIIF's `rights` property takes (Presentation 3.0 §3.3.1):
- * a Creative Commons license or a RightsStatements.org statement. Others
+ * a Creative Commons license or public domain mark, or a
+ * RightsStatements.org statement, as those vocabularies write them. Others
  * stay in the metadata only.
  */
 const RIGHTS_URI =
-  /^https?:\/\/(?:rightsstatements\.org\/vocab\/[A-Za-z-]+\/[0-9.]+\/|creativecommons\.org\/(?:licenses|publicdomain)\/[A-Za-z0-9./-]+)$/;
+  /^https?:\/\/((?:rightsstatements\.org\/vocab\/[A-Za-z-]+\/[0-9]+\.[0-9]+\/|creativecommons\.org\/(?:licenses\/[a-z-]+\/[0-9]+\.[0-9]+\/(?:[a-z-]+\/)?|publicdomain\/(?:zero|mark)\/1\.0\/)))$/;
+
+/**
+ * The value for `rights`: the first rights value that is one of those
+ * URIs, in the `http://` form both vocabularies define (a record may hold
+ * the `https://` address people copy from a browser).
+ */
+export function manifestRights(values: readonly string[]): string | undefined {
+  for (const value of values) {
+    const match = RIGHTS_URI.exec(value);
+    if (match?.[1] !== undefined) return `http://${match[1]}`;
+  }
+  return undefined;
+}
 
 /** An image of the record, as it goes on a canvas. */
 export interface ManifestImage {
@@ -103,13 +117,15 @@ export function buildManifest(input: {
   const metadata = Object.entries(dublinCore)
     .filter(
       (entry): entry is [string, readonly string[]] =>
+        // The title is the label and the description the summary: not said twice.
         entry[0] !== "title" &&
+        entry[0] !== "description" &&
         Object.hasOwn(TERM_LABELS, entry[0]) &&
         Array.isArray(entry[1]) &&
         entry[1].length > 0,
     )
     .map(([term, values]) => ({ label: en(TERM_LABELS[term] ?? term), value: none(values) }));
-  const rights = (dublinCore.rights ?? []).find((uri) => RIGHTS_URI.test(uri));
+  const rights = manifestRights(dublinCore.rights ?? []);
   const summary = dublinCore.description ?? [];
   const items = input.images.slice(0, MAX_MANIFEST_CANVASES).map((image, index) => {
     const canvas = `${manifestUrl.replace(/\/manifest$/, "")}/canvas/${image.id}`;
@@ -150,7 +166,9 @@ export function buildManifest(input: {
     ...(metadata.length > 0 ? { metadata } : {}),
     ...(summary.length > 0 ? { summary: none(summary) } : {}),
     ...(rights === undefined ? {} : { rights }),
-    homepage: [{ id: recordUrl, type: "Text", label, format: "application/json" }],
+    // The record's public reply is data, not a page for people: `seeAlso`.
+    // (`homepage` waits for the item page, T-080b.)
+    seeAlso: [{ id: recordUrl, type: "Dataset", label, format: "application/json" }],
     items,
   };
 }

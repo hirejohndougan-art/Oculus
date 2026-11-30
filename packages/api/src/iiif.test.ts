@@ -2,7 +2,12 @@
 // public Dublin Core and its listed images only; rights only as IIIF takes
 // them; at most MAX_MANIFEST_CANVASES canvases. Every value is invented.
 import { describe, expect, it } from "vitest";
-import { buildManifest, MAX_MANIFEST_CANVASES, PRESENTATION_CONTEXT } from "./iiif.js";
+import {
+  buildManifest,
+  manifestRights,
+  MAX_MANIFEST_CANVASES,
+  PRESENTATION_CONTEXT,
+} from "./iiif.js";
 
 const image = (n: number) => ({
   id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
@@ -29,10 +34,21 @@ describe("buildManifest", () => {
     expect(manifest["@context"]).toBe(PRESENTATION_CONTEXT);
     expect(manifest.label).toEqual({ none: ["An invented harbour view"] });
     expect(manifest.summary).toEqual({ none: ["A view of an invented harbour."] });
-    expect(manifest.rights).toBe("https://creativecommons.org/publicdomain/zero/1.0/");
+    // The vocabulary's own (http) form, though the record holds the https address.
+    expect(manifest.rights).toBe("http://creativecommons.org/publicdomain/zero/1.0/");
+    // The record's public reply is data: seeAlso, not a homepage for people.
+    expect(manifest.homepage).toBeUndefined();
+    expect(manifest.seeAlso).toEqual([
+      {
+        id: "https://archive.example.org/records/r",
+        type: "Dataset",
+        label: { none: ["An invented harbour view"] },
+        format: "application/json",
+      },
+    ]);
+    // The description is the summary, not said again in the metadata.
     expect(manifest.metadata).toEqual([
       { label: { en: ["Creator"] }, value: { none: ["Invented Studio"] } },
-      { label: { en: ["Description"] }, value: { none: ["A view of an invented harbour."] } },
       {
         label: { en: ["Rights"] },
         value: { none: ["Free to use.", "https://creativecommons.org/publicdomain/zero/1.0/"] },
@@ -45,6 +61,40 @@ describe("buildManifest", () => {
       width: 101,
       height: 200,
     });
+  });
+
+  it("takes only rights URIs the two vocabularies define, in their http form", () => {
+    for (const [value, rights] of [
+      ["https://rightsstatements.org/vocab/InC/1.0/", "http://rightsstatements.org/vocab/InC/1.0/"],
+      [
+        "http://rightsstatements.org/vocab/NoC-US/1.0/",
+        "http://rightsstatements.org/vocab/NoC-US/1.0/",
+      ],
+      [
+        "https://creativecommons.org/licenses/by-nc/4.0/",
+        "http://creativecommons.org/licenses/by-nc/4.0/",
+      ],
+      [
+        "http://creativecommons.org/licenses/by/3.0/us/",
+        "http://creativecommons.org/licenses/by/3.0/us/",
+      ],
+      [
+        "http://creativecommons.org/publicdomain/mark/1.0/",
+        "http://creativecommons.org/publicdomain/mark/1.0/",
+      ],
+      ["https://creativecommons.org/licenses/by/4.0/legalcode", undefined],
+      ["https://creativecommons.org/licenses/by/4.0", undefined],
+      ["https://creativecommons.org/licenses/../x/", undefined],
+      ["https://creativecommons.org/publicdomain/other/1.0/", undefined],
+      ["https://rightsstatements.org/page/InC/1.0/", undefined],
+      ["https://rightsstatements.org/vocab/InC/1.0/\n", undefined],
+      ["https://evil.example/creativecommons.org/licenses/by/4.0/", undefined],
+    ] as const) {
+      expect([value, manifestRights([value])]).toEqual([value, rights]);
+    }
+    expect(manifestRights(["Free to use.", "https://creativecommons.org/licenses/by/4.0/"])).toBe(
+      "http://creativecommons.org/licenses/by/4.0/",
+    );
   });
 
   it("leaves out rights IIIF doesn't take, and names an untitled record so", () => {

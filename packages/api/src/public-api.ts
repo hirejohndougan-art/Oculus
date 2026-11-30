@@ -149,6 +149,8 @@ export interface PublicApiOptions {
       readonly minBytes?: number;
       readonly windowMs?: number;
     };
+    /** Manifests reading image headers at once (default `MAX_MANIFEST_SIZINGS`); tests change it. */
+    readonly manifestSizings?: number;
   };
 }
 
@@ -197,6 +199,17 @@ export function publicFileServed(file: PublicFile, scanLimitBytes: number | unde
 
 /** Image sizes remembered per content (contents never change), at most this many. */
 const DIMENSIONS_KEPT = 10_000;
+
+/**
+ * Manifests reading image headers from storage at once (each up to 100
+ * reads of 1 MiB): past this a manifest that still needs a size is `503
+ * busy`, as past the read slots. One whose sizes are all remembered reads
+ * nothing and doesn't count.
+ */
+export const MAX_MANIFEST_SIZINGS = 2;
+
+/** A stored copy that is missing or isn't right, met while sizing an image. */
+class MissingCopy extends Error {}
 
 const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -291,23 +304,32 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
   /** Each image content's size as its header tells it (null: it can't be told). */
   const dimensions = new Map<string, { width: number; height: number } | null>();
-  const sizeOf = async (
+  /** Header reads under way, shared by every manifest waiting on the same content. */
+  const sizing = new Map<string, Promise<{ width: number; height: number } | null>>();
+  let sizings = 0;
+  const maxSizings = files?.manifestSizings ?? MAX_MANIFEST_SIZINGS;
+  // The sniffed type is part of the key: it picks the header reader.
+  const sizeKey = (site: PublicSite, file: PublicFile): string =>
+    `${site.organizationId}/${file.sha256}/${file.mediaType}`;
+  const readSize = async (
+    store: FileStore,
     site: PublicSite,
     file: PublicFile,
-  ): Promise<{ width: number; height: number } | undefined> => {
-    if (files === undefined) return undefined;
-    const key = `${site.organizationId}/${file.sha256}`;
-    const known = dimensions.get(key);
-    if (known !== undefined) return known ?? undefined;
-    const head = await files.store.readContent(
+    key: string,
+  ): Promise<{ width: number; height: number } | null> => {
+    const head = await store.readContent(
       site.organizationId,
       file.sha256,
       file.size,
       Math.min(file.size, VIEW_HEADER_BYTES),
     );
-    const read = head === undefined ? undefined : viewDimensions(file.mediaType, head, file.size);
+    // A missing copy isn't remembered: it may be put right.
+    if (head === undefined) throw new MissingCopy();
+    const read = viewDimensions(file.mediaType, head, file.size);
     const found =
       read !== undefined &&
+      Number.isInteger(read.width) &&
+      Number.isInteger(read.height) &&
       read.width > 0 &&
       read.height > 0 &&
       read.width <= VIEW_LIMITS.maxSide &&
@@ -315,15 +337,28 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       read.width * read.height <= VIEW_LIMITS.maxPixels
         ? { width: read.width, height: read.height }
         : null;
-    // A missing copy isn't remembered: it may be put right.
-    if (head !== undefined) {
-      if (dimensions.size >= DIMENSIONS_KEPT) {
-        const oldest = dimensions.keys().next().value;
-        if (oldest !== undefined) dimensions.delete(oldest);
-      }
-      dimensions.set(key, found);
+    if (dimensions.size >= DIMENSIONS_KEPT) {
+      const oldest = dimensions.keys().next().value;
+      if (oldest !== undefined) dimensions.delete(oldest);
     }
-    return found ?? undefined;
+    dimensions.set(key, found);
+    return found;
+  };
+  /** A file's size: remembered, or read once however many manifests ask together. Throws `MissingCopy`. */
+  const sizeOf = async (
+    site: PublicSite,
+    file: PublicFile,
+  ): Promise<{ width: number; height: number } | undefined> => {
+    if (files === undefined) return undefined;
+    const key = sizeKey(site, file);
+    const known = dimensions.get(key);
+    if (known !== undefined) return known ?? undefined;
+    let reading = sizing.get(key);
+    if (reading === undefined) {
+      reading = readSize(files.store, site, file, key).finally(() => sizing.delete(key));
+      sizing.set(key, reading);
+    }
+    return (await reading) ?? undefined;
   };
 
   /** A database fault, logged by class only, as the record read does. */
@@ -480,20 +515,45 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           slots.give();
         }
         if (output === undefined) throw NOT_FOUND();
+        const pictures = listed.filter((file) => MANIFEST_IMAGE_TYPES.has(file.mediaType));
+        if (pictures.length === 0) throw NOT_FOUND();
+        // Reading headers from storage is the costly part and an anonymous
+        // visitor can ask for it: only a few manifests do it at once.
+        const reads = pictures.some((file) => !dimensions.has(sizeKey(site, file)));
+        if (reads && sizings >= maxSizings) throw new Refusal(503, "busy");
         const images = [];
-        for (const file of listed) {
-          if (images.length >= MAX_MANIFEST_CANVASES) break;
-          if (!MANIFEST_IMAGE_TYPES.has(file.mediaType)) continue;
-          const size = await sizeOf(site, file);
-          if (size === undefined) continue;
-          images.push({
-            id: file.id,
-            url: `${site.origin}/records/${id}/files/${file.id}`,
-            mediaType: file.mediaType,
-            ...size,
+        if (reads) sizings += 1;
+        try {
+          for (const file of pictures) {
+            if (images.length >= MAX_MANIFEST_CANVASES) break;
+            const size = await sizeOf(site, file);
+            if (size === undefined) continue;
+            images.push({
+              id: file.id,
+              url: `${site.origin}/records/${id}/files/${file.id}`,
+              mediaType: file.mediaType,
+              ...size,
+            });
+          }
+        } catch (error) {
+          // The stored copy is missing or isn't right, or storage failed: a
+          // fault, not the visitor's, and never a manifest with pages missing.
+          log({
+            event: "service_error",
+            operation: "publicManifest",
+            name:
+              error instanceof MissingCopy
+                ? "missing_copy"
+                : error instanceof Error
+                  ? error.constructor.name.slice(0, 40)
+                  : "unknown",
           });
+          throw new Refusal(503, "unavailable");
+        } finally {
+          if (reads) sizings -= 1;
         }
         if (images.length === 0) throw NOT_FOUND();
+        // Without IIIF's optional `profile` parameter: replies take only simple parameters (routes.ts).
         reply.type("application/ld+json; charset=utf-8");
         return buildManifest({
           manifestUrl: `${site.origin}/iiif/${id}/manifest`,
