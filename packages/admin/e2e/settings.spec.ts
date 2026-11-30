@@ -1,8 +1,8 @@
 // System settings (T-048a) in a real browser against the built admin and a
 // throwaway database, by keyboard: the system manager signs in, opens System
 // settings from the sidebar, adds a site, opens the templates and one
-// template's fields and its Dublin Core mapping (T-050e), and the sign-in
-// rules. Siteimprove Alfa's rules run on
+// template's fields and its Dublin Core mapping (T-050e), the sign-in
+// rules, and Publishing (S-085a). Siteimprove Alfa's rules run on
 // each screen; no CSP refusal or script error may happen on the way.
 import { expect, test, type Page } from "@playwright/test";
 import { accessible, collectErrors, seed, signInRoot } from "./helpers";
@@ -55,6 +55,17 @@ test("a system manager adds a site and reads the templates and the sign-in rules
   await press(page, "Sign-in rules", "link");
   await expect(page.getByLabel("Sign out after this many minutes unused")).toHaveValue("30");
   await accessible(page, "System settings: Sign-in rules");
+
+  // Publishing: the review step, off at first; the question before it is
+  // turned on (S-085a). Cancelled: other tests publish straight from a draft.
+  await press(page, "Publishing", "link");
+  await expect(page.getByText("The review step is off.", { exact: false })).toBeVisible();
+  await accessible(page, "System settings: Publishing");
+  await press(page, "Turn the review step on");
+  await expect(page.getByRole("button", { name: "Turn it on" })).toBeVisible();
+  await accessible(page, "System settings: Publishing, turning the review step on");
+  await press(page, "Cancel");
+  await expect(page.getByRole("button", { name: "Turn the review step on" })).toBeEnabled();
 
   expect(errors).toEqual([]);
 });

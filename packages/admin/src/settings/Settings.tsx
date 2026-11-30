@@ -144,6 +144,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/publishing">
+              Publishing
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/files">
               Virus scanning
             </NavLink>

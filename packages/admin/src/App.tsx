@@ -48,6 +48,7 @@ import { FileCleanup } from "./settings/FileCleanup";
 import { Code } from "./screens/Code";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
+import { PublishingSettings } from "./settings/Publishing";
 import { DublinCoreScreen } from "./settings/DublinCoreEditor";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { AcceptInvitation } from "./screens/AcceptInvitation";
@@ -172,6 +173,7 @@ export const ROUTES: RouteObject[] = [
               { path: "new-template", element: <TemplateScreen isNew /> },
               { path: "sign-in", element: <SignInSettings /> },
               // Virus scanning (S-040).
+              { path: "publishing", element: <PublishingSettings /> },
               { path: "files", element: <FileScanSettings /> },
               // Software updates (T-060).
               { path: "updates", element: <Updates /> },
