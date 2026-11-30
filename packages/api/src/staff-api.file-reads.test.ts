@@ -1166,12 +1166,13 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
     expect(burst.map((r) => r.status).sort()).toEqual([200, 429, 429]);
     expect(burst.find((r) => r.status === 200)?.body.equals(body)).toBe(true);
     // Freed after a download sent whole, a refusal (no such file), a HEAD
-    // (nothing opened) and an inline view that is refused.
+    // (nothing opened) and an inline view.
     expect((await send(url, { as: "cataloger", to })).status).toBe(200);
     const missing = fileUrl(asset, "00000000-0000-4000-8000-000000000000", "content");
     expect((await send(missing, { as: "cataloger", to })).status).toBe(404);
     expect((await send(url, { as: "cataloger", to })).status).toBe(200);
     expect((await send(url, { as: "cataloger", to, method: "HEAD" })).status).toBe(200);
+    expect((await send(fileUrl(asset, id, "view"), { as: "cataloger", to })).status).toBe(200);
     expect((await send(url, { as: "cataloger", to })).status).toBe(200);
   }, 30_000);
 });

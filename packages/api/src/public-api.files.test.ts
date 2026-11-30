@@ -496,9 +496,15 @@ describe("a published asset's files on its public host", () => {
   it("answers busy when the files folder doesn't answer in time, and frees the count", async () => {
     const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
     let hang = true;
+    let failing = false;
     const hung: FileStore = {
       ...store,
-      openContent: (...args) => (hang ? new Promise(() => undefined) : store.openContent(...args)),
+      openContent: (...args) =>
+        failing
+          ? Promise.reject(new Error("an invented failure at /an/invented/path"))
+          : hang
+            ? new Promise(() => undefined)
+            : store.openContent(...args),
     };
     const log: unknown[] = [];
     const slow = await buildServer({
@@ -522,6 +528,19 @@ describe("a published asset's files on its public host", () => {
       });
       // The one download this address may have is free again.
       hang = false;
+      expect((await get(slow, path)).statusCode).toBe(200);
+      // A check that fails outright is unavailable, logged by its class
+      // only (never its message, which could hold a path), and frees the count.
+      failing = true;
+      const broken = await get(slow, path);
+      expect([broken.statusCode, broken.json()]).toEqual([503, { error: "unavailable" }]);
+      expect(log).toContainEqual({
+        event: "service_error",
+        operation: "publicFile",
+        name: "Error",
+      });
+      expect(JSON.stringify(log)).not.toContain("invented");
+      failing = false;
       expect((await get(slow, path)).statusCode).toBe(200);
     } finally {
       await slow.close();

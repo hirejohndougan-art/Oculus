@@ -47,6 +47,8 @@ export function within<T>(work: Promise<T>, ms: number): Promise<T> {
     const timer = setTimeout(() => {
       reject(new WaitTimeout());
     }, ms);
+    // Never what keeps the process running (a server closing mid-wait).
+    timer.unref();
     work.then(
       (value) => {
         clearTimeout(timer);

@@ -1106,7 +1106,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             log({
               event: "service_error",
               operation: "publicFile",
-              name: late ? "timeout" : "storage",
+              // The class name only, as `fault` logs it: never the message (a path).
+              name: late
+                ? "timeout"
+                : error instanceof Error
+                  ? error.constructor.name.slice(0, 40)
+                  : "unknown",
             });
             throw new Refusal(503, late ? "busy" : "unavailable");
           }
