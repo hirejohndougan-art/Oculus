@@ -6,7 +6,9 @@
  * shown), and removing it. Every change needs a recent sign-in (the
  * password re-entry form appears in place) and ends every unlock, so staff
  * enter the new password the next time they open the site. The password is
- * never shown or read back: the server only says whether there is one.
+ * never shown or read back: the server only says whether there is one, and
+ * whether the stored one must be set again (S-091: stored with older
+ * protection, or no longer checkable).
  */
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,6 +22,19 @@ import styles from "./Settings.module.css";
 interface Protection {
   readonly protected: boolean;
   readonly version: number;
+  /** How the stored password stands against today's protection (S-091). */
+  readonly stored?: "none" | "current" | "outdated" | "unusable";
+}
+
+/** What to tell a system manager about a stored password that needs setting again. */
+export function storedProblem(stored: Protection["stored"], siteName: string): string | undefined {
+  if (stored === "unusable") {
+    return `The password of ${siteName} can't be checked any more, so nobody with a role there can open the site. Set it again.`;
+  }
+  if (stored === "outdated") {
+    return `The password of ${siteName} is stored with older protection. Set it again (the same password is fine) so it keeps working after a later update.`;
+  }
+  return undefined;
 }
 
 const MIN_LENGTH = 15;
@@ -95,6 +110,7 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
   }
 
   const has = state.data?.protected === true;
+  const stale = storedProblem(state.data?.stored, site.siteName);
   return (
     <div className={styles.passwordCell}>
       <span className={styles.muted}>
@@ -199,6 +215,7 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
           ) : null}
         </div>
       )}
+      {stale === undefined ? null : <Note tone="amber">{stale}</Note>}
       {reauth.form}
       <Problems error={save.error ?? remove.error} />
       {/* Always there, so the words are announced when they arrive. */}

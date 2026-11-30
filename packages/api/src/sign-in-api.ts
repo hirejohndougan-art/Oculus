@@ -252,6 +252,8 @@ const SITE_ANSWERS: Readonly<Record<string, readonly [number, string]>> = {
   not_protected: [409, "not_protected"],
   wrong_password: [403, "wrong_password"],
   password_changed: [409, "password_changed"],
+  // The stored hash can't be checked any more (S-091): a system manager sets it again.
+  password_unusable: [409, "password_unusable"],
 };
 
 function siteAnswer(code: string): Refusal {
@@ -723,8 +725,9 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       },
     },
     {
-      // Whether a site of the session's organization has a password, and
-      // its version (never the password or its hash): system managers only.
+      // Whether a site of the session's organization has a password, its
+      // version, and how the stored hash stands against today's settings
+      // (`stored`, S-091; never the password or its hash): system managers only.
       method: "GET",
       path: "/api/sites/:id/password",
       handler: async (request) => {
