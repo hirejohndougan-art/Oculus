@@ -45,6 +45,9 @@
  *   footer's above its menu, on every page; links as the menus' (a record
  *   not public on the site, or a page not live, left out). A stored header
  *   and footer core refuses are drawn as none.
+ * - **Legal pages** (T-088d, D-170): the footer links, on every page, to
+ *   each of the site's live pages at a legal page's fixed place (privacy,
+ *   terms of use, accessibility), with the fixed label, in fixed order.
  * - **Page not found** (D-133): for a request on a public host that asks
  *   for a page (`wantsPage`), every other path nothing answers gets the
  *   same 404 page, byte for byte; a request for data gets the JSON 404 as
@@ -57,6 +60,7 @@ import {
   starterTheme,
   isPageAddress,
   isRecordId,
+  legalPagesAmong,
   validateSiteHeaderFooter,
   validateSiteMenus,
   validateSitePage,
@@ -132,6 +136,8 @@ export interface Look {
     | undefined;
   /** The site's menus as drawn (T-084d3): links that may be shown only. */
   readonly menus?: { readonly main: readonly DrawnLink[]; readonly footer: readonly DrawnLink[] };
+  /** The footer's links to the site's live legal pages (T-088d, D-170). */
+  readonly legal?: readonly DrawnLink[];
   /** The site's header and footer as drawn (T-084f2): links that may be shown only. */
   readonly headerFooter?: {
     readonly header: readonly DrawnBlock[];
@@ -175,6 +181,18 @@ function blockHtml(block: DrawnBlock): SafeHtml | string {
 function blocksHtml(blocks: readonly DrawnBlock[] | undefined): SafeHtml | string {
   if (blocks === undefined || blocks.length === 0) return "";
   return html`<div class="site-blocks">${blocks.map(blockHtml)}</div>`;
+}
+
+/**
+ * The footer's links to the site's live legal pages (T-088d, D-170): each
+ * of `LEGAL_PAGES` whose fixed place a live page holds, in that order, with
+ * its fixed label. Only addresses that are page addresses count.
+ */
+function legalOf(stored: PublicSiteLook): readonly DrawnLink[] {
+  const addresses = Object.values(stored.pageAddresses ?? {}).filter((a) => isPageAddress(a));
+  return Object.freeze(
+    legalPagesAmong(addresses).map((l) => Object.freeze({ label: l.label, href: l.address })),
+  );
 }
 
 /** The site's stored header and footer as drawn; none when core refuses them. */
@@ -293,11 +311,13 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean): Look {
       : undefined;
   const menus = menusOf(stored);
   const headerFooter = headerFooterOf(stored);
+  const legal = legalOf(stored);
   const base = {
     siteName: stored.siteName,
     logo,
     ...(menus === undefined ? {} : { menus }),
     ...(headerFooter === undefined ? {} : { headerFooter }),
+    ...(legal.length === 0 ? {} : { legal }),
   };
   if (stored.theme === null) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const theme = validateTheme(stored.theme);
@@ -359,6 +379,7 @@ export function siteCss(look: Look): string {
     `.site-nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)}}`,
     `.site-header .site-nav a{font-size:1rem;font-weight:400;text-transform:${look.text.navigationCase === "uppercase" ? "uppercase" : "none"};text-decoration:underline}`,
     `.site-footer .site-nav{margin-bottom:${unit(0.75)}}`,
+    `.site-footer .site-nav[aria-label="Legal"] ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
     `.page-links{padding-left:1.25rem}`,
     ".site-header{flex-wrap:wrap}.site-header .site-blocks{flex-basis:100%}",
     `.site-blocks p{margin:${unit(0.25)} 0}`,
@@ -418,6 +439,7 @@ export function layout(
         <main id="main" tabindex="-1">${page.main}</main>
         <footer class="site-footer" role="contentinfo">
           ${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}
+          ${nav("Legal", look.legal)}
           <p>${look.siteName}</p>
         </footer>
       </body>

@@ -8,6 +8,7 @@ declare const styles: {
   readonly draftBar: string;
   readonly draftText: string;
   readonly fileLabel: string;
+  readonly legal: string;
   readonly logoForm: string;
   readonly logoImage: string;
   readonly logoNow: string;
