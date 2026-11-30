@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:26 CT — W3 (sprint) — T-059c2 EAD import: saving the plan through the service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-059c2 (on autopilot/T-059c1): service `planEadImport` (dry run) and `importEad` (one transaction under the arrangement lock; every unit made by `createRecord`'s own checks via the new `createOne`; refused if blocked or imported before unless `asCopy`); migration 0077 `ead_imports` (original bytes, SHA-256 checked, append-only, top unit SET NULL); core plan now fits EAD levels to Oculus's arrangement (`level_adjusted`); 9 service tests and 1 more core test.
+- Decisions: D-133
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); core, db, service and api all passed (5136 tests); typecheck, lint and Prettier clean
+- Next: T-059c3 (API route and admin screen). For John: the original EAD file is kept in the database, not the files store, so it isn't virus-scanned (D-133).
 ## 2026-11-30 03:26 CT — W1 (sprint) — T-058f CORS for public IIIF replies
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-058f (7fd925c), on top of autopilot/T-058b: routes may be marked `anyOrigin` (GET only); the server adds `Access-Control-Allow-Origin: *` to their successful replies only. The IIIF manifest route is the one marked, so other sites' IIIF viewers can show Oculus manifests.
