@@ -511,7 +511,13 @@ export function themeOperations(run: Runner): ThemeOperations {
       result.value.pages.forEach((page, p) => {
         page.blocks.forEach((block, b) => {
           const at = ["pages", "pages", p, "blocks", b];
-          if (block.type === "image" && missing.has(block.recordId)) {
+          if (
+            (block.type === "image" ||
+              block.type === "featured" ||
+              block.type === "items" ||
+              block.type === "tree") &&
+            missing.has(block.recordId)
+          ) {
             issues.push(
               issue([...at, "recordId"], "unknown_record", "There is no such record here."),
             );
