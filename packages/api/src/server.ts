@@ -806,6 +806,10 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       reply.statusCode < 300
     ) {
       void reply.header("access-control-allow-origin", "*");
+    } else {
+      // Whatever this reply became since (a failure after an earlier pass
+      // through here), anything but a marked route's success carries none.
+      void reply.removeHeader("access-control-allow-origin");
     }
     // Any body not read to its end (refused before or while it arrived, on
     // any route): the connection closes after the reply, so the rest never

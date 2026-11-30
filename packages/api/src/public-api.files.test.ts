@@ -485,9 +485,22 @@ describe("a published asset's files on its public host", () => {
       expect([url, r.statusCode, r.body]).toEqual([url, 404, unknown.body]);
       expect(r.headers["access-control-allow-origin"]).toBeUndefined();
     }
-    expect((await get(plain, `/iiif/${ids.images ?? ""}/manifest`, "localhost")).statusCode).toBe(
+    const admin = await get(plain, `/iiif/${ids.images ?? ""}/manifest`, "localhost");
+    expect([admin.statusCode, admin.headers["access-control-allow-origin"]]).toEqual([
       404,
-    );
+      undefined,
+    ]);
+  });
+
+  it("opens only the manifest route to other origins, and no staff route (T-058f)", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const open = (routes: readonly { method: string; path: string; anyOrigin?: boolean }[]) =>
+      routes.filter((r) => r.anyOrigin === true).map((r) => `${r.method} ${r.path}`);
+    expect(open(publicApiRoutes({ db: reader, sites, files: { store } }))).toEqual([
+      "GET /iiif/:id/manifest",
+    ]);
+    const service = createService(w.db, { files: store });
+    expect(open(staffApiRoutes({ db: w.db, service, files: store }))).toEqual([]);
   });
 
   // From the Stage 2 review (W11 second run).
@@ -587,6 +600,7 @@ describe("a published asset's files on its public host", () => {
         });
         const second = await get(server, `/iiif/${ids.images ?? ""}/manifest`);
         expect([second.statusCode, second.json()]).toEqual([503, { error: "busy" }]);
+        expect(second.headers["access-control-allow-origin"]).toBeUndefined();
         expect((await get(server, sized)).statusCode).toBe(200);
         release(pngOf(640, 480, new Uint8Array([0])));
         expect((await slow).statusCode).toBe(200);

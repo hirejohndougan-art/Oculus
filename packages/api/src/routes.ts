@@ -236,9 +236,12 @@ export function checkRoute(route: unknown): OculusRoute {
     }
     maxBytes = value;
   }
-  if (anyOrigin === true && (method !== "GET" || form === true || credentials === true)) {
+  if (
+    anyOrigin === true &&
+    (method !== "GET" || form === true || credentials === true || upload !== undefined)
+  ) {
     throw new Error(
-      "only a GET route that isn't a form or credentials route is open to any origin",
+      "only a GET route that isn't a form, credentials or upload route is open to any origin",
     );
   }
   return Object.freeze({
