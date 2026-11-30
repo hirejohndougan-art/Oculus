@@ -72,7 +72,7 @@ export interface StoredScan {
   readonly rescanRequested: boolean;
   /**
    * Released from quarantine as a false positive and not found clean since
-   * (S-040a, 0125's `released_at`): never read, with or without a scanner.
+   * (S-040a, 0135's `released_at`): never read, with or without a scanner.
    */
   readonly released: boolean;
 }
@@ -498,9 +498,9 @@ export async function scanCounts(
 }
 
 // ---------------------------------------------------------------------------
-// Releasing a false positive (S-040a, D-124; migration 0125)
+// Releasing a false positive (S-040a, D-124; migration 0135)
 
-/** The longest reason a release keeps, in code points (0125's check). */
+/** The longest reason a release keeps, in code points (0135's check). */
 export const RELEASE_REASON_MAX = 1000;
 
 /**
@@ -528,7 +528,7 @@ export type ReleasedScan =
   | "changed";
 
 /**
- * Releases one quarantined content as a false positive, through 0125's
+ * Releases one quarantined content as a false positive, through 0135's
  * `release_file_quarantine` (the only way 0048's guard lets an infected row
  * change): only while it is infected with `signature` (what the caller saw),
  * logged as a `released` event with the signature, `reason` and `actor`,

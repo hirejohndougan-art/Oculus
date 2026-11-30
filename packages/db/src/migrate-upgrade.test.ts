@@ -47,6 +47,11 @@ const COVERED = [
   // shape checks. That table is newer than the seed (0058), so its rows are
   // written and upgraded by a test of their own below.
   "0128_theme_events.sql",
+  // 0135 (S-040a's review, W14) adds file_scans.released_at and
+  // file_scan_events.reason, and rewrites the events' kind and shape checks.
+  // Both tables are newer than the seed (0048): their rows are written and
+  // upgraded by a test of their own below.
+  "0135_file_scan_release.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -381,6 +386,95 @@ describe("upgrading a database that holds data", () => {
     // And the old subjects still log through the replaced function.
     await db.execute(sql`UPDATE public.sites SET name = 'Archives again' WHERE id = ${site}::uuid`);
     expect((await log()).length).toBe(before.length + 1);
+  });
+
+  it("keeps scan results and their events through 0135's new columns and checks", async () => {
+    // Everything before 0135: scans as 0048 made them.
+    const { db, url } = await migratedTo("0135");
+    const org = randomUUID();
+    const hash = (c: string) => c.repeat(64);
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      // One content in each state a scan leaves, and a rescan request.
+      for (const c of ["a", "b", "c", "d"]) {
+        await q.execute(sql`
+          INSERT INTO public.file_scans (organization_id, sha256, state)
+          VALUES (${org}::uuid, ${hash(c)}, 'pending')`);
+      }
+      await q.execute(sql`
+        UPDATE public.file_scans SET state = 'clean', next_attempt_at = NULL,
+          scanned_at = clock_timestamp()
+        WHERE organization_id = ${org}::uuid AND sha256 = ${hash("a")}`);
+      await q.execute(sql`
+        UPDATE public.file_scans SET state = 'infected', signature = 'Oculus.Invented.Marker',
+          next_attempt_at = NULL, scanned_at = clock_timestamp(), quarantined_at = clock_timestamp()
+        WHERE organization_id = ${org}::uuid AND sha256 = ${hash("b")}`);
+      await q.execute(sql`
+        UPDATE public.file_scans SET state = 'failed', failure = 'unavailable', attempts = 1
+        WHERE organization_id = ${org}::uuid AND sha256 = ${hash("c")}`);
+      await q.execute(sql`
+        INSERT INTO public.file_scan_events (organization_id, id, kind, sha256, signature, failure,
+          queued, actor)
+        VALUES
+          (${org}::uuid, gen_random_uuid(), 'clean', ${hash("a")}, NULL, NULL, NULL,
+           'system:virus-scan'),
+          (${org}::uuid, gen_random_uuid(), 'infected', ${hash("b")}, 'Oculus.Invented.Marker',
+           NULL, NULL, 'system:virus-scan'),
+          (${org}::uuid, gen_random_uuid(), 'failed', ${hash("c")}, NULL, 'unavailable', NULL,
+           'system:virus-scan'),
+          (${org}::uuid, gen_random_uuid(), 'rescan', NULL, NULL, NULL, 2,
+           'system:virus-scan')`);
+    });
+    const scans = () =>
+      db.rows<{ sha256: string; row: Record<string, unknown> }>(sql`
+        SELECT sha256, to_jsonb(s) - 'released_at' AS row FROM public.file_scans s ORDER BY sha256`);
+    const events = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(e) - 'reason' AS row FROM public.file_scan_events e
+        ORDER BY kind, id`);
+    const before = { scans: await scans(), events: await events() };
+    expect(before.scans.map((s) => s.row.state)).toEqual([
+      "clean",
+      "infected",
+      "failed",
+      "pending",
+    ]);
+    expect(before.events).toHaveLength(4);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0135_file_scan_release.sql");
+    // Every row as it was, the new columns empty.
+    expect({ scans: await scans(), events: await events() }).toEqual(before);
+    expect(
+      await db.rows<{ marked: number }>(sql`
+        SELECT (SELECT count(*) FROM public.file_scans WHERE released_at IS NOT NULL)::integer
+             + (SELECT count(*) FROM public.file_scan_events WHERE reason IS NOT NULL)::integer
+               AS marked`),
+    ).toEqual([{ marked: 0 }]);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // And the old infected row can now be released, through the new function only.
+    await expect(
+      db.execute(sql`UPDATE public.file_scans SET state = 'clean', signature = NULL,
+        quarantined_at = NULL WHERE organization_id = ${org}::uuid AND sha256 = ${hash("b")}`),
+    ).rejects.toThrow(/stays quarantined/);
+    expect(
+      await db.rows<{ outcome: string }>(sql`
+        SELECT public.release_file_quarantine(${org}::uuid, ${hash("b")},
+          'Oculus.Invented.Marker', 'user:0f6b8a52-3c1e-4d7a-9b2f-5e8c1a7d3b90',
+          'Flagged by mistake.') AS outcome`),
+    ).toEqual([{ outcome: "released" }]);
+    expect(
+      await db.rows<{ state: string; released: boolean }>(sql`
+        SELECT state, released_at IS NOT NULL AS released FROM public.file_scans
+        WHERE organization_id = ${org}::uuid AND sha256 = ${hash("b")}`),
+    ).toEqual([{ state: "pending", released: true }]);
   });
 
   it("names every later migration that changes an existing table", () => {
