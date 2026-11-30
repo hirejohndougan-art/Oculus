@@ -40,6 +40,11 @@
  *   a file sent `inline` so an `<img>` can show it (the download route
  *   sends every file as an attachment); only raster images the file
  *   replies allow inline, under the same checks, and 404 otherwise.
+ * - **The header and footer** (T-084f2, D-161), read with the look and
+ *   checked by core again: the header's blocks under the site's name, the
+ *   footer's above its menu, on every page; links as the menus' (a record
+ *   not public on the site, or a page not live, left out). A stored header
+ *   and footer core refuses are drawn as none.
  * - **Page not found** (D-133): for a request on a public host that asks
  *   for a page (`wantsPage`), every other path nothing answers gets the
  *   same 404 page, byte for byte; a request for data gets the JSON 404 as
@@ -50,10 +55,12 @@ import {
   effectiveTheme,
   isPageAddress,
   isRecordId,
+  validateSiteHeaderFooter,
   validateSiteMenus,
   validateSitePage,
   validateTheme,
   validateThemeAdjustments,
+  type HeaderFooterBlock,
   type MenuItem,
   type SitePage,
   type Theme,
@@ -117,6 +124,66 @@ export interface Look {
     | undefined;
   /** The site's menus as drawn (T-084d3): links that may be shown only. */
   readonly menus?: { readonly main: readonly DrawnLink[]; readonly footer: readonly DrawnLink[] };
+  /** The site's header and footer as drawn (T-084f2): links that may be shown only. */
+  readonly headerFooter?: {
+    readonly header: readonly DrawnBlock[];
+    readonly footer: readonly DrawnBlock[];
+  };
+}
+
+/** A header, footer or page block ready to draw: its links already those that may be shown. */
+export type DrawnBlock =
+  | { readonly type: "heading"; readonly level: 2 | 3; readonly text: string }
+  | { readonly type: "text"; readonly paragraphs: readonly string[] }
+  | { readonly type: "links"; readonly links: readonly DrawnLink[] };
+
+/** A block as drawn: its links filtered as the menus' are. */
+function drawnBlock(
+  block: HeaderFooterBlock,
+  publicRecords: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+): DrawnBlock {
+  return block.type === "links"
+    ? { type: "links", links: drawnLinks(block.items, publicRecords, pageAddresses) }
+    : block;
+}
+
+/** Headings and paragraphs as text, links as a list; an empty list of links is nothing. */
+function blockHtml(block: DrawnBlock): SafeHtml | string {
+  switch (block.type) {
+    case "heading":
+      return block.level === 3 ? html`<h3>${block.text}</h3>` : html`<h2>${block.text}</h2>`;
+    case "text":
+      return html`${block.paragraphs.map((p) => html`<p>${p}</p>`)}`;
+    case "links":
+      if (block.links.length === 0) return "";
+      return html`<ul class="page-links">
+        ${block.links.map((l) => html`<li><a href="${l.href}">${l.label}</a></li>`)}
+      </ul>`;
+  }
+}
+
+/** The header's or footer's blocks; nothing when it has none to show. */
+function blocksHtml(blocks: readonly DrawnBlock[] | undefined): SafeHtml | string {
+  if (blocks === undefined || blocks.length === 0) return "";
+  return html`<div class="site-blocks">${blocks.map(blockHtml)}</div>`;
+}
+
+/** The site's stored header and footer as drawn; none when core refuses them. */
+function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
+  if (stored.headerFooter === null || stored.headerFooter === undefined) return undefined;
+  const checked = validateSiteHeaderFooter(stored.headerFooter);
+  if (!checked.ok) return undefined;
+  const records = new Set(stored.publicRecords ?? []);
+  const addresses = stored.pageAddresses ?? {};
+  return Object.freeze({
+    header: Object.freeze(
+      checked.value.header.blocks.map((b) => drawnBlock(b, records, addresses)),
+    ),
+    footer: Object.freeze(
+      checked.value.footer.blocks.map((b) => drawnBlock(b, records, addresses)),
+    ),
+  });
 }
 
 /**
@@ -251,7 +318,13 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean): Look {
         }
       : undefined;
   const menus = menusOf(stored);
-  const base = { siteName: stored.siteName, logo, ...(menus === undefined ? {} : { menus }) };
+  const headerFooter = headerFooterOf(stored);
+  const base = {
+    siteName: stored.siteName,
+    logo,
+    ...(menus === undefined ? {} : { menus }),
+    ...(headerFooter === undefined ? {} : { headerFooter }),
+  };
   if (stored.theme === null) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const theme = validateTheme(stored.theme);
   const adjustments = validateThemeAdjustments(stored.adjustments ?? {});
@@ -312,6 +385,11 @@ export function siteCss(look: Look): string {
     `.site-header .site-nav a{font-size:1rem;font-weight:400;text-transform:${look.text.navigationCase === "uppercase" ? "uppercase" : "none"};text-decoration:underline}`,
     `.site-footer .site-nav{margin-bottom:${unit(0.75)}}`,
     `.page-links{padding-left:1.25rem}`,
+    ".site-header{flex-wrap:wrap}.site-header .site-blocks{flex-basis:100%}",
+    `.site-blocks p{margin:${unit(0.25)} 0}`,
+    `.site-header .site-blocks a{font-family:inherit;font-size:1rem;font-weight:400;text-decoration:underline}`,
+    `.site-header .site-blocks h2,.site-header .site-blocks h3{color:${color(c.headerTitle)};font-size:1.1rem;margin:${unit(0.25)} 0}`,
+    `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(c.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
     `.page-image{margin:${unit(1.25)} 0}.page-image img{max-width:100%;height:auto}`,
     `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
@@ -360,10 +438,11 @@ export function layout(
         <a class="skip" href="#main">Skip to the main content</a>
         <header class="site-header" role="banner">
           ${logo}<a href="/">${look.siteName}</a>${nav("Main", look.menus?.main)}
+          ${blocksHtml(look.headerFooter?.header)}
         </header>
         <main id="main" tabindex="-1">${page.main}</main>
         <footer class="site-footer" role="contentinfo">
-          ${nav("Footer", look.menus?.footer)}
+          ${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}
           <p>${look.siteName}</p>
         </footer>
       </body>
@@ -393,16 +472,9 @@ export function sitePage(
   const blocks = page.blocks.map((block) => {
     switch (block.type) {
       case "heading":
-        return block.level === 3 ? html`<h3>${block.text}</h3>` : html`<h2>${block.text}</h2>`;
       case "text":
-        return block.paragraphs.map((p) => html`<p>${p}</p>`);
-      case "links": {
-        const links = drawnLinks(block.items, records, found.pageAddresses);
-        if (links.length === 0) return "";
-        return html`<ul class="page-links">
-          ${links.map((l) => html`<li><a href="${l.href}">${l.label}</a></li>`)}
-        </ul>`;
-      }
+      case "links":
+        return blockHtml(drawnBlock(block, records, found.pageAddresses));
       case "image": {
         const image = records.has(block.recordId) ? images.get(block.recordId) : undefined;
         if (image === undefined) return "";
