@@ -35,7 +35,20 @@ import {
   type ThemeFont,
 } from "@oculus/core";
 import { readPublicSiteLook, type Database, type PublicSiteLook } from "@oculus/db";
-import { shownScanState, type FileStore } from "@oculus/service";
+import {
+  DEED_FORM_ACTOR,
+  shownScanState,
+  type FileStore,
+  type RecordService,
+} from "@oculus/service";
+import { DEED_FORM_LIMITS } from "@oculus/core";
+import {
+  FormSeal,
+  answersFromForm,
+  deedFormPage,
+  deedReceivedPage,
+  type DeedFormState,
+} from "./deed-form-page.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
 import { html, pageReply, wantsPage, type PageReply, type SafeHtml } from "./pages.js";
@@ -253,6 +266,39 @@ export interface PublicPageOptions {
   readonly timeLimitMs?: number;
   /** The public pool's read slots, shared with the record reads and OAI-PMH. */
   readonly slots?: ReadSlots;
+  /**
+   * The online deed of gift form (T-067c1): the service's form operations,
+   * run as `system:deed-form`. Left out, no form is served.
+   */
+  readonly deedForms?: Pick<RecordService, "deedFormForSite" | "submitDeedForm">;
+  /** The form seal's key (tests); a fresh random key per process otherwise. */
+  readonly formSeal?: FormSeal;
+}
+
+/** Deed forms taken per client address per hour, and per site per day (D-150), counted here. */
+class FormCounter {
+  readonly #counts = new Map<string, number[]>();
+  readonly #clock: () => number;
+  constructor(clock: () => number) {
+    this.#clock = clock;
+  }
+  /** Whether one more is allowed under `limit` in `windowMs`; counts it when it is. */
+  take(key: string, limit: number, windowMs: number): boolean {
+    const now = this.#clock();
+    const recent = (this.#counts.get(key) ?? []).filter((t) => now - t < windowMs);
+    if (recent.length >= limit) {
+      this.#counts.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    this.#counts.set(key, recent);
+    // Bounded: the oldest key goes when there are too many.
+    if (this.#counts.size > 50_000) {
+      const oldest = this.#counts.keys().next().value;
+      if (oldest !== undefined) this.#counts.delete(oldest);
+    }
+    return true;
+  }
 }
 
 /**
@@ -274,6 +320,9 @@ export function publicPages(options: PublicPageOptions): {
     options.clock,
   );
   const log = options.log ?? (() => undefined);
+  const clock = options.clock ?? Date.now;
+  const seal = options.formSeal ?? new FormSeal();
+  const counter = new FormCounter(clock);
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
   const slots = options.slots ?? new ReadSlots(PUBLIC_POOL_SIZE);
 
@@ -356,6 +405,137 @@ export function publicPages(options: PublicPageOptions): {
             fileName: "logo",
             disposition: "inline",
           });
+        },
+      },
+      // The online deed of gift form (T-067c1, D-150): shown, then taken.
+      {
+        method: "GET",
+        path: "/deed-of-gift/:templateId",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const forms = options.deedForms;
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          const look = lookOf(stored, logoServed(stored));
+          const form =
+            forms === undefined
+              ? undefined
+              : await forms.deedFormForSite(
+                  { organizationId: site.organizationId, actor: DEED_FORM_ACTOR },
+                  site.siteId,
+                  request.params.templateId ?? "",
+                );
+          // Anything not offered: the page-not-found page (D-133).
+          if (!form?.ok) return notFoundPage(look);
+          const now = clock();
+          const key = {
+            siteId: site.siteId,
+            templateId: form.value.templateId,
+            version: form.value.approvedVersion,
+          };
+          return deedFormPage(
+            look,
+            { ...form.value, seal: seal.seal(key, now) },
+            new Date(now).toISOString().slice(0, 10),
+          );
+        },
+      },
+      {
+        method: "POST",
+        path: "/deed-of-gift/:templateId",
+        form: true,
+        handler: async (request) => {
+          const site = siteOf(request);
+          const forms = options.deedForms;
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          const look = lookOf(stored, logoServed(stored));
+          const context = { organizationId: site.organizationId, actor: DEED_FORM_ACTOR };
+          const form =
+            forms === undefined
+              ? undefined
+              : await forms.deedFormForSite(context, site.siteId, request.params.templateId ?? "");
+          if (forms === undefined || !form?.ok) return notFoundPage(look);
+          const body = request.body;
+          const fields: Record<string, string> =
+            typeof body === "object" && body !== null && !Array.isArray(body)
+              ? Object.fromEntries(
+                  Object.entries(body as Record<string, unknown>).filter(
+                    (e): e is [string, string] => typeof e[1] === "string",
+                  ),
+                )
+              : {};
+          const now = clock();
+          const today = new Date(now).toISOString().slice(0, 10);
+          const key = {
+            siteId: site.siteId,
+            templateId: form.value.templateId,
+            version: form.value.approvedVersion,
+          };
+          const again = (problems: Record<string, string[]>, status: 422 | 429 = 422) => {
+            const state: DeedFormState = {
+              ...form.value,
+              seal: seal.seal(key, now),
+              fields,
+              problems,
+            };
+            return deedFormPage(look, state, today, status);
+          };
+          // The honeypot: a person never fills it in.
+          if ((fields.website ?? "") !== "") {
+            return again({ "": ["This form couldn't be sent. Try again."] });
+          }
+          const sealed = seal.check(fields.seal, key, now);
+          if (sealed === "too_soon") {
+            return again({ "": ["Please read the form before signing it, then send it again."] });
+          }
+          if (sealed !== "ok") {
+            return again({
+              "": [
+                "This form was opened too long ago, or on another page. Check your answers and send it again.",
+              ],
+            });
+          }
+          if (
+            !counter.take(
+              `client:${clientKey(request.ip)}`,
+              DEED_FORM_LIMITS.perAddressPerHour,
+              3_600_000,
+            ) ||
+            !counter.take(`site:${site.siteId}`, DEED_FORM_LIMITS.perSitePerDay, 86_400_000)
+          ) {
+            return again(
+              {
+                "": [
+                  `Too many forms have been sent from here. Please contact ${form.value.organizationName} instead.`,
+                ],
+              },
+              429,
+            );
+          }
+          const result = await forms.submitDeedForm(context, {
+            siteId: site.siteId,
+            templateId: form.value.templateId,
+            answers: answersFromForm(form.value.template, fields),
+            clientAddress: request.ip,
+            userAgent: (request.headers["user-agent"] ?? "").slice(0, 500),
+          });
+          if (!result.ok) {
+            const problems: Record<string, string[]> = {};
+            for (const issue of result.issues) {
+              const block =
+                issue.path[0] === "answers" && typeof issue.path[1] === "string"
+                  ? issue.path[1]
+                  : "";
+              (problems[block] ??= []).push(issue.message);
+            }
+            return again(problems);
+          }
+          return deedReceivedPage(
+            look,
+            { title: form.value.template.title, organizationName: form.value.organizationName },
+            result.value,
+          );
         },
       },
     ],

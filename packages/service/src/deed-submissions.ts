@@ -78,7 +78,26 @@ export interface DeedSubmissionView extends DeedSubmissionSummary {
   readonly linked: Readonly<Record<string, unknown>>;
 }
 
+/** What the public form page shows (T-067c1): the approved wording, and the names it fills in. */
+export interface DeedFormView {
+  readonly templateId: string;
+  readonly approvedVersion: number;
+  readonly template: DeedTemplate;
+  readonly organizationName: string;
+  readonly siteName: string;
+}
+
 export interface DeedSubmissionOperations {
+  /**
+   * The form a site offers, for its public page (as `system:deed-form`): the
+   * approved version of an approved, offered, online template; anything
+   * else `unknown_deed_template`, like a missing one (D-133).
+   */
+  deedFormForSite(
+    context: unknown,
+    siteId: unknown,
+    templateId: unknown,
+  ): Promise<ServiceResult<DeedFormView>>;
   /** The public form's submit (as `system:deed-form`). */
   submitDeedForm(
     context: unknown,
@@ -202,6 +221,33 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
   }
 
   return {
+    deedFormForSite(context, siteId, templateId) {
+      return run("deedFormForSite", context, async (tx, who) => {
+        if (who.actor !== DEED_FORM_ACTOR) return NOT_PERMITTED();
+        if (typeof siteId !== "string" || typeof templateId !== "string") return NOT_OFFERED();
+        const source = await readDeedFormSource(
+          tx,
+          who.organizationId,
+          siteId as never,
+          templateId,
+        );
+        if (source === undefined) return NOT_OFFERED();
+        const template = validateDeedTemplate(source.definition);
+        // A paper-only form, or one core no longer accepts, isn't offered online.
+        if (!template.ok || template.value.paperOnly === true) return NOT_OFFERED();
+        return {
+          ok: true,
+          value: Object.freeze({
+            templateId: source.templateId,
+            approvedVersion: source.approvedVersion,
+            template: template.value,
+            organizationName: source.organizationName,
+            siteName: source.siteName,
+          }),
+        };
+      });
+    },
+
     submitDeedForm(context, input) {
       return run("submitDeedForm", context, async (tx, who) => {
         if (who.actor !== DEED_FORM_ACTOR) return NOT_PERMITTED();
