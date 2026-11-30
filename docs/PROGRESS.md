@@ -2,6 +2,21 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:15 CT — W15 — T-059c1 EAD import: the dry-run plan in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-059c1 (W3's autopilot/T-059c1 with main). Review fixes in `planEadImport`, each with a test that failed before (18 new tests): the check rounds end only on a draft that passes or a field named as missing (a placeholder the template refused was filled twice and passed as importable); a "required" problem below a field is a refused value (a template limited to checked vocabularies blocked every file with a local term and kept the term); only the refused values of a list are dropped, the same value twice is imported once, lists stop at 500; cuts never leave a trailing space and titles are made one line (either refused the whole file); a unit past a record's own limits has its longest list or largest text halved instead of refusing the file; a repeatable text field gets a list; every cut, every identifier that can't be kept and every value sent to the notes is reported or labelled; duplicate unit IDs are warned about; drafts are frozen all the way down.
+- Decisions: D-141 amended (the rules above, and what a staff-only unit's flag has to carry for T-059c2)
+- Review: full. Two independent subagent reviews (the second after the fixes: no must-fix; its three should-fix items fixed too) and W15's own check. Neither found staff-only note text in a public field (about 25 marked positions against 7 template variants). Left as roadmap notes: planning cost per unit and the 2,000-notice cap (S-069 e to h); T-059c2's reviewer must check the `staffOnly` flag is kept with the drafts.
+- Gate: PASS · tests_passing 5774 (main's 5743 plus this task's 31) · npm audit clean. The full gate passed on the branch with main merged at 14:38 CT; main moved during the run, so after the last merge only the type check and the tests of `packages/core` were run again (the change is core's `ead-import.ts`, its test and one index export).
+- Next: T-059c2 (W15)
+## 2026-11-30 14:43 CT — W17 — S-054d A wrong code's count can't be lost to a busy database (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-054d (Chat S's pre-sprint autopilot/S-054d with main); migration renumbered 0059 to 0122. Review fixes, each with a test that failed before: no foreign key from a code check to its factor (a deadlock with the lost-key reset and the pass trigger); the cleanup skips check rows someone holds; a wait's alert marks only in-flight codes told; a check that threw drops its row.
+- Decisions: D-077's S-054d amendment extended with the review
+- Review: full. First independent review: no hole or leak, one medium-low deadlock and four low items (all but the two-alert-rows item fixed). Second independent review of the fixes: safe; three low notes accepted on the roadmap line.
+- Gate: PASS on integrate-S-054d · tests_passing 5566 with main as of 14:25 CT (this branch adds 9 tests) · npm audit clean. Main moved during the run (T-018b, T-035a, T-019d2, T-069b, T-069g and others), so it was merged in three times more (docs and baseline conflicts only) and checked with Prettier, lint, the type check and all of packages/db's tests rather than another full run; baseline raised to main's 5734 plus 9 = 5743.
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 14:55 CT — W11 — T-069b Deed templates: the clause library and the nine starter templates (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-069b (W5's autopilot/T-069b with main). Review fixes in `packages/core/src/deed-starters.ts`: the organization, not the officer signing, is the donor of an organization's records; the "original device" question is asked only when a device is brought or mailed; starters and clauses frozen at every depth. The branch's label check dropped in favour of T-069a's. S-087 filed (needs John): seven places where the starter wording may contradict itself, for the attorney. Notes added for T-067c1's reviewer.

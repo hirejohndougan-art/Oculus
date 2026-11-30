@@ -889,6 +889,21 @@ export type {
 } from "./deed-templates.js";
 export { DEED_CLAUSE_LIBRARY, STARTER_DEED_TEMPLATES } from "./deed-starters.js";
 export type { StarterDeedTemplate } from "./deed-starters.js";
+
+export {
+  planEadImport,
+  MISSING_TEXT,
+  MISSING_DATE,
+  DIGITAL_OBJECTS_FIELD,
+  MAX_IMPORT_NOTICES,
+} from "./ead-import.js";
+export type {
+  EadImportOptions,
+  EadImportUnit,
+  EadImportName,
+  EadImportReport,
+  EadImportPlan,
+} from "./ead-import.js";
 export {
   validateDeedAnswers,
   visibleDeedBlocks,
