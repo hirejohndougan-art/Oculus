@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:29 CT — F3 — S-085b Record screens follow the approval step
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: while the approval step is on, the record editor offers Publish only for a record ready for review and says to send it for review first; a refusal because the step went on meanwhile shows the server's words and the setting is read again; who changed the setting last is answered only to system managers. Branch autopilot/S-085b (cbd26363), base main. Earlier in this session: S-082 (files of a published asset held by the approval step) built and reviewed on integrate-S-082, waiting for a train.
+- Decisions: a note under D-137
+- Review: n/a
+- Gate: not run in full; packages/admin (301), the approval-step API test, type check, lint, Prettier
+- Next: the next not-started task
+
 ## 2026-11-30 17:28 CT — build run — S-093 Tests that decode real AC data in subsampled and progressive JPEGs at 1/8
 - Result: built, not reviewed (handed to the merge trains: light review and full gate done, but Stage 2b began before the merge)
 - What changed: autopilot/S-093 (3922ca8d), integrate-S-093 (2caf953e, with main): seven invented JPEGs with real AC data and libjpeg-turbo's own 1/8 decodes, checked in as base64 (packages/service/src/jpeg-dc.fixtures.ts; the Pillow script that made them beside it), and a test that `decodeJpegDc` matches every pixel within 1 level. It catches two mutations of the sequential AC skip that every earlier T-074a test let through.
