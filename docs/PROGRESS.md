@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:20 CT — W13 — S-043b A record always slower than the public read limit (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-043b (Chat V's autopilot/S-043b with main). The merge joined it with main's public file, manifest and IIIF routes: they now read a record's output with the slow-record limits too (before, a slow record would list its files and then answer busy on each of them for good). Review fixes: a timeout of the files list no longer marks a record slow; the file routes clear a mark when the record reads quickly again; a comment that said nothing a visitor sent is kept, corrected.
+- Decisions: D-100 amended (review note)
+- Review: full. Independent subagent: no must-fix; privacy checked (no reply tells a private record from an unknown one, a skipped record looks like a held-back one, its ID goes only to the staff log). Two design-level should-fix items filed as S-094 (one read's long JS step can end other reads' connections) and S-095 (lists can skip records while the whole database is slow); the other two fixed with tests.
+- Gate: PASS · tests_passing 5728 (was 5714) · npm audit clean
+- Next: S-094 and S-095 are ready to build; then the next built branch in dependency order
+
 ## 2026-11-30 14:55 CT — W11 — T-069b Deed templates: the clause library and the nine starter templates (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-069b (W5's autopilot/T-069b with main). Review fixes in `packages/core/src/deed-starters.ts`: the organization, not the officer signing, is the donor of an organization's records; the "original device" question is asked only when a device is brought or mailed; starters and clauses frozen at every depth. The branch's label check dropped in favour of T-069a's. S-087 filed (needs John): seven places where the starter wording may contradict itself, for the attorney. Notes added for T-067c1's reviewer.
