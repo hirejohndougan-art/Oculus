@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:14 CT — W1 (sprint) — T-079c Theme settings: the site's logo
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-079c (7786372), on autopilot/T-079a merged with autopilot/T-066a: migration 0081 (`site_logos`, `site_logo_events`, joined to 0075's content views and `stored_content_kept`), db and service operations, and staff routes to read, set (with a required text description), describe again, take off and show a site's logo: PNG, JPEG or WebP only, at most 2 MiB and 4,000 px a side, counted, scanned and purged with every other file.
+- Decisions: D-138
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db, packages/service, packages/api tests passed (1009 and 1231); typecheck, lint, Prettier clean
+- Next: Stage 2 review after T-077, T-079a, T-018b and T-066a. For John: nothing.
+
 ## 2026-11-30 04:13 CT — W5 — T-069d Deed templates: staff API routes
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-069d (on autopilot/T-069c; ffa667b): the deed template routes and their tests.
