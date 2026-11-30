@@ -1,0 +1,512 @@
+// Themes and each site's theme settings through the service (T-079a,
+// D-135, on D-132), over a fresh database as the writer role: who may
+// install, list, choose and adjust; core's checks on every save; the
+// contrast check on what a site will draw with (refused below the line,
+// warned close to it); and an update of a theme that would break a site's
+// contrast refused. Every name here is invented.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  newOrganizationId,
+  newRecordId,
+  newSiteId,
+  type Issue,
+  type OrganizationId,
+  type SiteId,
+  type UserId,
+  type Validated,
+} from "@oculus/core";
+import {
+  grantPublicReaderRole,
+  grantWriterRole,
+  insertOrganization,
+  migrate,
+  openDatabase,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import {
+  freshDatabase,
+  testServerUrl,
+  type TestDatabase,
+} from "../../db/src/test-database.fixtures.js";
+import { createService, type RecordService, type ServiceResult } from "./service.js";
+import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
+
+interface Setup {
+  testDb: TestDatabase;
+  owner: Database;
+  writer: Database;
+  reader: Database;
+  roles: string[];
+}
+
+let setup: Promise<Setup> | undefined;
+let s: Setup;
+let service: RecordService;
+let folks: People;
+let peopleReady: Promise<People> | undefined;
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+function as(url: string, role: string): Database {
+  const u = new URL(url);
+  u.username = role;
+  return openDatabase(u.toString(), { max: 4 });
+}
+
+async function ready(): Promise<void> {
+  setup ??= (async () => {
+    const testDb = await freshDatabase();
+    await migrate({ connectionString: testDb.url });
+    const suffix = newRecordId().slice(0, 8);
+    const roles = [`oculus_t079a_writer_${suffix}`, `oculus_t079a_reader_${suffix}`];
+    const server = openDatabase(testServerUrl(), { max: 1 });
+    try {
+      for (const role of roles) {
+        await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", role));
+      }
+    } finally {
+      await server.close();
+    }
+    const owner = openDatabase(testDb.url, { max: 4 });
+    await owner.transaction(async (q) => {
+      await grantWriterRole(q, roles[0] ?? "");
+      await grantPublicReaderRole(q, roles[1] ?? "");
+    });
+    return {
+      testDb,
+      owner,
+      writer: as(testDb.url, roles[0] ?? ""),
+      reader: as(testDb.url, roles[1] ?? ""),
+      roles,
+    };
+  })();
+  s = await setup;
+  service = createService(s.writer);
+  peopleReady ??= (async () => {
+    const holding = newOrganizationId();
+    ok(await insertOrganization(s.owner, { id: holding, name: "Invented Holding Society" }));
+    return people(s.owner, holding);
+  })();
+  folks = await peopleReady;
+}
+
+// Warm the setup before the first test, under the suite's longer hook limit
+// (U-008). A failure stays in `setup`, so with no database each test still
+// fails on its own when it calls ready().
+beforeAll(() => ready().catch(() => undefined));
+
+afterAll(async () => {
+  const done = await setup?.catch(() => undefined);
+  if (!done) return;
+  for (const pool of [done.writer, done.reader, done.owner]) await pool.close();
+  await done.testDb.drop();
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    for (const role of done.roles) {
+      await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", role));
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+function ok<T>(result: Validated<T> | ServiceResult<T> | undefined): T {
+  if (result === undefined) throw new Error("not found");
+  if (!result.ok) throw new Error(JSON.stringify(result.issues));
+  return result.value;
+}
+
+function codes(result: { ok: boolean; issues?: readonly Issue[] }): string[] {
+  return result.ok ? [] : (result.issues ?? []).map((i) => i.code);
+}
+
+const COLORS = {
+  page: "#e5e9ef",
+  surface: "#ffffff",
+  text: "#3a3a3a",
+  heading: "#111111",
+  muted: "#4a5056",
+  accent: "#f0792d",
+  onAccent: "#1a1a1a",
+  highlight: "#8a4310",
+  link: "#1d4f73",
+  border: "#d7dce2",
+  inputBorder: "#767f88",
+  inputBackground: "#ffffff",
+  headerBackground: "#3c3c3c",
+  headerText: "#ffffff",
+  headerTitle: "#ffffff",
+  footerBackground: "#3c3c3c",
+  footerText: "#c9cdd1",
+  placeholderBackground: "#c9d0d8",
+  placeholderText: "#3c434b",
+};
+
+/** A whole, valid theme file's JSON (D-132). */
+function themeFile(key: string, colors: Partial<typeof COLORS> = {}, version = "1.0.0") {
+  return {
+    format: "oculus-theme",
+    formatVersion: 1,
+    key,
+    name: "Invented Reading Room",
+    version,
+    license: "MIT",
+    colors: { ...COLORS, ...colors },
+    fonts: { heading: "roboto", body: "open-sans", mono: "system-mono" },
+    text: { baseSize: 16, headingWeight: 700, headingCase: "none", navigationCase: "none" },
+    shape: { corner: 6, borderWidth: 1, shadow: "none", spacing: "regular" },
+    header: { style: "bar", rule: "none" },
+    footer: { rule: "none" },
+    layouts: {
+      item: "side",
+      collection: "list",
+      findingAid: "tree",
+      search: "list",
+      entity: "side",
+      notFound: "standard",
+      restricted: "standard",
+      password: "standard",
+    },
+  };
+}
+
+interface World {
+  org: OrganizationId;
+  site: SiteId;
+  otherSite: SiteId;
+  manager: UserId;
+  cataloger: UserId;
+  root: UserId;
+}
+
+let count = 0;
+async function world(): Promise<World> {
+  count += 1;
+  const tag = String(count);
+  const org = newOrganizationId();
+  ok(await insertOrganization(s.owner, { id: org, name: `Invented Society ${tag}` }));
+  const root = folks.root;
+  const site = await makeSite(service, root, org, `Invented archive ${tag}`);
+  const otherSite = await makeSite(service, root, org, `Invented library ${tag}`);
+  const manager = await folks.member(org, `manager-${tag}`);
+  await grant(service, root, org, { userId: manager, role: "site_manager", siteId: site });
+  const cataloger = await folks.member(org, `cataloger-${tag}`);
+  await grant(service, root, org, { userId: cataloger, role: "cataloger", siteId: site });
+  return { org, site, otherSite, manager, cataloger, root };
+}
+
+const as_ = (w: World, user: UserId) => ({ organizationId: w.org, actor: actorOf(user) });
+let keys = 0;
+const freshKey = () => {
+  keys += 1;
+  return `invented-theme-${String(keys)}`;
+};
+
+describe("installing themes (system managers only)", () => {
+  it("installs a checked theme, then a new version of it, and refuses everyone else", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    for (const user of [w.manager, w.cataloger]) {
+      expect(
+        codes(await service.installTheme(as_(w, user), themeFile(key), { expectedRevision: 0 })),
+      ).toEqual(["not_permitted"]);
+    }
+    const first = ok(
+      await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }),
+    );
+    expect(first.revision).toBe(1);
+    expect(first.theme.key).toBe(key);
+    // The same key again as a new theme: a conflict, not a silent replace.
+    expect(
+      codes(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 })),
+    ).toEqual(["version_conflict"]);
+    const second = ok(
+      await service.installTheme(as_(w, w.root), themeFile(key, {}, "1.1.0"), {
+        expectedRevision: 1,
+      }),
+    );
+    expect(second.revision).toBe(2);
+    expect(
+      codes(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 1 })),
+    ).toEqual(["version_conflict"]);
+    expect(
+      codes(
+        await service.installTheme(as_(w, w.root), themeFile(freshKey()), {
+          expectedRevision: 3,
+        }),
+      ),
+    ).toEqual(["unknown_theme"]);
+    expect(
+      codes(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: -1 })),
+    ).toEqual(["invalid_version"]);
+  });
+
+  it("refuses a theme core refuses, and stores nothing", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    const bad = { ...themeFile(key), css: "body { background: url(https://x.example/) }" };
+    expect(codes(await service.installTheme(as_(w, w.root), bad, { expectedRevision: 0 }))).toEqual(
+      ["unknown_key"],
+    );
+    expect(
+      codes(
+        await service.installTheme(as_(w, w.root), themeFile(key, { link: "#7fa6c4" }), {
+          expectedRevision: 0,
+        }),
+      ),
+    ).toEqual(["low_contrast", "low_contrast"]);
+    const [row] = await s.owner.rows<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM public.themes WHERE key = ${key}`,
+    );
+    expect(row?.n).toBe(0);
+  });
+
+  it("lists the installed themes for system managers and site managers only", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    const listed = ok(await service.listThemes(as_(w, w.manager)));
+    expect(listed.map((t) => t.theme.key)).toContain(key);
+    expect(ok(await service.listThemes(as_(w, w.root))).length).toBe(listed.length);
+    expect(codes(await service.listThemes(as_(w, w.cataloger)))).toEqual(["not_permitted"]);
+  });
+});
+
+describe("a site's theme settings", () => {
+  it("are chosen and adjusted by the site's manager, kept apart from the theme", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    expect(ok(await service.readSiteTheme(as_(w, w.manager), w.site))).toBeNull();
+    const saved = ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: { colors: { link: "#0b3d5c" }, fonts: { body: "roboto" } } },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(saved.version).toBe(1);
+    expect(saved.effective.colors.link).toBe("#0b3d5c");
+    expect(saved.effective.colors.text).toBe(COLORS.text);
+    expect(saved.effective.fonts).toEqual({
+      heading: "roboto",
+      body: "roboto",
+      mono: "system-mono",
+    });
+    expect(ok(await service.readSiteTheme(as_(w, w.manager), w.site))).toEqual(saved);
+    // A new version of the theme keeps the site's own changes (D-025).
+    ok(
+      await service.installTheme(as_(w, w.root), themeFile(key, { text: "#222222" }, "1.1.0"), {
+        expectedRevision: 1,
+      }),
+    );
+    const after = ok(await service.readSiteTheme(as_(w, w.manager), w.site));
+    expect(after?.effective.colors.link).toBe("#0b3d5c");
+    expect(after?.effective.colors.text).toBe("#222222");
+    // The next change starts from the version read.
+    expect(
+      codes(
+        await service.saveSiteTheme(
+          as_(w, w.manager),
+          w.site,
+          { themeKey: key, adjustments: {} },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect(
+      ok(
+        await service.saveSiteTheme(
+          as_(w, w.manager),
+          w.site,
+          { themeKey: key, adjustments: {} },
+          { expectedVersion: 1 },
+        ),
+      ).version,
+    ).toBe(2);
+  });
+
+  it("refuse colours too low in contrast and warn about ones close to the line", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    const low = await service.saveSiteTheme(
+      as_(w, w.manager),
+      w.site,
+      { themeKey: key, adjustments: { colors: { text: "#9a9a9a" } } },
+      { expectedVersion: 0 },
+    );
+    expect(codes(low)).toEqual(["low_contrast", "low_contrast", "low_contrast"]);
+    if (low.ok) throw new Error("saved");
+    expect(low.issues[0]?.path).toEqual(["adjustments", "colors", "text"]);
+    expect(low.issues[0]?.message).toMatch(
+      /"text" on "page" has a contrast of \d\.\d\d:1; it needs at least 4\.5:1/,
+    );
+    expect(ok(await service.readSiteTheme(as_(w, w.manager), w.site))).toBeNull();
+    // #6b6b6b on white is 5.33:1 (passes, no warning); on #e5e9ef, 4.5 to 5: a warning.
+    const close = ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: { colors: { muted: "#686868" } } },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(close.warnings.map((f) => [f.foreground, f.background])).toContainEqual([
+      "muted",
+      "page",
+    ]);
+  });
+
+  it("answer as missing for another site, another organization's site, or someone who can't manage it", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    const settings = { themeKey: key, adjustments: {} };
+    for (const [user, site] of [
+      [w.manager, w.otherSite],
+      [w.manager, other.site],
+      [w.manager, newSiteId()],
+      [w.manager, "not-a-site"],
+      [w.cataloger, w.site],
+    ] as const) {
+      expect(codes(await service.readSiteTheme(as_(w, user), site))).toEqual(["unknown_site"]);
+      expect(
+        codes(await service.saveSiteTheme(as_(w, user), site, settings, { expectedVersion: 0 })),
+      ).toEqual(["unknown_site"]);
+    }
+    // A system manager manages every site.
+    expect(
+      ok(await service.saveSiteTheme(as_(w, w.root), w.otherSite, settings, { expectedVersion: 0 }))
+        .version,
+    ).toBe(1);
+  });
+
+  it("refuse a theme that isn't installed and adjustments core refuses", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    const save = (settings: unknown) =>
+      service.saveSiteTheme(as_(w, w.manager), w.site, settings, { expectedVersion: 0 });
+    expect(codes(await save({ themeKey: "not-installed", adjustments: {} }))).toEqual([
+      "unknown_theme",
+    ]);
+    expect(codes(await save({ themeKey: key, adjustments: { colors: { link: "blue" } } }))).toEqual(
+      ["invalid_color"],
+    );
+    expect(codes(await save({ themeKey: key, adjustments: { logo: "x.png" } }))).toEqual([
+      "unknown_key",
+    ]);
+    expect(codes(await save({ themeKey: key, adjustments: {}, css: "x" }))).toEqual([
+      "invalid_request",
+    ]);
+  });
+});
+
+describe("a new version of a theme", () => {
+  it("is refused while it would leave a site using it too low in contrast, and nothing changes", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    // The site made its pages dark, keeping the theme's input border (#767f88).
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        {
+          themeKey: key,
+          adjustments: {
+            colors: {
+              page: "#1a1a1a",
+              surface: "#1a1a1a",
+              inputBackground: "#1a1a1a",
+              text: "#f0f0f0",
+              heading: "#ffffff",
+              muted: "#cccccc",
+              link: "#9fd0ff",
+              highlight: "#ffc078",
+            },
+          },
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    // A darker input border passes on the theme's own white, but not on the site's dark pages.
+    const breaking = await service.installTheme(
+      as_(w, w.root),
+      themeFile(key, { inputBorder: "#3a3a3a" }, "2.0.0"),
+      { expectedRevision: 1 },
+    );
+    expect(codes(breaking)).toEqual(["sites_would_fail"]);
+    if (breaking.ok) throw new Error("installed");
+    expect(breaking.issues[0]?.message).toContain(w.site);
+    const [row] = await s.owner.rows<{ revision: number; version: string }>(
+      sql`SELECT revision, theme ->> 'version' AS version FROM public.themes WHERE key = ${key}`,
+    );
+    expect(row).toEqual({ revision: 1, version: "1.0.0" });
+    // A version that keeps every site readable goes in.
+    expect(
+      ok(
+        await service.installTheme(
+          as_(w, w.root),
+          themeFile(key, { inputBorder: "#6b737c" }, "2.0.0"),
+          { expectedRevision: 1 },
+        ),
+      ).revision,
+    ).toBe(2);
+  });
+});
+
+describe("the tables", () => {
+  it("count every change as the next revision or version, even by direct SQL", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    await expect(
+      s.writer.execute(sql`UPDATE public.themes SET revision = 7 WHERE key = ${key}`),
+    ).rejects.toMatchObject({ code: "23000" });
+    await expect(
+      s.writer.execute(sql`UPDATE public.site_themes SET version = 1 WHERE theme_key = ${key}`),
+    ).rejects.toMatchObject({ code: "23000" });
+    await expect(
+      s.writer.execute(sql`UPDATE public.themes SET key = 'renamed' WHERE key = ${key}`),
+    ).rejects.toMatchObject({ code: "23000" });
+    // The writer can't delete a theme or a site's settings, and the public reader reads neither.
+    await expect(
+      s.writer.execute(sql`DELETE FROM public.site_themes WHERE theme_key = ${key}`),
+    ).rejects.toMatchObject({ code: "42501" });
+    await expect(s.reader.rows(sql`SELECT * FROM public.themes`)).rejects.toMatchObject({
+      code: "42501",
+    });
+    await expect(s.reader.rows(sql`SELECT * FROM public.site_themes`)).rejects.toMatchObject({
+      code: "42501",
+    });
+  });
+});

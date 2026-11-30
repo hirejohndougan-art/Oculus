@@ -136,6 +136,7 @@ import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
+import { themeOperations, type ThemeOperations } from "./themes.js";
 import {
   changeWorkflowState,
   checkWriterConnection,
@@ -502,7 +503,8 @@ export interface RecordService
     ShareOperations,
     FileOperations,
     AccessionOperations,
-    StorageOperations {
+    StorageOperations,
+    ThemeOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -3059,6 +3061,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),
     ...storageOperations(run),
+    ...themeOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),
