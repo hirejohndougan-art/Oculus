@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:20 CT — W9 — T-088a Site editor: redirects from old links
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088 split into T-088a to T-088j. Core's `validateSiteRedirect` (old path to a same-site path, never an open redirect), migration 0104 (`site_redirects`, `public_site_redirect`), the service's list/add/change/remove (`site.settings`), staff routes `/api/sites/:id/redirects`, the public host's 301 for an old link nothing else answers, and Design › Redirects. Branch autopilot/T-088a (bbf9496), base autopilot/T-084f2.
+- Decisions: D-167
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api (1,299), core and service (3,281), db migrate (56), admin (261) passed with a throwaway PostgreSQL; typecheck, lint, Prettier clean
+- Next: T-088b (dated notice bar) or another T-088 part
+
 ## 2026-11-30 11:18 CT — W7 — T-088c1 Search and sharing settings: core's document, storage, the service and the routes
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: T-088c split into T-088c1 to c3. Core's `validateSiteSearchSettings` (`{ indexing: "allow" | "ask_not", description }`), migration 0106 (`site_search_settings`, `public_site_search` for the public host), the service's `readSiteSearch`/`saveSiteSearch` (site managers; live when saved), and `GET`/`PUT /api/sites/:id/search`. Branch autopilot/T-088c1 (c49fcf2), base autopilot/T-082.

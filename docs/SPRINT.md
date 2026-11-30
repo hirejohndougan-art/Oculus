@@ -143,9 +143,9 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-162 | build run | T-083 |
 | D-163 | W7 | T-058d |
 | migration 0103, D-164, T-082a to T-082c | W8 | T-082 (0103 and D-164 used, on autopilot/T-082) |
-| D-165, T-073c3a and T-073c3b | W9 | T-073c3 |
+| D-165, T-073c3a and T-073c3b | W9 | T-073c3 (D-165 used, on autopilot/T-073c3a) |
 | D-166, T-087a and T-087b | W10 | T-087 |
-| migration 0104, D-167, T-088a to T-088j | W9 | T-088 |
+| migration 0104, D-167, T-088a to T-088j | W9 | T-088 (0104 and D-167 used, on autopilot/T-088a) |
 | D-168 | W8 | T-088b (used, on autopilot/T-088b; migration 0105 released, unused) |
 | migration 0106, D-169, T-088c1 to T-088c3 | W7 | T-088c |
 | D-170, T-088d2 | W10 | T-088d (T-088d2 the starter wording, needs John) |
