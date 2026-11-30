@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:20 CT — W3 (sprint) — T-069e Deed templates: the builder screen
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-069e (on autopilot/T-069d): "Deed templates" in the sidebar (when the server lists them); `/deed-templates` (list, new blank draft, copy a starter) and `/deed-templates/:id` (title, language, paper only; sections with staff-only, order and removal; blocks dragged into order or moved with buttons, added by type, each with its settings: wording with merge-field insertion, label, required, choices, item columns, signer and typed signature, the accession field it fills, "show only if" an earlier choice; save with If-Match; the server's approval problems; approve and retire with a recent sign-in). 6 screen tests.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 262 tests passed; typecheck, lint and Prettier clean; e2e not run
+- Next: the next ready task. For John: nothing.
+
 ## 2026-11-30 04:14 CT — W1 (sprint) — T-079c Theme settings: the site's logo
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-079c (7786372), on autopilot/T-079a merged with autopilot/T-066a: migration 0081 (`site_logos`, `site_logo_events`, joined to 0075's content views and `stored_content_kept`), db and service operations, and staff routes to read, set (with a required text description), describe again, take off and show a site's logo: PNG, JPEG or WebP only, at most 2 MiB and 4,000 px a side, counted, scanned and purged with every other file.
