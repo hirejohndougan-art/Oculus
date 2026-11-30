@@ -151,3 +151,5 @@ export type {
   LoanView,
   UnexplainedLoanMoves,
 } from "./loans.js";
+export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
+export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
