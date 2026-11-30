@@ -145,3 +145,5 @@ export type {
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
 export type { InstalledTheme, SiteThemeView, ThemeOperations } from "./themes.js";
+export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
+export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
