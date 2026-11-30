@@ -93,6 +93,7 @@ import {
   publicApiRoutes,
   publicDownloadsFromEnv,
   ReadSlots,
+  SlowReads,
 } from "./public-api.js";
 import { PublicSubjects, publicSubjectsRoutes } from "./public-subjects.js";
 import { PUBLIC_DATABASE_URL_ENV, checkPublicSites, publicSitesFromEnv } from "./public-sites.js";
@@ -385,6 +386,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     publicDb === undefined ? [] : await checkPublicSites(options.db, publicDb, publicHosts);
   // One count of the public pool's connections for every public route (D-100, D-105).
   const publicSlots = new ReadSlots(PUBLIC_POOL_SIZE);
+  // Records whose public reads ran out of time, shared by both public routes (S-043b).
+  const slowReads = new SlowReads();
   const oaiEmail = oaiAdminEmail(env[OAI_ADMIN_EMAIL_ENV]);
   // OAI-PMH's lists read the datestamps the background pass stores (S-041):
   // without its pool they would stay empty, so refuse rather than serve that.
@@ -518,6 +521,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           sites: publicSites,
           log,
           slots: publicSlots,
+          slowReads,
           // Published files (T-058a, D-131), by the same scan rules as staff reads.
           files: {
             store: files,
@@ -539,6 +543,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           adminEmail: oaiEmail,
           log,
           slots: publicSlots,
+          slowReads,
         })),
     ...(publicSubjects === undefined ? [] : publicSubjectsRoutes({ subjects: publicSubjects })),
     ...(options.extraRoutes ?? []),

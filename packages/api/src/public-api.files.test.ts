@@ -32,6 +32,8 @@ import {
   publicApiRoutes,
   publicDownloadsFromEnv,
   publicFileName,
+  slowKey,
+  SlowReads,
 } from "./public-api.js";
 import { checkPublicSites } from "./public-sites.js";
 import { buildServer } from "./server.js";
@@ -260,6 +262,89 @@ afterAll(async () => {
   } finally {
     await server.close();
   }
+});
+
+describe("a slow record's files (S-043b with T-058a)", () => {
+  it("a record whose read ran out of time on a file or manifest path is read with the larger limit from then on; a timeout of the files list marks nothing", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const site = sites[0];
+    if (site === undefined) throw new Error("no public site");
+    let target = ids.published ?? "";
+    let failing = true;
+    let filesFailing = false;
+    const limits: string[] = [];
+    // The reader, but the target's snapshot notes its time limit and, while
+    // `failing`, ends as a statement past `statement_timeout` would.
+    const db: Database = {
+      ...reader,
+      transaction: (work) =>
+        reader.transaction((tx) =>
+          work({
+            rows: async (query) => {
+              if (query.text.includes("public_record_snapshot") && query.values.includes(target)) {
+                const [now] = await tx.rows<{ statement: string }>(
+                  sql`SELECT pg_catalog.current_setting('statement_timeout') AS statement`,
+                );
+                limits.push(now?.statement ?? "");
+                if (failing) {
+                  throw Object.assign(new Error("canceling statement due to statement timeout"), {
+                    code: "57014",
+                  });
+                }
+              }
+              if (filesFailing && query.text.includes("public_record_files")) {
+                throw Object.assign(new Error("canceling statement due to statement timeout"), {
+                  code: "57014",
+                });
+              }
+              return tx.rows(query);
+            },
+            execute: (query) => tx.execute(query),
+          }),
+        ),
+    };
+    const slowReads = new SlowReads({ limitMs: 1_000 });
+    const server = await buildServer({
+      env: { OCULUS_ORIGINS: `${ADMIN},${PUBLIC}` },
+      logger: false,
+      routes: publicApiRoutes({ db, sites, files: { store }, timeLimitMs: 200, slowReads }),
+    });
+    try {
+      const path = `/records/${target}/files/${ids.clean ?? ""}`;
+      const first = await get(server, path);
+      expect([first.statusCode, first.json()]).toEqual([503, { error: "busy" }]);
+      expect(slowReads.isSlow(slowKey(site, target))).toBe(true);
+      // Still slow, but inside the larger limit: the file is sent, not busy for good.
+      failing = false;
+      const second = await get(server, path);
+      expect(second.statusCode).toBe(200);
+      expect(second.rawPayload.equals(bodies.clean ?? Buffer.alloc(0))).toBe(true);
+      expect(limits).toEqual(["200ms", "1s"]);
+      // That read answered within the normal limit: no longer known slow, on any path.
+      expect(slowReads.isSlow(slowKey(site, target))).toBe(false);
+      // The files' list running out of time is not the record's slowness:
+      // busy, and the record isn't marked, on its own path or a file's.
+      filesFailing = true;
+      for (const url of [`/records/${target}`, path]) {
+        const r = await get(server, url);
+        expect([url, r.statusCode, r.json()]).toEqual([url, 503, { error: "busy" }]);
+        expect(slowReads.isSlow(slowKey(site, target))).toBe(false);
+      }
+      filesFailing = false;
+      // The manifest route marks and reads at the larger limit the same way.
+      const images = ids.images2 ?? "";
+      target = images;
+      failing = true;
+      expect((await get(server, `/iiif/${images}/manifest`)).statusCode).toBe(503);
+      expect(slowReads.isSlow(slowKey(site, images))).toBe(true);
+      failing = false;
+      expect((await get(server, `/iiif/${images}/manifest`)).statusCode).toBe(200);
+      expect(limits.slice(-2)).toEqual(["200ms", "1s"]);
+      expect(slowReads.isSlow(slowKey(site, images))).toBe(false);
+    } finally {
+      await server.close();
+    }
+  });
 });
 
 describe("a published asset's files on its public host", () => {
