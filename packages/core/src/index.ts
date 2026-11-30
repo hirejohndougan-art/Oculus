@@ -766,3 +766,19 @@ export {
   MAX_THEME_FILE_LENGTH,
 } from "./themes.js";
 export type { Theme, ThemeColorRole, ThemeFont, PageTemplate } from "./themes.js";
+export {
+  iiifImageRequest,
+  iiifImageInformation,
+  iiifListed,
+  IIIF_OUTPUT_LIMITS,
+  IIIF_TILE_WIDTH,
+} from "./iiif-image.js";
+export type {
+  IiifAnswer,
+  IiifImageInformation,
+  IiifImageRequest,
+  IiifLimits,
+  IiifRefusal,
+  IiifRendering,
+  ImageSize,
+} from "./iiif-image.js";
