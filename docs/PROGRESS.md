@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:51 CT — W8 (Stage 2b) — S-086b2c Pending changes: which other writes are held, and the hook's wider publishers.
+- Result: built, not reviewed
+- What changed: branch autopilot/S-086b2c, last commit 6576c727; base: main; D-193 (John to confirm), no migration. Item 4 is a decision only: nothing else is held (deletions can't reach public output; withdrawing, definitions, shares and site design are left to the people who may make them; files are S-082's). Item 9: with a deployment's own mayChangePublicOutput, approve and reject no longer refuse early for want of records.publish; the rule decides under the row lock. Who reads proposals is unchanged. Tests run: service workflow, api proposals, typecheck, lint, Prettier.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 ## 2026-11-30 18:05 CT — W21 — T-047b1 Record types: the service operation and the staff API route
 - Result: built, not reviewed (Stage 2b: for the merge trains)
 - What changed: on autopilot/T-047b1 (efa0af0): `saveRecordType` in the service, `PUT /api/record-types/:key`, db's `readRecordsOfRecordType`, and `version` in the record type list. T-047b split into T-047b1 and T-047b2 (the Settings screen, not started).
