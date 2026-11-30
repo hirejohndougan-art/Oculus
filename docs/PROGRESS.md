@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 16:15 CT — W9 — S-085a System settings: the approval step's switch (Stage 2 review and merge)
+- Result: done (reviewed, fixed, merged)
+- What changed: independent subagent review (no security, data-loss or privacy problems). Fixed: the confirm panel keeps the value it opened with; the page says which organization the step belongs to; the success note reflects the change sent; the System settings intro mentions the password prompt for this change; a misplaced comment in App.tsx. 1 test. Left: focus after the panel closes goes to the page (as FileScans does today).
+- Decisions: none
+- Review: independent subagent; 2 should-fix and 2 minor fixed, 2 minor left
+- Gate: PASS · tests_passing 5942 (main's 5937 plus S-085a's 5) · npm audit clean; after the last merge of main: typecheck, lint, admin tests (286), build and the settings e2e
+- Next: the next branch in dependency order
+
 ## 2026-11-30 16:03 CT — W16 — S-089a IIIF routes: one check shared with the download route, and shared items' images (Stage 2 review and merge)
 - Result: done (full review, tests added, merged)
 - What changed: independent subagent review of autopilot/S-089a plus the bug and security checks; no code change needed. One new test in public-api.iiif.test.ts (the home-host branch, a region, the home record withdrawn while the share stands) and a stricter 404 check after a share is taken back. Three notes added to S-089b.
