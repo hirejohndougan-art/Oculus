@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 16:45 CT — W12 — T-034f Re-publish when an access restriction ends (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-034f (Chat U's pre-sprint autopilot/T-034f with main; README, DESKTOP.md and the exports kept from both sides) and review fixes with tests: the pass no longer publishes a record again when a file was attached or removed while it was off the site; with the approval step on it withdraws but leaves publishing to the reviewer (counted as left for staff, not as a failure); one organization's failure doesn't stop the others; each record's check has a lock and a statement time limit; `npm run holds` refuses any account but the plain writer.
+- Decisions: D-123 (review note added); no migration
+- Review: full. One independent subagent review against main as it is now: 1 must-fix (files going public with nobody's decision, now that D-131 serves them) and 4 should-fix, all fixed; actor spoofing, lock order, the dry run, paging, the day boundary and what is printed were found sound. Left as S-109 (identifier-only saves until S-061 merges, a narrow timing case above the record, the deployment hook).
+- Gate: PASS · tests_passing 5983 (floor was 5935) · npm audit clean. The run before it failed on one of the review's own new tests (it depended on which organization came first in ID order): the test was fixed and the whole gate run again. Main's later moves are merged with typecheck and Prettier, as other reviewers do; U-009 runs the full gate on main at the end.
+- Next: the next built branch whose bases are merged
 ## 2026-11-30 16:25 CT — build run — T-059b EAD exports (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: Chat AA's pre-sprint autopilot/T-059b sits on T-059a's old history, so its own changes (autopilot/T-059a..T-059b) were carried onto main as integrate-T-059b (180cdb9). Review fixes (f18b9e5): no listing function for the public reader (migration 0130 removed; units listed on the staff connection, as OAI-PMH's are); public files carry only fields the Dublin Core mapping maps, links by address; staff exports get the `ead` rate bucket, a cap of 2 at once and a 60 s limit. Tests that failed before: ead-api.test.ts "T-059b's Stage 2 review" (3). S-071 widened (agency name, profiledesc).

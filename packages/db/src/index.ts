@@ -605,6 +605,17 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+// T-034f (D-123): candidates for the access-holds pass.
+export {
+  MAX_HOLD_CANDIDATES,
+  changedAboveSince,
+  filesChangedSince,
+  lockRecordState,
+  organizationDay,
+  organizationIds,
+  publishedPerhapsHeld,
+  withdrawnBy,
+} from "./access-holds.js";
 export { approvalRequired, readApprovalStep, writeApprovalStep } from "./approval-step.js";
 export type { ApprovalStep } from "./approval-step.js";
 export {
