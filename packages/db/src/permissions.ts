@@ -81,7 +81,7 @@ export async function loadAccess(
   db: Queryable,
   organizationId: OrganizationId,
   userId: UserId,
-  options: { readonly lock?: boolean } = {},
+  options: { readonly lock?: boolean; readonly standing?: boolean } = {},
 ): Promise<Access | undefined> {
   if (!isOrganizationId(organizationId) || !isUserId(userId)) return undefined;
   // `lock: false` reads without locking, for a first look that is read again
@@ -123,7 +123,12 @@ export async function loadAccess(
     organizationId,
     systemManager: user.system_admin,
     grants: Object.freeze(
-      user.system_admin ? grants : await withoutLockedSites(db, organizationId, userId, grants),
+      // `standing`: the person's rights as granted, whatever any session
+      // has unlocked (S-086a: someone else's rights, asked in a request
+      // that isn't theirs; the request's session says nothing about them).
+      user.system_admin || options.standing === true
+        ? grants
+        : await withoutLockedSites(db, organizationId, userId, grants),
     ),
   });
 }
@@ -217,6 +222,20 @@ export async function lockPeopleForRoleChange(
     if (rows.length === 0) all = false;
   }
   return all;
+}
+
+/**
+ * Locks several people's user rows `FOR SHARE`, one statement per row in ID
+ * order, for an operation that reads more than one person's rights
+ * (`loadAccess` then finds each already held). The same order as
+ * `lockPeopleForRoleChange`, so the two wait for each other instead of
+ * deadlocking (S-086a). People who don't exist are passed over.
+ */
+export async function lockPeopleForRead(db: Queryable, userIds: readonly string[]): Promise<void> {
+  const ordered = [...new Set(userIds.filter((id) => isUserId(id)))].sort();
+  for (const id of ordered) {
+    await db.rows(sql`SELECT 1 FROM public.users WHERE id = ${id}::uuid FOR SHARE`);
+  }
 }
 
 /** Where a record sits, as far as permissions go. */

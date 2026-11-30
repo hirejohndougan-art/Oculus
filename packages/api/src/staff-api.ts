@@ -105,7 +105,9 @@
  * `POST /api/proposals/:changeId/approve`, `/reject` (`{ "reason" }`
  * optional; the publish permission) and `/withdraw` (the proposer) decide.
  * A save the step holds is `409 review_required`; a second waiting change
- * `409 already_pending`; a change already decided `409 not_pending`.
+ * `409 already_pending`; a change already decided `409 not_pending`; an
+ * approval of a change whose proposer may no longer edit the record
+ * `409 proposer_not_permitted` (S-086a).
  * `GET`/`PUT /api/organization/approval-step` read and turn on or off the
  * approval step (`{ "required": true }`; system managers, recent sign-in;
  * T-035a): while it is on, only a record ready for review is published.
@@ -665,7 +667,12 @@ export function refused(
   // sound but the record's or the proposal's state doesn't allow it, each
   // with its own `error` so a screen can offer the next step (propose
   // instead of save; read the waiting change).
-  for (const code of ["review_required", "already_pending", "not_pending"]) {
+  for (const code of [
+    "review_required",
+    "already_pending",
+    "not_pending",
+    "proposer_not_permitted",
+  ]) {
     if (codes.has(code)) {
       reply.status(409);
       return { error: code, issues };

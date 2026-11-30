@@ -281,6 +281,30 @@ describe("Changes waiting for approval (T-049)", () => {
     ).toBeTruthy();
   });
 
+  it("says so when the proposer may no longer edit the record (S-086a)", async () => {
+    server(
+      {
+        ...EMPTY_QUEUE,
+        "GET /api/proposals": [200, { changes: [CHANGE] }],
+        [`POST /api/proposals/${CHANGE.id}/approve`]: [
+          409,
+          {
+            error: "proposer_not_permitted",
+            issues: [{ code: "proposer_not_permitted", path: [] }],
+          },
+        ],
+      },
+      true,
+    );
+    renderAt(`/sites/${SITE_1}/review`);
+    const section = await screen.findByRole("region", { name: "Changes waiting for approval" });
+    const user = userEvent.setup();
+    await user.click(await within(section).findByRole("button", { name: "Approve" }));
+    expect(
+      await within(section).findByText(/may no longer edit this record, so it can't be approved/),
+    ).toBeTruthy();
+  });
+
   it("shows what is waiting, without the buttons, to someone who may edit but not publish here", async () => {
     // The server lists a record's changes to its editors too; `review` is
     // false for someone who may not publish on the site.
