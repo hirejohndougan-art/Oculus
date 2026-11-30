@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 02:37 CT — W1 (sprint) — S-040a Release a false positive
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-040a (8269013, d5814f3, b89c9f4, ef63ff7): migration 0071 adds `release_file_quarantine`, the only way 0048's guard (replaced) lets an infected content change: only while infected with the signature the caller saw, back to `pending` with a new generation for a fresh scan (quarantined again if the scanner still finds something), the guard itself logging a `released` event with the reason and who. Service `listQuarantinedFiles` / `releaseQuarantinedFile` (system managers, scanner set up), staff API `GET /api/system/file-scans/quarantined` and `POST /api/system/file-scans/release` (recent sign-in), and a Quarantined files panel in Settings › Virus scanning with a required reason. Follow-up S-072 filed (scan events in the audit trail).
+- Decisions: D-124
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 605, service and admin 564, api 1224 tests passed; typecheck, lint and Prettier clean
+- Next: Stage 2 review of S-040a. For John: nothing.
+
 ## 2026-11-30 02:36 CT — W5 — S-057 A libwebp decoder without CVE-2023-4863
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/S-057 (8b45aab, 9351b06, e9d6c79): libwebp 1.6.0's decoder built to WebAssembly in `packages/service/vendor/libwebp` (build script, license texts, SHA-256); the thumbnail worker loads it, checks the version is at least 1.3.2 and drops the instance after a trap; T-072's prefix-code validation kept; the license check refuses unlisted or changed `.wasm` files; @jsquash/webp moved to devDependencies (test encoder only).
