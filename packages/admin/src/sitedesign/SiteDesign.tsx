@@ -15,6 +15,8 @@
  *   saved as a draft (`PUT /api/sites/:id/design/menus`); MenusTab.tsx.
  * - **Pages** (T-084d2, D-161): the site's own pages, from blocks, saved as
  *   a draft (`PUT /api/sites/:id/design/pages`); PagesTab.tsx.
+ * - **Exhibits** (T-088i2): a cover page and the pages it leads through,
+ *   saved with the pages as they were read; ExhibitsTab.tsx.
  * - **Page templates** (T-084e): each kind of page's layout.
  * - **Headers and Footers** (T-084f1, D-161): the site's one header and
  *   one footer as blocks, saved as a draft; HeadersFootersTab.tsx.
@@ -41,6 +43,7 @@ import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
 import { StarterThemes } from "./StarterThemes";
+import { ExhibitsTab } from "./ExhibitsTab";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
 import {
@@ -68,6 +71,7 @@ import {
 export const TABS = [
   { path: "menus", label: "Menus" },
   { path: "pages", label: "Pages" },
+  { path: "exhibits", label: "Exhibits" },
   { path: "themes", label: "Themes" },
   { path: "theme-settings", label: "Theme settings" },
   { path: "page-templates", label: "Page templates" },
@@ -166,6 +170,8 @@ export function SiteDesign() {
         <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={linkPages} />
       ) : known.path === "pages" ? (
         <PagesTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
+      ) : known.path === "exhibits" ? (
+        <ExhibitsTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
       ) : known.path === "page-templates" ? (
         <PageTemplatesTab
           siteId={siteId}
