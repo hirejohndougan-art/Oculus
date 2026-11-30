@@ -2540,7 +2540,11 @@ describe("stored Dublin Core mappings (T-050b, D-096)", () => {
 });
 
 describe("the approval step (T-035a, D-137)", () => {
-  const rootCtx = (org: OrganizationId) => ctx(org, actorOf(folks?.root!));
+  const rootCtx = (org: OrganizationId) => {
+    const root = folks?.root;
+    if (root === undefined) throw new Error("No people yet.");
+    return ctx(org, actorOf(root));
+  };
 
   it("is off by default, turned on and off by system managers only, each change in the log", async () => {
     await ready();
