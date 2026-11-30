@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:33 CT — W18 — S-101b Download limits: the synchronous open, abandoned lookups, and a limit on all public downloads together
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-101b. A stored copy is opened off the main thread when its reply goes out (`openPlainFile`, file-store.ts). On the public file route: a request that ended keeps its address's count until its lookup settles (`releaseWhenAbandoned`); past two checks of the files folder given up and still out, a download is `503 busy` without starting another (`HungChecks`); every address together is held to 64 downloads at once, `OCULUS_PUBLIC_DOWNLOADS_TOTAL` (1 to 4096). README updated.
+- Decisions: D-182 amended
+- Review: none (Stage 2b); notes for the later review are on the roadmap line
+- Gate: not run (Stage 2b); the api download-limits, public-api and file tests and the service file-store tests passed with a throwaway PostgreSQL; typecheck, lint, Prettier clean
+- Next: the next not-started task, most serious first
+
 ## 2026-11-30 17:38 CT — W21 — S-099 a site locked while someone works in it (built), S-069a's review stopped (Stage 2b)
 - Result: built, not reviewed (S-099); review stopped by Stage 2b with its fixes pushed (S-069a). The merge lock W21 took at 17:25 CT, before reading Stage 2b, is released without a merge; the gate run under it was stopped unfinished.
 - What changed: nothing on main but these notes. integrate-S-099 (4345ab0) holds S-099 and, merged in, integrate-S-069a with its review fixes; both are for the merge trains.
