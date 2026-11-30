@@ -704,8 +704,24 @@ export type {
 export {
   DEFAULT_SYSTEM_SETTINGS,
   SYSTEM_SETTING_BOUNDS,
+  mapTilesOf,
   validateSystemSettings,
 } from "./system-settings.js";
+export {
+  DEFAULT_MAP_TILES,
+  MAP_HEIGHT,
+  MAP_MAX_ZOOM,
+  MAP_WIDTH,
+  MAX_MAP_POINTS,
+  TILE_SIZE,
+  checkMapTiles,
+  isMapPoint,
+  mapLayout,
+  tileOrigin,
+  tileUrl,
+  validateMapTiles,
+} from "./map-tiles.js";
+export type { MapLayout, MapPoint, MapTiles } from "./map-tiles.js";
 export type { SystemSettings } from "./system-settings.js";
 export {
   WORKFLOW_STATES,
@@ -808,6 +824,7 @@ export {
   MAX_PAGES,
   COLLECTION_BLOCK_TYPES,
   MAX_FILMSTRIP_ITEMS,
+  MAX_MAP_PLACES,
   MAX_GRID_ITEMS,
   MAX_POSTCARD_MESSAGE,
   MAX_RECENT_ITEMS,

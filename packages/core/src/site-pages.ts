@@ -50,7 +50,12 @@
  *       departure board, 1 to 12 (Railroad Depot);
  *     - `postcard` `{ recordId, description, message? }`: one record's image
  *       (the description required, as an image block's) with its title and
- *       a short message of at most 500 characters (Postcard).
+ *       a short message of at most 500 characters (Postcard);
+ *     - `map` `{ places, heading? }`: 1 to 50 chosen place records
+ *       (`places: [{ recordId }]`, each once) as pins on a map of the
+ *       install's tile provider, and as a list of links (Map Room, T-086b1,
+ *       D-179): a place shows only while public on the site, and only with
+ *       its coordinates.
  *
  * At most 50 pages a site. Plain text everywhere follows the menus' rule:
  * NFC, trimmed, no control or format characters. Nothing else is
@@ -112,6 +117,7 @@ export const MAX_GRID_ITEMS = 48;
 export const MAX_RECENT_ITEMS = 12;
 export const MAX_FILMSTRIP_ITEMS = 12;
 export const MAX_POSTCARD_MESSAGE = 500;
+export const MAX_MAP_PLACES = 50;
 
 export const PAGE_BLOCK_TYPES = Object.freeze([
   "heading",
@@ -128,6 +134,7 @@ export const PAGE_BLOCK_TYPES = Object.freeze([
   "filmstrip",
   "departures",
   "postcard",
+  "map",
 ] as const);
 export type PageBlockType = (typeof PAGE_BLOCK_TYPES)[number];
 
@@ -164,6 +171,11 @@ export type PageBlock =
       readonly recordId: string;
       readonly description: string;
       readonly message?: string;
+    }
+  | {
+      readonly type: "map";
+      readonly places: readonly { readonly recordId: string }[];
+      readonly heading?: string;
     };
 
 /** The collection blocks' kinds (T-085): drawn from public output, never in a header or footer. */
@@ -178,6 +190,7 @@ export const COLLECTION_BLOCK_TYPES: ReadonlySet<PageBlockType> = new Set([
   "filmstrip",
   "departures",
   "postcard",
+  "map",
 ]);
 
 export interface SitePage {
@@ -473,6 +486,51 @@ export function checkBlock(
         ...(heading === undefined ? {} : { heading }),
       });
     }
+    case "map": {
+      onlyKeys(value, ["type", "places", "heading"], path, issues);
+      const list = value.places;
+      if (!Array.isArray(list) || list.length === 0 || list.length > MAX_MAP_PLACES) {
+        issues.push(
+          issue(
+            [...path, "places"],
+            "invalid_places",
+            `A map shows 1 to ${String(MAX_MAP_PLACES)} places.`,
+          ),
+        );
+        return undefined;
+      }
+      const places: { readonly recordId: string }[] = [];
+      const seen = new Set<string>();
+      list.forEach((place: unknown, i) => {
+        const at = [...path, "places", i];
+        if (!isPlainObject(place)) {
+          issues.push(issue(at, "not_an_object", "A place is { recordId }."));
+          return;
+        }
+        onlyKeys(place, ["recordId"], at, issues);
+        const recordId = checkRecordId(place.recordId, [...at, "recordId"], issues);
+        if (recordId === undefined) return;
+        if (seen.has(recordId)) {
+          issues.push(
+            issue([...at, "recordId"], "duplicate_record", "Each place shows once on a map."),
+          );
+          return;
+        }
+        seen.add(recordId);
+        places.push(Object.freeze({ recordId }));
+      });
+      const heading =
+        value.heading === undefined
+          ? undefined
+          : checkPlainText(value.heading, MAX_HEADING, [...path, "heading"], issues, "A heading");
+      if (places.length !== list.length) return undefined;
+      if (value.heading !== undefined && heading === undefined) return undefined;
+      return Object.freeze({
+        type: "map",
+        places: Object.freeze(places),
+        ...(heading === undefined ? {} : { heading }),
+      });
+    }
     case "postcard": {
       onlyKeys(value, ["type", "recordId", "description", "message"], path, issues);
       const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
@@ -536,7 +594,7 @@ export function checkBlock(
         issue(
           [...path, "type"],
           "unknown_block",
-          "A block is a heading, text, an image, a list of links, one of the collection blocks (a search box, browse facets, an item grid, a finding-aid tree, a featured item, recent additions) or one of the theme blocks (a decade bar, a film strip, a departure board, a postcard).",
+          "A block is a heading, text, an image, a list of links, one of the collection blocks (a search box, browse facets, an item grid, a finding-aid tree, a featured item, recent additions) or one of the theme blocks (a decade bar, a film strip, a departure board, a postcard, a map).",
         ),
       );
       return undefined;
@@ -687,6 +745,7 @@ export function pageRecordIds(pages: SitePages): readonly string[] {
         ids.add(block.recordId);
       }
       if (block.type === "filmstrip") for (const f of block.frames) ids.add(f.recordId);
+      if (block.type === "map") for (const p of block.places) ids.add(p.recordId);
       if (block.type === "links") {
         for (const item of block.items)
           if (item.link.type === "record") ids.add(item.link.recordId);

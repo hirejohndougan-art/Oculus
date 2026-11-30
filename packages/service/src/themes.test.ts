@@ -1010,6 +1010,8 @@ describe("a site's own pages (T-084d1, D-161)", () => {
           { type: "filmstrip", frames: [{ recordId: theirs }] },
           { type: "postcard", recordId: newRecordId(), description: "Nobody's" },
           { type: "decades" },
+          // And a map's places (T-086b1).
+          { type: "map", places: [{ recordId: theirs }] },
         ]),
       ],
     });
@@ -1021,6 +1023,7 @@ describe("a site's own pages (T-084d1, D-161)", () => {
       ["unknown_record", ["pages", "pages", 0, "blocks", 4, "recordId"]],
       ["unknown_record", ["pages", "pages", 0, "blocks", 7, "frames", 0, "recordId"]],
       ["unknown_record", ["pages", "pages", 0, "blocks", 8, "recordId"]],
+      ["unknown_record", ["pages", "pages", 0, "blocks", 10, "places", 0, "recordId"]],
     ]);
     expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages).toBeNull();
   });

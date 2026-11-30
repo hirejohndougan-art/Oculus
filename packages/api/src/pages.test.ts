@@ -2,7 +2,16 @@
 // markup goes in as markup, a page reply only from pageReply, and pages
 // asked for only by requests that want HTML. Every value is invented.
 import { describe, expect, it } from "vitest";
-import { escapeHtml, html, isPageReply, pageReply, SafeHtml, wantsPage } from "./pages.js";
+import {
+  escapeHtml,
+  html,
+  isPageReply,
+  PAGE_SECURITY_HEADERS,
+  pageReply,
+  pageSecurityHeaders,
+  SafeHtml,
+  wantsPage,
+} from "./pages.js";
 
 describe("html``", () => {
   it("escapes every interpolated value as text", () => {
@@ -61,5 +70,37 @@ describe("wantsPage", () => {
     ]) {
       expect([accept, wantsPage(accept)]).toEqual([accept, false]);
     }
+  });
+});
+
+describe("a page's image origin (T-086b1)", () => {
+  const page = html`<!doctype html><title>Map</title>`;
+  it("opens images to that one https origin only, with an origin-only Referer", () => {
+    const reply = pageReply(200, page, { imageOrigin: "https://tile.openstreetmap.org" });
+    const headers = pageSecurityHeaders(reply);
+    expect(headers["content-security-policy"]).toBe(
+      "default-src 'none'; style-src 'self'; img-src 'self' https://tile.openstreetmap.org; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    );
+    expect(headers["referrer-policy"]).toBe("strict-origin");
+    expect(pageSecurityHeaders(pageReply(200, page))).toBe(PAGE_SECURITY_HEADERS);
+    expect(pageSecurityHeaders(undefined)).toBe(PAGE_SECURITY_HEADERS);
+  });
+
+  it("refuses anything but a bare https origin", () => {
+    for (const imageOrigin of [
+      "http://tile.example.org",
+      "https://tile.example.org/",
+      "https://tile.example.org; script-src *",
+      "https://*.example.org",
+      "https://tile.example.org/path",
+      "https://user@tile.example.org",
+      "data:",
+    ]) {
+      expect(() => pageReply(200, page, { imageOrigin })).toThrow(TypeError);
+    }
+    // A look-alike reply with a bad origin gets the usual headers.
+    expect(
+      pageSecurityHeaders({ status: 200, body: "", imageOrigin: "https://x.org; script-src *" }),
+    ).toBe(PAGE_SECURITY_HEADERS);
   });
 });

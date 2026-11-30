@@ -118,7 +118,7 @@ import {
   type FileReply,
 } from "./file-replies.js";
 import { SECURITY_HEADERS } from "./headers.js";
-import { isPageReply, PAGE_SECURITY_HEADERS, type PageReply } from "./pages.js";
+import { isPageReply, pageSecurityHeaders, type PageReply } from "./pages.js";
 import { failsOriginCheck, originsFromEnv } from "./origin.js";
 import { RouteTable, pathOf, pathProblem } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
@@ -345,7 +345,7 @@ function logLateFailure(request: FastifyRequest, fresh: Refusal, thrown: unknown
 const fileReplies = new WeakSet<FastifyRequest>();
 
 /** Requests answered with a server-built page (T-080a, D-147): `PAGE_SECURITY_HEADERS` in onSend. */
-const pageReplies = new WeakSet<FastifyRequest>();
+const pageReplies = new WeakMap<FastifyRequest, PageReply>();
 
 /**
  * The upload view of an upload route's body (routes.ts `OculusUpload`): the
@@ -496,7 +496,7 @@ function addRoute(
       if (page !== undefined) {
         // A page (pages.ts): exactly the page headers, whatever the handler set.
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
-        pageReplies.add(request);
+        pageReplies.set(request, page);
         return reply.code(page.status).send(page.body);
       }
       if (file !== undefined) {
@@ -814,7 +814,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       : fileReplies.has(request)
         ? FILE_SECURITY_HEADERS
         : pageReplies.has(request)
-          ? PAGE_SECURITY_HEADERS
+          ? pageSecurityHeaders(pageReplies.get(request))
           : SECURITY_HEADERS;
     for (const [name, value] of Object.entries(headers)) void reply.header(name, value);
     // A public read any page may fetch (T-058f, D-131): its successful
@@ -898,7 +898,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           if (page === undefined || !isPageReply(page)) {
             return reply.code(404).send({ error: "not_found" });
           }
-          pageReplies.add(request);
+          pageReplies.set(request, page);
           return reply.code(page.status).send(page.body);
         },
         () => reply.code(404).send({ error: "not_found" }),

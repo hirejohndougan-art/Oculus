@@ -244,7 +244,8 @@ export type CollectionBlockType =
   | "decades"
   | "filmstrip"
   | "departures"
-  | "postcard";
+  | "postcard"
+  | "map";
 
 /** A collection block (T-085, core's site-pages.ts): settings only; drawn by the public pages. */
 export type CollectionBlock =
