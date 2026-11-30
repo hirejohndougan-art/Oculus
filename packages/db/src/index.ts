@@ -615,3 +615,5 @@ export {
 export type { SiteLogo } from "./site-logos.js";
 export { readPublicSiteLook } from "./public-look.js";
 export type { PublicSiteLook } from "./public-look.js";
+export { readPublicRecordFiles } from "./public-files.js";
+export type { PublicFile } from "./public-files.js";

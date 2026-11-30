@@ -35,21 +35,60 @@
  * under `readPublicRecord`'s `statement_timeout`, and the pool waits at most
  * `PUBLIC_POOL_WAIT_MS` for a connection (`publicPoolOptions`); either
  * running out is `503 busy` too.
+ *
+ * **Files (T-058a, D-131).** With `files` given, a published digital
+ * asset's reply also lists the files it serves (`files`: ID, URL, size,
+ * sniffed type; never the original name, who added it or when; left out
+ * when there are none), and
+ * `GET /records/:id/files/:fileId` sends one full size (Q-12) as a
+ * download (`application/octet-stream`, `attachment`, fileReply's headers,
+ * named `<file ID>.<extension of its sniffed type>`). Only after the
+ * record's public output reads (every rule of `GET /records/:id`), then
+ * its files through `public_record_files` (0076: only while it is public
+ * on the host's site), and only a file the virus scan rules let staff read
+ * (D-113): with a scanner, clean (or stored before scanning was turned on
+ * and not scanned yet, or too large to scan); without one, anything but
+ * infected. A file that isn't served is left out of the list and answers
+ * the same 404 as an unknown record. Each client address may have
+ * `MAX_PUBLIC_DOWNLOADS` streams open at once (`429 too_many_downloads`),
+ * and each must keep up the staff side's minimum rate (S-035). Items shared
+ * in from another site list no files yet (T-058e).
+ *
+ * **IIIF manifests (T-058b, D-131).** `GET /iiif/:id/manifest` answers a
+ * IIIF Presentation 3.0 manifest (`application/ld+json`, iiif.ts) for a
+ * published digital asset with at least one listed JPEG, PNG, GIF or WebP
+ * whose size its header tells (read once per content and remembered): the
+ * same reads and rules as the file list, and the unknown path's 404 for
+ * anything else. Any web page may fetch a manifest (`anyOrigin`: its
+ * successful replies carry `Access-Control-Allow-Origin: *`, T-058f), so
+ * other sites' IIIF viewers can show it.
  */
-import { isRecordId } from "@oculus/core";
+import { isRecordId, type DublinCoreValues } from "@oculus/core";
 import {
   isDatabaseTimeout,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
   readPublicRecord,
+  readPublicRecordFiles,
   readSharedPublicRecord,
   type Database,
+  type PublicFile,
   type SharedHome,
 } from "@oculus/db";
+import {
+  shownScanState,
+  viewDimensions,
+  VIEW_HEADER_BYTES,
+  VIEW_LIMITS,
+  type FileStore,
+} from "@oculus/service";
+import { StreamCounter } from "./download-limits.js";
 import { Refusal } from "./errors.js";
+import { fileReply } from "./file-replies.js";
+import { buildManifest, MANIFEST_IMAGE_TYPES, MAX_MANIFEST_CANVASES } from "./iiif.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute } from "./routes.js";
-import type { ApiLogRecord } from "./staff-api.js";
+import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
 
 /** The public reader pool's connections, and so the public routes' read slots. */
 export const PUBLIC_POOL_SIZE = 4;
@@ -98,7 +137,70 @@ export interface PublicApiOptions {
   readonly slots?: ReadSlots;
   /** Each read's statement time limit (S-037); `readPublicRecord`'s default when left out. */
   readonly timeLimitMs?: number;
+  /**
+   * Published files (T-058a, D-131): the files folder, and the virus
+   * scanner's limit when scanning is on (undefined: off). Left out, no
+   * record lists files and every file path is 404.
+   */
+  readonly files?: {
+    readonly store: FileStore;
+    readonly scanLimitBytes?: number;
+    /** Streams per client address and the minimum rate (defaults: 4, 64 KiB every 10 s); tests change them. */
+    readonly downloads?: {
+      readonly perClient?: number;
+      readonly minBytes?: number;
+      readonly windowMs?: number;
+    };
+  };
 }
+
+/** Files one client address may be downloading at once from the public sites (T-058a). */
+export const MAX_PUBLIC_DOWNLOADS = 4;
+
+/** The extension a public file is named with, by its sniffed type (anything else: `bin`). */
+const EXTENSIONS: Readonly<Record<string, string>> = Object.freeze({
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/tiff": "tif",
+  "image/avif": "avif",
+  "application/pdf": "pdf",
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+  "audio/flac": "flac",
+  "video/mp4": "mp4",
+  "text/plain": "txt",
+});
+
+/** A public file's download name: its ID and its sniffed type's extension (never the original name). */
+export function publicFileName(file: { readonly id: string; readonly mediaType: string }): string {
+  const ext = Object.hasOwn(EXTENSIONS, file.mediaType) ? EXTENSIONS[file.mediaType] : undefined;
+  return `${file.id}.${ext ?? "bin"}`;
+}
+
+/**
+ * Whether the public sites may send a file in this scan state: as staff
+ * may read it (D-113), never pending, failed or infected.
+ */
+export function publicFileServed(file: PublicFile, scanLimitBytes: number | undefined): boolean {
+  const state = shownScanState(
+    scanLimitBytes !== undefined,
+    file.scan,
+    scanLimitBytes === undefined ? undefined : { bytes: file.size, scanLimit: scanLimitBytes },
+  );
+  return (
+    state === "clean" ||
+    state === "not_scanned" ||
+    state === "not_yet_scanned" ||
+    state === "too_large_to_scan"
+  );
+}
+
+/** Image sizes remembered per content (contents never change), at most this many. */
+const DIMENSIONS_KEPT = 10_000;
+
+const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /**
  * The public pool's connections, counted: a read takes a slot or is refused
@@ -182,30 +284,112 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   const homeOrigin = (home: SharedHome): string | undefined =>
     options.sites.find((s) => s.siteId === home.siteId && s.organizationId === home.organizationId)
       ?.origin;
+  const files = options.files;
+  const perClient = files?.downloads?.perClient ?? MAX_PUBLIC_DOWNLOADS;
+  const streams = new StreamCounter({
+    minBytes: files?.downloads?.minBytes ?? MIN_DOWNLOAD_BYTES,
+    windowMs: files?.downloads?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
+  });
+  const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
+  /** Each image content's size as its header tells it (null: it can't be told). */
+  const dimensions = new Map<string, { width: number; height: number } | null>();
+  const sizeOf = async (
+    site: PublicSite,
+    file: PublicFile,
+  ): Promise<{ width: number; height: number } | undefined> => {
+    if (files === undefined) return undefined;
+    const key = `${site.organizationId}/${file.sha256}`;
+    const known = dimensions.get(key);
+    if (known !== undefined) return known ?? undefined;
+    const head = await files.store.readContent(
+      site.organizationId,
+      file.sha256,
+      file.size,
+      Math.min(file.size, VIEW_HEADER_BYTES),
+    );
+    const read = head === undefined ? undefined : viewDimensions(file.mediaType, head, file.size);
+    const found =
+      read !== undefined &&
+      read.width > 0 &&
+      read.height > 0 &&
+      read.width <= VIEW_LIMITS.maxSide &&
+      read.height <= VIEW_LIMITS.maxSide &&
+      read.width * read.height <= VIEW_LIMITS.maxPixels
+        ? { width: read.width, height: read.height }
+        : null;
+    // A missing copy isn't remembered: it may be put right.
+    if (head !== undefined) {
+      if (dimensions.size >= DIMENSIONS_KEPT) {
+        const oldest = dimensions.keys().next().value;
+        if (oldest !== undefined) dimensions.delete(oldest);
+      }
+      dimensions.set(key, found);
+    }
+    return found ?? undefined;
+  };
+
+  /** A database fault, logged by class only, as the record read does. */
+  const fault = (operation: string, error: unknown): Refusal => {
+    if (isDatabaseTimeout(error)) {
+      log({ event: "service_error", operation, name: "timeout" });
+      return new Refusal(503, "busy");
+    }
+    log({
+      event: "service_error",
+      operation,
+      name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+    });
+    return new Refusal(503, "unavailable");
+  };
+
+  /** The site a request's public host maps to, braked per client; else the unknown path's 404. */
+  const siteFor = (request: OculusRequest): PublicSite => {
+    const origin = originOf(request);
+    const site = origin === undefined ? undefined : byOrigin.get(origin);
+    if (site === undefined) throw NOT_FOUND();
+    if (!limiter.take(clientKey(request.ip), "public")) {
+      throw new Refusal(429, "rate_limited");
+    }
+    return site;
+  };
+
+  /** The files the public may have of a record public on the site (its output already read). */
+  const servedFiles = async (site: PublicSite, id: string): Promise<readonly PublicFile[]> => {
+    if (files === undefined || !isRecordId(id)) return [];
+    const listed = await readPublicRecordFiles(
+      options.db,
+      site.organizationId,
+      site.siteId,
+      id,
+      timeLimit,
+    );
+    return listed.filter((f) => publicFileServed(f, files.scanLimitBytes));
+  };
 
   return [
     {
       method: "GET",
       path: "/records/:id",
       handler: async (request) => {
-        const origin = originOf(request);
-        const site = origin === undefined ? undefined : byOrigin.get(origin);
         // Not a public host (the admin's or an unlisted one): an unknown path.
-        if (site === undefined) throw NOT_FOUND();
-        if (!limiter.take(clientKey(request.ip), "public")) {
-          throw new Refusal(429, "rate_limited");
-        }
+        const site = siteFor(request);
         const id = request.params.id ?? "";
         if (!isRecordId(id)) throw NOT_FOUND();
         if (!slots.take()) throw new Refusal(503, "busy");
         let result: Awaited<ReturnType<typeof readPublicRecord>>;
         let shared: Awaited<ReturnType<typeof readSharedPublicRecord>> | undefined;
+        let listed: readonly PublicFile[] | undefined;
         let operation = "readPublicRecord";
         try {
           result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
             baseUrl: `${site.origin}/records/`,
             ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
           });
+          // A digital asset's files (T-058a), only once its output reads.
+          if (result.ok && files !== undefined) {
+            operation = "readPublicRecordFiles";
+            listed = await servedFiles(site, id);
+          }
           if (!result.ok) {
             // Not the site's own: maybe an item shared into it (T-041f).
             operation = "readSharedPublicRecord";
@@ -238,7 +422,22 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         }
         if (result.ok) {
           const out = result.value;
-          return { id: out.id, dublinCore: out.dublinCore, jsonLd: out.jsonLd };
+          return {
+            id: out.id,
+            dublinCore: out.dublinCore,
+            jsonLd: out.jsonLd,
+            // Only a digital asset has files (0076 answers none for the rest).
+            ...(listed === undefined || listed.length === 0
+              ? {}
+              : {
+                  files: listed.map((f) => ({
+                    id: f.id,
+                    url: `${site.origin}/records/${id}/files/${f.id}`,
+                    size: f.size,
+                    mediaType: f.mediaType,
+                  })),
+                }),
+          };
         }
         if (shared?.ok === true) {
           const out = shared.value.output;
@@ -252,6 +451,105 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         }
         // Staff-only reasons (D-016, S-007) never leave; the public sees "not found".
         throw NOT_FOUND();
+      },
+    },
+    {
+      // A IIIF Presentation 3.0 manifest of a published asset's images (T-058b, D-131).
+      method: "GET",
+      path: "/iiif/:id/manifest",
+      // Other sites' IIIF viewers fetch manifests (T-058f, D-131).
+      anyOrigin: true,
+      handler: async (request, reply) => {
+        const site = siteFor(request);
+        if (files === undefined) throw NOT_FOUND();
+        const id = request.params.id ?? "";
+        if (!isRecordId(id)) throw NOT_FOUND();
+        if (!slots.take()) throw new Refusal(503, "busy");
+        let output: { id: string; dublinCore: DublinCoreValues } | undefined;
+        let listed: readonly PublicFile[] = [];
+        let operation = "readPublicRecord";
+        try {
+          const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+            baseUrl: `${site.origin}/records/`,
+            ...timeLimit,
+          });
+          if (result.ok) {
+            output = { id: result.value.id, dublinCore: result.value.dublinCore };
+            operation = "readPublicRecordFiles";
+            listed = await servedFiles(site, id);
+          }
+        } catch (error) {
+          throw fault(operation, error);
+        } finally {
+          slots.give();
+        }
+        if (output === undefined) throw NOT_FOUND();
+        const images = [];
+        for (const file of listed) {
+          if (images.length >= MAX_MANIFEST_CANVASES) break;
+          if (!MANIFEST_IMAGE_TYPES.has(file.mediaType)) continue;
+          const size = await sizeOf(site, file);
+          if (size === undefined) continue;
+          images.push({
+            id: file.id,
+            url: `${site.origin}/records/${id}/files/${file.id}`,
+            mediaType: file.mediaType,
+            ...size,
+          });
+        }
+        if (images.length === 0) throw NOT_FOUND();
+        reply.type("application/ld+json; charset=utf-8");
+        return buildManifest({
+          manifestUrl: `${site.origin}/iiif/${id}/manifest`,
+          recordUrl: output.id,
+          dublinCore: output.dublinCore,
+          images,
+        });
+      },
+    },
+    {
+      // One published file, full size, as a download (T-058a, D-131).
+      method: "GET",
+      path: "/records/:id/files/:fileId",
+      handler: async (request) => {
+        const site = siteFor(request);
+        if (files === undefined) throw NOT_FOUND();
+        const id = request.params.id ?? "";
+        const fileId = request.params.fileId ?? "";
+        if (!isRecordId(id) || !FILE_ID.test(fileId)) throw NOT_FOUND();
+        const client = `client:${clientKey(request.ip)}`;
+        if (streams.count(client) >= perClient) throw new Refusal(429, "too_many_downloads");
+        if (!slots.take()) throw new Refusal(503, "busy");
+        let file: PublicFile | undefined;
+        let operation = "readPublicRecord";
+        try {
+          const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+            baseUrl: `${site.origin}/records/`,
+            ...timeLimit,
+          });
+          if (result.ok) {
+            operation = "readPublicRecordFiles";
+            file = (await servedFiles(site, id)).find((f) => f.id === fileId);
+          }
+        } catch (error) {
+          throw fault(operation, error);
+        } finally {
+          slots.give();
+        }
+        if (file === undefined) throw NOT_FOUND();
+        const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
+        if (open === undefined) {
+          // The stored copy is missing or isn't right: a fault, not the visitor's.
+          log({ event: "service_error", operation: "publicFile", name: "missing_copy" });
+          throw new Refusal(503, "unavailable");
+        }
+        return fileReply({
+          body: streams.wrap([client], open),
+          size: file.size,
+          mediaType: file.mediaType,
+          fileName: publicFileName(file),
+          disposition: "attachment",
+        });
       },
     },
   ];
