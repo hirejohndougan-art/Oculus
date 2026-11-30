@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:15 CT — W8 — T-085c Collection blocks: added and edited in the Pages tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the Pages tab offers search box, browse facets, item grid, finding-aid tree, featured item and recent additions with their settings, and a record finder (by ID or words). Branch autopilot/T-085c (cb09e5b9), base autopilot/T-085a.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 262 passed; typecheck, lint, Prettier clean
+- Next: the next ready task
+
 ## 2026-11-30 11:11 CT — W10 — T-087b Edit bar: edit mode
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: edit mode for one of the site's own pages in the admin (`/sites/:siteId/design/pages/:pageId`): the page as visitors read it between the site's locked header and footer, its title and blocks edited in place and saved as the pages draft; the bar's Edit page and each saved page in the Pages tab lead there. Branch autopilot/T-087b (ceaa1ce), base autopilot/T-087a.
