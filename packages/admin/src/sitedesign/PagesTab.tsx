@@ -35,10 +35,10 @@ import {
   type SitePagesView,
 } from "./types";
 
-type BlockType = PageBlock["type"];
+export type BlockType = PageBlock["type"];
 
 /** One block as edited; only the fields of its type are sent. */
-interface BlockRow {
+export interface BlockRow {
   readonly key: number;
   readonly type: BlockType;
   readonly level: "2" | "3";
@@ -57,14 +57,14 @@ interface PageRow {
   readonly blocks: readonly BlockRow[];
 }
 
-const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
+export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "heading", label: "Heading" },
   { id: "text", label: "Text" },
   { id: "image", label: "A record's image" },
   { id: "links", label: "List of links" },
 ];
 
-const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
+export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   heading: "Heading",
   text: "Text",
   image: "Image",
@@ -88,7 +88,7 @@ export function useSitePages(siteId: string, enabled = true) {
   });
 }
 
-function emptyBlock(type: BlockType): BlockRow {
+export function emptyBlock(type: BlockType): BlockRow {
   return {
     key: newKey(),
     type,
@@ -101,7 +101,7 @@ function emptyBlock(type: BlockType): BlockRow {
   };
 }
 
-function blockRowOf(block: PageBlock): BlockRow {
+export function blockRowOf(block: PageBlock): BlockRow {
   const row = emptyBlock(block.type);
   switch (block.type) {
     case "heading":
@@ -120,7 +120,7 @@ function blockRowOf(block: PageBlock): BlockRow {
   }
 }
 
-function blockOf(row: BlockRow): PageBlock {
+export function blockOf(row: BlockRow): PageBlock {
   switch (row.type) {
     case "heading":
       return { type: "heading", level: row.level === "3" ? 3 : 2, text: row.text };
@@ -163,7 +163,7 @@ function pageOf(row: PageRow): SitePage {
   };
 }
 
-function swap<T>(list: readonly T[], index: number, by: -1 | 1): readonly T[] {
+export function swap<T>(list: readonly T[], index: number, by: -1 | 1): readonly T[] {
   const a = list[index];
   const b = list[index + by];
   if (a === undefined || b === undefined) return list;
@@ -432,7 +432,7 @@ function PagesForm(props: {
   );
 }
 
-function BlockFields(props: {
+export function BlockFields(props: {
   readonly block: BlockRow;
   readonly pages: readonly SitePage[];
   readonly onChange: (block: BlockRow) => void;
