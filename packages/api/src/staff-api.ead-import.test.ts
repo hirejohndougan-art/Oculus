@@ -3,9 +3,10 @@
 // refused (409) unless as a new copy; permissions; and the original file as
 // a download for those who may edit its top unit. Every person, place and
 // record is invented.
+import { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
-import { sql } from "@oculus/db";
+import { endSession, sql } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { EAD2002_SAMPLE } from "../../core/src/ead.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
@@ -29,6 +30,8 @@ beforeAll(async () => {
     tokens[name] = (await fullSession(w.db, user, org)).token;
   };
   await make("cataloger", w.cataloger, w.a);
+  await make("cataloger2", w.cataloger, w.a);
+  await make("cataloger3", w.cataloger, w.a);
   await make("reader", w.reader, w.a);
   await make("other", w.other, w.a);
   await make("stranger", w.stranger, w.b);
@@ -42,7 +45,7 @@ afterAll(async () => {
 
 interface Call {
   as: string;
-  body?: Buffer;
+  body?: Buffer | Readable;
   query?: string;
   csrf?: boolean;
   origin?: string | null;
@@ -235,5 +238,72 @@ describe("EAD import routes", () => {
     expect(r.status).toBe(201);
     expect(r.json.created).toBe(2);
     expect(r.json.staffOnly).toBe(1);
+  });
+
+  it("reads nothing of the body until the query is right and the person may import", async () => {
+    let pulled = 0;
+    const megabyte = Buffer.alloc(2 ** 20, 0x20);
+    const stream = (count: number): Readable =>
+      Readable.from(
+        (function* () {
+          for (let n = 0; n < count; n += 1) {
+            pulled += megabyte.length;
+            yield megabyte;
+          }
+        })(),
+      );
+    // It used to take all 20 MiB into memory before answering either.
+    const reader = await plan({ as: "reader", body: stream(20) });
+    expect(reader.status).toBe(403);
+    expect(pulled).toBeLessThan(4 * 2 ** 20);
+    pulled = 0;
+    const noTemplate = await plan({ body: stream(20), query: "" });
+    expect(noTemplate.status).toBe(400);
+    expect(pulled).toBeLessThan(4 * 2 ** 20);
+  });
+
+  it("makes nothing when the session ends while the file arrives", async () => {
+    const before = await units(w.a);
+    const half = Math.floor(FILE.length / 2);
+    const body = Readable.from(
+      (async function* () {
+        yield FILE.subarray(0, half);
+        await endSession(w.db, tokens.cataloger2 ?? "");
+        yield FILE.subarray(half);
+      })(),
+    );
+    // It used to answer 201 with the units made.
+    const r = await importIt({ as: "cataloger2", body, query: "template=t-unit&asCopy=1" });
+    expect(r.status).toBe(401);
+    expect(await units(w.a)).toBe(before);
+  });
+
+  it("runs one EAD transfer per session at a time", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started: () => void = () => undefined;
+    const reading = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const slow = Readable.from(
+      (async function* () {
+        yield FILE.subarray(0, 10);
+        started();
+        await held;
+        yield FILE.subarray(10);
+      })(),
+    );
+    const first = plan({ as: "cataloger3", body: slow });
+    await reading;
+    const second = await plan({ as: "cataloger3" });
+    expect(second.status).toBe(429);
+    expect(second.json.error).toBe("too_many_imports");
+    // Another session isn't held up by it.
+    expect((await plan()).status).toBe(200);
+    release();
+    expect((await first).status).toBe(200);
+    expect((await plan({ as: "cataloger3" })).status).toBe(200);
   });
 });
