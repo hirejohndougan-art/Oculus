@@ -113,6 +113,7 @@ export type {
   FileOperations,
   FileScanState,
   FileScanStatus,
+  QuarantineRelease,
   ListedFile,
   FileStoreProblem,
   FileStoreWarning,
@@ -176,4 +177,5 @@ export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
 export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
 export { blankDeedPdf } from "./deed-pdf.js";
 export type { DeedPdf, DeedPdfValues } from "./deed-pdf.js";
+export type { SiteLogoContent, SiteLogoOperations, SiteLogoView } from "./site-logos.js";
 export type { EadImportOriginal } from "./ead-import.js";
