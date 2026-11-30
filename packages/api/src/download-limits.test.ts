@@ -104,7 +104,13 @@ describe("within", () => {
   it("answers work done in time, passes its failure on, and gives up on work too slow", async () => {
     expect(await within(Promise.resolve(7), 1_000)).toBe(7);
     await expect(within(Promise.reject(new Error("no")), 1_000)).rejects.toThrow("no");
-    await expect(within(Promise.reject("text" as never), 1_000)).rejects.toThrow("the work failed");
+    // A failure that isn't an Error is made one, naming nothing of it.
+    const odd = {
+      then: (_done: unknown, failed: (reason: unknown) => void): void => {
+        failed("text");
+      },
+    } as unknown as Promise<number>;
+    await expect(within(odd, 1_000)).rejects.toThrow("the work failed");
     const never = new Promise<number>(() => undefined);
     await expect(within(never, 20)).rejects.toBeInstanceOf(WaitTimeout);
     // Work that fails after the wait gave up is dropped, not left unhandled.
