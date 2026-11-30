@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 // never prints the database password or the secret key.
 import { EventEmitter } from "node:events";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -419,6 +420,48 @@ describe("npm run desktop", () => {
     }
   });
 
+  it("keeps only the newest update backups, and never someone's own (S-034c)", async () => {
+    const all = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "db", "migrations");
+    const older = join(folder, "older-migrations");
+    mkdirSync(older);
+    const files = readdirSync(all).sort();
+    for (const file of files.slice(0, -1)) cpSync(join(all, file), join(older, file));
+    const { database } = await setUpDatabase(older);
+    const backups = join(folder, "backups");
+    mkdirSync(backups, { mode: 0o700 });
+    const oldOnes = [
+      "before-update-2026-01-01T00-00-00-000Z.oculus-backup",
+      "before-update-2026-02-01T00-00-00-000Z.oculus-backup",
+      "before-update-2026-03-01T00-00-00-000Z.oculus-backup",
+    ];
+    for (const name of [...oldOnes, "my-own.oculus-backup"]) {
+      writeFileSync(join(backups, name), "invented", { mode: 0o600 });
+    }
+    writeFileSync(join(folder, "desktop.json"), JSON.stringify({ keepUpdateBackups: 2 }), {
+      mode: 0o600,
+    });
+    try {
+      const run = start({
+        env: { OCULUS_DATABASE_URL: database.url, OCULUS_FILES_DIR: undefined },
+      });
+      await running(run);
+      expect(run.lines.join("\n")).toContain("Removed 2 older update backup(s)");
+      run.stop();
+      expect(await run.done).toBe(0);
+      const left = readdirSync(backups).sort();
+      // The update finished, so its note is gone and only backups are left.
+      expect(left).not.toContain("update-not-finished");
+      expect(left).toHaveLength(3);
+      expect(left).toContain(oldOnes[2]);
+      expect(left).toContain("my-own.oculus-backup");
+      expect(left.filter((n) => !oldOnes.includes(n) && n !== "my-own.oculus-backup")).toHaveLength(
+        1,
+      );
+    } finally {
+      await database.drop();
+    }
+  });
+
   it("opens the default browser and waits for Ctrl+C when no app-window browser is found", async () => {
     const run = start({ findBrowser: () => undefined });
     const url = await running(run);
@@ -537,6 +580,19 @@ describe("npm run desktop", () => {
     expect(printed).not.toContain(PASSWORD);
     expect(printed).not.toContain(key);
   });
+
+  it.runIf(process.platform !== "win32")(
+    "refuses a settings folder others can change, before reading desktop.json (S-034c)",
+    async () => {
+      writeFileSync(join(folder, "desktop.json"), JSON.stringify({ port: 4781 }), { mode: 0o600 });
+      chmodSync(folder, 0o777);
+      const run = start();
+      expect(await run.done).toBe(1);
+      expect(run.lines.join("\n")).toContain("can be changed by other people");
+      expect(run.windows).toHaveLength(0);
+      expect(existsSync(join(folder, "secret-key"))).toBe(false);
+    },
+  );
 
   it("refuses an OCULUS_PORT that isn't a port", async () => {
     const run = start({ env: { OCULUS_PORT: "80" } });

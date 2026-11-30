@@ -45,6 +45,7 @@ import {
   type Database,
 } from "@oculus/db";
 import {
+  checkSettingsFolder,
   ensureSettingsFolder,
   readDesktopSettings,
   settingsFolder,
@@ -72,6 +73,8 @@ export const ADMIN_URL_VARIABLE = "OCULUS_DESKTOP_ADMIN_URL";
 const DEFAULT_ADMIN_URL = "postgresql://postgres@localhost:5432/postgres";
 
 export interface DesktopDatabaseOptions {
+  /** The user id the settings folder must belong to (tests; default this process's). */
+  uid?: number;
   env: Env;
   ask: Ask;
   out: Line;
@@ -239,6 +242,7 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
   try {
     folder = settingsFolder(platform, env, home);
     ensureSettingsFolder(folder);
+    checkSettingsFolder(folder, platform, options.uid);
     const settings = readDesktopSettings(folder);
     if (settings.ownerDatabaseUrl !== undefined) {
       // Made by an earlier run: finish its setup questions if they weren't.

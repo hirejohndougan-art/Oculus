@@ -444,8 +444,11 @@ export {
   MAX_LOAN_ITEMS,
   MAX_LOAN_NUMBER_LENGTH,
   MAX_LOAN_PURPOSE_LENGTH,
+  MAX_AUTHORISER_LENGTH,
+  MAX_VALUATION_DIGITS,
   newLoanId,
   isLoanId,
+  loanNumberKey,
   validateLoan,
   indexLoans,
   isLoanBook,
@@ -460,6 +463,7 @@ export {
   loanProblems,
   unexplainedDepartures,
   unexplainedLoanMoves,
+  unexplainedArrivals,
 } from "./loans.js";
 export type {
   LoanId,
@@ -475,6 +479,9 @@ export type {
   LoanItemState,
   LoanState,
   LoanProblems,
+  LoanValuation,
+  AccessionRecords,
+  LoanBookOptions,
 } from "./loans.js";
 
 export {
@@ -726,6 +733,7 @@ export type {
   WorkflowAction,
   WorkflowMove,
   WorkflowTransition,
+  WorkflowOptions,
 } from "./workflow.js";
 export {
   newSessionId,
@@ -879,3 +887,5 @@ export type {
   DeedSigner,
   DeedMergeField,
 } from "./deed-templates.js";
+export { DEED_CLAUSE_LIBRARY, STARTER_DEED_TEMPLATES } from "./deed-starters.js";
+export type { StarterDeedTemplate } from "./deed-starters.js";
