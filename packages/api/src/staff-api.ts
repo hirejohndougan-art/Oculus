@@ -1218,8 +1218,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       handler: signedIn("read", false, async (request, reply, { session, context }) => {
         const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
         if (
-          (streaming.get(keys[0] ?? "") ?? 0) >= downloadLimits.perSession ||
-          (streaming.get(keys[1] ?? "") ?? 0) >= downloadLimits.perUser
+          streaming.count(keys[0] ?? "") >= downloadLimits.perSession ||
+          streaming.count(keys[1] ?? "") >= downloadLimits.perUser
         ) {
           throw new Refusal(429, "too_many_downloads");
         }
@@ -1231,7 +1231,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         }
         const { logo, open } = result.value;
         return fileReply({
-          body: counted(keys, open),
+          body: counted(keys, session, open),
           size: logo.size,
           mediaType: logo.mediaType,
           fileName: `logo.${logo.mediaType === "image/jpeg" ? "jpg" : logo.mediaType.slice(6)}`,
