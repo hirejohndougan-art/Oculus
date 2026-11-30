@@ -35,6 +35,7 @@ const ALL_TABLES = [
   "definition_events",
   "donor_contacts",
   "dublin_core_mappings",
+  "ead_imports",
   "file_purge_steps",
   "file_scan_events",
   "file_scans",
@@ -53,6 +54,7 @@ const ALL_TABLES = [
   "organization_members",
   "organizations",
   "password_resets",
+  "pending_record_changes",
   "people_events",
   "record_identifiers",
   "record_shares",
@@ -83,7 +85,7 @@ const ALL_TABLES = [
   "storage_levels",
   "storage_locations",
   "storage_moves",
-  // Views (0124): both kinds of file, by content.
+  // Views (0133): both kinds of file, by content.
   "stored_content_events",
   "stored_contents",
   "stored_file_events",
