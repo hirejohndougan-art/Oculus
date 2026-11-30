@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:42 CT — W3 (sprint) — T-059c4 EAD import: admin screen
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-059c4 (on autopilot/T-059c3): "Import a finding aid" (`/sites/:siteId/import-ead`, linked for people who may make archival units): choose the file, template, optional identifier type and "fill missing"; check it (dry run) and read the report (units by level, blocked units and their missing fields, staff-only units, earlier imports with "as a new copy", names, level changes, warnings, unmapped), then import as drafts and open the top unit. `api()` takes a `file`. 4 screen tests.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 244 tests passed; typecheck, lint and Prettier clean; e2e not run
+- Next: the next ready task. Stage 2: merge T-059a, then T-059c1 to c4 in order. For John: nothing.
+
 ## 2026-11-30 03:42 CT — W4 (sprint) — T-035a The approval step setting, and publishing only reviewed records while it is on
 - Result: built, not reviewed (branch autopilot/T-035a, 632b433); T-035 split into T-035a and T-035b
 - What changed: migration 0080 (`organizations.approval_required`, `approval_step_events`, a trigger holding the rule); core workflow options; `changeWorkflowState` reads the setting under the row lock (`review_required`); service and `GET`/`PUT /api/organization/approval-step` (system managers, recent sign-in).
