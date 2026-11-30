@@ -46,8 +46,7 @@ function stored(row: RedirectRow): StoredSiteRedirect {
     from: row.from_path,
     to: row.to_path,
     changedBy: row.changed_by,
-    changedAt:
-      row.changed_at instanceof Date ? row.changed_at.toISOString() : String(row.changed_at),
+    changedAt: row.changed_at instanceof Date ? row.changed_at.toISOString() : row.changed_at,
   });
 }
 
@@ -63,7 +62,8 @@ export async function listSiteRedirects(
 ): Promise<readonly StoredSiteRedirect[]> {
   const limit = Math.min(
     Math.max(Math.trunc(options.limit ?? MAX_REDIRECT_PAGE), 1),
-    MAX_REDIRECT_PAGE,
+    // One more than a page, so a caller can tell whether another follows.
+    MAX_REDIRECT_PAGE + 1,
   );
   const rows =
     options.after === undefined

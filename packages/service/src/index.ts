@@ -160,3 +160,4 @@ export type {
   UnexplainedLoanMoves,
 } from "./loans.js";
 export type { SiteLogoContent, SiteLogoOperations, SiteLogoView } from "./site-logos.js";
+export type { SiteRedirectOperations, SiteRedirectPage } from "./site-redirects.js";

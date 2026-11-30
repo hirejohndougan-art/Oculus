@@ -139,6 +139,7 @@ import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
+import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";
 import {
   changeWorkflowState,
   checkWriterConnection,
@@ -508,6 +509,7 @@ export interface RecordService
     StorageOperations,
     ThemeOperations,
     SiteLogoOperations,
+    SiteRedirectOperations,
     LoanOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
@@ -3069,6 +3071,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ),
     // A site's logo (T-079c, D-138): a file of its own, through the same queue.
     ...siteLogoOperations(run, options.files, scanQueue, fileWarning),
+    // A site's redirects from old links (T-088a, D-167).
+    ...siteRedirectOperations(run),
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),
     ...storageOperations(run),
