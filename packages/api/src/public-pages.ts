@@ -55,6 +55,7 @@ import {
   DEFAULT_STARTER_THEME_KEY,
   effectiveTheme,
   starterTheme,
+  FORM_FIELDS,
   isPageAddress,
   isRecordId,
   pageForm,
@@ -934,8 +935,8 @@ export function publicPages(options: PublicPageOptions): {
       const problems: Record<string, string[]> = {};
       for (const issue of result.issues) {
         // By the field it concerns; anything else (a field the form hasn't) for the form.
-        const field = issue.code === "unknown_field" ? undefined : issue.path[0];
-        const key = typeof field === "string" ? field : "";
+        const field = issue.path[0];
+        const key = FORM_FIELDS[block.kind].some((f) => f.key === field) ? String(field) : "";
         (problems[key] ??= []).push(
           key === "" ? "This form couldn't be sent. Try again." : issue.message,
         );

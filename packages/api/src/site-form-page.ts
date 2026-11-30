@@ -177,8 +177,7 @@ function fieldHtml(field: FormField, state: FormState): SafeHtml {
           maxlength="${field.max}"
           ${required}${invalid}${describedBy}
         >
-${value}</textarea
-        >`
+${value}</textarea>`
       : html`<input
           id="${shared.id}"
           name="${shared.name}"
@@ -188,7 +187,9 @@ ${value}</textarea
           ${autocomplete === undefined ? "" : html`autocomplete="${autocomplete}"`}${required}${invalid}${describedBy}
         />`;
   return html`<div class="form-field">
-    <label for="${id}">${field.label}${field.required ? html` <span class="muted">(required)</span>` : ""}</label>
+    <label for="${id}"
+      >${field.label}${field.required ? html` <span class="muted">(required)</span>` : ""}</label
+    >
     ${field.help === undefined ? "" : html`<p class="muted" id="${id}-help">${field.help}</p>`}
     ${problems.length === 0 ? "" : html`<p class="problem" id="${id}-problem">${problems.join(" ")}</p>`}
     ${input}
@@ -224,9 +225,11 @@ export function formSentPage(look: Look, page: SitePage, already = false): PageR
       main: html`<h1>Thank you</h1>
         <div class="panel">
           <p>
-            ${already
-              ? "This form was already sent. There's no need to send it again."
-              : `Your message has reached ${look.siteName}. We'll reply to the email address you gave.`}
+            ${
+              already
+                ? "This form was already sent. There's no need to send it again."
+                : `Your message has reached ${look.siteName}. We'll reply to the email address you gave.`
+            }
           </p>
           <p><a href="${page.address}">Back to ${page.title}</a></p>
         </div>`,
