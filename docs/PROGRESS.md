@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:49 CT — W4 (sprint) — T-080d1 Public pages: browse
+- Result: built, not reviewed (branch autopilot/T-080d, 5219be6, on autopilot/T-080b); T-080d split into T-080d1 and T-080d2 (search, filed)
+- What changed: `GET /browse` on a public host: the site's shown records from the stored OAI datestamps, each read again through the public reader, 20 a page.
+- Decisions: D-147 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck and lint clean
+- Next: T-080d2 (public search needs an index of public values only). For John: nothing.
+
 ## 2026-11-30 04:49 CT — W1 (sprint) — T-080c Public pages: collection and finding aid
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-080c (945589f), on autopilot/T-080b: migration 0091 `public_record_contents` for the public reader (IDs of a unit's public parts, by page); an archival unit's page lists its parts 25 a page (list or grid) or, for a fonds or collection with the tree layout, a finding aid's tree (100 parts, 3 levels), naming only parts whose own public output reads.
