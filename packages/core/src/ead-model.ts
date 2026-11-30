@@ -160,6 +160,15 @@ export interface EadUnit {
   readonly children: readonly EadUnit[];
 }
 
+/** The language the finding aid itself is written in (S-071a). */
+export interface EadDescriptionLanguage {
+  readonly label: string;
+  /** An ISO 639-2b code, such as `eng`. */
+  readonly code?: string;
+  /** An ISO 15924 script code, such as `Latn`. */
+  readonly scriptCode?: string;
+}
+
 export interface EadHeader {
   /** EAD 2002 `eadid`, EAD3 `recordid`. */
   readonly id?: string;
@@ -170,6 +179,17 @@ export interface EadHeader {
   /** EAD 2002 `eadid/@mainagencycode`, EAD3 `maintenanceagency/agencycode`. */
   readonly agencyCode?: string;
   readonly countryCode?: string;
+  /**
+   * How the file was made, in words (S-071a): EAD 2002 `profiledesc/creation`;
+   * in EAD3, which has no `profiledesc`, the `eventdescription` of the one
+   * "created" event Oculus writes.
+   */
+  readonly creation?: string;
+  /**
+   * The language of the description (S-071a): EAD 2002
+   * `profiledesc/langusage/language`, EAD3 `languagedeclaration`.
+   */
+  readonly descriptionLanguage?: EadDescriptionLanguage;
   /** Notes about the file itself, such as "Includes staff-only fields." */
   readonly notes: readonly string[];
 }
@@ -366,6 +386,8 @@ const HEADER_KEYS = new Set([
   "publisher",
   "agencyCode",
   "countryCode",
+  "creation",
+  "descriptionLanguage",
   "notes",
 ]);
 
@@ -638,6 +660,16 @@ export function validateFindingAid(input: unknown): Validated<FindingAid> {
       c.text(h.publisher, ["header", "publisher"], false);
       c.token(h.agencyCode, ["header", "agencyCode"]);
       c.token(h.countryCode, ["header", "countryCode"]);
+      c.text(h.creation, ["header", "creation"], false);
+      if (h.descriptionLanguage !== undefined) {
+        const at = ["header", "descriptionLanguage"];
+        const l = c.object(h.descriptionLanguage, at, new Set(["label", "code", "scriptCode"]));
+        if (l !== undefined) {
+          c.text(l.label, [...at, "label"], true);
+          c.token(l.code, [...at, "code"]);
+          c.token(l.scriptCode, [...at, "scriptCode"]);
+        }
+      }
       c.list(h.notes, ["header", "notes"], (v, at) => {
         c.text(v, at, true);
       });

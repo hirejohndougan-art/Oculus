@@ -481,6 +481,7 @@ class Reader {
     this.attrs(el, path, [], []);
     let agencyName: string | undefined;
     let sawId = false;
+    let sawProfile = false;
     for (const { el: child, path: p } of this.children(el, path)) {
       if ((child.name === "eadid" || child.name === "recordid") && !sawId) {
         sawId = true;
@@ -511,8 +512,27 @@ class Reader {
             agencyName = this.textOf(m, mp);
           } else this.unknown(mp, m, "maintenanceagency");
         }
+      } else if (
+        child.name === "profiledesc" &&
+        this.version === "ead2002" &&
+        !sawProfile &&
+        this.publicOnly(child, p)
+      ) {
+        sawProfile = true;
+        this.profiledesc(child, p, h);
+      } else if (
+        child.name === "languagedeclaration" &&
+        this.version === "ead3" &&
+        h.descriptionLanguage === undefined &&
+        this.publicOnly(child, p)
+      ) {
+        this.languagedeclaration(child, p, h);
       } else if (this.version === "ead3" && this.ownBookkeeping(child)) {
-        // Oculus's own maintenance status and history, written afresh on every export.
+        // Oculus's own maintenance status and history, written afresh on
+        // every export; the words it put with its one event are how the
+        // file was made.
+        const said = this.ownCreation(child, p);
+        if (said !== undefined) h.creation = said;
       } else {
         this.unknown(p, child, shown(el.name));
       }
@@ -533,6 +553,8 @@ class Reader {
       delete h.subtitle;
       delete h.author;
       delete h.publisher;
+      delete h.creation;
+      delete h.descriptionLanguage;
     }
     // EAD3 needs an agency name; Oculus writes the publisher (or the code) there.
     if (
@@ -589,8 +611,16 @@ class Reader {
         when.attributes.every(
           (a) => a.ns === "" && a.name === "standarddatetime" && stamp.test(a.value),
         );
+      // The words Oculus puts with its one event (the header's `creation`).
+      const said = by("eventdescription");
+      const saidOk =
+        parts.length === 4 ||
+        (parts.length === 5 &&
+          events.length === 1 &&
+          said?.attributes.length === 0 &&
+          said.children.every((c) => typeof c === "string"));
       return (
-        parts.length === 4 &&
+        saidOk &&
         marker("eventtype", "created") &&
         marker("agenttype", "machine") &&
         whenOk &&
@@ -601,6 +631,112 @@ class Reader {
       );
     });
     return events.length > 0 && own;
+  }
+
+  /** The words with Oculus's own "created" event (see `ownBookkeeping`), if it has any. */
+  private ownCreation(el: XmlElement, path: Path): string | undefined {
+    if (el.name !== "maintenancehistory") return undefined;
+    for (const { el: ev, path: ep } of this.children(el, path, false)) {
+      for (const { el: part, path: pp } of this.children(ev, ep, false)) {
+        if (part.name === "eventdescription") return this.textOf(part, pp);
+      }
+    }
+    return undefined;
+  }
+
+  /** EAD 2002's `profiledesc`: how the file was made and the description's language. */
+  private profiledesc(
+    el: XmlElement,
+    path: Path,
+    h: { -readonly [K in keyof EadHeader]?: EadHeader[K] },
+  ): void {
+    this.attrs(el, path, []);
+    for (const { el: child, path: p } of this.children(el, path)) {
+      if (child.name === "creation" && h.creation === undefined && this.publicOnly(child, p)) {
+        this.attrs(child, p, []);
+        const text = this.textOf(child, p);
+        if (text !== undefined) h.creation = text;
+      } else if (
+        child.name === "langusage" &&
+        h.descriptionLanguage === undefined &&
+        this.publicOnly(child, p)
+      ) {
+        this.attrs(child, p, []);
+        const loose = child.children
+          .filter((c) => typeof c === "string")
+          .join("")
+          .trim();
+        const kids = this.children(child, p, false);
+        for (const [i, { el: l, path: lp }] of kids.entries()) {
+          if (l.name !== "language" || i > 0 || !this.publicOnly(l, lp)) {
+            if (l.name !== "language" || i > 0) this.unknown(lp, l, "langusage");
+            continue;
+          }
+          const a = this.attrs(l, lp, ["langcode", "scriptcode"]);
+          this.descriptionLanguage(
+            h,
+            this.textOf(l, lp),
+            this.code(a.get("langcode"), `${lp}/@langcode`),
+            this.code(a.get("scriptcode"), `${lp}/@scriptcode`),
+          );
+        }
+        if (loose !== "") {
+          if (kids.length === 0) {
+            const label = this.clean(loose, p);
+            if (label !== "") h.descriptionLanguage = { label };
+          } else {
+            this.skip(p, "unmapped_text", `Text around the language isn't kept: ${shown(loose)}.`);
+          }
+        }
+      } else this.unknown(p, child, "profiledesc");
+    }
+  }
+
+  /** EAD3's `languagedeclaration`: the description's language and script. */
+  private languagedeclaration(
+    el: XmlElement,
+    path: Path,
+    h: { -readonly [K in keyof EadHeader]?: EadHeader[K] },
+  ): void {
+    this.attrs(el, path, []);
+    let label: string | undefined;
+    let code: string | undefined;
+    let scriptCode: string | undefined;
+    let sawLanguage = false;
+    let sawScript = false;
+    for (const { el: child, path: p } of this.children(el, path)) {
+      if (child.name === "language" && !sawLanguage) {
+        sawLanguage = true;
+        const a = this.attrs(child, p, ["langcode"]);
+        code = this.code(a.get("langcode"), `${p}/@langcode`);
+        label = this.textOf(child, p);
+      } else if (child.name === "script" && !sawScript) {
+        sawScript = true;
+        const a = this.attrs(child, p, ["scriptcode"]);
+        scriptCode = this.code(a.get("scriptcode"), `${p}/@scriptcode`);
+        // The script's name in words has no place in the model; its code does.
+        const words = this.textOf(child, p);
+        if (words !== undefined && words !== scriptCode) {
+          this.skip(p, "unmapped_text", `The script's name isn't kept: ${shown(words)}.`);
+        }
+      } else this.unknown(p, child, "languagedeclaration");
+    }
+    this.descriptionLanguage(h, label, code, scriptCode);
+  }
+
+  private descriptionLanguage(
+    h: { -readonly [K in keyof EadHeader]?: EadHeader[K] },
+    words: string | undefined,
+    code: string | undefined,
+    scriptCode: string | undefined,
+  ): void {
+    const label = words ?? code;
+    if (label === undefined) return;
+    h.descriptionLanguage = {
+      label,
+      ...(code === undefined ? {} : { code }),
+      ...(scriptCode === undefined ? {} : { scriptCode }),
+    };
   }
 
   private filedesc(
