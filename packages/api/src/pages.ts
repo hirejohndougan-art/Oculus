@@ -88,6 +88,33 @@ export const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.fr
 export interface PageReply {
   readonly status: number;
   readonly body: string;
+  /**
+   * The one other origin the page may load images from (a map's tile
+   * provider, T-086b1, D-179): an https origin, checked by `pageReply`.
+   */
+  readonly imageOrigin?: string;
+}
+
+const HTTPS_ORIGIN =
+  /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/;
+
+/**
+ * The headers a page is sent with: `PAGE_SECURITY_HEADERS`, except that a
+ * page with an `imageOrigin` may load images from that origin too and sends
+ * only the site's origin as the Referer to it (a tile provider such as
+ * OpenStreetMap asks for one). Nothing else is loosened.
+ */
+export function pageSecurityHeaders(page: PageReply | undefined): Readonly<Record<string, string>> {
+  const origin = page?.imageOrigin;
+  if (origin === undefined || !HTTPS_ORIGIN.test(origin)) return PAGE_SECURITY_HEADERS;
+  return Object.freeze({
+    ...PAGE_SECURITY_HEADERS,
+    "referrer-policy": "strict-origin",
+    "content-security-policy": (PAGE_SECURITY_HEADERS["content-security-policy"] ?? "").replace(
+      "img-src 'self'",
+      `img-src 'self' ${origin}`,
+    ),
+  });
 }
 
 const made = new WeakSet<object>();
@@ -97,13 +124,29 @@ export function isPageReply(value: unknown): value is PageReply {
   return typeof value === "object" && value !== null && made.has(value);
 }
 
-/** A whole page (`<!doctype html>` first), with its status: 200, 401, 403 or 404. */
-export function pageReply(status: 200 | 401 | 403 | 404, page: SafeHtml): PageReply {
+/**
+ * A whole page (`<!doctype html>` first), with its status: 200, 401, 403 or
+ * 404. `imageOrigin` (an https origin, lower case, no path) lets it load
+ * images from there too (a map's tiles).
+ */
+export function pageReply(
+  status: 200 | 401 | 403 | 404,
+  page: SafeHtml,
+  options: { readonly imageOrigin?: string } = {},
+): PageReply {
   if (!SafeHtml.is(page)) throw new TypeError("A page is html`` markup.");
   const body = page.toString();
   if (!body.startsWith("<!doctype html>"))
     throw new TypeError("A page starts with <!doctype html>.");
-  const reply = Object.freeze({ status, body });
+  const origin = options.imageOrigin;
+  if (origin !== undefined && !HTTPS_ORIGIN.test(origin)) {
+    throw new TypeError("An image origin is https://host[:port].");
+  }
+  const reply = Object.freeze({
+    status,
+    body,
+    ...(origin === undefined ? {} : { imageOrigin: origin }),
+  });
   made.add(reply);
   return reply;
 }

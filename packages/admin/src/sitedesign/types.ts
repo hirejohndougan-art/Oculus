@@ -244,7 +244,8 @@ export type CollectionBlockType =
   | "decades"
   | "filmstrip"
   | "departures"
-  | "postcard";
+  | "postcard"
+  | "map";
 
 /** A collection block as the server gives it: its settings are core's (site-pages.ts). */
 export type CollectionBlock = { readonly type: CollectionBlockType } & Readonly<

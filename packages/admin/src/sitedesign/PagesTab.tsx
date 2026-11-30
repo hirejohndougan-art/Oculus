@@ -81,6 +81,7 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   filmstrip: "Film strip",
   departures: "Departure board",
   postcard: "Postcard",
+  map: "Map",
 };
 
 export function sitePagesKey(siteId: string) {
