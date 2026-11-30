@@ -28,10 +28,18 @@ function unit(id: string, fields: Record<string, unknown>): Record<string, unkno
     id,
     title: "Letter",
     organizationId: ORG,
+    templateKey: DACS.key,
     createdAt: T,
     updatedAt: T,
     fields,
   };
+}
+
+/** A unit that names no template (refused since T-012b). */
+function keyless(id: string, fields: Record<string, unknown>): Record<string, unknown> {
+  const rest = unit(id, fields);
+  Reflect.deleteProperty(rest, "templateKey");
+  return rest;
 }
 
 /** The DACS preset with its staff `notes` field changed by `edit`, or removed. */
@@ -153,6 +161,7 @@ describe("template changes that could publish without records or other templates
       id: B,
       title: "Postcard",
       organizationId: ORG,
+      templateKey: DACS.key,
       createdAt: T,
       updatedAt: T,
       fields: { scope_and_content: SECRET },
@@ -279,16 +288,20 @@ describe("records must follow the template being changed", () => {
     expect(JSON.stringify(r)).not.toContain("555-0100");
   });
 
-  it("counts records of this template, and says how many name no template", () => {
+  it("counts records of this template, and refuses a record that names no template", () => {
     const r = ok(
       templateChanges(DACS, makePublic, [
         { ...unit(A, { notes: SECRET }), templateKey: key },
         unit(B, {}),
       ]),
     );
-    expect(r.legacyRecords).toBe(1);
     expect(r.changes.find((c) => c.code === "made_public")?.recordIds).toEqual([A]);
-    expect(ok(templateChanges(DACS, makePublic)).legacyRecords).toBe(0);
+    // Every record names its template (T-012b): a keyless one refuses the
+    // whole comparison, never counted as possibly this template's.
+    const refused = templateChanges(DACS, makePublic, [unit(A, { notes: SECRET }), keyless(B, {})]);
+    expect(codes(refused)).toEqual(["invalid_record"]);
+    expect(refused.ok ? [] : refused.issues[0]?.path).toEqual(["records", 1]);
+    expect(JSON.stringify(refused)).not.toContain("555-0100");
   });
 
   // U-003: the record's own `templateKey` decides, never an inherited one.
@@ -297,17 +310,21 @@ describe("records must follow the template being changed", () => {
       delete (Object.prototype as Record<string, unknown>).templateKey;
     });
 
-    it("an inherited templateKey doesn't make a legacy record another template's", () => {
+    it("an inherited templateKey doesn't make a keyless record another template's", () => {
       (Object.prototype as Record<string, unknown>).templateKey = "other-template";
+      expect(codes(templateChanges(DACS, makePublic, [keyless(A, { notes: SECRET })]))).toEqual([
+        "invalid_record",
+      ]);
+      // A keyed record keeps its own key.
       const r = ok(templateChanges(DACS, makePublic, [unit(A, { notes: SECRET })]));
-      expect(r.legacyRecords).toBe(1);
       expect(r.changes.find((c) => c.code === "made_public")?.recordIds).toEqual([A]);
     });
 
-    it("an inherited templateKey doesn't make a legacy record this template's", () => {
+    it("an inherited templateKey doesn't make a keyless record this template's", () => {
       (Object.prototype as Record<string, unknown>).templateKey = key;
-      const r = ok(templateChanges(DACS, makePublic, [unit(A, { notes: SECRET })]));
-      expect(r.legacyRecords).toBe(1);
+      expect(codes(templateChanges(DACS, makePublic, [keyless(A, { notes: SECRET })]))).toEqual([
+        "invalid_record",
+      ]);
     });
 
     it("an inherited templateKey getter is never run", () => {
@@ -319,8 +336,13 @@ describe("records must follow the template being changed", () => {
           return "other-template";
         },
       });
-      const r = ok(templateChanges(DACS, makePublic, [unit(A, { notes: SECRET })]));
-      expect(r.legacyRecords).toBe(1);
+      expect(codes(templateChanges(DACS, makePublic, [keyless(A, { notes: SECRET })]))).toEqual([
+        "invalid_record",
+      ]);
+      // A keyed record isn't read through the getter either: it fails
+      // closed, since its own key can't be copied past the getter.
+      const keyed = templateChanges(DACS, makePublic, [unit(A, { notes: SECRET })]);
+      expect(codes(keyed)).toEqual(["invalid_record"]);
       expect(ran).toBe(false);
     });
   });
