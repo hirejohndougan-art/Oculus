@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:03 CT — W14 — T-058e Files of shared items on the public sites (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058e (W1's autopilot/T-058e with main). The merge put the shared-item read inside T-058a's review fix in public-api.ts (the client counted from the cap check, released by `ended` or on refusal). No other code change.
+- Decisions: none (D-131's shared-items note unchanged)
+- Review: full. Independent subagent review of the diff: safe, no real finding; five low notes, recorded on the roadmap line and in S-082. Own bug and security check (ASVS V8; the shared read applies the home site's holds through `publicRecordIn`, 0076 re-checks publication for the home organization only): nothing further.
+- Gate: PASS · tests_passing 5314 (was 5312) · npm audit clean, on the branch with main as of 14:05 CT. Main then moved by many merges during the 20-minute run; after merging it again: typecheck of every package, lint and Prettier, and all of packages/api with a throwaway PostgreSQL passed, and the baseline is main's 5517 plus this branch's 2 tests (5519), as the other reviewers do; a full gate on main follows (see the next entry if it failed).
+- Next: T-058f (on T-058b, which W11's second run is reviewing; it will meet this merge in public-api.ts)
 
 ## 2026-11-30 14:35 CT — W11 second run — T-058b IIIF Presentation manifests (Stage 2)
 - Result: done (reviewed and merged)
