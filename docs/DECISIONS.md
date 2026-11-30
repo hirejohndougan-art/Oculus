@@ -1735,3 +1735,13 @@ Builds T-069c on D-139 (the template format) and John's brief (`docs/DEED_TEMPLA
 - **Retired is final** (the brief: retired templates stay attached to the deeds signed on them): no saves, approvals or offering; nothing is deleted.
 - *Not here:* the change log screens for these events (they are recorded now; the audit trail can show them later), translations (T-069f), the routes (T-069d).
 - *Rejected:* approval as a flag on the latest version only (an edit would silently change what donors sign, or unapprove the template in use); editing starters in place (an update of Oculus would then overwrite an organization's reviewed wording).
+
+## D-146 — Deed template translations: each language is a template of its own in one family, approved on its own; a template's language never changes (2026-11-30, T-069f, W5)
+
+Builds T-069f on D-145 and the brief (`docs/DEED_TEMPLATES.md` §1: "a template can have the same form in more than one language (Spanish first) … each language version is approved on its own, and the donor picks a language at the top of the form"). Migration `0085_deed_template_translations.sql`.
+
+- **A family of templates.** `deed_templates` gains `family_id` (the family's first template; a foreign key within the organization) and `language` (the template's, equal to its versions' `"language"`). A family has at most one template per language (a unique constraint). Both columns are fixed for good (`catalog_keep_identity`). Templates made before the migration become families of one.
+- **A translation** (`createDeedTranslation`, `POST /api/deed-templates/:id/translations` `{ language }`, `donors.edit`) is a new **draft** in the family, starting from the source's current wording with the new language tag, for staff to translate. It has its own versions and its own approval, by the same people and checks as any template (D-145); nothing a translation does changes another member. Saving a version in another language is refused (`language_fixed`): another language is another member.
+- **What readers see.** Every template read lists its family (`translations`: each member's language, status and approved version), so the builder (T-069e) can show which languages are ready. A copy (`copyOf`) starts a family of its own: copying is making a new template, not a translation.
+- **For T-067:** a site offers templates (D-145); the donor's form offers the language choice among the **approved** members of each offered template's family, and records the member and version signed.
+- *Rejected:* translations inside one template (one approval would cover languages a reviewer may not read, against the brief); a language per version (a template's language could change under its approval).

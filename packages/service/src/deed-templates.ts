@@ -43,6 +43,7 @@ import {
 import {
   changeDeedTemplateStatus,
   insertDeedTemplate,
+  listDeedTemplateFamily,
   listDeedTemplates,
   readDeedTemplateRow,
   readDeedTemplateVersion,
@@ -71,6 +72,8 @@ export interface DeedTemplateSummary {
   /** `starter:<key>` or `template:<id>` when it was copied. */
   readonly copiedFrom: string | null;
   readonly changedAt: string;
+  /** The family it belongs to: a template and its translations (T-069f, D-146). */
+  readonly familyId: string;
 }
 
 /** One version of a template, with what stops it being approved. */
@@ -80,6 +83,13 @@ export interface DeedTemplateView extends DeedTemplateSummary {
   readonly template: DeedTemplate;
   /** Empty when the shown version can be approved. */
   readonly problems: readonly Issue[];
+  /** Every template of its family (itself included), by language. */
+  readonly translations: readonly {
+    readonly id: string;
+    readonly language: string;
+    readonly status: DeedTemplateStatus;
+    readonly approvedVersion: number | null;
+  }[];
 }
 
 export interface StarterSummary {
@@ -104,6 +114,16 @@ export interface DeedTemplateOperations {
    * version, titled "Copy of …").
    */
   createDeedTemplate(context: unknown, input: unknown): Promise<ServiceResult<DeedTemplateView>>;
+  /**
+   * A translation of the template: a new draft in its family, in
+   * `{ language }`, starting from the template's current wording for staff
+   * to translate (T-069f, D-146). One template per language in a family.
+   */
+  createDeedTranslation(
+    context: unknown,
+    templateId: unknown,
+    input: unknown,
+  ): Promise<ServiceResult<DeedTemplateView>>;
   /** Saves the template as its next version. */
   saveDeedTemplate(
     context: unknown,
@@ -238,12 +258,23 @@ export function deedTemplateOperations(run: Runner): DeedTemplateOperations {
       value: Object.freeze({
         id: row.id,
         title: template.value.title,
-        language: template.value.language,
+        language: row.language,
         status: row.status,
         version: row.currentVersion,
         approvedVersion: row.approvedVersion,
         copiedFrom: row.copiedFrom,
         changedAt: row.changedAt,
+        familyId: row.familyId,
+        translations: Object.freeze(
+          (await listDeedTemplateFamily(tx, org, row.familyId)).map((t) =>
+            Object.freeze({
+              id: t.id,
+              language: t.language,
+              status: t.status,
+              approvedVersion: t.approvedVersion,
+            }),
+          ),
+        ),
         shownVersion: shown,
         template: template.value,
         problems: problemsOf(template.value),
@@ -342,12 +373,13 @@ export function deedTemplateOperations(run: Runner): DeedTemplateOperations {
             Object.freeze({
               id: row.id,
               title: shown.ok ? shown.value.title : "(unreadable)",
-              language: shown.ok ? shown.value.language : "",
+              language: row.language,
               status: row.status,
               version: row.currentVersion,
               approvedVersion: row.approvedVersion,
               copiedFrom: row.copiedFrom,
               changedAt: row.changedAt,
+              familyId: row.familyId,
             }),
           );
         }
@@ -437,6 +469,56 @@ export function deedTemplateOperations(run: Runner): DeedTemplateOperations {
           definition: checked.value,
           copiedFrom,
           actor: may.userId,
+          language: checked.value.language,
+        });
+        const row = await readDeedTemplateRow(tx, who.organizationId, id);
+        if (row === undefined) return UNREADABLE();
+        return view(tx, who.organizationId, row);
+      });
+    },
+
+    createDeedTranslation(context, templateId, input) {
+      return run("createDeedTranslation", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "donors.view")) return NOT_PERMITTED();
+        if (typeof templateId !== "string") return UNKNOWN();
+        const source = await readDeedTemplateRow(tx, who.organizationId, templateId);
+        if (source === undefined) return UNKNOWN();
+        if (!holdsSomewhere(may.access, "donors.edit")) return NOT_PERMITTED();
+        const language = own(input, "language");
+        if (!hasOnly(input, ["language"]) || typeof language !== "string") {
+          return refusal(
+            ["language"],
+            "invalid_request",
+            'A translation is { language }, such as "es".',
+          );
+        }
+        const family = await listDeedTemplateFamily(tx, who.organizationId, source.familyId);
+        if (family.some((t) => t.language === language)) {
+          return refusal(
+            ["language"],
+            "translation_exists",
+            "This template already has a version in that language.",
+          );
+        }
+        const current = await view(tx, who.organizationId, source);
+        if (!current.ok) return current;
+        const checked = validateDeedTemplate({ ...current.value.template, language });
+        if (!checked.ok) {
+          return {
+            ok: false,
+            issues: checked.issues.map((i) => issue(["language"], i.code, i.message)),
+          };
+        }
+        const id = newRecordId();
+        await insertDeedTemplate(tx, who.organizationId, {
+          id,
+          definition: checked.value,
+          copiedFrom: `template:${source.id}`,
+          actor: may.userId,
+          language,
+          familyId: source.familyId,
         });
         const row = await readDeedTemplateRow(tx, who.organizationId, id);
         if (row === undefined) return UNREADABLE();
@@ -464,6 +546,13 @@ export function deedTemplateOperations(run: Runner): DeedTemplateOperations {
             ok: false,
             issues: checked.issues.map((i) => issue(["template", ...i.path], i.code, i.message)),
           };
+        }
+        if (checked.value.language !== row.language) {
+          return refusal(
+            ["template", "language"],
+            "language_fixed",
+            "A template keeps its language. For another language, make a translation of it.",
+          );
         }
         const saved = await saveDeedTemplateVersion(
           tx,

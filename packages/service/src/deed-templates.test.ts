@@ -411,6 +411,80 @@ describe("deed template versions", () => {
   });
 });
 
+describe("deed template translations (T-069f, D-146)", () => {
+  it("are templates of their own in the family, each approved on its own, one per language", async () => {
+    await ready();
+    const w = await world();
+    const english = ok(
+      await service.createDeedTemplate(as_(w, w.donors), { copyOf: { starter: "standard-deed" } }),
+    );
+    expect(english).toMatchObject({ language: "en", familyId: english.id });
+    expect(english.translations).toEqual([
+      { id: english.id, language: "en", status: "draft", approvedVersion: null },
+    ]);
+    const spanish = ok(
+      await service.createDeedTranslation(as_(w, w.manager), english.id, { language: "es" }),
+    );
+    expect(spanish).toMatchObject({
+      language: "es",
+      familyId: english.id,
+      status: "draft",
+      version: 1,
+      copiedFrom: `template:${english.id}`,
+    });
+    expect(spanish.template.language).toBe("es");
+    expect(spanish.translations.map((t) => t.language)).toEqual(["en", "es"]);
+    // From either member, the same family; one per language.
+    expect(
+      codes(await service.createDeedTranslation(as_(w, w.manager), spanish.id, { language: "en" })),
+    ).toEqual(["translation_exists"]);
+    expect(
+      codes(
+        await service.createDeedTranslation(as_(w, w.manager), english.id, { language: "Spanish" }),
+      ),
+    ).toEqual(["invalid_language"]);
+    expect(
+      codes(
+        await service.createDeedTranslation(as_(w, w.cataloger), english.id, { language: "fr" }),
+      ),
+    ).toEqual(["not_permitted"]);
+    // Approved one at a time.
+    ok(
+      await service.approveDeedTemplate(as_(w, w.donors), english.id, {
+        expectedVersion: 1,
+        ...fresh,
+      }),
+    );
+    const after = ok(await service.readDeedTemplate(as_(w, w.donors), spanish.id));
+    expect(after.translations).toEqual([
+      { id: english.id, language: "en", status: "approved", approvedVersion: 1 },
+      { id: spanish.id, language: "es", status: "draft", approvedVersion: null },
+    ]);
+    // A template keeps its language.
+    expect(
+      codes(
+        await service.saveDeedTemplate(
+          as_(w, w.donors),
+          spanish.id,
+          { ...spanish.template, language: "fr" },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["language_fixed"]);
+    // A copy starts a family of its own.
+    const copy = ok(
+      await service.createDeedTemplate(as_(w, w.donors), { copyOf: { templateId: spanish.id } }),
+    );
+    expect([copy.familyId, copy.language, copy.translations.length]).toEqual([copy.id, "es", 1]);
+    // The language and family never change, even by direct SQL.
+    await expect(
+      s.writer.execute(
+        sql`UPDATE public.deed_templates SET language = 'fr' WHERE id = ${spanish.id}::uuid`,
+      ),
+    ).rejects.toMatchObject({ code: "23000" });
+  });
+});
+
 describe("the templates a site offers", () => {
   it("are set by the site's managers, from the organization's templates that aren't retired", async () => {
     await ready();

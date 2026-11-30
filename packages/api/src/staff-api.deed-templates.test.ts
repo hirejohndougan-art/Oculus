@@ -266,6 +266,29 @@ describe("deed templates over HTTP", () => {
     expect([bad.status, issueCodes(bad)]).toEqual([422, ["not_a_deed_template"]]);
   });
 
+  it("make a translation in the template's family (T-069f)", async () => {
+    const english = await copyStarter("standard-deed");
+    const r = await call("POST", `/api/deed-templates/${english.id}/translations`, {
+      as: "donor",
+      body: { language: "es" },
+    });
+    expect([r.status, r.res.headers.etag, viewOf(r).template.language]).toEqual([
+      201,
+      '"v1"',
+      "es",
+    ]);
+    const again = await call("POST", `/api/deed-templates/${english.id}/translations`, {
+      as: "donor",
+      body: { language: "es" },
+    });
+    expect([again.status, issueCodes(again)]).toEqual([422, ["translation_exists"]]);
+    const missing = await call("POST", `/api/deed-templates/${newRecordId()}/translations`, {
+      as: "donor",
+      body: { language: "es" },
+    });
+    expect([missing.status, missing.json]).toEqual([404, { error: "not_found" }]);
+  });
+
   it("set the templates a site offers, for that site's managers", async () => {
     const a = await copyStarter("standard-deed");
     const set = await call("PUT", `/api/sites/${w.a1}/deed-templates`, {

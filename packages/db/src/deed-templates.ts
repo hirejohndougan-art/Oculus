@@ -28,6 +28,10 @@ export interface StoredDeedTemplate {
   readonly approvedVersion: number | null;
   readonly copiedFrom: string | null;
   readonly changedAt: string;
+  /** The family's first template: its translations share it (T-069f, D-146). */
+  readonly familyId: string;
+  /** The template's language, fixed for its life. */
+  readonly language: string;
 }
 
 const STAMP = `'YYYY-MM-DD"T"HH24:MI:SS"Z"'`;
@@ -39,6 +43,8 @@ interface Row {
   approved_version: number | null;
   copied_from: string | null;
   changed_at: string;
+  family_id: string;
+  language: string;
 }
 
 function stored(row: Row): StoredDeedTemplate {
@@ -49,6 +55,8 @@ function stored(row: Row): StoredDeedTemplate {
     approvedVersion: row.approved_version,
     copiedFrom: row.copied_from,
     changedAt: row.changed_at,
+    familyId: row.family_id,
+    language: row.language,
   });
 }
 
@@ -60,6 +68,7 @@ export async function listDeedTemplates(
   if (!isOrganizationId(organizationId)) return [];
   const rows = await db.rows<Row>(sql`
     SELECT id::text AS id, status, current_version, approved_version, copied_from,
+           family_id::text AS family_id, language,
            to_char(changed_at AT TIME ZONE 'UTC', ${STAMP}) AS changed_at
     FROM public.deed_templates WHERE organization_id = ${organizationId}::uuid
     ORDER BY changed_at DESC, id LIMIT 500`);
@@ -77,10 +86,12 @@ export async function readDeedTemplateRow(
   const query =
     options.lock === true
       ? sql`SELECT id::text AS id, status, current_version, approved_version, copied_from,
+           family_id::text AS family_id, language,
                    to_char(changed_at AT TIME ZONE 'UTC', ${STAMP}) AS changed_at
             FROM public.deed_templates
             WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`
       : sql`SELECT id::text AS id, status, current_version, approved_version, copied_from,
+           family_id::text AS family_id, language,
                    to_char(changed_at AT TIME ZONE 'UTC', ${STAMP}) AS changed_at
             FROM public.deed_templates
             WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid`;
@@ -127,13 +138,17 @@ export async function insertDeedTemplate(
     readonly definition: unknown;
     readonly copiedFrom: string | null;
     readonly actor: UserId;
+    /** The definition's language. */
+    readonly language: string;
+    /** For a translation, the family it joins; otherwise the template starts its own. */
+    readonly familyId?: string;
   },
 ): Promise<void> {
   await db.execute(sql`
     INSERT INTO public.deed_templates
-      (organization_id, id, status, current_version, copied_from, created_by)
+      (organization_id, id, status, current_version, copied_from, created_by, family_id, language)
     VALUES (${organizationId}::uuid, ${input.id}::uuid, 'draft', 1, ${input.copiedFrom},
-            ${input.actor}::uuid)`);
+            ${input.actor}::uuid, ${input.familyId ?? input.id}::uuid, ${input.language})`);
   await db.execute(sql`
     INSERT INTO public.deed_template_versions (organization_id, template_id, version, definition, saved_by)
     VALUES (${organizationId}::uuid, ${input.id}::uuid, 1, ${JSON.stringify(input.definition)}::jsonb,
@@ -196,6 +211,7 @@ export async function changeDeedTemplateStatus(
           WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid
             AND current_version = ${expectedVersion}::integer AND status <> 'retired'
           RETURNING id::text AS id, status, current_version, approved_version, copied_from,
+           family_id::text AS family_id, language,
                     to_char(changed_at AT TIME ZONE 'UTC', ${STAMP}) AS changed_at`)
       : await db.rows<Row>(sql`
           UPDATE public.deed_templates
@@ -203,6 +219,7 @@ export async function changeDeedTemplateStatus(
           WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid
             AND current_version = ${expectedVersion}::integer AND status <> 'retired'
           RETURNING id::text AS id, status, current_version, approved_version, copied_from,
+           family_id::text AS family_id, language,
                     to_char(changed_at AT TIME ZONE 'UTC', ${STAMP}) AS changed_at`);
   if (row === undefined) return conflict("The template was changed meanwhile. Read it again.");
   await event(db, organizationId, id, to, row.current_version, actor);
@@ -238,4 +255,21 @@ export async function replaceSiteDeedTemplates(
       INSERT INTO public.deed_template_sites (organization_id, site_id, template_id)
       VALUES (${organizationId}::uuid, ${siteId}::uuid, ${id}::uuid)`);
   }
+}
+
+/** The templates of a family (a template and its translations), by language. */
+export async function listDeedTemplateFamily(
+  db: Queryable,
+  organizationId: OrganizationId,
+  familyId: string,
+): Promise<readonly StoredDeedTemplate[]> {
+  if (!isOrganizationId(organizationId) || !UUID.test(familyId)) return [];
+  const rows = await db.rows<Row>(sql`
+    SELECT id::text AS id, status, current_version, approved_version, copied_from,
+           family_id::text AS family_id, language,
+           to_char(changed_at AT TIME ZONE 'UTC', ${STAMP}) AS changed_at
+    FROM public.deed_templates
+    WHERE organization_id = ${organizationId}::uuid AND family_id = ${familyId}::uuid
+    ORDER BY language`);
+  return Object.freeze(rows.map(stored));
 }

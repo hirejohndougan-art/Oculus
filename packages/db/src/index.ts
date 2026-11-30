@@ -599,5 +599,6 @@ export {
   changeDeedTemplateStatus,
   readSiteDeedTemplates,
   replaceSiteDeedTemplates,
+  listDeedTemplateFamily,
 } from "./deed-templates.js";
 export type { StoredDeedTemplate, DeedTemplateStatus } from "./deed-templates.js";
