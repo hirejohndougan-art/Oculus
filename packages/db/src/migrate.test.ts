@@ -80,6 +80,8 @@ const ALL_TABLES = [
   "sessions",
   "sign_in_known_sources",
   "sign_in_throttles",
+  "site_logo_events",
+  "site_logos",
   "site_password_events",
   "site_passwords",
   "site_themes",

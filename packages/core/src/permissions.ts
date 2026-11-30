@@ -406,7 +406,7 @@ export interface CustomRole {
 
 /**
  * The permissions a custom role may hold only together with the one that
- * lets its holder see what they act on. Migration 0129's CHECK says the same.
+ * lets its holder see what they act on. Migration 0143's CHECK says the same.
  */
 const CUSTOM_ROLE_NEEDS_VIEW: Readonly<
   Record<"records.view" | "donors.view", readonly CustomRolePermission[]>

@@ -35,6 +35,7 @@ import { STORED_FILE_TABLE_PRIVILEGES } from "./stored-files.js";
 import { FILE_SCAN_TABLE_PRIVILEGES } from "./file-scans.js";
 import { ACCESSION_TABLE_PRIVILEGES } from "./accessions.js";
 import { ACCESSION_FILE_TABLE_PRIVILEGES } from "./accession-files.js";
+import { SITE_LOGO_TABLE_PRIVILEGES } from "./site-logos.js";
 import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
 import { PENDING_CHANGE_TABLE_PRIVILEGES } from "./pending-changes.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
@@ -118,7 +119,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // The change log of people and roles (T-048, D-084): insert only.
   ...PEOPLE_TABLE_PRIVILEGES,
   // Custom roles (T-041a, D-121): made, changed and deleted (only while
-  // nobody holds one, 0129's guard); their change log insert only.
+  // nobody holds one, 0143's guard); their change log insert only.
   ...CUSTOM_ROLE_TABLE_PRIVILEGES,
   // Two-step alert notices (D-085): one row per alert, only ever added.
   ...ALERT_NOTICE_TABLE_PRIVILEGES,
@@ -144,6 +145,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // and adjusted; never deleted by the writer.
   themes: ["INSERT", "UPDATE"],
   site_themes: ["INSERT", "UPDATE"],
+  // A site's logo (T-079c, D-138): set, described, replaced or taken off; its log append-only.
+  ...SITE_LOGO_TABLE_PRIVILEGES,
 });
 
 /**
