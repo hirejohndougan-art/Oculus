@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+
+## 2026-11-30 16:16 CT — W12 — T-066a Deed scans: storage, service and staff API, with S-059b's site rule (Stage 2)
+- Result: done (both reviewed and merged)
+- What changed: merged integrate-T-066a (W4's autopilot/T-066a with main, and S-059b's one commit cherry-picked): deed scans kept with their accession (migration 0133, built as 0075), read with assets' files by the purge and the scan queue, the staff routes under `/api/accessions/:id/files` and the item's deed panel. Review fixes: deed scans follow D-148's site rule from their first commit on main; the download route uses main's stream counter (T-058a had moved it); D-130 corrected; tests for other-site people and for the purge with deed content.
+- Decisions: D-130 amended
+- Review: full, two independent subagents. T-066a: storage, purge, scan queue, migration and the public side sound (it ran the purge cases, now tests in the repository); one blocker, that every deed-scan path used the organization-wide donor rule Q-13 replaced, closed by merging S-059b with it. S-059b: safe; four low items and the first review's two filed as S-095, two of them choices for John (who may remove a two-site accession's scan; the panel's 403).
+- Gate: PASS on the branch merged with main at 542aaf4 · tests_passing 5889 measured there (floor then 5856). An earlier run failed 58 desktop tests only because my temporary folder was world-writable without the sticky bit, which S-034c's new settings-folder check refuses; with `chmod 1777` they pass. Main moved again during the gate (to a floor of 5942, 73 files); after the last merge I ran Prettier, lint, the type check and the deed, file, purge, accession and migration tests, not the whole gate again. The floor stays main's 5942: I did not raise it from arithmetic this time (see the entry below). The next gate on main should write its measured count · npm audit clean
+- Next: T-066c (deed signed in the change log), then T-066b and the accession screens; T-079c is unblocked (it carries T-066a)
+
 ## 2026-11-30 16:14 CT — F3 — S-082 Files added to a published asset: held by the approval step
 - Result: built, not reviewed (F3 reviews and merges it next, as John asked at 15:39 CT)
 - What changed: while the approval step is on, a file added to a published asset waits for someone who may publish it (the database writes the hold with the file's row; the public sites, downloads and IIIF leave it out), and taking a public file off waits the same way. Staff routes `GET /api/file-holds` and `POST /api/file-holds/:holdId/approve|reject|withdraw`; the admin's files panel shows waiting files with Approve, Reject and Take back, and says on a published record that added files go on its public site; the share screen says an accepted item follows its home site. Branch autopilot/S-082 (8682e7f3), base main.
