@@ -203,6 +203,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0131, D-180 | F1 | S-077: the file jobs' views built from a list of kinds of file that each migration adds to |
 | migration 0132, D-181, S-100 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-100 its follow-up task, if one is needed) |
 | D-182, S-101 | F4 | S-081 (S-101 its follow-up task, if one is needed) |
+| D-183, S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (S-102 its follow-up task, if one is needed) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
