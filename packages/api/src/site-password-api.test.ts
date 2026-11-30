@@ -8,6 +8,7 @@
 // person, site and password is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, newSiteId, type OrganizationId, type UserId } from "@oculus/core";
+import { sql } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { testKeyring } from "../../db/src/second-factor.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
@@ -105,7 +106,11 @@ function cookieToken(res: { headers: Record<string, unknown> }): string | undefi
 describe("setting and removing a site's password over HTTP", () => {
   it("is for a system manager with a recent sign-in; the password never comes back", async () => {
     const url = `/api/sites/${w.a2}/password`;
-    expect((await call("GET", url, { as: "root" })).json).toEqual({ protected: false, version: 0 });
+    expect((await call("GET", url, { as: "root" })).json).toEqual({
+      protected: false,
+      version: 0,
+      stored: "none",
+    });
     for (const who of ["manager", "cataloger"]) {
       expect((await call("PUT", url, { as: who, body: { password: SITE_PASSWORD } })).status).toBe(
         403,
@@ -121,7 +126,11 @@ describe("setting and removing a site's password over HTTP", () => {
     const set = await call("PUT", url, { as: "root", body: { password: SITE_PASSWORD } });
     expect([set.status, set.json]).toEqual([200, { protected: true, version: 1 }]);
     expect(set.res.body).not.toContain(SITE_PASSWORD);
-    expect((await call("GET", url, { as: "root" })).json).toEqual({ protected: true, version: 1 });
+    expect((await call("GET", url, { as: "root" })).json).toEqual({
+      protected: true,
+      version: 1,
+      stored: "current",
+    });
     // Another organization's site, or none: not found.
     expect(
       (
@@ -265,5 +274,24 @@ describe("unlocking a site over HTTP", () => {
     expect(waiting.status).toBe(429);
     expect(waiting.json.error).toBe("throttled");
     expect(Number(waiting.res.headers["retry-after"])).toBeGreaterThan(0);
+  });
+
+  it("says a stored password that can't be checked any more has to be set again (S-091)", async () => {
+    // As the owner: a hash with settings today's rules don't accept.
+    await w.db.execute(sql`
+      UPDATE public.site_passwords
+      SET password_hash = '$scrypt$ln=10,r=8,p=1$' || repeat('A', 22) || '$' || repeat('A', 43),
+          version = version + 1, set_at = clock_timestamp()
+      WHERE site_id = ${w.a1}::uuid`);
+    const told = await call("GET", `/api/sites/${w.a1}/password`, { as: "root" });
+    expect(told.json).toMatchObject({ protected: true, stored: "unusable" });
+    expect(told.res.body).not.toContain("scrypt");
+    const session = await fullSession(w.db, w.cataloger, w.a);
+    const r = await call("POST", `/api/sites/${w.a1}/unlock`, {
+      token: session.token,
+      body: { password: SITE_PASSWORD },
+    });
+    expect([r.status, r.json]).toEqual([409, { error: "password_unusable" }]);
+    expect(cookieToken(r.res)).toBeUndefined();
   });
 });
