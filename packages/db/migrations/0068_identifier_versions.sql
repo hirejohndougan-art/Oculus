@@ -184,4 +184,4 @@ WHERE v.identifiers IS NULL
   AND v.action <> 'delete'
   AND v.version = (SELECT max(w.version) FROM public.record_versions w
                    WHERE w.organization_id = v.organization_id AND w.record_id = v.record_id);
-ALTER TABLE public.record_versions ENABLE TRIGGER zzzz_record_versions_append_only;
+ALTER TABLE public.record_versions ENABLE ALWAYS TRIGGER zzzz_record_versions_append_only;

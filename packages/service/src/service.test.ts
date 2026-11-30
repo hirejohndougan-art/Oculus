@@ -2645,7 +2645,7 @@ describe("identifier versions after the S-061 review", () => {
       await q.execute(sql`UPDATE public.record_versions SET identifiers = NULL
         WHERE organization_id = ${org}::uuid AND record_id = ${record.id}::uuid`);
       await q.execute(
-        sql`ALTER TABLE public.record_versions ENABLE TRIGGER zzzz_record_versions_append_only`,
+        sql`ALTER TABLE public.record_versions ENABLE ALWAYS TRIGGER zzzz_record_versions_append_only`,
       );
     });
     // The migration's own backfill, as written in the file.
@@ -2676,7 +2676,11 @@ describe("identifier versions after the S-061 review", () => {
     expect(saved).toMatchObject({ version: 2, changed: true });
     const history = ok(await readVersions(s.owner, org, record.id)).versions;
     expect(history[1]?.changedFields).toEqual(["identifiers.object_number"]);
-    // The append-only rule is back on.
+    // The append-only rule is back on, firing always (S-015).
+    expect(
+      await s.owner.rows(sql`SELECT tgenabled::text AS mode FROM pg_catalog.pg_trigger
+        WHERE tgname = 'zzzz_record_versions_append_only'`),
+    ).toEqual([{ mode: "A" }]);
     await expect(
       s.owner.execute(sql`UPDATE public.record_versions SET identifiers = NULL
         WHERE organization_id = ${org}::uuid AND record_id = ${record.id}::uuid`),
