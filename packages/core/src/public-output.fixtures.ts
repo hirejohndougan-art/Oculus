@@ -23,6 +23,7 @@ import {
   type AccessionRegister,
   type OrganizationId,
 } from "./index.js";
+import { registryOf } from "./template-registry.fixtures.js";
 
 export const T = "2026-11-20T16:05:00.000Z";
 /** The one organization every fixture belongs to. */
@@ -106,7 +107,16 @@ export function record(
   extra: Readonly<Record<string, unknown>> = {},
   id: RecordId = newRecordId(),
 ): CatalogRecord {
-  const base = { id, title, organizationId: ORG, createdAt: T, updatedAt: T, fields };
+  // Every record names its template (T-012b); the fixtures' is TPL ("out").
+  const base = {
+    id,
+    title,
+    organizationId: ORG,
+    templateKey: "out",
+    createdAt: T,
+    updatedAt: T,
+    fields,
+  };
   const byKind: Record<RecordKind, Record<string, unknown>> = {
     object: {},
     archival_unit: { level: "item" satisfies ArchivalLevel },
@@ -192,7 +202,7 @@ export function effectiveOf(
 ): EffectiveRecord {
   // With the identifier checker, so public-type numbers reach the view
   // (D-022), and the records' identifiers, which hold them (D-038).
-  const result = effectiveRecord(id, records, () => tpl, {
+  const result = effectiveRecord(id, records, registryOf(tpl), {
     checkers: checkers,
     identifiers: identifiersFor(records),
   });

@@ -569,12 +569,22 @@ describe("records", () => {
 
   it("a record without a template key, or an invalid one, is refused before the database", async () => {
     await ready();
-    const keyless = ok(
-      createRecord({ organizationId: ARCHIVES, kind: "object", title: "No template" }),
+    const keyed = ok(
+      createRecord({
+        organizationId: ARCHIVES,
+        templateKey: "object-basic",
+        kind: "object",
+        title: "No template",
+      }),
     );
-    expect(codes(await insertRecordInTx(db, keyless))).toEqual(["no_template_key"]);
+    const { templateKey: _dropped, ...keyless } = keyed;
+    expect(codes(await insertRecordInTx(db, keyless))).toEqual(["template_key_required"]);
     expect(codes(await insertRecordInTx(db, { ...keyless, kind: "spaceship" }))).toEqual([
+      "template_key_required",
       "invalid_kind",
+    ]);
+    expect(codes(await insertRecordInTx(db, { ...keyed, templateKey: "Not A Key" }))).toEqual([
+      "invalid_template_key",
     ]);
   });
 
