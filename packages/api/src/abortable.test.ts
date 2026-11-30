@@ -14,14 +14,14 @@ function counting(): { controller: AbortController; listeners: () => number } {
   const { signal } = controller;
   const add = signal.addEventListener.bind(signal);
   const remove = signal.removeEventListener.bind(signal);
-  signal.addEventListener = ((...args: Parameters<typeof add>) => {
+  signal.addEventListener = (...args: Parameters<typeof add>) => {
     listeners++;
     add(...args);
-  }) as typeof signal.addEventListener;
-  signal.removeEventListener = ((...args: Parameters<typeof remove>) => {
+  };
+  signal.removeEventListener = (...args: Parameters<typeof remove>) => {
     listeners--;
     remove(...args);
-  }) as typeof signal.removeEventListener;
+  };
   return { controller, listeners: () => listeners };
 }
 
