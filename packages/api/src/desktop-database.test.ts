@@ -10,12 +10,8 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-<<<<<<< HEAD
 import { request as httpRequest } from "node:http";
 import { createServer as createTcpServer } from "node:net";
-import { tmpdir } from "node:os";
-=======
->>>>>>> origin/main
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { privateTempFolder } from "./desktop-folder.fixtures.js";
