@@ -176,3 +176,40 @@ export function useVersions(siteId: string, recordId: string, enabled: boolean) 
     enabled,
   });
 }
+
+/** A proposed change of a published record (T-035b, D-140), as the API lists it. */
+export interface Proposal {
+  readonly id: string;
+  readonly recordId: string;
+  readonly recordTitle: string | null;
+  readonly siteId: string | null;
+  readonly baseVersion: number;
+  readonly reason: string | null;
+  readonly proposedAt: string;
+  readonly state: string;
+}
+
+export const proposalsKey = ["proposals"] as const;
+
+/** The changes waiting for approval that the person may see (T-049). */
+export function useProposals(siteId: string) {
+  return useQuery({
+    queryKey: proposalsKey,
+    queryFn: () => api<{ changes: Proposal[] }>("/api/proposals", { site: siteId }),
+  });
+}
+
+/** Approves or rejects one change (the server checks the publish permission). */
+export function decideProposal(
+  siteId: string,
+  changeId: string,
+  decision: "approve" | "reject",
+  reason: string,
+) {
+  const trimmed = reason.trim();
+  return api<{ change: Proposal }>(`/api/proposals/${encodeURIComponent(changeId)}/${decision}`, {
+    site: siteId,
+    method: "POST",
+    body: trimmed === "" ? {} : { reason: trimmed },
+  });
+}
