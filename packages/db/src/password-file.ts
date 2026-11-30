@@ -12,8 +12,34 @@
  * function instead keeps the desktop's and the server's sign-in working
  * the same way on both.
  */
+import type { Stats } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import helper from "pgpass/lib/helper.js";
+import { createRequire } from "node:module";
+
+/** pgpass 1.0.5's line format, as its helper parses it. */
+interface PgpassEntry {
+  host: string;
+  port: string;
+  database: string;
+  user: string;
+  password: string;
+}
+
+/**
+ * The parts of pgpass 1.0.5's helper (MIT, https://github.com/hoegaarden/pgpass)
+ * used here: its file name, permission check, line parser and matcher. Its
+ * own reader isn't used: lines already read keep arriving after a match,
+ * so the last match wins, where libpq takes the first.
+ */
+interface PgpassHelper {
+  getFileName(env?: Readonly<Record<string, string | undefined>>): string;
+  usePgPass(stats: Stats, fileName?: string): boolean;
+  parseLine(line: string): PgpassEntry | null;
+  isValidEntry(entry: PgpassEntry): boolean;
+  match(info: Readonly<Record<string, string | number>>, entry: PgpassEntry): boolean;
+}
+
+const helper = createRequire(import.meta.url)("pgpass/lib/helper.js") as PgpassHelper;
 
 export interface PasswordLookup {
   host?: string | undefined;
