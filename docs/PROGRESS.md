@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:51 CT — W2 (sprint) — T-084b Site Design: drafts and publishing
+- Result: built, not reviewed (branch autopilot/T-084b, 28fa1a8; base autopilot/T-084a)
+- What changed: migration 0087 (`site_design_drafts`, one per site and part, and the append-only `site_design_publications`); service `readSiteDesignDraft`, `saveSiteThemeDraft`, `publishSiteDesign`, `discardSiteDesignDraft`; routes `GET /api/sites/:id/design`, `PUT .../design/theme`, `POST .../design/publish`, `DELETE .../design/draft`; the Design page saves to the draft and shows a bar to publish or discard.
+- Decisions: D-149
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db, service, api and admin 2429 passed, typecheck, lint and Prettier clean
+- Next: T-084c to T-084f (menus, pages, page templates, header and footer), each adding its part to the draft. For John: nothing.
+
 ## 2026-11-30 04:50 CT — build run (sprint) — T-080f1 Locked and restricted sites: the decision and the two pages
 - Result: built, not reviewed (branch autopilot/T-080f1, a801b4a, on autopilot/T-080a merged with autopilot/T-019d3); T-080f split into T-080f1 to T-080f4 (f2 to f4 filed)
 - What changed: `passwordPage` and `restrictedPage` (403, site's name only, the same for every path), `safeReturnPath` (no open redirect, including `/.//x`), the form rules in the site's stylesheet; D-152 sets the public access model (open, password, restricted) the gate builds on.
