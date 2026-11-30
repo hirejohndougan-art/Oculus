@@ -224,7 +224,24 @@ describe("GET /records/:id on a public host", () => {
       Object.fromEntries(
         Object.entries(headers).filter(([name]) => !["date", "x-request-id"].includes(name)),
       );
-    for (const id of [withdrawn, deleted, draft, newRecordId()]) {
+    // HEAD too (Fastify answers it for every GET route): the same headers, no body.
+    const unknownHead = await app.inject({
+      method: "HEAD",
+      url: "/no-such-path",
+      headers: { host: "127.0.0.1" },
+    });
+    expect(unknownHead.statusCode).toBe(404);
+    // Every case D-133 lists that this file can set up (shared items: public-api.shares.test.ts).
+    for (const id of [
+      withdrawn,
+      deleted,
+      draft,
+      unmapped,
+      otherSite,
+      otherOrg,
+      newRecordId(),
+      "not-an-id",
+    ]) {
       const reply = await get("127.0.0.1", `/records/${id}`);
       expect([id, reply.statusCode, reply.body, visible(reply.headers)]).toEqual([
         id,
@@ -234,6 +251,17 @@ describe("GET /records/:id on a public host", () => {
       ]);
       // Never its name: not in the body, the headers or anywhere else in the reply.
       expect(JSON.stringify([reply.headers, reply.body])).not.toContain("lantern");
+      const head = await app.inject({
+        method: "HEAD",
+        url: `/records/${id}`,
+        headers: { host: "127.0.0.1" },
+      });
+      expect([id, head.statusCode, head.body, visible(head.headers)]).toEqual([
+        id,
+        unknownHead.statusCode,
+        unknownHead.body,
+        visible(unknownHead.headers),
+      ]);
     }
   });
 
