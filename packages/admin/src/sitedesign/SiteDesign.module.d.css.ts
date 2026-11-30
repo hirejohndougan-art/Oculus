@@ -1,5 +1,6 @@
 // The class names of SiteDesign.module.css (checked by styles.test.ts).
 declare const styles: {
+  readonly blockLinks: string;
   readonly colorGrid: string;
   readonly colorInput: string;
   readonly colorRow: string;
@@ -13,6 +14,7 @@ declare const styles: {
   readonly menu: string;
   readonly menuList: string;
   readonly menuRow: string;
+  readonly pageRow: string;
   readonly swatch: string;
   readonly swatches: string;
   readonly themeCard: string;
