@@ -2680,3 +2680,370 @@ describe("the approval step (T-035a, D-137)", () => {
     expect(await stateOf(org, record.id)).toBe("published");
   });
 });
+
+describe("pending changes while the approval step is on (T-035b1, D-140)", () => {
+  const rootActor = () => {
+    const root = folks?.root;
+    if (root === undefined) throw new Error("No people yet.");
+    return actorOf(root);
+  };
+  const note = (record: CatalogRecord, text: string) => ({
+    ...record,
+    fields: { ...record.fields, note: text },
+  });
+
+  async function publishedRecord() {
+    await ready();
+    const org = await organization();
+    const { record } = await create(org, objectDraft());
+    ok(await service.publish(ctx(org), record.id, { expectedVersion: 1 }));
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    return { org, record };
+  }
+
+  it("holds a published record's edits, identifiers and restores; drafts are edited as before", async () => {
+    const { org, record } = await publishedRecord();
+    expect(
+      codes(
+        await service.updateRecord(ctx(org), record.id, note(record, "Changed."), {
+          expectedVersion: 2,
+        }),
+      ),
+    ).toEqual(["review_required"]);
+    expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(2);
+    // A restore of an older version, different from now: held too.
+    const { record: other } = await create(org, objectDraft());
+    ok(
+      await service.updateRecord(ctx(org), other.id, note(other, "Second."), {
+        expectedVersion: 1,
+      }),
+    );
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), false));
+    ok(await service.publish(ctx(org), other.id, { expectedVersion: 2 }));
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    expect(
+      codes(
+        await service.restoreVersion(ctx(org), other.id, 1, {
+          expectedVersion: 3,
+          confirmMadePublic: ["note"],
+        }),
+      ),
+    ).toEqual(["review_required"]);
+    expect(ok(await readVersions(s.owner, org, other.id)).versions).toHaveLength(3);
+    const { record: draft } = await create(org, objectDraft());
+    ok(
+      await service.updateRecord(ctx(org), draft.id, note(draft, "A draft edit."), {
+        expectedVersion: 1,
+      }),
+    );
+  });
+
+  it("is proposed, then approved by someone who may publish, through every check a save makes", async () => {
+    const { org, record } = await publishedRecord();
+    const proposed = ok(
+      await service.proposeRecordChange(
+        ctx(org),
+        record.id,
+        note(record, "Tin, glass and a wire handle."),
+        {
+          expectedVersion: 2,
+          reason: "The handle was found.",
+        },
+      ),
+    );
+    expect(proposed).toMatchObject({
+      state: "pending",
+      baseVersion: 2,
+      reason: "The handle was found.",
+    });
+    // Nothing public changed yet.
+    expect((await publicText(org, record.id)).text).not.toContain("wire handle");
+    expect(ok(await service.listPendingChanges(ctx(org, BOB))).map((c) => c.id)).toEqual([
+      proposed.id,
+    ]);
+    // One change of a record waits at a time.
+    expect(
+      codes(
+        await service.proposeRecordChange(ctx(org, BOB), record.id, note(record, "Other."), {
+          expectedVersion: 2,
+        }),
+      ),
+    ).toEqual(["already_pending"]);
+
+    const approved = ok(await service.approveRecordChange(ctx(org, BOB), proposed.id));
+    expect(approved.change).toMatchObject({ state: "approved", appliedVersion: 3 });
+    expect(approved.saved.version).toBe(3);
+    expect((await publicText(org, record.id)).text).toContain("wire handle");
+    const history = ok(await readVersions(s.owner, org, record.id)).versions;
+    expect(history.at(-1)).toMatchObject({
+      version: 3,
+      actor: BOB,
+      reason: "The handle was found.",
+    });
+    expect(await stateOf(org, record.id)).toBe("published");
+    expect(codes(await service.approveRecordChange(ctx(org, BOB), proposed.id))).toEqual([
+      "not_pending",
+    ]);
+  });
+
+  it("is rejected or withdrawn, and changes nothing", async () => {
+    const { org, record } = await publishedRecord();
+    const one = ok(
+      await service.proposeRecordChange(ctx(org), record.id, note(record, "No."), {
+        expectedVersion: 2,
+      }),
+    );
+    // Only the person who proposed it takes it back.
+    expect(codes(await service.withdrawRecordChange(ctx(org, BOB), one.id))).toEqual([
+      "not_permitted",
+    ]);
+    expect(ok(await service.withdrawRecordChange(ctx(org), one.id)).state).toBe("withdrawn");
+    const two = ok(
+      await service.proposeRecordChange(ctx(org), record.id, note(record, "Still no."), {
+        expectedVersion: 2,
+      }),
+    );
+    const rejected = ok(
+      await service.rejectRecordChange(ctx(org, BOB), two.id, {
+        reason: "Not what the label says.",
+      }),
+    );
+    expect(rejected).toMatchObject({
+      state: "rejected",
+      decisionReason: "Not what the label says.",
+    });
+    expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(2);
+    expect(ok(await service.listPendingChanges(ctx(org))).length).toBe(0);
+    expect(
+      await refusal(s.owner.execute(sql`DELETE FROM public.pending_record_changes`)),
+    ).toMatchObject({ code: "23000" });
+    expect(
+      await refusal(
+        s.owner.execute(sql`UPDATE public.pending_record_changes SET state = 'approved'
+          WHERE id = ${two.id}::uuid`),
+      ),
+    ).toMatchObject({ constraint: "pending_record_changes_guard" });
+  });
+
+  it("needs the publish permission to approve or reject, and the record unchanged since", async () => {
+    const { org, record } = await publishedRecord();
+    const cataloger = await folks?.member(org, "Carol");
+    if (cataloger === undefined || folks === undefined) throw new Error("no people");
+    await grant(service, folks.root, org, {
+      userId: cataloger,
+      role: "cataloger",
+      siteId: siteFor(org),
+    });
+    const carol = actorOf(cataloger);
+    const proposed = ok(
+      await service.proposeRecordChange(ctx(org, carol), record.id, note(record, "Carol's note."), {
+        expectedVersion: 2,
+      }),
+    );
+    expect(codes(await service.approveRecordChange(ctx(org, carol), proposed.id))).toEqual([
+      "not_permitted",
+    ]);
+    expect(codes(await service.rejectRecordChange(ctx(org, carol), proposed.id))).toEqual([
+      "not_permitted",
+    ]);
+    // The record moves on (withdrawn and published again): the change is stale.
+    ok(await service.withdraw(ctx(org), record.id, { expectedVersion: 2 }));
+    ok(await service.submitForReview(ctx(org), record.id, { expectedVersion: 3 }));
+    ok(await service.publish(ctx(org), record.id, { expectedVersion: 4 }));
+    expect(codes(await service.approveRecordChange(ctx(org, BOB), proposed.id))).toContain(
+      "version_conflict",
+    );
+    expect(ok(await service.readPendingChange(ctx(org), proposed.id)).state).toBe("pending");
+  });
+
+  it("is only for published records while the step is on, and another organization's is unknown", async () => {
+    await ready();
+    const org = await organization();
+    const { record } = await create(org, objectDraft());
+    expect(
+      codes(
+        await service.proposeRecordChange(ctx(org), record.id, note(record, "x"), {
+          expectedVersion: 1,
+        }),
+      ),
+    ).toEqual(["no_review_step"]);
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    expect(
+      codes(
+        await service.proposeRecordChange(ctx(org), record.id, note(record, "x"), {
+          expectedVersion: 1,
+        }),
+      ),
+    ).toEqual(["not_published"]);
+    const other = await publishedRecord();
+    const theirs = ok(
+      await service.proposeRecordChange(ctx(other.org), other.record.id, note(other.record, "y"), {
+        expectedVersion: 2,
+      }),
+    );
+    expect(codes(await service.readPendingChange(ctx(org), theirs.id))).toEqual(["unknown_change"]);
+    expect(codes(await service.approveRecordChange(ctx(org), theirs.id))).toEqual([
+      "unknown_change",
+    ]);
+  });
+
+  // The Stage 2 review's findings (W13).
+  const unitOf = async (
+    org: OrganizationId,
+    title: string,
+    level: string,
+    parentId?: RecordId,
+    provenance?: string,
+  ) =>
+    (
+      await create(org, {
+        kind: "archival_unit",
+        level,
+        ...(parentId === undefined ? {} : { parentId }),
+        title,
+        templateKey: "pub-unit",
+        fields: { rights: { uri: INC }, ...(provenance === undefined ? {} : { provenance }) },
+      })
+    ).record;
+
+  it("holds an edit of an unpublished record that a published record below it shows values from", async () => {
+    await ready();
+    const org = await organization();
+    const fonds = await unitOf(org, "Invented Fonds", "fonds", undefined, "Gift of one family.");
+    const series = await unitOf(org, "Invented series", "series", fonds.id);
+    ok(await service.publish(ctx(org), series.id, { expectedVersion: 1 }));
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    expect((await publicText(org, series.id)).text).toContain("Gift of one family.");
+    // The fonds is a draft, but its provenance is public on the series.
+    const edited = {
+      ...fonds,
+      fields: { ...fonds.fields, provenance: "Gift of another family." },
+    };
+    expect(
+      codes(await service.updateRecord(ctx(org), fonds.id, edited, { expectedVersion: 1 })),
+    ).toEqual(["review_required"]);
+    expect((await publicText(org, series.id)).text).toContain("Gift of one family.");
+    // It is proposed and approved like a published record's change.
+    const proposed = ok(
+      await service.proposeRecordChange(ctx(org), fonds.id, edited, { expectedVersion: 1 }),
+    );
+    expect((await publicText(org, series.id)).text).toContain("Gift of one family.");
+    ok(await service.approveRecordChange(ctx(org, BOB), proposed.id));
+    expect((await publicText(org, series.id)).text).toContain("Gift of another family.");
+    // A draft with nothing published below it is edited as before.
+    const alone = await unitOf(org, "Invented Other Fonds", "fonds");
+    ok(
+      await service.updateRecord(
+        ctx(org),
+        alone.id,
+        { ...alone, title: "Invented Other Fonds, renamed" },
+        { expectedVersion: 1 },
+      ),
+    );
+  });
+
+  it("approves a change of a published record's numbers only (no new version)", async () => {
+    const { org, record } = await publishedRecord();
+    const proposed = ok(
+      await service.proposeRecordChange(ctx(org), record.id, record, {
+        expectedVersion: 2,
+        identifiers: {
+          current: [{ type: "object_number", value: "INV-35", primary: true }],
+          former: [],
+        },
+      }),
+    );
+    const approved = ok(await service.approveRecordChange(ctx(org, BOB), proposed.id));
+    expect(approved.change).toMatchObject({ state: "approved", appliedVersion: 2 });
+    expect(approved.saved.version).toBe(2);
+    // A draft that changes nothing isn't a proposal.
+    expect(
+      codes(await service.proposeRecordChange(ctx(org), record.id, record, { expectedVersion: 2 })),
+    ).toEqual(["no_change"]);
+  });
+
+  it("takes only a proposal its proposer could have saved: no move under what they can't see, no stale or invalid draft", async () => {
+    await ready();
+    const org = await organization();
+    if (folks === undefined) throw new Error("not ready");
+    const first = await unitOf(org, "Invented First Fonds", "fonds", undefined, "First gift.");
+    const second = await unitOf(org, "Invented Second Fonds", "fonds", undefined, "Second gift.");
+    const seriesA = await unitOf(org, "Invented series A", "series", first.id);
+    const seriesB = await unitOf(org, "Invented series B", "series", second.id);
+    const file = await unitOf(org, "Invented file", "file", seriesA.id);
+    ok(await service.publish(ctx(org), file.id, { expectedVersion: 1 }));
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    // Carol reviews only below the two series: she can't see either fonds.
+    const person = await folks.member(org, "Carol");
+    for (const scope of [seriesA.id, seriesB.id]) {
+      await grant(service, folks.root, org, {
+        userId: person,
+        role: "reviewer",
+        siteId: siteFor(org),
+        scope,
+      });
+    }
+    const carol = actorOf(person);
+    // Moving the file under series B would put out the second fonds' value.
+    // Approved by someone who sees everything, it would have gone through.
+    expect(
+      codes(
+        await service.proposeRecordChange(
+          ctx(org, carol),
+          file.id,
+          { ...file, parentId: seriesB.id },
+          { expectedVersion: 2 },
+        ),
+      ),
+    ).toEqual(["inherits_from_hidden"]);
+    expect(
+      codes(
+        await service.proposeRecordChange(
+          ctx(org, carol),
+          file.id,
+          { ...file, title: "Invented file, renamed" },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect(ok(await service.listPendingChanges(ctx(org))).length).toBe(0);
+    // What she could save, she may propose; nothing was written by the try.
+    const fine = ok(
+      await service.proposeRecordChange(
+        ctx(org, carol),
+        file.id,
+        { ...file, title: "Invented file, renamed" },
+        { expectedVersion: 2 },
+      ),
+    );
+    expect(fine.state).toBe("pending");
+    expect(ok(await readVersions(s.owner, org, file.id)).versions).toHaveLength(2);
+    expect((await publicText(org, file.id)).text).not.toContain("renamed");
+  });
+
+  it("shows proposals only to people who may edit or publish the record", async () => {
+    const { org, record } = await publishedRecord();
+    if (folks === undefined) throw new Error("not ready");
+    const proposed = ok(
+      await service.proposeRecordChange(ctx(org), record.id, note(record, "Not yet public."), {
+        expectedVersion: 2,
+      }),
+    );
+    const person = await folks.member(org, "Dana");
+    await grant(service, folks.root, org, {
+      userId: person,
+      role: "read_only",
+      siteId: siteFor(org),
+    });
+    const dana = actorOf(person);
+    // She may read the record, but not a draft of it waiting for review.
+    expect(codes(await service.readPendingChange(ctx(org, dana), proposed.id))).toEqual([
+      "unknown_change",
+    ]);
+    expect(ok(await service.listPendingChanges(ctx(org, dana)))).toEqual([]);
+    expect(codes(await service.rejectRecordChange(ctx(org, dana), proposed.id))).toEqual([
+      "not_permitted",
+    ]);
+    expect(ok(await service.readPendingChange(ctx(org, BOB), proposed.id)).state).toBe("pending");
+  });
+});

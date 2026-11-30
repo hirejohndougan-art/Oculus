@@ -51,6 +51,7 @@ const ALL_TABLES = [
   "organization_members",
   "organizations",
   "password_resets",
+  "pending_record_changes",
   "people_events",
   "record_identifiers",
   "record_shares",
