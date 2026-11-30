@@ -220,7 +220,11 @@ describe("the gate", () => {
     expect((await get("/no-such-path", { accept: HTML, cookie })).statusCode).toBe(404);
     // A return path that would leave the host goes home.
     const away = await unlock(SITE_PASSWORD, "//evil.example/x");
-    expect(away.headers.location).toBe("/");
+    expect([
+      away.statusCode,
+      away.headers.location,
+      away.statusCode === 303 ? "" : away.body,
+    ]).toEqual([303, "/", ""]);
     // A new password ends the unlock.
     await setPassword("a new invented passphrase 2026");
     expect((await get(`/records/${published}`, { cookie })).statusCode).toBe(403);

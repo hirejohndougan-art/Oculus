@@ -27,7 +27,17 @@
  * - **The password page and the restricted page** (T-080f1, D-152): what
  *   every page request on a locked or restricted site gets, whatever its
  *   path. They name the site only, never a record (D-133), and are `403`.
- *   The gate that sends them is T-080f3's; here they are only drawn.
+ * - **The gate** (T-080f3, D-152; `gate`, given to `buildServer` as
+ *   `publicGate`): before every route and the page-not-found page, a site
+ *   whose public access is `password` (and no valid visitor cookie) or
+ *   `restricted` answers that page, or one JSON `403` (`site_locked`,
+ *   `site_restricted`) for data, the same for every path. `/site.css`,
+ *   `/site/logo` and the unlock post stay served. The setting and the
+ *   unlocks are read on the writer's pool (`accessDb`), never the reader's.
+ * - **The unlock** (`POST /site/unlock`): an 8 KiB HTML form on the site's
+ *   own host (the server's Origin check), the site's password and the path
+ *   to go back to; the right one sets `__Host-oculus_visitor` (7 days) and
+ *   answers `303` to `safeReturnPath`; otherwise the password page says why.
  */
 import {
   contrastReport,
