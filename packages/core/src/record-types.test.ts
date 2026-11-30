@@ -235,6 +235,7 @@ describe("records name their type", () => {
       id: A,
       title: "Chair",
       organizationId: ORG,
+      templateKey: "t",
       createdAt: T,
       updatedAt: T,
       fields: {},

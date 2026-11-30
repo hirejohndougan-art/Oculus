@@ -318,8 +318,6 @@ export type {
   EffectiveOptions,
   PublicField,
   PublicRecord,
-  TemplateLookup,
-  TemplateSource,
   RecordLookup,
 } from "./effective.js";
 

@@ -21,10 +21,11 @@ import {
   type FieldTemplate,
   type FieldValue,
   type RecordId,
-  type TemplateLookup,
+  type TemplateRegistry,
   newOrganizationId,
 } from "./index.js";
 import { accessionsFor } from "./public-output.fixtures.js";
+import { registryOf } from "./template-registry.fixtures.js";
 
 const ORG = newOrganizationId();
 
@@ -42,6 +43,7 @@ function unit(
     title,
     level,
     organizationId: ORG,
+    templateKey: "public-note",
     createdAt: T,
     updatedAt: T,
     fields,
@@ -68,6 +70,36 @@ function template(fields: FieldDefinition[], key = "t"): FieldTemplate {
 const PUBLIC_NOTE = template([def("note", "public")], "public-note");
 const STAFF_NOTE = template([def("note", "staff")], "staff-note");
 
+/** The registry of one template, for records that name it. */
+const all = (t: FieldTemplate): TemplateRegistry => registryOf(t);
+
+/**
+ * Has each of `records` name the template `pick` gives it (a template object
+ * whose key another one already uses gets its own key), and gives their
+ * registry: how tests give different units different templates (T-012b).
+ */
+function keyed(
+  records: readonly CatalogRecord[],
+  pick: (r: CatalogRecord) => FieldTemplate,
+): TemplateRegistry {
+  const keys = new Map<FieldTemplate, string>();
+  const used = new Set<string>();
+  const list: FieldTemplate[] = [];
+  for (const r of records) {
+    const t = pick(r);
+    let key = keys.get(t);
+    if (key === undefined) {
+      key = t.key;
+      for (let n = 2; used.has(key); n += 1) key = `${t.key}-${String(n)}`;
+      keys.set(t, key);
+      used.add(key);
+      list.push({ ...t, key, label: key });
+    }
+    (r as { templateKey: string }).templateKey = key;
+  }
+  return registryOf(...list);
+}
+
 function codeOf(r: ReturnType<typeof effectiveRecord>): string | undefined {
   return r.ok ? undefined : r.issues[0]?.code;
 }
@@ -76,7 +108,7 @@ function codeOf(r: ReturnType<typeof effectiveRecord>): string | undefined {
 function staffAbovePublic() {
   const fonds = unit("Fonds", "fonds", undefined, { note: "Donor's home address" });
   const item = unit("Item", "item", fonds);
-  const lookup: TemplateLookup = (r) => (r.id === fonds.id ? STAFF_NOTE : PUBLIC_NOTE);
+  const lookup = keyed([item, fonds], (r) => (r.id === fonds.id ? STAFF_NOTE : PUBLIC_NOTE));
   return { fonds, item, lookup };
 }
 
@@ -101,64 +133,28 @@ describe("staff values can't be made public", () => {
     }
   });
 
-  it("by mutating the template inside the template lookup", () => {
-    // The same template object is returned for both records, made public in between.
+  it("by mutating the template after the registry was made", () => {
+    // The registry keeps its own validated copies (D-029), so making the
+    // caller's object public afterwards changes nothing.
     const shared = { ...STAFF_NOTE, fields: [{ ...def("note", "staff") }] };
     const fonds = unit("Fonds", "fonds", undefined, { note: "Private" });
     const item = unit("Item", "item", fonds);
-    const lookup: TemplateLookup = (r) => {
-      if (r.id === fonds.id) {
-        const first = shared.fields[0];
-        if (first !== undefined) (first as { visibility: string }).visibility = "public";
-      }
-      return shared;
-    };
-    const r = effectiveRecord(item.id, [item, fonds], lookup);
-    expect(r.ok && r.value.entries[0]?.visibility).toBe("staff");
-  });
-
-  it("by returning one template object for every record and making it staff in between", () => {
-    // Public when asked for the item, staff when asked for the fonds: the
-    // fonds' value is staff where it is stored, so it must stay staff.
-    const shared = { ...PUBLIC_NOTE, fields: [{ ...def("note", "public") }] };
-    const fonds = unit("Fonds", "fonds", undefined, { note: "Donor's home address" });
-    const item = unit("Item", "item", fonds);
-    const lookup: TemplateLookup = (r) => {
-      const first = shared.fields[0];
-      if (first !== undefined) {
-        (first as { visibility: string }).visibility = r.id === fonds.id ? "staff" : "public";
-      }
-      return shared;
-    };
-    const r = effectiveRecord(item.id, [item, fonds], lookup);
+    const registry = keyed([item, fonds], () => shared);
+    const first = shared.fields[0];
+    if (first !== undefined) (first as { visibility: string }).visibility = "public";
+    const r = effectiveRecord(item.id, [item, fonds], registry);
     expect(r.ok && r.value.entries[0]?.visibility).toBe("staff");
     expect(r.ok && publicView(r.value)?.fields).toEqual({});
   });
 
-  it("by a Proxy template that answers differently each time", () => {
-    const { fonds, item } = staffAbovePublic();
-    const proxy = new Proxy(STAFF_NOTE, {});
-    const r = effectiveRecord(item.id, [item, fonds], (rec) =>
-      rec.id === fonds.id ? proxy : PUBLIC_NOTE,
-    );
-    expect(codeOf(r)).toBe("invalid_template");
+  it("by a Proxy template, which no registry takes", () => {
+    expect(indexTemplates([new Proxy(STAFF_NOTE, {})]).ok).toBe(false);
   });
 
-  it("by using a different template for the fonds than the one that marked it staff (no template at all)", () => {
+  it("by naming a template the registry doesn't hold for the fonds", () => {
     const { fonds, item } = staffAbovePublic();
-    const r = effectiveRecord(item.id, [item, fonds], (rec) =>
-      rec.id === fonds.id ? undefined : PUBLIC_NOTE,
-    );
-    expect(codeOf(r)).toBe("no_template");
-  });
-
-  it("by a template lookup that throws a non-Error", () => {
-    const { fonds, item } = staffAbovePublic();
-    const r = effectiveRecord(item.id, [item, fonds], () => {
-      // eslint-disable-next-line @typescript-eslint/only-throw-error -- the attack
-      throw { toString: () => "boom" };
-    });
-    expect(codeOf(r)).toBe("template_lookup_failed");
+    const r = effectiveRecord(item.id, [item, { ...fonds, templateKey: "gone" }], all(PUBLIC_NOTE));
+    expect(codeOf(r)).toBe("unknown_template");
   });
 });
 
@@ -169,7 +165,7 @@ describe("inherited values can't be faked", () => {
     const proto = Object.prototype as Record<string, unknown>;
     proto.note = "Planted";
     try {
-      const r = effectiveRecord(item.id, [item, fonds], () => PUBLIC_NOTE);
+      const r = effectiveRecord(item.id, [item, fonds], all(PUBLIC_NOTE));
       expect(r.ok && r.value.fields).toEqual({});
     } finally {
       delete proto.note;
@@ -182,7 +178,7 @@ describe("inherited values can't be faked", () => {
       fields: undefined,
     });
     const item = unit("Item", "item", fonds as ArchivalUnitRecord);
-    const r = effectiveRecord(item.id, [item, fonds as CatalogRecord], () => PUBLIC_NOTE);
+    const r = effectiveRecord(item.id, [item, fonds as CatalogRecord], all(PUBLIC_NOTE));
     expect(codeOf(r)).toBe("invalid_parent");
   });
 
@@ -197,7 +193,7 @@ describe("inherited values can't be faked", () => {
       },
     });
     const item = unit("Item", "item", fonds);
-    const r = effectiveRecord(item.id, [item, fonds], () => PUBLIC_NOTE);
+    const r = effectiveRecord(item.id, [item, fonds], all(PUBLIC_NOTE));
     expect(codeOf(r)).toBe("invalid_parent");
     expect(reads).toBe(0);
   });
@@ -207,27 +203,27 @@ describe("inherited values can't be faked", () => {
     const item = unit("Item", "item", fonds);
     const withGetter = { ...fonds };
     Object.defineProperty(withGetter, "id", { enumerable: true, get: () => fonds.id });
-    expect(codeOf(effectiveRecord(item.id, [item, withGetter], () => PUBLIC_NOTE))).toBe(
+    expect(codeOf(effectiveRecord(item.id, [item, withGetter], all(PUBLIC_NOTE)))).toBe(
       "unreadable_entry",
     );
-    expect(codeOf(effectiveRecord(item.id, [item, new Proxy(fonds, {})], () => PUBLIC_NOTE))).toBe(
+    expect(codeOf(effectiveRecord(item.id, [item, new Proxy(fonds, {})], all(PUBLIC_NOTE)))).toBe(
       "unreadable_entry",
     );
     // A twin hidden behind a getter id can't make the real parent look unique.
     const twin = { ...fonds, title: "Twin" };
     Object.defineProperty(twin, "id", { enumerable: true, get: () => fonds.id });
-    expect(codeOf(effectiveRecord(item.id, [item, fonds, twin], () => PUBLIC_NOTE))).toBe(
+    expect(codeOf(effectiveRecord(item.id, [item, fonds, twin], all(PUBLIC_NOTE)))).toBe(
       "unreadable_entry",
     );
     const holes = [item, fonds] as CatalogRecord[];
     holes.length = 3;
-    expect(codeOf(effectiveRecord(item.id, holes, () => PUBLIC_NOTE))).toBe("unreadable_entry");
+    expect(codeOf(effectiveRecord(item.id, holes, all(PUBLIC_NOTE)))).toBe("unreadable_entry");
     expect(
       codeOf(
         effectiveRecord(
           item.id,
           [item, fonds, "x"] as unknown as CatalogRecord[],
-          () => PUBLIC_NOTE,
+          all(PUBLIC_NOTE),
         ),
       ),
     ).toBe("unreadable_entry");
@@ -245,9 +241,9 @@ describe("inherited values can't be faked", () => {
         return fonds;
       },
     });
-    expect(codeOf(effectiveRecord(item.id, list, () => PUBLIC_NOTE))).toBe("unreadable_entry");
+    expect(codeOf(effectiveRecord(item.id, list, all(PUBLIC_NOTE)))).toBe("unreadable_entry");
     expect(reads).toBe(0);
-    expect(codeOf(effectiveRecord(item.id, new Proxy([item, fonds], {}), () => PUBLIC_NOTE))).toBe(
+    expect(codeOf(effectiveRecord(item.id, new Proxy([item, fonds], {}), all(PUBLIC_NOTE)))).toBe(
       "not_a_list",
     );
   });
@@ -255,21 +251,11 @@ describe("inherited values can't be faked", () => {
   it("by a forged lookup object", () => {
     const item = unit("Item", "item");
     const forged = { size: 1 } as unknown as readonly CatalogRecord[];
-    expect(codeOf(effectiveRecord(item.id, forged, () => PUBLIC_NOTE))).toBe("not_a_list");
+    expect(codeOf(effectiveRecord(item.id, forged, all(PUBLIC_NOTE)))).toBe("not_a_list");
   });
 });
 
 describe("the caller's objects can't change the result once read", () => {
-  it("a record changed inside the template lookup doesn't change what was read", () => {
-    const fonds = unit("Fonds", "fonds", undefined, { note: "Original" });
-    const item = unit("Item", "item", fonds);
-    const r = effectiveRecord(item.id, [item, fonds], () => {
-      (fonds.fields as Record<string, FieldValue>).note = "Changed";
-      return PUBLIC_NOTE;
-    });
-    expect(r.ok && r.value.fields.note).toBe("Original");
-  });
-
   it("an index is a snapshot: changes to the input after indexing are not seen", () => {
     const fonds = unit("Fonds", "fonds", undefined, { note: "First" });
     const item = unit("Item", "item", fonds);
@@ -277,7 +263,7 @@ describe("the caller's objects can't change the result once read", () => {
     if (!index.ok) throw new Error("not indexed");
     (fonds.fields as Record<string, FieldValue>).note = "Changed";
     (fonds as { id: RecordId }).id = newRecordId();
-    const r = effectiveRecord(item.id, index.value, () => PUBLIC_NOTE);
+    const r = effectiveRecord(item.id, index.value, all(PUBLIC_NOTE));
     expect(r.ok && r.value.fields.note).toBe("First");
     expect(r.ok && r.value.chain[0]?.id).not.toBe(fonds.id);
   });
@@ -289,9 +275,9 @@ describe("the caller's objects can't change the result once read", () => {
     const index = indexRecords([a, b, fonds]);
     if (!index.ok) throw new Error("not indexed");
     (fonds.fields as Record<string, FieldValue>).note = "Second";
-    const first = effectiveRecord(a.id, index.value, () => PUBLIC_NOTE);
+    const first = effectiveRecord(a.id, index.value, all(PUBLIC_NOTE));
     (fonds.fields as Record<string, FieldValue>).note = "Third";
-    const second = effectiveRecord(b.id, index.value, () => PUBLIC_NOTE);
+    const second = effectiveRecord(b.id, index.value, all(PUBLIC_NOTE));
     expect(first.ok && first.value.fields.note).toBe("First");
     expect(second.ok && second.value.fields.note).toBe("First");
   });
@@ -301,7 +287,7 @@ describe("the caller's objects can't change the result once read", () => {
     const item = unit("Item", "item", fonds);
     const index = indexRecords([item, { ...fonds, title: " bad" }]);
     if (!index.ok) throw new Error("not indexed");
-    expect(codeOf(effectiveRecord(item.id, index.value, () => PUBLIC_NOTE))).toBe("invalid_parent");
+    expect(codeOf(effectiveRecord(item.id, index.value, all(PUBLIC_NOTE)))).toBe("invalid_parent");
   });
 });
 
@@ -316,7 +302,7 @@ describe("hostile shapes stay bounded", () => {
     const first = ids[0];
     if (first === undefined) throw new Error("no ids");
     // Deeper than the limit before the loop closes, so the depth check stops it.
-    expect(codeOf(effectiveRecord(first, units, () => PUBLIC_NOTE))).toBe("too_deep");
+    expect(codeOf(effectiveRecord(first, units, all(PUBLIC_NOTE)))).toBe("too_deep");
   });
 
   it("a repeatable inherited list that breaks the receiving template hundreds of times is dropped, not half-kept", () => {
@@ -342,8 +328,10 @@ describe("hostile shapes stay bounded", () => {
     const values = optionList(500).map((o) => o.value);
     const fonds = unit("Fonds", "fonds", undefined, { tags: values, note: "Fine" });
     const item = unit("Item", "item", fonds);
-    const r = effectiveRecord(item.id, [item, fonds], (rec) =>
-      rec.id === fonds.id ? parentT : childT,
+    const r = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], (rec) => (rec.id === fonds.id ? parentT : childT)),
     );
     if (!r.ok) throw new Error(JSON.stringify(r.issues));
     // The check stopped early (too many problems), so no inherited value is trusted.
@@ -375,7 +363,7 @@ describe("public output only comes from publicView", () => {
       [def("note", "public"), def("creator", "public"), def("secret", "staff")],
       "item",
     );
-    const lookup: TemplateLookup = (r) => (r.id === fonds.id ? fondsT : itemT);
+    const lookup = keyed([item, fonds], (r) => (r.id === fonds.id ? fondsT : itemT));
     const r = effectiveRecord(item.id, [item, fonds], lookup);
     if (!r.ok) throw new Error("failed");
     return r.value;
@@ -409,8 +397,10 @@ describe("public output only comes from publicView", () => {
     const fondsT = template([{ ...def("note", "staff"), kind: "long_text" }], "fonds");
     const fonds = unit("Fonds", "fonds", undefined, { note: "Quoted secret" });
     const item = unit("Item", "item", fonds);
-    const r = effectiveRecord(item.id, [item, fonds], (rec) =>
-      rec.id === fonds.id ? fondsT : PUBLIC_NOTE,
+    const r = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], (rec) => (rec.id === fonds.id ? fondsT : PUBLIC_NOTE)),
     );
     if (!r.ok) throw new Error("failed");
     expect(r.value.notes).toHaveLength(1);
@@ -436,25 +426,30 @@ describe("the publish check can't be passed with staff-only rights", () => {
   function withRights(ownRights = false) {
     const fonds = unit("Fonds", "fonds", undefined, { rights: RIGHTS });
     const item = unit("Item", "item", fonds, ownRights ? { rights: RIGHTS } : {});
-    const r = effectiveRecord(item.id, [item, fonds], () => template([rightsDef()]));
+    const r = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], () => template([rightsDef()])),
+    );
     if (!r.ok) throw new Error("failed");
     return r.value;
   }
 
   it("a template can't mark rights staff, so strictest visibility can't hide inherited rights", () => {
     // Templates refuse a staff `rights` field (T-007a), so the staff case can
-    // only come from a left-over key, below. Here the fonds' template is refused.
-    const fonds = unit("Fonds", "fonds", undefined, { rights: RIGHTS });
-    const item = unit("Item", "item", fonds);
-    const r = effectiveRecord(item.id, [item, fonds], (rec) =>
-      template([rightsDef(rec.id === fonds.id ? "staff" : "public")], "t"),
-    );
-    expect(codeOf(r)).toBe("invalid_template");
+    // only come from a left-over key, below. Here the fonds' template is
+    // refused, so no registry can hold it.
+    const made = indexTemplates([template([rightsDef("staff")], "t")]);
+    expect(made.ok ? [] : made.issues.map((i) => i.code)).toContain("rights_not_public");
   });
 
   it("refuses rights stored under a key the record's template doesn't have (left over, so staff)", () => {
     const item = unit("Item", "item", undefined, { rights: RIGHTS });
-    const r = effectiveRecord(item.id, [item], () => template([def("note", "public")]));
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => template([def("note", "public")])),
+    );
     if (!r.ok) throw new Error("failed");
     expect(r.value.fields.rights).toEqual(RIGHTS);
     expect(r.value.entries[0]).toMatchObject({
@@ -483,7 +478,11 @@ describe("the publish check can't be passed with staff-only rights", () => {
       rights: { uri: "https://rightsstatements.org/page/InC/1.0/" },
     });
     const item = unit("Item", "item", fonds);
-    const r = effectiveRecord(item.id, [item, fonds], () => template([rightsDef()]));
+    const r = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], () => template([rightsDef()])),
+    );
     if (!r.ok) throw new Error("failed");
     expect(r.value.fields).toEqual({});
     expect(r.value.notes[0]?.code).toBe("not_valid_here");
@@ -492,7 +491,11 @@ describe("the publish check can't be passed with staff-only rights", () => {
 
   it("reports missing rights as missing", () => {
     const item = unit("Item", "item");
-    const r = effectiveRecord(item.id, [item], () => template([rightsDef()]));
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => template([rightsDef()])),
+    );
     if (!r.ok) throw new Error("failed");
     expect(effectivePublishIssues(r.value).map((i) => i.code)).toEqual(["rights_missing"]);
   });
@@ -507,18 +510,18 @@ describe("plug-in checkers run on inherited values", () => {
   it("an inherited value a checker refuses is left out, with a note", () => {
     const fonds = unit("Fonds", "fonds", undefined, { note: "bad" });
     const item = unit("Item", "item", fonds);
-    const r = effectiveRecord(item.id, [item, fonds], () => PUBLIC_NOTE, { checkers: refuseBad });
+    const r = effectiveRecord(item.id, [item, fonds], all(PUBLIC_NOTE), { checkers: refuseBad });
     expect(r.ok && r.value.fields).toEqual({});
     expect(r.ok && r.value.notes[0]?.code).toBe("not_valid_here");
     // Without the checker, the same value is inherited.
-    const plain = effectiveRecord(item.id, [item, fonds], () => PUBLIC_NOTE);
+    const plain = effectiveRecord(item.id, [item, fonds], all(PUBLIC_NOTE));
     expect(plain.ok && plain.value.fields).toEqual({ note: "bad" });
   });
 
   it("a checker that throws makes the inherited value fail, not pass", () => {
     const fonds = unit("Fonds", "fonds", undefined, { note: "fine" });
     const item = unit("Item", "item", fonds);
-    const r = effectiveRecord(item.id, [item, fonds], () => PUBLIC_NOTE, {
+    const r = effectiveRecord(item.id, [item, fonds], all(PUBLIC_NOTE), {
       checkers: {
         text: () => {
           throw new Error("boom");
@@ -531,11 +534,11 @@ describe("plug-in checkers run on inherited values", () => {
   it("options that can't be read plainly fail instead of skipping the checks", () => {
     const item = unit("Item", "item");
     const proxy = new Proxy({ checkers: refuseBad }, {});
-    expect(codeOf(effectiveRecord(item.id, [item], () => PUBLIC_NOTE, proxy))).toBe(
+    expect(codeOf(effectiveRecord(item.id, [item], all(PUBLIC_NOTE), proxy))).toBe(
       "invalid_options",
     );
     const getter = Object.defineProperty({}, "checkers", { get: () => refuseBad });
-    expect(codeOf(effectiveRecord(item.id, [item], () => PUBLIC_NOTE, getter))).toBe(
+    expect(codeOf(effectiveRecord(item.id, [item], all(PUBLIC_NOTE), getter))).toBe(
       "invalid_options",
     );
   });
@@ -558,7 +561,12 @@ describe("checkers can't change what was checked", () => {
         return value === "Bad" ? [{ code: "refused", message: "Refused." }] : [];
       },
     };
-    const r = effectiveRecord(item.id, [item, fonds], () => both, { checkers });
+    const r = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], () => both),
+      { checkers },
+    );
     if (!r.ok) throw new Error("failed");
     expect(r.value.fields).toEqual({ note: "Fine" });
     expect(publicView(r.value)?.fields).toEqual({ note: "Fine" });
@@ -571,7 +579,7 @@ describe("checkers can't change what was checked", () => {
     const fonds = unit("Fonds", "fonds", undefined, { note: "Fine" });
     const item = unit("Item", "item", fonds);
     let frozen = false;
-    effectiveRecord(item.id, [item, fonds], () => PUBLIC_NOTE, {
+    effectiveRecord(item.id, [item, fonds], all(PUBLIC_NOTE), {
       checkers: {
         text: (_v: unknown, _f: unknown, rec: CatalogRecord) => {
           frozen = Object.isFrozen(rec) && Object.isFrozen(rec.fields);
@@ -584,7 +592,7 @@ describe("checkers can't change what was checked", () => {
 
   it("a Proxy checkers object is refused", () => {
     const item = unit("Item", "item");
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NOTE, {
+    const r = effectiveRecord(item.id, [item], all(PUBLIC_NOTE), {
       checkers: new Proxy({}, {}),
     });
     expect(codeOf(r)).toBe("invalid_options");
@@ -596,8 +604,10 @@ describe("rightsPublishIssues refuses an effective record", () => {
     const RIGHTS = { uri: "http://rightsstatements.org/vocab/CNE/1.0/" };
     const fonds = unit("Fonds", "fonds", undefined, { rights: RIGHTS });
     const item = unit("Item", "item", fonds);
-    const r = effectiveRecord(item.id, [item, fonds], () =>
-      template([{ ...def("rights", "public"), kind: "rights" }]),
+    const r = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], () => template([{ ...def("rights", "public"), kind: "rights" }])),
     );
     if (!r.ok) throw new Error("failed");
     expect(isEffectiveRecord(r.value)).toBe(true);
@@ -643,7 +653,12 @@ describe("staff identifier types never reach the public view (D-022)", () => {
 
   it("keeps a record's own staff-type value out of the view, marks it staff and blocks publishing", () => {
     const item = unit("Item", "item", undefined, { number: staffValue });
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, { checkers });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => PUBLIC_NUMBER),
+      { checkers },
+    );
     if (!r.ok) throw new Error("effective");
     expect(r.value.entries.map((e) => [e.key, e.visibility])).toEqual([["number", "staff"]]);
     expect(r.value.notes.map((n) => n.code)).toEqual(["private_identifier_type"]);
@@ -658,7 +673,12 @@ describe("staff identifier types never reach the public view (D-022)", () => {
     const item = unit("Item", "item", undefined, {
       number: [{ type: "object_number", value: "2026.015" }, staffValue],
     });
-    const r = effectiveRecord(item.id, [item], () => tpl, { checkers });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => tpl),
+      { checkers },
+    );
     if (!r.ok) throw new Error("effective");
     expect(JSON.stringify(publicView(r.value))).not.toContain(SECRET);
     expect(effectivePublishIssues(r.value).map((i) => i.code)).toEqual(["private_identifier_type"]);
@@ -669,7 +689,12 @@ describe("staff identifier types never reach the public view (D-022)", () => {
       number: { type: "object_number", value: "2026.015" },
     });
     for (const options of [{}, { checkers: { identifier: () => [] } }, { checkers: {} }]) {
-      const r = effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, options);
+      const r = effectiveRecord(
+        item.id,
+        [item],
+        keyed([item], () => PUBLIC_NUMBER),
+        options,
+      );
       if (!r.ok) throw new Error("effective");
       expect(publicView(r.value)?.entries).toEqual([]);
       expect(r.value.entries[0]?.visibility).toBe("staff");
@@ -692,7 +717,12 @@ describe("staff identifier types never reach the public view (D-022)", () => {
         former: [],
       },
     ];
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, { checkers, identifiers });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => PUBLIC_NUMBER),
+      { checkers, identifiers },
+    );
     if (!r.ok) throw new Error("effective");
     expect(publicView(r.value)?.fields).toEqual({ number: { value: "2026.015" } });
     // Only the missing rights (these samples have none), nothing about identifiers.
@@ -704,7 +734,7 @@ describe("staff identifier types never reach the public view (D-022)", () => {
     // so it must not be refused as if it were going public.
     const fonds = unit("Fonds", "fonds", undefined, { number: staffValue });
     const item = unit("Item", "item", fonds);
-    const lookup: TemplateLookup = (r) => (r.id === fonds.id ? STAFF_NUMBER : PUBLIC_NUMBER);
+    const lookup = keyed([item, fonds], (r) => (r.id === fonds.id ? STAFF_NUMBER : PUBLIC_NUMBER));
     const r = effectiveRecord(item.id, [item, fonds], lookup, { checkers });
     if (!r.ok) throw new Error("effective");
     expect(r.value.entries.map((e) => [e.key, e.visibility, e.value])).toEqual([
@@ -724,7 +754,12 @@ describe("staff identifier types never reach the public view (D-022)", () => {
   it("keeps, as staff, a staff-type value that would be inherited as public", () => {
     const fonds = unit("Fonds", "fonds", undefined, { number: staffValue });
     const item = unit("Item", "item", fonds);
-    const r = effectiveRecord(item.id, [item, fonds], () => PUBLIC_NUMBER, { checkers });
+    const r = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], () => PUBLIC_NUMBER),
+      { checkers },
+    );
     if (!r.ok) throw new Error("effective");
     expect(r.value.entries.map((e) => [e.key, e.visibility, e.own, e.value])).toEqual([
       ["number", "staff", false, staffValue],
@@ -741,7 +776,12 @@ describe("staff identifier types never reach the public view (D-022)", () => {
     const numbers = [{ type: "object_number", value: "2026.015" }, staffValue];
     const fonds = unit("Fonds", "fonds", undefined, { number: numbers });
     const item = unit("Item", "item", fonds);
-    const r = effectiveRecord(item.id, [item, fonds], () => tpl, { checkers });
+    const r = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], () => tpl),
+      { checkers },
+    );
     if (!r.ok) throw new Error("effective");
     expect(r.value.entries.map((e) => [e.key, e.visibility, e.value])).toEqual([
       ["number", "staff", numbers],
@@ -779,9 +819,14 @@ describe("staff identifier types never reach the public view (D-022)", () => {
       number: { type: "donor_file_number", value: SECRET },
     });
     const item = unit("Item", "item", fonds);
-    const r = effectiveRecord(item.id, [item, fonds], () => PUBLIC_NUMBER, {
-      checkers: { identifier: formatted.value },
-    });
+    const r = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], () => PUBLIC_NUMBER),
+      {
+        checkers: { identifier: formatted.value },
+      },
+    );
     if (!r.ok) throw new Error("effective");
     expect(r.value.notes.map((n) => n.code)).toEqual(["not_valid_here"]);
     expect(JSON.stringify(r.value.notes)).not.toContain(SECRET);
@@ -798,7 +843,12 @@ describe("staff identifier types never reach the public view (D-022)", () => {
     });
     const item = unit("Item", "item", fonds);
     const tpl = template([numberDef("public", true)], "public-numbers");
-    const r = effectiveRecord(item.id, [item, fonds], () => tpl, { checkers });
+    const r = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], () => tpl),
+      { checkers },
+    );
     if (!r.ok) throw new Error("effective");
     expect(r.value.entries).toEqual([]);
     expect(r.value.notes.map((n) => n.code)).toEqual(["not_valid_here"]);
@@ -824,9 +874,14 @@ describe("staff identifier types never reach the public view (D-022)", () => {
       number: { type: "donor_file_number", value: "NOT-A-NUMBER" },
     });
     const item = unit("Item", "item", fonds);
-    const r = effectiveRecord(item.id, [item, fonds], () => PUBLIC_NUMBER, {
-      checkers: { identifier: made.value },
-    });
+    const r = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], () => PUBLIC_NUMBER),
+      {
+        checkers: { identifier: made.value },
+      },
+    );
     if (!r.ok) throw new Error("effective");
     expect(r.value.entries).toEqual([]);
     expect(r.value.notes.map((n) => n.code)).toEqual(["not_valid_here"]);
@@ -838,8 +893,18 @@ describe("staff identifier types never reach the public view (D-022)", () => {
     const item = unit("Item", "item", fonds);
     const own = unit("Own", "item", undefined, { number: staffValue });
     for (const r of [
-      effectiveRecord(item.id, [item, fonds], () => PUBLIC_NUMBER, { checkers }),
-      effectiveRecord(own.id, [own], () => PUBLIC_NUMBER, { checkers }),
+      effectiveRecord(
+        item.id,
+        [item, fonds],
+        keyed([item, fonds], () => PUBLIC_NUMBER),
+        { checkers },
+      ),
+      effectiveRecord(
+        own.id,
+        [own],
+        keyed([own], () => PUBLIC_NUMBER),
+        { checkers },
+      ),
     ]) {
       if (!r.ok) throw new Error("effective");
       expect(JSON.stringify(r.value.notes)).not.toContain("Donor file number");
@@ -899,7 +964,12 @@ describe("an identifier field publishes only a number its record holds (D-038)",
     const item = unit("Item", "item", undefined, {
       number: { type: "object_number", value: "2026.015" },
     });
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, { checkers, identifiers: [] });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => PUBLIC_NUMBER),
+      { checkers, identifiers: [] },
+    );
     if (!r.ok) throw new Error("effective");
     expect(publicView(r.value)?.entries).toEqual([]);
     expect(r.value.entries[0]?.visibility).toBe("staff");
@@ -910,7 +980,12 @@ describe("an identifier field publishes only a number its record holds (D-038)",
     const item = unit("Item", "item", undefined, {
       number: { type: "object_number", value: "2026.015" },
     });
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, { checkers });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => PUBLIC_NUMBER),
+      { checkers },
+    );
     if (!r.ok) throw new Error("effective");
     expect(publicView(r.value)?.entries).toEqual([]);
     expect(effectivePublishIssues(r.value).map((i) => i.code)).toEqual(["identifiers_unknown"]);
@@ -923,7 +998,12 @@ describe("an identifier field publishes only a number its record holds (D-038)",
       number: { type: "object_number", value: DONOR },
     });
     const identifiers = [held(item, [{ type: "donor_file_number", value: DONOR, primary: true }])];
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, { checkers, identifiers });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => PUBLIC_NUMBER),
+      { checkers, identifiers },
+    );
     expect(viewText(r)).not.toContain(DONOR);
     if (!r.ok) throw new Error("effective");
     expect(effectivePublishIssues(r.value).map((i) => i.code)).toEqual(["identifier_not_held"]);
@@ -934,7 +1014,12 @@ describe("an identifier field publishes only a number its record holds (D-038)",
       number: { type: "donor_file_number", value: DONOR },
     });
     const identifiers = [held(item, [{ type: "donor_file_number", value: DONOR, primary: true }])];
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, { checkers, identifiers });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => PUBLIC_NUMBER),
+      { checkers, identifiers },
+    );
     expect(viewText(r)).not.toContain(DONOR);
     if (!r.ok) throw new Error("effective");
     expect(effectivePublishIssues(r.value).map((i) => i.code)).toEqual(["private_identifier_type"]);
@@ -945,7 +1030,12 @@ describe("an identifier field publishes only a number its record holds (D-038)",
       number: { type: "object_number", value: "2026.0l5" },
     });
     const identifiers = [held(item, [{ type: "object_number", value: "2026.015", primary: true }])];
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, { checkers, identifiers });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => PUBLIC_NUMBER),
+      { checkers, identifiers },
+    );
     expect(viewText(r)).not.toContain("2026.0l5");
     if (!r.ok) throw new Error("effective");
     expect(effectivePublishIssues(r.value).map((i) => i.code)).toEqual(["identifier_not_held"]);
@@ -962,7 +1052,12 @@ describe("an identifier field publishes only a number its record holds (D-038)",
         [{ type: "object_number", value: "1999.001" }],
       ),
     ];
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, { checkers, identifiers });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => PUBLIC_NUMBER),
+      { checkers, identifiers },
+    );
     expect(viewText(r)).not.toContain("1999.001");
   });
 
@@ -975,7 +1070,12 @@ describe("an identifier field publishes only a number its record holds (D-038)",
       held(other, [{ type: "object_number", value: "2026.015", primary: true }]),
       held(item, []),
     ];
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, { checkers, identifiers });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => PUBLIC_NUMBER),
+      { checkers, identifiers },
+    );
     expect(viewText(r)).not.toContain("2026.015");
   });
 
@@ -988,7 +1088,12 @@ describe("an identifier field publishes only a number its record holds (D-038)",
       ],
     });
     const identifiers = [held(item, [{ type: "object_number", value: "2026.015", primary: true }])];
-    const r = effectiveRecord(item.id, [item], () => tpl, { checkers, identifiers });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => tpl),
+      { checkers, identifiers },
+    );
     expect(viewText(r)).not.toContain("2026.015");
   });
 
@@ -1000,15 +1105,25 @@ describe("an identifier field publishes only a number its record holds (D-038)",
     const item = unit("Item", "item", fonds);
     // Only the child claims to hold it: not enough.
     const childOnly = [held(item, [{ type: "object_number", value: "F-1", primary: true }])];
-    const bad = effectiveRecord(item.id, [item, fonds], () => tpl, {
-      checkers,
-      identifiers: childOnly,
-    });
+    const bad = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], () => tpl),
+      {
+        checkers,
+        identifiers: childOnly,
+      },
+    );
     expect(viewText(bad)).not.toContain("F-1");
-    const good = effectiveRecord(item.id, [item, fonds], () => tpl, {
-      checkers,
-      identifiers: [held(fonds, [{ type: "object_number", value: "F-1", primary: true }])],
-    });
+    const good = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], () => tpl),
+      {
+        checkers,
+        identifiers: [held(fonds, [{ type: "object_number", value: "F-1", primary: true }])],
+      },
+    );
     if (!good.ok) throw new Error("effective");
     expect(publicView(good.value)?.fields).toEqual({ number: { value: "F-1" } });
   });
@@ -1020,7 +1135,12 @@ describe("an identifier field publishes only a number its record holds (D-038)",
     const identifiers = [
       held(item, [{ type: "object_number", value: "2026.015", primary: true }], [], OTHER_ORG),
     ];
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, { checkers, identifiers });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => PUBLIC_NUMBER),
+      { checkers, identifiers },
+    );
     expect(codeOf(r)).toBe("mixed_organizations");
   });
 
@@ -1031,10 +1151,15 @@ describe("an identifier field publishes only a number its record holds (D-038)",
     const set = held(item, [{ type: "object_number", value: "2026.015", primary: true }]);
     const run = (identifiers: unknown) =>
       codeOf(
-        effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, {
-          checkers,
-          identifiers: identifiers as never,
-        }),
+        effectiveRecord(
+          item.id,
+          [item],
+          keyed([item], () => PUBLIC_NUMBER),
+          {
+            checkers,
+            identifiers: identifiers as never,
+          },
+        ),
       );
     expect(run([set, held(item, [])])).toBe("duplicate_identifiers");
     expect(run(new Proxy([set], {}))).toBe("invalid_options");
@@ -1043,9 +1168,16 @@ describe("an identifier field publishes only a number its record holds (D-038)",
     expect(run("2026.015")).toBe("invalid_identifiers");
     const getter = { checkers };
     Object.defineProperty(getter, "identifiers", { get: () => [set], enumerable: true });
-    expect(codeOf(effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, getter))).toBe(
-      "invalid_options",
-    );
+    expect(
+      codeOf(
+        effectiveRecord(
+          item.id,
+          [item],
+          keyed([item], () => PUBLIC_NUMBER),
+          getter,
+        ),
+      ),
+    ).toBe("invalid_options");
   });
 
   it("reads the identifiers once: a list that changes after the call doesn't matter", () => {
@@ -1054,7 +1186,12 @@ describe("an identifier field publishes only a number its record holds (D-038)",
     });
     const current = [{ type: "object_number", value: "2026.015", primary: true }];
     const identifiers = [held(item, current)];
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NUMBER, { checkers, identifiers });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => PUBLIC_NUMBER),
+      { checkers, identifiers },
+    );
     current[0] = { type: "donor_file_number", value: DONOR, primary: true };
     if (!r.ok) throw new Error("effective");
     expect(publicView(r.value)?.fields).toEqual({ number: { value: "2026.015" } });
@@ -1065,7 +1202,12 @@ describe("an identifier field publishes only a number its record holds (D-038)",
     const item = unit("Item", "item", undefined, {
       number: { type: "donor_file_number", value: DONOR },
     });
-    const r = effectiveRecord(item.id, [item], () => tpl, { checkers, identifiers: [] });
+    const r = effectiveRecord(
+      item.id,
+      [item],
+      keyed([item], () => tpl),
+      { checkers, identifiers: [] },
+    );
     if (!r.ok) throw new Error("effective");
     expect(r.value.entries[0]?.visibility).toBe("staff");
     expect(r.value.notes).toEqual([]);
@@ -1078,14 +1220,14 @@ describe("an identifier field publishes only a number its record holds (D-038)",
 // "moved" with nothing in it saying so) checked its staff values against a
 // template that makes the same key public.
 describe("a record is never worked out with another template's definitions", () => {
-  function keyed(title: string, templateKey: string, parent?: { readonly id: RecordId }) {
+  function named(title: string, templateKey: string, parent?: { readonly id: RecordId }) {
     return { ...unit(title, "item", parent, { note: "Donor's home address" }), templateKey };
   }
 
-  it("refuses a lookup that gives a record a template other than the one it names", () => {
-    const item = keyed("Item", "staff-note");
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NOTE);
-    expect(codeOf(r)).toBe("template_mismatch");
+  it("never gives a record a template other than the one it names", () => {
+    const item = named("Item", "staff-note");
+    const r = effectiveRecord(item.id, [item], all(PUBLIC_NOTE));
+    expect(codeOf(r)).toBe("unknown_template");
     expect(r.ok ? [] : r.issues[0]?.path).toEqual([item.id, "templateKey"]);
   });
 
@@ -1095,8 +1237,8 @@ describe("a record is never worked out with another template's definitions", () 
       templateKey: "staff-note",
     };
     const item = { ...unit("Item", "item", fonds), templateKey: "public-note" };
-    const r = effectiveRecord(item.id, [item, fonds], () => PUBLIC_NOTE);
-    expect(codeOf(r)).toBe("template_mismatch");
+    const r = effectiveRecord(item.id, [item, fonds], all(PUBLIC_NOTE));
+    expect(codeOf(r)).toBe("unknown_template");
     expect(r.ok ? [] : r.issues[0]?.path).toEqual([fonds.id, "templateKey"]);
   });
 
@@ -1115,7 +1257,7 @@ describe("a record is never worked out with another template's definitions", () 
   });
 
   it("keeps an own value staff under the template the record names, whatever else the registry has", () => {
-    const item = keyed("Item", "staff-note");
+    const item = named("Item", "staff-note");
     const registry = indexTemplates([PUBLIC_NOTE, STAFF_NOTE]);
     if (!registry.ok) throw new Error("registry");
     const r = effectiveRecord(item.id, [item], registry.value);
@@ -1126,23 +1268,38 @@ describe("a record is never worked out with another template's definitions", () 
   it("refuses a record with no templateKey, or an unknown one, through a registry", () => {
     const registry = indexTemplates([PUBLIC_NOTE]);
     if (!registry.ok) throw new Error("registry");
-    const keyless = unit("Item", "item", undefined, { note: "x" });
-    expect(codeOf(effectiveRecord(keyless.id, [keyless], registry.value))).toBe("no_template_key");
-    const unknown = keyed("Item", "staff-note");
+    const keyless: { templateKey?: string } & Omit<CatalogRecord, "templateKey"> = unit(
+      "Item",
+      "item",
+      undefined,
+      { note: "x" },
+    );
+    delete keyless.templateKey;
+    expect(
+      codeOf(
+        effectiveRecord((keyless as CatalogRecord).id, [keyless as CatalogRecord], registry.value),
+      ),
+    ).toBe("invalid_record");
+    const unknown = named("Item", "staff-note");
     expect(codeOf(effectiveRecord(unknown.id, [unknown], registry.value))).toBe("unknown_template");
   });
 
-  it("refuses a registry-shaped object, or a Proxy function, as the template source", () => {
-    const item = keyed("Item", "public-note");
-    const fake = Object.freeze({ size: 1 }) as unknown as TemplateLookup;
-    expect(codeOf(effectiveRecord(item.id, [item], fake))).toBe("no_template_lookup");
-    const proxy = new Proxy(() => PUBLIC_NOTE, {});
-    expect(codeOf(effectiveRecord(item.id, [item], proxy))).toBe("no_template_lookup");
+  it("refuses a registry-shaped object, a Proxy registry or a lookup function as the template source", () => {
+    const item = named("Item", "public-note");
+    const fake = Object.freeze({ size: 1 }) as unknown as TemplateRegistry;
+    expect(codeOf(effectiveRecord(item.id, [item], fake))).toBe("no_template_registry");
+    const proxy = new Proxy(all(PUBLIC_NOTE), {});
+    expect(codeOf(effectiveRecord(item.id, [item], proxy))).toBe("no_template_registry");
+    // Lookup functions were removed (T-012b): a plain one and a Proxy one.
+    const lookup = (() => PUBLIC_NOTE) as unknown as TemplateRegistry;
+    expect(codeOf(effectiveRecord(item.id, [item], lookup))).toBe("no_template_registry");
+    const proxyLookup = new Proxy(() => PUBLIC_NOTE, {}) as unknown as TemplateRegistry;
+    expect(codeOf(effectiveRecord(item.id, [item], proxyLookup))).toBe("no_template_registry");
   });
 
   it("never quotes the record's values in the refusal", () => {
-    const item = keyed("Item", "staff-note");
-    const r = effectiveRecord(item.id, [item], () => PUBLIC_NOTE);
+    const item = named("Item", "staff-note");
+    const r = effectiveRecord(item.id, [item], all(PUBLIC_NOTE));
     expect(JSON.stringify(r)).not.toContain("Donor");
   });
 });
@@ -1155,7 +1312,7 @@ describe("an unreadable templateKey is refused, not read as no key", () => {
       ...unit("Item", "item", undefined, { note: "Donor's home address" }),
       templateKey: undefined,
     };
-    const r = effectiveRecord(item.id, [item as unknown as CatalogRecord], () => PUBLIC_NOTE);
+    const r = effectiveRecord(item.id, [item as unknown as CatalogRecord], all(PUBLIC_NOTE));
     expect(codeOf(r)).toBe("invalid_record");
   });
 });
@@ -1182,7 +1339,7 @@ describe("one organization's records can't be read or mixed with another's (D-01
       [item, fonds],
       [fonds, item],
     ]) {
-      const r = effectiveRecord(item.id, set, () => PUBLIC_RIGHTS);
+      const r = effectiveRecord(item.id, set, all(PUBLIC_RIGHTS));
       expect(codeOf(r)).toBe("mixed_organizations");
       expect(JSON.stringify(r)).not.toContain("SECRET");
     }
@@ -1197,7 +1354,7 @@ describe("one organization's records can't be read or mixed with another's (D-01
       code: "mixed_organizations",
       path: [2],
     });
-    expect(codeOf(effectiveRecord(item.id, [item, fonds, stray], () => PUBLIC_NOTE))).toBe(
+    expect(codeOf(effectiveRecord(item.id, [item, fonds, stray], all(PUBLIC_NOTE)))).toBe(
       "mixed_organizations",
     );
     expect(JSON.stringify(index)).not.toContain("SECRET");
@@ -1208,7 +1365,11 @@ describe("one organization's records can't be read or mixed with another's (D-01
     const item = unit("Item", "item", fonds);
     for (const organizationId of [undefined, "", "other", OTHER.toUpperCase()]) {
       const forged = { ...fonds, organizationId } as unknown as CatalogRecord;
-      const r = effectiveRecord(item.id, [item, forged], () => PUBLIC_RIGHTS);
+      const r = effectiveRecord(
+        item.id,
+        [item, forged],
+        keyed([item, forged], () => PUBLIC_RIGHTS),
+      );
       expect(r.ok).toBe(false);
       expect(JSON.stringify(r)).not.toContain("SECRET");
     }
@@ -1218,7 +1379,11 @@ describe("one organization's records can't be read or mixed with another's (D-01
     const fonds = otherFonds();
     const item: ArchivalUnitRecord = { ...unit("Item", "item", fonds), organizationId: OTHER };
     const ownTemplate = { ...PUBLIC_RIGHTS, organizationId: OTHER };
-    const r = effectiveRecord(item.id, [item, fonds], () => ownTemplate);
+    const r = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], () => ownTemplate),
+    );
     expect(r.ok && r.value.fields.creator).toBe("SECRET other organization's creator");
   });
 
@@ -1226,7 +1391,11 @@ describe("one organization's records can't be read or mixed with another's (D-01
     const fonds = otherFonds();
     const item: ArchivalUnitRecord = { ...unit("Item", "item", fonds), organizationId: OTHER };
     // PUBLIC_RIGHTS belongs to ORG; the records belong to OTHER.
-    const r = effectiveRecord(item.id, [item, fonds], () => PUBLIC_RIGHTS);
+    const r = effectiveRecord(
+      item.id,
+      [item, fonds],
+      keyed([item, fonds], () => PUBLIC_RIGHTS),
+    );
     expect(codeOf(r)).toBe("wrong_organization");
     expect(JSON.stringify(r)).not.toContain("SECRET");
   });
@@ -1248,7 +1417,7 @@ describe("another organization's invalid record still refuses the set (review of
     ]) {
       const index = indexRecords(set);
       expect(index.ok ? undefined : index.issues[0]?.code).toBe("mixed_organizations");
-      expect(codeOf(effectiveRecord(item.id, set as CatalogRecord[], () => PUBLIC_NOTE))).toBe(
+      expect(codeOf(effectiveRecord(item.id, set as CatalogRecord[], all(PUBLIC_NOTE)))).toBe(
         "mixed_organizations",
       );
     }
