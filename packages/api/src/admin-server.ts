@@ -479,6 +479,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       },
       ...(updates === null ? {} : { updates: { manager: updates } }),
       ...(publicSubjects === undefined ? {} : { publicSubjects }),
+      // Donors' deed form links (T-067d2): the site's own address, and the mailer.
+      deedFormLinks: {
+        siteOrigin: (siteId: string) => publicSites.find((p) => p.siteId === siteId)?.origin,
+        ...(mailer === undefined ? {} : { deliver: mailer.deliverDeedFormLink }),
+      },
     }),
     ...signInRoutes({
       db: options.db,

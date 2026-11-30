@@ -34,7 +34,12 @@ import { normalizeEmail } from "@oculus/core";
 
 /** Which message: also the log's `operation` (never the address or token). */
 export type MailKind =
-  "password_reset" | "password_changed" | "two_step_setup" | "two_step_alert" | "invitation";
+  | "password_reset"
+  | "password_changed"
+  | "two_step_setup"
+  | "two_step_alert"
+  | "invitation"
+  | "deed_form_link";
 
 /** A message ready to send. */
 export interface RenderedMail {
@@ -337,6 +342,50 @@ export function renderInvitation(input: InvitationMailInput, origin: string): Re
         text: `The link works once, only for this email address, and stops working at ${expiryText(at)}.`,
       },
       { text: "If you weren't expecting this, ignore this email." },
+    ],
+    [token],
+    at,
+  );
+}
+
+/** What `renderDeedFormLink` needs (T-067d2): a donor's one-time deed form link. */
+export interface DeedFormLinkMailInput {
+  readonly email: string;
+  readonly token: string;
+  /** The site's public origin, where the form opens (never the admin's). */
+  readonly siteOrigin: string;
+  readonly organizationName: string;
+  readonly siteName: string;
+  readonly expiresAt: string;
+}
+
+/**
+ * A donor's deed of gift link (T-067d2, D-160): the site's own address with
+ * the one-time secret in the query string, as staff would copy it. Says
+ * nothing about the gift itself: the form shows that.
+ */
+export function renderDeedFormLink(
+  input: DeedFormLinkMailInput,
+  production: boolean,
+): RenderedMail {
+  const to = checkAddress(input.email);
+  const token = checkToken(input.token);
+  const at = checkExpiry(input.expiresAt);
+  const organization = checkName(input.organizationName);
+  const site = checkName(input.siteName);
+  const origin = checkAdminOrigin(input.siteOrigin, production);
+  return build(
+    "deed_form_link",
+    to,
+    `Your deed of gift for ${organization}`,
+    [
+      {
+        text: `${organization} has asked you to fill in and sign a deed of gift for the materials you are giving. Open this link to read it and sign it online (${site}):`,
+      },
+      { link: `${origin}/deed-of-gift/link?t=${token}` },
+      {
+        text: `The link works once and stops working at ${expiryText(at)}. If you would rather sign on paper, or weren't expecting this, contact ${organization}.`,
+      },
     ],
     [token],
     at,
