@@ -131,6 +131,7 @@ import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
+import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { accessionsApiRoutes } from "./accessions-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
@@ -1399,6 +1400,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       : updateApiRoutes(options.updates, { service, log, signedIn })),
     // Clean up removed files (S-052): only where files are stored.
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
+    // Deed of gift templates (T-069d, D-145).
+    ...deedTemplateApiRoutes({ service, log, signedIn }),
     // Accessions and donor contacts (T-073).
     ...accessionsApiRoutes({ service, log, signedIn }),
     {
