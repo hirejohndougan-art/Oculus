@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 06:29 CT — W1 (sprint) — T-067c2c2 Online deed form files: the page and the upload route
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067c2c2 (bc8def5), on autopilot/T-067c2c1. Donors can add photos, PDFs and file lists on the online form: the form's script sends each chosen file at once to a new upload route on the site's host (sealed to that page, rate-limited), lists them with Remove buttons, and the signed form keeps them. Without script the page still says to send files separately. Unsent forms' files expire on the server's file sweep.
+- Decisions: D-158 extended (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api (1285) passed; tried in headless Chromium; typecheck, lint, Prettier clean
+- Next: showing these files on the signed form's staff screen needs W3's T-067f staff routes (the service reads are ready).
+
 ## 2026-11-30 06:21 CT — W2 (sprint) — T-084e Site Design: Page templates
 - Result: built, not reviewed (branch autopilot/T-084e, 66732e1; base autopilot/T-084b)
 - What changed: core's theme adjustments take `layouts` (one of each page template's choices) and `effectiveTheme` gives them; the Design page's Page templates tab chooses them into the draft, and the colours form keeps them.
