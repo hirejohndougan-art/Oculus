@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 12:04 CT — W8 — T-088j4 News and events in the admin
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: Design › News and Design › Events: write, edit, publish or keep as draft, delete after asking; other sites' coming events imported as drafts (D-028). Branch autopilot/T-088j4 (814c8caf), base autopilot/T-088j3.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 263 passed; typecheck, lint, Prettier clean
+- Next: the next ready task (T-088i2 once T-088i1 is built)
+
 ## 2026-11-30 12:03 CT — W10 — T-088h2 Forms: drawn and taken on the public host
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: a live page's form is drawn without script and posted to `/site/forms/<page>` on the site's host; taken with a sealed, single-use token (5 s to 24 h), a honeypot, 5 an hour per address and 100 a day per site, then the service's cap; refused ones store nothing and show the form again with the problems by field; taken ones get a thank-you page. Branch autopilot/T-088h2 (f1218c7c), base autopilot/T-088h1.
