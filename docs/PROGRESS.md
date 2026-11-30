@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 06:57 CT — W1 (sprint) — T-067d1 Donor links: storage, service and the linked form
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-067d into T-067d1 and T-067d2. Branch autopilot/T-067d1 (a366686), on autopilot/T-067c2c2: migration 0099 `deed_form_links`; donor staff make a one-time link (1 to 30 days, revocable, secret kept only as a hash) to an approved template for one donor; the linked form on the site's host works like the public one, with files, and is taken once; staff routes to make, list and revoke links.
+- Decisions: D-160 (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api, service and db (2245) passed; typecheck, lint, Prettier clean
+- Next: T-067d2 (the admin screen, emailing a link, tablet mode) is open.
+
 ## 2026-11-30 06:50 CT — build run (sprint) — T-081a Starter themes: the five as theme data in core
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: split T-081 into T-081a to T-081c. Branch autopilot/T-081a (c250077), on autopilot/T-084e: `packages/core/src/starter-themes.ts` with Reading Room, Library Stacks, Plain Access, Finding Aid First and Museum Label from the design notes, each passing the install check as an uploaded file with no contrast warning; Plain Access held as the floor (AAA text contrast, 20 px text, 3 px borders).
