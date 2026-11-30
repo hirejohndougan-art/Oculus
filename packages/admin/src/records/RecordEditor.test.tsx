@@ -180,7 +180,10 @@ describe("the record editor's form", () => {
             conflict: {
               expectedVersion: 3,
               currentVersion: 4,
-              differences: [{ name: "fields.note", change: "changed" }],
+              differences: [
+                { name: "fields.note", change: "changed" },
+                { name: "identifiers.object_number", change: "changed" },
+              ],
             },
           },
         ],
@@ -191,7 +194,8 @@ describe("the record editor's form", () => {
     await userEvent.type(screen.getByLabelText(/^Shelf/), "Mine");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     const alert = await screen.findByText(/Someone else changed this record since you opened it/);
-    expect(alert.textContent).toContain("(Note)");
+    expect(alert.textContent).toContain("Note");
+    expect(alert.textContent).toContain("ID numbers (object_number)");
     expect(alert.textContent).toContain("Nothing was overwritten");
     expect(sent.filter((s) => s.method === "PUT")).toHaveLength(1);
     // My text is still on screen.
@@ -406,6 +410,8 @@ describe("the history panel", () => {
     expect(items[0]?.textContent).toContain("Version 3 (current): Sent for review");
     expect(items[2]?.textContent).toContain("You");
     expect(items[0]?.textContent).toContain("Someone else");
+    // A change of numbers is named by its identifier type (S-061).
+    expect(items[1]?.textContent).toContain("Changed: Note, ID numbers (object_number)");
     await userEvent.click(screen.getByRole("button", { name: "View version 1" }));
     expect(await screen.findByText("<b>Old</b>")).toBeTruthy();
     expect(container.querySelector("b")).toBeNull();

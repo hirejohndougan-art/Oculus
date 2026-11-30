@@ -107,6 +107,13 @@ import {
   readPlainData,
   templateMoveChanges,
   validateRecord,
+  findingAidFromUnits,
+  MAX_EAD_EXPORT_BYTES,
+  valueFitsField,
+  writeEad,
+  type EadExportField,
+  type EadExportUnit,
+  type EadVersion,
   type CatalogRecord,
   type Issue,
   type JsonValue,
@@ -153,6 +160,7 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
+import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import {
   approvalRequired,
   changeWorkflowState,
@@ -167,6 +175,9 @@ import {
   insertRecord,
   isActorId,
   insertEadImport,
+  readEadImportContent,
+  readEadImportTop,
+  sessionIsUsable,
   lockArrangement,
   lockDefinition,
   linkedIds,
@@ -186,6 +197,10 @@ import {
   readRecordPlace,
   readStoredRecord,
   readTemplate,
+  readIdentifierTypes,
+  effectiveEntries,
+  findingAidUnitIds,
+  MAX_STAFF_FINDING_AID_UNITS,
   readVersion,
   readVersionSummaries,
   compareVersions,
@@ -309,8 +324,21 @@ export interface UpdateOptions {
 }
 
 export interface IdentifierOptions {
+  /** The version the edit started from (S-061, as `UpdateOptions`). */
+  readonly expectedVersion: number;
   /** The numbers the person confirmed may be dropped (`numbers_dropped`). */
   readonly confirmDropped?: readonly DroppedNumber[];
+  /** Why, for the change log (optional). */
+  readonly reason?: string;
+}
+
+/** A record's identifiers after `saveIdentifiers`, and its version then. */
+export interface SavedIdentifiers {
+  readonly identifiers: RecordIdentifiers;
+  /** The record's version: the next one when the numbers changed (S-061). */
+  readonly version: number;
+  /** False when the set was the same, so no version was written. */
+  readonly changed: boolean;
 }
 
 export interface RestoreOptions {
@@ -462,6 +490,18 @@ export interface RecordAbilities {
 }
 
 /** A record as read (staff view: every field). */
+/** An EAD export (T-059b): the file and what was left out of it. */
+export interface FindingAidFile {
+  readonly xml: string;
+  /** A download name: the top unit's ID and the version, `….xml`. */
+  readonly fileName: string;
+  readonly version: EadVersion;
+  /** How many units the file holds. */
+  readonly units: number;
+  /** Values left out (field keys and labels only) and units out of the person's sight. */
+  readonly notices: readonly Issue[];
+}
+
 export interface ReadRecord {
   readonly record: CatalogRecord;
   readonly version: number;
@@ -538,10 +578,26 @@ export interface RecordService
     AccessionOperations,
     StorageOperations,
     ThemeOperations,
+    SiteLogoOperations,
     LoanOperations,
     EadImportOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
+  /**
+   * An EAD file (T-059b, D-107, D-120) of an archival unit and the units
+   * below it on its site, for someone who may view it (`records.view`).
+   * Units below that they may not view are left out with everything under
+   * them. Staff-only values go in, each marked `audience="internal"`, and
+   * the file's header says so; numbers of identifier types that aren't
+   * public too. `options.version`: `ead2002` (the default, TARO's) or `ead3`.
+   * Refused for a record that isn't an archival unit (`not_archival_unit`)
+   * and past `MAX_STAFF_FINDING_AID_UNITS` units (`too_many_units`).
+   */
+  exportFindingAid(
+    context: ServiceContext,
+    recordId: RecordId,
+    options?: { readonly version?: unknown },
+  ): Promise<ServiceResult<FindingAidFile>>;
   /**
    * The record's history, oldest first, without content (T-043, D-082):
    * `records.view` and `records.history` where the record is now (D-072:
@@ -638,13 +694,18 @@ export interface RecordService
     draft: unknown,
     options: UpdateOptions,
   ): Promise<ServiceResult<SavedRecord>>;
-  /** Replaces the record's identifiers (`current`, `former`), checked against its identifier fields. */
+  /**
+   * Replaces the record's identifiers (`current`, `former`), checked against
+   * its identifier fields. The record must still be at `expectedVersion`
+   * (`version_conflict` otherwise, as for an update); a change is written as
+   * its next version (S-061), so History shows it.
+   */
   saveIdentifiers(
     context: ServiceContext,
     recordId: RecordId,
     identifiers: unknown,
-    options?: IdentifierOptions,
-  ): Promise<ServiceResult<RecordIdentifiers>>;
+    options: IdentifierOptions,
+  ): Promise<ServiceResult<SavedIdentifiers>>;
   /** Restores an old version as the record's next one (D-065), with its term usages. */
   restoreVersion(
     context: ServiceContext,
@@ -1128,6 +1189,43 @@ function readIdentifierDraft(
   return { ok: true, value: { ...copy, organizationId, recordId } };
 }
 
+/** A saved identifier set, and whether it differs from the one before. */
+interface IdentifierSave {
+  readonly set: RecordIdentifiers;
+  readonly changed: boolean;
+}
+
+/** The same numbers, in the same order, with the same flags, dates and notes. */
+/**
+ * Whether two sets of identifiers are the same as a version records them:
+ * type by type, in their order within the type (S-061 review: the order
+ * across types isn't part of a version, so reordering only that is no
+ * change). `sort` is stable, so each type's own order is kept.
+ */
+function sameIdentifiers(first: RecordIdentifiers, second: RecordIdentifiers): boolean {
+  const byType = <T extends { readonly type: string }>(list: readonly T[]): T[] =>
+    [...list].sort((p, q) => (p.type < q.type ? -1 : p.type > q.type ? 1 : 0));
+  const a = { current: byType(first.current), former: byType(first.former) };
+  const b = { current: byType(second.current), former: byType(second.former) };
+  return (
+    a.current.length === b.current.length &&
+    a.former.length === b.former.length &&
+    a.current.every((x, i) => {
+      const y = b.current[i];
+      return x.type === y?.type && x.value === y.value && x.primary === y.primary;
+    }) &&
+    a.former.every((x, i) => {
+      const y = b.former[i];
+      return (
+        x.type === y?.type &&
+        x.value === y.value &&
+        x.retiredAt === y.retiredAt &&
+        x.note === y.note
+      );
+    })
+  );
+}
+
 function underIdentifiers(i: Issue): Issue {
   return issue(["identifiers", ...i.path], i.code, i.message);
 }
@@ -1474,6 +1572,14 @@ function inheritsFromHidden(): ServiceRefusal {
 }
 
 /** Makes the service over `db`, a pool connected as the writer role. */
+
+/** How long a staff EAD export may take, each statement and in all (T-059b's review). */
+export const EAD_EXPORT_TIME_LIMIT_MS = 60_000;
+
+function exportTimeout(): ServiceResult<never> {
+  return refusal([], "timeout", "The finding aid took too long to read; export a unit lower down.");
+}
+
 export function createService(db: Database, options: ServiceOptions = {}): RecordService {
   const clock = options.now ?? (() => new Date());
   const attempts = options.attempts ?? 3;
@@ -1945,7 +2051,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
 
   /**
    * Saves a record's identifier set in the transaction, refusing numbers
-   * dropped from every record unless confirmed (D-061).
+   * dropped from every record unless confirmed (D-061), and says whether it
+   * changed (S-061: a change is written as the record's next version).
    */
   async function saveIdentifierSet(
     tx: Queryable,
@@ -1953,7 +2060,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     recordId: RecordId,
     input: unknown,
     confirmed: ReadonlySet<string>,
-  ): Promise<ServiceResult<RecordIdentifiers>> {
+  ): Promise<ServiceResult<IdentifierSave>> {
     const draft = readIdentifierDraft(input, organizationId, recordId);
     if (!draft.ok) return draft;
     const before = await readRecordIdentifiers(tx, organizationId, recordId);
@@ -1980,7 +2087,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         ),
       };
     }
-    return saved;
+    return {
+      ok: true,
+      value: { set: saved.value, changed: !sameIdentifiers(before.value, saved.value) },
+    };
   }
 
   /** The terms index for the record, in the same transaction (D-062). */
@@ -2241,9 +2351,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         value: Object.freeze({ record: before, version: stored.value.version, changed: false }),
       };
     }
-    let version = stored.value.version;
-    let saved = before;
-    if (compared.value.differences.length > 0) {
+    const contentChanged = compared.value.differences.length > 0;
+    if (contentChanged) {
       const below = await hiddenChildrenIssue(tx, checker, before, record, before.siteId ?? null);
       if (below) return below;
       const hiddenLinks = await checker.hiddenAmong(addedLinks(record, before));
@@ -2258,6 +2367,22 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const moved = await templateMoveIssues(tx, before, record, confirmedMove.value);
         if (moved.length > 0) return { ok: false, issues: moved };
       }
+    }
+    // The identifiers first, then the version, which holds them (S-061):
+    // changing only the numbers is a change too, written as the record's
+    // next version, so History shows it and a stale save is refused.
+    let identifiersChanged = false;
+    if (identifiers !== undefined) {
+      // The template's versions can't change before COMMIT (the checks
+      // above took this lock when the record itself changed).
+      await lockDefinition(tx, org, "template", record.templateKey);
+      const set = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
+      if (!set.ok) return set;
+      identifiersChanged = set.value.changed;
+    }
+    let version = stored.value.version;
+    let saved = before;
+    if (contentChanged || identifiersChanged) {
       const updated = await updateStoredRecord(tx, record, {
         expectedVersion: expected.value,
         actor: who.actor,
@@ -2266,13 +2391,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       if (!updated.ok) return updated;
       version = updated.value.version;
       saved = record;
-    }
-    if (identifiers !== undefined) {
-      // The template's versions can't change before COMMIT (the checks
-      // above took this lock when the record itself changed).
-      await lockDefinition(tx, org, "template", saved.templateKey);
-      const set = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
-      if (!set.ok) return set;
     }
     const fieldProblems = await identifierFieldProblems(tx, saved);
     if (fieldProblems.length > 0) return { ok: false, issues: fieldProblems };
@@ -2291,7 +2409,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       value: Object.freeze({
         record: saved,
         version,
-        changed: compared.value.differences.length > 0,
+        changed: contentChanged || identifiersChanged,
       }),
     };
   }
@@ -2411,6 +2529,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       return (await heldForReview(tx, who.organizationId, recordId)) ?? result;
     });
   }
+  // One scan queue for every kind of file (S-040): assets', accessions' and logos'.
+  const scanQueue =
+    options.scanner === undefined || options.files === undefined
+      ? undefined
+      : fileScanQueue(db, options.files, options.scanner, {
+          ...options.scanQueue,
+          ...(onError === undefined ? {} : { onError }),
+        });
+  const fileWarning = (code: string): void => {
+    onError?.(Object.assign(new Error(code), { code }), "files");
+  };
 
   /** Whether the actor may make a top-level archival unit at the working site (an import's top). */
   async function mayImportHere(access: RecordAccess, who: Who): Promise<Refusal | undefined> {
@@ -2486,21 +2615,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       hiddenLinks,
     });
     if (problems.length > 0) return { ok: false, issues: problems };
-    const inserted = await insertRecord(tx, record, {
-      actor: who.actor,
-      ...(reason === undefined ? {} : { reason }),
-    });
+    // Its identifiers are saved before version 1 is written, so the
+    // version holds them (S-061).
+    const inserted = await insertRecord(
+      tx,
+      record,
+      {
+        actor: who.actor,
+        ...(reason === undefined ? {} : { reason }),
+      },
+      identifiers === undefined
+        ? undefined
+        : () => saveIdentifierSet(tx, who.organizationId, record.id, identifiers, new Set()),
+    );
     if (!inserted.ok) return inserted;
-    if (identifiers !== undefined) {
-      const saved = await saveIdentifierSet(
-        tx,
-        who.organizationId,
-        record.id,
-        identifiers,
-        new Set(),
-      );
-      if (!saved.ok) return saved;
-    }
     const fieldProblems = await identifierFieldProblems(tx, record);
     if (fieldProblems.length > 0) return { ok: false, issues: fieldProblems };
     const terms = await refreshTerms(tx, who.organizationId, record.id);
@@ -2797,8 +2925,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
         }
-        const opts = readOptions(identifierOptions, ["confirmDropped"]);
+        const opts = readOptions(identifierOptions, [
+          "expectedVersion",
+          "confirmDropped",
+          "reason",
+        ]);
         if (!opts.ok) return opts;
+        const expected = readExpectedVersion(opts.value);
+        if (!expected.ok) return expected;
+        const reason = readReason(opts.value);
+        if (!reason.ok) return reason;
         const confirmed = readConfirmDropped(opts.value);
         if (!confirmed.ok) return confirmed;
         // The record's row first, as an update does: its place is checked
@@ -2817,6 +2953,22 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             "The stored record no longer reads as a valid record; it needs repair.",
           );
         }
+        // Saved from a stale copy: refused, as an update is (S-061), so an
+        // old set of numbers can't silently replace a newer one.
+        if (stored.value.version !== expected.value) {
+          const conflict = await versionConflict(tx, org, recordId, expected.value);
+          return {
+            ok: false,
+            issues: [
+              issue(
+                ["options", "expectedVersion"],
+                "version_conflict",
+                `The record was saved by someone else since version ${String(expected.value)}; it is now at version ${String(stored.value.version)}. Read it again.`,
+              ),
+            ],
+            ...(conflict === undefined ? {} : { conflict }),
+          };
+        }
         // Its template's versions can't change before COMMIT (0008).
         await lockDefinition(tx, org, "template", stored.value.record.templateKey);
         const saved = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
@@ -2825,7 +2977,39 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (fieldProblems.length > 0) return { ok: false, issues: fieldProblems };
         const unpublishable = await publishedStillPasses(tx, org, recordId, "own");
         if (unpublishable) return unpublishable;
-        return saved;
+        if (!saved.value.changed) {
+          return {
+            ok: true,
+            value: Object.freeze<SavedIdentifiers>({
+              identifiers: saved.value.set,
+              version: stored.value.version,
+              changed: false,
+            }),
+          };
+        }
+        // A change of numbers is the record's next version, holding them
+        // (S-061): History shows who changed them and when.
+        const stamp = now();
+        if (!stamp.ok) return stamp;
+        const record = stored.value.record;
+        const updated = await updateStoredRecord(
+          tx,
+          { ...record, updatedAt: later(record.updatedAt, stamp.value) },
+          {
+            expectedVersion: expected.value,
+            actor: who.actor,
+            ...(reason.value === undefined ? {} : { reason: reason.value }),
+          },
+        );
+        if (!updated.ok) return updated;
+        return {
+          ok: true,
+          value: Object.freeze<SavedIdentifiers>({
+            identifiers: saved.value.set,
+            version: updated.value.version,
+            changed: true,
+          }),
+        };
       });
     },
 
@@ -3101,6 +3285,196 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }),
         };
       });
+    },
+
+    async exportFindingAid(context, recordId, exportOptions) {
+      return run(
+        "exportFindingAid",
+        context,
+        async (tx, who): Promise<ServiceResult<FindingAidFile>> => {
+          if (!isRecordId(recordId)) {
+            return refusal(
+              ["recordId"],
+              "invalid_id",
+              "A record ID is a lowercase version 4 UUID.",
+            );
+          }
+          const asked: unknown = isPlainObject(exportOptions) ? exportOptions.version : undefined;
+          if (asked !== undefined && asked !== "ead2002" && asked !== "ead3") {
+            return refusal(
+              ["version"],
+              "invalid_ead_version",
+              'The version is "ead2002" or "ead3".',
+            );
+          }
+          const version: EadVersion = asked ?? "ead2002";
+          // Bounded like search (T-059b's review): every statement, and the
+          // whole read, stop after EAD_EXPORT_TIME_LIMIT_MS.
+          await tx.rows(
+            sql`SELECT set_config('statement_timeout', ${String(EAD_EXPORT_TIME_LIMIT_MS)}, true)`,
+          );
+          const until = Date.now() + EAD_EXPORT_TIME_LIMIT_MS;
+          try {
+            const allowed = await mayChange(tx, who, recordId, "share", []);
+            if (!allowed.ok) return allowed;
+            if (allowed.place.kind !== "archival_unit") {
+              return refusal(
+                ["recordId"],
+                "not_archival_unit",
+                "Only an archival unit (a fonds, series, collection, file or item) can be exported as EAD.",
+              );
+            }
+            const rows = await findingAidUnitIds(tx, who.organizationId, recordId);
+            if (rows.length > MAX_STAFF_FINDING_AID_UNITS) {
+              return refusal(
+                ["recordId"],
+                "too_many_units",
+                `A finding aid holds at most ${String(MAX_STAFF_FINDING_AID_UNITS)} units; export a unit lower down.`,
+              );
+            }
+            const types = await readIdentifierTypes(tx, who.organizationId);
+            const publicTypes = new Set(
+              types.ok ? types.value.filter((t) => t.public === true).map((t) => t.key) : [],
+            );
+            const templates = new Map<string, Awaited<ReturnType<typeof readTemplate>>>();
+            const units: EadExportUnit[] = [];
+            const notices: Issue[] = [];
+            const seen = new Set<string>();
+            for (const row of rows) {
+              if (Date.now() > until) return exportTimeout();
+              // Below a unit left out, nothing is placed (findingAidFromUnits).
+              if (row.parentId !== undefined && !seen.has(row.parentId)) continue;
+              const stored = await readStoredRecord(tx, who.organizationId, row.id);
+              if (stored?.ok !== true || stored.value.record.kind !== "archival_unit") {
+                notices.push(
+                  issue(
+                    [],
+                    "unit_unreadable",
+                    "A unit that can't be read as stored was left out, with everything below it; it needs repair.",
+                  ),
+                );
+                continue;
+              }
+              const record = stored.value.record;
+              if (row.id !== recordId) {
+                const target = await allowed.checker.target({
+                  kind: record.kind,
+                  id: record.id,
+                  parentId: record.parentId ?? null,
+                  represents: null,
+                  siteId: record.siteId ?? null,
+                });
+                if (!allowed.checker.allows(["records.view"], target)) {
+                  notices.push(
+                    issue(
+                      [],
+                      "unit_not_visible",
+                      "A unit you may not view was left out, with everything below it.",
+                    ),
+                  );
+                  continue;
+                }
+              }
+              const key = record.templateKey;
+              if (!templates.has(key))
+                templates.set(key, await readTemplate(tx, who.organizationId, key));
+              const template = templates.get(key);
+              const defs = new Map(
+                template?.ok === true ? template.value.template.fields.map((d) => [d.key, d]) : [],
+              );
+              const fields: EadExportField[] = [];
+              // Each value as core's effective record and public view see it
+              // (effective.ts): staff-only unless the public view of this unit
+              // holds it as core publishes it. Over-marking is safe; under-marking never.
+              // The top unit's inherited values too, only from units the person
+              // may view: visibleInherited locks the chain (FOR SHARE) and checks
+              // it first, so the entries read next come from that same chain.
+              const visible =
+                row.id === recordId && record.parentId !== undefined
+                  ? await visibleInherited(tx, who.organizationId, recordId, allowed.checker)
+                  : [];
+              const visibleFrom = new Set(visible.map((v) => `${v.key}\u0000${v.from}`));
+              const entries = await effectiveEntries(tx, who.organizationId, record.id);
+              if (entries === undefined) {
+                // Can't be checked: its own values go in marked staff-only, nothing inherited.
+                notices.push(
+                  issue(
+                    [record.id],
+                    "unit_unchecked",
+                    "This unit's values couldn't be checked, so its own values are marked staff-only and nothing it inherits is included.",
+                  ),
+                );
+              }
+              const all: [string, JsonValue, boolean][] =
+                entries === undefined
+                  ? Object.entries(record.fields).map(([k, v]): [string, JsonValue, boolean] => [
+                      k,
+                      v,
+                      false,
+                    ])
+                  : entries
+                      .filter((e) => e.own || visibleFrom.has(`${e.key}\u0000${e.from}`))
+                      .map((e): [string, JsonValue, boolean] => [
+                        e.key,
+                        e.value as JsonValue,
+                        e.visibility === "public",
+                      ]);
+              for (const [fieldKey, value, publicEffective] of all) {
+                const def = defs.get(fieldKey);
+                const shown =
+                  publicEffective && def?.visibility === "public" && valueFitsField(value, def);
+                fields.push({
+                  key: fieldKey,
+                  label: def?.label ?? fieldKey,
+                  kind: def?.kind ?? "text",
+                  value,
+                  staffOnly: !shown,
+                  ...(def?.options === undefined ? {} : { options: def.options }),
+                });
+              }
+              seen.add(record.id);
+              units.push({
+                id: record.id,
+                ...(row.id === recordId || record.parentId === undefined
+                  ? {}
+                  : { parentId: record.parentId }),
+                level: record.level,
+                title: record.title,
+                fields,
+              });
+            }
+            const made = findingAidFromUnits(recordId, units, {
+              audience: "staff",
+              publicIdentifierTypes: publicTypes,
+            });
+            if (!made.ok) return made;
+            const time = now();
+            if (!time.ok) return time;
+            const written = writeEad(made.value.findingAid, { version, generatedAt: time.value });
+            if (!written.ok) return written;
+            if (Buffer.byteLength(written.value.xml, "utf8") > MAX_EAD_EXPORT_BYTES) {
+              return refusal(
+                ["recordId"],
+                "too_large",
+                "This finding aid is too big for one file; export a unit lower down.",
+              );
+            }
+            return {
+              ok: true,
+              value: Object.freeze({
+                xml: written.value.xml,
+                fileName: `${recordId}-${version}.xml`,
+                version,
+                units: units.length,
+                notices: [...notices, ...made.value.notices, ...written.value.warnings],
+              }),
+            };
+          } catch (error) {
+            if (sqlState(error) === "57014") return exportTimeout();
+            throw error;
+          }
+        },
+      );
     },
 
     async listVersions(context, recordId, listOptions) {
@@ -3565,16 +3939,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       options.thumbnails,
       options.thumbnailLimits,
       options.thumbnailsEnabled,
-      options.scanner === undefined || options.files === undefined
-        ? undefined
-        : fileScanQueue(db, options.files, options.scanner, {
-            ...options.scanQueue,
-            ...(onError === undefined ? {} : { onError }),
-          }),
-      (code) => {
-        onError?.(Object.assign(new Error(code), { code }), "files");
-      },
+      scanQueue,
+      fileWarning,
     ),
+    // A site's logo (T-079c, D-138): a file of its own, through the same queue.
+    ...siteLogoOperations(run, options.files, scanQueue, fileWarning),
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),
     ...storageOperations(run),
@@ -3584,6 +3953,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),
     withdraw: workflowAction("withdraw"),
+
+    async mayImportEad(context) {
+      return run("mayImportEad", context, async (tx, who) => {
+        const allowed = await accessFor(tx, who, "read");
+        if (!allowed.ok) return allowed;
+        const denied = await mayImportHere(allowed.value, who);
+        return denied ?? { ok: true, value: true as const };
+      });
+    },
 
     async planEadImport(context, input) {
       const checked = readImportInput(input);
@@ -3610,6 +3988,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       return run("importEad", context, async (tx, who) => {
         const allowed = await accessFor(tx, who);
         if (!allowed.ok) return allowed;
+        // The upload may have taken minutes: still this person's live
+        // session (S-060b, as attachFile; the person's row is held by now).
+        if (checked.value.sessionId !== undefined) {
+          const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+          if (user === undefined || !(await sessionIsUsable(tx, checked.value.sessionId, user))) {
+            return refusal([], "no_session", "Sign in again.");
+          }
+        }
         const denied = await mayImportHere(allowed.value, who);
         if (denied) return denied;
         // Read and planned before the lock is taken: it costs a second or two
@@ -3686,6 +4072,21 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             staffOnly: staffOnlyRecordIds.length,
           }),
         };
+      });
+    },
+
+    async eadImportOriginal(context, importId) {
+      const unknown = refusal(["importId"], "unknown_import", "There is no such import.");
+      return run("eadImportOriginal", context, async (tx, who) => {
+        if (typeof importId !== "string") return unknown;
+        // The right to have the file first; its bytes (up to 50 MiB) only then.
+        const found = await readEadImportTop(tx, who.organizationId, importId);
+        if (found?.topRecordId === undefined || found.topRecordId === null) return unknown;
+        const allowed = await mayChange(tx, who, found.topRecordId, "share", ["records.edit"]);
+        if (!allowed.ok) return unknown;
+        const content = await readEadImportContent(tx, who.organizationId, importId);
+        if (content === undefined) return unknown;
+        return { ok: true, value: Object.freeze({ name: found.name, content }) };
       });
     },
 
