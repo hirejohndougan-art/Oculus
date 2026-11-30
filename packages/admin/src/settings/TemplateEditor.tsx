@@ -335,7 +335,12 @@ function TemplateForm(props: {
 
   return (
     <>
-      <form className={records.layout} onSubmit={submit} aria-label="Template">
+      <form
+        className={records.layout}
+        onSubmit={submit}
+        aria-label="Template"
+        aria-busy={save.isPending}
+      >
         <div className={records.panel}>
           <div>
             <h2 className={records.sectionTitle}>
@@ -367,6 +372,7 @@ function TemplateForm(props: {
                 }}
                 isRequired
                 maxLength={64}
+                isReadOnly={save.isPending}
                 help="Records name their template by this. It can't change later."
                 errors={keyProblem === undefined ? undefined : [keyProblem]}
               />
@@ -379,6 +385,7 @@ function TemplateForm(props: {
               }}
               isRequired
               maxLength={200}
+              isReadOnly={save.isPending}
             />
             <TextInput
               className={records.wide}
@@ -389,6 +396,7 @@ function TemplateForm(props: {
               }}
               multiline
               help="Optional. Shown to staff choosing a template."
+              isReadOnly={save.isPending}
             />
           </div>
           <fieldset className={records.fieldset}>
