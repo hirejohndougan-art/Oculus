@@ -9,6 +9,29 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: full. Independent subagent on the merged diff: one must-fix (the leftover handling didn't know the third role: an interrupted first setup failed once more before working, and a reader that was someone's own was never vetted), fixed; one should-fix (a stopped add of the reader was refused for good), fixed; the leftover tests used the real reader's name on the test server, fixed. Six smaller notes filed as S-116. Checked and sound: loopback-only listening, the admin's host kept apart from the public ports, cookies, the open route, the settings file's mode, pgpass with three entries, no HSTS on http.
 - Gate: PASS · tests_passing GATECOUNT · npm audit clean
 - Next: the next built branch in dependency order
+## 2026-11-30 17:15 CT — build run — S-040a Release a false positive (Stage 2, finishing W14's review)
+- Result: done (merged)
+- What changed: W14's second session had reviewed and fixed integrate-S-040a but couldn't merge it before main moved. Merged main in (clean), ran the full gate, then merged main again: main had reached migration 0137, so 0135 became **0142** (references, D-124, the upgrade test's `COVERED`; migrate-upgrade.test.ts's conflict kept both sides' tests). Filed S-084 (the review's smaller notes) and S-111 (found at this merge: deed scans are scanned since T-066a but S-040a's quarantine list and release read `stored_files` only, so an infected deed scan can't be listed or released; it stays quarantined).
+- Decisions: D-124 (migration number)
+- Review: W14's full review and two independent reviews stand; main's changes since touched the scan queue (`stored_contents`), checked here: nothing lets a released content be served before a clean scan.
+- Gate: PASS on integrate-S-040a with main as of 16:45 CT · tests_passing 6062 · npm audit clean. After the last merge and renumbering: typecheck, lint, Prettier and the migrate, upgrade, file-scan, release and public file tests (98); baseline main's 6021 plus this branch's 18 = 6039.
+- Next: the next unclaimed built branch whose bases are merged
+
+## 2026-11-30 17:08 CT — W14b — S-069a EAD reader: later versions, EAD 1.0, a wrong encoding label and descgrp
+- Result: built, not reviewed (branch autopilot/S-069a, df717d2)
+- What changed: core only. A namespace like `https://archivists.org/ns/ead/v4` is refused as an unsupported version; a UTF-8 file whose first line says UTF-16 gets a plain message (`encoding_mismatch`); an EAD 1.0 file is read by the 2002 rules with an `ead_1_0` warning; the notes inside EAD 2002's `descgrp` are read as the unit's own, a staff-only group's notes kept staff-only. S-069 split: the rest is S-069b.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (build only) · core 3,169 passed, typecheck, lint, Prettier
+- Next: review S-069a (light); S-072 once S-040a is merged.
+
+## 2026-11-30 16:57 CT — F4 — S-081 Downloads: the staff cap counted from the check, and T-058a's smaller notes (built, Stage 2)
+- Result: done (built, reviewed and merged by F4; John, 2026-11-30 15:39 CT: not-started fixes are built and finished now)
+- What changed: staff downloads count against the session and the person from the check until the reply is over, so a burst can't pass the caps; a count is freed when the request ends mid-handler and when anything throws before the stream is handed over; the public route gives the files folder 10 seconds to check a copy; a reply's deadline follows its size at the minimum rate (a stalled reader of a small file no longer holds it for 2 hours); the public cap is 8 an address and settable with `OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS`; the rate's constants live in download-limits.ts and the record route uses `fault`. Branch integrate-S-081 (autopilot/S-081 with main).
+- Decisions: D-182 (also: a record still answers 503 when its files can't be read; measured 5.4 ms without the files read, 6.6 ms with)
+- Review: full. One independent subagent review (diff only): no must-fix; no leaked count, no way past a cap, nothing private in a log or reply. Fixed from it: the wait's timer no longer keeps the process running, a failed check logs its class name, D-182's wording. Every new test fails on the old code. Left as S-101 (tests that each route hands over its deadline, the synchronous open, abandoned lookups).
+- Gate: PASS · tests_passing 5983 (floor was 5942) · npm audit clean. Main moved to a floor of 6012 while it ran: merged with typecheck, lint, Prettier and the API package's tests, floor set to main's plus this branch's 9.
+- Next: the next not-started fix (S-079, S-086, S-080), then built branches
 
 ## 2026-11-30 16:54 CT — W21 — S-100 The desktop settings-folder tests fail when the temporary folder is open to everyone (built and taken through Stage 2)
 - Result: done (built, reviewed and merged)

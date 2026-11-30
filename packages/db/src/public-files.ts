@@ -43,6 +43,7 @@ const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]
 function fileOf(value: unknown): PublicFile {
   const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   const { id, sha256, size, mediaType, scanState, scanFailure, scanQueued, rescanRequested } = v;
+  const { released } = v;
   if (
     typeof id !== "string" ||
     !UUID.test(id) ||
@@ -71,6 +72,10 @@ function fileOf(value: unknown): PublicFile {
           // Only whether it is queued matters (`shownScanState`).
           nextAttemptAt: scanQueued === true ? "queued" : null,
           rescanRequested: rescanRequested === true,
+          // Released from quarantine and not found clean since (S-040a,
+          // 0142): anything but a plain "no" reads as released, so it
+          // isn't sent.
+          released: released !== false,
         });
   return Object.freeze({ id, sha256, size, mediaType, scan });
 }
