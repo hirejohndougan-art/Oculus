@@ -1,0 +1,213 @@
+{
+  "note": "Font files only, under the SIL Open Font License 1.1 (D-073). Latin subsets, unmodified. Served to the public sites at /site/fonts/ (T-081b).",
+  "files": {
+    "roboto-latin-400-normal.woff2": {
+      "family": "Roboto",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "Roboto-OFL.txt",
+      "source": "npm @fontsource/roboto 5.3.0 (files/), from googlefonts/roboto-classic",
+      "sha256": "425c0713a8176f92273d378599c7eac57de7fafabd4bd0ed457b70eb8f80d371"
+    },
+    "roboto-latin-600-normal.woff2": {
+      "family": "Roboto",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "Roboto-OFL.txt",
+      "source": "npm @fontsource/roboto 5.3.0 (files/), from googlefonts/roboto-classic",
+      "sha256": "3eac5e2f468629b4673394bb25a387aba117e0dfa646b7f371a2cbd2bbf91d87"
+    },
+    "roboto-latin-700-normal.woff2": {
+      "family": "Roboto",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "Roboto-OFL.txt",
+      "source": "npm @fontsource/roboto 5.3.0 (files/), from googlefonts/roboto-classic",
+      "sha256": "b9d66d1708156f765ada51939bc24ed259dafa69eb631b36e443680fe9e15879"
+    },
+    "open-sans-latin-400-normal.woff2": {
+      "family": "Open Sans",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "OpenSans-OFL.txt",
+      "source": "npm @fontsource/open-sans 5.3.0 (files/), from googlefonts/opensans",
+      "sha256": "0e44026ad31376af1b56593cd4acb4f353f8e8789c51759e18f64578e4ef296a"
+    },
+    "open-sans-latin-600-normal.woff2": {
+      "family": "Open Sans",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "OpenSans-OFL.txt",
+      "source": "npm @fontsource/open-sans 5.3.0 (files/), from googlefonts/opensans",
+      "sha256": "a97a6ed7ef9f75c495e9224f5c59b2271d826e4a4345b738b390b0c76cc9f412"
+    },
+    "open-sans-latin-700-normal.woff2": {
+      "family": "Open Sans",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "OpenSans-OFL.txt",
+      "source": "npm @fontsource/open-sans 5.3.0 (files/), from googlefonts/opensans",
+      "sha256": "594a622208d1dad5d1dd58aef74f212ce7132d8f0aa5bacea6cfeb86d308c17a"
+    },
+    "atkinson-hyperlegible-latin-400-normal.woff2": {
+      "family": "Atkinson Hyperlegible",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "AtkinsonHyperlegible-OFL.txt",
+      "source": "npm @fontsource/atkinson-hyperlegible 5.3.0 (files/), from Braille Institute of America",
+      "sha256": "d64ba838ef5472bba248620ec4fd8b5aa7cf0db2908e0bb230600caf279ba7bc"
+    },
+    "atkinson-hyperlegible-latin-700-normal.woff2": {
+      "family": "Atkinson Hyperlegible",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "AtkinsonHyperlegible-OFL.txt",
+      "source": "npm @fontsource/atkinson-hyperlegible 5.3.0 (files/), from Braille Institute of America",
+      "sha256": "140e2bd25a7315c8a062508391426b0d8c3297400c947b8d847be28f73a199f0"
+    },
+    "lora-latin-400-normal.woff2": {
+      "family": "Lora",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "Lora-OFL.txt",
+      "source": "npm @fontsource/lora 5.3.0 (files/), from cyrealtype/Lora-Cyrillic",
+      "sha256": "ac079950fd9885261c0f73d9e87233f31b5427333ce0eb20e26c119458493c40"
+    },
+    "lora-latin-600-normal.woff2": {
+      "family": "Lora",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "Lora-OFL.txt",
+      "source": "npm @fontsource/lora 5.3.0 (files/), from cyrealtype/Lora-Cyrillic",
+      "sha256": "7bbfe9f3c9e9d6d07e17da4d5229a42b042cc2e16024993cb687dc08cc762557"
+    },
+    "lora-latin-700-normal.woff2": {
+      "family": "Lora",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "Lora-OFL.txt",
+      "source": "npm @fontsource/lora 5.3.0 (files/), from cyrealtype/Lora-Cyrillic",
+      "sha256": "c05fd5289492ed310ed882259b944ca5287e76e572a65d92d3941f9f44f0342a"
+    },
+    "nunito-sans-latin-400-normal.woff2": {
+      "family": "Nunito Sans",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "NunitoSans-OFL.txt",
+      "source": "npm @fontsource/nunito-sans 5.3.0 (files/), from Fonthausen/NunitoSans",
+      "sha256": "d9976dd1dc9c0d65046b52810e7cc69cfc229ee9939628ffe637e17efe4ef1ed"
+    },
+    "nunito-sans-latin-600-normal.woff2": {
+      "family": "Nunito Sans",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "NunitoSans-OFL.txt",
+      "source": "npm @fontsource/nunito-sans 5.3.0 (files/), from Fonthausen/NunitoSans",
+      "sha256": "e03e312b8b7abd8b69ecef4060ded626f80e45723becd13676ad8273cf568a6e"
+    },
+    "nunito-sans-latin-700-normal.woff2": {
+      "family": "Nunito Sans",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "NunitoSans-OFL.txt",
+      "source": "npm @fontsource/nunito-sans 5.3.0 (files/), from Fonthausen/NunitoSans",
+      "sha256": "cb84238e7b852f2d22b91a598289f13b31cbc7a2d618fd2c0628ecb69459fbeb"
+    },
+    "ibm-plex-sans-latin-400-normal.woff2": {
+      "family": "IBM Plex Sans",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "IBMPlexSans-OFL.txt",
+      "source": "npm @fontsource/ibm-plex-sans 5.3.0 (files/), from IBM/plex",
+      "sha256": "3b646991d30055a93a4ecc499713d4347953a74a947ecab435ab72070cbdab0e"
+    },
+    "ibm-plex-sans-latin-600-normal.woff2": {
+      "family": "IBM Plex Sans",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "IBMPlexSans-OFL.txt",
+      "source": "npm @fontsource/ibm-plex-sans 5.3.0 (files/), from IBM/plex",
+      "sha256": "8960851d691c054ed38e259bdcf1a6190d157b4203ed5bb32c632a863fb8ec2f"
+    },
+    "ibm-plex-sans-latin-700-normal.woff2": {
+      "family": "IBM Plex Sans",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "IBMPlexSans-OFL.txt",
+      "source": "npm @fontsource/ibm-plex-sans 5.3.0 (files/), from IBM/plex",
+      "sha256": "42e7b0c143c19df9d99fd896e76b48f846edf0902d200bc29796b34d12c33aa7"
+    },
+    "ibm-plex-mono-latin-400-normal.woff2": {
+      "family": "IBM Plex Mono",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "IBMPlexMono-OFL.txt",
+      "source": "npm @fontsource/ibm-plex-mono 5.3.0 (files/), from IBM/plex",
+      "sha256": "08949f728dc52d528e69b1667d15c89a5686a4ee9a296ff90983985f99c380f7"
+    },
+    "ibm-plex-mono-latin-600-normal.woff2": {
+      "family": "IBM Plex Mono",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "IBMPlexMono-OFL.txt",
+      "source": "npm @fontsource/ibm-plex-mono 5.3.0 (files/), from IBM/plex",
+      "sha256": "0d1f0b8d0722224e32e9f28261bdc86c79115be73444ae5eceb73976a1bcdf83"
+    },
+    "ibm-plex-mono-latin-700-normal.woff2": {
+      "family": "IBM Plex Mono",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "IBMPlexMono-OFL.txt",
+      "source": "npm @fontsource/ibm-plex-mono 5.3.0 (files/), from IBM/plex",
+      "sha256": "4f84d86cfd060f4ded334358ff8a4c81d4db2ed5addd568359d693f44a87765a"
+    },
+    "cormorant-garamond-latin-400-normal.woff2": {
+      "family": "Cormorant Garamond",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "CormorantGaramond-OFL.txt",
+      "source": "npm @fontsource/cormorant-garamond 5.3.0 (files/), from CatharsisFonts/Cormorant",
+      "sha256": "8048ac209bec741e1c29cd0cfac5aac1c0c2ba8c3ddbd4a58fa9bd92ef5c63c2"
+    },
+    "cormorant-garamond-latin-600-normal.woff2": {
+      "family": "Cormorant Garamond",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "CormorantGaramond-OFL.txt",
+      "source": "npm @fontsource/cormorant-garamond 5.3.0 (files/), from CatharsisFonts/Cormorant",
+      "sha256": "ae062b6d5ae308e7edf61b28b07b9984bbb6e961b1f34d9b2c2f4389c33f21ea"
+    },
+    "cormorant-garamond-latin-700-normal.woff2": {
+      "family": "Cormorant Garamond",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "CormorantGaramond-OFL.txt",
+      "source": "npm @fontsource/cormorant-garamond 5.3.0 (files/), from CatharsisFonts/Cormorant",
+      "sha256": "21a0fc1c5c22708cf4aa0c147fd32982e25bf9e21efec0ca31a4495ba41753eb"
+    },
+    "inter-latin-400-normal.woff2": {
+      "family": "Inter",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "Inter-OFL.txt",
+      "source": "npm @fontsource/inter 5.3.0 (files/), from rsms/inter",
+      "sha256": "8909904ab6c872eb994093482a88a28eca2cd95912d7b6fecd72103b0dc07edc"
+    },
+    "inter-latin-600-normal.woff2": {
+      "family": "Inter",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "Inter-OFL.txt",
+      "source": "npm @fontsource/inter 5.3.0 (files/), from rsms/inter",
+      "sha256": "f9a06e79cd3a2a20951c0f0e28f66dd0e6d3fda73911d640a2125c8fcb78f21a"
+    },
+    "inter-latin-700-normal.woff2": {
+      "family": "Inter",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "Inter-OFL.txt",
+      "source": "npm @fontsource/inter 5.3.0 (files/), from rsms/inter",
+      "sha256": "6f56409fd3d64bb85f7d070bce20749db2d66b6d63cec586cc22d1c761be2491"
+    }
+  }
+}

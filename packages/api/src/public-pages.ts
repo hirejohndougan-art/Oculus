@@ -67,7 +67,6 @@ import {
   type SitePage,
   type Theme,
   type ThemeColorRole,
-  type ThemeFont,
 } from "@oculus/core";
 import {
   readPublicRecord,
@@ -93,6 +92,13 @@ import {
   type PublicPageHooks,
 } from "./public-api.js";
 import { MANIFEST_IMAGE_TYPES, TERM_LABELS } from "./iiif.js";
+import {
+  FONT_FILE_NAMES,
+  fontFaces,
+  fontStack,
+  loadPublicFonts,
+  type PublicFonts,
+} from "./public-fonts.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute } from "./routes.js";
@@ -266,15 +272,6 @@ export const DEFAULT_LOOK: Omit<Look, "siteName" | "logo"> = Object.freeze({
   layouts: DEFAULT_THEME.layouts,
 });
 
-/** Font stacks for D-132's closed list (the bundled fonts first, when served; system fonts after). */
-const FONT_STACKS: Readonly<Record<ThemeFont, string>> = {
-  roboto: 'Roboto, "Helvetica Neue", Arial, sans-serif',
-  "open-sans": '"Open Sans", "Helvetica Neue", Arial, sans-serif',
-  "system-sans": 'system-ui, -apple-system, "Segoe UI", Arial, sans-serif',
-  "system-serif": 'Georgia, "Times New Roman", serif',
-  "system-mono": 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
-};
-
 const SPACING: Readonly<Record<string, number>> = { compact: 0.75, regular: 1, roomy: 1.35 };
 const RULES: Readonly<Record<string, string>> = {
   none: "none",
@@ -341,17 +338,18 @@ export function siteCss(look: Look): string {
   const unit = (n: number) => `${(n * space).toFixed(3)}rem`;
   const rule = (name: string) => RULES[name] ?? "none";
   return [
+    ...fontFaces([look.fonts.heading, look.fonts.body, look.fonts.mono]),
     ":root{color-scheme:light}",
     `html{font-size:${px(look.text.baseSize, 16, 22)}}`,
-    `body{margin:0;background:${color(c.page)};color:${color(c.text)};font-family:${FONT_STACKS[look.fonts.body]};line-height:1.6}`,
-    `h1,h2,h3{color:${color(c.heading)};font-family:${FONT_STACKS[look.fonts.heading]};font-weight:${String(look.text.headingWeight)};text-transform:${look.text.headingCase === "uppercase" ? "uppercase" : "none"};line-height:1.25}`,
+    `body{margin:0;background:${color(c.page)};color:${color(c.text)};font-family:${fontStack(look.fonts.body)};line-height:1.6}`,
+    `h1,h2,h3{color:${color(c.heading)};font-family:${fontStack(look.fonts.heading)};font-weight:${String(look.text.headingWeight)};text-transform:${look.text.headingCase === "uppercase" ? "uppercase" : "none"};line-height:1.25}`,
     `a{color:${color(c.link)};text-decoration:underline}`,
     `a:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
-    `code,pre{font-family:${FONT_STACKS[look.fonts.mono]}}`,
+    `code,pre{font-family:${fontStack(look.fonts.mono)}}`,
     `.skip{position:absolute;left:-10000px;top:0;background:${color(c.accent)};color:${color(c.onAccent)};padding:${unit(0.5)}}`,
     ".skip:focus{left:0;z-index:1}",
     `.site-header{background:${color(c.headerBackground)};color:${color(c.headerText)};padding:${unit(1)} ${unit(1.25)};border-bottom:${rule(look.header.rule)} ${color(c.border)};display:flex;gap:${unit(1)};align-items:center;${look.header.style === "centered" ? "justify-content:center;text-align:center" : ""}}`,
-    `.site-header a{color:${color(c.headerTitle)};text-decoration:none;font-family:${FONT_STACKS[look.fonts.heading]};font-size:1.4rem;font-weight:${String(look.text.headingWeight)}}`,
+    `.site-header a{color:${color(c.headerTitle)};text-decoration:none;font-family:${fontStack(look.fonts.heading)};font-size:1.4rem;font-weight:${String(look.text.headingWeight)}}`,
     ".site-logo{max-height:3.5rem;width:auto;height:auto}",
     `main{max-width:62rem;margin:0 auto;padding:${unit(2)} ${unit(1.25)}}`,
     `.panel{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1.25)}}`,
@@ -627,6 +625,8 @@ export interface PublicPageOptions {
   readonly timeLimitMs?: number;
   /** The public pool's read slots, shared with the record reads and OAI-PMH. */
   readonly slots?: ReadSlots;
+  /** The bundled font files (T-081b); read from `packages/api/fonts` when not given. */
+  readonly fonts?: PublicFonts;
 }
 
 /**
@@ -653,6 +653,7 @@ export function publicPages(options: PublicPageOptions): {
   const log = options.log ?? (() => undefined);
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
   const slots = options.slots ?? new ReadSlots(PUBLIC_POOL_SIZE);
+  const fonts = options.fonts ?? loadPublicFonts();
 
   /** Whether the logo may be sent and shown: as staff may open a file (D-113). */
   const logoServed = (stored: PublicSiteLook): boolean => {
@@ -804,6 +805,24 @@ export function publicPages(options: PublicPageOptions): {
           if (stored === undefined) throw new Refusal(503, "unavailable");
           reply.type("text/css; charset=utf-8");
           return siteCss(lookOf(stored, logoServed(stored)));
+        },
+      },
+      {
+        // A bundled font (T-081b): an exact name from the table, from memory.
+        method: "GET",
+        path: "/site/fonts/:file",
+        handler: (request) => {
+          siteOf(request);
+          const name = request.params.file ?? "";
+          const body = FONT_FILE_NAMES.includes(name) ? fonts.get(name) : undefined;
+          if (body === undefined) throw new Refusal(404, "not_found");
+          return fileReply({
+            body,
+            size: body.byteLength,
+            mediaType: "font/woff2",
+            fileName: name,
+            disposition: "inline",
+          });
         },
       },
       {
