@@ -164,3 +164,5 @@ export type {
   LoanView,
   UnexplainedLoanMoves,
 } from "./loans.js";
+export { blankDeedPdf } from "./deed-pdf.js";
+export type { DeedPdf, DeedPdfValues } from "./deed-pdf.js";
