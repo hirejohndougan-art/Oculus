@@ -489,6 +489,45 @@ describe("streamed file replies over real HTTP", () => {
     expect(source.destroyed).toBe(true);
   });
 
+  // S-081 (5): a route that keeps a minimum rate gives the longest a file
+  // of its size can take; the server's own deadline still bounds it.
+  it("cuts a download off at the reply's own shorter deadline, never past the server's", async () => {
+    watch();
+    for (const [deadlineMs, download] of [
+      [300, undefined],
+      [3_600_000, 300],
+    ] as const) {
+      const source = new Source(10_000_000, { chunk: 1024, delayMs: 20 });
+      let ended = 0;
+      const port = await listening(
+        () =>
+          fileReply({
+            body: () => source,
+            size: 10_000_000,
+            mediaType: "image/png",
+            fileName: "p",
+            deadlineMs,
+            ended: () => ended++,
+          }),
+        download === undefined ? undefined : { download },
+      );
+      const started = Date.now();
+      const r = await fetchOver(port, "GET", "/stream");
+      expect(r.complete).toBe(false);
+      expect(Date.now() - started).toBeLessThan(3000);
+      await until(() => source.destroyed && ended === 1);
+      expect([source.destroyed, ended]).toEqual([true, 1]);
+      expect(logLines.some((l) => l.includes("file_stream_deadline"))).toBe(true);
+      await stop();
+    }
+    const base = { body: PNG, size: PNG.byteLength, mediaType: "image/png", fileName: "p.png" };
+    for (const deadlineMs of [0, -1, 1.5, Number.NaN, Infinity, "300" as never]) {
+      expect(() => fileReply({ ...base, deadlineMs })).toThrow(/deadline/);
+    }
+    expect(fileReply({ ...base, deadlineMs: 1 }).deadlineMs).toBe(1);
+    expect("deadlineMs" in fileReply(base)).toBe(false);
+  });
+
   it("stops downloads in flight when the server closes", async () => {
     watch();
     const source = new Source(10_000_000, { chunk: 1024, delayMs: 20 });

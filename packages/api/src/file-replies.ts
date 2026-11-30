@@ -104,6 +104,14 @@ export interface FileReplyInput {
    * T-058a). It must not throw.
    */
   readonly ended?: () => void;
+  /**
+   * The longest this reply's stream may run, in milliseconds, when that is
+   * shorter than the server's download deadline (S-081): a route that keeps
+   * a minimum rate gives the time a file of this size can take at it
+   * (`StreamCounter.deadlineMs`). A whole number from 1; the server never
+   * allows longer than its own deadline.
+   */
+  readonly deadlineMs?: number;
 }
 
 /** A file reply: made only by `fileReply`, sent only by the server. */
@@ -112,6 +120,8 @@ export interface FileReply {
   readonly body: Uint8Array | (() => Readable);
   /** The route's own tidying up, called once when the reply is over (see `FileReplyInput`). */
   readonly ended?: () => void;
+  /** The route's own, shorter deadline for a streamed reply (see `FileReplyInput`). */
+  readonly deadlineMs?: number;
 }
 
 const made = new WeakSet<object>();
@@ -259,10 +269,18 @@ export function fileReply(input: FileReplyInput): FileReply {
   if (ended !== undefined && typeof ended !== "function") {
     throw new Error("a file's ended must be a function");
   }
+  const deadlineMs: unknown = input.deadlineMs;
+  if (
+    deadlineMs !== undefined &&
+    (!Number.isSafeInteger(deadlineMs) || (deadlineMs as number) < 1)
+  ) {
+    throw new Error("a file's deadline must be a whole number of milliseconds");
+  }
   let told = false;
   const reply: FileReply = Object.freeze({
     headers,
     body: sent,
+    ...(deadlineMs === undefined ? {} : { deadlineMs: deadlineMs as number }),
     ...(ended === undefined
       ? {}
       : {

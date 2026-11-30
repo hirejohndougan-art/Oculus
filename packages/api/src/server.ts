@@ -453,6 +453,54 @@ function addRoute(
 ): void {
   const credentials = route.credentials === true;
   const handler = route.handler;
+  /** Sends a file reply (file-replies.ts): bytes at once, a stream on the raw response. */
+  const sendFile = (request: FastifyRequest, reply: FastifyReply, file: FileReply): unknown => {
+    // A file (file-replies.ts): exactly its own headers, whatever the
+    // handler set, always a 200, with the file headers.
+    for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
+    if (file.body instanceof Uint8Array) {
+      if (isIiifReply(file)) iiifReplies.add(request);
+      else fileReplies.add(request);
+      // Bytes in hand: nothing is held open for them.
+      file.ended?.();
+      return reply.code(200).headers(file.headers).send(file.body);
+    }
+    // Closing: no new download starts (one already running is stopped).
+    if (downloadsClosed.value) {
+      file.ended?.();
+      return reply.code(503).header("connection", "close").send({ error: "unavailable" });
+    }
+    // A stream: sent on the raw response, outside the handler timeout,
+    // within the download deadline, and stopped if the server closes.
+    void reply.hijack();
+    const entry: { sending?: { stop: () => void }; over?: true } = {};
+    const sending = sendFileStream(
+      reply.raw,
+      request.method,
+      { ...file.headers, ...FILE_SECURITY_HEADERS },
+      SECURITY_HEADERS,
+      file,
+      file.deadlineMs === undefined ? downloadMs : Math.min(downloadMs, file.deadlineMs),
+      (why) => {
+        entry.over = true;
+        file.ended?.();
+        if (entry.sending !== undefined) downloads.delete(entry.sending);
+        // A client going away is ordinary (seeking, leaving the page).
+        if (why === "session") {
+          // Its session ended (signed out, ended, disabled): wanted, so
+          // its own event and no warning of a fault (S-094b).
+          request.log.info({ failure: { code: "file_stream_session" } }, "file reply stopped");
+        } else if (why !== "done" && why !== "client") {
+          request.log.warn({ failure: { code: `file_stream_${why}` } }, "file reply cut off");
+        }
+      },
+    );
+    if (entry.over === undefined) {
+      entry.sending = sending;
+      downloads.add(sending);
+    }
+    return undefined;
+  };
   app.route({
     method: route.method,
     url: route.path,
@@ -511,51 +559,23 @@ function addRoute(
         return undefined;
       }
       if (file !== undefined) {
-        // A file (file-replies.ts): exactly its own headers, whatever the
-        // handler set, always a 200, with the file headers.
-        for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
-        if (file.body instanceof Uint8Array) {
-          if (isIiifReply(file)) iiifReplies.add(request);
-          else fileReplies.add(request);
-          // Bytes in hand: nothing is held open for them.
+        // Whatever throws between here and the reply being handed over
+        // (none is known to), the route's `ended` is still called (S-081):
+        // what it holds, its client's count, must not outlive the request.
+        try {
+          return sendFile(request, reply, file);
+        } catch (thrown) {
           file.ended?.();
-          return reply.code(200).headers(file.headers).send(file.body);
+          if (reply.sent) {
+            // Already taken over for a stream: nothing can answer now.
+            request.log.warn({ failure: { code: "file_reply_failed" } }, "file reply cut off");
+            reply.raw.destroy();
+            return undefined;
+          }
+          const fresh = rebuildThrown(thrown);
+          failures.set(request, summarizeThrown(thrown));
+          throw fresh;
         }
-        // Closing: no new download starts (one already running is stopped).
-        if (downloadsClosed.value) {
-          file.ended?.();
-          return reply.code(503).header("connection", "close").send({ error: "unavailable" });
-        }
-        // A stream: sent on the raw response, outside the handler timeout,
-        // within the download deadline, and stopped if the server closes.
-        void reply.hijack();
-        const entry: { sending?: { stop: () => void }; over?: true } = {};
-        const sending = sendFileStream(
-          reply.raw,
-          request.method,
-          { ...file.headers, ...FILE_SECURITY_HEADERS },
-          SECURITY_HEADERS,
-          file,
-          downloadMs,
-          (why) => {
-            entry.over = true;
-            file.ended?.();
-            if (entry.sending !== undefined) downloads.delete(entry.sending);
-            // A client going away is ordinary (seeking, leaving the page).
-            if (why === "session") {
-              // Its session ended (signed out, ended, disabled): wanted,
-              // so its own event and no warning of a fault (S-094b).
-              request.log.info({ failure: { code: "file_stream_session" } }, "file reply stopped");
-            } else if (why !== "done" && why !== "client") {
-              request.log.warn({ failure: { code: `file_stream_${why}` } }, "file reply cut off");
-            }
-          },
-        );
-        if (entry.over === undefined) {
-          entry.sending = sending;
-          downloads.add(sending);
-        }
-        return undefined;
       }
       return reply.send(body);
     },

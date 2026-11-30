@@ -126,3 +126,136 @@ describe("virus scanning settings", () => {
     });
   });
 });
+
+// Quarantined files (S-040a, D-124): listed with what the scanner found;
+// releasing one asks why first (nothing sent without a reason), sends the
+// signature seen and the reason, and says what happens next; a stale screen
+// is said plainly; nothing is listed or offered while scanning is off.
+describe("quarantined files", () => {
+  const SHA = "ab".repeat(32);
+  const ITEM = {
+    sha256: SHA,
+    signature: "Oculus.Invented.Marker",
+    quarantinedAt: "2026-11-29T15:04:05.000Z",
+    size: 1234,
+    fileCount: 3,
+    files: [
+      { fileId: "f1", recordId: "r1", name: "ledger-1890.tif" },
+      { fileId: "f2", recordId: "r2", name: "ledger-copy.tif" },
+    ],
+  };
+
+  it("lists them and releases one with a reason", async () => {
+    const sent = server({
+      "GET /api/system/file-scans": [200, { scanning: true, counts: COUNTS }],
+      "GET /api/system/file-scans/quarantined": [200, { quarantined: [ITEM] }],
+      "POST /api/system/file-scans/release": [200, { released: true }],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/files");
+    const list = await screen.findByRole("list", { name: "Quarantined files" });
+    expect(within(list).getByText(/ledger-1890\.tif, ledger-copy\.tif/)).toBeTruthy();
+    expect(within(list).getByText(/and 1 other file/)).toBeTruthy();
+    expect(within(list).getByText(/the scanner found Oculus\.Invented\.Marker/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Release ledger-1890.tif…" }));
+    expect(
+      await screen.findByText(/Your name and reason are recorded with the file’s scan results/),
+    ).toBeTruthy();
+    // No reason: refused here, nothing sent.
+    await user.click(screen.getByRole("button", { name: "Release and scan again" }));
+    expect(await screen.findByText("Say why this is a false positive.")).toBeTruthy();
+    expect(sent.some((s) => s.path === "/api/system/file-scans/release")).toBe(false);
+    await user.type(
+      screen.getByRole("textbox", { name: /Why is this a false positive/ }),
+      " The vendor confirmed it. ",
+    );
+    await user.click(screen.getByRole("button", { name: "Release and scan again" }));
+    expect(
+      await screen.findByText(/ledger-1890\.tif was released and will be scanned again/),
+    ).toBeTruthy();
+    const post = sent.find((s) => s.path === "/api/system/file-scans/release");
+    expect(post?.method).toBe("POST");
+    expect(post?.body).toEqual({
+      sha256: SHA,
+      signature: "Oculus.Invented.Marker",
+      reason: "The vendor confirmed it.",
+    });
+  });
+
+  it("keeps the note when the last quarantined file is released", async () => {
+    let released = false;
+    server({
+      "GET /api/system/file-scans": () => [
+        200,
+        { scanning: true, counts: { ...COUNTS, infected: released ? 0 : 1 } },
+      ],
+      "GET /api/system/file-scans/quarantined": () => [
+        200,
+        { quarantined: released ? [] : [ITEM] },
+      ],
+      "POST /api/system/file-scans/release": () => {
+        released = true;
+        return [200, { released: true }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/files");
+    await user.click(await screen.findByRole("button", { name: "Release ledger-1890.tif…" }));
+    await user.type(
+      screen.getByRole("textbox", { name: /Why is this a false positive/ }),
+      "The vendor confirmed it.",
+    );
+    await user.click(screen.getByRole("button", { name: "Release and scan again" }));
+    // The counts are read again and say none is quarantined now.
+    expect(await screen.findByText(/0 files hold a virus and are quarantined/)).toBeTruthy();
+    expect(
+      screen.getByText(/ledger-1890\.tif was released and will be scanned again/),
+    ).toBeTruthy();
+  });
+
+  it("says so when the file is too large to scan again", async () => {
+    server({
+      "GET /api/system/file-scans": [200, { scanning: true, counts: COUNTS }],
+      "GET /api/system/file-scans/quarantined": [200, { quarantined: [ITEM] }],
+      "POST /api/system/file-scans/release": [413, { error: "too_large_to_scan" }],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/files");
+    await user.click(await screen.findByRole("button", { name: "Release ledger-1890.tif…" }));
+    await user.type(
+      screen.getByRole("textbox", { name: /Why is this a false positive/ }),
+      "Checked by hand.",
+    );
+    await user.click(screen.getByRole("button", { name: "Release and scan again" }));
+    expect(await screen.findByText(/larger than the virus scanner takes/)).toBeTruthy();
+  });
+
+  it("says so when the file changed since the page was loaded", async () => {
+    server({
+      "GET /api/system/file-scans": [200, { scanning: true, counts: COUNTS }],
+      "GET /api/system/file-scans/quarantined": [200, { quarantined: [ITEM] }],
+      "POST /api/system/file-scans/release": [409, { error: "scan_changed" }],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/files");
+    await user.click(await screen.findByRole("button", { name: "Release ledger-1890.tif…" }));
+    await user.type(
+      screen.getByRole("textbox", { name: /Why is this a false positive/ }),
+      "Checked by hand.",
+    );
+    await user.click(screen.getByRole("button", { name: "Release and scan again" }));
+    expect(
+      await screen.findByText(/The scanner found something else in this file since this page/),
+    ).toBeTruthy();
+  });
+
+  it("lists nothing and offers no release while scanning is off", async () => {
+    const sent = server({
+      "GET /api/system/file-scans": [200, { scanning: false, counts: COUNTS }],
+    });
+    renderAt("/settings/files");
+    expect(await screen.findByText(/Scanning is off/)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Quarantined files" })).toBeNull();
+    expect(sent.some((s) => s.path === "/api/system/file-scans/quarantined")).toBe(false);
+  });
+});
