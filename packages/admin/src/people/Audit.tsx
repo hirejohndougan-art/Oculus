@@ -82,6 +82,8 @@ const SUBJECTS: Readonly<Record<string, string>> = {
   storage_location: "the storage location",
   dublin_core_mapping: "the Dublin Core mapping of template",
   system_settings: "the System settings",
+  theme: "the theme",
+  site_theme: "the theme settings of the site",
 };
 
 const SHARE_STEPS: Readonly<Record<string, string>> = {
@@ -110,11 +112,22 @@ function definitionText(
   entry: Extract<AuditEntry, { type: "definition" }>,
   sites: ReadonlyMap<string, string>,
 ): string {
-  const verb = entry.action === "created" ? "Added" : "Changed";
+  const verb =
+    entry.subject === "theme"
+      ? entry.action === "created"
+        ? "Installed"
+        : "Installed a new version of"
+      : entry.action === "created"
+        ? entry.subject === "site_theme"
+          ? "Set"
+          : "Added"
+        : "Changed";
   const subject = SUBJECTS[entry.subject] ?? entry.subject;
   const name =
     entry.name ??
-    (entry.subject === "site" && entry.key !== null ? sites.get(entry.key) : undefined) ??
+    ((entry.subject === "site" || entry.subject === "site_theme") && entry.key !== null
+      ? sites.get(entry.key)
+      : undefined) ??
     entry.key;
   return name === null ? `${verb} ${subject}` : `${verb} ${subject} “${name}”`;
 }

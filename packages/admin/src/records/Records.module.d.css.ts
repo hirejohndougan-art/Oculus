@@ -32,6 +32,10 @@ declare const styles: {
   readonly pill: string;
   readonly popover: string;
   readonly progress: string;
+  readonly proposal: string;
+  readonly proposalDecision: string;
+  readonly proposalTitle: string;
+  readonly proposals: string;
   readonly red: string;
   readonly search: string;
   readonly searchField: string;
