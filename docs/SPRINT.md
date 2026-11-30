@@ -6,6 +6,21 @@ While this file says the sprint is in force, its rules **override** AUTOPILOT.md
 
 **Status: IN FORCE. Stage 1 (build).** The first run that finds Stage 1 finished changes this line to "Stage 2 (review), started <date time>" and pushes.
 
+## John's answers (2026-11-30 04:14 CT)
+
+John said "go with your recommendations". Build and review with these:
+
+1. **Q-13 donor register:** A. Site managers see only donors connected to their own site; deed scans (T-066) follow the same rule. S-059 is now a normal task.
+2. **Site passwords (D-128):** keep it: system managers aren't stopped by site passwords.
+3. **Published file names (D-131):** keep it: public files are named by ID, not their uploaded names.
+4. **No virus scanner (S-040b):** warn and keep running; never refuse to start. S-040b is now a normal task.
+5. **EAD original file (D-142):** it must be virus-scanned like other uploads: new task S-074.
+6. **Approval step (D-140):** keep it: only changes to published records are held; drafts are not.
+7. **EAD import placeholders (D-141):** keep it.
+8. **pdf-lib (MIT):** approved for the deed PDFs.
+
+Still for John, not the workers: the attorney's review of the starter deed wording and the Texas unclaimed-property wording for the temporary receipt (no deed template goes public until he approves one), and T-051 (deploy).
+
 ## Who works
 
 - **Build workers W1 to W5**: five scheduled chats that start Monday 2:00–2:16 AM and keep going, task after task, until no work is left or their session ends.
@@ -76,6 +91,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
 | migration 0071, D-124, S-072 | W1 | S-040a (0071 and D-124 used, on autopilot/S-040a; S-072 its follow-up task) |
 | D-125 | W5 | S-057 (used, on autopilot/S-057) |
 | D-126 | W4 | S-034c |
