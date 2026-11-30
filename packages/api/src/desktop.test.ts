@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import {
   chmodSync,
   chownSync,
+  lchownSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -722,6 +723,127 @@ describe("checkSettingsFolder (S-034c item 5)", () => {
     ).toBeUndefined();
   });
 });
+
+describe("checkSettingsFolder: links on the way, and a check that can't be made (S-088)", () => {
+  const posix = process.platform !== "win32";
+  const me = (): number => statSync(folder).uid;
+  const codeOf = (run: () => void): string => {
+    try {
+      run();
+    } catch (error) {
+      return error instanceof DesktopError ? error.code : "threw";
+    }
+    return "passed";
+  };
+
+  it.runIf(posix)(
+    "refuses a link that sits in a folder others can change, however safe its target",
+    () => {
+      const real = join(folder, "real");
+      mkdirSync(real, { mode: 0o700 });
+      writeFileSync(join(real, "desktop.json"), "{}\n", { mode: 0o600 });
+      const shared = join(folder, "shared");
+      mkdirSync(shared);
+      chmodSync(shared, 0o777);
+      const link = join(shared, "oculus");
+      symlinkSync(real, link);
+      // The place it points to is fine on its own.
+      expect(
+        codeOf(() => {
+          checkSettingsFolder(real, "linux", me());
+        }),
+      ).toBe("passed");
+      // Through the link: whoever can write to `shared` can point it elsewhere.
+      let message = "";
+      try {
+        checkSettingsFolder(link, "linux", me());
+      } catch (error) {
+        message = error instanceof DesktopError ? `${error.code}: ${error.message}` : "threw";
+      }
+      expect(message).toContain("settings_exposed");
+      expect(message).toContain(shared);
+      // A link one level further in is found too (a link to a link).
+      const second = join(folder, "second");
+      symlinkSync(link, second);
+      expect(
+        codeOf(() => {
+          checkSettingsFolder(second, "linux", me());
+        }),
+      ).toBe("settings_exposed");
+      // With the sticky bit nobody else can replace this person's link.
+      chmodSync(shared, 0o1777);
+      expect(
+        codeOf(() => {
+          checkSettingsFolder(link, "linux", me());
+        }),
+      ).toBe("passed");
+      // Nor is a relative link in a private folder refused.
+      chmodSync(shared, 0o700);
+      const relative = join(folder, "relative");
+      symlinkSync("real", relative);
+      expect(
+        codeOf(() => {
+          checkSettingsFolder(relative, "linux", me());
+        }),
+      ).toBe("passed");
+    },
+  );
+
+  it.runIf(posix && process.getuid?.() === 0)("refuses a link another account owns", () => {
+    const real = join(folder, "real");
+    mkdirSync(real, { mode: 0o700 });
+    const link = join(folder, "theirs");
+    symlinkSync(real, link);
+    lchownSync(link, 65_534, 65_534);
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(link, "linux", 0);
+      }),
+    ).toBe("settings_exposed");
+  });
+
+  it.runIf(posix)("gives up, as the system does, on links that go round in circles", () => {
+    const real = join(folder, "real");
+    mkdirSync(real, { mode: 0o700 });
+    const a = join(folder, "a");
+    const b = join(folder, "b");
+    symlinkSync(b, a);
+    symlinkSync(a, b);
+    expect(changeableByOthersThrows(join(a, "x"))).toBe("ELOOP");
+  });
+
+  it("says it couldn't check, and doesn't start, when the file system fails during the check", () => {
+    writeFileSync(join(folder, "desktop.json"), "{}\n", { mode: 0o600 });
+    const failing = (code: string) => (): undefined => {
+      throw Object.assign(new Error("invented failure"), { code });
+    };
+    let message = "";
+    try {
+      checkSettingsFolder(folder, "linux", 1000, failing("EACCES"));
+    } catch (error) {
+      message = error instanceof DesktopError ? `${error.code}: ${error.message}` : "threw";
+    }
+    expect(message).toContain("settings_unchecked");
+    expect(message).toContain("EACCES");
+    expect(message).toContain(folder);
+    expect(message).not.toContain("invented failure");
+    // Gone between the look and the check: nothing to refuse.
+    expect(
+      codeOf(() => {
+        checkSettingsFolder(folder, "linux", 1000, failing("ENOENT"));
+      }),
+    ).toBe("passed");
+  });
+});
+
+function changeableByOthersThrows(path: string): string {
+  try {
+    changeableByOthers(path, 0);
+  } catch (error) {
+    return String((error as NodeJS.ErrnoException).code);
+  }
+  return "no error";
+}
 
 describe("pruneUpdateBackups (S-034c item 13)", () => {
   const name = (month: number): string =>
