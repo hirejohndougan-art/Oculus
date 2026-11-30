@@ -266,7 +266,7 @@ export async function accessionProducing(
   return row === undefined ? undefined : { accessionId: row.id, deedStatus: row.deed_status };
 }
 
-/** One change of a deed's status or signing date (0136, T-066c). */
+/** One change of a deed's status or signing date (0146, T-066c). */
 export interface DeedEvent {
   readonly accessionVersion: number;
   readonly fromStatus: string | null;

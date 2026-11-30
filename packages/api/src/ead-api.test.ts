@@ -556,10 +556,16 @@ describe("ordinary public values stay public in a staff file (T-059b fifth revie
       }),
     ).record.id;
     ok(
-      await w.service.saveIdentifiers(root as never, u as never, {
-        current: [{ type: "call_number", value: "MS-0001", primary: true }],
-        former: [],
-      }),
+      await w.service.saveIdentifiers(
+        root as never,
+        u as never,
+        {
+          current: [{ type: "call_number", value: "MS-0001", primary: true }],
+          former: [],
+        },
+        // Since S-061 a save of numbers names the version it started from.
+        { expectedVersion: 1 },
+      ),
     );
     const cur = ok(await w.service.readRecord({ organizationId: w.a, actor: actorOf(w.root) }, u));
     ok(

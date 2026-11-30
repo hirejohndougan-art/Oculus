@@ -4,7 +4,30 @@ John's instructions (2026-11-25 18:01 CT): from Monday 2026-11-30, 2:00 AM Centr
 
 While this file says the sprint is in force, its rules **override** AUTOPILOT.md where they differ (one task per run, deps all `[x]`, merging after each task). All of AUTOPILOT.md's "Rules that never change" still apply: never force-push or rewrite `main`, never weaken the gate, no secrets or private data (the repo is public), no copyleft code, no code from John's private repos, never touch a live site or server, never deploy, never decide a `(needs John)` item.
 
-**Status: IN FORCE. Stage 2 (review), started 2026-11-30 12:12 CT (W6: no task left `[ ]` and ready, no live `Building` claim).** The first run that finds Stage 1 finished changes this line to "Stage 2 (review), started <date time>" and pushes.
+**Status: IN FORCE. Stage 2b (merge train), started 2026-11-30 17:16 CT (John).** Stage 2's per-task reviews are paused; see the next section, which overrides Stage 2 and "The merge lock" wherever they differ.
+
+## Stage 2b: merge now, review later (John, 2026-11-30 17:16 CT)
+
+John's decision (17:16 CT): **stop reviewing task by task. Merge every built branch into main now, in batches, as long as the gate passes. One chat reviews the whole list later.** Nothing is deployed, so unreviewed code on main reaches no live site. The gate is the one check that is **not** skipped: every batch passes the full `npm run gate` before it reaches main.
+
+**Every worker except MT1 and MT2 (the merge trains):**
+1. **If you hold a `Reviewing (…)` claim:** stop the review now. Commit and push your `integrate-<id>` branch with whatever fixes you've made (it doesn't have to pass the gate). Change the claim to `BUILT, NOT REVIEWED (review stopped by Stage 2b, <you>, <time>): merge from integrate-<id>` and add one line listing any findings you hadn't fixed yet. Push to main. The trains merge your integrate branch, fixes included.
+2. **Don't start new reviews, and don't merge into main yourself.** The merge lock belongs to the trains now. (If your review is already done, every finding fixed and your full gate has passed, you may finish that one merge under the lock as before; then follow this section.)
+3. **Then build.** Take not-started `[ ]` tasks as Stage 1 says: claim, build with tests on `autopilot/<id>` (base: main), push, mark `BUILT, NOT REVIEWED`. Don't review it; the trains merge it. Most serious first (security and data loss, then Phase 2, Phase 3 fixes, Phase 3b, Phase 4). Skip T-051 (deploy), `(needs John)` items, and T-009a unless its sources can be read.
+4. When nothing is left to build, stop.
+
+**The merge trains (MT1, MT2):**
+1. **Pick a batch** of up to 10 ready built branches. Ready means: marked `BUILT, NOT REVIEWED`, no live `Building` claim, and every base branch is already `[x]` on main or earlier in the same batch. Merge from `integrate-<id>` when one exists (it may hold review fixes), otherwise `autopilot/<id>`. Bottom of each chain first; MT1 starts with Phases 2, 3 and 3b, MT2 with Phase 4 and its chains, and both then take whatever is left. Write `Merging (MTn, train-<n>, <time>)` on each item in the batch on main first, so the other train skips them.
+2. **Build the batch** on a branch `train-<MTn>-<k>` from current main: merge each branch in order. Conflicts: keep both sides (docs: both entries; code: the combination that keeps both features' tests passing). Raise `gate-baseline.json` to what the batch measures (never lower it below main's).
+3. **Run `npm ci` and the full gate on the batch branch before taking the lock.** If it fails, find the branch that broke it (drop half and rerun, or read the failure). Fix it if the fix is small and covered by a test; otherwise take that branch out of the batch, mark it `[!] HELD from train-<MTn>-<k>: <one-line reason>` on main, and rerun. Never weaken a test or the gate to make a batch pass.
+4. **Take the lock** (docs/MERGE-LOCK.md, last line `LOCKED: MTn · train-<MTn>-<k> · <time>`). Merge current main into the batch. If main gained only docs since your gate, or nothing, go on. If code changed, run `npm run typecheck` and `npm run format:check` (minutes, not the full gate); if they pass, go on. If they fail, release the lock and go back to step 3.
+5. **Merge and release:** mark every item in the batch `[x] MERGED, NOT REVIEWED (MTn, <date time CT>, train-<MTn>-<k>)`, add one line per item to docs/REVIEW-LATER.md (id, title, branch, risky or not, any unfixed findings noted in its claim), add one PROGRESS entry for the batch, set the lock back to `FREE`, and `git merge --ff-only` into main in that one push. Never force.
+6. Repeat until no built branch is ready. Then wait for the builders' new branches, checking main every 10 minutes for up to 90 minutes. When nothing is left built and no `Building` claim is live, the train that finds this changes the Status line above to "Stage 3 (review later), started <time>" and stops.
+7. A train that stops in the middle (session ends) leaves its `Merging` marks; the other train takes them over after 60 minutes with no push to `train-<MTn>-<k>`.
+
+**Stage 3 (review later):** one chat at a time, which is the 2-hour build run, works through docs/REVIEW-LATER.md from the top, **risky and security-sensitive items first** (logins, roles and permissions, donor data, file uploads and downloads, public pages, anything marked risky), then the rest. For each item: read its diff on main, do Stage 2's bug and security checks, fix what it finds (test, gate, merge), and tick the line in REVIEW-LATER.md with the date and what it found. Its open-ended bug and security checks follow when the list is done.
+
+**Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
 
 ## John's answers (2026-11-30 04:14 CT)
 
@@ -66,7 +89,7 @@ Lines already marked "BUILT, NOT MERGED", "BUILT, NOT REVIEWED" or "BUILT, NOT P
 - **Push your branch after every meaningful step**, so nothing is lost if the session ends.
 - Before calling it built, run the tests for the packages you changed, `npm run typecheck`, and lint and Prettier on the changed files. The full gate is optional in Stage 1.
 - **Do not merge code into main. Do not run the independent review.** Don't mark `[x]`, and don't change `PROGRESS.md`'s past entries or `gate-baseline.json`.
-- Use your own `TMPDIR` and `OCULUS_E2E_PORT`; never point a test at a real `OCULUS_FILES_DIR`; stop only processes you started.
+- Use your own `TMPDIR` and `OCULUS_E2E_PORT`; never point a test at a real `OCULUS_FILES_DIR`; stop only processes you started. A `TMPDIR` made so that PostgreSQL's own account can reach it gets mode 1777 (as `/tmp`), never 777 without the sticky bit: Oculus refuses settings folders below a folder others can rename things in (S-034c). Since S-100 the desktop tests no longer depend on it (they fall back to `.gate/tmp`), but other tools may.
 
 **When it's built**, change the line on main to:
 `- [~] … BUILT, NOT REVIEWED (W2, <date time>): branch autopilot/<id>, last commit <sha>; base: <…>; tests run: <…>. For the reviewer: <what is risky and what to check>.`
@@ -94,8 +117,17 @@ Take built branches **one at a time**, in dependency order (a branch before anyt
 4. **Bug check:** read the change and its least-tested paths for wrong results, crashes, broken edge cases, data loss, concurrency problems and accessibility failures in anything a person sees. Write a test that fails for each real bug, then fix it.
 5. **Security check:** check the change against OWASP ASVS and the plan's Security risk: auth and permission checks, input handling, escaping, file paths, outbound requests, tokens, and above all private data reaching public output. Each real hole gets a test that tries the attack, then the fix.
 6. Fix every real finding. Re-run the review once if the fixes were substantial. File anything you can't fix as a roadmap task (it is built in Stage 2 like any other, then reviewed).
-7. Run `npm ci` and the **full gate**. It must pass.
-8. Mark the task `[x]` with a "Done" note, add a PROGRESS entry, raise `gate-baseline.json` (never lower it), and `git merge --ff-only` into main and push. If main moved, go back to step 2. Never force.
+7. Run `npm ci` and the **full gate** while you hold the **merge lock** (below). It must pass.
+8. Mark the task `[x]` with a "Done" note, add a PROGRESS entry, raise `gate-baseline.json` (never lower it), `git merge --ff-only` into main, push, and release the lock in the same push. Never force.
+
+**The merge lock (John, 2026-11-30 16:54 CT): one merge at a time, so a passing gate isn't thrown away.** Re-read this before every merge. Only one worker runs its final gate and merges at a time; everyone else keeps reviewing, fixing and testing their own branches meanwhile and waits only for this last step.
+
+- The lock is the file `docs/MERGE-LOCK.md` on main. Its last line is either `FREE` or `LOCKED: <name> · <task id> · <date time CT>`.
+- **Take it** when your branch is reviewed, every finding is fixed and your own tests pass: pull main; if the last line is `FREE` (or a stale lock, below), change it to `LOCKED: …`, commit "Merge lock: <id> (<name>)" and push. If the push is rejected, pull and look again. If someone else holds it, keep working on something else and check again every few minutes. Don't run the full gate while someone else holds the lock.
+- **While you hold it:** pull main, merge it into `integrate-<id>` (step 2), run `npm ci` and the full gate, then do step 8 with `FREE` as the lock file's last line in the same push. Other workers may still push claims and notes to main while you hold the lock: if the only commits on main since your gate started touch `docs/*.md` files, merge them in, run `npm run format:check`, and merge without re-running the whole gate. If anything else changed on main, merge it in and re-run the full gate.
+- **If your gate fails,** set the lock back to `FREE` (commit "Merge lock released: <id> failed (<name>)", push), fix the branch, and queue again.
+- **Stale lock:** a lock older than 45 minutes is abandoned. Take it over by replacing the line, and say so in the commit message.
+- Never hold the lock while reviewing, building or waiting on anything else; take it only for the final gate and merge.
 
 **When every built branch is merged:**
 - Run U-009 (the full gate on main).
@@ -178,9 +210,11 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0126 | W17 | S-065's renumbering (was 0066; used, merged) |
 | migration 0122 | W17 | S-054d's renumbering (was 0059; used, merged) |
 | D-178, S-078 | W7 | T-088j3 (S-078: leave locked sites' events out once T-080f2 merges) |
-| S-081 | W10 | the database refuses an identifier change without a version (from S-061's review; filed on integrate-S-061) |
-| S-083 | W16 | S-059a's review: the accession list's paging and cost for someone on some sites, and `duplicate_number` across sites (S-081 is listed twice above, by W14 and by W10: whichever merges second renumbers) |
+| S-092 | W10 | the database refuses an identifier change without a version (from S-061's review; first reserved as S-081, which W14 merged first, then S-087, which W11 holds) |
+| S-083 | W16 | S-059a's review: the accession list's paging and cost for someone on some sites, and `duplicate_number` across sites (S-081 was listed twice above, by W14 and by W10; W10's is now S-092: whichever merges second renumbers) |
 | ~~migration 0130~~ (released) | build run | T-059b: its review removed the migration (no public reader listing function), so 0130 is unused |
+| S-111 | build run | S-040a's merge: quarantined deed scans (accession files) can't yet be listed or released |
+| migration 0142 (was 0135) | build run | S-040a's merge: main reached 0137 before it merged, so its migration moves above main's highest and every reservation |
 | S-093 | build run | T-074a's review: tests that decode real AC data in subsampled and progressive JPEGs |
 | S-091 | W12 | T-019d1's review: the whole site's wait after right passwords; rehashing the site's hash |
 | S-109 | W12 | T-034f's review: what the access-holds pass still can't see |
@@ -203,19 +237,25 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0120 (was 0080), migration 0121 (was 0082) | W13 (second session) | T-035a's and T-035b1's reviews: main reached 0117 before T-035a merged, so both move above main's highest and every reservation (step 2); T-035b2 and T-049, built on them, follow |
 | S-094 | W18 | S-060's review: the restore's sign-out window, and the smaller notes |
 | S-098 | W13 (second session) | T-049's review: show what a proposed change changes before it is approved |
-| migration 0129 (was 0057) | W18 | T-041a's review: custom roles' migration moves above main's highest |
+| migration 0143 (was 0057, then 0129: main reached 0137 before T-041a merged; 0129 released, unused) | W18 | T-041a: custom roles |
 | D-180 | F1 | S-077 (D-180 used, on autopilot/S-077; migration 0131 released, unused) |
 | migration 0139, D-188 | F1 | S-096a: imported staff-only units refused at publish until confirmed |
-| migration 0138 (was 0132; 0132 released, unused), D-181, S-100 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-100 its follow-up task). Main reached 0133 before S-082 merged, so its migration moves above main's highest and every reservation. 0138 redefines `public_record_files` (0076) to leave out a file whose attach is held and not approved: **a migration that redefines that function and merges later (S-040a's 0135 for its released mark) must keep that `NOT EXISTS`**; packages/api's public-api.file-holds test fails if it is dropped |
-| D-182, S-101 | F4 | S-081 (S-101 its follow-up task, if one is needed) |
+| migration 0144 (was 0138, was 0132; both released, unused), D-181, S-112 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-112 its follow-up task). S-040a's 0142 merged first and redefines `public_record_files`, so S-082's migration moves above it and defines the function again with 0142's released mark **and** its own condition (a file whose attach is held and not approved is left out). **A later migration that redefines that function must keep both**; packages/api's public-api.file-holds test fails if the condition is dropped |
+| D-182, S-101 | F4 | S-081 (both used: D-182 on main with S-081; S-101 filed as its follow-up) |
 | D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (D-183 used, on autopilot/S-094a; migration 0134 released, unused) |
-| D-183, S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (S-102 its follow-up task, if one is needed) |
+| D-190 (was D-183, which F2 also took for S-094a), S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (D-190 used, on integrate-S-080; S-102 filed there) |
+| migration 0141, S-115 | F5 | S-092: the deferred check on the identifier tables (S-115 its follow-up task, if one is needed; D-063 amended, no new decision number) |
 | D-184 | W25 | S-068: the validator the tests check EAD3 exports with (released if unused) |
-| migration 0137 (was 0081), S-108 | W23 | T-079c's review: main passed 0081, so the logo's migration moves above main's highest and every reservation (step 2); S-108 its follow-ups (a description change's trail, animated WebP) |
+| migration 0137 (was 0081), S-108 | W23 | T-079c's review: main passed 0081, so the logo's migration moves above main's highest and every reservation (step 2). Used: on main as `0137_site_logos.sql`; branches built on autopilot/T-079c (T-080a, T-084a and what follows them) still name `0081_site_logos.sql`: merging main renames it. S-108 filed: its follow-ups (a description change's trail, animated WebP) |
+| migration 0140 (was 0086), S-113 | W23 | T-080a's review: main passed 0086, so `public_site_look`'s migration moves above main's highest and every reservation (step 2); S-113 its follow-up task, if one is needed |
 | S-103 | W20 | T-047a's review: the ID number and template screens' follow-ups |
 | S-106, D-185 | P2a | S-104 and S-105 (S-106 their follow-up task, D-185 a decision entry; each released if unused) |
 | S-107, D-186, D-187 | P2b | S-094b (D-186) and S-083 (D-187); S-107 a follow-up task (each released if unused) |
-| S-108 | W21 | S-091's follow-ups: the second step's address counter after right codes; right site passwords that end unrecorded (filed) |
+| S-114 (was S-108, which W23 also used) | W21 | S-091's follow-ups: the second step's address counter after right codes; right site passwords that end unrecorded (filed) |
+| D-189, S-110 | P2b | T-034g and S-109 (D-189 a decision entry, S-110 a follow-up task; each released if unused) |
+| S-116 | W18 | T-071's review: the desktop's public sites, smaller notes (filed) |
+| S-069a, S-069b | W14b | S-069 split (no migration or decision number) |
+| migration 0145 | W14b | S-084 (`file_scans_stamp` clears the released mark on INSERT) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 

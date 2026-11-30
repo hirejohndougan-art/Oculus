@@ -4,16 +4,15 @@
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   statSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { privateTempFolder } from "./desktop-folder.fixtures.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   checkWriterConnection,
@@ -41,7 +40,7 @@ const ACCOUNT_PASSWORD = "Invented river bend lantern 2026";
 
 let folder: string;
 beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), "oculus-desktop-db-"));
+  folder = privateTempFolder("oculus-desktop-db-");
 });
 const ORIGINAL_PGPASSFILE = process.env.PGPASSFILE;
 afterEach(() => {

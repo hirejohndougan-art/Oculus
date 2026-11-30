@@ -394,11 +394,18 @@ export {
   FILE_SCAN_TABLE_PRIVILEGES,
   SCAN_FAILURES,
   SCAN_STATES,
+  QUARANTINE_FILES_LISTED,
+  QUARANTINE_LISTED,
+  RELEASE_REASON_MAX,
   claimDueScan,
+  isReleaseReason,
   isScanSignature,
+  listQuarantined,
+  namedContentSize,
   queueScan,
   queueUnscanned,
   recordScanResult,
+  releaseQuarantine,
   rescanContents,
   scanCounts,
   scanState,
@@ -406,7 +413,9 @@ export {
 } from "./file-scans.js";
 export type {
   ClaimedScan,
+  QuarantinedContent,
   RecordedScan,
+  ReleasedScan,
   ScanCounts,
   ScanFailure,
   ScanResult,
@@ -652,6 +661,21 @@ export {
   readPendingChange,
 } from "./pending-changes.js";
 export type { PendingChange, PendingChangeState } from "./pending-changes.js";
+export {
+  LOGO_DESCRIPTION_MAX,
+  LOGO_MAX_BYTES,
+  LOGO_MAX_SIDE,
+  LOGO_TYPES,
+  SITE_LOGO_TABLE_PRIVILEGES,
+  deleteSiteLogo,
+  insertSiteLogo,
+  insertSiteLogoEvent,
+  isLogoDescription,
+  nextSiteLogoVersion,
+  readSiteLogo,
+  updateSiteLogoDescription,
+} from "./site-logos.js";
+export type { SiteLogo } from "./site-logos.js";
 
 export {
   MAX_PUBLIC_FINDING_AID_UNITS,
@@ -666,5 +690,7 @@ export {
   MAX_EAD_IMPORT_BYTES,
   findEadImports,
   insertEadImport,
+  readEadImportContent,
+  readEadImportTop,
 } from "./ead-imports.js";
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";

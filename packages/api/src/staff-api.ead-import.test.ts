@@ -1,0 +1,309 @@
+// EAD import routes (T-059c3, D-107, D-142): the dry run and the import as
+// raw uploads, with the session, CSRF and Origin rules; the same file again
+// refused (409) unless as a new copy; permissions; and the original file as
+// a download for those who may edit its top unit. Every person, place and
+// record is invented.
+import { Readable } from "node:stream";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
+import { endSession, sql } from "@oculus/db";
+import type { FastifyInstance } from "fastify";
+import { EAD2002_SAMPLE } from "../../core/src/ead.fixtures.js";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { buildServer } from "./server.js";
+import { CSRF_HEADER, FILE_NAME_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
+import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
+import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
+
+let w: World;
+let app: FastifyInstance;
+const tokens: Record<string, string> = {};
+const FILE = Buffer.from(EAD2002_SAMPLE, "utf8");
+
+beforeAll(async () => {
+  w = await makeWorld();
+  app = await buildServer({
+    env: TEST_ENV,
+    routes: staffApiRoutes({ db: w.db, service: w.service, rateLimits: { import: 1000 } }),
+  });
+  const make = async (name: string, user: UserId, org: OrganizationId) => {
+    tokens[name] = (await fullSession(w.db, user, org)).token;
+  };
+  await make("cataloger", w.cataloger, w.a);
+  await make("cataloger2", w.cataloger, w.a);
+  await make("cataloger3", w.cataloger, w.a);
+  await make("reader", w.reader, w.a);
+  await make("other", w.other, w.a);
+  await make("stranger", w.stranger, w.b);
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await w.db.close();
+  await w.testDb.drop();
+});
+
+interface Call {
+  as: string;
+  body?: Buffer | Readable;
+  query?: string;
+  csrf?: boolean;
+  origin?: string | null;
+  site?: string;
+  name?: string;
+}
+
+async function call(method: "GET" | "POST", path: string, c: Call) {
+  const token = tokens[c.as] ?? "";
+  const headers: Record<string, string> = {
+    cookie: `${OCULUS_COOKIES.session}=${token}`,
+    [SITE_HEADER]: c.site ?? w.a1,
+  };
+  if (c.origin !== null) headers.origin = c.origin ?? SAME_ORIGIN.origin;
+  if (method === "POST") {
+    if (c.csrf !== false) headers[CSRF_HEADER] = csrfTokenFor(token) ?? "";
+    headers["content-type"] = "application/octet-stream";
+    headers[FILE_NAME_HEADER] = encodeURIComponent(c.name ?? "example-family.xml");
+  }
+  const res = await app.inject({
+    method,
+    url: `${path}${c.query === undefined ? "" : `?${c.query}`}`,
+    headers,
+    ...(c.body === undefined ? {} : { payload: c.body }),
+  });
+  let json: Record<string, unknown> = {};
+  try {
+    json = JSON.parse(res.body) as Record<string, unknown>;
+  } catch {
+    // A download.
+  }
+  return { status: res.statusCode, json, res };
+}
+
+const plan = (c: Partial<Call> = {}) =>
+  call("POST", "/api/ead-imports/plan", {
+    as: "cataloger",
+    body: FILE,
+    query: "template=t-unit",
+    ...c,
+  });
+const importIt = (c: Partial<Call> = {}) =>
+  call("POST", "/api/ead-imports", { as: "cataloger", body: FILE, query: "template=t-unit", ...c });
+
+async function units(org: OrganizationId): Promise<number> {
+  const [row] = await w.db.rows<{ n: number }>(sql`
+    SELECT count(*)::int AS n FROM public.records
+    WHERE organization_id = ${org}::uuid AND kind = 'archival_unit'`);
+  return row?.n ?? -1;
+}
+
+describe("EAD import routes", () => {
+  it("the dry run answers the report and writes nothing", async () => {
+    const before = await units(w.a);
+    const r = await plan();
+    expect(r.status).toBe(200);
+    const report = r.json.report as { unitCount: number; blocked: boolean };
+    expect(report.unitCount).toBe(5);
+    expect(report.blocked).toBe(false);
+    expect(await units(w.a)).toBe(before);
+  });
+
+  it("refuses without CSRF, from another origin, or without a template", async () => {
+    expect((await plan({ csrf: false })).status).toBe(403);
+    expect((await plan({ origin: "https://evil.example" })).status).toBe(403);
+    expect((await plan({ query: "" })).status).toBe(400);
+    expect((await plan({ query: "template=t-unit&fillMissing=yes" })).status).toBe(400);
+    expect((await plan({ body: Buffer.alloc(0) })).status).toBe(400);
+  });
+
+  it("needs the right to make units at the working site", async () => {
+    expect((await plan({ as: "reader" })).status).toBe(403);
+    expect((await importIt({ as: "reader" })).status).toBe(403);
+    // A site they have no role on is answered as one that doesn't exist,
+    // as createRecord answers it.
+    const elsewhere = await importIt({ as: "other" });
+    expect(elsewhere.status).toBe(422);
+    expect((elsewhere.json.issues as { code: string }[]).map((i) => i.code)).toEqual([
+      "unknown_site",
+    ]);
+  });
+
+  it("imports, refuses the same file again (409), and imports it as a new copy", async () => {
+    const before = await units(w.a);
+    const r = await importIt();
+    expect(r.status).toBe(201);
+    expect(r.json.created).toBe(5);
+    expect(r.res.headers.location).toBe(`/api/records/${String(r.json.topRecordId)}`);
+    expect(await units(w.a)).toBe(before + 5);
+    const again = await importIt();
+    expect(again.status).toBe(409);
+    expect(again.json.error).toBe("already_imported");
+    const dry = await plan();
+    expect((dry.json.earlier as unknown[]).length).toBe(1);
+    const copy = await importIt({ query: "template=t-unit&asCopy=1" });
+    expect(copy.status).toBe(201);
+    expect(await units(w.a)).toBe(before + 10);
+  });
+
+  it("offers the original file only as a download, to those who may edit its top unit", async () => {
+    const [row] = await w.db.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.ead_imports WHERE organization_id = ${w.a}::uuid
+      ORDER BY created_at LIMIT 1`);
+    const id = row?.id ?? "";
+    const got = await call("GET", `/api/ead-imports/${id}/original`, { as: "cataloger" });
+    expect(got.status).toBe(200);
+    expect(got.res.headers["content-type"]).toBe("application/octet-stream");
+    expect(String(got.res.headers["content-disposition"])).toMatch(/^attachment/);
+    expect(got.res.rawPayload.equals(FILE)).toBe(true);
+    // A read-only person, another site's cataloger and another organization:
+    // the same 404 as an import that doesn't exist.
+    for (const as of ["reader", "other", "stranger"]) {
+      const r = await call("GET", `/api/ead-imports/${id}/original`, { as });
+      expect(r.status, as).toBe(404);
+    }
+    const missing = await call(
+      "GET",
+      "/api/ead-imports/00000000-0000-4000-8000-000000000000/original",
+      { as: "cataloger" },
+    );
+    expect(missing.status).toBe(404);
+    expect(
+      (await call("GET", "/api/ead-imports/not-an-id/original", { as: "cataloger" })).status,
+    ).toBe(404);
+  });
+
+  it("counts dry runs and imports in their own small bucket", async () => {
+    const tight = await buildServer({
+      env: TEST_ENV,
+      routes: staffApiRoutes({ db: w.db, service: w.service, rateLimits: { import: 1 } }),
+    });
+    try {
+      const token = tokens.cataloger ?? "";
+      const once = () =>
+        tight.inject({
+          method: "POST",
+          url: "/api/ead-imports/plan?template=t-unit",
+          headers: {
+            cookie: `${OCULUS_COOKIES.session}=${token}`,
+            [SITE_HEADER]: w.a1,
+            origin: SAME_ORIGIN.origin,
+            [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+            "content-type": "application/octet-stream",
+          },
+          payload: FILE,
+        });
+      expect((await once()).statusCode).toBe(200);
+      expect((await once()).statusCode).toBe(429);
+    } finally {
+      await tight.close();
+    }
+  });
+
+  // From T-059c3's Stage 2 review (W15, 2026-11-30).
+  it("answers a file that can't be imported with what is wrong, and writes nothing", async () => {
+    const before = await units(w.a);
+    const codesOf = (r: { json: Record<string, unknown> }) =>
+      ((r.json.issues ?? []) as { code: string }[]).map((i) => i.code);
+    const xml = (inner: string) =>
+      Buffer.from(
+        `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>r</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader><archdesc level="collection"><did><unittitle>Invented papers</unittitle></did>${inner}</archdesc></ead>`,
+      );
+    // Not XML, XML with its own entities, XML that isn't EAD, and more units
+    // than one import makes: each a 422 naming the problem, for the dry run
+    // and the import alike.
+    const cases: [Buffer, string][] = [
+      [Buffer.from("not xml at all"), "not_well_formed"],
+      [Buffer.from('<!DOCTYPE ead [<!ENTITY x "y">]><ead><archdesc/></ead>'), "doctype_subset"],
+      [Buffer.from("<html><body/></html>"), "not_ead"],
+      [
+        xml(`<dsc>${'<c level="file"><did><unittitle>F</unittitle></did></c>'.repeat(5000)}</dsc>`),
+        "too_many_units",
+      ],
+    ];
+    for (const [body, code] of cases) {
+      for (const send of [plan, importIt]) {
+        const r = await send({ body });
+        expect(r.status, code).toBe(422);
+        expect(codesOf(r), code).toEqual([code]);
+      }
+    }
+    expect(await units(w.a)).toBe(before);
+  });
+
+  it("says how many of the units made are staff-only in the file", async () => {
+    const body = Buffer.from(
+      `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>s</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader><archdesc level="collection"><did><unittitle>Invented papers</unittitle></did><dsc><c level="file" audience="internal"><did><unittitle>Invented donor file</unittitle></did></c></dsc></archdesc></ead>`,
+    );
+    const r = await importIt({ body });
+    expect(r.status).toBe(201);
+    expect(r.json.created).toBe(2);
+    expect(r.json.staffOnly).toBe(1);
+  });
+
+  it("reads nothing of the body until the query is right and the person may import", async () => {
+    let pulled = 0;
+    const megabyte = Buffer.alloc(2 ** 20, 0x20);
+    const stream = (count: number): Readable =>
+      Readable.from(
+        (function* () {
+          for (let n = 0; n < count; n += 1) {
+            pulled += megabyte.length;
+            yield megabyte;
+          }
+        })(),
+      );
+    // It used to take all 20 MiB into memory before answering either.
+    const reader = await plan({ as: "reader", body: stream(20) });
+    expect(reader.status).toBe(403);
+    expect(pulled).toBeLessThan(4 * 2 ** 20);
+    pulled = 0;
+    const noTemplate = await plan({ body: stream(20), query: "" });
+    expect(noTemplate.status).toBe(400);
+    expect(pulled).toBeLessThan(4 * 2 ** 20);
+  });
+
+  it("makes nothing when the session ends while the file arrives", async () => {
+    const before = await units(w.a);
+    const half = Math.floor(FILE.length / 2);
+    const body = Readable.from(
+      (async function* () {
+        yield FILE.subarray(0, half);
+        await endSession(w.db, tokens.cataloger2 ?? "");
+        yield FILE.subarray(half);
+      })(),
+    );
+    // It used to answer 201 with the units made.
+    const r = await importIt({ as: "cataloger2", body, query: "template=t-unit&asCopy=1" });
+    expect(r.status).toBe(401);
+    expect(await units(w.a)).toBe(before);
+  });
+
+  it("runs one EAD transfer per session at a time", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started: () => void = () => undefined;
+    const reading = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const slow = Readable.from(
+      (async function* () {
+        yield FILE.subarray(0, 10);
+        started();
+        await held;
+        yield FILE.subarray(10);
+      })(),
+    );
+    const first = plan({ as: "cataloger3", body: slow });
+    await reading;
+    const second = await plan({ as: "cataloger3" });
+    expect(second.status).toBe(429);
+    expect(second.json.error).toBe("too_many_imports");
+    // Another session isn't held up by it.
+    expect((await plan()).status).toBe(200);
+    release();
+    expect((await first).status).toBe(200);
+    expect((await plan({ as: "cataloger3" })).status).toBe(200);
+  });
+});

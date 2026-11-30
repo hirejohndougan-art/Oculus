@@ -9,6 +9,7 @@ import {
   throttleReauthKey,
   throttleAttempt,
   throttleDelaySeconds,
+  throttleNetworkKey,
   throttleSourceKey,
   type ThrottleState,
 } from "./sign-in-throttle.js";
@@ -129,6 +130,17 @@ describe("throttleSourceKey", () => {
     expect(throttleSourceKey("::1")).toBe("source:v6:0:0:0:0::/64");
     expect(throttleSourceKey("fe80::1:2:3:4")).toBe("source:v6:fe80:0:0:0::/64");
     expect(throttleSourceKey("64:ff9b::192.0.2.1")).toBe("source:v6:64:ff9b:0:0::/64");
+  });
+
+  it("names an IPv6 address's /48, and no network for anything else (S-060d)", () => {
+    const k = "source:v6:2001:db8:1::/48";
+    expect(throttleNetworkKey("2001:db8:1:2:3:4:5:6")).toBe(k);
+    expect(throttleNetworkKey("2001:0DB8:0001:ffff::1%eth0")).toBe(k);
+    expect(throttleNetworkKey("2001:db8:2::1")).toBe("source:v6:2001:db8:2::/48");
+    expect(throttleNetworkKey("::1")).toBe("source:v6:0:0:0::/48");
+    for (const other of ["192.0.2.7", "::ffff:192.0.2.7", "not an address", "", 42, undefined]) {
+      expect(throttleNetworkKey(other)).toBeUndefined();
+    }
   });
 
   it("counts IPv4 written as IPv6 as the IPv4 address", () => {

@@ -258,6 +258,20 @@ export function throttleSourceKey(address: unknown): string {
     .join(":")}::/64`;
 }
 
+/**
+ * The /48 network an IPv6 client address is in (`source:v6:2001:db8:0::/48`),
+ * a site's usual allocation (RFC 6177), or `undefined` for anything but
+ * IPv6 (IPv4, IPv4 written as IPv6 and unreadable addresses have only the
+ * address counter). For counters kept beside the /64's, so one site can't
+ * spread its requests over its 65,536 /64s (S-060d; the password reset's
+ * `resetThrottleNetworkKey` is this with `reset:` in front).
+ */
+export function throttleNetworkKey(address: unknown): string | undefined {
+  const key = throttleSourceKey(address);
+  const m = /^source:v6:([0-9a-f]+):([0-9a-f]+):([0-9a-f]+):[0-9a-f]+::\/64$/.exec(key);
+  return m === null ? undefined : `source:v6:${m[1] ?? ""}:${m[2] ?? ""}:${m[3] ?? ""}::/48`;
+}
+
 function canonicalIPv4(address: string): string {
   return address
     .split(".")
