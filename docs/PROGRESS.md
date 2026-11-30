@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:45 CT — build run — T-074a Thumbnails of large JPEGs at 1/8 (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-074 (the build run's pre-sprint autopilot/T-074, aa7d49e, with main). Review fixes in `thumbnail-worker.ts` (a40650c), each with a test that failed before: `renderRegion` never takes the 1/8 decode (it read the small image with the full image's coordinates, so IIIF tiles showed the wrong part); a component's DC scans must follow T.81's order (one sequential scan, or a first scan then refinements with Ah = the last Al), so repeated scans can't multiply the work.
+- Decisions: D-097 (second review note)
+- Review: full. Independent subagent review (diff only; compared with libjpeg's 1/8 decode on real files, fuzzed): one must-fix and one should-fix, both fixed; lows accepted in D-097. Own bug and security check: region refusals map to `unrenderable` and aren't cached or remembered as thumbnail refusals; nothing else. Filed T-074b (1/4 and 1/2 scaling, large JPEGs' tiles) and S-093 (real-AC fixtures). Note: I first claimed S-063 a minute after W6 had, and released it in the next commit.
+- Gate: PASS on integrate-T-074 · tests_passing 5597 · npm audit clean. Main then moved by 189 commits (none touching this change's files); after merging it: typecheck, lint, Prettier and the thumbnail, file-store and IIIF tests (92) again; baseline main's 5804 plus this branch's 8 = 5812.
+- Next: the next unclaimed built branch in dependency order
+
 ## 2026-11-30 15:15 CT — W13 (second session) — T-035b1 Pending changes: storage and the service (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-035b1 (W4's autopilot/T-035b1 with main). Review fixes: the hold covers an unpublished record with a published record below it or scanning it (an edit of a draft parent changed its published children's public output unreviewed); a numbers-only proposal can be approved (0121's check was `>`); proposing tries the save as the proposer and undoes it, so a proposal is only what its proposer could have saved; proposals are read by people who may edit or publish the record, not every viewer; approve and reject take locks in D-065's order. T-012b's `templateKey` change applied to the extracted `updateRecordIn` (checked equal to main's update, line for line). The migration is 0121 on main (0082 on its branch).
