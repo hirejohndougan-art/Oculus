@@ -492,6 +492,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // process at a time), stopped with the server. Turned off, none is made.
   const thumbnailsOn = options.thumbnails !== false;
   const thumbnails = thumbnailsOn ? createThumbnailRenderer() : undefined;
+  // Its own decoder process and queue (8 waiting): a viewer asks for many
+  // tiles at once, and visitors must never hold up staff thumbnails.
+  const iiifRenderer = thumbnailsOn ? createThumbnailRenderer({ maxQueued: 8 }) : undefined;
   const service = createService(options.db, {
     onError: serviceErrorLogger(log),
     files,
@@ -541,6 +544,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           files: {
             store: files,
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
+            // The IIIF Image API (T-058c3, D-136): a decoder of the public
+            // side's own, with thumbnails; stopped with the server.
+            ...(iiifRenderer === undefined ? {} : { iiif: iiifRenderer }),
           },
         })),
     // OAI-PMH (T-050c, D-105): only with an adminEmail for Identify.
@@ -723,6 +729,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     if (scans !== undefined) clearInterval(scans);
     claim.release();
     void thumbnails?.close();
+    void iiifRenderer?.close();
   });
   return app;
 }

@@ -556,6 +556,19 @@ export {
 } from "./storage.js";
 export type { StorageSaveOutcome, StoredDefinition, StoredStorage } from "./storage.js";
 export {
+  LOAN_TABLE_PRIVILEGES,
+  insertConditionCheck,
+  insertLoan,
+  loanUses,
+  onAgreedLoan,
+  readAccessionRecordsMap,
+  readConditionChecks,
+  readLoanHistory,
+  readLoans,
+  updateLoan,
+} from "./loans.js";
+export type { LoanSaveOutcome, StoredLoan, StoredLoanVersion } from "./loans.js";
+export {
   SYSTEM_EVENT_KINDS,
   SYSTEM_EVENT_TABLE_PRIVILEGES,
   insertSystemEvent,
@@ -571,6 +584,18 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+export { approvalRequired, readApprovalStep, writeApprovalStep } from "./approval-step.js";
+export type { ApprovalStep } from "./approval-step.js";
+export {
+  listThemes,
+  readTheme,
+  writeTheme,
+  sitesUsingTheme,
+  siteOfOrganization,
+  readSiteTheme,
+  writeSiteTheme,
+} from "./themes.js";
+export type { StoredTheme, StoredSiteTheme } from "./themes.js";
 export {
   SITE_PASSWORD_TABLE_PRIVILEGES,
   WRONG_SITE_PASSWORD,

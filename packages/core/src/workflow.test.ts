@@ -203,3 +203,25 @@ describe("workflowMoves and changesPublicOutput", () => {
     expect(workflowMoves("draft").map((m) => m.action)).toEqual(["submit_for_review", "publish"]);
   });
 });
+
+describe("the approval step's narrowing (T-035a, D-137)", () => {
+  it("allows publish only from ready_for_review while it is on", () => {
+    const on = { approvalRequired: true };
+    expect(workflowMoves("draft", on).map((m) => m.action)).not.toContain("publish");
+    expect(workflowMoves("withdrawn", on).map((m) => m.action)).not.toContain("publish");
+    expect(workflowMoves("ready_for_review", on).map((m) => m.action)).toContain("publish");
+    expect(workflowMoves("draft").map((m) => m.action)).toContain("publish");
+    for (const from of ["draft", "withdrawn"]) {
+      const applied = applyWorkflowAction(from, "publish", on);
+      expect(applied.ok ? "ok" : applied.issues.map((i) => i.code)).toEqual(["review_required"]);
+      const moved = workflowTransition(from, "published", on);
+      expect(moved.ok ? "ok" : moved.issues.map((i) => i.code)).toEqual(["review_required"]);
+      expect(applyWorkflowAction(from, "publish").ok).toBe(true);
+    }
+    expect(applyWorkflowAction("ready_for_review", "publish", on).ok).toBe(true);
+    // Other moves and refusals are unchanged.
+    expect(applyWorkflowAction("draft", "submit_for_review", on).ok).toBe(true);
+    const twice = applyWorkflowAction("published", "publish", on);
+    expect(twice.ok ? "ok" : twice.issues.map((i) => i.code)).toEqual(["action_not_allowed"]);
+  });
+});

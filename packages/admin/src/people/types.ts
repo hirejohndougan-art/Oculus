@@ -160,7 +160,7 @@ export type AuditEntry =
   | {
       readonly type: "share";
       readonly at: string;
-      /** `user:<id>`, `automatic` when the record's deletion or move ended it, or `other_organization`. */
+      /** `user:<id>`, `automatic` when the record's deletion or move ended it, `other_organization`, or `other_site`. */
       readonly actor: string;
       readonly actorName: string | null;
       readonly shareId: string;
