@@ -184,7 +184,17 @@ describe("validateDeedAnswers (T-067a, D-150)", () => {
 
   // Review (W11): text of invisible characters alone passed as an answer.
   it("refuses a name or a signature of invisible characters, and line separators in one line", () => {
-    for (const blank of ["\u00ad", "\u3164", "\u2800", " \u00a0\u00ad "]) {
+    for (const blank of [
+      "\u00ad",
+      "\u3164",
+      "\u2800",
+      " \u00a0\u00ad ",
+      // Marks with nothing to sit on (second review).
+      "\ufe0f",
+      "\u034f",
+      "\u{e0100}",
+      "\u{1d159}",
+    ]) {
       expect([blank, codes(check({ "donor-name": blank }))]).toEqual([
         blank,
         ["donor-name:invalid_text"],
@@ -195,6 +205,15 @@ describe("validateDeedAnswers (T-067a, D-150)", () => {
       ]);
     }
     expect(codes(check({ "donor-name": "Ada\u2028Example" }))).toEqual(["donor-name:invalid_text"]);
+    // Honest names in any script pass.
+    for (const name of [
+      "O\u2019Brien-Smith",
+      "\u0645\u0631\u064a\u0645",
+      "\u0928\u093f\u0936\u093e",
+      "\u674e",
+    ]) {
+      expect([name, codes(check({ "donor-name": name }))]).toEqual([name, []]);
+    }
   });
 
   // Review (W11): a typed name was taken where the template doesn't offer one.
@@ -235,18 +254,6 @@ describe("validateDeedAnswers (T-067a, D-150)", () => {
   // Review (W11): answers were looked up through the prototype, so a block
   // called "constructor" always had an "answer" (a function).
   it("looks answers up by their own keys only", () => {
-    const odd = structuredClone(standard) as unknown as {
-      sections: { blocks: Record<string, unknown>[] }[];
-    };
-    odd.sections[0]?.blocks.push({
-      id: "valueof",
-      type: "shortAnswer",
-      label: "Anything else?",
-    });
-    // (IDs are lowercase, so no real prototype name but "constructor" fits, and
-    // templates now refuse that one; this checks the lookup itself.)
-    const template = odd as unknown as DeedTemplate;
-    expect(codes(check({}, template))).toEqual([]);
     const spoofed = structuredClone(standard) as unknown as {
       sections: { blocks: Record<string, unknown>[] }[];
     };

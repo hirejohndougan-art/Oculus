@@ -101,11 +101,17 @@ function own(object: Readonly<Record<string, unknown>>, key: string): unknown {
   return Object.hasOwn(object, key) ? object[key] : undefined;
 }
 
-/** Characters that show nothing: spaces, separators, format and control characters, and the blank fillers. */
-const INVISIBLE = /[\s\p{Z}\p{C}\u3164\u2800\u115f\u1160\uffa0]/gu;
-/** True if a text shows nothing to a reader. */
+/** Blank fillers that Unicode counts as letters or symbols. */
+const FILLERS = /[\u3164\u2800\u115f\u1160\uffa0\u{1d159}]/gu;
+/** Something a reader can see: a letter, a digit, punctuation or a symbol. */
+const VISIBLE = /[\p{L}\p{N}\p{P}\p{S}]/u;
+/**
+ * True if a text shows nothing to a reader: only spaces, separators,
+ * control and format characters, fillers, or marks with nothing to sit on
+ * (a lone variation selector or joiner).
+ */
 function blank(value: string): boolean {
-  return value.replace(INVISIBLE, "") === "";
+  return !VISIBLE.test(value.replace(FILLERS, ""));
 }
 
 const TEXT_TYPES: ReadonlySet<string> = new Set([
