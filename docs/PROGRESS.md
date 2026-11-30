@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:22 CT — W10 — T-088d Site editor: legal pages
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the privacy notice, terms of use and accessibility statement have fixed addresses (`/privacy`, `/terms-of-use`, `/accessibility`); a site's live page there is linked from a Legal list in every public page's footer; the Pages tab shows the three places and adds a missing one. No starter wording: filed T-088d2 (needs John). Branch autopilot/T-088d (6fb6549), base autopilot/T-081b.
+- Decisions: D-170
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, api and admin all passed (4528); typecheck, lint, Prettier clean
+- For John: T-088d2, starter wording for the three legal pages, waits for you (and your attorney) to approve wording; until then each site writes its own.
+- Next: the next ready task
+
 ## 2026-11-30 11:20 CT — W9 — T-088a Site editor: redirects from old links
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: T-088 split into T-088a to T-088j. Core's `validateSiteRedirect` (old path to a same-site path, never an open redirect), migration 0104 (`site_redirects`, `public_site_redirect`), the service's list/add/change/remove (`site.settings`), staff routes `/api/sites/:id/redirects`, the public host's 301 for an old link nothing else answers, and Design › Redirects. Branch autopilot/T-088a (bbf9496), base autopilot/T-084f2.
