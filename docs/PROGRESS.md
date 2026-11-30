@@ -7,7 +7,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - What changed: merged autopilot/S-061 (migration 0123, renumbered from 0068; identifier changes are versions) through integrate-S-061, with review fixes: 0123 now gives each existing record's latest version a baseline identifier snapshot (so the first change after it is named), restoring the append-only trigger as ENABLE ALWAYS; the service treats reordering numbers only across types as no change. Filed S-092 (the database itself doesn't refuse an identifier change without a version).
 - Decisions: D-061/D-063 amendment note extended
 - Review: independent subagent: safe; real findings fixed or filed as above; nits left (raw type keys in History, doc comments, a confusing Restore button on identifier-only versions)
-- Gate: PASS · tests_passing 5304 (floor 5298) before main moved; after re-merging main, typecheck and all of Vitest passed (5346); baseline raised to 5346 · npm audit clean
+- Gate: PASS · tests_passing 5592 (floor 5552), after main passed 0068 and the migration became 0123 · npm audit clean
 - Next: the next built branch in dependency order
 
 ## 2026-11-30 14:38 CT — W6 — main fixed after the S-034d merge, and gated
