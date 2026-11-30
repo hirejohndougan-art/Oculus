@@ -1,6 +1,7 @@
 /**
  * The public sites' server-built pages: the site's look, the shared layout
- * and the page-not-found page (T-080a, D-147). Later parts add the item,
+ * and the page-not-found page (T-080a, D-147); the site's menus in the
+ * layout and its own pages at their addresses (T-084d3, D-159, D-161). Later parts add the item,
  * collection, finding-aid, search and browse, entity, restricted and
  * password pages on the same layout.
  *
@@ -21,9 +22,20 @@
  * - **The layout** (`layout`): a skip link, a banner with the site's name
  *   (and logo), the main region, a footer; the page's language is English
  *   for now. No script anywhere: the pages read without it.
+ * - **The menus** (D-159), read with the look and checked by core again:
+ *   the main menu in the banner, the footer menu in the footer. A link to a
+ *   record is drawn only while the record is public on the site, a link to
+ *   a page only while the page is live; the others are left out, never
+ *   named. Menus core refuses are drawn as none.
+ * - **The site's own pages** (D-161): a path no route answers is looked up
+ *   among the site's live pages (lower case, a trailing slash ignored) and,
+ *   when one is there, drawn from its blocks with status 200: headings and
+ *   paragraphs as text, lists of links as the menus' links. An image block
+ *   is left out until T-084d4 draws it with the record's public image.
  * - **Page not found** (D-133): for a request on a public host that asks
- *   for a page (`wantsPage`), every path nothing answers gets the same 404
- *   page, byte for byte; a request for data gets the JSON 404 as before.
+ *   for a page (`wantsPage`), every other path nothing answers gets the
+ *   same 404 page, byte for byte; a request for data gets the JSON 404 as
+ *   before.
  * - **The password page and the restricted page** (T-080f1, D-152): what
  *   every page request on a locked or restricted site gets, whatever its
  *   path. They name the site only, never a record (D-133), and are `403`.
@@ -44,8 +56,13 @@ import {
   contrastReport,
   isRecordId,
   effectiveTheme,
+  isPageAddress,
+  validateSiteMenus,
+  validateSitePage,
   validateTheme,
   validateThemeAdjustments,
+  type MenuItem,
+  type SitePage,
   type Theme,
   type ThemeColorRole,
   type RecordId,
@@ -67,12 +84,14 @@ import {
   readPublicAccess,
   unlockSiteForVisitor,
   visitorUnlocked,
+  readPublicSitePage,
   type FacetCount,
   type PublicSearchFilters,
   type SearchFacets,
   type Database,
   type PublicSiteLook,
   type ShownRecord,
+  type PublicSitePage,
 } from "@oculus/db";
 import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
@@ -95,6 +114,12 @@ import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
 
+/** A link as a public page draws it: its label and where it goes on (or off) the site. */
+export interface DrawnLink {
+  readonly label: string;
+  readonly href: string;
+}
+
 /** What a page is drawn with: checked colours and fonts, and the theme's other settings. */
 export interface Look {
   readonly siteName: string;
@@ -115,6 +140,62 @@ export interface Look {
         readonly version: number;
       }
     | undefined;
+  /** The site's menus as drawn (T-084d3): links that may be shown only. */
+  readonly menus?: { readonly main: readonly DrawnLink[]; readonly footer: readonly DrawnLink[] };
+}
+
+/**
+ * Where a link goes, or `undefined` when it may not be shown: a record that
+ * isn't public on the site, a page that isn't live (D-159, D-161).
+ */
+export function hrefOf(
+  link: MenuItem["link"],
+  publicRecords: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+): string | undefined {
+  switch (link.type) {
+    case "home":
+      return "/";
+    case "record":
+      return publicRecords.has(link.recordId) ? `/records/${link.recordId}` : undefined;
+    case "page": {
+      const address = Object.hasOwn(pageAddresses, link.pageId)
+        ? pageAddresses[link.pageId]
+        : undefined;
+      return address !== undefined && isPageAddress(address) ? address : undefined;
+    }
+    case "search":
+      return `/search?q=${encodeURIComponent(link.query)}`;
+    case "url":
+      return link.url;
+  }
+}
+
+/** The links of a list that may be shown, in order. */
+export function drawnLinks(
+  items: readonly MenuItem[],
+  publicRecords: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+): readonly DrawnLink[] {
+  const out: DrawnLink[] = [];
+  for (const item of items) {
+    const href = hrefOf(item.link, publicRecords, pageAddresses);
+    if (href !== undefined) out.push(Object.freeze({ label: item.label, href }));
+  }
+  return Object.freeze(out);
+}
+
+/** The site's stored menus as drawn: checked by core again; none when core refuses them. */
+function menusOf(stored: PublicSiteLook): Look["menus"] {
+  if (stored.menus === null || stored.menus === undefined) return undefined;
+  const menus = validateSiteMenus(stored.menus);
+  if (!menus.ok) return undefined;
+  const records = new Set(stored.publicRecords ?? []);
+  const addresses = stored.pageAddresses ?? {};
+  return Object.freeze({
+    main: drawnLinks(menus.value.main, records, addresses),
+    footer: drawnLinks(menus.value.footer, records, addresses),
+  });
 }
 
 /** Parts listed on one page of an archival unit's contents (T-080c). */
@@ -206,7 +287,8 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean): Look {
           version: stored.logo.version,
         }
       : undefined;
-  const base = { siteName: stored.siteName, logo };
+  const menus = menusOf(stored);
+  const base = { siteName: stored.siteName, logo, ...(menus === undefined ? {} : { menus }) };
   if (stored.theme === null) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const theme = validateTheme(stored.theme);
   const adjustments = validateThemeAdjustments(stored.adjustments ?? {});
@@ -289,8 +371,22 @@ export function siteCss(look: Look): string {
     `input[aria-invalid=true]{border-color:${color(c.highlight)};border-width:2px}`,
     `button{font:inherit;font-weight:600;color:${color(c.onAccent)};background:${color(c.accent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)} ${unit(1.25)};margin-top:${unit(0.75)};cursor:pointer}`,
     `.error{color:${color(c.highlight)};font-weight:600}`,
+    `.site-nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)}}`,
+    `.site-header .site-nav a{font-size:1rem;font-weight:400;text-transform:${look.text.navigationCase === "uppercase" ? "uppercase" : "none"};text-decoration:underline}`,
+    `.site-footer .site-nav{margin-bottom:${unit(0.75)}}`,
+    `.page-links{padding-left:1.25rem}`,
     "",
   ].join("\n");
+}
+
+/** A menu as a navigation landmark; nothing when it has no links to show. */
+function nav(name: string, links: readonly DrawnLink[] | undefined): SafeHtml | string {
+  if (links === undefined || links.length === 0) return "";
+  return html`<nav class="site-nav" aria-label="${name}">
+    <ul>
+      ${links.map((l) => html`<li><a href="${l.href}">${l.label}</a></li>`)}
+    </ul>
+  </nav>`;
 }
 
 /** A whole page on the site's layout. */
@@ -318,11 +414,65 @@ export function layout(
       </head>
       <body>
         <a class="skip" href="#main">Skip to the main content</a>
-        <header class="site-header" role="banner">${logo}<a href="/">${look.siteName}</a></header>
+        <header class="site-header" role="banner">
+          ${logo}<a href="/">${look.siteName}</a>${nav("Main", look.menus?.main)}
+        </header>
         <main id="main" tabindex="-1">${page.main}</main>
-        <footer class="site-footer" role="contentinfo"><p>${look.siteName}</p></footer>
+        <footer class="site-footer" role="contentinfo">
+          ${nav("Footer", look.menus?.footer)}
+          <p>${look.siteName}</p>
+        </footer>
       </body>
     </html> `;
+}
+
+/** One of the site's own pages (D-161), drawn from its checked blocks. */
+export function sitePage(look: Look, page: SitePage, found: PublicSitePage): PageReply {
+  const records = new Set(found.publicRecords);
+  const blocks = page.blocks.map((block) => {
+    switch (block.type) {
+      case "heading":
+        return block.level === 3 ? html`<h3>${block.text}</h3>` : html`<h2>${block.text}</h2>`;
+      case "text":
+        return block.paragraphs.map((p) => html`<p>${p}</p>`);
+      case "links": {
+        const links = drawnLinks(block.items, records, found.pageAddresses);
+        if (links.length === 0) return "";
+        return html`<ul class="page-links">
+          ${links.map((l) => html`<li><a href="${l.href}">${l.label}</a></li>`)}
+        </ul>`;
+      }
+      case "image":
+        // T-084d4 draws it with the record's public image.
+        return "";
+    }
+  });
+  return pageReply(
+    200,
+    layout(look, {
+      title: page.title,
+      main: html`<h1>${page.title}</h1>
+        ${blocks}`,
+    }),
+  );
+}
+
+/**
+ * The address a request's path asks for, as pages store theirs (lower
+ * case, no trailing slash, no query), or `undefined` when it can't be one.
+ */
+export function addressOf(url: string | undefined): string | undefined {
+  if (url === undefined) return undefined;
+  const path = url.split(/[?#]/, 1)[0] ?? "";
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return undefined;
+  }
+  const trimmed = decoded.length > 1 && decoded.endsWith("/") ? decoded.slice(0, -1) : decoded;
+  const address = trimmed.toLowerCase();
+  return isPageAddress(address) ? address : undefined;
 }
 
 /** The page-not-found page (D-133): the same for every path nothing answers. */
@@ -1047,6 +1197,7 @@ export function publicPages(options: PublicPageOptions): {
     readonly host: string;
     readonly accept: string | undefined;
     readonly ip: string;
+    readonly url?: string;
   }) => Promise<PageReply | undefined>;
   /** The gate for `buildServer({ publicGate })` (T-080f3); `undefined` without `accessDb`. */
   readonly gate:
@@ -1360,6 +1511,32 @@ export function publicPages(options: PublicPageOptions): {
           return closedAnswer(site, state.effective, request);
         };
 
+  /** The site's live page at `address`; "unavailable" when it can't be read now. */
+  const readPage = async (
+    site: PublicSite,
+    address: string,
+  ): Promise<PublicSitePage | undefined | "unavailable"> => {
+    if (!slots.take()) return "unavailable";
+    try {
+      return await readPublicSitePage(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        address,
+        timeLimit,
+      );
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "readPublicSitePage",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
   const siteOf = (request: OculusRequest): PublicSite => {
     const origin = originOf(request);
     const site = origin === undefined ? undefined : byOrigin.get(origin);
@@ -1644,7 +1821,19 @@ export function publicPages(options: PublicPageOptions): {
       const stored = await read(site);
       // The site's name can't be read: the plain JSON 404 rather than a half page.
       if (stored === undefined) return undefined;
-      return notFoundPage(lookOf(stored, logoServed(stored)));
+      const look = lookOf(stored, logoServed(stored));
+      // One of the site's own pages (T-084d3, D-161)?
+      const address = addressOf(request.url);
+      if (address !== undefined) {
+        const found = await readPage(site, address);
+        if (found === "unavailable") return undefined;
+        if (found !== undefined) {
+          const page = validateSitePage(found.page);
+          // A stored page core refuses is never drawn as it is.
+          if (page.ok && page.value.address === address) return sitePage(look, page.value, found);
+        }
+      }
+      return notFoundPage(look);
     },
   };
 }

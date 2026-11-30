@@ -191,3 +191,19 @@ describe("links between pages (T-084d2)", () => {
     ).toEqual(["unknown_page"]);
   });
 });
+
+describe("one stored page on its own (T-084d3)", () => {
+  it("is checked as in the whole set, its links to other pages left to the reader", async () => {
+    const { validateSitePage } = await import("./site-pages.js");
+    const target = newRecordId();
+    const one = page({
+      blocks: [
+        { type: "links", items: [{ label: "Visit", link: { type: "page", pageId: target } }] },
+      ],
+    });
+    expect(validateSitePage(one).ok).toBe(true);
+    expect(validateSitePage({ ...one, address: "/records" }).ok).toBe(false);
+    expect(validateSitePage({ ...one, blocks: [{ type: "html" }] }).ok).toBe(false);
+    expect(validateSitePage("no").ok).toBe(false);
+  });
+});

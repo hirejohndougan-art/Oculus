@@ -212,3 +212,30 @@ describe("the item page (T-080b)", () => {
     expect(itemPage(look, view).body).toContain('class="item layout-stack"');
   });
 });
+
+describe("a site's own pages and menus (T-084d3)", () => {
+  it("reads a request's address as pages store theirs, or not at all", async () => {
+    const { addressOf } = await import("./public-pages.js");
+    expect(addressOf("/About/?x=1")).toBe("/about");
+    expect(addressOf("/visit/hours#top")).toBe("/visit/hours");
+    expect(addressOf("/records/abc")).toBeUndefined();
+    expect(addressOf("/")).toBeUndefined();
+    expect(addressOf("/%E0%A4%A")).toBeUndefined();
+    expect(addressOf("/caf%C3%A9")).toBeUndefined();
+    expect(addressOf(undefined)).toBeUndefined();
+  });
+
+  it("draws a link only where it may go", async () => {
+    const { hrefOf } = await import("./public-pages.js");
+    const id = "3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c";
+    expect(hrefOf({ type: "record", recordId: id }, new Set(), {})).toBeUndefined();
+    expect(hrefOf({ type: "record", recordId: id }, new Set([id]), {})).toBe(`/records/${id}`);
+    expect(hrefOf({ type: "page", pageId: id }, new Set(), {})).toBeUndefined();
+    expect(hrefOf({ type: "page", pageId: id }, new Set(), { [id]: "/about" })).toBe("/about");
+    // A stored address that isn't one is never drawn.
+    expect(
+      hrefOf({ type: "page", pageId: id }, new Set(), { [id]: "javascript:x" }),
+    ).toBeUndefined();
+    expect(hrefOf({ type: "page", pageId: "toString" }, new Set(), {})).toBeUndefined();
+  });
+});

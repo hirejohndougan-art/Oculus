@@ -397,6 +397,25 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
   }
 }
 
+/**
+ * Checks one stored page (untrusted) on its own, as `validateSitePages`
+ * checks each page, except that its links to other pages aren't looked up
+ * (the public pages draw only those whose address they know). Never throws.
+ */
+export function validateSitePage(input: unknown): Validated<SitePage> {
+  try {
+    const readIssues = new IssueList(20);
+    const data = readPlainData(input, [], LIMITS, readIssues);
+    if (data === undefined) return { ok: false, issues: readIssues.items };
+    const issues: Issue[] = [];
+    const page = checkPage(data, [], issues);
+    if (page === undefined || issues.length > 0) return { ok: false, issues };
+    return { ok: true, value: page };
+  } catch {
+    return { ok: false, issues: [issue([], "unreadable", "This page could not be read.")] };
+  }
+}
+
 /** The record IDs the pages use, in images and links (for the service to check they are the organization's). */
 export function pageRecordIds(pages: SitePages): readonly string[] {
   const ids = new Set<string>();
