@@ -88,6 +88,7 @@ import {
   readMigrations,
   type MigrationFile,
 } from "./migrate.js";
+import { RESTORE_MARK_SCHEMA, restoreUnfinished } from "./restore-mark.js";
 import { sql } from "./sql.js";
 import { freshDatabase, testServerUrl, type TestDatabase } from "./test-database.fixtures.js";
 import { readTerms, refreshRecordTerms, saveTerm } from "./vocabularies.js";
@@ -988,6 +989,9 @@ describe("a restore signs everyone out (S-060c)", () => {
     );
     expect(refused.code).toBe("verify_failed");
     const unchecked = pool(refusedTarget.url);
+    // S-094a: a database the check refused keeps the mark, so Oculus won't start on it.
+    expect(await restoreUnfinished(unchecked)).toBe(true);
+    expect(await restoreUnfinished(restored)).toBe(false);
     expect(await unchecked.rows(sql`SELECT id FROM public.sessions`)).toEqual([]);
     expect(
       await unchecked.rows(
@@ -1014,6 +1018,99 @@ describe("a restore signs everyone out (S-060c)", () => {
     expect(text).toMatch(/Everyone is signed out/);
     expect(text).toMatch(/passwords, two-step set-ups, recovery codes used since, roles/);
   }, 60_000);
+});
+
+describe("a restore that doesn't finish leaves its mark (S-094a)", () => {
+  it("killed after pg_restore committed: the database is marked, and nothing starts on it", async () => {
+    const { file } = await sharedBackup();
+    const target = await emptyTarget();
+    // The run dies between pg_restore's commit and the sign-out.
+    await expect(
+      restore({
+        connectionString: target.url,
+        file,
+        tempDir: await directory(),
+        onCommitted: () => {
+          throw new Error("killed here");
+        },
+      }),
+    ).rejects.toThrow("killed here");
+    const left = pool(target.url);
+    // The backup's rows are all there, and so is the mark.
+    const [applied] = await left.rows<{ n: number }>(
+      sql`SELECT count(*)::int4 AS n FROM public.oculus_migrations`,
+    );
+    expect(applied?.n).toBeGreaterThan(0);
+    expect(await restoreUnfinished(left)).toBe(true);
+
+    // The migration runner, a backup and another restore all refuse it.
+    await expect(migrate({ connectionString: target.url })).rejects.toMatchObject({
+      code: "unfinished_restore",
+    });
+    const dir = await directory();
+    const backedUp = await refusal(
+      backup({ connectionString: target.url, file: join(dir, "marked.oculus-backup") }),
+    );
+    expect(backedUp.code).toBe("unfinished_restore");
+    expect(await readdir(dir)).toEqual([]);
+    const again = await refusal(
+      restore({ connectionString: target.url, file, tempDir: await directory() }),
+    );
+    expect(again.code).toBe("target_not_empty");
+    expect(again.message).toContain("did not finish");
+  }, 120_000);
+
+  it("a finished restore has no mark, and what it restored matches the manifest with the mark in place", async () => {
+    const { file } = await sharedBackup();
+    const target = await emptyTarget();
+    let markedAtCommit: boolean | undefined;
+    const checking = pool(target.url);
+    const result = await restore({
+      connectionString: target.url,
+      file,
+      tempDir: await directory(),
+      onCommitted: () => {
+        void restoreUnfinished(checking).then((marked) => {
+          markedAtCommit = marked;
+        });
+      },
+    });
+    expect(result.manifest.tables.length).toBeGreaterThan(0);
+    await until(() => markedAtCommit !== undefined);
+    expect(markedAtCommit).toBe(true);
+    expect(await restoreUnfinished(checking)).toBe(false);
+    expect(
+      await checking.rows(
+        sql`SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = ${RESTORE_MARK_SCHEMA}`,
+      ),
+    ).toEqual([]);
+    // The restored database migrates as before.
+    await migrate({ connectionString: target.url });
+  }, 120_000);
+
+  it("a pg_restore that fails takes the mark off again: the target is empty and can be restored into", async () => {
+    const { file } = await sharedBackup();
+    const target = await emptyTarget();
+    const failing = await wrappedTools(() => "cat > /dev/null\nexit 1");
+    const refused = await refusal(
+      restore({
+        connectionString: target.url,
+        file,
+        tempDir: await directory(),
+        env: { ...process.env, PG_BIN: failing },
+      }),
+    );
+    expect(refused.code).toBe("restore_failed");
+    expect(refused.message).toContain("nothing was restored");
+    expect(await contentsOf(pool(target.url))).toEqual({});
+    const result = await restore({
+      connectionString: target.url,
+      file,
+      tempDir: await directory(),
+    });
+    expect(result.signedOut.sessions).toBeGreaterThanOrEqual(0);
+    expect(await restoreUnfinished(pool(target.url))).toBe(false);
+  }, 120_000);
 });
 
 describe("stopping a backup or restore", () => {
@@ -1753,6 +1850,7 @@ function compiledCli(): Promise<string> {
       "backup-cleanup",
       "client",
       "password-file",
+      "restore-mark",
       "sql",
       "migrate",
       "migrate-cli",
@@ -1941,10 +2039,13 @@ until [ "$('${psql}' "service=oculus_backup" -qAtc "SELECT pg_catalog.count(*) F
 }
 
 describe("a stop while the restored database is being checked", () => {
+  // The database the last `start` restored into.
+  let targetUrl = "";
   const start = async (): Promise<ReturnType<typeof command>> => {
     const script = await compiledCli();
     const { file } = await sharedBackup();
     const target = await emptyTarget();
+    targetUrl = target.url;
     const run = command([script, "restore", file], {
       ...process.env,
       OCULUS_DATABASE_URL: target.url,
@@ -1966,6 +2067,7 @@ describe("a stop while the restored database is being checked", () => {
     expect(await run.exited, run.output()).toBe(0);
     expect(run.output()).toContain("finishing the check of the restored database");
     expect(run.output()).toContain("Done: restored and checked");
+    expect(await restoreUnfinished(pool(targetUrl))).toBe(false);
   }, 90_000);
 
   it("takes two signals 2 ms apart (one Ctrl-C under npm) as one stop", async () => {
@@ -1982,6 +2084,10 @@ describe("a stop while the restored database is being checked", () => {
     await twice(run, 1500);
     expect(await run.exited, run.output()).toBe(3);
     expect(run.output()).toContain("restored but NOT checked");
+    // S-094a: the process is gone, the backup's sign-ins are still in the
+    // database, and the database says so.
+    expect(run.output()).toContain("stays marked as an unfinished restore");
+    expect(await restoreUnfinished(pool(targetUrl))).toBe(true);
   }, 90_000);
 });
 

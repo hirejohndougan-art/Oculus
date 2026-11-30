@@ -17,7 +17,7 @@ import {
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDatabase, type Database } from "@oculus/db";
+import { openDatabase, sql, type Database } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { freshDatabase, type TestDatabase } from "../../db/src/test-database.fixtures.js";
@@ -240,6 +240,21 @@ describe("the startup checks", () => {
         buildAdminServer({ db, env: { ...DEV, [name]: value }, adminFiles: files }),
       ).rejects.toThrow(new RegExp(name));
     }
+  });
+
+  it("refuses to start on a database that carries the mark of an unfinished restore (S-094a)", async () => {
+    // What a restore killed after pg_restore's commit leaves behind.
+    await db.execute(sql`CREATE SCHEMA oculus_restore_unfinished`);
+    try {
+      await expect(buildAdminServer({ db, env: DEV, adminFiles: files })).rejects.toThrow(
+        /A restore into this database did not finish/,
+      );
+    } finally {
+      await db.execute(sql`DROP SCHEMA oculus_restore_unfinished`);
+    }
+    // Without the mark, the same database starts.
+    const app = await buildAdminServer({ db, env: DEV, adminFiles: files });
+    await app.close();
   });
 
   it("refuses to start without a usable secret key, never showing it", async () => {

@@ -524,6 +524,24 @@ describe("npm run desktop", () => {
     }
   });
 
+  it("refuses a database left by a restore that didn't finish, saying so (S-094a)", async () => {
+    const other = await freshDatabase();
+    try {
+      await migrate({ connectionString: other.url });
+      const db = openDatabase(other.url, { max: 1 });
+      await db.execute(sql`CREATE SCHEMA oculus_restore_unfinished`);
+      await db.close();
+      const run = start({ env: { OCULUS_DATABASE_URL: other.url } });
+      expect(await run.done).toBe(1);
+      const said = run.lines.join("\n");
+      expect(said).toContain("A restore into this database did not finish");
+      expect(said).toContain("run db:restore again");
+      expect(run.windows).toHaveLength(0);
+    } finally {
+      await other.drop();
+    }
+  });
+
   it("names what in an unfinished install the migrations don't make (S-055)", async () => {
     const other = await freshDatabase();
     try {

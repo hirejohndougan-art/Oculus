@@ -39,6 +39,9 @@
  *   `npm run files:purge`, unless `OCULUS_FILES_AUTO_PURGE=on` (default
  *   off), which runs one purge step every 25 hours (S-052: a day and an
  *   hour, so a second step due a day after the first is never just missed);
+ * - the database carries the mark of a restore that didn't finish
+ *   (S-094a, D-183; `restoreUnfinished`): sign-ins and reset links from the
+ *   backup may still work in it;
  * - the virus scanner's settings (`OCULUS_CLAMD_*`, file-scanning.ts,
  *   S-040, D-113) are malformed. None set is fine: files are then
  *   `not_scanned` and served as before; in production that is logged as a
@@ -60,6 +63,8 @@ import { join } from "node:path";
 import {
   databaseIdentity,
   loadSecretKeyring,
+  RESTORE_UNFINISHED_MESSAGE,
+  restoreUnfinished,
   sql,
   type Database,
   type EnrolmentDelivery,
@@ -344,6 +349,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
 
   const addressProblem = clientAddressProblem(env);
   if (addressProblem !== undefined) throw new Error(addressProblem);
+
+  // S-094a, D-183: a restore that was killed before it signed everyone out
+  // left its mark; the backup's sign-ins may still work in this database.
+  if (await restoreUnfinished(options.db)) throw new Error(RESTORE_UNFINISHED_MESSAGE);
 
   // D-085: a real sender in production, the development one (which logs
   // the kind only) elsewhere. Made before anything else starts, so a

@@ -50,6 +50,7 @@ import {
   type ObjectSummaries,
   type TableSummary,
 } from "./backup-catalog.js";
+import { RESTORE_UNFINISHED_MESSAGE, restoreUnfinished } from "./restore-mark.js";
 import {
   ConnectionError,
   redact,
@@ -83,6 +84,7 @@ export class BackupError extends Error {
       | "exists"
       | "not_found"
       | "not_oculus"
+      | "unfinished_restore"
       | "dump_failed"
       | "write_failed"
       | "bad_file"
@@ -889,6 +891,10 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
              pg_catalog.set_config('idle_in_transaction_session_timeout', '0', true),
              CASE WHEN pg_catalog.current_setting('transaction_timeout', true) IS NOT NULL
                   THEN pg_catalog.set_config('transaction_timeout', '0', true) END`);
+    if (await restoreUnfinished(session)) {
+      // A backup of it would carry sign-ins a finished restore ends (S-094a).
+      throw new BackupError("unfinished_restore", RESTORE_UNFINISHED_MESSAGE);
+    }
     const migrations = await appliedMigrations(session);
     if (migrations === undefined) {
       throw new BackupError(
@@ -1274,6 +1280,12 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
         "A migration is running on the target database; nothing was restored.",
       );
     }
+    if (await restoreUnfinished(session)) {
+      throw new BackupError(
+        "target_not_empty",
+        `An earlier restore into the target database did not finish, and it is still marked so. A restore never overwrites a database. ${RESTORE_UNFINISHED_MESSAGE}`,
+      );
+    }
     const contents = await contentsOf(session);
     if (Object.keys(contents).length > 0) {
       const found = Object.entries(contents)
@@ -1287,30 +1299,50 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
     if (stopped(signal)) throw interrupted("nothing was restored.");
     const roleBefore = { problems, settings: await roleSettings(session) };
 
+    // From here until everyone is signed out, the database says it holds an
+    // unfinished restore (S-094a, restore-mark.ts): pg_restore's commit makes
+    // the backup's sign-ins work, and this run may be killed at any moment
+    // after it. The mark is committed first, so it is there whenever they are.
+    await markUnfinished(session);
+
     log(`Restoring a backup of PostgreSQL ${manifest.serverVersion} made ${manifest.createdAt}...`);
-    const restored = await runTool(
-      join(bin, executable("pg_restore")),
-      [
-        "--no-owner",
-        ...(options.noPrivileges === true ? ["--no-privileges"] : []),
-        "--single-transaction",
-        "--exit-on-error",
-        "--no-password",
-        `--dbname=service=${SERVICE_NAME}`,
-      ],
-      space.env,
-      signal,
-      { feed: (input) => streamArchive(file, manifest, input, signal) },
-      options.toolRunner,
-    );
+    let restored: Awaited<ReturnType<typeof runTool>>;
+    try {
+      restored = await runTool(
+        join(bin, executable("pg_restore")),
+        [
+          "--no-owner",
+          ...(options.noPrivileges === true ? ["--no-privileges"] : []),
+          "--single-transaction",
+          "--exit-on-error",
+          "--no-password",
+          `--dbname=service=${SERVICE_NAME}`,
+        ],
+        space.env,
+        signal,
+        { feed: (input) => streamArchive(file, manifest, input, signal) },
+        options.toolRunner,
+      );
+    } catch (error) {
+      // pg_restore couldn't be run to its end (the archive changed under it,
+      // say). If its transaction is over and left nothing, the target goes
+      // back to empty; if that can't be told, the mark stays. The first
+      // error stands.
+      try {
+        await sessionEnded(session, "oculus-restore");
+        await unmarkIfNothingRestored(session);
+      } catch {
+        // Not known to be empty: the mark stays.
+      }
+      throw error;
+    }
     let stoppedAfterCommit = false;
     if (restored.code !== 0) {
       // pg_restore ended badly or was stopped. Its one transaction either
       // committed or not: wait for its server session to end, then look,
       // before saying which.
       await sessionEnded(session, "oculus-restore");
-      const after = await contentsOf(session);
-      if (Object.keys(after).length === 0) {
+      if (await unmarkIfNothingRestored(session)) {
         if (stopped(signal)) {
           throw interrupted(
             "pg_restore was stopped and its transaction rolled back; nothing was restored.",
@@ -1338,12 +1370,17 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
       // The check refused the database, which already holds the backup's
       // sign-ins and reset links: end them anyway (S-060's review), so a
       // database someone goes on to use against this advice doesn't also
-      // take sign-ins from before the restore. The check's own error stands.
-      await signEveryoneOut(session).catch(() => undefined);
+      // take sign-ins from before the restore. The check's own error stands,
+      // and so does the mark: Oculus won't start on a database the check
+      // refused (S-094a).
+      await signEveryoneOut(session, false).catch(() => undefined);
+      log(
+        "The database stays marked as an unfinished restore: Oculus will not start on it, migrate it or back it up.",
+      );
       throw error;
     }
     log("Signing everyone out of the restored database...");
-    const signedOut = await signEveryoneOut(session);
+    const signedOut = await signEveryoneOut(session, true);
     return { manifest, pending, stoppedAfterCommit, signedOut };
   } finally {
     await session?.close().catch(() => undefined);
@@ -1351,8 +1388,45 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
   }
 }
 
-/** Ends every sign-in a restored backup carries (RestoreSignOut), in one transaction. */
-async function signEveryoneOut(session: Session): Promise<RestoreSignOut> {
+/**
+ * Marks the still empty target as holding an unfinished restore
+ * (restore-mark.ts), in its own committed statement.
+ */
+async function markUnfinished(session: Session): Promise<void> {
+  try {
+    await session.execute(sql`CREATE SCHEMA oculus_restore_unfinished`);
+  } catch (error) {
+    throw new BackupError(
+      "restore_failed",
+      "The target database could not be marked as holding an unfinished restore (the role in OCULUS_DATABASE_URL must own the database); nothing was restored.",
+      { cause: error },
+    );
+  }
+}
+
+/**
+ * After a pg_restore that failed or was stopped, its session over: if the
+ * target holds nothing but the mark, takes the mark off (the database is as
+ * CREATE DATABASE made it again) and says true. Otherwise pg_restore
+ * committed, and the mark stays.
+ */
+async function unmarkIfNothingRestored(session: Session): Promise<boolean> {
+  const after = await contentsOf(session);
+  const onlyTheMark =
+    Object.keys(after).join() === "schemas" &&
+    after.schemas === 1 &&
+    (await restoreUnfinished(session));
+  if (!onlyTheMark) return false;
+  await session.execute(sql`DROP SCHEMA oculus_restore_unfinished RESTRICT`);
+  return true;
+}
+
+/**
+ * Ends every sign-in a restored backup carries (RestoreSignOut), in one
+ * transaction. With `finished`, the same transaction takes off the mark of
+ * an unfinished restore, so the mark is gone exactly when the sign-ins are.
+ */
+async function signEveryoneOut(session: Session, finished: boolean): Promise<RestoreSignOut> {
   try {
     const [has] = await session.rows<{
       valid_after: boolean;
@@ -1399,6 +1473,7 @@ async function signEveryoneOut(session: Session): Promise<RestoreSignOut> {
           FROM public.second_step_enrolment_tokens
           WHERE expires_at > pg_catalog.clock_timestamp()`)
       : [];
+    if (finished) await session.execute(sql`DROP SCHEMA oculus_restore_unfinished RESTRICT`);
     await session.control("COMMIT");
     return {
       accounts,
@@ -1413,7 +1488,7 @@ async function signEveryoneOut(session: Session): Promise<RestoreSignOut> {
     }
     throw new BackupError(
       "restore_failed",
-      "The backup was restored and checked, but signing everyone out of it failed, so sessions and reset links from the backup may still work. Don't use this database: drop it and restore again.",
+      "The backup was restored and checked, but signing everyone out of it failed, so sessions and reset links from the backup may still work. The database stays marked as an unfinished restore, and Oculus will not start on it: drop it and restore again.",
       { cause: error },
     );
   }

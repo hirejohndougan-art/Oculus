@@ -54,6 +54,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { openSession, type Session } from "./client.js";
+import { RESTORE_UNFINISHED_MESSAGE, restoreUnfinished } from "./restore-mark.js";
 import { sql } from "./sql.js";
 
 /** Oldest and newest PostgreSQL majors Oculus supports and CI tests (D-049). */
@@ -95,6 +96,7 @@ export class MigrationError extends Error {
       | "out_of_order"
       | "transaction_ended"
       | "lock_timeout"
+      | "unfinished_restore"
       | "file_lock_timeout"
       | "lock_lost"
       | "commit_unknown"
@@ -715,6 +717,11 @@ export async function migrate(options: MigrateOptions): Promise<MigrateResult> {
         );
       }
       try {
+        // A restore holds this lock while it runs, so with the lock in hand a
+        // mark still there is a restore that was killed (S-094a).
+        if (await restoreUnfinished(session)) {
+          throw new MigrationError("unfinished_restore", RESTORE_UNFINISHED_MESSAGE);
+        }
         const pending = pendingMigrations(files, await appliedMigrations(session));
         const applied: string[] = [];
         for (const file of pending) {

@@ -233,7 +233,7 @@ if (command !== undefined && import.meta.url === pathToFileURL(command).href) {
         if (committed) {
           if (stopAsked) {
             console.error(
-              `Stopping at once (${name}): the backup was restored but NOT checked, and the sign-ins and password reset links it holds were NOT ended. Do not use the database: drop it and restore again.`,
+              `Stopping at once (${name}): the backup was restored but NOT checked, and the sign-ins and password reset links it holds were NOT ended. The database stays marked as an unfinished restore, and Oculus will not start on it: drop it and restore again.`,
             );
             process.exit(3);
           }
