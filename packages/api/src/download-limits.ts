@@ -36,6 +36,28 @@ export class StreamCounter {
   }
 
   /**
+   * Counts one stream against `keys` from now until the returned function
+   * is called (once; later calls do nothing). For a route that must count a
+   * download from the moment it checks its cap, before any waiting, so
+   * requests arriving together can't all pass the check (T-058a's review);
+   * the route gives the function to `fileReply` as `ended`, and calls it
+   * itself if it refuses the request after all.
+   */
+  hold(keys: readonly string[]): () => void {
+    for (const key of keys) this.open.set(key, this.count(key) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      for (const key of keys) {
+        const left = this.count(key) - 1;
+        if (left <= 0) this.open.delete(key);
+        else this.open.set(key, left);
+      }
+    };
+  }
+
+  /**
    * The opener, counted against `keys` while its stream is open and kept to
    * the minimum rate. Nothing is counted until the reply opens it.
    */

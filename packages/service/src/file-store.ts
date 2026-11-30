@@ -751,10 +751,25 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
   ): Promise<void> {
     const folder = await existingFolder(organizationId, "iiif", sha256.slice(0, 2), sha256);
     if (folder === undefined) return;
-    for (const entry of await readdir(folder, { withFileTypes: true })) {
+    // A late rendering may have taken itself out and removed the emptied
+    // folder since it was found: then there is nothing to move.
+    const entries = await readdir(folder, { withFileTypes: true }).catch((error: unknown) => {
+      if ((error as { code?: unknown }).code === "ENOENT") return [];
+      throw error;
+    });
+    for (const entry of entries) {
       if (!entry.isFile() || !/^[0-9a-f]{32}\.jpg$/.test(entry.name)) continue;
-      await rename(join(folder, entry.name), join(bin, `iiif-${entry.name}`));
+      try {
+        await rename(join(folder, entry.name), join(bin, `iiif-${entry.name}`));
+      } catch (error) {
+        // A rendering placed after its copy left takes itself back out
+        // (writeIiifImage): gone already is fine.
+        if ((error as { code?: unknown }).code !== "ENOENT") throw error;
+      }
     }
+    // The emptied folder goes too, so a purged file's hash isn't left as a
+    // folder name (Stage 2 review). One that isn't empty stays.
+    await rmdir(folder).catch(() => undefined);
   }
 
   /** Moves a content's cached thumbnails (every size and version) into its trash folder. */
@@ -1116,6 +1131,15 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
         placed = true;
       } finally {
         if (!placed) await rm(temporaryPath, { force: true });
+      }
+      // A rendering finished after its copy was trashed (a purge ran while
+      // it was made) mustn't stay behind with nothing to remove it: if the
+      // copy is gone now, it takes itself out (Stage 2 review). The trash
+      // moves the copy before the renderings, so a rendering placed before
+      // that check is moved with them.
+      if ((await lstat(pathFor(organizationId, sha256)).catch(() => undefined)) === undefined) {
+        await rm(join(folder, `${key}.jpg`), { force: true });
+        await rmdir(folder).catch(() => undefined);
       }
     },
 

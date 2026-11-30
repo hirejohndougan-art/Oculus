@@ -478,7 +478,10 @@ function addRoute(
         response.removeListener("close", stop);
       }
       // Timed out (the 503 is already sent) or the client has gone.
-      if (ended()) return undefined;
+      if (ended()) {
+        file?.ended?.();
+        return undefined;
+      }
       if (file !== undefined) {
         // A file (file-replies.ts): exactly its own headers, whatever the
         // handler set, always a 200, with the file headers.
@@ -486,10 +489,13 @@ function addRoute(
         if (file.body instanceof Uint8Array) {
           if (isIiifReply(file)) iiifReplies.add(request);
           else fileReplies.add(request);
+          // Bytes in hand: nothing is held open for them.
+          file.ended?.();
           return reply.code(200).headers(file.headers).send(file.body);
         }
         // Closing: no new download starts (one already running is stopped).
         if (downloadsClosed.value) {
+          file.ended?.();
           return reply.code(503).header("connection", "close").send({ error: "unavailable" });
         }
         // A stream: sent on the raw response, outside the handler timeout,
@@ -505,6 +511,7 @@ function addRoute(
           downloadMs,
           (why) => {
             entry.over = true;
+            file.ended?.();
             if (entry.sending !== undefined) downloads.delete(entry.sending);
             // A client going away is ordinary (seeking, leaving the page).
             if (why !== "done" && why !== "client") {

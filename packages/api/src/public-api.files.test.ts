@@ -325,6 +325,38 @@ describe("a published asset's files on its public host", () => {
     }
   });
 
+  // From T-058a's Stage 2 review (W14): the cap was checked on arrival but a
+  // stream was counted only once the reply opened it, after the reads, so
+  // requests arriving together all passed the check.
+  it("keeps a burst from one address to its cap, and frees the count however a reply ends", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const capped = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      routes: publicApiRoutes({ db: reader, sites, files: { store, downloads: { perClient: 1 } } }),
+    });
+    const path = `/records/${ids.published ?? ""}/files/${ids.clean ?? ""}`;
+    try {
+      const burst = await Promise.all([get(capped, path), get(capped, path), get(capped, path)]);
+      expect(burst.map((r) => r.statusCode).sort()).toEqual([200, 429, 429]);
+      // Freed after a download sent whole, a 404, and a HEAD (nothing opened).
+      expect((await get(capped, path)).statusCode).toBe(200);
+      expect(
+        (await get(capped, `/records/${ids.published ?? ""}/files/${newRecordId()}`)).statusCode,
+      ).toBe(404);
+      expect((await get(capped, path)).statusCode).toBe(200);
+      const head = await capped.inject({
+        method: "HEAD",
+        url: path,
+        headers: { host: "127.0.0.1" },
+      });
+      expect(head.statusCode).toBe(200);
+      expect((await get(capped, path)).statusCode).toBe(200);
+    } finally {
+      await capped.close();
+    }
+  });
+
   it("is read through a public reader that still holds no table privilege", async () => {
     expect(await checkPublicReaderConnection(reader)).toEqual([]);
     await expect(reader.rows(sql`SELECT * FROM public.stored_files`)).rejects.toThrow(

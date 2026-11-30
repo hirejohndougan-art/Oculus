@@ -187,9 +187,13 @@ function largestWithin(
   scale = Math.min(scale, limits.maxWidth / region.w, limits.maxHeight / region.h);
   const area = region.w * region.h * scale * scale;
   if (area > limits.maxArea) scale *= Math.sqrt(limits.maxArea / area);
-  // Rounded to the nearest pixel, never past a cap or a limit.
-  let w = Math.max(1, Math.min(Math.round(region.w * scale), capW, limits.maxWidth));
-  let h = Math.max(1, Math.min(Math.round(region.h * scale), capH, limits.maxHeight));
+  // A product like 161 × (100 / 161) comes out a hair under 100: floor it
+  // with room for that, then hold each side to what it may be (Stage 2
+  // review: `!100,161` was once 99×99, `max` a pixel narrow).
+  const side = (length: number, cap: number) =>
+    Math.max(1, Math.min(cap, Math.floor(length * scale + 1e-9)));
+  let w = side(region.w, Math.min(region.w, capW, limits.maxWidth));
+  let h = side(region.h, Math.min(region.h, capH, limits.maxHeight));
   // Floating point can leave the area a pixel row over the limit.
   while (w * h > limits.maxArea && (w > 1 || h > 1)) {
     if (w >= h) w -= 1;
