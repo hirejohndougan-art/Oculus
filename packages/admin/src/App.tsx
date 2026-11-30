@@ -33,6 +33,7 @@ import { Home } from "./frame/Home";
 import {
   SiteHome,
   SiteNewRecord,
+  SiteEadImport,
   SiteRecord,
   SiteReview,
   SiteShared,
@@ -152,6 +153,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId", element: <SiteHome /> },
           { path: "sites/:siteId/review", element: <SiteReview /> },
           { path: "sites/:siteId/records/new", element: <SiteNewRecord /> },
+          // Import a finding aid (T-059c4).
+          { path: "sites/:siteId/import-ead", element: <SiteEadImport /> },
           { path: "sites/:siteId/records/:recordId", element: <SiteRecord /> },
           // Items shared with the site (T-041e).
           { path: "sites/:siteId/shared", element: <SiteShared /> },

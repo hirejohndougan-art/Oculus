@@ -1,0 +1,385 @@
+/**
+ * Import a finding aid (T-059c4, D-107, D-132, D-133): choose an EAD file,
+ * the template its units will follow and, optionally, the identifier type
+ * for its unit IDs; check it (the server's dry run, which saves nothing);
+ * read the report; then import every unit as a draft, all or nothing.
+ *
+ * The report says what would be made (units by level), what blocks the
+ * import (units missing required fields, with the choice to fill required
+ * text and dates with a marked placeholder), units the file marks
+ * staff-only (not to be published), names the file gives (for agent
+ * records), levels changed to fit Oculus's arrangement, and every warning
+ * and unmapped element, a long list cut with a count. A file imported
+ * before can only be imported again as a new copy, which the person must
+ * choose. Everything from the file is shown as text, never as markup.
+ */
+import { useState } from "react";
+import { FileTrigger, CheckboxButton, CheckboxField } from "react-aria-components";
+import { ApiError, api, problemText } from "../api";
+import { Button, Note, TextLink } from "../components/ui";
+import ui from "../components/ui.module.css";
+import settings from "../settings/Settings.module.css";
+import { Choice } from "./controls";
+import { useTemplates } from "./queries";
+import styles from "./Records.module.css";
+import { useQuery } from "@tanstack/react-query";
+
+/** How many entries of each long list are shown. */
+const SHOWN = 50;
+
+interface Notice {
+  readonly path: string;
+  readonly code: string;
+  readonly message: string;
+}
+
+interface UnitSummary {
+  readonly path: readonly number[];
+  readonly level: string;
+  readonly title: string;
+  readonly staffOnly: boolean;
+  readonly filled: readonly string[];
+  readonly missing: readonly string[];
+}
+
+export interface DryRun {
+  readonly report: {
+    readonly version: string;
+    readonly fileId?: string;
+    readonly unitCount: number;
+    readonly byLevel: Readonly<Record<string, number>>;
+    readonly unmapped: readonly Notice[];
+    readonly levelChanges: readonly {
+      readonly path: string;
+      readonly from: string;
+      readonly to: string;
+    }[];
+    readonly warnings: readonly Notice[];
+    readonly names: readonly { readonly label: string; readonly units: number }[];
+    readonly omitted: number;
+    readonly staffOnlyUnits: number;
+    readonly blocked: boolean;
+  };
+  readonly units: readonly UnitSummary[];
+  readonly earlier: readonly { readonly id: string; readonly createdAt: string }[];
+}
+
+interface Done {
+  readonly importId: string;
+  readonly topRecordId: string;
+  readonly created: number;
+}
+
+const LEVELS = ["fonds", "series", "collection", "file", "item"];
+
+function plural(n: number, one: string, many = `${one}s`): string {
+  return `${String(n)} ${n === 1 ? one : many}`;
+}
+
+function Check(props: {
+  readonly label: string;
+  readonly isSelected: boolean;
+  readonly onChange: (value: boolean) => void;
+}) {
+  return (
+    <CheckboxField isSelected={props.isSelected} onChange={props.onChange}>
+      <CheckboxButton className={settings.check}>
+        <span className={settings.box} aria-hidden="true" />
+        {props.label}
+      </CheckboxButton>
+    </CheckboxField>
+  );
+}
+
+function Listed(props: {
+  readonly title: string;
+  readonly items: readonly string[];
+  readonly more?: number;
+}) {
+  if (props.items.length === 0) return null;
+  const shown = props.items.slice(0, SHOWN);
+  const more = props.items.length - shown.length + (props.more ?? 0);
+  return (
+    <section>
+      <h3 className={styles.sectionTitle}>{props.title}</h3>
+      <ul className={styles.issues}>
+        {shown.map((text, i) => (
+          <li key={i}>{text}</li>
+        ))}
+      </ul>
+      {more > 0 ? <p className={styles.meta}>And {plural(more, "more")}.</p> : null}
+    </section>
+  );
+}
+
+function refusalText(error: unknown): string {
+  if (!(error instanceof ApiError)) return problemText(error);
+  switch (error.code) {
+    case "already_imported":
+      return "This file was imported before. Choose “Import it again as a new copy” to make its units again.";
+    case "payload_too_large":
+      return "The file is too large to import (at most 50 MB).";
+    case "not_permitted":
+      return "You can't add archival units on this site.";
+    case "rate_limited":
+      return "Too many files checked in the last minute. Wait a minute and try again.";
+    case "invalid": {
+      const issues = (error.body.issues ?? []) as { message?: unknown }[];
+      const first = issues.find((i) => typeof i.message === "string")?.message;
+      return typeof first === "string" ? first : problemText(error);
+    }
+    default:
+      return problemText(error);
+  }
+}
+
+export function EadImport(props: { readonly siteId: string }) {
+  const { siteId } = props;
+  const templates = useTemplates(siteId);
+  const types = useQuery({
+    queryKey: ["identifier-types", siteId],
+    queryFn: async () =>
+      (
+        await api<{ identifierTypes: { key: string; label: string }[] }>("/api/identifier-types", {
+          site: siteId,
+        })
+      ).identifierTypes,
+    staleTime: 60_000,
+  });
+  const [file, setFile] = useState<File>();
+  const [template, setTemplate] = useState("");
+  const [identifierType, setIdentifierType] = useState("");
+  const [fillMissing, setFillMissing] = useState(false);
+  const [asCopy, setAsCopy] = useState(false);
+  const [dry, setDry] = useState<DryRun>();
+  const [done, setDone] = useState<Done>();
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  const unitTemplates = (templates.data ?? []).filter((t) =>
+    t.template.appliesTo.includes("archival_unit"),
+  );
+
+  function query(copy: boolean): string {
+    const q = new URLSearchParams({ template });
+    if (identifierType !== "") q.set("identifierType", identifierType);
+    if (fillMissing) q.set("fillMissing", "1");
+    if (copy) q.set("asCopy", "1");
+    return q.toString();
+  }
+
+  function changed() {
+    setDry(undefined);
+    setDone(undefined);
+    setProblem(undefined);
+    setAsCopy(false);
+  }
+
+  async function send<T>(path: string): Promise<T | undefined> {
+    if (file === undefined) return undefined;
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      return await api<T>(path, { site: siteId, file: { content: file, name: file.name } });
+    } catch (error) {
+      setProblem(refusalText(error));
+      return undefined;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function check() {
+    setDone(undefined);
+    const result = await send<DryRun>(`/api/ead-imports/plan?${query(false)}`);
+    if (result !== undefined) setDry(result);
+  }
+
+  async function confirm() {
+    const result = await send<Done>(`/api/ead-imports?${query(asCopy)}`);
+    if (result !== undefined) {
+      setDone(result);
+      setDry(undefined);
+    }
+  }
+
+  const report = dry?.report;
+  const blocked = dry?.units.filter((u) => u.missing.length > 0) ?? [];
+  const importedBefore = (dry?.earlier.length ?? 0) > 0;
+  const canImport =
+    dry !== undefined && report?.blocked === false && (!importedBefore || asCopy) && !busy;
+
+  return (
+    <>
+      <div className={styles.header}>
+        <div>
+          <h1 className={styles.pageTitle}>Import a finding aid</h1>
+          <p className={styles.lead}>
+            Read an EAD file (EAD 2002 or EAD3) into archival units. Checking it saves nothing;
+            importing makes every unit as a draft, never published, and keeps the file with the
+            import.
+          </p>
+        </div>
+      </div>
+
+      <section className={styles.panel} aria-labelledby="ead-choose">
+        <h2 id="ead-choose" className={styles.sectionTitle}>
+          The file and how to read it
+        </h2>
+        <div className={styles.actions}>
+          <FileTrigger
+            acceptedFileTypes={[".xml", "application/xml", "text/xml"]}
+            onSelect={(selected) => {
+              const first = selected?.[0];
+              if (first === undefined) return;
+              setFile(first);
+              changed();
+            }}
+          >
+            <Button variant="secondary" isDisabled={busy}>
+              {file === undefined ? "Choose an EAD file" : "Choose another file"}
+            </Button>
+          </FileTrigger>
+          <span className={styles.meta} aria-live="polite">
+            {file === undefined ? "No file chosen." : `Chosen: ${file.name}`}
+          </span>
+        </div>
+        <Choice
+          label="Template for the units"
+          value={template}
+          isRequired
+          options={unitTemplates.map((t) => ({ id: t.key, label: t.template.label }))}
+          onChange={(value) => {
+            setTemplate(value);
+            changed();
+          }}
+          help="Every unit follows this template. Values it has no field for go to its notes, or are listed below."
+        />
+        <Choice
+          label="Identifier type for the file's unit IDs (optional)"
+          value={identifierType}
+          options={[
+            { id: "", label: "Don't import unit IDs" },
+            ...(types.data ?? []).map((t) => ({ id: t.key, label: t.label })),
+          ]}
+          onChange={(value) => {
+            setIdentifierType(value);
+            changed();
+          }}
+          help="For example a legacy code type. New records still get your own numbers."
+        />
+        <Check
+          label="Fill missing required text and dates with “Not given in the imported finding aid.”"
+          isSelected={fillMissing}
+          onChange={(value) => {
+            setFillMissing(value);
+            changed();
+          }}
+        />
+        <div className={styles.actions}>
+          <Button
+            variant="primary"
+            isDisabled={busy || file === undefined || template === ""}
+            onPress={() => {
+              void check();
+            }}
+          >
+            {busy && dry === undefined ? "Checking…" : "Check the file"}
+          </Button>
+        </div>
+      </section>
+
+      {problem === undefined ? null : (
+        <Note tone="amber" alert>
+          {problem}
+        </Note>
+      )}
+
+      {done === undefined ? null : (
+        <Note tone="green" alert>
+          Imported {plural(done.created, "unit")} as drafts.{" "}
+          <TextLink href={`/sites/${siteId}/records/${done.topRecordId}`}>
+            Open the top unit
+          </TextLink>
+        </Note>
+      )}
+
+      {dry === undefined || report === undefined ? null : (
+        <section className={styles.panel} aria-labelledby="ead-report">
+          <h2 id="ead-report" className={styles.sectionTitle}>
+            What the import would make
+          </h2>
+          <p>
+            {plural(report.unitCount, "archival unit")} from an{" "}
+            {report.version === "ead3" ? "EAD3" : "EAD 2002"} file
+            {report.fileId === undefined ? "" : ` (${report.fileId})`}:{" "}
+            {LEVELS.filter((l) => (report.byLevel[l] ?? 0) > 0)
+              .map((l) => plural(report.byLevel[l] ?? 0, l, l === "series" ? "series" : `${l}s`))
+              .join(", ")}
+            .
+          </p>
+          {report.blocked ? (
+            <Note tone="amber">
+              {plural(blocked.length, "unit is", "units are")} missing values the template requires,
+              so nothing can be imported yet. Fill required text and dates, or choose a template
+              that doesn't require them.
+            </Note>
+          ) : null}
+          <Listed
+            title="Units missing required values"
+            items={blocked.map((u) => `${u.title} (${u.level}): ${u.missing.join(", ")}`)}
+          />
+          {report.staffOnlyUnits > 0 ? (
+            <Note tone="blue">
+              The file marks {plural(report.staffOnlyUnits, "unit")} as staff-only. Their notes go
+              only into staff-only fields; don't publish them.
+            </Note>
+          ) : null}
+          {importedBefore ? (
+            <>
+              <Note tone="amber">
+                This file was imported before. Importing it again makes a second copy of every unit.
+              </Note>
+              <Check
+                label="Import it again as a new copy"
+                isSelected={asCopy}
+                onChange={setAsCopy}
+              />
+            </>
+          ) : null}
+          <Listed
+            title="Levels changed"
+            items={report.levelChanges.map((c) => `${c.path}: ${c.from || "none"} → ${c.to}`)}
+          />
+          <Listed
+            title="Names in the file (for agent records)"
+            items={report.names.map((n) => `${n.label} (${plural(n.units, "unit")})`)}
+          />
+          <Listed
+            title="Warnings"
+            items={report.warnings.map((w) => `${w.path}: ${w.message}`)}
+            more={report.omitted}
+          />
+          <Listed
+            title="Not imported from the file (it is kept with the import)"
+            items={report.unmapped.map((w) => `${w.path}: ${w.message}`)}
+          />
+          <div className={styles.actions}>
+            <Button
+              variant="primary"
+              isDisabled={!canImport}
+              onPress={() => {
+                void confirm();
+              }}
+            >
+              {busy ? "Importing…" : `Import ${plural(report.unitCount, "unit")} as drafts`}
+            </Button>
+          </div>
+        </section>
+      )}
+      <p className={ui.help}>
+        Nothing is published or changed by an import; existing records are never overwritten.
+      </p>
+    </>
+  );
+}
