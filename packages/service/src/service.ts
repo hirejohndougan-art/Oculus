@@ -99,6 +99,7 @@ import {
   isPlainObject,
   isRecordId,
   isSiteId,
+  holdsForWholeCatalog,
   issue,
   newRecordId,
   readPlainData,
@@ -135,6 +136,7 @@ import { fileOperations, type FileOperations } from "./files.js";
 import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
+import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import {
   changeWorkflowState,
@@ -167,6 +169,8 @@ import {
   compareVersions,
   grantsScopedTo,
   hasRecordsBelow,
+  onAgreedLoan,
+  accessionUses,
   childrenOffSite,
   readWorkflowState,
   recordsInState,
@@ -502,7 +506,8 @@ export interface RecordService
     ShareOperations,
     FileOperations,
     AccessionOperations,
-    StorageOperations {
+    StorageOperations,
+    LoanOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -908,9 +913,8 @@ async function templateMoveIssues(
   const unreadable = [
     issue(["templateKey"], "unknown_template", "The record's templates can't be read."),
   ];
-  const toKey = after.templateKey ?? "";
-  // A stored record always names its template (0002: NOT NULL).
-  const fromKey = before.templateKey ?? "";
+  const toKey = after.templateKey;
+  const fromKey = before.templateKey;
   await lockDefinition(tx, org, "template", fromKey);
   const [from, to] = [await readTemplate(tx, org, fromKey), await readTemplate(tx, org, toKey)];
   if (!from?.ok || !to?.ok) return unreadable;
@@ -1171,6 +1175,33 @@ async function moveIssues(
         "has_role_grants",
         "Roles on its site are granted for this unit. Change those grants first.",
       );
+    }
+    // A record an agreed loan names keeps its site, for everyone (Stage 2
+    // review of T-018b): a loan shows only to people who may view every
+    // record it names, so moving its lender or an item to another site took
+    // an overdue loan off its own site's lists with nothing in its history.
+    if (await onAgreedLoan(tx, org, recordId)) {
+      return refusal(
+        ["siteId"],
+        "on_agreed_loan",
+        "An agreed loan names this record, so it stays on its site until the loan is closed.",
+      );
+    }
+    // A record an accession names (as produced, or as its source) or an
+    // agent with contact details carries that accession or contact into the
+    // other site's donor register (S-059a, D-148): moving it takes
+    // `donors.edit` on the site it leaves and on the one it goes to.
+    if (!checker.access.systemManager) {
+      const uses = await accessionUses(tx, org, recordId);
+      const holds = (site: SiteId | null | undefined) =>
+        site != null && holdsForWholeCatalog(checker.access, "donors.edit", site);
+      if ((uses.produced || uses.source) && !(holds(from.siteId) && holds(to.siteId))) {
+        return refusal(
+          ["siteId"],
+          "in_donor_register",
+          "An accession or a donor's contact details name it. Someone who works with donors on both sites can move it.",
+        );
+      }
     }
     // Units filed under it and scans of it stay on its site: only a system
     // manager leaves them behind (items belong to one site).
@@ -1747,6 +1778,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               ),
             );
           }
+          // Who the definition change log names (migration 0058, D-117):
+          // its triggers read this for the rest of the transaction only.
+          await tx.rows(
+            sql`SELECT pg_catalog.set_config('oculus.actor', ${who.value.actor}, true)`,
+          );
           const result = await work(tx, who.value);
           if (!result.ok) throw new Refused(result);
           return result;
@@ -1807,7 +1843,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     tx: Queryable,
     record: CatalogRecord,
   ): Promise<readonly Issue[]> {
-    const template = await readTemplate(tx, record.organizationId, record.templateKey ?? "");
+    const template = await readTemplate(tx, record.organizationId, record.templateKey);
     if (!template?.ok) {
       return [issue(["templateKey"], "unknown_template", "The record's template can't be read.")];
     }
@@ -1981,9 +2017,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           false,
         );
         if (denied) return denied;
-        if (record.templateKey === undefined) {
-          return refusal(["templateKey"], "no_template_key", "Every record names its template.");
-        }
         // Links to records the actor can't view: as links to none (D-072).
         const hiddenLinks = await allowed.value.hiddenAmong(addedLinks(record));
         const problems = await recordCheckIssues(tx, record, undefined, {
@@ -2184,9 +2217,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           : NOTHING_WATCHED;
         if (!watch.ok) return watch;
         const dependentsBefore = watch.watched;
-        if (record.templateKey === undefined) {
-          return refusal(["templateKey"], "no_template_key", "Every record names its template.");
-        }
         const compared = compareRecords(before, record);
         if (!compared.ok) return compared;
         if (compared.value.differences.length === 0 && identifiers === undefined) {
@@ -2230,7 +2260,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (identifiers !== undefined) {
           // The template's versions can't change before COMMIT (the checks
           // above took this lock when the record itself changed).
-          await lockDefinition(tx, org, "template", saved.templateKey ?? "");
+          await lockDefinition(tx, org, "template", saved.templateKey);
           const set = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
           if (!set.ok) return set;
         }
@@ -2284,7 +2314,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           );
         }
         // Its template's versions can't change before COMMIT (0008).
-        await lockDefinition(tx, org, "template", stored.value.record.templateKey ?? "");
+        await lockDefinition(tx, org, "template", stored.value.record.templateKey);
         const saved = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
         if (!saved.ok) return saved;
         const fieldProblems = await identifierFieldProblems(tx, stored.value.record);
@@ -2731,11 +2761,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             if (denied.issues.every((i) => i.code === "not_permitted")) return denied;
             return found(denied.issues);
           }
-          if (record.templateKey === undefined) {
-            return found([
-              issue(["templateKey"], "no_template_key", "Every record names its template."),
-            ]);
-          }
           const hiddenLinks = await allowed.value.hiddenAmong(addedLinks(record));
           return found(
             await recordCheckIssues(tx, record, undefined, {
@@ -2794,11 +2819,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (moved) {
           if (moved.issues.every((i) => i.code === "not_permitted")) return moved;
           return found(moved.issues);
-        }
-        if (record.templateKey === undefined) {
-          return found([
-            issue(["templateKey"], "no_template_key", "Every record names its template."),
-          ]);
         }
         const below = await hiddenChildrenIssue(
           tx,
@@ -3054,6 +3074,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),
     ...storageOperations(run),
+    ...loanOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),

@@ -349,6 +349,7 @@ describe("the publishing rule", () => {
   it("works on a real validated record", () => {
     const made = createRecord({
       organizationId: ORG,
+      templateKey: "objects",
       kind: "object",
       title: "Invented plow",
       fields: { rights: { uri: "http://rightsstatements.org/vocab/NoC-US/1.0/" } },
@@ -452,12 +453,13 @@ describe("the publishing rule", () => {
       { kind: "place", title: "Invented Bayou" },
       { kind: "event", title: "Invented Festival" },
     ] as const) {
-      const made = createRecord({ organizationId: ORG, ...input });
+      const made = createRecord({ organizationId: ORG, templateKey: "records", ...input });
       expect(made.ok).toBe(true);
       if (made.ok) expect(canPublishRights(made.value)).toBe(true);
     }
     const unit = createRecord({
       organizationId: ORG,
+      templateKey: "units",
       kind: "archival_unit",
       title: "Invented Series",
       level: "series",

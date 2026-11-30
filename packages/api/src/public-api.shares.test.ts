@@ -143,6 +143,12 @@ afterAll(async () => {
 const get = (host: string, url: string) => app.inject({ method: "GET", url, headers: { host } });
 
 const unknownBody = async () => (await get("127.0.0.1", "/no-such-path")).body;
+/** Every header a visitor sees, but the per-request ones (D-133: the same as an unknown path's). */
+const visible = (headers: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(headers).filter(([name]) => !["date", "x-request-id"].includes(name)),
+  );
+const unknownHeaders = async () => visible((await get("127.0.0.1", "/no-such-path")).headers);
 
 describe("items shared into a public site", () => {
   it("the public reader may call only its read path, the shared lookup included", async () => {
@@ -212,6 +218,7 @@ describe("items shared into a public site", () => {
     for (const id of [waiting.id, declined.id]) {
       const reply = await get("127.0.0.1", `/records/${id}`);
       expect([id, reply.statusCode, reply.body]).toEqual([id, 404, unknown]);
+      expect([id, visible(reply.headers)]).toEqual([id, await unknownHeaders()]);
     }
   });
 
@@ -227,6 +234,7 @@ describe("items shared into a public site", () => {
     for (const id of [withdrawn.id, removed.id]) {
       const reply = await get("127.0.0.1", `/records/${id}`);
       expect([id, reply.statusCode, reply.body]).toEqual([id, 404, unknown]);
+      expect([id, visible(reply.headers)]).toEqual([id, await unknownHeaders()]);
     }
   });
 
@@ -237,6 +245,7 @@ describe("items shared into a public site", () => {
     ok(await w.service.withdraw(as(w.b), item.id as never, { expectedVersion: now.version }));
     const reply = await get("127.0.0.1", `/records/${item.id}`);
     expect([reply.statusCode, reply.body]).toEqual([404, await unknownBody()]);
+    expect(visible(reply.headers)).toEqual(await unknownHeaders());
   });
 
   it("an item moved onto the site it was shared into is the site's own, never shown as shared", async () => {

@@ -719,6 +719,54 @@ describe("stored datestamps (S-041, D-108)", () => {
     }
   });
 
+  it("a record deleted after being shown is a deleted header with its identifier and datestamp only, in GetRecord and the lists; one deleted before any pass is unknown (D-133)", async () => {
+    const ctx = { organizationId: w.a, actor: actorOf(w.root) };
+    const shown = (await makeObject(w, w.a, w.a1, "An invented kerosene torch once shown")).id;
+    await publishAs(w, w.a, shown);
+    await stamps.check();
+    // Published, withdrawn and deleted between two passes: the site's OAI-PMH never showed it.
+    const unseen = (await makeObject(w, w.a, w.a1, "An invented kerosene torch never shown")).id;
+    await publishAs(w, w.a, unseen);
+    for (const id of [shown, unseen]) {
+      ok(await w.service.withdraw(ctx, id as never, { expectedVersion: 2 }));
+      ok(await w.service.deleteRecord(ctx, id as never, { expectedVersion: 3 }));
+    }
+    await stamps.check();
+    const get = await oai(`verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${shown}`);
+    expect(get.body).toContain(
+      `<header status="deleted"><identifier>${PREFIX}${shown}</identifier>`,
+    );
+    let all = get.body;
+    let reply = await oai("verb=ListRecords&metadataPrefix=oai_dc");
+    all += reply.body;
+    let token = tokenIn(reply.body);
+    while (token !== undefined) {
+      reply = await oai(`verb=ListRecords&resumptionToken=${token}`);
+      all += reply.body;
+      token = tokenIn(reply.body);
+    }
+    expect(all).toContain(`<header status="deleted"><identifier>${PREFIX}${shown}</identifier>`);
+    // Never a title or any metadata of either, and nothing at all of the one never shown.
+    expect(get.body).not.toContain("<metadata>");
+    expect(all).not.toContain("kerosene torch");
+    expect(all).not.toContain(unseen);
+    const never = await oai(`verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${unseen}`);
+    const unknown = await oai(
+      `verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${newRecordId()}`,
+    );
+    expect(errorCode(never.body)).toBe("idDoesNotExist");
+    // The same reply as an unknown identifier's, apart from the identifier echoed and the time.
+    const shape = (body: string, id: string) =>
+      body.replaceAll(id, "ID").replace(/<responseDate>[^<]*</, "<responseDate><");
+    expect(shape(never.body, unseen)).toBe(
+      shape(unknown.body, /identifier="[^"]*:([^"]+)"/.exec(unknown.body)?.[1] ?? ""),
+    );
+    const formats = await oai(`verb=ListMetadataFormats&identifier=${PREFIX}${unseen}`);
+    expect(errorCode(formats.body)).toBe("idDoesNotExist");
+    // The lists carry its deleted header from here on (the later tests count them).
+    more.push(shown);
+  });
+
   it("list reads take a bounded time limit, and OAI-PMH's own pool waits a bounded time (S-051)", async () => {
     await expect(
       listPublishedForOai(w.db, w.a, w.a1, { limit: 5, timeLimitMs: 0 }),

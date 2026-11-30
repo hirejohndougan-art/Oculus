@@ -45,6 +45,7 @@ import {
   effectiveRecord,
   indexAccessionHolds,
   indexRecords,
+  indexTemplates,
   isOrganizationId,
   isRecordId,
   isSiteId,
@@ -70,6 +71,7 @@ import {
   type RecordId,
   type RecordIdentifiers,
   type SiteId,
+  type TemplateRegistry,
   type Validated,
   type WorkflowAction,
   type WorkflowState,
@@ -422,7 +424,10 @@ export async function changeWorkflowState(
 /** Everything core's publish check and public output compare a record with, read now. */
 interface Snapshot {
   readonly records: readonly CatalogRecord[];
-  readonly templateFor: (record: CatalogRecord) => FieldTemplate | undefined;
+  /** The records' templates, by key, as read now. */
+  readonly templates: ReadonlyMap<string, FieldTemplate>;
+  /** The same templates as a registry (D-029, T-012b). */
+  readonly templateFor: TemplateRegistry;
   readonly checkers: {
     readonly identifier: FieldValueChecker;
     readonly record_link: FieldValueChecker;
@@ -537,7 +542,7 @@ async function buildSnapshot(
     records.push(valid.value);
   }
 
-  const keys = [...new Set(records.map((r) => r.templateKey ?? ""))].sort();
+  const keys = [...new Set(records.map((r) => r.templateKey))].sort();
   const templates = new Map<string, FieldTemplate>();
   for (const key of keys) {
     const template = await source.template(key);
@@ -578,11 +583,17 @@ async function buildSnapshot(
   // indexAccessionHolds refuse (invalid_today), so this refuses: never a guess.
   if (!register.ok) return refused(["accessions"], "unreadable_accessions", CANT_CHECK);
 
+  // A template that couldn't be read is left out, so its records fail in
+  // effectiveRecord (unknown_template); a registry that can't be made refuses.
+  const registry = indexTemplates([...templates.values()]);
+  if (!registry.ok) return refused(["templates"], "unreadable_templates", CANT_CHECK);
+
   return {
     ok: true,
     value: {
       records,
-      templateFor: (r) => templates.get(r.templateKey ?? ""),
+      templates,
+      templateFor: registry.value,
       checkers: { identifier: identifier.value, record_link: links.value, place: links.value },
       identifiers,
       accessions: register.value,
@@ -1286,7 +1297,7 @@ export async function publicRecordIn(
   if (!s.published.includes(recordId)) return { ok: false, issues: NOT_AVAILABLE };
   const record = s.records.find((r) => r.id === recordId);
   if (record === undefined) return { ok: false, issues: NOT_AVAILABLE };
-  const template = s.templateFor(record);
+  const template = s.templates.get(record.templateKey);
   if (template === undefined) return refused([], "unreadable_record", CANT_CHECK);
   const index = indexRecords(s.records);
   if (!index.ok) return refused(["records"], "unreadable_record", CANT_CHECK);
