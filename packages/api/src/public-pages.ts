@@ -27,6 +27,7 @@
  */
 import {
   contrastReport,
+  isRecordId,
   effectiveTheme,
   validateTheme,
   validateThemeAdjustments,
@@ -34,7 +35,16 @@ import {
   type ThemeColorRole,
   type ThemeFont,
 } from "@oculus/core";
-import { readPublicSiteLook, type Database, type PublicSiteLook } from "@oculus/db";
+import {
+  isDatabaseTimeout,
+  listShownOnSite,
+  readPublicRecord,
+  readPublicSiteLook,
+  type Database,
+  type PublicSiteLook,
+  type Queryable,
+  type ShownRecord,
+} from "@oculus/db";
 import { shownScanState, type FileStore } from "@oculus/service";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
@@ -214,6 +224,7 @@ export function siteCss(look: Look): string {
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
     `dl.fields{margin:0}dl.fields dt{font-weight:700;margin-top:${unit(0.75)}}dl.fields dd{margin:0}`,
     `.files{padding-left:${unit(1.25)}}`,
+    `.browse{padding-left:${unit(1.25)}}`,
     "",
   ].join("\n");
 }
@@ -373,6 +384,77 @@ export function itemPage(look: Look, view: PublicItemView): PageReply {
   );
 }
 
+/** One record on the browse page: its address and public title. */
+export interface BrowseEntry {
+  readonly id: string;
+  readonly title: string;
+  /** Its public type and date, when its public output has them. */
+  readonly type?: string;
+  readonly date?: string;
+}
+
+/** How many records a browse page lists. */
+export const BROWSE_PAGE_SIZE = 20;
+
+/**
+ * The site's browse page (T-080d1): the records it shows, most recently
+ * changed first, each linking to its page, and a link to the next page.
+ * Every title is the record's public title, escaped.
+ */
+export function browsePage(
+  look: Look,
+  entries: readonly BrowseEntry[],
+  next: string | undefined,
+  first: boolean,
+): PageReply {
+  const list =
+    entries.length === 0
+      ? html`<p class="muted">
+          ${first ? "Nothing has been published here yet." : "There are no more records."}
+        </p>`
+      : html`<ul class="browse">
+          ${entries.map(
+            (e) =>
+              html`<li>
+                <a href="/records/${e.id}">${e.title}</a>
+                ${
+                  e.type === undefined && e.date === undefined
+                    ? ""
+                    : html`<span class="muted"
+                        >${[e.type, e.date].filter((x) => x !== undefined).join(", ")}</span
+                      >`
+                }
+              </li>`,
+          )}
+        </ul>`;
+  return pageReply(
+    200,
+    layout(look, {
+      title: first ? "Browse" : "Browse, more",
+      main: html`<h1>Browse the collection</h1>
+        <p class="muted">Recently added and changed records first.</p>
+        <nav aria-label="Records">${list}</nav>
+        ${
+          next === undefined
+            ? ""
+            : html`<p><a href="/browse?before=${next}" rel="next">More records</a></p>`
+        }
+        ${first ? "" : html`<p><a href="/browse">Back to the start</a></p>`}`,
+    }),
+  );
+}
+
+/** A browse paging point in a URL: `<stamp>_<record ID>`, from a listed (public) record. */
+const BROWSE_POINT =
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)_([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/;
+
+export function parseBrowsePoint(value: string | undefined): ShownRecord | "bad" | undefined {
+  if (value === undefined) return undefined;
+  const m = BROWSE_POINT.exec(value);
+  if (m?.[1] === undefined || m[2] === undefined || Number.isNaN(Date.parse(m[1]))) return "bad";
+  return { stamp: m[1], id: m[2] };
+}
+
 export interface PublicPageOptions {
   /** The public reader's pool (D-080). */
   readonly db: Database;
@@ -385,6 +467,12 @@ export interface PublicPageOptions {
   readonly timeLimitMs?: number;
   /** The public pool's read slots, shared with the record reads and OAI-PMH. */
   readonly slots?: ReadSlots;
+  /**
+   * The staff connection, only to list which records a site shows (its
+   * stored OAI datestamps, S-041) for the browse page (T-080d1); each is
+   * then read through the public reader. Left out, `/browse` is 404.
+   */
+  readonly listDb?: Queryable;
 }
 
 /**
@@ -465,6 +553,78 @@ export function publicPages(options: PublicPageOptions): {
           if (stored === undefined) throw new Refusal(503, "unavailable");
           reply.type("text/css; charset=utf-8");
           return siteCss(lookOf(stored, logoServed(stored)));
+        },
+      },
+      {
+        // The site's records, newest change first (T-080d1): a page only.
+        method: "GET",
+        path: "/browse",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const listDb = options.listDb;
+          if (listDb === undefined || !wantsPage(request.headers.accept)) {
+            throw new Refusal(404, "not_found");
+          }
+          const raw = request.query.before;
+          const before = parseBrowsePoint(typeof raw === "string" ? raw : undefined);
+          if (before === "bad" || Array.isArray(raw)) throw new Refusal(404, "not_found");
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          const entries: BrowseEntry[] = [];
+          let last: ShownRecord | undefined;
+          let more: boolean | undefined;
+          try {
+            // Listed a page and one at a time, then each read as its own
+            // page reads it: a record that stopped being public since the
+            // last pass is left out.
+            const shown = await listShownOnSite(listDb, site.organizationId, site.siteId, {
+              ...(before === undefined ? {} : { before }),
+              limit: BROWSE_PAGE_SIZE + 1,
+            });
+            more = shown.length > BROWSE_PAGE_SIZE;
+            for (const candidate of shown.slice(0, BROWSE_PAGE_SIZE)) {
+              last = candidate;
+              if (!isRecordId(candidate.id)) continue;
+              const result = await readPublicRecord(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                candidate.id,
+                { baseUrl: `${site.origin}/records/`, ...timeLimit },
+              );
+              if (!result.ok) continue;
+              const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+              const type = dc.type?.[0];
+              const date = dc.date?.[0];
+              entries.push({
+                id: candidate.id,
+                title: dc.title?.[0] ?? "Untitled",
+                ...(type === undefined ? {} : { type }),
+                ...(date === undefined ? {} : { date }),
+              });
+            }
+          } catch (error) {
+            log({
+              event: "service_error",
+              operation: "browse",
+              name: isDatabaseTimeout(error)
+                ? "timeout"
+                : error instanceof Error
+                  ? error.constructor.name.slice(0, 40)
+                  : "unknown",
+            });
+            throw new Refusal(503, isDatabaseTimeout(error) ? "busy" : "unavailable");
+          } finally {
+            slots.give();
+          }
+          const next = more && last !== undefined ? `${last.stamp}_${last.id}` : undefined;
+          return browsePage(
+            lookOf(stored, logoServed(stored)),
+            entries,
+            next,
+            before === undefined,
+          );
         },
       },
       {

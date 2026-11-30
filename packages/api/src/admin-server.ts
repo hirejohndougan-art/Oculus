@@ -454,6 +454,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ? undefined
       : publicPages({
           db: publicDb,
+          // Only to list which records a site shows, for /browse (T-080d1).
+          listDb: options.db,
           sites: publicSites,
           log,
           slots: publicSlots,
