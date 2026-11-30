@@ -820,7 +820,20 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
         : fileReplies.has(request)
           ? FILE_SECURITY_HEADERS
           : SECURITY_HEADERS;
+    // Whatever this reply was before (a failure after an earlier pass
+    // through here), CORS comes only from the two places below: the IIIF
+    // Image API's own header set (T-058c3) and a marked route's success.
+    void reply.removeHeader("access-control-allow-origin");
     for (const [name, value] of Object.entries(headers)) void reply.header(name, value);
+    // A public read any page may fetch (T-058f, D-131): its successful
+    // replies only, never an error or another route's.
+    if (
+      request.routeOptions.config.oculus?.anyOrigin === true &&
+      reply.statusCode >= 200 &&
+      reply.statusCode < 300
+    ) {
+      void reply.header("access-control-allow-origin", "*");
+    }
     // Rule 10: HSTS on the admin's origin when it is https (S-060a). Replies
     // that skip onSend (hijacked file streams, sendDirect) go without it;
     // any other reply on the origin sets the policy.

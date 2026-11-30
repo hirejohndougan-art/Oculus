@@ -9,6 +9,8 @@ declare const styles: {
   readonly fieldName: string;
   readonly grow: string;
   readonly muted: string;
+  readonly passwordCell: string;
+  readonly passwordForm: string;
   readonly row: string;
   readonly tab: string;
   readonly tabs: string;
