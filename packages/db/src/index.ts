@@ -476,6 +476,7 @@ export {
   isAuditCursor,
   changedProperties,
   DEFINITION_SUBJECTS,
+  SCAN_EVENT_KINDS,
   PEOPLE_EVENT_KINDS,
   PEOPLE_TABLE_PRIVILEGES,
   MAX_MEMBERS,
@@ -495,6 +496,7 @@ export type {
   AuditEntry,
   DefinitionSubject,
   ShareStep,
+  ScanEventKind,
   AuditPage,
 } from "./people.js";
 export {

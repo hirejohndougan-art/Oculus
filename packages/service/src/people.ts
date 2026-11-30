@@ -915,6 +915,8 @@ export function peopleOperations(
                 records,
                 people,
                 system: v.system,
+                // S-072 (D-124): virus scan events, like the scanning settings.
+                scans: v.system,
                 // S-064: accession saves need donors.view on every site (D-036, D-117).
                 accessions:
                   v.system ||
