@@ -328,8 +328,6 @@ export function accessionOperations(run: Runner): AccessionOperations {
     return row?.today ?? "";
   }
 
-  /** Every record `candidate` names (and `before`, the stored version's), in ID order. */
-
   const connected = accessionConnected;
 
   /**
