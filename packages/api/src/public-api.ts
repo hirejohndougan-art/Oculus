@@ -125,14 +125,21 @@ import {
   type IiifResult,
   type ThumbnailRenderer,
 } from "@oculus/service";
-import { StreamCounter } from "./download-limits.js";
+import {
+  MIN_DOWNLOAD_BYTES,
+  MIN_DOWNLOAD_WINDOW_MS,
+  StreamCounter,
+  WaitTimeout,
+  releaseWhenAborted,
+  within,
+} from "./download-limits.js";
 import { Refusal } from "./errors.js";
 import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
 import { buildManifest, MANIFEST_IMAGE_TYPES, MAX_MANIFEST_CANVASES } from "./iiif.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
-import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
+import type { ApiLogRecord } from "./staff-api.js";
 
 /** The public reader pool's connections, and so the public routes' read slots. */
 export const PUBLIC_POOL_SIZE = 4;
@@ -204,8 +211,15 @@ export interface PublicApiOptions {
      * staff thumbnails. Left out, every IIIF path is 404.
      */
     readonly iiif?: ThumbnailRenderer;
-    /** Streams per client address and the minimum rate (defaults: 4, 64 KiB every 10 s); tests change them. */
+    /**
+     * Downloads per client address (default `MAX_PUBLIC_DOWNLOADS`; the
+     * admin's server takes it from `OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS`),
+     * the minimum rate (64 KiB every 10 s) and how long the files folder
+     * may take to check a copy before a download (`PUBLIC_FILE_OPEN_MS`);
+     * tests change the rest.
+     */
     readonly downloads?: {
+      readonly openMs?: number;
       readonly perClient?: number;
       /** IIIF renderings one client address may be waiting for at once (default 4); tests change it. */
       readonly iiifPerClient?: number;
@@ -332,8 +346,44 @@ export function slowKey(site: PublicSite, id: string): string {
   return `${site.organizationId}:${site.siteId}:${id}`;
 }
 
-/** Files one client address may be downloading at once from the public sites (T-058a). */
-export const MAX_PUBLIC_DOWNLOADS = 4;
+/**
+ * Files one client address may be downloading at once from the public
+ * sites (T-058a; D-182 raised it from 4 to 8 once a request counted from
+ * its arrival, and made it a setting).
+ */
+export const MAX_PUBLIC_DOWNLOADS = 8;
+
+/** The setting for it (D-182): a whole number from 1 to `MAX_PUBLIC_DOWNLOADS_SETTING`. */
+export const PUBLIC_DOWNLOADS_ENV = "OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS";
+export const MAX_PUBLIC_DOWNLOADS_SETTING = 256;
+
+/**
+ * `OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS` (D-182): how many files one client
+ * address may be downloading at once, for a host whose visitors share an
+ * address (a reading room or a school behind one router). `undefined` when
+ * unset or empty (the default applies); anything but a whole number from 1
+ * to 256 throws, so the server refuses to start.
+ */
+export function publicDownloadsFromEnv(
+  env: Readonly<Record<string, string | undefined>>,
+): number | undefined {
+  const value = env[PUBLIC_DOWNLOADS_ENV]?.trim() ?? "";
+  if (value === "") return undefined;
+  const count = /^[1-9][0-9]{0,2}$/.test(value) ? Number(value) : 0;
+  if (count < 1 || count > MAX_PUBLIC_DOWNLOADS_SETTING) {
+    throw new Error(
+      `refusing to start: ${PUBLIC_DOWNLOADS_ENV} must be a whole number from 1 to ${String(MAX_PUBLIC_DOWNLOADS_SETTING)}.`,
+    );
+  }
+  return count;
+}
+
+/**
+ * The longest the files folder may take to check a stored copy before a
+ * public download (S-081): past it the request is `503 busy`, so a hung
+ * storage mount can't keep visitors waiting for the handler timeout.
+ */
+export const PUBLIC_FILE_OPEN_MS = 10_000;
 
 /**
  * IIIF renderings one client address may be waiting for at once (T-058c3's
@@ -522,6 +572,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       ?.origin;
   const files = options.files;
   const perClient = files?.downloads?.perClient ?? MAX_PUBLIC_DOWNLOADS;
+  const openMs = files?.downloads?.openMs ?? PUBLIC_FILE_OPEN_MS;
+  if (!Number.isSafeInteger(openMs) || openMs < 1) {
+    throw new RangeError("openMs must be a whole number of milliseconds");
+  }
   const streams = new StreamCounter({
     minBytes: files?.downloads?.minBytes ?? MIN_DOWNLOAD_BYTES,
     windowMs: files?.downloads?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
@@ -996,23 +1050,18 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           // The output's own time: the files' list isn't the record's slowness.
           if (slow) slowReads.answered(key, Date.now() - started - filesMs <= quickMs);
         } catch (error) {
-          if (isDatabaseTimeout(error)) {
-            // A time limit ran out (S-037): busy, as when every slot is taken,
-            // and the record is read with the larger limit next time (S-043b);
-            // not when it was the files' list that ran out (its own limit).
-            if (operation !== "readPublicRecordFiles" && ownTimeout(error)) {
-              slowReads.timedOut(key);
-            }
-            log({ event: "service_error", operation, name: "timeout" });
-            throw new Refusal(503, "busy");
+          // A time limit that ran out (S-037) is busy, as when every slot is
+          // taken, and the record is read with the larger limit next time
+          // (S-043b; not when it was the files' list that ran out, which has
+          // its own limit); anything else is unavailable (`fault` logs both).
+          if (
+            isDatabaseTimeout(error) &&
+            operation !== "readPublicRecordFiles" &&
+            ownTimeout(error)
+          ) {
+            slowReads.timedOut(key);
           }
-          // The class name only (a database fault and a bug look different), never the message.
-          log({
-            event: "service_error",
-            operation,
-            name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
-          });
-          throw new Refusal(503, "unavailable");
+          throw fault(operation, error);
         } finally {
           slots.give();
         }
@@ -1157,14 +1206,36 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         // all pass the check above, and a small file a slow client leaves
         // in the server's buffers still counts while its connection is open.
         const release = streams.hold([client]);
+        // Freed too if the request ends while this handler still waits (S-081).
+        releaseWhenAborted(request.signal, release);
         try {
           const { file, owner } = await publicFile(site, id, fileId);
-          const open = await files.store.openContent(owner, file.sha256, file.size);
+          let open: Awaited<ReturnType<FileStore["openContent"]>>;
+          try {
+            // Within a time limit (S-081): a storage mount that has stopped
+            // answering is busy, not a handler left waiting.
+            open = await within(files.store.openContent(owner, file.sha256, file.size), openMs);
+          } catch (error) {
+            const late = error instanceof WaitTimeout;
+            log({
+              event: "service_error",
+              operation: "publicFile",
+              // The class name only, as `fault` logs it: never the message (a path).
+              name: late
+                ? "timeout"
+                : error instanceof Error
+                  ? error.constructor.name.slice(0, 40)
+                  : "unknown",
+            });
+            throw new Refusal(503, late ? "busy" : "unavailable");
+          }
           if (open === undefined) {
             // The stored copy is missing or isn't right: a fault, not the visitor's.
             log({ event: "service_error", operation: "publicFile", name: "missing_copy" });
             throw new Refusal(503, "unavailable");
           }
+          // No longer than a file of its size can take at the minimum rate (S-081).
+          const deadlineMs = streams.deadlineMs(file.size);
           return fileReply({
             // Kept to the minimum rate; the count is `release`'s.
             body: streams.wrap([], open),
@@ -1173,6 +1244,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             fileName: publicFileName(file),
             disposition: "attachment",
             ended: release,
+            ...(deadlineMs === undefined ? {} : { deadlineMs }),
           });
         } catch (error) {
           release();

@@ -70,6 +70,11 @@ export interface StoredScan {
   readonly nextAttemptAt: string | null;
   /** A clean content waiting to be scanned again. */
   readonly rescanRequested: boolean;
+  /**
+   * Released from quarantine as a false positive and not found clean since
+   * (S-040a, 0142's `released_at`): never read, with or without a scanner.
+   */
+  readonly released: boolean;
 }
 
 interface ScanRow {
@@ -81,6 +86,7 @@ interface ScanRow {
   scanned_at: string | null;
   next_attempt_at: string | null;
   rescan_requested: boolean;
+  released: boolean;
 }
 
 const MS = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
@@ -88,7 +94,8 @@ const COLUMNS = sql`
   s.sha256, s.state, s.failure, s.signature, s.attempts,
   to_char(s.scanned_at AT TIME ZONE 'UTC', ${MS}) AS scanned_at,
   to_char(s.next_attempt_at AT TIME ZONE 'UTC', ${MS}) AS next_attempt_at,
-  s.rescan_requested_at IS NOT NULL AS rescan_requested`;
+  s.rescan_requested_at IS NOT NULL AS rescan_requested,
+  s.released_at IS NOT NULL AS released`;
 
 function fromRow(row: ScanRow): StoredScan {
   if (
@@ -106,6 +113,7 @@ function fromRow(row: ScanRow): StoredScan {
     scannedAt: row.scanned_at,
     nextAttemptAt: row.next_attempt_at,
     rescanRequested: row.rescan_requested,
+    released: row.released,
   });
 }
 
@@ -487,4 +495,157 @@ export async function scanCounts(
     unscanned: count("unscanned"),
     rescanning: count("rescanning"),
   });
+}
+
+// ---------------------------------------------------------------------------
+// Releasing a false positive (S-040a, D-124; migration 0142)
+
+/** The longest reason a release keeps, in code points (0142's check). */
+export const RELEASE_REASON_MAX = 1000;
+
+/**
+ * A reason as `file_scan_events` keeps it: 1 to 1000 code points, no
+ * control characters (C0, DEL, C1), not only white space.
+ */
+export function isReleaseReason(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim() !== "" &&
+    // Code points, as PostgreSQL's char_length counts them.
+    value.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "_").length <= RELEASE_REASON_MAX &&
+    // eslint-disable-next-line no-control-regex
+    !/[\u0000-\u001f\u007f-\u009f]/u.test(value)
+  );
+}
+
+/** What `releaseQuarantine` did. */
+export type ReleasedScan =
+  /** Released and logged: pending, waiting for a fresh scan. */
+  | "released"
+  /** No row, or not infected (released already, say): nothing changed. */
+  | "not_quarantined"
+  /** Infected with another signature than the caller saw: nothing changed. */
+  | "changed";
+
+/**
+ * Releases one quarantined content as a false positive, through 0142's
+ * `release_file_quarantine` (the only way 0048's guard lets an infected row
+ * change): only while it is infected with `signature` (what the caller saw),
+ * logged as a `released` event with the signature, `reason` and `actor`,
+ * and put back to `pending` with a new generation, so it is served only
+ * once a fresh scan finds it clean, and quarantined again if the scanner
+ * still finds something. Run in the caller's transaction.
+ */
+export async function releaseQuarantine(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+  signature: string,
+  actor: string,
+  reason: string,
+): Promise<ReleasedScan> {
+  checkOrganization(organizationId);
+  checkHash(sha256);
+  if (!isScanSignature(signature)) throw new TypeError("Not a signature name.");
+  if (!isActorId(actor)) throw new TypeError("Not an actor.");
+  if (!isReleaseReason(reason)) throw new TypeError("Not a release reason.");
+  const rows = await tx.rows<{ outcome: string }>(sql`
+    SELECT public.release_file_quarantine(${organizationId}::uuid, ${sha256}, ${signature},
+      ${actor}, ${reason}) AS outcome`);
+  const outcome = rows[0]?.outcome;
+  if (outcome !== "released" && outcome !== "not_quarantined" && outcome !== "changed") {
+    throw new Error("A release doesn't read as one.");
+  }
+  return outcome;
+}
+
+/**
+ * The size in bytes of a content some stored file of the organization
+ * names, or `undefined` when none does (one content, one size: D-086).
+ */
+export async function namedContentSize(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+): Promise<number | undefined> {
+  checkOrganization(organizationId);
+  checkHash(sha256);
+  const rows = await db.rows<{ size: number }>(sql`
+    SELECT f.byte_size::float8 AS size FROM public.stored_files f
+    WHERE f.organization_id = ${organizationId}::uuid AND f.sha256 = ${sha256}
+    ORDER BY f.byte_size DESC
+    LIMIT 1`);
+  return rows[0]?.size;
+}
+
+/** A quarantined content and the files that hold it. */
+export interface QuarantinedContent {
+  readonly sha256: string;
+  readonly signature: string;
+  readonly quarantinedAt: string;
+  readonly size: number;
+  /** The stored files naming it, oldest first (at most `QUARANTINE_FILES_LISTED`). */
+  readonly files: readonly {
+    readonly fileId: string;
+    readonly recordId: string;
+    readonly name: string;
+  }[];
+  /** How many stored files name it in all. */
+  readonly fileCount: number;
+}
+
+/** At most this many files are listed per quarantined content. */
+export const QUARANTINE_FILES_LISTED = 20;
+
+/** At most this many quarantined contents are listed, newest first. */
+export const QUARANTINE_LISTED = 200;
+
+/**
+ * The organization's quarantined contents that some stored file still
+ * names, newest quarantine first, each with the files holding it.
+ */
+export async function listQuarantined(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly QuarantinedContent[]> {
+  checkOrganization(organizationId);
+  const rows = await db.rows<{
+    sha256: string;
+    signature: string;
+    quarantined_at: string;
+    size: number;
+    file_count: number;
+    files: { fileId: string; recordId: string; name: string }[];
+  }>(sql`
+    SELECT s.sha256, s.signature,
+      to_char(s.quarantined_at AT TIME ZONE 'UTC', ${MS}) AS quarantined_at,
+      (SELECT max(f.byte_size) FROM public.stored_files f
+       WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256)::float8 AS size,
+      (SELECT count(*) FROM public.stored_files f
+       WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256)::integer AS file_count,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('fileId', l.id::text,
+                 'recordId', l.record_id::text, 'name', l.original_name)
+               ORDER BY l.created_at, l.id), '[]'::jsonb)
+       FROM (SELECT f.id, f.record_id, f.original_name, f.created_at FROM public.stored_files f
+             WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256
+             ORDER BY f.created_at, f.id
+             LIMIT ${QUARANTINE_FILES_LISTED}::integer) l) AS files
+    FROM public.file_scans s
+    WHERE s.organization_id = ${organizationId}::uuid AND s.state = 'infected'
+      AND EXISTS (SELECT 1 FROM public.stored_files f
+                  WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256)
+    ORDER BY s.quarantined_at DESC, s.sha256
+    LIMIT ${QUARANTINE_LISTED}::integer`);
+  return Object.freeze(
+    rows.map((row) =>
+      Object.freeze({
+        sha256: row.sha256,
+        signature: row.signature,
+        quarantinedAt: row.quarantined_at,
+        size: row.size,
+        fileCount: row.file_count,
+        files: Object.freeze(row.files.map((f) => Object.freeze({ ...f }))),
+      }),
+    ),
+  );
 }
