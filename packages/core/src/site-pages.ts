@@ -25,6 +25,16 @@
  *     (site-menus.ts: home, a record, a search, one of the site's pages, an
  *     http(s) address).
  *
+ * **Global blocks** (T-088f1, D-172): `globals`, at most 50
+ * `{ id, name, blocks }`, each a named list of 1 to 20 of the blocks above
+ * (a random UUID kept for its life; a name of 1 to 80 characters, never
+ * shared by two), edited once and placed on any number of pages by a
+ * page block `global` `{ globalId }`. A global block never holds another,
+ * and the header and footer don't place them. A page may place only one of
+ * the site's global blocks; a global block still placed can't be removed
+ * (`unknown_global` on the page that places it). They are drafted and
+ * published with the pages (D-149).
+ *
  * At most 50 pages a site. Plain text everywhere follows the menus' rule:
  * NFC, trimmed, no control or format characters. Nothing else is
  * accepted: unknown keys and block types are refused.
@@ -46,6 +56,9 @@ export const MAX_IMAGE_DESCRIPTION = 250;
 export const MAX_IMAGE_CAPTION = 500;
 export const MAX_BLOCK_LINKS = 20;
 export const MAX_BLOCK_LINK_LABEL = 60;
+export const MAX_GLOBAL_BLOCKS = 50;
+export const MAX_GLOBAL_BLOCK_BLOCKS = 20;
+export const MAX_GLOBAL_BLOCK_NAME = 80;
 
 /**
  * First segments a page's address may never use: the public pages' own
@@ -94,15 +107,33 @@ export type PageBlock =
     }
   | { readonly type: "links"; readonly items: readonly MenuItem[] };
 
+/** A page block that places one of the site's global blocks (T-088f1). */
+export interface GlobalBlockPlacement {
+  readonly type: "global";
+  readonly globalId: string;
+}
+
+/** A block on a page: one of the blocks, or a global block placed. */
+export type SitePageBlock = PageBlock | GlobalBlockPlacement;
+
 export interface SitePage {
   readonly id: string;
   readonly title: string;
   readonly address: string;
+  readonly blocks: readonly SitePageBlock[];
+}
+
+/** A named list of blocks, edited once and placed on many pages (T-088f1). */
+export interface GlobalBlock {
+  readonly id: string;
+  readonly name: string;
   readonly blocks: readonly PageBlock[];
 }
 
 export interface SitePages {
   readonly pages: readonly SitePage[];
+  /** The site's global blocks; left out when it has none. */
+  readonly globals?: readonly GlobalBlock[];
 }
 
 /** A site with no pages yet. */
@@ -288,6 +319,71 @@ export function checkBlock(
   }
 }
 
+/** A page block placing a global block: `{ type: "global", globalId }`. */
+function checkPlacement(
+  value: Record<string, unknown>,
+  path: (string | number)[],
+  issues: Issue[],
+): GlobalBlockPlacement | undefined {
+  onlyKeys(value, ["type", "globalId"], path, issues);
+  const globalId = value.globalId;
+  if (!isRecordId(globalId)) {
+    issues.push(issue([...path, "globalId"], "invalid_global", "Place a global block by its ID."));
+    return undefined;
+  }
+  return Object.freeze({ type: "global", globalId });
+}
+
+/** One global block `{ id, name, blocks }`, its blocks checked as a page's (never another global block). */
+function checkGlobal(
+  value: unknown,
+  path: (string | number)[],
+  issues: Issue[],
+): GlobalBlock | undefined {
+  if (!isPlainObject(value)) {
+    issues.push(issue(path, "not_an_object", "A global block is { id, name, blocks }."));
+    return undefined;
+  }
+  onlyKeys(value, ["id", "name", "blocks"], path, issues);
+  const id = value.id;
+  if (!isRecordId(id)) {
+    issues.push(issue([...path, "id"], "invalid_id", "A global block's ID is a random UUID."));
+  }
+  const name = checkPlainText(
+    value.name,
+    MAX_GLOBAL_BLOCK_NAME,
+    [...path, "name"],
+    issues,
+    "A global block's name",
+  );
+  const list = value.blocks;
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_GLOBAL_BLOCK_BLOCKS) {
+    issues.push(
+      issue(
+        [...path, "blocks"],
+        "invalid_blocks",
+        `A global block holds 1 to ${String(MAX_GLOBAL_BLOCK_BLOCKS)} blocks.`,
+      ),
+    );
+    return undefined;
+  }
+  const blocks: PageBlock[] = [];
+  list.forEach((b: unknown, i) => {
+    const at = [...path, "blocks", i];
+    if (isPlainObject(b) && b.type === "global") {
+      issues.push(
+        issue([...at, "type"], "nested_global", "A global block can't hold another global block."),
+      );
+      return;
+    }
+    const block = checkBlock(b, at, issues);
+    if (block !== undefined) blocks.push(block);
+  });
+  if (!isRecordId(id) || name === undefined) return undefined;
+  if (blocks.length !== list.length) return undefined;
+  return Object.freeze({ id, name, blocks: Object.freeze(blocks) });
+}
+
 function checkPage(
   value: unknown,
   path: (string | number)[],
@@ -315,9 +411,13 @@ function checkPage(
     );
     return undefined;
   }
-  const blocks: PageBlock[] = [];
+  const blocks: SitePageBlock[] = [];
   list.forEach((b: unknown, i) => {
-    const block = checkBlock(b, [...path, "blocks", i], issues);
+    const at = [...path, "blocks", i];
+    const block =
+      isPlainObject(b) && b.type === "global"
+        ? checkPlacement(b, at, issues)
+        : checkBlock(b, at, issues);
     if (block !== undefined) blocks.push(block);
   });
   if (!isRecordId(id) || title === undefined || address === undefined) return undefined;
@@ -333,9 +433,55 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
     const data = readPlainData(input, [], LIMITS, readIssues);
     if (data === undefined) return { ok: false, issues: readIssues.items };
     if (!isPlainObject(data)) {
-      return { ok: false, issues: [issue([], "not_an_object", "A site's pages are { pages }.")] };
+      return {
+        ok: false,
+        issues: [issue([], "not_an_object", "A site's pages are { pages, globals }.")],
+      };
     }
-    onlyKeys(data, ["pages"], [], issues);
+    onlyKeys(data, ["pages", "globals"], [], issues);
+    const globalList = data.globals ?? [];
+    if (!Array.isArray(globalList)) {
+      return { ok: false, issues: [issue(["globals"], "not_a_list", '"globals" is a list.')] };
+    }
+    if (globalList.length > MAX_GLOBAL_BLOCKS) {
+      return {
+        ok: false,
+        issues: [
+          issue(
+            ["globals"],
+            "too_many",
+            `A site holds at most ${String(MAX_GLOBAL_BLOCKS)} global blocks.`,
+          ),
+        ],
+      };
+    }
+    const globals: GlobalBlock[] = [];
+    const globalIds = new Set<string>();
+    const globalNames = new Set<string>();
+    globalList.forEach((g: unknown, i) => {
+      const global = checkGlobal(g, ["globals", i], issues);
+      if (global === undefined) return;
+      if (globalIds.has(global.id)) {
+        issues.push(
+          issue(["globals", i, "id"], "duplicate_id", "Two global blocks can't share an ID."),
+        );
+        return;
+      }
+      const nameKey = global.name.toLowerCase();
+      if (globalNames.has(nameKey)) {
+        issues.push(
+          issue(
+            ["globals", i, "name"],
+            "duplicate_name",
+            `Another global block is already named ${global.name}.`,
+          ),
+        );
+        return;
+      }
+      globalIds.add(global.id);
+      globalNames.add(nameKey);
+      globals.push(global);
+    });
     const list = data.pages ?? [];
     if (!Array.isArray(list)) {
       return { ok: false, issues: [issue(["pages"], "not_a_list", '"pages" is a list.')] };
@@ -371,15 +517,28 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
       pages.push(page);
     });
     if (issues.length > 0) return { ok: false, issues };
-    // A link to a page must be to one of these pages.
-    pages.forEach((page, p) => {
-      page.blocks.forEach((block, b) => {
+    // A link to a page must be to one of these pages; a placed global
+    // block must be one of these global blocks.
+    const linksIn = (blocks: readonly SitePageBlock[], at: (string | number)[]) => {
+      blocks.forEach((block, b) => {
+        if (block.type === "global") {
+          if (!globalIds.has(block.globalId)) {
+            issues.push(
+              issue(
+                [...at, b, "globalId"],
+                "unknown_global",
+                "This site has no such global block.",
+              ),
+            );
+          }
+          return;
+        }
         if (block.type !== "links") return;
         block.items.forEach((item, i) => {
           if (item.link.type === "page" && !ids.has(item.link.pageId)) {
             issues.push(
               issue(
-                ["pages", p, "blocks", b, "items", i, "link", "pageId"],
+                [...at, b, "items", i, "link", "pageId"],
                 "unknown_page",
                 "This site has no such page.",
               ),
@@ -387,9 +546,21 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
           }
         });
       });
+    };
+    pages.forEach((page, p) => {
+      linksIn(page.blocks, ["pages", p, "blocks"]);
+    });
+    globals.forEach((global, g) => {
+      linksIn(global.blocks, ["globals", g, "blocks"]);
     });
     if (issues.length > 0) return { ok: false, issues };
-    return { ok: true, value: Object.freeze({ pages: Object.freeze(pages) }) };
+    return {
+      ok: true,
+      value: Object.freeze({
+        pages: Object.freeze(pages),
+        ...(globals.length === 0 ? {} : { globals: Object.freeze(globals) }),
+      }),
+    };
   } catch {
     return {
       ok: false,
@@ -417,18 +588,49 @@ export function validateSitePage(input: unknown): Validated<SitePage> {
   }
 }
 
-/** The record IDs the pages use, in images and links (for the service to check they are the organization's). */
-export function pageRecordIds(pages: SitePages): readonly string[] {
+/**
+ * Checks one stored global block (untrusted) on its own, as
+ * `validateSitePages` checks each, for the public pages (T-088f1): its
+ * links to pages aren't looked up. Never throws.
+ */
+export function validateGlobalBlock(input: unknown): Validated<GlobalBlock> {
+  try {
+    const readIssues = new IssueList(20);
+    const data = readPlainData(input, [], LIMITS, readIssues);
+    if (data === undefined) return { ok: false, issues: readIssues.items };
+    const issues: Issue[] = [];
+    const global = checkGlobal(data, [], issues);
+    if (global === undefined || issues.length > 0) return { ok: false, issues };
+    return { ok: true, value: global };
+  } catch {
+    return { ok: false, issues: [issue([], "unreadable", "This global block could not be read.")] };
+  }
+}
+
+/** The IDs of the global blocks a page places, in order, each once. */
+export function placedGlobalIds(page: SitePage): readonly string[] {
   const ids = new Set<string>();
-  for (const page of pages.pages) {
-    for (const block of page.blocks) {
-      if (block.type === "image") ids.add(block.recordId);
-      if (block.type === "links") {
-        for (const item of block.items)
-          if (item.link.type === "record") ids.add(item.link.recordId);
-      }
+  for (const block of page.blocks) if (block.type === "global") ids.add(block.globalId);
+  return [...ids];
+}
+
+function recordIdsIn(blocks: readonly SitePageBlock[], ids: Set<string>): void {
+  for (const block of blocks) {
+    if (block.type === "image") ids.add(block.recordId);
+    if (block.type === "links") {
+      for (const item of block.items) if (item.link.type === "record") ids.add(item.link.recordId);
     }
   }
+}
+
+/**
+ * The record IDs the pages and global blocks use, in images and links (for
+ * the service to check they are the organization's).
+ */
+export function pageRecordIds(pages: SitePages): readonly string[] {
+  const ids = new Set<string>();
+  for (const page of pages.pages) recordIdsIn(page.blocks, ids);
+  for (const global of pages.globals ?? []) recordIdsIn(global.blocks, ids);
   return [...ids];
 }
 
@@ -440,11 +642,12 @@ export function pageAt(pages: SitePages, address: string): SitePage | undefined 
   return pages.pages.find((p) => p.address === wanted);
 }
 
-/** The page IDs the pages' links blocks link to (each must be one of the site's pages). */
+/** The page IDs the pages' and global blocks' links blocks link to (each must be one of the site's pages). */
 export function pageLinkIds(pages: SitePages): readonly string[] {
   const ids = new Set<string>();
-  for (const page of pages.pages) {
-    for (const block of page.blocks) {
+  const blockLists = [...pages.pages, ...(pages.globals ?? [])].map((p) => p.blocks);
+  for (const blocks of blockLists) {
+    for (const block of blocks) {
       if (block.type !== "links") continue;
       for (const item of block.items) if (item.link.type === "page") ids.add(item.link.pageId);
     }

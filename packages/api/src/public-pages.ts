@@ -57,11 +57,13 @@ import {
   isRecordId,
   validateSiteHeaderFooter,
   validateSiteMenus,
+  validateGlobalBlock,
   validateSitePage,
   validateTheme,
   validateThemeAdjustments,
   type HeaderFooterBlock,
   type MenuItem,
+  type PageBlock,
   type SitePage,
   type Theme,
   type ThemeColorRole,
@@ -462,6 +464,30 @@ export interface PageImage {
 }
 
 /** One of the site's own pages (D-161), drawn from its checked blocks. */
+/**
+ * The page's blocks with each placed global block's blocks in its place
+ * (T-088f1, D-172). A global block is drawn only as the read gave it for
+ * this page (`found.globals`) and only if core accepts it whole and its ID
+ * is the one placed; otherwise it is left out, never drawn half-checked.
+ */
+export function pageBlocksWithGlobals(page: SitePage, found: PublicSitePage): PageBlock[] {
+  const checked = new Map<string, readonly PageBlock[] | undefined>();
+  const blocksOf = (id: string): readonly PageBlock[] => {
+    if (!checked.has(id)) {
+      const stored = Object.hasOwn(found.globals, id) ? found.globals[id] : undefined;
+      const global = stored === undefined ? undefined : validateGlobalBlock(stored);
+      checked.set(
+        id,
+        global?.ok === true && global.value.id === id ? global.value.blocks : undefined,
+      );
+    }
+    return checked.get(id) ?? [];
+  };
+  return page.blocks.flatMap((block) =>
+    block.type === "global" ? [...blocksOf(block.globalId)] : [block],
+  );
+}
+
 export function sitePage(
   look: Look,
   page: SitePage,
@@ -469,7 +495,7 @@ export function sitePage(
   images: ReadonlyMap<string, PageImage> = new Map(),
 ): PageReply {
   const records = new Set(found.publicRecords);
-  const blocks = page.blocks.map((block) => {
+  const blocks = pageBlocksWithGlobals(page, found).map((block) => {
     switch (block.type) {
       case "heading":
       case "text":
@@ -757,7 +783,7 @@ export function publicPages(options: PublicPageOptions): {
     const records = new Set(found.publicRecords);
     const wanted = [
       ...new Set(
-        page.blocks.flatMap((b) =>
+        pageBlocksWithGlobals(page, found).flatMap((b) =>
           b.type === "image" && records.has(b.recordId) ? [b.recordId] : [],
         ),
       ),
