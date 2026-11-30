@@ -33,6 +33,18 @@
 --
 -- The reason is kept in the event: 1 to 1000 characters, no control
 -- characters, not only spaces.
+--
+-- Released, not yet found clean (S-040a's review, W14): `released_at` is
+-- set by the guard on a release and cleared by it when a scan finds the
+-- content clean; nothing else changes it. A server with no scanner serves
+-- `pending` and `failed` contents as not scanned (D-113), so without this
+-- mark a released content whose fresh scan never ran (the scanner down,
+-- then turned off, or a second server without one) would be served never
+-- having been found clean. The service refuses to read a content while the
+-- mark is set, scanner or not.
+
+ALTER TABLE public.file_scans ADD COLUMN released_at timestamptz
+  CONSTRAINT file_scans_released_not_clean CHECK (released_at IS NULL OR state <> 'clean');
 
 ALTER TABLE public.file_scan_events ADD COLUMN reason text
   CONSTRAINT file_scan_events_reason_format
@@ -96,6 +108,13 @@ BEGIN
     VALUES (OLD.organization_id, gen_random_uuid(), 'released', OLD.sha256, OLD.signature,
       nullif(current_setting('oculus.file_scan_release_reason', true), ''),
       coalesce(current_setting('oculus.file_scan_release_actor', true), ''));
+    NEW.released_at := clock_timestamp();
+  ELSIF NEW.state = 'clean' THEN
+    -- A scan found it clean: no longer waiting after a release.
+    NEW.released_at := NULL;
+  ELSE
+    -- Only the guard sets or clears the mark.
+    NEW.released_at := OLD.released_at;
   END IF;
   NEW.updated_at := clock_timestamp();
   RETURN NEW;

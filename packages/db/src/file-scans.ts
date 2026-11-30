@@ -70,6 +70,11 @@ export interface StoredScan {
   readonly nextAttemptAt: string | null;
   /** A clean content waiting to be scanned again. */
   readonly rescanRequested: boolean;
+  /**
+   * Released from quarantine as a false positive and not found clean since
+   * (S-040a, 0071's `released_at`): never read, with or without a scanner.
+   */
+  readonly released: boolean;
 }
 
 interface ScanRow {
@@ -81,6 +86,7 @@ interface ScanRow {
   scanned_at: string | null;
   next_attempt_at: string | null;
   rescan_requested: boolean;
+  released: boolean;
 }
 
 const MS = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
@@ -88,7 +94,8 @@ const COLUMNS = sql`
   s.sha256, s.state, s.failure, s.signature, s.attempts,
   to_char(s.scanned_at AT TIME ZONE 'UTC', ${MS}) AS scanned_at,
   to_char(s.next_attempt_at AT TIME ZONE 'UTC', ${MS}) AS next_attempt_at,
-  s.rescan_requested_at IS NOT NULL AS rescan_requested`;
+  s.rescan_requested_at IS NOT NULL AS rescan_requested,
+  s.released_at IS NOT NULL AS released`;
 
 function fromRow(row: ScanRow): StoredScan {
   if (
@@ -106,6 +113,7 @@ function fromRow(row: ScanRow): StoredScan {
     scannedAt: row.scanned_at,
     nextAttemptAt: row.next_attempt_at,
     rescanRequested: row.rescan_requested,
+    released: row.released,
   });
 }
 
@@ -549,6 +557,25 @@ export async function releaseQuarantine(
     throw new Error("A release doesn't read as one.");
   }
   return outcome;
+}
+
+/**
+ * The size in bytes of a content some stored file of the organization
+ * names, or `undefined` when none does (one content, one size: D-086).
+ */
+export async function namedContentSize(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+): Promise<number | undefined> {
+  checkOrganization(organizationId);
+  checkHash(sha256);
+  const rows = await db.rows<{ size: number }>(sql`
+    SELECT f.byte_size::float8 AS size FROM public.stored_files f
+    WHERE f.organization_id = ${organizationId}::uuid AND f.sha256 = ${sha256}
+    ORDER BY f.byte_size DESC
+    LIMIT 1`);
+  return rows[0]?.size;
 }
 
 /** A quarantined content and the files that hold it. */

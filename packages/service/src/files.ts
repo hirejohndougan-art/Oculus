@@ -64,6 +64,7 @@ import {
   isReleaseReason,
   isScanSignature,
   listQuarantined,
+  namedContentSize,
   releaseQuarantine,
   rescanContents,
   scanCounts,
@@ -237,6 +238,10 @@ export function shownScanState(
     return "too_large_to_scan";
   }
   if (stored?.state === "clean") return "clean";
+  // Released from quarantine and not found clean since (S-040a): never
+  // read, also with no scanner, where pending and failed are otherwise
+  // "not scanned" and served.
+  if (stored?.released === true) return stored.state === "failed" ? "failed" : "pending";
   if (!scanning) return "not_scanned";
   // No row: stored before scanning was on (every upload with it on makes one).
   if (stored === undefined || stored.state === "unscanned") return "not_yet_scanned";
@@ -1469,6 +1474,15 @@ export function fileOperations(
               "No virus scanner is set up on this server, so a released file couldn't be scanned again.",
             );
           }
+          // A content no stored file names is never scanned again (the
+          // queue takes named contents only) and, once out of quarantine,
+          // is the purge's to delete: nothing to release. One larger than
+          // the scanner takes could never be found clean.
+          const size = await namedContentSize(tx, who.organizationId, sha256);
+          if (size === undefined) {
+            return refusal(["sha256"], "not_quarantined", "This file isn't quarantined.");
+          }
+          if (size > scans.maxBytes) return tooLargeToScan();
           const outcome = await releaseQuarantine(
             tx,
             who.organizationId,

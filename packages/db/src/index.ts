@@ -389,6 +389,7 @@ export {
   isReleaseReason,
   isScanSignature,
   listQuarantined,
+  namedContentSize,
   queueScan,
   queueUnscanned,
   recordScanResult,

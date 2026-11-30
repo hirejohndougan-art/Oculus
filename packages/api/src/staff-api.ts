@@ -84,7 +84,9 @@
  * lists the quarantined files and `POST /api/system/file-scans/release`
  * (`{ sha256, signature, reason }`, recent sign-in) releases one the scanner
  * wrongly flagged, logged and scanned afresh (S-040a, D-124; `409
- * scanning_off`, `409 not_quarantined`, `409 scan_changed`).
+ * scanning_off`, `409 not_quarantined` also when no stored file names it,
+ * `409 scan_changed`, `413 too_large_to_scan` when the scanner couldn't take
+ * it).
  * System settings (T-048a, D-087): `POST /api/sites` and `PUT
  * /api/sites/:id` make and rename a site (in the session's organization, or
  * the `organizationId` given), and `GET`/`PUT /api/system-settings` read and
