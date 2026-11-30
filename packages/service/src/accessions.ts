@@ -154,7 +154,7 @@ const CONTACT_KEYS = ["email", "phone", "address", "note"];
  * system manager, or a whole-catalog grant (on one site or every site) of
  * a role that has it.
  */
-function holdsDonorPermission(access: Access, permission: RolePermission): boolean {
+export function holdsDonorPermission(access: Access, permission: RolePermission): boolean {
   if (access.systemManager) return true;
   return access.grants.some(
     (g) =>
