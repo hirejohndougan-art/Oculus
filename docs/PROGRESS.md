@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:18 CT — W7 — T-088c1 Search and sharing settings: core's document, storage, the service and the routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088c split into T-088c1 to c3. Core's `validateSiteSearchSettings` (`{ indexing: "allow" | "ask_not", description }`), migration 0106 (`site_search_settings`, `public_site_search` for the public host), the service's `readSiteSearch`/`saveSiteSearch` (site managers; live when saved), and `GET`/`PUT /api/sites/:id/search`. Branch autopilot/T-088c1 (c49fcf2), base autopilot/T-082.
+- Decisions: D-169
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core and packages/db in full, service themes and service, api staff-api.themes and staff-api; typecheck, lint, Prettier clean
+- Next: T-088c2 (the public host) and T-088c3 (the admin)
+
 ## 2026-11-30 11:17 CT — W6 — T-085b Collection blocks: item grid, faceted browse and finding-aid tree on the public host
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: the item grid, finding-aid tree and facets blocks are drawn on public pages from public output only (T-080c's contents reader; a new `facetsOfSite` count). Branch autopilot/T-085b (4ccf195), base autopilot/T-085a.
