@@ -1,5 +1,5 @@
--- EAD imports (T-059c2, D-107, D-142). Numbered 0077 as reserved in the
--- sprint (main ends at 0058; 0071 to 0076 are reserved on other branches).
+-- EAD imports (T-059c2, D-107, D-142). Built as 0077 and renumbered 0127 in
+-- the Stage 2 review (main had passed 0077 by then).
 --
 -- ead_imports: one row per confirmed import of an EAD file: the file's own
 -- identifier (EAD 2002 `eadid`, EAD3 `recordid`), its SHA-256, size and

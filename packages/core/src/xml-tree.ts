@@ -20,7 +20,7 @@
  */
 import { SaxesParser, type SaxesTagNS } from "saxes";
 import { issue, type Validated } from "./issues.js";
-import { shown } from "./plain-data.js";
+import { shown, withoutBadText } from "./plain-data.js";
 
 /** The largest file read: 50 MiB (D-107). */
 export const MAX_XML_BYTES = 50 * 1024 * 1024;
@@ -32,6 +32,25 @@ export const MAX_XML_ELEMENTS = 500_000;
 export const MAX_XML_ATTRIBUTES = 64;
 /** The longest attribute value. */
 export const MAX_XML_ATTRIBUTE_LENGTH = 10_000;
+/**
+ * The longest element name. EAD's own are under 30 characters; a name holds
+ * no description, and the reader's report repeats names in every path, so
+ * long ones would let a small file make a report of gigabytes.
+ */
+export const MAX_XML_NAME_LENGTH = 256;
+/** The most of a parser's own message shown: it quotes the file. */
+const MAX_PARSER_MESSAGE = 300;
+
+/** A parser's message, shortened and with nothing invisible or direction-changing. */
+function parserMessage(err: unknown): string {
+  const text = withoutBadText(err instanceof Error ? err.message : "unknown error").replace(
+    /\s+/g,
+    " ",
+  );
+  // Whole characters, so a cut never leaves half of a surrogate pair.
+  const chars = Array.from(text.slice(0, MAX_PARSER_MESSAGE + 1));
+  return text.length > MAX_PARSER_MESSAGE ? `${chars.slice(0, -1).join("")}…` : text;
+}
 /**
  * Attributes in the whole file. Each one costs far more memory than its
  * bytes, so a file of empty attributes could otherwise exhaust memory.
@@ -179,7 +198,7 @@ export function parseXml(input: string | Uint8Array): Validated<XmlElement> {
   };
 
   parser.on("error", (err: Error) => {
-    stop("not_well_formed", `The file isn't well-formed XML: ${err.message}`);
+    stop("not_well_formed", `The file isn't well-formed XML: ${parserMessage(err)}`);
   });
   parser.on("doctype", (doctype: string) => {
     // Quoted public and system identifiers may hold a "[" of their own.
@@ -230,6 +249,12 @@ export function parseXml(input: string | Uint8Array): Validated<XmlElement> {
     if (stack.length >= MAX_XML_DEPTH) {
       stop("too_deep", `Elements are nested more than ${String(MAX_XML_DEPTH)} levels deep.`);
     }
+    if (tag.name.length > MAX_XML_NAME_LENGTH) {
+      stop(
+        "name_too_long",
+        `An element's name is longer than ${String(MAX_XML_NAME_LENGTH)} characters.`,
+      );
+    }
     const attributes: XmlAttribute[] = [];
     for (const attr of Object.values(tag.attributes)) {
       // Namespace declarations are how names are read, not data.
@@ -274,7 +299,7 @@ export function parseXml(input: string | Uint8Array): Validated<XmlElement> {
     parser.close();
   } catch (err) {
     if (problem !== undefined) return fail(problem.code, problem.message);
-    return fail("not_well_formed", `The file isn't well-formed XML: ${(err as Error).message}`);
+    return fail("not_well_formed", `The file isn't well-formed XML: ${parserMessage(err)}`);
   }
   if (root === undefined) return fail("not_xml", "The file has no XML root element.");
   return { ok: true, value: root };

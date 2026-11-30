@@ -375,6 +375,20 @@ describe("edit conflicts (T-031)", () => {
     });
   });
 
+  it("refuses a save that takes the template's name off a record (T-012b), and writes no version", async () => {
+    await ready();
+    const org = await organization();
+    const record = await insert(object(org));
+    const keyless: Record<string, unknown> = { ...record, title: "No template", updatedAt: LATER };
+    Reflect.deleteProperty(keyless, "templateKey");
+    const refused = await save(keyless as unknown as CatalogRecord, 1);
+    expect(codes(refused)).toEqual(["template_key_required"]);
+    expect(refused.ok || "conflict" in refused).toBe(false);
+    const current = ok(await readStoredRecord(db, org, record.id));
+    expect(current.version).toBe(1);
+    expect(current.record.templateKey).toBe(record.templateKey);
+  });
+
   it("other refusals carry no conflict", async () => {
     await ready();
     const org = await organization();

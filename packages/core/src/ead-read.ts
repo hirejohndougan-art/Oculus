@@ -46,12 +46,13 @@ import {
   type EadUnit,
   type EadVersion,
   type FindingAid,
+  validateFindingAid,
 } from "./ead-model.js";
 import { issue, type Validated } from "./issues.js";
 import { shown, textProblem, withoutBadText } from "./plain-data.js";
 import type { ArchivalLevel } from "./records.js";
 import { webUrlProblem } from "./templates.js";
-import { parseXml, type XmlElement } from "./xml-tree.js";
+import { MAX_XML_ATTRIBUTE_LENGTH, parseXml, type XmlElement } from "./xml-tree.js";
 
 export interface EadNotice {
   /** Where in the file, such as `/ead/archdesc/dsc/c01[2]/did/unittitle`. */
@@ -129,12 +130,55 @@ const BLOCK_LIKE: ReadonlySet<string> = new Set([
   "head",
   "p",
 ]);
+/**
+ * True for an attribute named audience in any case. XML names are
+ * case-sensitive and the schemas know only `audience`, but a file that says
+ * `AUDIENCE="internal"` meant staff-only, and reading it as public is the
+ * one mistake the reader must not make.
+ */
+function isAudience(name: string): boolean {
+  return name.toLowerCase() === "audience";
+}
+
 /** XML's NMTOKEN: what codes and sources must be. */
 const CODE = /^[\p{L}\p{N}._:-]+$/u;
+/** The longest normal date kept from one element: two of them and a "/" still fit an attribute. */
+const MAX_NORMAL_LENGTH = Math.floor((MAX_XML_ATTRIBUTE_LENGTH - 1) / 2);
 const XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace";
 const XSI_NAMESPACE = "http://www.w3.org/2001/XMLSchema-instance";
 
 type Path = string;
+
+/** The longest path a notice carries. */
+export const MAX_EAD_PATH_LENGTH = 1000;
+
+/**
+ * A path as a notice shows it: its start and its end, with the middle left
+ * out when it is very long (a foreign element's path holds its namespace at
+ * every level, so 2,000 notices could otherwise hold gigabytes).
+ */
+function shortPath(path: Path): Path {
+  if (path.length <= MAX_EAD_PATH_LENGTH) return path;
+  const half = Math.floor((MAX_EAD_PATH_LENGTH - 1) / 2);
+  return `${withoutBadText(path.slice(0, half))}…${withoutBadText(path.slice(-half))}`;
+}
+
+/** Characters a title's inner date leaves behind: "Smith papers, <unitdate>". */
+const TITLE_TAIL = new Set([" ", ",", ";", ":"]);
+
+/** `text` without the white space and `,;:` at its end. A loop, not a regular expression: `/[\s,;:]+$/` is quadratic on a long run that doesn't reach the end. */
+function withoutTitleTail(text: string): string {
+  let end = text.length;
+  while (end > 0 && TITLE_TAIL.has(text.charAt(end - 1))) end -= 1;
+  return text.slice(0, end);
+}
+
+/** `text` cut to `max` characters without leaving half of a surrogate pair. */
+function cutText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const code = text.charCodeAt(max - 1);
+  return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
+}
 
 class Reader {
   readonly unmapped: EadNotice[] = [];
@@ -154,7 +198,7 @@ class Reader {
 
   private push(list: EadNotice[], path: Path, code: string, message: string): void {
     if (list.length >= MAX_EAD_NOTICES) this.omitted += 1;
-    else list.push({ path, code, message });
+    else list.push({ path: shortPath(path), code, message });
   }
   skip(path: Path, code: string, message: string): void {
     this.push(this.unmapped, path, code, message);
@@ -190,7 +234,7 @@ class Reader {
     for (const a of el.attributes) {
       // Any attribute named audience is the staff-only mark (as internal()
       // reads it), whatever its namespace prefix.
-      const key = a.name === "audience" ? "audience" : this.attrKey(a.name, a.ns);
+      const key = isAudience(a.name) ? "audience" : this.attrKey(a.name, a.ns);
       if (key === "audience") {
         const value = normalizeEadText(a.value).toLowerCase();
         if (value !== "internal" && value !== "external") {
@@ -273,17 +317,18 @@ class Reader {
     // Any attribute named audience counts, whatever its namespace, so an
     // odd prefix can't make staff-only text public.
     return el.attributes.some(
-      (a) => a.name === "audience" && normalizeEadText(a.value).toLowerCase() !== "external",
+      (a) => isAudience(a.name) && normalizeEadText(a.value).toLowerCase() !== "external",
     );
   }
 
   /** A normal date form: kept only without spaces, as the schemas need. */
   normal(value: string | undefined, path: Path): string | undefined {
-    if (value === undefined || !/\s/.test(value)) return value;
+    if (value === undefined) return value;
+    if (!/\s/.test(value) && value.length <= MAX_NORMAL_LENGTH) return value;
     this.warn(
       path,
       "normal_left_out",
-      `The normal date ${shown(value)} has spaces, so it was left out; the date's text was kept.`,
+      `The normal date ${shown(value)} has spaces or is too long, so it was left out; the date's text was kept.`,
     );
     return undefined;
   }
@@ -293,11 +338,12 @@ class Reader {
    * spaces, as the schemas need; otherwise left out and reported.
    */
   code(value: string | undefined, path: Path): string | undefined {
-    if (value === undefined || CODE.test(value)) return value;
+    if (value === undefined) return value;
+    if (CODE.test(value) && value.length <= MAX_XML_ATTRIBUTE_LENGTH) return value;
     this.warn(
       path,
       "code_left_out",
-      `${shown(value)} isn't a code (it has spaces or symbols), so it was left out.`,
+      `${shown(value)} isn't a code (it has spaces or symbols, or is too long), so it was left out.`,
     );
     return undefined;
   }
@@ -327,11 +373,21 @@ class Reader {
         "Invisible control or direction-changing characters were removed.",
       );
     }
-    if (value.length > MAX_EAD_TEXT_LENGTH) {
-      value = normalizeEadText(value.slice(0, MAX_EAD_TEXT_LENGTH));
-      this.warn(path, "text_cut", `The text was cut to ${String(MAX_EAD_TEXT_LENGTH)} characters.`);
-    }
-    return value;
+    return this.fit(value, path);
+  }
+
+  /**
+   * `value` (already clean) cut to `max` characters, with the cut reported:
+   * for text joined from several parts, and for text that will be written
+   * into an attribute.
+   */
+  fit(value: string, path: Path, max = MAX_EAD_TEXT_LENGTH): string {
+    if (value.length <= max) return value;
+    this.warn(path, "text_cut", `The text was cut to ${String(max)} characters.`);
+    return normalizeEadText(cutText(value, max));
+  }
+  fitOptional(value: string | undefined, path: Path, max: number): string | undefined {
+    return value === undefined ? undefined : this.fit(value, path, max);
   }
 
   /**
@@ -408,7 +464,7 @@ class Reader {
         `The ${String(parts.length)} parts of ${shown(el.name)} were joined into one name.`,
       );
     }
-    const joined = parts.join(", ");
+    const joined = this.fit(parts.join(", "), path);
     return joined === "" ? undefined : joined;
   }
 
@@ -650,7 +706,7 @@ class Reader {
       const from =
         given === "otherlevel" ? `otherlevel:${a.get("otherlevel") ?? ""}` : (given ?? "");
       if (this.levelChanges.length >= MAX_EAD_NOTICES) this.omitted += 1;
-      else this.levelChanges.push({ path, from, to: mapped.level });
+      else this.levelChanges.push({ path: shortPath(path), from, to: mapped.level });
     }
     if (parent !== undefined && !canFileUnder(mapped.level, parent)) {
       this.warn(
@@ -762,8 +818,7 @@ class Reader {
               : [];
           // "Smith papers, <unitdate>1900</unitdate>": the comma belonged to the date.
           if (title !== undefined) {
-            optional.title =
-              innerDates.length > 0 ? title.replace(/[\s,;:]+$/, "") || title : title;
+            optional.title = innerDates.length > 0 ? withoutTitleTail(title) || title : title;
           }
           {
             for (const { el: d, path: dp } of innerDates) {
@@ -979,7 +1034,7 @@ class Reader {
         const t = to.text ?? to.std ?? "";
         if (f === "" && t === "") return;
         const date: { text: string; normal?: string; type?: "inclusive" | "bulk" } = {
-          text: f !== "" && t !== "" ? `${f}-${t}` : f !== "" ? `${f}-` : `-${t}`,
+          text: this.fit(f !== "" && t !== "" ? `${f}-${t}` : f !== "" ? `${f}-` : `-${t}`, p),
         };
         if (from.std !== undefined || to.std !== undefined) {
           date.normal = `${from.std ?? ".."}/${to.std ?? ".."}`;
@@ -1010,13 +1065,14 @@ class Reader {
       if (text !== undefined) extents.push({ text });
       return;
     }
-    const kids = this.children(el, path);
-    if (kids.length === 0) {
+    // Plain text ("5 boxes") is the extent itself, so it isn't reported as
+    // stray; text beside extent elements is.
+    if (!el.children.some((c) => typeof c !== "string")) {
       const text = this.textOf(el, path);
       if (text !== undefined) extents.push({ text });
       return;
     }
-    for (const { el: k, path: p } of kids) {
+    for (const { el: k, path: p } of this.children(el, path)) {
       if (k.name !== "extent") {
         this.unknown(p, k, "physdesc");
         continue;
@@ -1055,7 +1111,7 @@ class Reader {
             "unmapped_attribute",
             `The extent type ${shown(type)} isn't kept.`,
           );
-        extents.push({ text: unit === undefined ? text : `${text} ${unit}` });
+        extents.push({ text: unit === undefined ? text : this.fit(`${text} ${unit}`, p) });
       }
     }
   }
@@ -1094,13 +1150,14 @@ class Reader {
         `The coverage ${shown(coverage)} isn't kept.`,
       );
     }
-    if (!/^\d+(?:\.\d+)?$/.test(quantity)) {
+    // The unit of a counted extent is written as an attribute in EAD 2002.
+    if (!/^\d+(?:\.\d+)?$/.test(quantity) || unit.length > MAX_XML_ATTRIBUTE_LENGTH) {
       this.warn(
         path,
         "extent_as_text",
-        "The quantity isn't a plain number, so the extent was kept as text.",
+        "The quantity isn't a plain number (or the unit is very long), so the extent was kept as text.",
       );
-      extents.push({ text: `${quantity} ${unit}` });
+      extents.push({ text: this.fit(`${quantity} ${unit}`, path) });
       return;
     }
     const e: { quantity: string; unit: string; measure?: "carrier" | "materialtype" } = {
@@ -1162,7 +1219,7 @@ class Reader {
       .filter((c) => typeof c === "string")
       .join("")
       .trim();
-    if (loose !== "" && this.version === "ead2002") {
+    if (loose !== "") {
       const kids = el.children.filter((c) => typeof c !== "string");
       if (kids.length === 0) {
         const label = this.clean(loose, path);
@@ -1340,11 +1397,15 @@ class Reader {
         this.attrs(k, p, [], ["audience"]);
         const parts: string[] = [];
         for (const { el: d, path: dp } of this.children(k, p)) {
+          // Whatever the part is called: children() trusts its caller with
+          // the elements that carry a mark (a note, a component), and here
+          // any name is read as text.
+          if (!this.publicOnly(d, dp)) continue;
           this.attrs(d, dp, [], ["audience"]);
           const text = this.textOf(d, dp);
           if (text !== undefined) parts.push(text);
         }
-        if (parts.length > 0) out.push(parts.join(": "));
+        if (parts.length > 0) out.push(this.fit(parts.join(": "), p));
       } else this.unknown(p, k, "list");
     }
   }
@@ -1359,9 +1420,11 @@ class Reader {
         this.attrs(k, p, [], ["audience"]);
         const parts: string[] = [];
         for (const { el: d, path: dp } of this.children(k, p)) {
+          if (!this.publicOnly(d, dp)) continue; // any name is read as text here, as in a list
           this.attrs(d, dp, [], ["audience"]);
           if (d.name === "eventgrp" || d.name === "chronitemset") {
             for (const { el: e, path: ep } of this.children(d, dp)) {
+              if (!this.publicOnly(e, ep)) continue;
               this.attrs(e, ep, [], ["audience"]);
               const text = this.textOf(e, ep);
               if (text !== undefined) parts.push(text);
@@ -1373,7 +1436,12 @@ class Reader {
         }
         if (parts.length > 0)
           out.push(
-            parts.length > 1 ? `${parts[0] ?? ""}: ${parts.slice(1).join("; ")}` : (parts[0] ?? ""),
+            this.fit(
+              parts.length > 1
+                ? `${parts[0] ?? ""}: ${parts.slice(1).join("; ")}`
+                : (parts[0] ?? ""),
+              p,
+            ),
           );
       } else this.unknown(p, k, "chronlist");
     }
@@ -1484,10 +1552,25 @@ export function readEad(input: string | Uint8Array): Validated<EadRead> {
     const unit = r.unit(archdesc.el, archdesc.path, 1, undefined, rootInternal);
     if (r.fatal !== undefined) return refuse(r.fatal.code, r.fatal.message);
     if (unit === undefined) return refuse("no_archdesc", "The archdesc couldn't be read.");
+    // What the reader returns always passes validateFindingAid (D-110). Each
+    // value is fitted as it is read; this is the net under that, so a gap in
+    // it refuses the file instead of handing on a model the writer and the
+    // import would refuse later with no word about why.
+    const findingAid: FindingAid = { header, archdesc: unit };
+    const checked = validateFindingAid(findingAid);
+    if (!checked.ok) {
+      const first = checked.issues[0];
+      return refuse(
+        "unreadable",
+        `The file couldn't be read into a finding aid Oculus can keep${
+          first === undefined ? "" : ` (${first.path.join("/")}: ${first.message})`
+        }.`,
+      );
+    }
     return {
       ok: true,
       value: {
-        findingAid: { header, archdesc: unit },
+        findingAid,
         report: {
           version: found.version,
           namespaced: found.ns !== "",

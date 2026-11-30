@@ -318,8 +318,6 @@ export type {
   EffectiveOptions,
   PublicField,
   PublicRecord,
-  TemplateLookup,
-  TemplateSource,
   RecordLookup,
 } from "./effective.js";
 
@@ -446,8 +444,11 @@ export {
   MAX_LOAN_ITEMS,
   MAX_LOAN_NUMBER_LENGTH,
   MAX_LOAN_PURPOSE_LENGTH,
+  MAX_AUTHORISER_LENGTH,
+  MAX_VALUATION_DIGITS,
   newLoanId,
   isLoanId,
+  loanNumberKey,
   validateLoan,
   indexLoans,
   isLoanBook,
@@ -462,6 +463,7 @@ export {
   loanProblems,
   unexplainedDepartures,
   unexplainedLoanMoves,
+  unexplainedArrivals,
 } from "./loans.js";
 export type {
   LoanId,
@@ -477,6 +479,9 @@ export type {
   LoanItemState,
   LoanState,
   LoanProblems,
+  LoanValuation,
+  AccessionRecords,
+  LoanBookOptions,
 } from "./loans.js";
 
 export {
@@ -620,6 +625,15 @@ export {
   MAX_KNOWN_SOURCES,
   OTHER_SOURCE_KEY,
 } from "./sign-in-throttle.js";
+export {
+  MIN_SITE_PASSWORD_LENGTH,
+  SITE_THROTTLE,
+  SITE_USER_THROTTLE,
+  checkNewSitePassword,
+  siteThrottleKey,
+  siteThrottleUserKey,
+} from "./site-passwords.js";
+export type { SitePasswordContext } from "./site-passwords.js";
 export type {
   ThrottleRule,
   ThrottleState,
@@ -719,6 +733,7 @@ export type {
   WorkflowAction,
   WorkflowMove,
   WorkflowTransition,
+  WorkflowOptions,
 } from "./workflow.js";
 export {
   newSessionId,
@@ -754,6 +769,7 @@ export {
   MAX_XML_ELEMENTS,
   MAX_XML_ATTRIBUTES,
   MAX_XML_ATTRIBUTE_LENGTH,
+  MAX_XML_NAME_LENGTH,
   MAX_XML_TOTAL_ATTRIBUTES,
   parseXml,
 } from "./xml-tree.js";
@@ -804,6 +820,75 @@ export type { EadNotice, EadLevelChange, EadReadReport, EadRead } from "./ead-re
 
 export { writeEad } from "./ead-write.js";
 export type { EadWriteOptions, EadWritten } from "./ead-write.js";
+
+export {
+  parseTheme,
+  validateTheme,
+  contrastRatio,
+  contrastProblems,
+  relativeLuminance,
+  THEME_FORMAT,
+  THEME_FORMAT_VERSION,
+  THEME_COLOR_ROLES,
+  THEME_FONTS,
+  THEME_CONTRAST_PAIRS,
+  THEME_LICENSES,
+  PAGE_TEMPLATES,
+  PAGE_TEMPLATE_LAYOUTS,
+  MIN_TEXT_CONTRAST,
+  MIN_UI_CONTRAST,
+  MAX_THEME_FILE_LENGTH,
+} from "./themes.js";
+export type { Theme, ThemeColorRole, ThemeFont, PageTemplate } from "./themes.js";
+export {
+  iiifImageRequest,
+  iiifImageInformation,
+  iiifListed,
+  IIIF_OUTPUT_LIMITS,
+  IIIF_TILE_WIDTH,
+} from "./iiif-image.js";
+export type {
+  IiifAnswer,
+  IiifImageInformation,
+  IiifImageRequest,
+  IiifLimits,
+  IiifRefusal,
+  IiifRendering,
+  ImageSize,
+} from "./iiif-image.js";
+export {
+  validateDeedTemplate,
+  deedApprovalProblems,
+  mergeFieldsIn,
+  deedLinksIn,
+  DEED_TEMPLATE_FORMAT,
+  DEED_TEMPLATE_FORMAT_VERSION,
+  DEED_MERGE_FIELDS,
+  STAFF_ONLY_MERGE_FIELDS,
+  DEED_SIGNERS,
+  GIVING_SIGNERS,
+  DEED_BLOCK_TYPES,
+  DEED_ITEM_COLUMNS,
+  DEED_CLAUSES,
+  DEED_LINK_TARGETS,
+  MAX_DEED_SECTIONS,
+  MAX_DEED_BLOCKS,
+  MAX_DEED_TEXT_LENGTH,
+  MAX_DEED_OPTIONS,
+} from "./deed-templates.js";
+export type {
+  DeedTemplate,
+  DeedSection,
+  DeedBlock,
+  DeedBlockType,
+  DeedCondition,
+  DeedLink,
+  DeedOption,
+  DeedSigner,
+  DeedMergeField,
+} from "./deed-templates.js";
+export { DEED_CLAUSE_LIBRARY, STARTER_DEED_TEMPLATES } from "./deed-starters.js";
+export type { StarterDeedTemplate } from "./deed-starters.js";
 
 export {
   planEadImport,

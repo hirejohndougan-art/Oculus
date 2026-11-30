@@ -93,6 +93,7 @@ export {
   VIEW_LIMITS,
   VIEW_TYPES,
   imageDimensions,
+  viewDimensions,
   type ThumbnailSize,
 } from "./thumbnail-worker.js";
 export {
@@ -151,3 +152,14 @@ export type {
   EadImportDone,
   EadImportUnitSummary,
 } from "./ead-import.js";
+export type {
+  LoanDetail,
+  LoanOperations,
+  LoanVersion,
+  LoanView,
+  UnexplainedLoanMoves,
+} from "./loans.js";
+export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
+export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
+export { blankDeedPdf } from "./deed-pdf.js";
+export type { DeedPdf, DeedPdfValues } from "./deed-pdf.js";

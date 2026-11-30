@@ -4,6 +4,7 @@
 // (`unknown_type`, `format_mismatch`, a bad date's text, a rights value) are
 // replaced with fixed text; the code and path still say what and where.
 import { describe, expect, it } from "vitest";
+import { registryOf } from "./template-registry.fixtures.js";
 import {
   effectiveRecord,
   makeIdentifierChecker,
@@ -69,7 +70,10 @@ function identifiersOf(item: CatalogRecord, value: FieldValue): RecordIdentifier
 function publishNumber(value: FieldValue): Validated<PublicOutput> {
   const item = record("object", "Item", { rights: { uri: CNE }, number: value });
   const identifiers = identifiersOf(item, value);
-  const built = effectiveRecord(item.id, [item], () => TPL, { checkers: CHECKERS, identifiers });
+  const built = effectiveRecord(item.id, [item], registryOf(TPL), {
+    checkers: CHECKERS,
+    identifiers,
+  });
   if (!built.ok) throw new Error(JSON.stringify(built.issues));
   const view = publicView(built.value);
   if (view === undefined) throw new Error("no view");
@@ -107,7 +111,7 @@ describe("publicOutput issue messages quote no values (S-007)", () => {
   it("the publish check's copy of the template check finds the same, quoting nothing (S-026)", () => {
     const check = (value: FieldValue) => {
       const item = record("object", "Item", { rights: { uri: CNE }, number: value });
-      const built = effectiveRecord(item.id, [item], () => TPL, {
+      const built = effectiveRecord(item.id, [item], registryOf(TPL), {
         checkers: CHECKERS,
         identifiers: identifiersOf(item, value),
       });
@@ -134,7 +138,7 @@ describe("publicOutput issue messages quote no values (S-007)", () => {
 
   it("a value that fails the built-in check: its text isn't quoted", () => {
     const item = record("object", "Item", { rights: { uri: CNE }, date: "SECRET-not-a-date" });
-    const built = effectiveRecord(item.id, [item], () => TPL);
+    const built = effectiveRecord(item.id, [item], registryOf(TPL));
     if (!built.ok) throw new Error(JSON.stringify(built.issues));
     const view = publicView(built.value);
     if (view === undefined) throw new Error("no view");
@@ -151,7 +155,7 @@ describe("publicOutput issue messages quote no values (S-007)", () => {
 
   it("a rights value that isn't { uri }: its text isn't quoted", () => {
     const item = record("object", "Item", { rights: "SECRET rights text" });
-    const built = effectiveRecord(item.id, [item], () => TPL);
+    const built = effectiveRecord(item.id, [item], registryOf(TPL));
     if (!built.ok) throw new Error(JSON.stringify(built.issues));
     const view = publicView(built.value);
     if (view === undefined) throw new Error("no view");
@@ -170,7 +174,7 @@ describe("publicOutput issue messages quote no values (S-007)", () => {
       rights: { uri: CNE },
       description: "SECRET description",
     });
-    const built = effectiveRecord(item.id, [item], () => TPL);
+    const built = effectiveRecord(item.id, [item], registryOf(TPL));
     if (!built.ok) throw new Error(JSON.stringify(built.issues));
     const view = publicView(built.value);
     if (view === undefined) throw new Error("no view");
