@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 07:23 CT — W2 (sprint) — T-084d3 Site pages: drawn on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084d3 (66a7b86), on autopilot/T-084d2 merged with autopilot/T-080a. A site's live pages are drawn at their address on its public host (headings, text and links as text), and its menus in every page's banner and footer; links to records not public on the site, and to pages not live, are left out. Migration 0101 (public reads only). T-084d4 (image blocks) filed.
+- Decisions: D-161 note (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db and api (1864) passed; typecheck, lint, Prettier clean
+
 ## 2026-11-30 07:07 CT — W2 (sprint) — T-084d2 Site pages: the routes and the admin's Pages tab
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-084d2 (b5e4778), on autopilot/T-084d1. The pages' routes, Design › Pages in the admin (pages from heading, text, image and links blocks, saved as a draft), and links to the site's own pages from the menus and from links blocks, kept pointing at a page that exists through every save and publish.
