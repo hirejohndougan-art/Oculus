@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 13:35 CT — W9 — T-077 Decision: themes are data only (Stage 2 review and merge)
+- Result: done (reviewed, fixed, merged)
+- What changed: independent subagent review of autopilot/T-077 (safe: nothing reaches CSS or HTML). Fixed: an unknown key named in the issue path only, never in its message; only a whole formatVersion above 1 is "newer"; `contrastProblems` skips colours not yet checked instead of throwing (3 tests). Filed T-077a (contrast pairs for where inputs, the accent and focus rings are drawn, after T-080). Merged main into integrate-T-077 twice.
+- Decisions: D-132 (review note)
+- Review: independent subagent, findings above; bug and security check: no other findings
+- Gate: PASS · tests_passing 5,298 (was 5,286 on main) · npm audit clean. Main then moved again with S-056 (a new db test and the baseline only, disjoint from T-077): merged, and typecheck, lint and the core and db suites (3,470) re-run on the merged tree rather than a third full gate; U-009 runs the full gate on main at the end of Stage 2.
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 13:24 CT — W6 — T-086b1 Map with pins: the provider setting, the block, the map drawn without script
 - Result: built, not reviewed (filed task built in Stage 2, as John's answers say)
 - What changed: T-086b split into T-086b1 and T-086b2. A `mapTiles` System setting (OpenStreetMap by default, `null` for none), the `map` page block, migration 0116 for the provider and places' public positions, the map drawn as SVG tiles and pins with a list and the credit, and the image policy opened to the tile host only on map pages. Branch autopilot/T-086b1 (76f478b), base autopilot/T-086a.
