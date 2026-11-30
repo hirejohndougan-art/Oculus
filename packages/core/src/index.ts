@@ -804,3 +804,18 @@ export type { EadNotice, EadLevelChange, EadReadReport, EadRead } from "./ead-re
 
 export { writeEad } from "./ead-write.js";
 export type { EadWriteOptions, EadWritten } from "./ead-write.js";
+
+export {
+  planEadImport,
+  MISSING_TEXT,
+  MISSING_DATE,
+  DIGITAL_OBJECTS_FIELD,
+  MAX_IMPORT_NOTICES,
+} from "./ead-import.js";
+export type {
+  EadImportOptions,
+  EadImportUnit,
+  EadImportName,
+  EadImportReport,
+  EadImportPlan,
+} from "./ead-import.js";
