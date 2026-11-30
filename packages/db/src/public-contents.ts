@@ -151,7 +151,7 @@ export async function readPublicRecordsNaming(
     return Object.freeze({
       kind,
       agentType,
-      records: Object.freeze(records as RecordId[]),
+      records: Object.freeze(records),
       more,
     });
   });
