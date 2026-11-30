@@ -635,3 +635,116 @@ describe("finding the donor and records in the catalog (T-073c1)", () => {
     expect(sent.some((s) => s.method === "POST")).toBe(false);
   });
 });
+
+describe("leaving the accession form without saving (T-073c2)", () => {
+  const back = () => screen.getByRole("link", { name: "← Accessions" });
+
+  it("asks before leaving with unsaved changes, and not once they are saved", async () => {
+    const saved = view(accession(ACC_1, "2026.014", { note: "Invented note" }), 4);
+    server({
+      "GET /api/accessions": FIRST_PAGE,
+      "GET /api/identifier-types": [200, { identifierTypes: [] }],
+      [`GET /api/accessions/${ACC_1}`]: [200, view(accession(ACC_1, "2026.014"))],
+      [`PUT /api/accessions/${ACC_1}`]: [200, { ...saved, nowHeld: [] }],
+    });
+    const { router } = renderAt(`/accessions/${ACC_1}`);
+    await screen.findByLabelText<HTMLInputElement>("Note");
+    // Nothing changed: leaving doesn't ask.
+    await userEvent.click(back());
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/accessions");
+    });
+
+    await router.navigate(`/accessions/${ACC_1}`);
+    await userEvent.type(await screen.findByLabelText("Note"), "Invented note");
+    await userEvent.click(back());
+    const dialog = await screen.findByRole("region", { name: "Leave without saving?" });
+    expect(document.activeElement).toBe(dialog);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Stay on this accession" }));
+    expect(router.state.location.pathname).toBe(`/accessions/${ACC_1}`);
+    expect(screen.getByLabelText<HTMLInputElement>("Note").value).toBe("Invented note");
+
+    // Saved: leaving no longer asks.
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    await userEvent.click(back());
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/accessions");
+    });
+  });
+
+  it("leaves and discards when asked to", async () => {
+    server({
+      "GET /api/accessions": FIRST_PAGE,
+      "GET /api/identifier-types": [200, { identifierTypes: [] }],
+    });
+    const { router } = renderAt("/accessions/new");
+    await userEvent.type(await screen.findByLabelText(/^Accession number/), "2026.099");
+    await userEvent.click(back());
+    const dialog = await screen.findByRole("region", { name: "Leave without saving?" });
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Leave and discard my changes" }),
+    );
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/accessions");
+    });
+  });
+});
+
+describe("filtering the Accessions list (T-073c2)", () => {
+  it("narrows the accessions loaded by words, deed status and method", async () => {
+    server({
+      "GET /api/accessions": [
+        200,
+        {
+          accessions: [
+            view(accession(ACC_1, "2026.014")),
+            view(
+              accession(ACC_2, "2025.040", {
+                sourceAgent: { recordId: DONOR_2, label: "Invented Estate" },
+                deedStatus: "missing",
+                method: "purchase",
+                materials: "Invented maps",
+              }),
+            ),
+          ],
+          next: ACC_2,
+        },
+      ],
+    });
+    renderAt("/accessions");
+    const table = await screen.findByRole("table", { name: "Accessions, newest first" });
+    expect(within(table).getAllByRole("link")).toHaveLength(2);
+
+    const words = screen.getByLabelText("Number, donor or materials");
+    await userEvent.type(words, "estate MAPS");
+    expect(
+      within(table)
+        .getAllByRole("link")
+        .map((l) => l.textContent),
+    ).toEqual(["2025.040"]);
+    expect(screen.getByText(/1 of the 2 accessions loaded match\./)).toBeTruthy();
+    expect(screen.getByText(/Show more to look through older ones too/)).toBeTruthy();
+
+    await userEvent.clear(words);
+    await userEvent.click(screen.getByRole("button", { name: /Deed of gift/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Signed" }));
+    expect(
+      within(table)
+        .getAllByRole("link")
+        .map((l) => l.textContent),
+    ).toEqual(["2026.014"]);
+
+    await userEvent.click(screen.getByRole("button", { name: /How it was acquired/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /^Purchase/ }));
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByText("No accessions loaded match these filters.")).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(
+      within(await screen.findByRole("table", { name: "Accessions, newest first" })).getAllByRole(
+        "link",
+      ),
+    ).toHaveLength(2);
+  });
+});
