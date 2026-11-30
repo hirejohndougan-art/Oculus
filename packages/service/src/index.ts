@@ -18,6 +18,7 @@ export type {
   RestoreOptions,
   DeleteOptions,
   ReadRecord,
+  FindingAidFile,
   VersionSummary,
   VersionList,
   ReviewQueue,
@@ -146,6 +147,14 @@ export type {
   SavedAccession,
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
+// T-034f (D-123): the access-holds pass.
+export {
+  ACCESS_HOLDS_ACTOR,
+  HOLD_PUBLISH_REASON,
+  HOLD_WITHDRAW_REASON,
+  applyAccessHolds,
+} from "./access-holds.js";
+export type { AccessHoldsOptions, AccessHoldsReport } from "./access-holds.js";
 export type { InstalledTheme, SiteThemeView, ThemeOperations } from "./themes.js";
 export type {
   EadImportOperations,
