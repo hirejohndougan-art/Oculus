@@ -114,6 +114,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: not run (Stage 1); all of packages/api against a throwaway PostgreSQL (1276 passed), typecheck, lint, Prettier clean
 - Next: T-080f2 (storage and service, migration 0092). For John: D-152's first point: a site password alone doesn't close the public site (a per-site setting does), and visitors share the staff site password rather than having one of their own. The leftover branch autopilot/T-080f (the merge base, 626971f) couldn't be deleted from here; it can go.
 
+## 2026-11-30 06:05 CT — W4 (sprint) — T-073b Accessions and donors: the screens
+- Result: built, not reviewed (branch autopilot/T-073b, e3cfef0, on autopilot/T-073a); follow-ups filed as T-073c
+- What changed: the admin's Accessions, Log an accession, Deeds and Donors screens on T-073a's routes and T-066a's deed files; after a save that holds published records back, an offer to withdraw them.
+- Decisions: D-156 (note)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin passed (242), typecheck, lint and Prettier clean
+- Next: the next ready task. For John: the screens guess at the mockup in places (one form instead of the wizard; donors and records entered by ID); see T-073b's line.
+
 ## 2026-11-30 05:45 CT — W4 (sprint) — T-073a Accessions and donors: staff API routes
 - Result: built, not reviewed (branch autopilot/T-073a, d679a11, on autopilot/S-059b); T-073 split into T-073a and T-073b (the screens, filed)
 - What changed: `/api/accessions` (list, log, read, change with versions; saves name the records they hold back) and `/api/donors/:agentId/contact` (read, save, remove); removing a donor's contact details now follows S-059's site rule.
