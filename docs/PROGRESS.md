@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:33 CT — W5 — T-079a Theme settings: installed themes and each site's choice and adjustments
+- Result: built, not reviewed (sprint Stage 1); T-079 split into T-079a to T-079c first
+- What changed: branch autopilot/T-079a (on autopilot/T-077; last 9c04514): migration 0079, db and service theme operations, core's site adjustments and contrast report with warnings, tests; S-073 filed (theme changes in the change log).
+- Decisions: D-135
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 598 and packages/service 330 passed, core themes tests, typecheck, lint, Prettier
+- Next: Stage 2 review of T-077 then T-079a; T-079b (routes) can start from autopilot/T-079a. For John: nothing.
+
 ## 2026-11-30 03:33 CT — W4 (sprint) — T-058c3 IIIF Image API: the public routes
 - Result: built, not reviewed (branch autopilot/T-058c3, ea98af2; base T-058c2 + T-058a)
 - What changed: public `/records/:id/files/:fileId/iiif` (303), `/iiif/info.json` and `/iiif/:region/:size/:rotation/:quality.:format` behind the download route's checks; `iiifImageReply`/`iiifInfoReply` with CORS (only these; stored files stay same-origin); a decoder renderer of the public side's own.
