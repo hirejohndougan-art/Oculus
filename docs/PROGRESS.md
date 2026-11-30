@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 06:57 CT — W2 (sprint) — T-084d1 Site pages: the page document, storage and the service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084d1 (df0a0c3), on autopilot/T-084c. Core's `validateSitePages` (title, an address kept off the public site's own paths, heading, text, image and links blocks, all plain text), migration 0100's live `site_pages`, and the `pages` draft part saved, read and published with the rest of the design. T-084d split into d1 to d3; T-084d2 claimed.
+- Decisions: D-161 (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db and core, service and api themes (3535) passed; typecheck, lint, Prettier clean
+
 ## 2026-11-30 06:57 CT — W1 (sprint) — T-067d1 Donor links: storage, service and the linked form
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: split T-067d into T-067d1 and T-067d2. Branch autopilot/T-067d1 (a366686), on autopilot/T-067c2c2: migration 0099 `deed_form_links`; donor staff make a one-time link (1 to 30 days, revocable, secret kept only as a hash) to an approved template for one donor; the linked form on the site's host works like the public one, with files, and is taken once; staff routes to make, list and revoke links.
