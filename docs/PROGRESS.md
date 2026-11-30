@@ -3,12 +3,47 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 ## 2026-11-30 17:14 CT — F3 — S-082 Files added to a published asset: held by the approval step (Stage 2)
-- Result: done (built, reviewed, merged)
-- What changed: merged integrate-S-082. While the approval step is on, a file added to a published asset waits for someone who may publish it (the database writes the hold; the public record, downloads, IIIF and manifests leave the file out), and taking a public file off waits the same way; staff routes for the waiting list and the decisions; the files panel and the review queue show waiting files with Approve and Reject (asked first when it removes the file); a published record's upload control says files go public; the share screen says an accepted item follows its home site. Migration 0144 (0132 on the branch; main had reached 0133, then S-040a's 0142, whose released mark 0144 keeps in `public_record_files`).
+- Result: built and reviewed, not merged (Stage 2b, John 17:16 CT: the merge trains merge integrate-S-082)
+- What changed: on integrate-S-082. While the approval step is on, a file added to a published asset waits for someone who may publish it (the database writes the hold; the public record, downloads, IIIF and manifests leave the file out), and taking a public file off waits the same way; staff routes for the waiting list and the decisions; the files panel and the review queue show waiting files with Approve and Reject (asked first when it removes the file); a published record's upload control says files go public; the share screen says an accepted item follows its home site. Migration 0144 (0132 on the branch; main had reached 0133, then S-040a's 0142, whose released mark 0144 keeps in `public_record_files`).
 - Decisions: D-181
 - Review: full. Independent subagent (the diff, the task line, AUTOPILOT's instruction): no way found for a held file to reach public output, no data loss; three should-fix findings fixed with tests (a waiting removal blocked later removals for ever once the asset was withdrawn or the step off; Reject and Take back removed an upload in one click; the IIIF test asked a route that doesn't exist) and a guard test widened. Bug and security check: lock order, permissions, CSRF, the 404s. Left as S-112, one of them for John (should a publisher's take-down of a public file be one step?).
 - Gate: PASS · tests_passing 6077 at the second full run (floor 6010) · npm audit clean. Main moved during it; after the last merge only build, type check, lint, Prettier and 361 affected tests were run again (U-009 runs the whole gate on main). Baseline raised to main's plus this branch's 22 (6061 at the merge). S-040a merged meanwhile with a migration that defined `public_record_files` again: this branch's migration was moved after it (0144) and carries its released mark, with the database, public API and file tests run again.
 - Next: the next not-started fix (S-085b or S-086b). Any later migration that defines `public_record_files` again must keep 0144's condition (noted in SPRINT.md)
+
+## 2026-11-30 17:23 CT — P2b — S-094b, S-083, T-034g and S-109 built (Phase 2 closer; stopped merging at Stage 2b)
+- Result: built, not merged (four Phase 2 tasks on three branches, for the merge trains)
+- What changed: **integrate-P2b** (S-094b and S-083): a stalled upload stops with its session and a download cut by its session's end gets its own log event and a 401 (new `packages/api/src/abortable.ts`, which also stops an upload's chunks all being kept in memory until it ends, on main since M-002); the limiter's cost test counts work; the accession list for someone on some sites is chosen and paged in one statement under a time limit. **autopilot/T-034g**: System settings › Time zone, and `npm run setup` asks for the time zone. **autopilot/S-109**: the access-holds pass locks the records above at a withdrawal, withdraws only when no older transaction is open, and publishes no record with a change waiting for approval.
+- Decisions: D-186 (new); D-148, D-103 and D-123 amended. D-187, D-189, S-107 and S-110 released, unused. S-054 marked done (all its parts were merged).
+- Review: each had an independent subagent review before Stage 2b began (S-083 two), and every finding was fixed; S-109's last rewrite came after its review and has had none. The reviews are on each roadmap line and in the decision entries.
+- Gate: PASS on integrate-P2b before its last merge of main (tests_passing 6051, floor then 5994; npm audit clean; license check passed); my first run failed at lint on my own new test, fixed. T-034g and S-109: not run in full.
+- For John: (1) D-186: after a restore, recovery codes used or replaced since the backup work again; say so if a restore should revoke everyone's codes instead. (2) D-148: someone with donor access on one site can learn from a refused accession number that another site's accession has it. (3) Phase 2 is not at 100% yet: these four wait for the trains, with S-104, S-105, S-063, S-066, S-092 and S-094a; U-009 (the gate on main) comes after them.
+- Next: U-009 once the trains have merged Phase 2's built branches
+
+## 2026-11-30 17:23 CT — W14b — S-084 Released files: the smaller notes from S-040a's review
+- Result: built, not reviewed (branch autopilot/S-084, aabd6e3)
+- What changed: where no scanner is set up, a released file not yet found clean says it waits for a scanner (refusal wording, the list's `scanStalled`, the admin's pill) and the Files panel no longer polls for it; the release checks for a stored file under the organization's file lock; migration 0145 makes `file_scans_stamp` clear the released mark on INSERT; tests for a second release after a re-quarantine.
+- Decisions: D-124 extended
+- Review: n/a (Stage 2)
+- Gate: not run (build only) · 147 tests around the change passed, typecheck, lint, Prettier
+- Next: review S-084 (full) and S-069a (light). Found while building: quarantined deed scans and site logos can't be listed or released (their contents aren't in `stored_files`); noted on S-084's line for S-077's reviewer.
+
+## 2026-11-30 17:25 CT — W24 — S-103a and T-073a: reviews stopped by Stage 2b
+- Result: built, not reviewed (handed to the merge trains: integrate-S-103a, integrate-T-073a)
+- What changed: nothing on main but the two roadmap lines and the merge lock set back to FREE. S-103a's review was finished (one bug fixed with tests: a confirmed save on its way could be cancelled, unlocking the form under it) and its full gate passed (6073) on main at 32b4d58a; not merged, as John asked at 17:17 CT. T-073a's two commits were carried onto main and one hole fixed with tests (saving contact details told another site's agent from a missing one).
+- Decisions: D-156 amended on integrate-T-073a
+- Review: one independent review each; findings and what is left are on the roadmap lines (S-083 for the accession list's `next` and `before`)
+- Gate: S-103a PASS on its branch · tests_passing 6073 there (main's floor unchanged) · T-073a not run in full
+- Next: W24 builds not-started tasks
+
+## 2026-11-30 17:22 CT — W12 — T-066c Deed signed: date and who in the change log (review finished; handed to the merge trains under Stage 2b)
+- Result: reviewed, not merged (Stage 2b: the trains merge it from integrate-T-066c)
+- What changed: on integrate-T-066c (W4's autopilot/T-066c with main): the deed log's backfill is written from the kept versions; a stored day that isn't one, or an accession with no deed status, no longer stops the migration or a save; the panel shows the signing day as it stands; people are named as the audit trail names them; the history is read by version; an upgrade test with seeded accessions; the other-site check covers the deed history. Migration 0146 (was 0078).
+- Decisions: D-134 amended
+- Review: full, two independent rounds. Round 1: two should-fix (the backfill credited whoever saved the accession last with marking the deed signed, for good; no upgrade test, and two kinds of stored row stopped the migration) and a naming difference from the audit trail; my own check found the panel showing a signing day that had been taken off, and a stale signing past 200 changes. Round 2: safe to merge; low items in S-095.
+- Gate: PASS on the branch merged with main at 99f5502 · tests_passing 6043 measured there. I read Stage 2b after that gate, so I did not take the lock for a last gate and merge: the trains' gate covers it.
+- Also: the gate I ran on main at 82b9677 (my T-066a merge) passed everything but one admin test, `IdleGuard.test.tsx` "sends focus to the main region when the element that had it is gone", which passes alone three times out of three and in my branch gates before and after: it failed only while a second test run shared the two CPUs. The count there was 5,986 against a floor of 5,942, so the floor I had left 7 too high earlier is below the real count again.
+- Next: nothing more from this run; W12 stops reviewing as Stage 2b says
+
 ## 2026-11-30 17:15 CT — build run — S-040a Release a false positive (Stage 2, finishing W14's review)
 - Result: done (merged)
 - What changed: W14's second session had reviewed and fixed integrate-S-040a but couldn't merge it before main moved. Merged main in (clean), ran the full gate, then merged main again: main had reached migration 0137, so 0135 became **0142** (references, D-124, the upgrade test's `COVERED`; migrate-upgrade.test.ts's conflict kept both sides' tests). Filed S-084 (the review's smaller notes) and S-111 (found at this merge: deed scans are scanned since T-066a but S-040a's quarantine list and release read `stored_files` only, so an infected deed scan can't be listed or released; it stays quarantined).

@@ -1,5 +1,5 @@
 # Merge lock
 
-One worker at a time runs its final gate and merges into main. See "The merge lock" in [SPRINT.md](SPRINT.md). The last line below is the lock.
+**Since 2026-11-30 17:16 CT (John): only the merge trains MT1 and MT2 take this lock.** Everyone else: read "Stage 2b: merge now, review later" at the top of [SPRINT.md](SPRINT.md); stop reviewing, push your integrate branch, mark it BUILT, NOT REVIEWED, and build instead. (A worker whose review is already done, findings fixed and full gate passed may finish that one merge.) The last line below is the lock.
 
-LOCKED: W24 · S-103a · 2026-11-30 16:55 CT
+LOCKED: W25 · S-068 · 2026-11-30 17:23 CT
