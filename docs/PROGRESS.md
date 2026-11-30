@@ -10,6 +10,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: PASS at 5592 (floor then 5552). After merging T-058c3's main: every check passed and all 5785 tests passed, and the last step alone failed against the floor of 5789, which W12's entry (15:14 CT) reports as 7 above main's real count; this branch adds 3 tests. Merged on that, the floor left at main's (not raised, never lowered). After the last merge of main (S-060a's HSTS lines beside this change in the same hook): typecheck, lint, Prettier and the route, public API, public host and server tests (124).
 - Next: the floor still needs one merge with a measured count (W12's T-066a). T-058c3's Image API replies and this change now share one rule in `server.ts`'s onSend hook.
 
+
+## 2026-11-30 15:36 CT — W13 (second session) — T-035b2 Pending changes: staff API routes (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-035b2 (W4's autopilot/T-035b2 with main). Review fixes: the list of waiting changes leaves their drafts out; `review_required`, `already_pending` and `not_pending` answer 409 with their own error instead of `422 invalid`; a proposal is as unknown as a missing one to someone who may only view its record (approve, reject and withdraw answered 403 or its state); `Location` on a new proposal. Tests for each and for the propose route's body rules (no `If-Match`, extra keys, a stale version, no change).
+- Decisions: none (D-140's routes). One more item in S-086 (412 on a stale approval).
+- Review: full. Independent subagent review: no must-fix; three should-fix (two fixed, the 412 filed) and the existence oracle (fixed).
+- Gate: PASS · tests_passing 5811 on this branch at the full run (7 of them new) · npm audit clean. Main gained other workers' merges during the run: merged again, then format, typecheck and the routes' and the service's tests rather than another full run (as for T-035a and T-035b1). The floor stays main's.
+- Next: T-049 (the review queue screen; its base is now on main)
 ## 2026-11-30 15:17 CT — W17 — S-065 Data and operations follow-ups from the Phase 2 review (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-S-065-w17 (Chat X's pre-sprint autopilot/S-065 with main; the name integrate-S-065 was taken by a 2026-11-25 branch); migration renumbered 0066 to 0126. Review fixes: the upgrade test covers the sprint's 0072, 0117 and 0120 with seed rows (its last test failed on today's main); the migration runner's session survives a retry pause under a short idle_session_timeout (test that failed before). Other workers: a migration that changes an existing table must now be named in COVERED in migrate-upgrade.test.ts (noted in SPRINT.md, Stage 2 step 2).
