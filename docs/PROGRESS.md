@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:26 CT — W4 (sprint) — T-058c2 IIIF Image API: rendering regions and sizes, cached
+- Result: built, not reviewed (branch autopilot/T-058c2, a1cb27a, on autopilot/T-058c1)
+- What changed: region jobs in the thumbnail decoder process (`renderRegion`, crop-and-reduce without a full-size copy); service `iiifInformation` and `iiifImage`; core `iiifListed`; the file store's IIIF cache (listed tiles and sizes only), moved into the trash with its content.
+- Decisions: D-136 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck and lint clean
+- Next: T-058c3 (public routes). For John: nothing.
+
 ## 2026-11-30 03:26 CT — W3 (sprint) — T-059c2 EAD import: saving the plan through the service
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-059c2 (on autopilot/T-059c1): service `planEadImport` (dry run) and `importEad` (one transaction under the arrangement lock; every unit made by `createRecord`'s own checks via the new `createOne`; refused if blocked or imported before unless `asCopy`); migration 0077 `ead_imports` (original bytes, SHA-256 checked, append-only, top unit SET NULL); core plan now fits EAD levels to Oculus's arrangement (`level_adjusted`); 9 service tests and 1 more core test.
