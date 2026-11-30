@@ -919,3 +919,20 @@ export type {
   EadImportReport,
   EadImportPlan,
 } from "./ead-import.js";
+export {
+  validateDeedAnswers,
+  visibleDeedBlocks,
+  signatureSvg,
+  canonicalJson,
+  deedSubmissionDigest,
+  SIGNATURE_LIMITS,
+  DEED_ANSWER_LIMITS,
+  DEED_FORM_LIMITS,
+} from "./deed-submissions.js";
+export type {
+  DeedAnswers,
+  DeedSignature,
+  DrawnSignature,
+  TypedSignature,
+  SignedDeedContent,
+} from "./deed-submissions.js";
