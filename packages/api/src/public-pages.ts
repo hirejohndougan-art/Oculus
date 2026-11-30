@@ -77,6 +77,18 @@ import {
   type PublicSiteLook,
   type PublicFile,
   type PublicSitePage,
+  isDatabaseTimeout,
+  listShownOnSite,
+  MAX_PUBLIC_SEARCH_OFFSET,
+  MAX_PUBLIC_SEARCH_QUERY,
+  facetsOfSearch,
+  isDecade,
+  isFacetValue,
+  searchShownOnSite,
+  type FacetCount,
+  type PublicSearchFilters,
+  type SearchFacets,
+  type ShownRecord,
 } from "@oculus/db";
 import { shownScanState, type FileStore } from "@oculus/service";
 import { Refusal } from "./errors.js";
@@ -372,6 +384,7 @@ export function siteCss(look: Look): string {
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
     `dl.fields{margin:0}dl.fields dt{font-weight:700;margin-top:${unit(0.75)}}dl.fields dd{margin:0}`,
     `.files{padding-left:${unit(1.25)}}`,
+    `.browse{padding-left:${unit(1.25)}}`,
     "",
   ].join("\n");
 }
@@ -613,6 +626,294 @@ export function itemPage(look: Look, view: PublicItemView): PageReply {
   );
 }
 
+/** One record on the browse page: its address and public title. */
+export interface BrowseEntry {
+  readonly id: string;
+  readonly title: string;
+  /** Its public type and date, when its public output has them. */
+  readonly type?: string;
+  readonly date?: string;
+}
+
+/** How many records a browse page lists. */
+export const BROWSE_PAGE_SIZE = 20;
+
+/**
+ * The site's browse page (T-080d1): the records it shows, most recently
+ * changed first, each linking to its page, and a link to the next page.
+ * Every title is the record's public title, escaped.
+ */
+export function browsePage(
+  look: Look,
+  entries: readonly BrowseEntry[],
+  next: string | undefined,
+  first: boolean,
+): PageReply {
+  const list =
+    entries.length === 0
+      ? html`<p class="muted">
+          ${first ? "Nothing has been published here yet." : "There are no more records."}
+        </p>`
+      : entryList(entries, "browse");
+  return pageReply(
+    200,
+    layout(look, {
+      title: first ? "Browse" : "Browse, more",
+      main: html`<h1>Browse the collection</h1>
+        <p class="muted">Recently added and changed records first.</p>
+        <nav aria-label="Records">${list}</nav>
+        ${
+          next === undefined
+            ? ""
+            : html`<p><a href="/browse?before=${next}" rel="next">More records</a></p>`
+        }
+        ${first ? "" : html`<p><a href="/browse">Back to the start</a></p>`}`,
+    }),
+  );
+}
+
+/** How many hits a search page lists. */
+export const SEARCH_PAGE_SIZE = 20;
+/** The last search page there is: no further than `MAX_PUBLIC_SEARCH_OFFSET` hits in. */
+export const MAX_SEARCH_PAGE = Math.floor(MAX_PUBLIC_SEARCH_OFFSET / SEARCH_PAGE_SIZE) + 1;
+
+/** What the search page shows: nothing asked yet, a search too long to run, or hits. */
+export type SearchOutcome =
+  | { readonly kind: "form" }
+  | { readonly kind: "too_long"; readonly query: string }
+  | {
+      readonly kind: "hits";
+      readonly query: string;
+      readonly filters: PublicSearchFilters;
+      readonly entries: readonly BrowseEntry[];
+      readonly page: number;
+      readonly more: boolean;
+      /** Counts of the hits' facet values (T-080d3); left out when they couldn't be read. */
+      readonly facets?: SearchFacets;
+    };
+
+/** The address of a search: the words, the facets chosen, and the page past the first. */
+export function searchHref(query: string, filters: PublicSearchFilters, page = 1): string {
+  const parts: string[] = [];
+  if (query !== "") parts.push(`q=${encodeURIComponent(query)}`);
+  if (filters.type !== undefined) parts.push(`type=${encodeURIComponent(filters.type)}`);
+  if (filters.subject !== undefined) parts.push(`subject=${encodeURIComponent(filters.subject)}`);
+  if (filters.decade !== undefined) parts.push(`decade=${String(filters.decade)}`);
+  if (page > 1) parts.push(`page=${String(page)}`);
+  return parts.length === 0 ? "/search" : `/search?${parts.join("&")}`;
+}
+
+const DCMI_TYPE = "http://purl.org/dc/dcmitype/";
+
+/** A facet value as a visitor reads it: a DCMI type's name, a decade as "1950s". */
+function facetLabel(facet: keyof PublicSearchFilters, value: string | number): string {
+  if (facet === "decade") return `${String(value)}s`;
+  const text = String(value);
+  return facet === "type" && text.startsWith(DCMI_TYPE)
+    ? text.slice(DCMI_TYPE.length).replace(/([a-z])([A-Z])/g, "$1 $2")
+    : text;
+}
+
+const FACET_HEADINGS: Readonly<Record<keyof PublicSearchFilters, string>> = Object.freeze({
+  type: "Type",
+  subject: "Subject",
+  decade: "Date",
+});
+
+function facetPanel(query: string, filters: PublicSearchFilters, facets: SearchFacets): SafeHtml {
+  const groups: [keyof PublicSearchFilters, readonly FacetCount[]][] = [
+    ["type", facets.types],
+    ["subject", facets.subjects],
+    ["decade", facets.decades],
+  ];
+  const shown = groups.filter(
+    ([facet, counts]) => filters[facet] === undefined && counts.length > 0,
+  );
+  if (shown.length === 0) return html``;
+  return html`<nav aria-label="Narrow the results" class="facets">
+    <h2>Narrow the results</h2>
+    ${shown.map(
+      ([facet, counts]) =>
+        html`<h3>${FACET_HEADINGS[facet]}</h3>
+          <ul>
+            ${counts.map((c) => {
+              const value = facet === "decade" ? Number(c.value) : c.value;
+              return html`<li>
+                <a href="${searchHref(query, { ...filters, [facet]: value })}"
+                  >${facetLabel(facet, value)}</a
+                >
+                <span class="muted">(${c.count})</span>
+              </li>`;
+            })}
+          </ul>`,
+    )}
+  </nav>`;
+}
+
+/** The facets chosen in `filters`, with their values, in a fixed order. */
+function chosenOf(filters: PublicSearchFilters): [keyof PublicSearchFilters, string | number][] {
+  return (["type", "subject", "decade"] as const).flatMap((facet) => {
+    const value = filters[facet];
+    return value === undefined
+      ? []
+      : [[facet, value] as [keyof PublicSearchFilters, string | number]];
+  });
+}
+
+/** `filters` without `facet`. */
+function without(
+  filters: PublicSearchFilters,
+  facet: keyof PublicSearchFilters,
+): PublicSearchFilters {
+  return Object.fromEntries(Object.entries(filters).filter(([key]) => key !== facet));
+}
+
+function chosenFilters(query: string, filters: PublicSearchFilters): SafeHtml {
+  const chosen = chosenOf(filters);
+  if (chosen.length === 0) return html``;
+  return html`<ul class="chosen" aria-label="Chosen">
+    ${chosen.map(
+      ([facet, value]) =>
+        html`<li>
+          ${FACET_HEADINGS[facet]}: ${facetLabel(facet, value)}
+          <a href="${searchHref(query, without(filters, facet))}">Remove</a>
+        </li>`,
+    )}
+  </ul>`;
+}
+
+function entryList(entries: readonly BrowseEntry[], className: string): SafeHtml {
+  return html`<ul class="${className}">
+    ${entries.map(
+      (e) =>
+        html`<li>
+          <a href="/records/${e.id}">${e.title}</a>
+          ${
+            e.type === undefined && e.date === undefined
+              ? ""
+              : html`<span class="muted"
+                  >${[e.type, e.date].filter((x) => x !== undefined).join(", ")}</span
+                >`
+          }
+        </li>`,
+    )}
+  </ul>`;
+}
+
+/**
+ * The site's search page (T-080d2): a search form (no script) and, for a
+ * search, the matching records the site shows, best match first, each
+ * linking to its page, with a link to the next page. What the visitor typed
+ * comes back only escaped, in the form and the heading.
+ */
+export function searchPage(look: Look, outcome: SearchOutcome): PageReply {
+  const query = outcome.kind === "form" ? "" : outcome.query;
+  const filters = outcome.kind === "hits" ? outcome.filters : {};
+  // The chosen facets go with the next search, so typing new words keeps them.
+  const kept = chosenOf(filters).map(
+    ([facet, value]) => html`<input type="hidden" name="${facet}" value="${String(value)}" />`,
+  );
+  const form = html`<form action="/search" method="get" role="search">
+    <label for="q">Search the collection</label>
+    <input id="q" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" value="${query}" />
+    ${kept}
+    <button type="submit">Search</button>
+  </form>`;
+  let results: SafeHtml | string = "";
+  if (outcome.kind === "too_long") {
+    results = html`<p role="status">
+      That search is too long. Use at most ${MAX_PUBLIC_SEARCH_QUERY} characters.
+    </p>`;
+  } else if (outcome.kind === "hits") {
+    const { entries, page, more, facets } = outcome;
+    const heading = query === "" ? "Results" : `Results for “${query}”`;
+    results = html`<h2>${heading}${page > 1 ? html`, page ${page}` : ""}</h2>
+      ${chosenFilters(query, filters)}
+      ${
+        entries.length === 0
+          ? html`<p class="muted" role="status">
+              ${page === 1 ? "No records match that search." : "There are no more results."}
+            </p>`
+          : html`<nav aria-label="Results">${entryList(entries, "browse")}</nav>`
+      }
+      ${
+        more && page < MAX_SEARCH_PAGE
+          ? html`<p>
+              <a href="${searchHref(query, filters, page + 1)}" rel="next">More results</a>
+            </p>`
+          : ""
+      }
+      ${
+        page > 1
+          ? html`<p><a href="${searchHref(query, filters)}">Back to the first results</a></p>`
+          : ""
+      }
+      ${facets === undefined || page > 1 ? "" : facetPanel(query, filters, facets)}`;
+  }
+  const title =
+    outcome.kind !== "hits" ? "Search" : query === "" ? "Search results" : `Search: ${query}`;
+  return pageReply(
+    200,
+    layout(look, {
+      title,
+      main: html`<h1>Search</h1>
+        ${form} ${results}
+        <p><a href="/browse">Browse every record</a></p>`,
+    }),
+  );
+}
+
+/**
+ * The facets chosen in a search's address: one value of each at most, each a
+ * value the index could hold (`isFacetValue`; a decade as a multiple of 10).
+ */
+export function parseSearchFilters(
+  query: Readonly<Record<string, unknown>>,
+): PublicSearchFilters | "bad" {
+  // `null`: given, but not as one text (repeated, say).
+  const one = (name: string): string | undefined | null => {
+    const raw = query[name];
+    if (raw === undefined) return undefined;
+    return typeof raw === "string" ? raw : null;
+  };
+  const type = one("type");
+  const subject = one("subject");
+  const decadeText = one("decade");
+  if (type === null || subject === null || decadeText === null) return "bad";
+  if (type !== undefined && !isFacetValue(type)) return "bad";
+  if (subject !== undefined && !isFacetValue(subject)) return "bad";
+  let decade: number | undefined;
+  if (decadeText !== undefined) {
+    if (!/^(0|[1-9][0-9]{0,2}0)$/.test(decadeText)) return "bad";
+    decade = Number(decadeText);
+    if (!isDecade(decade)) return "bad";
+  }
+  return {
+    ...(type === undefined ? {} : { type }),
+    ...(subject === undefined ? {} : { subject }),
+    ...(decade === undefined ? {} : { decade }),
+  };
+}
+
+/** A search page number in a URL: 1 to `MAX_SEARCH_PAGE`, no leading zero. */
+export function parseSearchPage(value: string | undefined): number | "bad" {
+  if (value === undefined) return 1;
+  if (!/^[1-9][0-9]{0,2}$/.test(value)) return "bad";
+  const page = Number(value);
+  return page > MAX_SEARCH_PAGE ? "bad" : page;
+}
+
+/** A browse paging point in a URL: `<stamp>_<record ID>`, from a listed (public) record. */
+const BROWSE_POINT =
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)_([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/;
+
+export function parseBrowsePoint(value: string | undefined): ShownRecord | "bad" | undefined {
+  if (value === undefined) return undefined;
+  const m = BROWSE_POINT.exec(value);
+  if (m?.[1] === undefined || m[2] === undefined || Number.isNaN(Date.parse(m[1]))) return "bad";
+  return { stamp: m[1], id: m[2] };
+}
+
 export interface PublicPageOptions {
   /** The public reader's pool (D-080). */
   readonly db: Database;
@@ -627,6 +928,14 @@ export interface PublicPageOptions {
   readonly slots?: ReadSlots;
   /** The bundled font files (T-081b); read from `packages/api/fonts` when not given. */
   readonly fonts?: PublicFonts;
+  /**
+   * The staff connection, only to list which records a site shows (its
+   * stored OAI datestamps, S-041) for the browse page (T-080d1); each is
+   * then read through the public reader; and to search the public search
+   * index (T-080d2) for IDs, each read the same way. Left out, `/browse`
+   * and `/search` are 404.
+   */
+  readonly listDb?: Database;
 }
 
 /**
@@ -786,6 +1095,42 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /**
+   * A listed record as its own page reads it (D-080): `undefined` when it
+   * isn't public on the site now, so a record that stopped being public
+   * since the last pass is left out.
+   */
+  const entryOf = async (site: PublicSite, id: string): Promise<BrowseEntry | undefined> => {
+    if (!isRecordId(id)) return undefined;
+    const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+      baseUrl: `${site.origin}/records/`,
+      ...timeLimit,
+    });
+    if (!result.ok) return undefined;
+    const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+    const type = dc.type?.[0];
+    const date = dc.date?.[0];
+    return {
+      id,
+      title: dc.title?.[0] ?? "Untitled",
+      ...(type === undefined ? {} : { type }),
+      ...(date === undefined ? {} : { date }),
+    };
+  };
+
+  const failed = (operation: string, error: unknown): Refusal => {
+    log({
+      event: "service_error",
+      operation,
+      name: isDatabaseTimeout(error)
+        ? "timeout"
+        : error instanceof Error
+          ? error.constructor.name.slice(0, 40)
+          : "unknown",
+    });
+    return new Refusal(503, isDatabaseTimeout(error) ? "busy" : "unavailable");
+  };
+
   const siteOf = (request: OculusRequest): PublicSite => {
     const origin = originOf(request);
     const site = origin === undefined ? undefined : byOrigin.get(origin);
@@ -822,6 +1167,127 @@ export function publicPages(options: PublicPageOptions): {
             mediaType: "font/woff2",
             fileName: name,
             disposition: "inline",
+          });
+        },
+      },
+      {
+        // The site's records, newest change first (T-080d1): a page only.
+        method: "GET",
+        path: "/browse",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const listDb = options.listDb;
+          if (listDb === undefined || !wantsPage(request.headers.accept)) {
+            throw new Refusal(404, "not_found");
+          }
+          const raw = request.query.before;
+          const before = parseBrowsePoint(typeof raw === "string" ? raw : undefined);
+          if (before === "bad" || Array.isArray(raw)) throw new Refusal(404, "not_found");
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          const entries: BrowseEntry[] = [];
+          let last: ShownRecord | undefined;
+          let more: boolean | undefined;
+          try {
+            // Listed a page and one at a time, then each read as its own
+            // page reads it: a record that stopped being public since the
+            // last pass is left out.
+            const shown = await listShownOnSite(listDb, site.organizationId, site.siteId, {
+              ...(before === undefined ? {} : { before }),
+              limit: BROWSE_PAGE_SIZE + 1,
+            });
+            more = shown.length > BROWSE_PAGE_SIZE;
+            for (const candidate of shown.slice(0, BROWSE_PAGE_SIZE)) {
+              last = candidate;
+              const entry = await entryOf(site, candidate.id);
+              if (entry !== undefined) entries.push(entry);
+            }
+          } catch (error) {
+            throw failed("browse", error);
+          } finally {
+            slots.give();
+          }
+          const next = more && last !== undefined ? `${last.stamp}_${last.id}` : undefined;
+          return browsePage(
+            lookOf(stored, logoServed(stored)),
+            entries,
+            next,
+            before === undefined,
+          );
+        },
+      },
+      {
+        // Search what the site shows (T-080d2, D-153; facets T-080d3, D-155): a page only.
+        method: "GET",
+        path: "/search",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const listDb = options.listDb;
+          if (listDb === undefined || !wantsPage(request.headers.accept)) {
+            throw new Refusal(404, "not_found");
+          }
+          const rawQuery = request.query.q;
+          const rawPage = request.query.page;
+          if (Array.isArray(rawQuery) || Array.isArray(rawPage)) {
+            throw new Refusal(404, "not_found");
+          }
+          const query = typeof rawQuery === "string" ? rawQuery.trim() : "";
+          // eslint-disable-next-line no-control-regex
+          if (/[\u0000-\u001f\u007f]/.test(query)) throw new Refusal(404, "not_found");
+          const page = parseSearchPage(typeof rawPage === "string" ? rawPage : undefined);
+          if (page === "bad") throw new Refusal(404, "not_found");
+          const filters = parseSearchFilters(request.query);
+          if (filters === "bad") throw new Refusal(404, "not_found");
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          const look = lookOf(stored, logoServed(stored));
+          const narrowed =
+            filters.type !== undefined ||
+            filters.subject !== undefined ||
+            filters.decade !== undefined;
+          if (query === "" && !narrowed) return searchPage(look, { kind: "form" });
+          if (query.length > MAX_PUBLIC_SEARCH_QUERY) {
+            return searchPage(look, { kind: "too_long", query });
+          }
+          if (!slots.take()) throw new Refusal(503, "busy");
+          const entries: BrowseEntry[] = [];
+          let more: boolean;
+          let facets: SearchFacets | undefined;
+          try {
+            // IDs only from the index, a page and one more; each then read
+            // as its own page reads it.
+            const ids = await searchShownOnSite(listDb, site.organizationId, site.siteId, query, {
+              limit: SEARCH_PAGE_SIZE + 1,
+              offset: (page - 1) * SEARCH_PAGE_SIZE,
+              filters,
+              ...timeLimit,
+            });
+            more = ids.length > SEARCH_PAGE_SIZE;
+            for (const id of ids.slice(0, SEARCH_PAGE_SIZE)) {
+              const entry = await entryOf(site, id);
+              if (entry !== undefined) entries.push(entry);
+            }
+            // The facets on the first page only (T-080d3, D-155).
+            if (page === 1 && entries.length > 0) {
+              facets = await facetsOfSearch(listDb, site.organizationId, site.siteId, query, {
+                filters,
+                ...timeLimit,
+              });
+            }
+          } catch (error) {
+            throw failed("search", error);
+          } finally {
+            slots.give();
+          }
+          return searchPage(look, {
+            kind: "hits",
+            query,
+            filters,
+            entries,
+            page,
+            more,
+            ...(facets === undefined ? {} : { facets }),
           });
         },
       },

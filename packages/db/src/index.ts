@@ -90,13 +90,35 @@ export type { RecordCheckOptions } from "./record-checks.js";
 export { deleteRecord } from "./record-delete.js";
 export {
   listPublishedForOai,
+  listShownOnSite,
   oaiRepository,
   oaiStoredStamp,
   writeOaiStamps,
   MAX_OAI_CANDIDATES,
   OAI_READ_TIME_LIMIT_MS,
 } from "./oai.js";
-export type { OaiCandidate, OaiListOptions, OaiReadOptions } from "./oai.js";
+export type { OaiCandidate, OaiListOptions, OaiReadOptions, ShownRecord } from "./oai.js";
+export {
+  facetsOfSearch,
+  isDecade,
+  isFacetValue,
+  publicSearchDocument,
+  searchShownOnSite,
+  writePublicSearchDocuments,
+  FACET_VALUES_SHOWN,
+  MAX_FACET_HITS,
+  MAX_FACET_VALUE,
+  MAX_FACET_VALUES,
+  MAX_PUBLIC_SEARCH_OFFSET,
+  MAX_PUBLIC_SEARCH_QUERY,
+  MAX_PUBLIC_SEARCH_TEXT,
+} from "./public-search.js";
+export type {
+  FacetCount,
+  PublicSearchDocument,
+  PublicSearchFilters,
+  SearchFacets,
+} from "./public-search.js";
 export {
   changeWorkflowState,
   publishCheckIssues,
