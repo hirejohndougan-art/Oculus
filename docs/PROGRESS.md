@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 05:33 CT — W2 (sprint) — T-080f3 Locked and restricted sites: the gate and the unlock form
+- Result: built, not reviewed (branch autopilot/T-080f3, 1bc0864; base autopilot/T-080f2)
+- What changed: a `publicGate` hook in server.ts (before every route and the 404 page); public-pages.ts's gate answers the password or restricted page (or one JSON 403) for every path of a locked or restricted site unless the visitor cookie unlocks it; `POST /site/unlock` (form) sets `__Host-oculus_visitor` and answers 303 to a safe return path; admin-server wires both with the writer's pool for the setting and unlocks.
+- Decisions: D-152 (built note)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api 1283 of 1284 passed in one full run (the new return-path check failed once under load, passed alone three times); typecheck, lint and Prettier clean
+- Next: T-080f4 (the setting in the admin). For John: D-152's open question (visitors share the staff site password).
+
 ## 2026-11-30 05:48 CT — W3 (sprint) — T-067f4b The donor's copy: sent after the form is taken
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-067f4b (b2f4358), on autopilot/T-067f4a merged with W1's autopilot/T-067c: when mail is set up and the donor gave an email address, the signed PDF is emailed to them right after the online form is taken, in the background (the thank-you page never waits). Merge conflicts resolved keeping both sides.
