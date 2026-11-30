@@ -571,5 +571,16 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+export {
+  SITE_PASSWORD_TABLE_PRIVILEGES,
+  WRONG_SITE_PASSWORD,
+  lockedSites,
+  readSiteProtection,
+  removeSitePassword,
+  setSitePassword,
+  siteUnlocked,
+  unlockSite,
+} from "./site-passwords.js";
+export type { SiteProtection, UnlockResult } from "./site-passwords.js";
 export { readPublicRecordFiles } from "./public-files.js";
 export type { PublicFile } from "./public-files.js";
