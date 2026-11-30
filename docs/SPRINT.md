@@ -156,6 +156,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0116, D-179, T-086b1, T-086b2 | W6 | T-086b (the map with pins) |
 | S-079 | W6 | T-058c2's review: the rendered-image cache's follow-ups |
 | S-080 | W20 | S-055's review: what the migrated-and-empty check doesn't compare (constraints, defaults, grants, owners) |
+| S-081, S-082 | W14 | T-058a's review: the staff downloads' cap counted from the check (S-081); files added to a published asset under D-140's approval step (S-082) |
 | migration 0111, D-175, T-088i1, T-088i2 | W6 | T-088i (0111 redefines `public_site_page` for exhibits, as 0108 does for global blocks: whichever merges later must keep both) |
 | S-076, T-085a to T-085c | W6 | the two accession screen sets (S-076); T-085 |
 | T-081a to T-081c | build run | T-081 (no migration or decision number needed: a T-081a note under D-132) |
