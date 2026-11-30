@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:39 CT — W8 — T-088e2 Site media: served on the public host and used by page blocks
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: migration 0110 (`public_site_media`), `GET /site/media/:id` on the site's own host under the logo's scan rules, a `media` page block checked to be the site's own image; the admin's Pages tab edits it by ID. Branch autopilot/T-088e2 (1b354e5e), base autopilot/T-088e1.
+- Decisions: D-171 extended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 274 tests across api, service, db, core and admin passed; typecheck, lint, Prettier clean
+- Next: T-088e3 (the Media tab)
+
 ## 2026-11-30 11:37 CT — W6 — T-086c Theme blocks: added and edited in the Pages tab
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: the Pages tab offers the decade bar, film strip, departure board and postcard with their settings. Branch autopilot/T-086c (92e45ac), on T-085c merged with T-086a.
