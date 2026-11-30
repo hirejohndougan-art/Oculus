@@ -1658,24 +1658,39 @@ function wholeNumber(n: unknown, min: number, max: number): n is number {
 }
 
 /**
- * Box-averages `k` × `k` blocks of a region straight from the decoded
- * image, so the full-size region is never copied: the result is at most
- * the region's size divided by `k` (a block cut by the region's edge
- * averages what it has).
+ * The block size on each side for `reduceRegion`: the largest power of two
+ * that still leaves at least the output's size on that side, chosen per
+ * side, so the reduced copy is under twice the output on each side even
+ * when the size changes the region's shape (Stage 2 review: one `k` for
+ * both sides made `full/1,2501` of a 10,000 × 5,000 image copy it whole).
  */
-function reduceRegion(image: Rgba, job: RegionJob, k: number): Rgba {
-  const width = Math.max(1, Math.floor(job.w / k));
-  const height = Math.max(1, Math.floor(job.h / k));
+export function regionBlocks(job: RegionJob): { readonly kx: number; readonly ky: number } {
+  let kx = 1;
+  while (job.w / (kx * 2) >= job.width) kx *= 2;
+  let ky = 1;
+  while (job.h / (ky * 2) >= job.height) ky *= 2;
+  return { kx, ky };
+}
+
+/**
+ * Box-averages `kx` × `ky` blocks of a region straight from the decoded
+ * image, so the full-size region is never copied: the result is at most
+ * the region's size divided by `kx` and `ky` (a block cut by the region's
+ * edge averages what it has).
+ */
+function reduceRegion(image: Rgba, job: RegionJob, kx: number, ky: number): Rgba {
+  const width = Math.max(1, Math.floor(job.w / kx));
+  const height = Math.max(1, Math.floor(job.h / ky));
   const src = image.data;
   const sw = image.width;
   const out = new Uint8Array(width * height * 4);
   const sums = new Float64Array(4);
   for (let oy = 0; oy < height; oy++) {
-    const y0 = job.y + oy * k;
-    const y1 = oy === height - 1 ? job.y + job.h : Math.min(job.y + job.h, y0 + k);
+    const y0 = job.y + oy * ky;
+    const y1 = oy === height - 1 ? job.y + job.h : Math.min(job.y + job.h, y0 + ky);
     for (let ox = 0; ox < width; ox++) {
-      const x0 = job.x + ox * k;
-      const x1 = ox === width - 1 ? job.x + job.w : Math.min(job.x + job.w, x0 + k);
+      const x0 = job.x + ox * kx;
+      const x1 = ox === width - 1 ? job.x + job.w : Math.min(job.x + job.w, x0 + kx);
       sums.fill(0);
       for (let y = y0; y < y1; y++) {
         let i = (y * sw + x0) * 4;
@@ -1727,10 +1742,8 @@ export async function renderRegion(
   ) {
     throw new ImageRefused("bad_region");
   }
-  // The largest power of two that still leaves at least the output size.
-  let k = 1;
-  while (job.w / (k * 2) >= job.width && job.h / (k * 2) >= job.height) k *= 2;
-  const reduced = reduceRegion(image, job, k);
+  const { kx, ky } = regionBlocks(job);
+  const reduced = reduceRegion(image, job, kx, ky);
   return jpeg.encode(bilinear(reduced, job.width, job.height), QUALITY).data;
 }
 

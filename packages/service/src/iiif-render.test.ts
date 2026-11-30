@@ -4,7 +4,7 @@
 // decoder processes as thumbnails.
 import { afterAll, describe, expect, it } from "vitest";
 import { decodeJpeg, makeJpeg, makePng } from "./images.fixtures.js";
-import { ImageRefused, renderRegion, type RegionJob } from "./thumbnail-worker.js";
+import { ImageRefused, regionBlocks, renderRegion, type RegionJob } from "./thumbnail-worker.js";
 import { createThumbnailRenderer, type ThumbnailRenderer } from "./thumbnails.js";
 
 const renderers: ThumbnailRenderer[] = [];
@@ -72,6 +72,28 @@ describe("renderRegion", () => {
       }),
     );
     expect([odd.width, odd.height]).toEqual([7, 300]);
+  });
+
+  it("reduces each side on its own, so a size of another shape never copies the region whole", async () => {
+    // Stage 2 review: one block size for both sides kept full/1,2501 of a
+    // 10,000 × 5,000 image at k = 1, a 200 MB copy.
+    const job = { x: 0, y: 0, w: 10_000, h: 5_000, width: 1, height: 2_501 };
+    const { kx, ky } = regionBlocks(job);
+    expect(Math.floor(job.w / kx)).toBeLessThan(2 * job.width);
+    expect(Math.floor(job.h / ky)).toBeLessThan(2 * job.height);
+    expect([kx, ky]).toEqual([8192, 1]);
+    // And it still draws the asked size from a stretched request.
+    const out = decodeJpeg(
+      await renderRegion("image/png", makePng(64, 32), {
+        x: 0,
+        y: 0,
+        w: 64,
+        h: 32,
+        width: 1,
+        height: 20,
+      }),
+    );
+    expect([out.width, out.height]).toEqual([1, 20]);
   });
 
   it("refuses anything outside the image, upscaling, past the output limits or not whole numbers", async () => {
