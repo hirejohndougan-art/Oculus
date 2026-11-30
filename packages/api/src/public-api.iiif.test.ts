@@ -75,15 +75,20 @@ const asset = (title: string) => ({
   fields: { rights: { uri: INC } },
 });
 
-async function upload(record: string, body: Buffer, name: string): Promise<string> {
+async function upload(
+  record: string,
+  body: Buffer,
+  name: string,
+  session = token,
+): Promise<string> {
   const r = await staff.inject({
     method: "POST",
     url: `/api/records/${record}/files`,
     headers: {
       host: "localhost",
       origin: ADMIN,
-      cookie: `${OCULUS_COOKIES.session}=${token}`,
-      [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+      cookie: `${OCULUS_COOKIES.session}=${session}`,
+      [CSRF_HEADER]: csrfTokenFor(session) ?? "",
       "content-type": "application/octet-stream",
       "if-match": '"v1"',
       [FILE_NAME_HEADER]: encodeURIComponent(name),
@@ -375,6 +380,72 @@ describe("the IIIF routes' limits and headers (T-058c3's review)", () => {
     } finally {
       open();
       await limited.close();
+    }
+  });
+});
+
+// S-089a: the IIIF routes and the download route share one check, so an
+// item shared into the site has its image service there, by its home's rules.
+describe("a shared item's images (S-089a)", () => {
+  it("serves them from the home organization's copy while the share stands", async () => {
+    const home = { organizationId: w.b, actor: actorOf(w.root) };
+    ok(
+      await w.service.saveDublinCoreMapping(
+        home,
+        "t-asset",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const tokenB = (await fullSession(w.db, w.root, w.b)).token;
+    const item = await makeAs(w, w.b, w.b1, asset("An invented library photograph"));
+    const image = await upload(item, makeJpeg(640, 400), "Library private name.jpg", tokenB);
+    const draftItem = await makeAs(w, w.b, w.b1, asset("An invented library draft"));
+    const draftImage = await upload(draftItem, makeJpeg(60, 40), "draft.jpg", tokenB);
+    await publishAs(w, w.b, item);
+    const share = ok(
+      await w.service.offerRecord(
+        { ...home, siteId: w.b1 },
+        { recordId: item, targetOrganizationId: w.a, targetSiteId: w.a1 },
+      ),
+    );
+    const at = base(item, image);
+    const unknown = await get("/no-such-path");
+    // Offered but not accepted: nothing.
+    for (const path of [`${at}/info.json`, `${at}/full/max/0/default.jpg`, at]) {
+      const r = await get(path);
+      expect([r.statusCode, r.body], path).toEqual([404, unknown.body]);
+    }
+    ok(
+      await w.service.acceptShare(
+        { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 },
+        share.id,
+      ),
+    );
+    const info = await get(`${at}/info.json`);
+    expect(info.statusCode, info.body).toBe(200);
+    // The library has no public host here: the service is under this host.
+    expect(info.json()).toMatchObject({ id: `${PUBLIC}${at}`, width: 640, height: 400 });
+    expect(info.body).not.toContain("Library private name");
+    const full = await get(`${at}/full/max/0/default.jpg`);
+    expect(full.statusCode).toBe(200);
+    expect(decodeJpeg(full.rawPayload)).toMatchObject({ width: 640, height: 400 });
+    expect((await get(at)).statusCode).toBe(303);
+    // Only the shared item's own files: not the library's other records',
+    // and not this organization's files under the shared item's ID.
+    for (const path of [
+      `${base(item, draftImage)}/info.json`,
+      `${base(draftItem, draftImage)}/info.json`,
+      `${base(item, ids.image ?? "")}/info.json`,
+      `${base(item, ids.image ?? "")}/full/max/0/default.jpg`,
+    ]) {
+      const r = await get(path);
+      expect([r.statusCode, r.body], path).toEqual([404, unknown.body]);
+    }
+    // Once the home site takes the share back, nothing.
+    ok(await w.service.withdrawShare({ ...home, siteId: w.b1 }, share.id));
+    for (const path of [`${at}/info.json`, `${at}/full/max/0/default.jpg`, at]) {
+      expect((await get(path)).statusCode, path).toBe(404);
     }
   });
 });
