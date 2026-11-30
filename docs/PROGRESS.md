@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:56 CT — W8 — T-088j2 News and events on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: migration 0114's public functions; /news, /news/<address>, /events and /events/<id> drawn on the site's host, published items only, times in the organization's zone; news and events reserved as page addresses. Branch autopilot/T-088j2 (ddba6187), base autopilot/T-088j1.
+- Decisions: D-176 extended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 301 tests across api, service, db and core passed; typecheck, lint, Prettier clean
+- Next: T-088j3 (importing events), T-088j4 (admin)
+
 ## 2026-11-30 11:55 CT — W7 — T-088j3 Events: importing another site's published events (D-028)
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: `GET /api/sites/:id/events/importable` (other sites' published, coming events, any organization: content plus site and organization names only) and `POST /api/sites/:id/events/import` (a draft copy noting where it came from). S-078 filed: leave locked sites' events out once T-080f2 merges. Branch autopilot/T-088j3 (8245f6e8), base autopilot/T-088j1.
