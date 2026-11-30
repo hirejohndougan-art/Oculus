@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:37 CT — W6 — T-086c Theme blocks: added and edited in the Pages tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the Pages tab offers the decade bar, film strip, departure board and postcard with their settings. Branch autopilot/T-086c (92e45ac), on T-085c merged with T-086a.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 264 passed; typecheck, lint, Prettier clean
+- Next: the first ready task on the roadmap
+
 ## 2026-11-30 11:36 CT — W7 — T-088c4a Search and sharing: the sitemap
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: T-088c4 split into T-088c4a and T-088c4b. `/sitemap.txt` on public hosts (home, live pages, records public on the site from the Subjects background count, at most 50,000), named in `robots.txt`; none while the site asks not to be indexed. Branch autopilot/T-088c4a (4000fbd3), base autopilot/T-088c2.
