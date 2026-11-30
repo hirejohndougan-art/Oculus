@@ -1,6 +1,6 @@
 -- Files of a published asset behind the approval step (S-082, D-181).
--- Numbered 0132, reserved in docs/SPRINT.md above main's highest and every
--- reservation listed there. Built on 0120 (the step) and 0076 (the public
+-- Numbered 0138 (0132 on its branch; renumbered at the merge, after main's
+-- 0133 and the reservations in docs/SPRINT.md). Built on 0120 (the step) and 0076 (the public
 -- sites' read of a record's files).
 --
 -- Since 0076 a file attached to an already published digital asset was

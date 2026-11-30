@@ -32,7 +32,7 @@
  * files are their own rows (0038). `If-Match` only makes sure the person
  * attached to the asset as they last saw it.
  *
- * Behind the approval step (S-082, D-181, migration 0132): while the step
+ * Behind the approval step (S-082, D-181, migration 0138): while the step
  * is on, a file attached to a published asset is **held** (the database
  * writes the hold with the file's row, and the public sites don't list the
  * file until someone who may publish the asset approves it), and taking a
@@ -1354,7 +1354,7 @@ export function fileOperations(
               undefined,
               untouchable(touched),
             );
-            // Whether the database held it (0132's trigger: the asset is
+            // Whether the database held it (0138's trigger: the asset is
             // published and the approval step is on).
             const held = (await waitingFileHold(tx, who.organizationId, file.id)) !== undefined;
             return { ok: true, value: Object.freeze({ file, created: true, held }) };

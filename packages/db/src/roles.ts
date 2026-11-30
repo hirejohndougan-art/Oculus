@@ -109,8 +109,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // proposed, then decided once; never deleted (0121's guard).
   ...PENDING_CHANGE_TABLE_PRIVILEGES,
   // Held changes of a published asset's files (S-082, D-181): the attach
-  // hold is written by 0132's trigger as the writer, a removal is asked for
-  // here; decided once, never deleted (0132's guard).
+  // hold is written by 0138's trigger as the writer, a removal is asked for
+  // here; decided once, never deleted (0138's guard).
   ...FILE_HOLD_TABLE_PRIVILEGES,
   // Storage (T-018d, D-115): levels and locations made and changed, never
   // deleted; moves insert only (a mistake is put right by a later move).

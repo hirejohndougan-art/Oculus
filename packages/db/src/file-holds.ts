@@ -1,7 +1,7 @@
 /**
  * Held changes of a published asset's files while the approval step is on
- * (S-082, D-181, migration 0132). STAFF ONLY. The database writes an
- * `attach` hold itself with the file's row (0132's trigger); the service
+ * (S-082, D-181, migration 0138). STAFF ONLY. The database writes an
+ * `attach` hold itself with the file's row (0138's trigger); the service
  * asks for a `remove` hold, and decides who may see, approve, reject or
  * withdraw one. This module only stores and reads.
  */
@@ -85,7 +85,7 @@ function checkOrganization(organizationId: unknown): void {
 
 /**
  * Asks for a file to be taken off its asset, waiting. `undefined` when a
- * change of the file is already waiting (0132's one-waiting index).
+ * change of the file is already waiting (0138's one-waiting index).
  */
 export async function insertFileRemovalHold(
   tx: Queryable,

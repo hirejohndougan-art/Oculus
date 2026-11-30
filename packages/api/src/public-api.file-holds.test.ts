@@ -1,5 +1,5 @@
 // Files of a published asset behind the approval step (S-082, D-181,
-// migration 0132), tried from both sides: staff attach and remove over the
+// migration 0138), tried from both sides: staff attach and remove over the
 // staff routes, and a visitor reads the public host through the public
 // reader. While the step is on, a Scanner's upload to a published asset is
 // not listed, not downloadable and not an image service until someone who
@@ -488,7 +488,7 @@ describe("taking a file off a published asset while the approval step is on (S-0
   });
 });
 
-describe("the hold rows (0132)", () => {
+describe("the hold rows (0138)", () => {
   it("refuse a bad address, a body, and a hold that doesn't exist alike", async () => {
     expect((await decide("not-an-id", "approve", "manager")).status).toBe(404);
     expect((await decide(newSiteId(), "approve", "manager")).status).toBe(404);
