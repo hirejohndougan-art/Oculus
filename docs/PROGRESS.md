@@ -3,6 +3,14 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
+## 2026-11-30 17:25 CT — W24 — S-103a and T-073a: reviews stopped by Stage 2b
+- Result: built, not reviewed (handed to the merge trains: integrate-S-103a, integrate-T-073a)
+- What changed: nothing on main but the two roadmap lines and the merge lock set back to FREE. S-103a's review was finished (one bug fixed with tests: a confirmed save on its way could be cancelled, unlocking the form under it) and its full gate passed (6073) on main at 32b4d58a; not merged, as John asked at 17:17 CT. T-073a's two commits were carried onto main and one hole fixed with tests (saving contact details told another site's agent from a missing one).
+- Decisions: D-156 amended on integrate-T-073a
+- Review: one independent review each; findings and what is left are on the roadmap lines (S-083 for the accession list's `next` and `before`)
+- Gate: S-103a PASS on its branch · tests_passing 6073 there (main's floor unchanged) · T-073a not run in full
+- Next: W24 builds not-started tasks
+
 ## 2026-11-30 17:22 CT — W12 — T-066c Deed signed: date and who in the change log (review finished; handed to the merge trains under Stage 2b)
 - Result: reviewed, not merged (Stage 2b: the trains merge it from integrate-T-066c)
 - What changed: on integrate-T-066c (W4's autopilot/T-066c with main): the deed log's backfill is written from the kept versions; a stored day that isn't one, or an accession with no deed status, no longer stops the migration or a save; the panel shows the signing day as it stands; people are named as the audit trail names them; the history is read by version; an upgrade test with seeded accessions; the other-site check covers the deed history. Migration 0146 (was 0078).
