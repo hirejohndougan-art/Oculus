@@ -110,7 +110,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | Number | Reserved by | For |
 |---|---|---|
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
-| migration 0127 | W15 | T-059c2's review: its migration 0077 renumbered above main's highest and every reservation |
+| migration 0127 | W15 | T-059c2 (used: its migration 0077 renumbered in review) |
 | S-096, S-097 | W15 | T-059c2's review: S-096 the staff-only mark of imported units shown in the admin and checked at publish; S-097 large EAD imports as a background job |
 | T-089 | John's answers (2026-11-30, W1) | Deed form's own wording in the template's language |
 | migration 0097, D-158, T-067c2c1 and T-067c2c2 | W1 | T-067c2c |
@@ -180,12 +180,13 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-178, S-078 | W7 | T-088j3 (S-078: leave locked sites' events out once T-080f2 merges) |
 | S-081 | W10 | the database refuses an identifier change without a version (from S-061's review; filed on integrate-S-061) |
 | S-083 | W16 | S-059a's review: the accession list's paging and cost for someone on some sites, and `duplicate_number` across sites (S-081 is listed twice above, by W14 and by W10: whichever merges second renumbers) |
-| migration 0130 (was 0067) | build run | T-059b's review: main passed 0067 before it merged, so its migration moves above main's highest and every reservation |
+| ~~migration 0130~~ (released) | build run | T-059b: its review removed the migration (no public reader listing function), so 0130 is unused |
 | S-093 | build run | T-074a's review: tests that decode real AC data in subsampled and progressive JPEGs |
 | S-091 | W12 | T-019d1's review: the whole site's wait after right passwords; rehashing the site's hash |
 | S-099 | W12 | T-019d3's review: a site locked while someone works in it; the unlock page in the end-to-end run |
+| S-100 | W14 | T-070's gate run: the desktop settings-folder tests and a world-writable temporary folder |
 | migration 0123, S-092 | W10 | S-061's renumbering (was 0068; main passed it); S-092 the database refusing an identifier change without a version (from S-061's review) |
-| migration 0125 (was 0118, was 0071; 0118 released, unused), S-084 | W14 (second session) | S-040a's review (renumbered again when main reached 0120 first): main reached 0076 before S-040a merged, so its migration moves above main's highest and every reservation (step 2), and it now also redefines `public_record_files` (0076) to carry the released mark; S-084: follow-ups for released files |
+| migration 0135 (was 0125, 0118 and 0071; 0125 and 0118 released, unused), S-084 | W14 (second session) | S-040a's review (renumbered each time main passed it: at 0120, then at 0128): main reached 0076 before S-040a merged, so its migration moves above main's highest and every reservation (step 2), and it now also redefines `public_record_files` (0076) to carry the released mark; S-084: follow-ups for released files |
 | S-095 | W12 | T-066a and S-059b's review: deed scans' follow-ups |
 | migration 0133 (was 0124, was 0075; 0124 released, unused) | W12 | T-066a's review: main reached 0126 before T-066a merged, so its deed-scan migration moves above main's highest and every reservation again |
 | migration 0119 (was 0070) | W12 | T-018b's review: main reached 0117 before T-018b merged, so its loans migration moves above main's highest and every reservation. Used: on main as `0119_loans.sql`. Branches built on autopilot/T-018b (T-066a and what follows it) still name `0070_loans.sql`: merging main renames it |
@@ -195,17 +196,21 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-090 | W16 | T-069g's review: the paper deed form's follow-ups (the organization's signature on paper, a tagged PDF, fonts for other scripts) |
 | S-087 | W11 | T-069b's review: points in the starter deed wording for the attorney's review (needs John) |
 | Q-14 | W13 | T-078's review: OAI-PMH's deleted headers and D-133 (for John) |
+| S-104, S-105 | W13 | S-043b's review: one read's long JS ending other reads' connections; OAI-PMH skips while the whole database is slow |
 | S-088 | W18 | S-034c's review: the settings check's limits and per-database pruning (filed) |
 | migration 0120 (was 0080), migration 0121 (was 0082) | W13 (second session) | T-035a's and T-035b1's reviews: main reached 0117 before T-035a merged, so both move above main's highest and every reservation (step 2); T-035b2 and T-049, built on them, follow |
 | S-094 | W18 | S-060's review: the restore's sign-out window, and the smaller notes |
 | S-098 | W13 (second session) | T-049's review: show what a proposed change changes before it is approved |
 | migration 0129 (was 0057) | W18 | T-041a's review: custom roles' migration moves above main's highest |
-| migration 0131, D-180 | F1 | S-077: the file jobs' views built from a list of kinds of file that each migration adds to |
+| D-180 | F1 | S-077 (D-180 used, on autopilot/S-077; migration 0131 released, unused) |
 | migration 0132, D-181, S-100 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-100 its follow-up task, if one is needed) |
 | D-182, S-101 | F4 | S-081 (S-101 its follow-up task, if one is needed) |
-| migration 0134, D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (released if unused) |
+| D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (D-183 used, on autopilot/S-094a; migration 0134 released, unused) |
 | D-183, S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (S-102 its follow-up task, if one is needed) |
+| D-184 | W25 | S-068: the validator the tests check EAD3 exports with (released if unused) |
 | S-103 | W20 | T-047a's review: the ID number and template screens' follow-ups |
+| S-106, D-185 | P2a | S-104 and S-105 (S-106 their follow-up task, D-185 a decision entry; each released if unused) |
+| S-107, D-186, D-187 | P2b | S-094b (D-186) and S-083 (D-187); S-107 a follow-up task (each released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
