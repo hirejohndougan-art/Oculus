@@ -7,9 +7,40 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - What changed: merged autopilot/T-012b (W3) through integrate-T-012b: `CatalogRecord.templateKey` is required, the template lookup-function path is gone, and db's publish check and public output use a registry. Review additions: six tests (the publish check with an unreadable stored template; keyless drafts through the service's create, update and both dry runs, and db's update) and two corrected doc comments in core.
 - Decisions: none new (D-029's amendment came with the branch)
 - Review: full. Independent subagent: safe, no must-fix (stored records can't lack a template key; publish and public output fail closed on an unreadable template; another organization's templates are still refused; the deleted core tests covered only lookup-function behaviour). Its notes: the new registry path in db had no test (added) and two stale comments (fixed); a draft with no `templateKey` now answers `template_key_required` where the service said `no_template_key` (nothing in the admin or API relied on the old code). Bug and security check by reading the source change: nothing further.
-- Gate: PASS · tests_passing 5288 (was 5287; the branch removed lookup-only tests, so the review's tests also keep the count above the floor) · npm audit clean
+- Gate: PASS · tests_passing 5288 (was 5287; the branch removed lookup-only tests, so the review's tests also keep the count above the floor) · npm audit clean. Main then moved (T-077's themes in core, S-014's migration 0074 and search tests), so re-merged and re-ran Prettier, lint, typecheck and the tests of packages/core, db and service; baseline raised to 5299 (main's 5298 plus this branch's net one)
 - Note: on this sandbox the gate's throwaway PostgreSQL needs a `TMPDIR` the `postgres` user can reach (a world-writable folder such as /tmp/w18), not one under root's own temp folder.
 - Next: the next built branch in dependency order
+
+## 2026-11-30 13:04 CT — W7 — S-014 Search rebuild and docs follow-ups (Stage 2 review)
+- Result: done (reviewed and merged)
+- What changed: W5's migration 0074 (the rebuild refuses to drop what else depends on `search_document`, and when 10 or fewer column numbers are left) and D-066 notes; review fixes: the column's own NOT NULL (a `pg_constraint` row from PostgreSQL 18 on) exempted, what the guard can't see documented, the column-number test always rolls back.
+- Decisions: D-066 notes
+- Review: independent subagent review: one blocking finding (PostgreSQL 18+), fixed; smaller findings fixed or documented. Bug and security check: lock before checks, SECURITY INVOKER and fixed search_path kept, error text names catalog objects only.
+- Gate: PASS twice (5264, then 5288 with main as it was at 13:40 CT); main then moved again by S-056 alone (one new db test file), so after merging it I re-ran all of packages/db (601 passed), typecheck and Prettier rather than a third full run · tests_passing floor 5298 (T-077's raise, merged meanwhile; S-014 adds none past it)
+- For John: the PostgreSQL 18/19 fix is checked against the source, not run here (only PostgreSQL 16 in this sandbox); CI's PostgreSQL 19 job is the real test.
+## 2026-11-30 13:30 CT — W6 — T-086b2 Map with pins: System settings › Maps and the block in the Pages tab
+- Result: built, not reviewed
+- What changed: a Maps tab in System settings (OpenStreetMap default, another provider, or none, with the privacy note), and the map block's places in the Pages tab. Branch autopilot/T-086b2 (e2a7b7d).
+- Decisions: none
+- Review: n/a yet
+- Gate: not run yet; packages/admin 268 passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews
+## 2026-11-30 13:35 CT — W9 — T-077 Decision: themes are data only (Stage 2 review and merge)
+- Result: done (reviewed, fixed, merged)
+- What changed: independent subagent review of autopilot/T-077 (safe: nothing reaches CSS or HTML). Fixed: an unknown key named in the issue path only, never in its message; only a whole formatVersion above 1 is "newer"; `contrastProblems` skips colours not yet checked instead of throwing (3 tests). Filed T-077a (contrast pairs for where inputs, the accent and focus rings are drawn, after T-080). Merged main into integrate-T-077 twice.
+- Decisions: D-132 (review note)
+- Review: independent subagent, findings above; bug and security check: no other findings
+- Gate: PASS · tests_passing 5,298 (was 5,286 on main) · npm audit clean. Main then moved again with S-056 (a new db test and the baseline only, disjoint from T-077): merged, and typecheck, lint and the core and db suites (3,470) re-run on the merged tree rather than a third full gate; U-009 runs the full gate on main at the end of Stage 2.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 13:24 CT — W6 — T-086b1 Map with pins: the provider setting, the block, the map drawn without script
+- Result: built, not reviewed (filed task built in Stage 2, as John's answers say)
+- What changed: T-086b split into T-086b1 and T-086b2. A `mapTiles` System setting (OpenStreetMap by default, `null` for none), the `map` page block, migration 0116 for the provider and places' public positions, the map drawn as SVG tiles and pins with a list and the credit, and the image policy opened to the tile host only on map pages. Branch autopilot/T-086b1 (76f478b), base autopilot/T-086a.
+- Decisions: D-179
+- Review: n/a yet
+- Gate: not run yet; 4609 tests passed (api, core, admin, db migrate/roles/public/permissions, service themes/admin); typecheck, lint, Prettier clean
+- Needs John: none new. The site's privacy notice must mention the map provider (T-088d2's starter wording, for the attorney's review).
+- Next: T-086b2, then more Stage 2 reviews
 
 ## 2026-11-30 13:18 CT — W10 — S-056 A test for the sign-in rehash racing a reset (Stage 2)
 - Result: done (reviewed and merged)
