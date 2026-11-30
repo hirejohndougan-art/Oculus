@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 05:04 CT — W3 (sprint) — S-075 Rescan kept EAD originals after a signature update
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-075 (S-074 and T-066a merged): with a files store, an EAD import also places its original in the store in its transaction (file lock, trash restore, the organization's total, scan queued); migration 0090 adds `ead_imports.in_store` and includes such originals in `stored_contents` and `stored_content_kept`, so the queue scans them, "Scan every file again" reaches them and the purge never takes them; handing an original out follows its scan (`scan_pending`, `scan_failed`, `quarantined`). 1 service test covering store, total, queue, rescan and quarantine.
+- Decisions: D-142 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); db, service and api tests passed (2171); typecheck, lint and Prettier clean
+- Next: the next ready task. For John: S-074 and S-075 together do what you asked: scanned before it is kept, and kept in the files store so it is rescanned.
+
 ## 2026-11-30 04:58 CT — W1 (sprint) — T-080e Public pages: person, group and place
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-080e (3dd2d48), on autopilot/T-080c: migration 0093 `public_records_naming` for the public reader (candidate records linking to an agent or place); an agent's or place's page lists, 25 a page, the published records whose own public output links to it, never through a staff-only link.
