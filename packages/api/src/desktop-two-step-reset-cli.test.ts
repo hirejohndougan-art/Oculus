@@ -209,13 +209,13 @@ describe("npm run desktop:two-step-reset", () => {
 
   it("updates a database that never got this release's changes, backing it up first", async () => {
     // A stuck install: the launcher refuses (key lost) before it migrates,
-    // so the database stops just short of 0073.
+    // so the database stops just short of 0117.
     const old = await freshDatabase();
     const dir = mkdtempSync(join(tmpdir(), "oculus-2sr-migrations-"));
     const oldDb = openDatabase(old.url, { max: 2 });
     try {
       for (const name of readdirSync(defaultMigrationsDir())) {
-        if (name < "0073_") copyFileSync(join(defaultMigrationsDir(), name), join(dir, name));
+        if (name < "0117_") copyFileSync(join(defaultMigrationsDir(), name), join(dir, name));
       }
       await migrate({ connectionString: old.url, dir });
       const set = await setUpFirstInstall(oldDb, {

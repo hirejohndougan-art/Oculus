@@ -1,5 +1,5 @@
 // The way out when the secret key is truly lost (S-034g, D-129, migration
-// 0073): set-ups sealed with a key nobody has are revoked by the owner, with
+// 0117): set-ups sealed with a key nobody has are revoked by the owner, with
 // a key-loss row in the same transaction; everyone is signed out and the
 // change log says so. The writer role can't do any of it. Every person,
 // address and key is invented.

@@ -1,6 +1,6 @@
 /**
  * A way out when the secret key is truly lost (S-034g, D-129; migration
- * 0073). Two-step set-ups are sealed with `OCULUS_SECRET_KEY` (D-077); a set-up
+ * 0117). Two-step set-ups are sealed with `OCULUS_SECRET_KEY` (D-077); a set-up
  * sealed with a key nobody has can never check a code again, and an admin
  * reset needs a system admin's own second step. `revokeLostKeySecondFactors`
  * revokes every live set-up sealed with a key not in `keptKeyIds` (their

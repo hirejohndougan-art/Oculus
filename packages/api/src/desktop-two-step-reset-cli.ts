@@ -19,7 +19,7 @@
  * address, else the app's), never one from the environment. It must connect
  * as the owner: the database lets set-ups be revoked this way only in a
  * transaction that records the key loss, which the app's own role can't
- * (migration 0073). It asks for a typed confirmation, since it can't be
+ * (migration 0117). It asks for a typed confirmation, since it can't be
  * undone short of restoring a backup.
  *
  * A stuck install may never have had this release's database changes (the

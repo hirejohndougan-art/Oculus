@@ -1,6 +1,6 @@
 -- A way out when the desktop's secret key is truly lost (S-034g, D-129).
--- Numbered 0073 above main's 0058 and the sprint's reservations (0071 for
--- S-040a, 0072 for T-019d).
+-- Built as 0073; renumbered 0117 at its review (main had reached 0074, and
+-- 0117 is above every number the sprint reserved).
 --
 -- Two-step set-ups are sealed with OCULUS_SECRET_KEY (D-077). If that key is
 -- gone (no backup), nobody's authenticator code can be checked again and
