@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:27 CT — W7 — T-088c2 Search and sharing settings on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: `/robots.txt` on public hosts; every public page's head carries the robots (`noindex` when asked), description and Open Graph tags, an item page its own address and description. Sitemap and `og:image` filed as T-088c4. Branch autopilot/T-088c2 (636d153), base autopilot/T-088c1.
+- Decisions: D-169 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); all of packages/api (1314); typecheck, lint, Prettier clean
+- Next: T-088c4 once T-058d's pictures can be merged in; otherwise the next ready task
+
 ## 2026-11-30 11:26 CT — W10 — T-088c3 Search and sharing settings in the admin
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: a "Search and sharing" tab on Design: ask search engines not to list the site (with a note that this hides nothing) and the site's description, saved live through T-088c1's routes. Branch autopilot/T-088c3 (a7929bc3), base autopilot/T-088c1.
