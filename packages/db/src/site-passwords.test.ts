@@ -522,10 +522,10 @@ describe("the audit trail (T-019d3)", () => {
       { records: "all", people: "all" },
       { limit: 50 },
     );
-    const lines = all.entries.filter((e) => e.type === "site_password");
-    expect(
-      lines.map((e) => (e.type === "site_password" ? [e.kind, e.siteId, e.version] : [])),
-    ).toEqual([
+    const lines = all.entries.flatMap((e) =>
+      e.type === "site_password" ? [[e.kind, e.siteId, e.version]] : [],
+    );
+    expect(lines).toEqual([
       ["unlock_failed", siteId, 1],
       ["password_set", siteId, 1],
     ]);
