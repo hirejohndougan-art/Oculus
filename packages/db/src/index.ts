@@ -100,6 +100,7 @@ export {
 export type { OaiCandidate, OaiListOptions, OaiReadOptions, ShownRecord } from "./oai.js";
 export {
   facetsOfSearch,
+  facetsOfSite,
   isDecade,
   isFacetValue,
   publicSearchDocument,

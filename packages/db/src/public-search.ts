@@ -316,6 +316,28 @@ export async function facetsOfSearch(
 ): Promise<SearchFacets> {
   const filters = options.filters ?? {};
   const limitMs = checkSearch(organizationId, siteId, query, filters, options.timeLimitMs);
+  return facetCounts(db, hitsWhere(organizationId, siteId, query, filters), limitMs);
+}
+
+/**
+ * The `FACET_VALUES_SHOWN` commonest values of each facet among everything
+ * the site showed at the last pass (at most `MAX_FACET_HITS` records), for
+ * a page's browse block (T-085b): `facetsOfSearch` with nothing typed and
+ * nothing chosen. Same rules: public values only, no ID.
+ */
+export async function facetsOfSite(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<SearchFacets> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const limitMs = options.timeLimitMs ?? 10_000;
+  if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > 60_000) bad();
+  return facetCounts(db, hitsWhere(organizationId, siteId, "", {}), limitMs);
+}
+
+async function facetCounts(db: Database, where: Sql, limitMs: number): Promise<SearchFacets> {
   return db.transaction(async (tx) => {
     await tx.execute(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(limitMs)}, true)`,
@@ -324,7 +346,7 @@ export async function facetsOfSearch(
       WITH hits AS (
         SELECT d.types, d.subjects, d.decades
         FROM public.public_search_documents d
-        WHERE ${hitsWhere(organizationId, siteId, query, filters)}
+        WHERE ${where}
         LIMIT ${MAX_FACET_HITS}
       ),
       counted AS (
