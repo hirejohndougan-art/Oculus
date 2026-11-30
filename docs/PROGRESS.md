@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:06 CT — W3 (sprint) — T-059c1 EAD import: the dry-run plan in core
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-059c1 (5b6a135, 76e12de): T-059a's core EAD files taken unchanged onto today's main (saxes 6.0.0 with them); new `planEadImport` (core ead-import.ts) turning a read finding aid into archival unit drafts under one chosen template, with the dry-run report (warnings, unmapped, level changes, names, staff-only units, missing required fields, `blocked`) and `fillMissing` for required text and dates; 13 tests. T-059c re-split: c2 is the service save (migration 0077 reserved), c3 the API and admin screen.
+- Decisions: D-132
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2981 tests passed; typecheck, lint and Prettier clean
+- Next: T-059c2 (deps built). Stage 2: merge T-059a before T-059c1. For John: D-132 lets staff fill missing required text and dates with a marked placeholder; worth a look.
+
 ## 2026-11-30 03:04 CT — W5 — T-078 Decision: private records answer as 404; the restricted page is for whole sites or areas
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-078 (ccd6fd0): D-133; a public-api test for records withdrawn or deleted after being public (body and headers equal to the unknown path's 404). No code change needed: the public record route and OAI-PMH already behave this way.
