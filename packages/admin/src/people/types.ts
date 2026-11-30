@@ -158,6 +158,19 @@ export type AuditEntry =
       readonly number: string | null;
     }
   | {
+      /** A deed scan attached to an accession or removed from it (S-095b1). */
+      readonly type: "deed_scan";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "attached" | "removed";
+      readonly accessionId: string;
+      readonly number: string | null;
+      readonly fileId: string;
+      readonly bytes: number;
+    }
+  | {
       readonly type: "share";
       readonly at: string;
       /** `user:<id>`, `automatic` when the record's deletion or move ended it, `other_organization`, or `other_site`. */
