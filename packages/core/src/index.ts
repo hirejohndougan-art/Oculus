@@ -828,3 +828,11 @@ export type {
   HeaderFooterPart,
   SiteHeaderFooter,
 } from "./site-header-footer.js";
+export {
+  MAX_REDIRECT_PATH,
+  MAX_SITE_REDIRECTS,
+  redirectFromPath,
+  redirectTarget,
+  validateSiteRedirect,
+} from "./site-redirects.js";
+export type { SiteRedirect } from "./site-redirects.js";
