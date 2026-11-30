@@ -681,7 +681,19 @@ export function accessionOperations(run: Runner): AccessionOperations {
         if (!may.ok) return may;
         const expected = expectedOf(own(options, "expectedVersion"), false);
         if (expected === undefined) return BAD_VERSION();
-        if (typeof agentId !== "string") return UNKNOWN_CONTACT();
+        if (typeof agentId !== "string" || !isRecordId(agentId)) return UNKNOWN_CONTACT();
+        // Contact details out of the person's sites are missing to them, as
+        // when read (S-059a; T-073a).
+        if (
+          !(await contactConnected(
+            tx,
+            who.organizationId,
+            donorSites(may.access, "donors.view"),
+            agentId,
+          ))
+        ) {
+          return UNKNOWN_CONTACT();
+        }
         if (await deleteDonorContact(tx, who.organizationId, agentId, expected)) {
           return { ok: true, value: Object.freeze({ deleted: true as const }) };
         }
