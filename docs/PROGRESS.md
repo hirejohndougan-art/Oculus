@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 13:25 CT — W13 — T-078 Decision: private records answer as 404 (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-078 (W5's autopilot/T-078 with main): D-133 and its tests. Review fixes: D-133's OAI-PMH sentence was wrong for records marked deleted and understated who sees them; its list of cases lacked shared items and moves; the tests compared headers in only four cases and never tried HEAD. Now every case, shared items included, GET and HEAD, plus an OAI-PMH test for a record deleted after being shown and one taken back before any pass. No code changed: nothing was found to fix.
+- Decisions: D-133 (amended in review)
+- Review: full. Independent subagent: no must-fix, no path tells a private record from an unknown one; three should-fix items in D-133 and test gaps, all done. Own bug and security check: the same result.
+- Gate: PASS · tests_passing 5288 (was 5286) · npm audit clean
+- Needs John: Q-14, whether a site's OAI-PMH should keep listing withdrawn records as "deleted" (ID and date only; recommended: keep).
+- Next: the next built branch in dependency order (T-078 was one of T-080a's bases)
+
 ## 2026-11-30 13:02 CT — W6 — T-058c2 IIIF Image API: rendering regions and sizes, cached (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-058c2 (W4's autopilot/T-058c2 with main) and three review fixes with tests: per-side block sizes in `renderRegion` (`full/1,2501` of a 10,000 × 5,000 image made a 200 MB copy), a rendering finished after its copy was trashed removes itself (it stayed forever), the emptied cache folder goes with the trash, and the trash step tolerates a folder removed meanwhile.
