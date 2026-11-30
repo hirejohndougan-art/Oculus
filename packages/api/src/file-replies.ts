@@ -523,6 +523,8 @@ export function sendFileStream(
   const start = (): void => {
     if (finished || started) return;
     if (opened.errored !== null || (opened.destroyed && !opened.readableEnded)) {
+      // Stopped before its `error` event has run: still a session's end.
+      if (opened.errored instanceof SessionEndedError) cause ??= "session";
       failBeforeStart();
       return;
     }
