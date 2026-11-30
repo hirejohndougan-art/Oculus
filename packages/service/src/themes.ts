@@ -76,6 +76,12 @@ export interface SiteThemeView {
   readonly effective: EffectiveTheme;
   /** Pairs that pass but are close to their minimum. */
   readonly warnings: readonly ContrastFinding[];
+  /**
+   * The site's stored adjustments couldn't be read (a check made stricter
+   * since they were saved): shown as none, so the next save (from
+   * `version`) replaces them (Stage 2 review of T-079a).
+   */
+  readonly unreadableAdjustments?: true;
 }
 
 export interface ThemeOperations {
@@ -256,14 +262,14 @@ export function themeOperations(run: Runner): ThemeOperations {
           }
           const failing: string[] = [];
           for (const site of await sitesUsingTheme(tx, theme.value.key)) {
+            // Adjustments core no longer accepts count as none, as the site's
+            // read shows them (its next save replaces them).
             const adjustments = validateThemeAdjustments(site.adjustments);
             const colors = effectiveTheme(
               theme.value,
               adjustments.ok ? adjustments.value : {},
             ).colors;
-            if (!adjustments.ok || contrastReport(colors).problems.length > 0) {
-              failing.push(site.siteId);
-            }
+            if (contrastReport(colors).problems.length > 0) failing.push(site.siteId);
           }
           if (failing.length > 0) {
             return refusal(
@@ -274,7 +280,17 @@ export function themeOperations(run: Runner): ThemeOperations {
           }
         }
         const written = await writeTheme(tx, theme.value, expected, may.userId);
-        if (!written.ok) return { ok: false, issues: written.issues };
+        if (!written.ok) {
+          // The same path as the check above, whichever found the conflict.
+          return {
+            ok: false,
+            issues: written.issues.map((i) =>
+              i.code === "version_conflict"
+                ? issue(["options", "expectedRevision"], i.code, i.message)
+                : i,
+            ),
+          };
+        }
         return {
           ok: true,
           value: Object.freeze({
@@ -296,8 +312,14 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (stored === undefined) return { ok: true, value: null };
         const row = await readTheme(tx, stored.themeKey);
         const theme = row === undefined ? undefined : checked(row.theme);
-        const adjustments = validateThemeAdjustments(stored.adjustments);
-        if (theme === undefined || !adjustments.ok) return UNREADABLE();
+        if (theme === undefined) return UNREADABLE();
+        const read = validateThemeAdjustments(stored.adjustments);
+        // Adjustments core no longer accepts are shown as none, with the
+        // stored version, so the next save can replace them.
+        const adjustments: { ok: true; value: ThemeAdjustments } = read.ok
+          ? read
+          : { ok: true, value: {} };
+        const unreadable = read.ok ? {} : { unreadableAdjustments: true as const };
         const result = view(theme, adjustments.value, stored.version);
         // Stored settings that now fail (a check made stricter since) are shown
         // with their problems as warnings; the next save must fix them.
@@ -311,10 +333,11 @@ export function themeOperations(run: Runner): ThemeOperations {
               version: stored.version,
               effective,
               warnings: Object.freeze([...result.problems]),
+              ...unreadable,
             }),
           };
         }
-        return { ok: true, value: result.value };
+        return { ok: true, value: Object.freeze({ ...result.value, ...unreadable }) };
       });
     },
 

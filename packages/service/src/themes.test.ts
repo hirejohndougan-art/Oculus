@@ -512,6 +512,81 @@ describe("the tables", () => {
   });
 });
 
+describe("review fixes (T-079a, Stage 2, W9)", () => {
+  it("show stored adjustments core no longer accepts as none, with the version to save from", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: { colors: { link: "#0b3d5c" } } },
+        { expectedVersion: 0 },
+      ),
+    );
+    // Adjustments a later, stricter check refuses (written past the service).
+    await s.owner.execute(sql`
+      UPDATE public.site_themes SET adjustments = '{"css":"x"}'::jsonb, version = version + 1
+      WHERE site_id = ${w.site}::uuid`);
+    const read = ok(await service.readSiteTheme(as_(w, w.manager), w.site));
+    expect(read?.unreadableAdjustments).toBe(true);
+    expect(read?.adjustments).toEqual({});
+    expect(read?.version).toBe(2);
+    // A new version of the theme isn't blocked by them.
+    ok(
+      await service.installTheme(as_(w, w.root), themeFile(key, {}, "1.1.0"), {
+        expectedRevision: 1,
+      }),
+    );
+    // And the next save replaces them.
+    const saved = ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: {} },
+        { expectedVersion: 2 },
+      ),
+    );
+    expect(saved.version).toBe(3);
+    expect(ok(await service.readSiteTheme(as_(w, w.manager), w.site))?.unreadableAdjustments).toBe(
+      undefined,
+    );
+  });
+
+  it("name a version conflict on install at one path, whichever check finds it", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    const again = await service.installTheme(as_(w, w.root), themeFile(key), {
+      expectedRevision: 0,
+    });
+    expect(again.ok ? [] : again.issues.map((i) => [i.code, i.path])).toEqual([
+      ["version_conflict", ["options", "expectedRevision"]],
+    ]);
+  });
+
+  it("start every theme at revision 1 and every site's settings at version 1, in the database too", async () => {
+    await ready();
+    const w = await world();
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.themes (key, revision, theme, installed_by)
+        VALUES ('invented-fifty', 50,
+                '{"format":"oculus-theme","key":"invented-fifty"}'::jsonb, ${w.root}::uuid)`),
+    ).rejects.toThrow(/first install is revision 1/);
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.site_themes (organization_id, site_id, theme_key, version, changed_by)
+        VALUES (${w.org}::uuid, ${w.site}::uuid, ${key}, 5, ${w.root}::uuid)`),
+    ).rejects.toThrow(/first theme settings are version 1/);
+  });
+});
+
 describe("theme changes in the change log (S-073, D-144)", () => {
   async function trail(w: World, scope: { records: "all" | SiteId[]; system: boolean }) {
     const page = await readAuditTrail(

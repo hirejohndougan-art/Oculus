@@ -55,6 +55,7 @@ function record(id: string, fields: Record<string, unknown>): Record<string, unk
     organizationId: ORG,
     id,
     title: "Postcard",
+    templateKey: "objects",
     createdAt: T,
     updatedAt: T,
     fields,
@@ -668,6 +669,20 @@ describe("identifierTypeChanges", () => {
       }),
     );
     expect(summary(staffOnly)).toEqual([["made_staff", true, [C]]]);
+    // A record that names no template is refused, never matched by its kind
+    // against every template (T-012b).
+    const keyless = record(A, value);
+    Reflect.deleteProperty(keyless, "templateKey");
+    expect(
+      codes(
+        identifierTypeChanges(pub, BOX, {
+          identifierTypes: [ACCESSION, pub],
+          identifiers: [],
+          records: [keyless],
+          templates: [tpl("public-objects", "public")],
+        }),
+      ),
+    ).toEqual(["invalid_entry"]);
   });
 
   it("without records, every change that could affect records needs confirmation", () => {

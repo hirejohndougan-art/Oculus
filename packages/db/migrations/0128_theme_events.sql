@@ -1,5 +1,5 @@
 -- Theme changes in the change log (S-073, D-144; on T-079a's 0079 and
--- D-135). Numbered 0083 as reserved in docs/SPRINT.md.
+-- D-135). Built as 0083; renumbered 0128 at its review (main had passed 0083).
 --
 -- 0079 keeps only the last who and when on a theme's row and on a site's
 -- theme settings. Now each install of a theme (a new theme or the next
