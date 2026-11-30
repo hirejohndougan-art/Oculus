@@ -11,6 +11,8 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Next: T-067b needs T-069f (the T-069 chain: T-069c waits on the T-066 chain)
 
 ## 2026-11-30 16:20 CT — F1 — S-077 The file jobs' views: every kind of file, whatever order the branches merge in
+
+## 2026-11-30 15:52 CT — F1 — S-077 The file jobs' views: every kind of file, whatever order the branches merge in
 - Result: built, not reviewed (F1 reviews and merges it once T-066a, its base, is on main)
 - What changed: a gate test (packages/api/src/stored-content-kinds.test.ts) that sorts every table with a SHA-256 column, checks the two views and two functions name every kind of stored file, and runs a real purge against one row of each kind; notes for the reviewers of the four other kinds on their roadmap lines. Branch autopilot/S-077, base integrate-T-066a.
 - Decisions: D-180 (the lists stay written out; the shared run-time function on T-088e1 is rejected because setup's S-055 check would refuse its functions)
