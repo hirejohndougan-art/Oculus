@@ -33,6 +33,7 @@ import { STORED_FILE_TABLE_PRIVILEGES } from "./stored-files.js";
 import { FILE_SCAN_TABLE_PRIVILEGES } from "./file-scans.js";
 import { ACCESSION_TABLE_PRIVILEGES } from "./accessions.js";
 import { ACCESSION_FILE_TABLE_PRIVILEGES } from "./accession-files.js";
+import { SITE_LOGO_TABLE_PRIVILEGES } from "./site-logos.js";
 import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
 import { sql } from "./sql.js";
@@ -132,6 +133,13 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Signed deed forms (T-067b, D-151): stored, then reviewed once; never
   // deleted, and what was signed never changed (0089's trigger).
   deed_submissions: ["INSERT", "UPDATE"],
+  // Themes and each site's theme settings (T-079a, D-135): installed and
+  // installed again (UPDATE also for the lock a site's save takes), chosen
+  // and adjusted; never deleted by the writer.
+  themes: ["INSERT", "UPDATE"],
+  site_themes: ["INSERT", "UPDATE"],
+  // A site's logo (T-079c, D-138): set, described, replaced or taken off; its log append-only.
+  ...SITE_LOGO_TABLE_PRIVILEGES,
 });
 
 /**
@@ -648,6 +656,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.organization_local_day(uuid)",
   // T-041f (D-111): where an item shared into a public site lives.
   "public.shared_record_home(uuid, uuid, uuid)",
+  // T-080a (D-147): a site's name, theme and logo for its public pages.
+  "public.public_site_look(uuid, uuid)",
 ]);
 
 /**

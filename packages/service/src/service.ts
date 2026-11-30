@@ -139,6 +139,8 @@ import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
 import { deedSubmissionOperations, type DeedSubmissionOperations } from "./deed-submissions.js";
+import { themeOperations, type ThemeOperations } from "./themes.js";
+import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import {
   changeWorkflowState,
   checkWriterConnection,
@@ -506,6 +508,8 @@ export interface RecordService
     FileOperations,
     AccessionOperations,
     StorageOperations,
+    ThemeOperations,
+    SiteLogoOperations,
     LoanOperations,
     DeedTemplateOperations,
     DeedSubmissionOperations {
@@ -1942,6 +1946,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     return denied ?? { ok: true, place, checker: allowed.value };
   }
 
+  // One scan queue for every kind of file (S-040): assets', accessions' and logos'.
+  const scanQueue =
+    options.scanner === undefined || options.files === undefined
+      ? undefined
+      : fileScanQueue(db, options.files, options.scanner, {
+          ...options.scanQueue,
+          ...(onError === undefined ? {} : { onError }),
+        });
+  const fileWarning = (code: string): void => {
+    onError?.(Object.assign(new Error(code), { code }), "files");
+  };
+
   // T-067f1 files signed deeds through the accession file steps.
   const files = fileOperations(
     db,
@@ -1953,15 +1969,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     options.thumbnails,
     options.thumbnailLimits,
     options.thumbnailsEnabled,
-    options.scanner === undefined || options.files === undefined
-      ? undefined
-      : fileScanQueue(db, options.files, options.scanner, {
-          ...options.scanQueue,
-          ...(onError === undefined ? {} : { onError }),
-        }),
-    (code) => {
-      onError?.(Object.assign(new Error(code), { code }), "files");
-    },
+    scanQueue,
+    fileWarning,
   );
   return Object.freeze({
     async createRecord(context, draftInput, createOptions) {
@@ -3064,6 +3073,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...definitionOperations(run, { maxListedPublished: options.maxListedPublished }),
     ...peopleOperations(db, run, onError, searchTimeoutMs),
     ...files,
+    // A site's logo (T-079c, D-138): a file of its own, through the same queue.
+    ...siteLogoOperations(run, options.files, scanQueue, fileWarning),
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),
     ...storageOperations(run),
@@ -3075,6 +3086,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       attach: (context, accessionId, received, attachOptions) =>
         files.attachAccessionFile(context, accessionId, received, attachOptions),
     }),
+    ...themeOperations(run),
     ...loanOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),

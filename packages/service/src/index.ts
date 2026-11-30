@@ -144,6 +144,7 @@ export type {
   SavedAccession,
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
+export type { InstalledTheme, SiteThemeView, ThemeOperations } from "./themes.js";
 export type {
   DeedTemplateOperations,
   DeedTemplateSummary,
@@ -157,6 +158,7 @@ export type {
   DeedSubmissionView,
   ReviewedDeedSubmission,
   SignedDeedFiling,
+  DeedFormView,
 } from "./deed-submissions.js";
 export { DEED_FORM_ACTOR, fillMergeFields } from "./deed-submissions.js";
 export type {
@@ -170,3 +172,4 @@ export { blankDeedPdf } from "./deed-pdf.js";
 export { signedDeedPdf } from "./signed-deed-pdf.js";
 export type { SignedDeedSource } from "./signed-deed-pdf.js";
 export type { DeedPdf, DeedPdfValues } from "./deed-pdf.js";
+export type { SiteLogoContent, SiteLogoOperations, SiteLogoView } from "./site-logos.js";
