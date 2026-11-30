@@ -128,7 +128,10 @@ export async function lockOrganizationFiles(
   await tx.rows(sql`SELECT pg_advisory_xact_lock(69, hashtext(${organizationId}::text))`);
 }
 
-/** Bytes the organization stores: each content counted once, however many assets hold it. */
+/**
+ * Bytes the organization stores: each content counted once, however many
+ * assets or accessions (deed scans, T-066a) hold it.
+ */
 export async function organizationFileBytes(
   db: Queryable,
   organizationId: OrganizationId,
@@ -138,14 +141,14 @@ export async function organizationFileBytes(
     SELECT coalesce(sum(byte_size), 0)::float8 AS total
     FROM (
       SELECT DISTINCT ON (sha256) byte_size
-      FROM public.stored_files
+      FROM public.stored_contents
       WHERE organization_id = ${organizationId}::uuid
       ORDER BY sha256
     ) contents`);
   return rows[0]?.total ?? 0;
 }
 
-/** Whether the organization already stores this content (so attaching it adds no bytes). */
+/** Whether the organization already stores this content, for an asset or an accession (so attaching it adds no bytes). */
 export async function organizationHasContent(
   db: Queryable,
   organizationId: OrganizationId,
@@ -154,7 +157,7 @@ export async function organizationHasContent(
   checkOrganization(organizationId);
   if (!isSha256Hex(sha256)) throw new TypeError("Not a SHA-256.");
   const rows = await db.rows(sql`
-    SELECT 1 FROM public.stored_files
+    SELECT 1 FROM public.stored_contents
     WHERE organization_id = ${organizationId}::uuid AND sha256 = ${sha256}
     LIMIT 1`);
   return rows.length > 0;
@@ -263,7 +266,7 @@ export async function deleteStoredFile(
   return deleted > 0;
 }
 
-/** Which of these contents some row of the organization still names. */
+/** Which of these contents some row of the organization still names: an asset's file or an accession's (T-066a). */
 export async function namedContents(
   db: Queryable,
   organizationId: OrganizationId,
@@ -273,7 +276,7 @@ export async function namedContents(
   const wanted = hashes.filter((h) => isSha256Hex(h));
   if (wanted.length === 0) return new Set();
   const rows = await db.rows<{ sha256: string }>(sql`
-    SELECT DISTINCT sha256 FROM public.stored_files
+    SELECT DISTINCT sha256 FROM public.stored_contents
     WHERE organization_id = ${organizationId}::uuid AND sha256 = ANY(${wanted}::text[])`);
   return new Set(rows.map((r) => r.sha256));
 }
@@ -384,7 +387,7 @@ export async function purgeCandidates(
     WITH last AS (
       SELECT DISTINCT ON (e.sha256) e.sha256, e.id, e.kind, e.byte_size, e.occurred_at,
         e.copy_mtime_ns
-      FROM public.stored_file_events e
+      FROM public.stored_content_events e
       WHERE e.organization_id = ${organizationId}::uuid
         AND (${wanted}::text[] IS NULL OR e.sha256 = ANY(${wanted}::text[]))
         AND (${since}::timestamptz IS NULL OR e.occurred_at >= ${since}::timestamptz)
@@ -399,7 +402,7 @@ export async function purgeCandidates(
         - make_interval(secs => ${REMOVED_FILE_GRACE_SECONDS}::integer)
       AND NOT public.stored_content_kept(${organizationId}::uuid, l.sha256)
       -- An attach couldn't change this copy's time: never taken.
-      AND NOT EXISTS (SELECT 1 FROM public.stored_file_events t
+      AND NOT EXISTS (SELECT 1 FROM public.stored_content_events t
                       WHERE t.organization_id = ${organizationId}::uuid AND t.sha256 = l.sha256
                         AND t.touch_failed)
       AND NOT EXISTS (
@@ -471,7 +474,7 @@ export async function trashedContents(
       n.occurred_at <= clock_timestamp() - make_interval(secs => ${TRASH_GRACE_SECONDS}::integer)
         AS day_old,
       (NOT public.stored_content_kept(${organizationId}::uuid, n.sha256)
-       AND (SELECT e.id FROM public.stored_file_events e
+       AND (SELECT e.id FROM public.stored_content_events e
             WHERE e.organization_id = ${organizationId}::uuid AND e.sha256 = n.sha256
             ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1) = n.removal_id) AS still_removed
     FROM newest n
