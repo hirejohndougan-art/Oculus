@@ -251,7 +251,7 @@ export async function runSetupCli(
     out(
       `- System admin: ${answers.displayName ?? ""} (${normalizeEmail(answers.email) ?? answers.email ?? ""})`,
     );
-    out(`- Time zone: ${answers.timeZone ?? "UTC"}`);
+    out(`- Time zone: ${answers.timeZone}`);
     out(`- A starter template, "Item", that you can change later.`);
     out(
       "Next: on this computer, `npm run build` then `npm run desktop` (with the same OCULUS_DATABASE_URL, or the database in desktop.json) opens Oculus in its own window; on a server, start the admin as packages/admin/README.md describes (it also needs OCULUS_FILES_DIR, a folder of its own for uploaded files). Then sign in. At your first sign-in you set up two-step sign-in with an authenticator app.",
