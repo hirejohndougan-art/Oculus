@@ -6,6 +6,7 @@ import {
   MAX_THEME_FILE_LENGTH,
   PAGE_TEMPLATES,
   THEME_COLOR_ROLES,
+  contrastProblems,
   contrastRatio,
   parseTheme,
   relativeLuminance,
@@ -228,9 +229,11 @@ describe("validateTheme (T-077, D-132)", () => {
     expect(codes(parseTheme(42))).toEqual([":not_text"]);
     expect(codes(parseTheme(" ".repeat(MAX_THEME_FILE_LENGTH + 1)))).toEqual([":too_large"]);
     // Prototype keys never reach the copy.
-    expect(
-      codes(parseTheme(JSON.stringify(theme()).replace('"key":', '"__proto__":{"x":1},"key":'))),
-    ).not.toEqual([]);
+    const proto = codes(
+      parseTheme(JSON.stringify(theme()).replace('"key":', '"__proto__":{"x":1},"key":')),
+    );
+    expect(proto.length).toBeGreaterThan(0);
+    expect(proto.every((c) => c.startsWith("__proto__:"))).toBe(true);
   });
 
   it("never throws on hostile input", () => {
@@ -260,5 +263,33 @@ describe("validateTheme (T-077, D-132)", () => {
       },
     ];
     for (const value of hostile) expect(() => validateTheme(value)).not.toThrow();
+  });
+});
+
+describe("review fixes (Stage 2, W9)", () => {
+  it("keeps an unknown key out of the message, in the path only", () => {
+    const result = validateTheme({ ...theme(), "a\u2028<b>x</b>": 1 });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    const unknown = result.issues.find((i) => i.code === "unknown_key");
+    expect(unknown?.path).toEqual(["a\u2028<b>x</b>"]);
+    expect(unknown?.message).not.toContain("<b>");
+    expect(unknown?.message).not.toContain("\u2028");
+  });
+
+  it("calls only a whole, larger formatVersion newer", () => {
+    expect(codes(validateTheme({ ...theme(), formatVersion: 2 }))).toEqual([
+      "formatVersion:newer_format",
+    ]);
+    for (const formatVersion of [1.5, 1e300, "2", -1]) {
+      expect(codes(validateTheme({ ...theme(), formatVersion }))).toEqual([
+        "formatVersion:invalid_format_version",
+      ]);
+    }
+  });
+
+  it("checks contrast without throwing on colours not yet checked", () => {
+    expect(contrastProblems({ text: "#FFF", page: "#ffffff" })).toEqual([]);
+    expect(contrastProblems({ text: "#ffffff", page: "#ffffff" }).length).toBeGreaterThan(0);
   });
 });
