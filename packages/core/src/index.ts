@@ -985,3 +985,10 @@ export {
   validateSitePages,
 } from "./site-pages.js";
 export type { PageBlock, PageBlockType, SitePage, SitePages } from "./site-pages.js";
+export {
+  STARTER_THEMES,
+  DEFAULT_STARTER_THEME_KEY,
+  FLOOR_STARTER_THEME_KEY,
+  starterTheme,
+  starterThemeFile,
+} from "./starter-themes.js";
