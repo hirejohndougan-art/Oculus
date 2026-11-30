@@ -496,14 +496,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     }
     let backupMade: string | undefined;
     if (backupFirst) {
-      const made = await backupBeforeUpdate(
-        checker,
-        ownerUrl ?? url,
-        folder,
-        env,
-        out,
-        err,
-      );
+      const made = await backupBeforeUpdate(checker, ownerUrl ?? url, folder, env, out, err);
       if (made === false) return 1;
       if (typeof made === "string") backupMade = made;
     }
