@@ -2482,8 +2482,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           // only what its proposer could have saved (the edit permission, the
           // version, every check of the draft, and the moves, links and
           // inherited values a person may make only where they can see,
-          // S-020). Approval runs it again as the approver. The locks it
-          // took stay until COMMIT, so the record holds still below.
+          // S-020). Approval runs it again as the approver, under its own
+          // locks: that is the check that counts.
           await tx.execute(sql`SAVEPOINT oculus_proposal`);
           const tried = await updateRecordIn(tx, who, recordId, draft.value, {
             ...opts.value,
@@ -2494,6 +2494,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (!tried.value.changed && own(opts.value, "identifiers") === undefined) {
             return refusal([], "no_change", "This draft changes nothing in the record.");
           }
+          // Rolling back to the savepoint let go of the locks the try took.
+          // The row again, so the record is at the version tried, and in
+          // the state read below, when the proposal is stored.
+          const held = await lockedPlace(tx, org, recordId, "share");
+          if (held === undefined) return noSuchRecord();
+          if (held.version !== expected.value) return retryRefusal();
           if (!(await reviewHolds(tx, org, recordId))) {
             return refusal(
               ["recordId"],
