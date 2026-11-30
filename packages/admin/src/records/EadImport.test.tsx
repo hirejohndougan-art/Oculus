@@ -174,4 +174,52 @@ describe("Import a finding aid", () => {
     await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
     expect(await screen.findByText(/too large to import/)).toBeTruthy();
   });
+
+  // From T-059c4's Stage 2 review (W15, 2026-11-30).
+  it("shows the first of a long list and all of it when asked, and says what staff-only means", async () => {
+    const warnings = Array.from({ length: 120 }, (_, n) => ({
+      path: `/units/${String(n)}`,
+      code: "value_refused",
+      message: `Value ${String(n)} isn't imported.`,
+    }));
+    server({
+      "POST /api/ead-imports/plan?template=t-unit": [
+        200,
+        { ...REPORT, report: { ...REPORT.report, warnings, omitted: 7 } },
+      ],
+      "POST /api/ead-imports?template=t-unit": [
+        201,
+        { importId: "i", topRecordId: TOP, created: 3, staffOnly: 2 },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/import-ead`);
+    await chooseFileAndTemplate();
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByRole("heading", { level: 3, name: "Warnings (127)" })).toBeTruthy();
+    // The check's end is told where a screen reader hears it.
+    expect(screen.getByRole("status").textContent).toBe("Checked. The report is below.");
+    expect(screen.getByText("/units/49: Value 49 isn't imported.")).toBeTruthy();
+    expect(screen.queryByText("/units/119: Value 119 isn't imported.")).toBeNull();
+    expect(screen.getByText(/7 more the server counted but didn't list/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Show all 120: Warnings" }));
+    expect(screen.getByText("/units/119: Value 119 isn't imported.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Show all 120/ })).toBeNull();
+    expect(
+      screen.getByText(/titles, identifiers, names and links are\s+imported like any other/),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Import 3 units as drafts" }));
+    expect(
+      await screen.findByText(/marks 2 of them staff-only: read each before publishing it/),
+    ).toBeTruthy();
+  });
+
+  it("says to wait when another finding aid is still being checked", async () => {
+    server({
+      "POST /api/ead-imports/plan?template=t-unit": [429, { error: "too_many_imports" }],
+    });
+    renderAt(`/sites/${SITE_1}/import-ead`);
+    await chooseFileAndTemplate();
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByText(/Another finding aid is still being checked/)).toBeTruthy();
+  });
 });

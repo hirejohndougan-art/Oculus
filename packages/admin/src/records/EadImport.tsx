@@ -1,5 +1,5 @@
 /**
- * Import a finding aid (T-059c4, D-107, D-132, D-133): choose an EAD file,
+ * Import a finding aid (T-059c4, D-107, D-141, D-142): choose an EAD file,
  * the template its units will follow and, optionally, the identifier type
  * for its unit IDs; check it (the server's dry run, which saves nothing);
  * read the report; then import every unit as a draft, all or nothing.
@@ -9,7 +9,8 @@
  * text and dates with a marked placeholder), units the file marks
  * staff-only (not to be published), names the file gives (for agent
  * records), levels changed to fit Oculus's arrangement, and every warning
- * and unmapped element, a long list cut with a count. A file imported
+ * and unmapped element, a long list shortened until the person asks for
+ * all of it. A file imported
  * before can only be imported again as a new copy, which the person must
  * choose. Everything from the file is shown as text, never as markup.
  */
@@ -68,6 +69,8 @@ interface Done {
   readonly importId: string;
   readonly topRecordId: string;
   readonly created: number;
+  /** How many of the units made the file marks staff-only. */
+  readonly staffOnly?: number;
 }
 
 const LEVELS = ["fonds", "series", "collection", "file", "item"];
@@ -96,18 +99,38 @@ function Listed(props: {
   readonly items: readonly string[];
   readonly more?: number;
 }) {
+  // The first entries, and the rest when asked for: a warning that a value
+  // wasn't imported must not be out of reach behind "and 1,950 more".
+  const [all, setAll] = useState(false);
   if (props.items.length === 0) return null;
-  const shown = props.items.slice(0, SHOWN);
-  const more = props.items.length - shown.length + (props.more ?? 0);
+  const shown = all ? props.items : props.items.slice(0, SHOWN);
+  const hidden = props.items.length - shown.length;
+  const uncounted = props.more ?? 0;
   return (
     <section>
-      <h3 className={styles.sectionTitle}>{props.title}</h3>
+      <h3 className={styles.sectionTitle}>
+        {props.title} ({String(props.items.length + uncounted)})
+      </h3>
       <ul className={styles.issues}>
         {shown.map((text, i) => (
           <li key={i}>{text}</li>
         ))}
       </ul>
-      {more > 0 ? <p className={styles.meta}>And {plural(more, "more")}.</p> : null}
+      {hidden > 0 ? (
+        <Button
+          variant="secondary"
+          onPress={() => {
+            setAll(true);
+          }}
+        >
+          Show all {String(props.items.length)}: {props.title}
+        </Button>
+      ) : null}
+      {uncounted > 0 ? (
+        <p className={styles.meta}>
+          And {plural(uncounted, "more", "more")} the server counted but didn't list.
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -123,6 +146,8 @@ function refusalText(error: unknown): string {
       return "You can't add archival units on this site.";
     case "rate_limited":
       return "Too many files checked in the last minute. Wait a minute and try again.";
+    case "too_many_imports":
+      return "Another finding aid is still being checked or imported. Wait for it to finish and try again.";
     case "invalid": {
       const issues = (error.body.issues ?? []) as { message?: unknown }[];
       const first = issues.find((i) => typeof i.message === "string")?.message;
@@ -286,6 +311,14 @@ export function EadImport(props: { readonly siteId: string }) {
           >
             {busy && dry === undefined ? "Checking…" : "Check the file"}
           </Button>
+          {/* Said to screen readers too: the report appears further down, and focus stays here. */}
+          <span className={styles.meta} role="status">
+            {busy
+              ? "Working. A large file can take a minute."
+              : dry !== undefined
+                ? "Checked. The report is below."
+                : ""}
+          </span>
         </div>
       </section>
 
@@ -298,6 +331,9 @@ export function EadImport(props: { readonly siteId: string }) {
       {done === undefined ? null : (
         <Note tone="green" alert>
           Imported {plural(done.created, "unit")} as drafts.{" "}
+          {(done.staffOnly ?? 0) > 0
+            ? `The file marks ${plural(done.staffOnly ?? 0, "of them", "of them")} staff-only: read each before publishing it. `
+            : ""}
           <TextLink href={`/sites/${siteId}/records/${done.topRecordId}`}>
             Open the top unit
           </TextLink>
@@ -332,7 +368,8 @@ export function EadImport(props: { readonly siteId: string }) {
           {report.staffOnlyUnits > 0 ? (
             <Note tone="blue">
               The file marks {plural(report.staffOnlyUnits, "unit")} as staff-only. Their notes go
-              only into staff-only fields; don't publish them.
+              only into staff-only fields, but their titles, identifiers, names and links are
+              imported like any other unit's: read each one before publishing it.
             </Note>
           ) : null}
           {importedBefore ? (
