@@ -1,0 +1,319 @@
+// The public host's gate (T-080f3, D-152) through the whole admin server,
+// against a fresh migrated database with a public reader: a site whose
+// public access is `password` or `restricted` answers every path the same
+// (the password or restricted page for a page request, one JSON 403 for
+// data), records included, until a visitor enters the site's password on
+// the unlock form; the stylesheet and the logo stay served; the unlock is a
+// form post on the site's own host that sets a host-only cookie and sends
+// the visitor back to a path on this host only; a wrong password, a wait
+// and another site's or a stale token are refused; an open site is as
+// before. Every name and password is invented.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { hashPassword, newSiteId } from "@oculus/core";
+import {
+  grantPublicReaderRole,
+  openDatabase,
+  readPublicAccess,
+  sql,
+  unlockSiteForVisitor,
+  writePublicAccess,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import type { FastifyInstance, LightMyRequestResponse } from "fastify";
+import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
+import { loadAdminFiles } from "./admin-files.js";
+import { buildAdminServer } from "./admin-server.js";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { actorOf, makeObject, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
+
+const ADMIN = "http://localhost";
+const PUBLIC = "http://127.0.0.1";
+const SITE_PASSWORD = "harbor kettle orchard 1909";
+const HTML = "text/html,application/xhtml+xml";
+
+let w: World;
+let reader: Database;
+let readerRole: string;
+let app: FastifyInstance;
+let dir: string;
+let filesDir: string;
+let published: string;
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+/** Sets the public site's access (as the service stores it). */
+async function setAccess(access: "open" | "password" | "restricted"): Promise<void> {
+  const now = await readPublicAccess(w.db, w.a, w.a1);
+  const done = await w.db.transaction((tx) =>
+    writePublicAccess(tx, w.a, w.a1, access, now?.version ?? 0, w.root),
+  );
+  if (!done.ok) throw new Error(JSON.stringify(done.issues));
+}
+
+async function setPassword(password: string): Promise<void> {
+  const hash = await hashPassword(password);
+  await w.db.execute(sql`
+    INSERT INTO public.site_passwords (organization_id, site_id, password_hash, version, set_by)
+    VALUES (${w.a}::uuid, ${w.a1}::uuid, ${hash}, 1, ${w.root}::uuid)
+    ON CONFLICT (organization_id, site_id) DO UPDATE
+      SET password_hash = EXCLUDED.password_hash, version = public.site_passwords.version + 1,
+          set_at = clock_timestamp()`);
+}
+
+beforeAll(async () => {
+  w = await makeWorld();
+  readerRole = `oculus_t080f3_reader_${newSiteId().slice(0, 8)}`;
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", readerRole));
+  } finally {
+    await server.close();
+  }
+  await w.db.transaction((q) => grantPublicReaderRole(q, readerRole));
+  const url = new URL(w.testDb.url);
+  url.username = readerRole;
+  reader = openDatabase(url.toString(), { max: 2 });
+  // The object template's mapping (D-096), so a published record answers.
+  ok(
+    await w.service.saveDublinCoreMapping(
+      { organizationId: w.a, actor: actorOf(w.root) },
+      "t-object",
+      { entries: [{ field: "rights", term: "rights" }] },
+      { expectedVersion: 0 },
+    ),
+  );
+  published = (await makeObject(w, w.a, w.a1, "An invented public lantern")).id;
+  await publishAs(w, w.a, published);
+  dir = mkdtempSync(join(tmpdir(), "oculus-t080f3-"));
+  writeFileSync(join(dir, "index.html"), "<!doctype html><title>Oculus</title>");
+  mkdirSync(join(dir, "assets"));
+  filesDir = mkdtempSync(join(tmpdir(), "oculus-t080f3-files-"));
+  app = await buildAdminServer({
+    db: w.db,
+    publicDb: reader,
+    env: {
+      NODE_ENV: "development",
+      OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
+      OCULUS_ADMIN_ORIGIN: ADMIN,
+      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+      OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+      OCULUS_FILES_DIR: filesDir,
+    },
+    adminFiles: loadAdminFiles(dir),
+    log: () => undefined,
+  });
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(filesDir, { recursive: true, force: true });
+  await reader.close();
+  await w.db.close();
+  await w.testDb.drop();
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", readerRole));
+  } finally {
+    await server.close();
+  }
+});
+
+const get = (url: string, headers: Record<string, string> = {}) =>
+  app.inject({ method: "GET", url, headers: { host: "127.0.0.1", ...headers } });
+
+let addresses = 0;
+function unlock(
+  password: string,
+  back = "/records/x",
+  headers: Record<string, string> = {},
+): Promise<LightMyRequestResponse> {
+  addresses += 1;
+  return app.inject({
+    method: "POST",
+    url: "/site/unlock",
+    headers: {
+      host: "127.0.0.1",
+      origin: PUBLIC,
+      accept: HTML,
+      "content-type": "application/x-www-form-urlencoded",
+      ...headers,
+    },
+    remoteAddress: `10.80.0.${String(addresses)}`,
+    payload: new URLSearchParams({ password, return: back }).toString(),
+  });
+}
+
+function visitorCookie(reply: LightMyRequestResponse): string | undefined {
+  const set = reply.headers["set-cookie"];
+  const list = Array.isArray(set) ? set : typeof set === "string" ? [set] : [];
+  for (const c of list) {
+    const m = new RegExp(`^${OCULUS_COOKIES.visitor}=([^;]+)`).exec(c);
+    if (m?.[1] !== undefined) return m[1];
+  }
+  return undefined;
+}
+
+describe("the gate", () => {
+  it("lets everything through on an open site", async () => {
+    expect((await get(`/records/${published}`)).statusCode).toBe(200);
+    expect((await get("/nothing-here", { accept: HTML })).statusCode).toBe(404);
+  });
+
+  it("answers every path on a password site the same, records included, but the look", async () => {
+    await setPassword(SITE_PASSWORD);
+    await setAccess("password");
+    const data = await get(`/records/${published}`);
+    expect([data.statusCode, data.json()]).toEqual([403, { error: "site_locked" }]);
+    for (const path of ["/no-such-path", `/records/${newSiteId()}`, "/oai?verb=Identify"]) {
+      const r = await get(path);
+      expect([path, r.statusCode, r.body]).toEqual([path, 403, data.body]);
+    }
+    const page = await get(`/records/${published}`, { accept: HTML });
+    expect(page.statusCode).toBe(403);
+    expect(page.body).toContain("This site needs a password");
+    expect(page.body).not.toContain("lantern");
+    expect(page.headers["content-security-policy"]).toBeDefined();
+    const other = await get("/no-such-path", { accept: HTML });
+    // The same page but for its hidden return path.
+    const strip = (body: string) => body.replace(/name="return" value="[^"]*"/, "");
+    expect(strip(other.body)).toBe(strip(page.body));
+    // The stylesheet still loads for the page.
+    expect((await get("/site.css")).statusCode).toBe(200);
+    // The admin host is untouched.
+    expect(
+      (await app.inject({ method: "GET", url: "/", headers: { host: "localhost" } })).statusCode,
+    ).toBe(200);
+  });
+
+  it("unlocks with the right password: a host-only cookie and a 303 back to this host only", async () => {
+    await setPassword(SITE_PASSWORD);
+    await setAccess("password");
+    const wrong = await unlock("copper meadow ferry 1887");
+    expect(wrong.statusCode).toBe(403);
+    expect(wrong.body).toContain("That password isn't right");
+    expect(visitorCookie(wrong)).toBeUndefined();
+    const right = await unlock(SITE_PASSWORD, `/records/${published}`);
+    expect(right.statusCode).toBe(303);
+    expect(right.headers.location).toBe(`/records/${published}`);
+    const token = visitorCookie(right);
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const set = String(right.headers["set-cookie"]);
+    expect(set).toContain("HttpOnly");
+    expect(set).toContain("Secure");
+    expect(set).toContain("Path=/");
+    expect(set).not.toContain("Domain");
+    expect(set).toContain(`Max-Age=${String(7 * 24 * 3600)}`);
+    const cookie = `${OCULUS_COOKIES.visitor}=${token ?? ""}`;
+    expect((await get(`/records/${published}`, { cookie })).statusCode).toBe(200);
+    expect((await get("/no-such-path", { accept: HTML, cookie })).statusCode).toBe(404);
+    // A return path that would leave the host goes home.
+    const away = await unlock(SITE_PASSWORD, "//evil.example/x");
+    expect([
+      away.statusCode,
+      away.headers.location,
+      away.statusCode === 303 ? "" : away.body,
+    ]).toEqual([303, "/", ""]);
+    // A new password ends the unlock.
+    await setPassword("a new invented passphrase 2026");
+    expect((await get(`/records/${published}`, { cookie })).statusCode).toBe(403);
+  });
+
+  it("refuses a token for another site, a malformed one and a forged one", async () => {
+    await setPassword(SITE_PASSWORD);
+    await setAccess("password");
+    // Site A2 (not a public host here) unlocked: its token doesn't open A1.
+    const hash = await hashPassword(SITE_PASSWORD);
+    await w.db.execute(sql`
+      INSERT INTO public.site_passwords (organization_id, site_id, password_hash, version, set_by)
+      VALUES (${w.a}::uuid, ${w.a2}::uuid, ${hash}, 1, ${w.root}::uuid)
+      ON CONFLICT DO NOTHING`);
+    const now = await readPublicAccess(w.db, w.a, w.a2);
+    await w.db.transaction((tx) =>
+      writePublicAccess(tx, w.a, w.a2, "password", now?.version ?? 0, w.root),
+    );
+    const theirs = await unlockSiteForVisitor(w.db, {
+      organizationId: w.a,
+      siteId: w.a2,
+      password: SITE_PASSWORD,
+      address: "10.81.0.1",
+    });
+    if (!theirs.ok) throw new Error(JSON.stringify(theirs));
+    for (const value of [theirs.token, "x".repeat(43), "not a token"]) {
+      const r = await get(`/records/${published}`, {
+        cookie: `${OCULUS_COOKIES.visitor}=${value}`,
+      });
+      expect([value, r.statusCode]).toEqual([value, 403]);
+    }
+  });
+
+  it("closes a restricted site to everyone, the unlock form included", async () => {
+    await setPassword(SITE_PASSWORD);
+    await setAccess("password");
+    const right = await unlock(SITE_PASSWORD);
+    const cookie = `${OCULUS_COOKIES.visitor}=${visitorCookie(right) ?? ""}`;
+    await setAccess("restricted");
+    const data = await get(`/records/${published}`, { cookie });
+    expect([data.statusCode, data.json()]).toEqual([403, { error: "site_restricted" }]);
+    const page = await get("/anything", { accept: HTML });
+    expect([page.statusCode, page.body.includes("This site is restricted")]).toEqual([403, true]);
+    const tried = await unlock(SITE_PASSWORD);
+    expect(tried.statusCode).toBe(403);
+    expect(tried.body).toContain("This site is restricted");
+    expect(visitorCookie(tried)).toBeUndefined();
+  });
+
+  it("answers a password site with no password set as restricted", async () => {
+    await w.db.execute(sql`
+      UPDATE public.site_passwords SET password_hash = NULL, version = version + 1,
+        set_at = clock_timestamp()
+      WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid AND password_hash IS NOT NULL`);
+    await setAccess("password");
+    const r = await get(`/records/${published}`);
+    expect([r.statusCode, r.json()]).toEqual([403, { error: "site_restricted" }]);
+  });
+
+  it("makes an address wait after five wrong tries", async () => {
+    await setPassword(SITE_PASSWORD);
+    await setAccess("password");
+    const from = { "x-test": "1" };
+    const send = (password: string) =>
+      app.inject({
+        method: "POST",
+        url: "/site/unlock",
+        headers: {
+          host: "127.0.0.1",
+          origin: PUBLIC,
+          accept: HTML,
+          "content-type": "application/x-www-form-urlencoded",
+          ...from,
+        },
+        remoteAddress: "10.82.0.9",
+        payload: new URLSearchParams({ password, return: "/" }).toString(),
+      });
+    for (let i = 0; i < 5; i++) expect((await send(`wrong ${String(i)}`)).statusCode).toBe(403);
+    const waiting = await send(SITE_PASSWORD);
+    expect(waiting.statusCode).toBe(403);
+    expect(waiting.body).toContain("Too many tries");
+    expect(visitorCookie(waiting)).toBeUndefined();
+  });
+
+  it("refuses an unlock posted from another origin", async () => {
+    await setPassword(SITE_PASSWORD);
+    await setAccess("password");
+    const r = await unlock(SITE_PASSWORD, "/", { origin: "https://evil.example" });
+    expect(r.statusCode).toBe(403);
+    expect(visitorCookie(r)).toBeUndefined();
+  });
+});

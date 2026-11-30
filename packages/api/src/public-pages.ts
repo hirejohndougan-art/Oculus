@@ -27,11 +27,20 @@
  * - **The password page and the restricted page** (T-080f1, D-152): what
  *   every page request on a locked or restricted site gets, whatever its
  *   path. They name the site only, never a record (D-133), and are `403`.
- *   The gate that sends them is T-080f3's; here they are only drawn.
+ * - **The gate** (T-080f3, D-152; `gate`, given to `buildServer` as
+ *   `publicGate`): before every route and the page-not-found page, a site
+ *   whose public access is `password` (and no valid visitor cookie) or
+ *   `restricted` answers that page, or one JSON `403` (`site_locked`,
+ *   `site_restricted`) for data, the same for every path. `/site.css`,
+ *   `/site/logo` and the unlock post stay served. The setting and the
+ *   unlocks are read on the writer's pool (`accessDb`), never the reader's.
+ * - **The unlock** (`POST /site/unlock`): an 8 KiB HTML form on the site's
+ *   own host (the server's Origin check), the site's password and the path
+ *   to go back to; the right one sets `__Host-oculus_visitor` (7 days) and
+ *   answers `303` to `safeReturnPath`; otherwise the password page says why.
  */
 import {
-  isRecordId,
-  type RecordId,
+  VISITOR_UNLOCK_SECONDS,
   contrastReport,
   isRecordId,
   effectiveTheme,
@@ -39,6 +48,7 @@ import {
   validateThemeAdjustments,
   type Theme,
   type ThemeColorRole,
+  type RecordId,
   type ThemeFont,
 } from "@oculus/core";
 import {
@@ -50,17 +60,22 @@ import {
   readPublicRecord,
   readPublicRecordContents,
   searchShownOnSite,
-  type FacetCount,
-  type PublicSearchFilters,
-  type SearchFacets,
   readPublicRecordsNaming,
   readPublicSiteLook,
   isDatabaseTimeout,
   listShownOnSite,
+  readPublicAccess,
+  unlockSiteForVisitor,
+  visitorUnlocked,
+  type FacetCount,
+  type PublicSearchFilters,
+  type SearchFacets,
   type Database,
   type PublicSiteLook,
   type ShownRecord,
 } from "@oculus/db";
+import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
+import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
 import { shownScanState, type FileStore } from "@oculus/service";
 import { StreamCounter } from "./download-limits.js";
 import { Refusal } from "./errors.js";
@@ -77,7 +92,7 @@ import {
 import { MANIFEST_IMAGE_TYPES, TERM_LABELS } from "./iiif.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
-import type { OculusRequest, OculusRoute } from "./routes.js";
+import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
 
 /** What a page is drawn with: checked colours and fonts, and the theme's other settings. */
@@ -699,9 +714,7 @@ function without(
   filters: PublicSearchFilters,
   facet: keyof PublicSearchFilters,
 ): PublicSearchFilters {
-  return Object.fromEntries(
-    Object.entries(filters).filter(([key]) => key !== facet),
-  );
+  return Object.fromEntries(Object.entries(filters).filter(([key]) => key !== facet));
 }
 
 function chosenFilters(query: string, filters: PublicSearchFilters): SafeHtml {
@@ -968,9 +981,25 @@ export function restrictedPage(look: Look): PageReply {
   );
 }
 
+/** Where the password page's form posts (D-152). */
+export const UNLOCK_PATH = "/site/unlock";
+
+/** A gate answer as a route's result: the page, or a fixed refusal with its JSON code. */
+function answerOf(answer: PublicGateAnswer): PageReply {
+  if ("page" in answer) return answer.page;
+  throw new Refusal(answer.status, answer.json.error);
+}
+
 export interface PublicPageOptions {
   /** The public reader's pool (D-080). */
   readonly db: Database;
+  /**
+   * The writer's pool, for a site's public access and visitors' unlocks
+   * (T-080f3, D-152): a visitor's try writes counters and an unlock, which
+   * the public reader can't. Without it there is no gate (tests of pages
+   * alone); `buildAdminServer` always gives it.
+   */
+  readonly accessDb?: Database;
   readonly sites: readonly PublicSite[];
   /** The files folder, and the scanner's limit while scanning is on, for the logo. */
   readonly files?: {
@@ -1019,6 +1048,9 @@ export function publicPages(options: PublicPageOptions): {
     readonly accept: string | undefined;
     readonly ip: string;
   }) => Promise<PageReply | undefined>;
+  /** The gate for `buildServer({ publicGate })` (T-080f3); `undefined` without `accessDb`. */
+  readonly gate:
+    ((request: PublicGateRequest) => Promise<PublicGateAnswer | undefined>) | undefined;
 } {
   const byOrigin = new Map(options.sites.map((site) => [site.origin, site]));
   const limiter =
@@ -1255,6 +1287,79 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /** The site a request's host names, if it is one of the public sites. */
+  const siteAt = (protocol: string, host: string): PublicSite | undefined => {
+    let origin: string | undefined;
+    try {
+      const url = new URL(`${protocol}://${host}`);
+      origin = url.username === "" && url.password === "" ? url.origin : undefined;
+    } catch {
+      origin = undefined;
+    }
+    return origin === undefined ? undefined : byOrigin.get(origin);
+  };
+
+  /** The look for a locked site's pages; the default one (named) when it can't be read. */
+  const lookFor = async (site: PublicSite): Promise<Look | undefined> => {
+    const stored = await read(site);
+    return stored === undefined ? undefined : lookOf(stored, logoServed(stored));
+  };
+
+  /**
+   * What a locked or restricted site answers for any path (D-152): the
+   * password or restricted page for a page request, one JSON 403 for data;
+   * the plain JSON when the look can't be read.
+   */
+  const closedAnswer = async (
+    site: PublicSite,
+    effective: "password" | "restricted",
+    request: { readonly accept: string | undefined; readonly path: string },
+    state: PasswordPageState = { kind: "ask" },
+    returnTo?: string,
+  ): Promise<PublicGateAnswer> => {
+    const json: PublicGateAnswer = {
+      status: 403,
+      json: { error: effective === "password" ? "site_locked" : "site_restricted" },
+    };
+    if (!wantsPage(request.accept)) return json;
+    const look = await lookFor(site);
+    if (look === undefined) return json;
+    return {
+      page:
+        effective === "password"
+          ? passwordPage(look, { state, returnTo: returnTo ?? request.path })
+          : restrictedPage(look),
+    };
+  };
+
+  const accessDb = options.accessDb;
+  const gate =
+    accessDb === undefined
+      ? undefined
+      : async (request: PublicGateRequest): Promise<PublicGateAnswer | undefined> => {
+          const site = siteAt(request.protocol, request.host);
+          if (site === undefined) return undefined;
+          // Served while locked: the page's own look, and the form's post.
+          if (
+            (request.method === "GET" || request.method === "HEAD") &&
+            (request.path === "/site.css" || request.path === "/site/logo")
+          ) {
+            return undefined;
+          }
+          if (request.method === "POST" && request.path === UNLOCK_PATH) return undefined;
+          const state = await readPublicAccess(accessDb, site.organizationId, site.siteId);
+          // A site that can't be found any more: closed, never open.
+          if (state === undefined) return closedAnswer(site, "restricted", request);
+          if (state.effective === "open") return undefined;
+          if (state.effective === "password") {
+            const token = readOculusCookie(request.cookie, OCULUS_COOKIES.visitor);
+            if (await visitorUnlocked(accessDb, site.organizationId, site.siteId, token)) {
+              return undefined;
+            }
+          }
+          return closedAnswer(site, state.effective, request);
+        };
+
   const siteOf = (request: OculusRequest): PublicSite => {
     const origin = originOf(request);
     const site = origin === undefined ? undefined : byOrigin.get(origin);
@@ -1435,6 +1540,66 @@ export function publicPages(options: PublicPageOptions): {
           }
         },
       },
+      ...(accessDb === undefined
+        ? []
+        : [
+            {
+              // A visitor's try at a site's password (D-152): an 8 KiB HTML
+              // form post on the site's own host (the server's Origin check
+              // holds it to this origin). The right password: a new token
+              // in the host-only cookie and a 303 back to the page asked
+              // for (`safeReturnPath`). Otherwise the password page says why.
+              method: "POST" as const,
+              path: UNLOCK_PATH,
+              form: true,
+              credentials: true,
+              handler: async (request: OculusRequest, reply: OculusReply) => {
+                const site = siteOf(request);
+                const body = request.body as Record<string, unknown> | undefined;
+                const password = body?.password;
+                const back = safeReturnPath(body?.return);
+                const pageRequest = { accept: request.headers.accept, path: back };
+                const done = await unlockSiteForVisitor(accessDb, {
+                  organizationId: site.organizationId,
+                  siteId: site.siteId,
+                  password: typeof password === "string" ? password : "",
+                  address: request.ip,
+                });
+                if (done.ok) {
+                  reply.setCookie(OCULUS_COOKIES.visitor, done.token, {
+                    maxAgeSeconds: VISITOR_UNLOCK_SECONDS,
+                  });
+                  reply.status(303).header("location", back);
+                  return undefined;
+                }
+                switch (done.code) {
+                  case "not_locked":
+                    reply.status(303).header("location", back);
+                    return undefined;
+                  case "unknown_site":
+                  case "restricted":
+                    return answerOf(await closedAnswer(site, "restricted", pageRequest));
+                  case "throttled":
+                    reply.header("retry-after", String(Math.max(1, done.retryAfterSeconds)));
+                    return answerOf(
+                      await closedAnswer(
+                        site,
+                        "password",
+                        pageRequest,
+                        { kind: "throttled", retryAfterSeconds: done.retryAfterSeconds },
+                        back,
+                      ),
+                    );
+                  case "busy":
+                    throw new Refusal(503, "busy");
+                  default:
+                    return answerOf(
+                      await closedAnswer(site, "password", pageRequest, { kind: "wrong" }, back),
+                    );
+                }
+              },
+            },
+          ]),
     ],
     hooks: {
       async item(site, view) {
@@ -1458,6 +1623,7 @@ export function publicPages(options: PublicPageOptions): {
         return stored === undefined ? undefined : notFoundPage(lookOf(stored, logoServed(stored)));
       },
     },
+    gate,
     async notFoundPage(request) {
       if (!wantsPage(request.accept)) return undefined;
       let origin: string | undefined;

@@ -516,6 +516,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           // Only to list which records a site shows, for /browse (T-080d1)
           // and /search (T-080d2); each is read again through publicDb.
           listDb: options.db,
+          // A site's public access and visitors' unlocks (T-080f3, D-152)
+          // are read and written on the writer's pool, never the reader's.
+          accessDb: options.db,
           sites: publicSites,
           log,
           slots: publicSlots,
@@ -674,6 +677,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         siteName: site.siteName ?? "",
       })),
       ...(pages === undefined ? {} : { notFoundPage: pages.notFoundPage }),
+      ...(pages?.gate === undefined ? {} : { publicGate: pages.gate }),
       // Stopped before the server's close finishes: the public counts and
       // the scans running now (S-040 review L5).
       onClose: async () => {
