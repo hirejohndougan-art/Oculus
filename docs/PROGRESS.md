@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:52 CT — W5 — T-067b Online deed form: storage and service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067b (e897e53; base T-067a + T-069f): migration 0089, signed forms stored staff-only with their proof, taken only by the public form's job, reviewed once by donor staff; tests. Also fixed T-069c's quoted times (cherry-picked onto T-069c, T-069d, T-069f).
+- Decisions: D-151
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 598, packages/service and deed API 349 passed; typecheck, lint, Prettier
+- Next: T-067c (the public page) once T-080a is reviewed or from its branch; T-067e (PDF and filing). For John: nothing new (D-150's attorney check stands).
+
 ## 2026-11-30 04:51 CT — W2 (sprint) — T-084b Site Design: drafts and publishing
 - Result: built, not reviewed (branch autopilot/T-084b, 28fa1a8; base autopilot/T-084a)
 - What changed: migration 0087 (`site_design_drafts`, one per site and part, and the append-only `site_design_publications`); service `readSiteDesignDraft`, `saveSiteThemeDraft`, `publishSiteDesign`, `discardSiteDesignDraft`; routes `GET /api/sites/:id/design`, `PUT .../design/theme`, `POST .../design/publish`, `DELETE .../design/draft`; the Design page saves to the draft and shows a bar to publish or discard.

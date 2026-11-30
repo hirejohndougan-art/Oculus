@@ -107,7 +107,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-132 | W5 | T-077 (used, on autopilot/T-077; reserved first, in 75fe5f5. W3's T-059c used it too by mistake and has been renumbered to D-141) |
 | D-133 | W5 | T-078 (used, on autopilot/T-078) |
 | migration 0094, D-153 | W4 | T-080d2 |
-| migration 0089, D-151 | W5 | T-067b |
+| migration 0089, D-151 | W5 | T-067b (used, on autopilot/T-067b) |
 | D-150, T-067a to T-067e | W5 | T-067 (D-150 used, on autopilot/T-067a) |
 | D-148, S-059a and S-059b | W4 | S-059 |
 | migration 0085, D-146 | W5 | T-069f (used, on autopilot/T-069f) |
