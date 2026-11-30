@@ -611,3 +611,12 @@ export {
 export type { SiteProtection, UnlockResult } from "./site-passwords.js";
 export { readPublicRecordFiles } from "./public-files.js";
 export type { PublicFile } from "./public-files.js";
+export {
+  MAX_PENDING_LIST,
+  PENDING_CHANGE_TABLE_PRIVILEGES,
+  decidePendingChange,
+  insertPendingChange,
+  listPendingChanges,
+  readPendingChange,
+} from "./pending-changes.js";
+export type { PendingChange, PendingChangeState } from "./pending-changes.js";
