@@ -818,10 +818,14 @@ export {
   pageAt,
   pageLinkIds,
   pageRecordIds,
+  validateExhibit,
   validateSitePage,
   validateSitePages,
+  MAX_EXHIBITS,
+  MAX_EXHIBIT_PAGES,
+  MAX_EXHIBIT_SUMMARY,
 } from "./site-pages.js";
-export type { PageBlock, PageBlockType, SitePage, SitePages } from "./site-pages.js";
+export type { Exhibit, PageBlock, PageBlockType, SitePage, SitePages } from "./site-pages.js";
 export {
   EMPTY_HEADER_FOOTER,
   HEADER_FOOTER_PARTS,
