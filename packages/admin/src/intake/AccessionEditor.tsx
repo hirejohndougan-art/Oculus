@@ -12,6 +12,7 @@ import { useLocation, useNavigate, useParams } from "react-router";
 import { api } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
+import { AccessionScans } from "./DeedScans";
 import { HeldRecords } from "./HeldRecords";
 import {
   DEED_LABELS,
@@ -494,6 +495,8 @@ function AccessionEditor(props: {
           </Button>
         </div>
       </form>
+      {/* Scans of the deed and letters (T-066b, D-130): once the accession exists. */}
+      {props.id === undefined ? null : <AccessionScans accessionId={props.id} />}
     </>
   );
 }
