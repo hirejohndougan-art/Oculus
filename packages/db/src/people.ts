@@ -667,6 +667,22 @@ export type AuditEntry =
       readonly title: string | null;
       readonly deleted: boolean;
       readonly targetSiteId: string | null;
+    }
+  | {
+      /**
+       * A site's password set, changed or removed, a wrong one typed, or a
+       * site unlocked with it (T-019d3, D-128): for whole-organization
+       * viewers (system managers) only. Never the password.
+       */
+      readonly type: "site_password";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "password_set" | "password_removed" | "unlock_failed" | "unlocked";
+      readonly siteId: string;
+      /** The site's password version it happened under. */
+      readonly version: number;
     };
 
 export const DEFINITION_SUBJECTS = Object.freeze([
@@ -717,9 +733,9 @@ export interface AuditPage {
   readonly next: string | null;
 }
 
-/** `<time to the microsecond>_<r|e|s|d|f|m|a|h><key>`, as `next` gives it. */
+/** `<time to the microsecond>_<r|e|s|d|f|m|a|h|p><key>`, as `next` gives it. */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfm][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmp][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
 
 export function isAuditCursor(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 80) return false;
@@ -741,7 +757,16 @@ function isRealTime(text: string): boolean {
 }
 
 interface AuditRow {
-  type: "record" | "people" | "system" | "definition" | "file" | "move" | "accession" | "share";
+  type:
+    | "record"
+    | "people"
+    | "system"
+    | "definition"
+    | "file"
+    | "move"
+    | "accession"
+    | "share"
+    | "site_password";
   at: string;
   position: string;
   actor: string;
@@ -776,6 +801,15 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
   const detail = r.detail ?? {};
   const base = { at: r.at, actor: r.actor, actorName: r.actor_name };
   switch (r.type) {
+    case "site_password":
+      return Object.freeze({
+        type: "site_password" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind: (r.kind ?? "unlock_failed") as Extract<AuditEntry, { type: "site_password" }>["kind"],
+        siteId: r.site_id ?? "",
+        version: r.version ?? 0,
+      });
     case "definition":
       return Object.freeze({
         type: "definition" as const,
@@ -1063,6 +1097,19 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR sh.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR step.at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR step.at < ${to}::timestamptz)
+      UNION ALL
+      -- Site passwords (T-019d3, D-128): set, removed, a wrong try, an
+      -- unlock. For whole-organization viewers only; never the password.
+      SELECT 'site_password', p.occurred_at, 'p' || p.id::text, 'user:' || p.actor_id::text,
+             NULL, p.password_version, NULL, NULL, NULL, NULL, NULL, NULL,
+             p.id::text, p.kind, NULL, NULL, p.site_id::text, NULL, NULL, NULL, NULL, NULL,
+             NULL, NULL
+      FROM public.site_password_events p
+      WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
+        AND p.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR p.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR p.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR p.occurred_at < ${to}::timestamptz)
     )
     SELECT x.type, to_char(x.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
            to_char(x.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') || '_' || x.key
