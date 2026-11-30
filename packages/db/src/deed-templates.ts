@@ -30,7 +30,7 @@ export interface StoredDeedTemplate {
   readonly changedAt: string;
 }
 
-const STAMP = `'YYYY-MM-DD"T"HH24:MI:SS"Z"'`;
+const STAMP = 'YYYY-MM-DD"T"HH24:MI:SS"Z"';
 
 interface Row {
   id: string;
