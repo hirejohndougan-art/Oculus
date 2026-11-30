@@ -272,3 +272,182 @@ describe("theme settings", () => {
     expect(await screen.findByText(/This site has no logo/)).toBeTruthy();
   });
 });
+
+// From the Stage 2 review (W19).
+describe("review fixes (T-084a, Stage 2)", () => {
+  const LOGO = {
+    id: "00000000-0000-4000-8000-0000000000aa",
+    size: 1000,
+    mediaType: "image/png",
+    width: 200,
+    height: 60,
+    description: "Invented Archive, in gold letters",
+    version: 2,
+    setAt: "2026-11-30T10:00:00.000Z",
+    scan: "clean",
+  };
+
+  it("says when someone else saved first, and starts again from their version", async () => {
+    let stored = { ...VIEW };
+    let refuse = true;
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: () => [200, { settings: stored }],
+      [`PUT /api/sites/${SITE_1}/theme`]: (s) => {
+        if (refuse) {
+          // Someone else's save got there first.
+          refuse = false;
+          stored = { ...VIEW, version: 2, adjustments: { colors: { link: "#112233" } } };
+          return [412, { error: "version_conflict" }];
+        }
+        stored = { ...stored, version: 3, adjustments: s.body.adjustments as object };
+        return [200, { settings: stored }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/theme-settings`);
+    await user.type(await screen.findByRole("textbox", { name: "Body text" }), "#222222");
+    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    expect(await screen.findByText(/Someone else changed this while you had it open/)).toBeTruthy();
+    expect(screen.queryByText(/Something went wrong/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Load their version" }));
+    // Their colour is in the form now, and what was typed over the old version is gone.
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Links" }).value).toBe(
+        "#112233",
+      );
+    });
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Body text" }).value).toBe("");
+    expect(screen.queryByText(/Someone else changed this/)).toBeNull();
+    await user.type(screen.getByRole("textbox", { name: "Body text" }), "#222222");
+    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    const status = await screen.findByText("Colours and fonts saved.");
+    const puts = sent.filter((s) => s.method === "PUT");
+    expect(puts[1]?.headers["if-match"]).toBe('"v2"');
+    expect(puts[1]?.body).toEqual({
+      themeKey: "reading-room",
+      adjustments: { colors: { text: "#222222", link: "#112233" } },
+    });
+    // Focus is on the message: the form began again from the new version.
+    expect(status.closest('[role="status"]')).toBe(document.activeElement);
+  });
+
+  it("shows the theme's own value beside a colour the site changed, and marks nothing before Save", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [
+        200,
+        {
+          settings: {
+            ...VIEW,
+            adjustments: { colors: { link: "#2a5f8a" }, fonts: { heading: "open-sans" } },
+            effective: {
+              colors: { ...COLORS, link: "#2a5f8a" },
+              fonts: { ...FONTS, heading: "open-sans" },
+            },
+          },
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/theme-settings`);
+    const link = await screen.findByRole<HTMLInputElement>("textbox", { name: "Links" });
+    expect(link.value).toBe("#2a5f8a");
+    // What an empty field would give: the theme's colour, not the site's own.
+    await waitFor(() => {
+      expect(link.parentElement?.textContent).toContain(`Theme: ${COLORS.link}`);
+    });
+    expect(link.parentElement?.textContent).not.toContain("Theme: #2a5f8a");
+    // Typing a value that isn't finished yet marks nothing…
+    await user.clear(link);
+    await user.type(link, "#2a");
+    expect(screen.queryByText(/Write it as # and six digits/)).toBeNull();
+    // …until Save is tried: then the field is marked and focus goes to it.
+    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    expect(await screen.findByText(/Write it as # and six digits/)).toBeTruthy();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(link);
+    });
+  });
+
+  it("says when stored colours can't be read, and tells failing colours from close ones", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [
+        200,
+        {
+          settings: {
+            ...VIEW,
+            unreadableAdjustments: true,
+            warnings: [
+              { foreground: "text", background: "page", ratio: 2.1, minimum: 4.5 },
+              { foreground: "link", background: "surface", ratio: 4.61, minimum: 4.5 },
+            ],
+          },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/theme-settings`);
+    expect(
+      await screen.findByText(/saved in a form this version of Oculus can.t read/),
+    ).toBeTruthy();
+    const failing = screen.getByText(/too low in contrast/);
+    expect(failing.textContent).toContain("2.10 to 1");
+    expect(failing.textContent).not.toContain("4.61 to 1");
+    const close = screen.getByText(/pass, but only just/);
+    expect(close.textContent).toContain("4.61 to 1");
+    expect(close.textContent).not.toContain("2.10 to 1");
+  });
+
+  it("says why a logo wasn't taken, and shows a logo by its scan result", async () => {
+    let logo: unknown = { ...LOGO, scan: "not_yet_scanned" };
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/logo`]: () => [200, { logo }],
+    });
+    // The upload goes out by XMLHttpRequest: the server finds it over 2 MB.
+    const uploads: string[] = [];
+    class FakeXhr {
+      upload = { onprogress: null };
+      status = 0;
+      responseText = "";
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      open(_method: string, url: string) {
+        uploads.push(url);
+      }
+      setRequestHeader() {
+        // Headers aren't looked at here.
+      }
+      send() {
+        setTimeout(() => {
+          this.status = 413;
+          this.responseText = JSON.stringify({ error: "payload_too_large" });
+          this.onload?.();
+        }, 0);
+      }
+      abort() {
+        // Never aborted here.
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    const user = userEvent.setup();
+    const view = renderAt(`${DESIGN}/theme-settings`);
+    // Waiting for its first scan with scanning on since: still served, so shown.
+    expect(
+      await screen.findByRole("img", { name: "Invented Archive, in gold letters" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/at most 2 MB and 4,000 pixels a side/)).toBeTruthy();
+    const file = new File([new Uint8Array(8)], "logo.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("A new logo image"), file);
+    await user.type(screen.getByRole("textbox", { name: /What the logo shows/ }), "Invented logo");
+    await user.click(screen.getByRole("button", { name: "Save logo" }));
+    expect(await screen.findByText(/larger than 2 MB, the most a logo may be/)).toBeTruthy();
+    expect(screen.queryByText(/Something went wrong/)).toBeNull();
+    expect(uploads).toEqual([`/api/sites/${SITE_1}/logo?description=Invented%20logo`]);
+    view.unmount();
+    // One that failed its check is never "being checked".
+    logo = { ...LOGO, scan: "infected" };
+    renderAt(`${DESIGN}/theme-settings`);
+    expect(await screen.findByText(/didn.t pass the virus check/)).toBeTruthy();
+    expect(screen.queryByRole("img", { name: "Invented Archive, in gold letters" })).toBeNull();
+  });
+});

@@ -8,6 +8,7 @@ declare const styles: {
   readonly logoForm: string;
   readonly logoImage: string;
   readonly logoNow: string;
+  readonly status: string;
   readonly swatch: string;
   readonly swatches: string;
   readonly themeCard: string;

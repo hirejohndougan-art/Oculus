@@ -110,6 +110,8 @@ export interface SiteThemeView {
     readonly fonts: Readonly<Record<FontUse, string>>;
   };
   readonly warnings: readonly ContrastFinding[];
+  /** The stored colours and fonts can't be read by this version: shown as none, replaced by the next save. */
+  readonly unreadableAdjustments?: boolean;
 }
 
 export interface SiteLogo {

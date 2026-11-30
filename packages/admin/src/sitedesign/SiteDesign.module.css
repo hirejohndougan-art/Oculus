@@ -82,3 +82,7 @@
   font-weight: 600;
   color: var(--text-label);
 }
+/* A message focus moves to after a save (its control may be gone). */
+.status {
+  margin: 12px 0;
+}

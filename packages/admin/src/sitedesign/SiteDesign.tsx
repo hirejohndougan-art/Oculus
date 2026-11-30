@@ -18,7 +18,7 @@
  * written into the page as markup or style except a colour swatch, whose
  * value must be `#rrggbb` (checked here again, D-132).
  */
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from "react";
 import { NavLink, Navigate, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText, uploadFile } from "../api";
@@ -37,6 +37,7 @@ import {
   FONTS,
   isColor,
   type ColorRole,
+  type ContrastFinding,
   type FontUse,
   type InstalledTheme,
   type SiteLogo,
@@ -130,9 +131,11 @@ export function SiteDesign() {
           </Note>
         )
       ) : known.path === "themes" ? (
-        <ThemesTab siteId={siteId} current={theme.data.settings} />
+        // Keyed by the site: nothing typed or chosen for one site is ever
+        // carried to another (the route's element stays mounted).
+        <ThemesTab key={siteId} siteId={siteId} current={theme.data.settings} />
       ) : known.path === "theme-settings" ? (
-        <ThemeSettingsTab siteId={siteId} current={theme.data.settings} />
+        <ThemeSettingsTab key={siteId} siteId={siteId} current={theme.data.settings} />
       ) : (
         <section className={records.panel} aria-labelledby="later-title">
           <h2 id="later-title" className={records.sectionTitle}>
@@ -162,6 +165,60 @@ function useSaveTheme(siteId: string, current: SiteThemeView | null) {
   });
 }
 
+/** Whether a save was refused because someone else saved first (or chose the first theme). */
+function isConflict(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 412;
+}
+
+/**
+ * A save's refusal. A version conflict says so and offers the other
+ * person's version (the house pattern, System settings); everything else
+ * is `Problems`'s wording.
+ */
+function SaveProblems(props: { readonly error: unknown; readonly onReload: () => void }) {
+  if (!isConflict(props.error)) return <Problems error={props.error} />;
+  return (
+    <div role="alert">
+      <Note tone="amber">
+        Someone else changed this while you had it open, so your change wasn&apos;t saved. Load
+        their version, then make your change again.
+      </Note>
+      <Button variant="secondary" onPress={props.onReload}>
+        Load their version
+      </Button>
+    </div>
+  );
+}
+
+/** A message focus moves to after the control that was pressed has gone (WCAG 2.4.3). */
+function Status(props: { readonly children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <div ref={ref} tabIndex={-1} role="status" className={styles.status}>
+      {props.children}
+    </div>
+  );
+}
+
+function Unreadable() {
+  return (
+    <Note tone="amber">
+      This site&apos;s own colours and fonts were saved in a form this version of Oculus can&apos;t
+      read, so the theme&apos;s are used. Your next save here replaces them.
+    </Note>
+  );
+}
+
+function useThemes() {
+  return useQuery({
+    queryKey: ["themes"],
+    queryFn: async () => (await api<{ themes: InstalledTheme[] }>("/api/themes")).themes,
+  });
+}
+
 function Swatch(props: { readonly color: string }) {
   // Only a checked #rrggbb ever reaches a style.
   if (!isColor(props.color)) return null;
@@ -174,10 +231,8 @@ function Swatch(props: { readonly color: string }) {
 }
 
 function ThemesTab(props: { readonly siteId: string; readonly current: SiteThemeView | null }) {
-  const themes = useQuery({
-    queryKey: ["themes"],
-    queryFn: async () => (await api<{ themes: InstalledTheme[] }>("/api/themes")).themes,
-  });
+  const themes = useThemes();
+  const queries = useQueryClient();
   const save = useSaveTheme(props.siteId, props.current);
   const [chosen, setChosen] = useState<string>();
   if (themes.data === undefined) {
@@ -241,11 +296,19 @@ function ThemesTab(props: { readonly siteId: string; readonly current: SiteTheme
           );
         })}
       </ul>
-      <Problems error={save.error} />
+      {props.current?.unreadableAdjustments === true ? <Unreadable /> : null}
+      <SaveProblems
+        error={save.error}
+        onReload={() => {
+          save.reset();
+          void queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
+        }}
+      />
       {save.isSuccess && chosen !== undefined ? (
-        <div aria-live="polite">
+        // Focus comes here: the button that was pressed is gone.
+        <Status key={save.data.settings.version}>
           <Note tone="green">The site now uses {chosen}.</Note>
-        </div>
+        </Status>
       ) : null}
       {save.data === undefined ? null : <Warnings view={save.data.settings} />}
     </section>
@@ -257,21 +320,41 @@ function labelOf(role: string): string {
   return (COLOR_ROLES as readonly string[]).includes(role) ? COLOR_LABELS[role as ColorRole] : role;
 }
 
-/** Colour pairs that passed but are close to their minimum. */
+function findingLine(w: ContrastFinding): string {
+  return `${labelOf(w.foreground)} on ${labelOf(w.background)}: ${w.ratio.toFixed(2)} to 1 (at least ${String(w.minimum)} to 1 needed)`;
+}
+
+/**
+ * Colour pairs the contrast check has something to say about: ones that
+ * pass but are close to their minimum and, for settings stored before a
+ * stricter check, ones that are now below it (the server lists both).
+ */
 function Warnings(props: { readonly view: SiteThemeView }) {
-  if (props.view.warnings.length === 0) return null;
+  const failing = props.view.warnings.filter((w) => w.ratio < w.minimum);
+  const close = props.view.warnings.filter((w) => w.ratio >= w.minimum);
   return (
-    <Note tone="amber">
-      These colours pass, but only just. Text may be hard to read for some people:
-      <ul className={records.issues}>
-        {props.view.warnings.map((w) => (
-          <li key={`${w.foreground}/${w.background}`}>
-            {labelOf(w.foreground)} on {labelOf(w.background)}: {w.ratio.toFixed(2)} to 1 (at least{" "}
-            {String(w.minimum)} to 1 needed)
-          </li>
-        ))}
-      </ul>
-    </Note>
+    <>
+      {failing.length === 0 ? null : (
+        <Note tone="amber">
+          These colours are too low in contrast: text is hard to read for many people. Change them:
+          <ul className={records.issues}>
+            {failing.map((w) => (
+              <li key={`${w.foreground}/${w.background}`}>{findingLine(w)}</li>
+            ))}
+          </ul>
+        </Note>
+      )}
+      {close.length === 0 ? null : (
+        <Note tone="amber">
+          These colours pass, but only just. Text may be hard to read for some people:
+          <ul className={records.issues}>
+            {close.map((w) => (
+              <li key={`${w.foreground}/${w.background}`}>{findingLine(w)}</li>
+            ))}
+          </ul>
+        </Note>
+      )}
+    </>
   );
 }
 
@@ -279,6 +362,10 @@ function ThemeSettingsTab(props: {
   readonly siteId: string;
   readonly current: SiteThemeView | null;
 }) {
+  // The version this screen's own last save made: its "saved" message is
+  // shown (and focused) here, since the form below starts again from every
+  // new version (its own saves and anyone else's).
+  const [savedVersion, setSavedVersion] = useState<number>();
   if (props.current === null) {
     return (
       <Note tone="blue">
@@ -286,33 +373,65 @@ function ThemeSettingsTab(props: {
       </Note>
     );
   }
+  const current = props.current;
   return (
     <>
-      <ColoursAndFonts siteId={props.siteId} current={props.current} />
+      {current.unreadableAdjustments === true ? <Unreadable /> : null}
+      <ColoursAndFonts
+        // From each version afresh: fields never keep values an older
+        // version had while the save carries the newer version's number.
+        key={current.version}
+        siteId={props.siteId}
+        current={current}
+        onSaved={setSavedVersion}
+      />
+      {savedVersion === current.version ? (
+        <Status key={savedVersion}>
+          <Note tone="green">Colours and fonts saved.</Note>
+        </Status>
+      ) : null}
+      <Warnings view={current} />
       <Logo siteId={props.siteId} />
     </>
   );
 }
 
-function ColoursAndFonts(props: { readonly siteId: string; readonly current: SiteThemeView }) {
+function ColoursAndFonts(props: {
+  readonly siteId: string;
+  readonly current: SiteThemeView;
+  readonly onSaved: (version: number) => void;
+}) {
   const { current } = props;
+  const queries = useQueryClient();
+  // The theme's own values (what an empty field gives), not the site's.
+  const base = useThemes().data?.find((t) => t.theme.key === current.themeKey)?.theme;
+  const form = useRef<HTMLFormElement>(null);
+  // Malformed colours are marked once Save has been tried, not at the first key.
+  const [tried, setTried] = useState(0);
   const [colors, setColors] = useState<Partial<Record<ColorRole, string>>>({
     ...(current.adjustments.colors ?? {}),
   });
   const [fonts, setFonts] = useState<Partial<Record<FontUse, string>>>({
     ...(current.adjustments.fonts ?? {}),
   });
-  const [saved, setSaved] = useState(false);
   const save = useSaveTheme(props.siteId, current);
   const badColors = COLOR_ROLES.filter((r) => {
     const v = colors[r];
     return v !== undefined && v !== "" && !isColor(v);
   });
 
+  // A refused Save moves focus to the first colour to fix (its error is read with it).
+  useEffect(() => {
+    if (tried === 0) return;
+    form.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus();
+  }, [tried]);
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    setSaved(false);
-    if (badColors.length > 0) return;
+    if (badColors.length > 0) {
+      setTried((n) => n + 1);
+      return;
+    }
     const adjustments: ThemeAdjustments = {};
     const pickedColors = Object.fromEntries(
       COLOR_ROLES.flatMap((r) => {
@@ -336,15 +455,15 @@ function ColoursAndFonts(props: { readonly siteId: string; readonly current: Sit
         },
       },
       {
-        onSuccess: () => {
-          setSaved(true);
+        onSuccess: (reply) => {
+          props.onSaved(reply.settings.version);
         },
       },
     );
   }
 
   return (
-    <form className={records.panel} aria-labelledby="colours-title" onSubmit={submit}>
+    <form ref={form} className={records.panel} aria-labelledby="colours-title" onSubmit={submit}>
       <h2 id="colours-title" className={records.sectionTitle}>
         Colours and fonts
       </h2>
@@ -358,7 +477,13 @@ function ColoursAndFonts(props: { readonly siteId: string; readonly current: Sit
         <div className={styles.colorGrid}>
           {COLOR_ROLES.map((role) => (
             <div key={role} className={styles.colorRow}>
-              <Swatch color={colors[role] ?? current.effective.colors[role]} />
+              <Swatch
+                color={
+                  isColor(colors[role])
+                    ? colors[role]
+                    : (base?.colors[role] ?? current.effective.colors[role])
+                }
+              />
               <TextInput
                 className={styles.colorInput}
                 label={COLOR_LABELS[role]}
@@ -366,10 +491,11 @@ function ColoursAndFonts(props: { readonly siteId: string; readonly current: Sit
                 onChange={(value) => {
                   setColors((old) => ({ ...old, [role]: value.trim() }));
                 }}
-                maxLength={7}
-                help={`Theme: ${current.effective.colors[role]}`}
+                // Room for a pasted value's spaces, which are trimmed.
+                maxLength={20}
+                help={base === undefined ? "" : `Theme: ${base.colors[role]}`}
                 errors={
-                  badColors.includes(role)
+                  tried > 0 && badColors.includes(role)
                     ? ["Write it as # and six digits or letters a to f."]
                     : []
                 }
@@ -389,7 +515,10 @@ function ColoursAndFonts(props: { readonly siteId: string; readonly current: Sit
               options={[
                 {
                   id: "",
-                  label: `The theme's (${FONTS[current.effective.fonts[use]] ?? current.effective.fonts[use]})`,
+                  label:
+                    base === undefined
+                      ? "The theme's"
+                      : `The theme's (${FONTS[base.fonts[use]] ?? base.fonts[use]})`,
                 },
                 ...Object.entries(FONTS).map(([id, label]) => ({ id, label })),
               ]}
@@ -400,15 +529,13 @@ function ColoursAndFonts(props: { readonly siteId: string; readonly current: Sit
           ))}
         </div>
       </fieldset>
-      <Problems error={save.error} />
-      {saved && save.data !== undefined ? (
-        <div aria-live="polite">
-          <Note tone="green">Colours and fonts saved.</Note>
-          <Warnings view={save.data.settings} />
-        </div>
-      ) : current.warnings.length > 0 ? (
-        <Warnings view={current} />
-      ) : null}
+      <SaveProblems
+        error={save.error}
+        onReload={() => {
+          save.reset();
+          void queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
+        }}
+      />
       <div className={records.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending}>
           Save colours and fonts
@@ -421,6 +548,29 @@ function ColoursAndFonts(props: { readonly siteId: string; readonly current: Sit
 function logoKey(siteId: string) {
   return ["site", siteId, "logo"] as const;
 }
+
+/** Why a logo wasn't taken, in words (the upload route's fixed codes). */
+function logoFailure(error: unknown): string | undefined {
+  if (!(error instanceof ApiError)) return undefined;
+  switch (error.code) {
+    case "payload_too_large":
+    case "file_too_large":
+      return "The image is larger than 2 MB, the most a logo may be. Save a smaller copy and try again.";
+    case "quota_exceeded":
+      return "Your organization has used all its space for files.";
+    case "disk_full":
+      return "The server is running out of disk space. Ask whoever runs Oculus.";
+    case "empty_file":
+      return "The file is empty.";
+    case "files_unavailable":
+      return "This server isn't set up to keep files.";
+    default:
+      return undefined;
+  }
+}
+
+/** Scan results the server sends a logo's image for (as it does files, D-113). */
+const SHOWN_SCANS = ["clean", "not_scanned", "not_yet_scanned", "too_large_to_scan"];
 
 function Logo(props: { readonly siteId: string }) {
   const { siteId } = props;
@@ -442,9 +592,12 @@ function Logo(props: { readonly siteId: string }) {
   const [description, setDescription] = useState("");
   const [newDescription, setNewDescription] = useState<string>();
   const [done, setDone] = useState<string>();
+  // The file field starts again after each upload (its own value can't be set).
+  const [picker, setPicker] = useState(0);
   const refresh = async (text: string) => {
     setDone(text);
     setFile(undefined);
+    setPicker((n) => n + 1);
     setDescription("");
     setNewDescription(undefined);
     await queries.invalidateQueries({ queryKey: logoKey(siteId) });
@@ -472,9 +625,17 @@ function Logo(props: { readonly siteId: string }) {
     onSuccess: () => refresh("Logo taken off. The site's name shows in its place."),
   });
 
+  /** A new try starts clean: no earlier refusal or success stays beside it. */
+  const start = () => {
+    setDone(undefined);
+    upload.reset();
+    describe.reset();
+    remove.reset();
+  };
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    setDone(undefined);
+    start();
     if (file === undefined) return;
     upload.mutate({ file, description: description.trim() });
   }
@@ -486,9 +647,9 @@ function Logo(props: { readonly siteId: string }) {
         Logo
       </h2>
       <p className={records.meta}>
-        A PNG, JPEG or WebP image shown in the header of the public pages. Describe it in words for
-        people who can&apos;t see it (for example, the organization&apos;s name as the logo spells
-        it).
+        A PNG, JPEG or WebP image shown in the header of the public pages, at most 2 MB and 4,000
+        pixels a side. Describe it in words for people who can&apos;t see it (for example, the
+        organization&apos;s name as the logo spells it).
       </p>
       {current === undefined ? (
         logo.error === null ? (
@@ -500,7 +661,7 @@ function Logo(props: { readonly siteId: string }) {
         <p className={records.meta}>This site has no logo; its name shows instead.</p>
       ) : (
         <div className={styles.logoNow}>
-          {current.scan === "clean" || current.scan === "not_scanned" ? (
+          {SHOWN_SCANS.includes(current.scan) ? (
             <img
               className={styles.logoImage}
               src={`${path}/content`}
@@ -508,8 +669,15 @@ function Logo(props: { readonly siteId: string }) {
               width={current.width}
               height={current.height}
             />
+          ) : current.scan === "pending" ? (
+            <p className={records.meta}>
+              The logo is being checked for viruses. Reload the page in a minute to see it.
+            </p>
           ) : (
-            <p className={records.meta}>The logo is being checked for viruses.</p>
+            <p className={records.meta}>
+              The logo didn&apos;t pass the virus check, so it isn&apos;t shown on the site. Save
+              another image.
+            </p>
           )}
           {newDescription === undefined ? (
             <div className={settings.row}>
@@ -517,8 +685,8 @@ function Logo(props: { readonly siteId: string }) {
               <Button
                 variant="secondary"
                 onPress={() => {
+                  start();
                   setNewDescription(current.description);
-                  setDone(undefined);
                 }}
               >
                 Change description
@@ -527,7 +695,7 @@ function Logo(props: { readonly siteId: string }) {
                 variant="secondary"
                 isDisabled={remove.isPending}
                 onPress={() => {
-                  setDone(undefined);
+                  start();
                   remove.mutate();
                 }}
               >
@@ -539,6 +707,7 @@ function Logo(props: { readonly siteId: string }) {
               className={settings.row}
               onSubmit={(event) => {
                 event.preventDefault();
+                start();
                 describe.mutate({ text: newDescription.trim(), version: current.version });
               }}
             >
@@ -549,6 +718,7 @@ function Logo(props: { readonly siteId: string }) {
                 onChange={setNewDescription}
                 maxLength={250}
                 isRequired
+                autoFocus
               />
               <Button type="submit" variant="primary" isDisabled={describe.isPending}>
                 Save description
@@ -569,6 +739,7 @@ function Logo(props: { readonly siteId: string }) {
         <label className={styles.fileLabel}>
           {current === null || current === undefined ? "Logo image" : "A new logo image"}
           <input
+            key={picker}
             type="file"
             accept="image/png,image/jpeg,image/webp"
             onChange={(event) => {
@@ -593,11 +764,27 @@ function Logo(props: { readonly siteId: string }) {
           </Button>
         </div>
       </form>
-      <Problems error={upload.error ?? describe.error ?? remove.error} />
-      {done === undefined ? null : (
-        <div aria-live="polite">
-          <Note tone="green">{done}</Note>
+      {isConflict(describe.error) ? (
+        <SaveProblems
+          error={describe.error}
+          onReload={() => {
+            start();
+            setNewDescription(undefined);
+            void queries.invalidateQueries({ queryKey: logoKey(siteId) });
+          }}
+        />
+      ) : logoFailure(upload.error) !== undefined ? (
+        <div role="alert">
+          <Note tone="amber">{logoFailure(upload.error)}</Note>
         </div>
+      ) : (
+        <Problems error={upload.error ?? describe.error ?? remove.error} />
+      )}
+      {done === undefined ? null : (
+        // Focus comes here: the control that was pressed is gone.
+        <Status key={done}>
+          <Note tone="green">{done}</Note>
+        </Status>
       )}
     </section>
   );
