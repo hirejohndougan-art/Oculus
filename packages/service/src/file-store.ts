@@ -330,7 +330,9 @@ export interface FileStore {
   /**
    * Caches a thumbnail, `"none"` (the decoder refused it: never tried
    * again) or `"timeout"` (too slow: tried again after a while): written
-   * to a temporary file, then renamed into place.
+   * to a temporary file, then renamed into place. Kept only while the
+   * content's copy is in place: one written for a copy that has gone (to
+   * the trash, say) is taken out again at once.
    */
   writeThumbnail(
     organizationId: OrganizationId,
@@ -1182,6 +1184,15 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
               : `${sha256}.v1.jpg`;
         await rename(temporaryPath, join(folder, name));
         placed = true;
+        // A thumbnail (or marker) finished after its copy was trashed (a
+        // purge ran while it was made) mustn't stay behind with nothing to
+        // remove it: if the copy is gone now, it takes itself out, as a
+        // IIIF rendering does (S-079a). The trash moves the copy before
+        // the thumbnails, so one placed before that check is moved with
+        // them. Only the name just written is removed.
+        if ((await lstat(pathFor(organizationId, sha256)).catch(() => undefined)) === undefined) {
+          await rm(join(folder, name), { force: true });
+        }
       } finally {
         if (!placed) await rm(temporaryPath, { force: true });
       }
