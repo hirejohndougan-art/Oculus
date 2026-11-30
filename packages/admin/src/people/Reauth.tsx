@@ -120,9 +120,9 @@ export function useReauthenticated(what?: string) {
         }}
       />
     );
-  /** Drops a change that is waiting for the re-entry (its own form was cancelled). */
-  const cancel = () => {
+  /** Drops a change waiting for the form (the person changed what they were saving, S-060a). */
+  function cancel(): void {
     setWaiting(undefined);
-  };
+  }
   return { run, form, cancel };
 }
