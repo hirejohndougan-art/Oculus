@@ -66,6 +66,22 @@
  * other sites' IIIF viewers can show it. An
  * item shared in from another site has no manifest here yet (its home
  * site's host has it).
+ *
+ * **IIIF Image API (T-058c3, D-136).** With `files.iiif` given, each served
+ * image file (JPEG, PNG, GIF or WebP within the decoders' limits) is an
+ * image service at `/records/:id/files/:fileId/iiif`: that path redirects
+ * (303) to its `info.json`, and `/<region>/<size>/<rotation>/<quality>.<format>`
+ * answers a rendering (core iiif-image.ts; service iiif-images.ts). Every
+ * request first passes exactly the download route's checks (the host's
+ * site, the per-minute public limit, the record's public output, the file
+ * listed and served), so a withdrawn record's images stop at once. A file
+ * with no image service, and everything a visitor isn't shown, is the same
+ * 404 as an unknown path; a request the spec refuses is its 400 or 501
+ * (`{"error": <reason>}`), decided before anything is decoded; a busy
+ * decoder is `503 busy`, and an address already waiting for
+ * `MAX_PUBLIC_IIIF_RENDERINGS` renderings is `429 too_many_downloads`
+ * (the decoder is shared by every visitor). Replies go out through `iiifImageReply` and
+ * `iiifInfoReply`, which another site may load (CORS, D-136).
  */
 import { isRecordId, type DublinCoreValues } from "@oculus/core";
 import {
@@ -79,19 +95,23 @@ import {
   type SharedHome,
 } from "@oculus/db";
 import {
+  iiifImage,
+  iiifInformation,
   shownScanState,
   viewDimensions,
   VIEW_HEADER_BYTES,
   VIEW_LIMITS,
   type FileStore,
+  type IiifResult,
+  type ThumbnailRenderer,
 } from "@oculus/service";
 import { StreamCounter } from "./download-limits.js";
 import { Refusal } from "./errors.js";
-import { fileReply } from "./file-replies.js";
+import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
 import { buildManifest, MANIFEST_IMAGE_TYPES, MAX_MANIFEST_CANVASES } from "./iiif.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
-import type { OculusRequest, OculusRoute } from "./routes.js";
+import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
 
 /** The public reader pool's connections, and so the public routes' read slots. */
@@ -149,9 +169,17 @@ export interface PublicApiOptions {
   readonly files?: {
     readonly store: FileStore;
     readonly scanLimitBytes?: number;
+    /**
+     * The IIIF Image API's decoder (T-058c3, D-136): a thumbnail renderer of
+     * the public routes' own, so visitors never wait behind (or hold up)
+     * staff thumbnails. Left out, every IIIF path is 404.
+     */
+    readonly iiif?: ThumbnailRenderer;
     /** Streams per client address and the minimum rate (defaults: 4, 64 KiB every 10 s); tests change them. */
     readonly downloads?: {
       readonly perClient?: number;
+      /** IIIF renderings one client address may be waiting for at once (default 4); tests change it. */
+      readonly iiifPerClient?: number;
       readonly minBytes?: number;
       readonly windowMs?: number;
     };
@@ -162,6 +190,14 @@ export interface PublicApiOptions {
 
 /** Files one client address may be downloading at once from the public sites (T-058a). */
 export const MAX_PUBLIC_DOWNLOADS = 4;
+
+/**
+ * IIIF renderings one client address may be waiting for at once (T-058c3's
+ * review): the public decoder runs one job with eight waiting for everyone,
+ * so without a share per address one client asking for sizes that are never
+ * cached could keep every other visitor at `503 busy`.
+ */
+export const MAX_PUBLIC_IIIF_RENDERINGS = 4;
 
 /** The extension a public file is named with, by its sniffed type (anything else: `bin`). */
 const EXTENSIONS: Readonly<Record<string, string>> = Object.freeze({
@@ -411,7 +447,144 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     return listed.filter((f) => publicFileServed(f, files.scanLimitBytes));
   };
 
+  /**
+   * A file the public may have, by every check the download route makes
+   * (the host's site and the public limit, the record's public output, the
+   * file listed and served); the unknown path's 404 otherwise.
+   */
+  const publicFile = async (
+    request: OculusRequest,
+  ): Promise<{ readonly site: PublicSite; readonly id: string; readonly file: PublicFile }> => {
+    const site = siteFor(request);
+    if (files === undefined) throw NOT_FOUND();
+    const id = request.params.id ?? "";
+    const fileId = request.params.fileId ?? "";
+    if (!isRecordId(id) || !FILE_ID.test(fileId)) throw NOT_FOUND();
+    if (!slots.take()) throw new Refusal(503, "busy");
+    let file: PublicFile | undefined;
+    let operation = "readPublicRecord";
+    try {
+      const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+        baseUrl: `${site.origin}/records/`,
+        ...timeLimit,
+      });
+      if (result.ok) {
+        operation = "readPublicRecordFiles";
+        file = (await servedFiles(site, id)).find((f) => f.id === fileId);
+      }
+    } catch (error) {
+      throw fault(operation, error);
+    } finally {
+      slots.give();
+    }
+    if (file === undefined) throw NOT_FOUND();
+    return { site, id, file };
+  };
+
+  /** A IIIF answer's refusal as the reply: the spec's 400/501, a 404 for no image service. */
+  const iiifRefusal = (
+    result: Exclude<IiifResult<unknown>, { ok: true }>,
+    reply: OculusReply,
+  ): unknown => {
+    switch (result.problem) {
+      case "bad_request":
+        reply.status(result.status);
+        return { error: result.code };
+      case "busy":
+        throw new Refusal(503, "busy");
+      case "missing_copy":
+        log({ event: "service_error", operation: "iiif", name: "missing_copy" });
+        throw new Refusal(503, "unavailable");
+      default:
+        // Not an image, past the decoders' limits, or one the decoder refuses.
+        throw NOT_FOUND();
+    }
+  };
+
+  const iiif = files?.iiif;
+  const iiifPerClient = files?.downloads?.iiifPerClient ?? MAX_PUBLIC_IIIF_RENDERINGS;
+  /** Renderings being waited for, by client address (no stream: only `count` and `hold`). */
+  const renderings = new StreamCounter({ minBytes: 1, windowMs: MIN_DOWNLOAD_WINDOW_MS });
+  const iiifRoutes: OculusRoute[] =
+    files === undefined || iiif === undefined
+      ? []
+      : [
+          {
+            // The image service's base URI: to its information (level 1).
+            method: "GET",
+            path: "/records/:id/files/:fileId/iiif",
+            handler: async (request, reply) => {
+              const { id, file } = await publicFile(request);
+              reply.status(303);
+              reply.header("location", `/records/${id}/files/${file.id}/iiif/info.json`);
+              return { location: `/records/${id}/files/${file.id}/iiif/info.json` };
+            },
+          },
+          {
+            method: "GET",
+            path: "/records/:id/files/:fileId/iiif/info.json",
+            handler: async (request, reply) => {
+              const { site, id, file } = await publicFile(request);
+              const info = await iiifInformation(
+                files.store,
+                {
+                  organizationId: site.organizationId,
+                  sha256: file.sha256,
+                  size: file.size,
+                  mediaType: file.mediaType,
+                },
+                `${site.origin}/records/${id}/files/${file.id}/iiif`,
+              );
+              if (!info.ok) return iiifRefusal(info, reply);
+              return iiifInfoReply(info.value as unknown as Readonly<Record<string, unknown>>);
+            },
+          },
+          {
+            method: "GET",
+            path: "/records/:id/files/:fileId/iiif/:region/:size/:rotation/:image",
+            handler: async (request, reply) => {
+              const image = request.params.image ?? "";
+              const dot = image.lastIndexOf(".");
+              const quality = dot < 0 ? image : image.slice(0, dot);
+              const format = dot < 0 ? "" : image.slice(dot + 1);
+              // Counted from here until the rendering is made (or refused),
+              // even if the client has gone by then: a decode once queued
+              // runs to its end, so it stays this address's until it has.
+              const client = `client:${clientKey(request.ip)}`;
+              if (renderings.count(client) >= iiifPerClient) {
+                throw new Refusal(429, "too_many_downloads");
+              }
+              const release = renderings.hold([client]);
+              try {
+                const { site, file } = await publicFile(request);
+                const answer = await iiifImage(
+                  files.store,
+                  iiif,
+                  {
+                    organizationId: site.organizationId,
+                    sha256: file.sha256,
+                    size: file.size,
+                    mediaType: file.mediaType,
+                  },
+                  {
+                    region: request.params.region ?? "",
+                    size: request.params.size ?? "",
+                    rotation: request.params.rotation ?? "",
+                    quality,
+                    format,
+                  },
+                );
+                if (!answer.ok) return iiifRefusal(answer, reply);
+                return iiifImageReply(answer.value.jpeg);
+              } finally {
+                release();
+              }
+            },
+          },
+        ];
+
   return [
+    ...iiifRoutes,
     {
       method: "GET",
       path: "/records/:id",
