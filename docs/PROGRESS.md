@@ -7,7 +7,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - What changed: W5's migration 0074 (the rebuild refuses to drop what else depends on `search_document`, and when 10 or fewer column numbers are left) and D-066 notes; review fixes: the column's own NOT NULL (a `pg_constraint` row from PostgreSQL 18 on) exempted, what the guard can't see documented, the column-number test always rolls back.
 - Decisions: D-066 notes
 - Review: independent subagent review: one blocking finding (PostgreSQL 18+), fixed; smaller findings fixed or documented. Bug and security check: lock before checks, SECURITY INVOKER and fixed search_path kept, error text names catalog objects only.
-- Gate: PASS (with main as merged at the time) · tests_passing 5264
+- Gate: PASS twice (5264, then 5288 with main as it was at 13:40 CT); main then moved again by S-056 alone (one new db test file), so after merging it I re-ran all of packages/db (601 passed), typecheck and Prettier rather than a third full run · tests_passing floor raised to 5288
 - For John: the PostgreSQL 18/19 fix is checked against the source, not run here (only PostgreSQL 16 in this sandbox); CI's PostgreSQL 19 job is the real test.
 ## 2026-11-30 13:24 CT — W6 — T-086b1 Map with pins: the provider setting, the block, the map drawn without script
 - Result: built, not reviewed (filed task built in Stage 2, as John's answers say)
