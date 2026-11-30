@@ -25,13 +25,24 @@
  * The kinds of request counted apart, each with its own limit per minute.
  * `credentials` counts sign-in, code, set-up and password-reset posts per
  * client address (T-045, D-081), before the database's own throttles.
- * `public` counts a public site's record reads per client address (T-050d,
- * D-100). `iiif` counts a public site's IIIF Image API requests per client
- * address (S-089b1): a deep-zoom viewer asks for a screenful of tiles at
- * every move, which must not use up the record pages' limit, nor they its.
+ * `credentialsNetwork` counts the same posts per IPv6 /48 beside the /64's
+ * count (S-060d): a site's 65,536 /64s share it. `public` counts a public
+ * site's record reads per client address (T-050d, D-100). `iiif` counts a
+ * public site's IIIF Image API requests per client address (S-089b1): a
+ * deep-zoom viewer asks for a screenful of tiles at every move, which must
+ * not use up the record pages' limit, nor they its.
  */
 export type RateBucket =
-  "read" | "write" | "check" | "search" | "credentials" | "public" | "oai" | "iiif";
+  | "read"
+  | "write"
+  | "check"
+  | "search"
+  | "credentials"
+  | "credentialsNetwork"
+  | "public"
+  | "oai"
+  | "ead"
+  | "iiif";
 
 export type RateLimits = Readonly<Record<RateBucket, number>>;
 
@@ -42,12 +53,18 @@ export const DEFAULT_RATE_LIMITS: RateLimits = Object.freeze({
   check: 600,
   search: 60,
   credentials: 60,
+  // Ten /64s' worth for a whole IPv6 /48 (S-060d): room for an institution
+  // behind one allocation, far below the 65,536 × 60 its /64s would get.
+  credentialsNetwork: 600,
   public: 300,
   // OAI-PMH requests (T-050c, D-105): each reads up to a page of records.
   oai: 12,
+  // EAD exports (T-059b, D-120): each reads up to a whole finding aid.
+  ead: 6,
   // IIIF image requests (S-089b1): about 20 tiles a view, a move every
-  // second or two; each is two short reads and, at most, a queued decode
-  // (the decoder's own share per address is public-api.ts's).
+  // second or two; each reads the record's public output and the files'
+  // list and, at most, queues a decode (the decoder's own share per
+  // address is public-api.ts's).
   iiif: 900,
 });
 
@@ -155,6 +172,16 @@ export class SessionRateLimiter {
       this.limited.add(key, window, now);
     }
     return true;
+  }
+
+  /**
+   * Whether the session has used up its limit of `bucket` for this minute,
+   * without counting a request or keeping anything new: for a check made
+   * before another key is counted (S-060d).
+   */
+  atLimit(sessionId: string, bucket: RateBucket): boolean {
+    const held = this.limited.get(`${bucket}:${sessionId}`);
+    return held !== undefined && !ended(held, this.clock());
   }
 
   /** How many windows are kept (for tests). */

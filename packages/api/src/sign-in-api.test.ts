@@ -35,6 +35,7 @@ const keys = testKeyring();
 let w: World;
 let app: FastifyInstance;
 let limited: FastifyInstance;
+let networked: FastifyInstance;
 const logged: ApiLogRecord[] = [];
 const resets: PasswordResetMessage[] = [];
 const factors = new Map<UserId, TestFactor>();
@@ -162,11 +163,16 @@ beforeAll(async () => {
   ];
   app = await buildServer({ env: TEST_ENV, routes: routes() });
   limited = await buildServer({ env: TEST_ENV, routes: routes({ credentials: 2, write: 1 }) });
+  networked = await buildServer({
+    env: TEST_ENV,
+    routes: routes({ credentials: 3, credentialsNetwork: 4 }),
+  });
 }, 120_000);
 
 afterAll(async () => {
   await app.close();
   await limited.close();
+  await networked.close();
   await w.db.close();
   await w.testDb.drop();
 });
@@ -774,6 +780,52 @@ describe("the per-address brake on the other routes (review item 2)", () => {
     const over = await post("/api/sign-out/others", {}, { ...full, server: limited });
     expect(over.statusCode).toBe(429);
     expect(over.headers["retry-after"]).toBe("60");
+  });
+});
+
+describe("the per-network brake on IPv6 (S-060d)", () => {
+  /** A request that reaches no database row: 401 when let through, 429 when braked. */
+  const from = async (ip: string): Promise<number> =>
+    (await get("/api/me", { ip, server: networked })).statusCode;
+
+  it("refuses a /48 that spreads its requests over many /64s, and no other network", async () => {
+    // The attack: a new /64 for every request never reaches a /64's limit.
+    const spread = [];
+    for (let i = 0; i < 6; i++) spread.push(await from(`2001:db8:a:${i.toString(16)}::1`));
+    expect(spread).toEqual([401, 401, 401, 401, 429, 429]);
+    const refused = await get("/api/me", { ip: "2001:db8:a:ffff::9", server: networked });
+    expect(refused.body).toBe('{"error":"rate_limited"}');
+    expect(refused.headers["retry-after"]).toBe("60");
+    // The next /48, an IPv4 client and IPv4 written as IPv6 are not slowed by it.
+    expect(await from("2001:db8:b::1")).toBe(401);
+    expect(await from("192.0.2.251")).toBe(401);
+    expect(await from("::ffff:192.0.2.252")).toBe(401);
+  });
+
+  it("counts a /64's refused requests against the /64 only", async () => {
+    // One busy /64 uses three of its network's four, however much it asks.
+    const busy = [];
+    for (let i = 0; i < 8; i++) busy.push(await from("2001:db8:c:1::1"));
+    expect(busy).toEqual([401, 401, 401, 429, 429, 429, 429, 429]);
+    expect(await from("2001:db8:c:2::1")).toBe(401);
+    expect(await from("2001:db8:c:3::1")).toBe(429);
+  });
+
+  it("brakes posts too, before anything is read", async () => {
+    for (let i = 0; i < 4; i++) {
+      const sent = await post(
+        "/api/sign-in",
+        { email: "nobody@example.org", password: "Whatever invented" },
+        { ip: `2001:db8:d:${i.toString(16)}::1`, server: networked },
+      );
+      expect(sent.statusCode).toBe(401);
+    }
+    const fifth = await post(
+      "/api/sign-in",
+      { email: "nobody@example.org", password: "Whatever invented" },
+      { ip: "2001:db8:d:5::1", server: networked },
+    );
+    expect(fifth.statusCode).toBe(429);
   });
 });
 
