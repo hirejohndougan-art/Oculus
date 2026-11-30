@@ -92,19 +92,42 @@ describe("SlowReads (S-043b)", () => {
     expect(readLimit(undefined, undefined)).toEqual({
       timeLimitMs: PUBLIC_READ_TIME_LIMIT_MS,
       budgetMs: PUBLIC_READ_BUDGET_MS,
+      idleLimitMs: PUBLIC_READ_TIME_LIMIT_MS,
     });
-    expect(readLimit(200, undefined)).toEqual({ timeLimitMs: 200, budgetMs: 600 });
+    expect(readLimit(200, undefined)).toEqual({
+      timeLimitMs: 200,
+      budgetMs: 600,
+      idleLimitMs: 200,
+    });
     expect(readLimit(60_000, undefined)).toEqual({
       timeLimitMs: 60_000,
       budgetMs: PUBLIC_READ_BUDGET_MS,
+      idleLimitMs: 60_000,
     });
-    expect(readLimit(200, slow)).toEqual({ timeLimitMs: 1_000, budgetMs: 2_000 });
-    expect(readLimit(3_000, slow)).toEqual({ timeLimitMs: 3_000, budgetMs: 3_000 });
+    expect(readLimit(200, slow)).toEqual({
+      timeLimitMs: 1_000,
+      budgetMs: 2_000,
+      idleLimitMs: 1_000,
+    });
+    expect(readLimit(3_000, slow)).toEqual({
+      timeLimitMs: 3_000,
+      budgetMs: 3_000,
+      idleLimitMs: 3_000,
+    });
+    // S-104: a read at the normal limit beside records kept as slow may sit
+    // idle as long as the larger limit, never less than its own.
+    expect(readLimit(200, undefined, slow)).toEqual({
+      timeLimitMs: 200,
+      budgetMs: 600,
+      idleLimitMs: 1_000,
+    });
+    expect(readLimit(3_000, undefined, slow).idleLimitMs).toBe(3_000);
     // The defaults fit the server's 30 s reply time with the staff reads around them.
     const fallback = readLimit(undefined, new SlowReads());
     expect(fallback).toEqual({
       timeLimitMs: SLOW_READ_TIME_LIMIT_MS,
       budgetMs: SLOW_READ_BUDGET_MS,
+      idleLimitMs: SLOW_READ_TIME_LIMIT_MS,
     });
     expect(fallback.budgetMs + 2 * PUBLIC_READ_TIME_LIMIT_MS).toBeLessThanOrEqual(
       SERVER_TIMEOUTS.handler,

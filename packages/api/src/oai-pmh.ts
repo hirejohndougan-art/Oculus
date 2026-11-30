@@ -91,7 +91,8 @@ export const OAI_PAGE_TIME_LIMIT_MS = 15_000;
 const LIST_READ_LIMIT_MS = 30_000;
 /**
  * The real time a list request's reads may take in all (S-043b): the list
- * reads and the record reads, so a page ends (with a token, or `503 busy`
+ * reads and the record reads (each record read's wait for a pooled
+ * connection included, S-104), so a page ends (with a token, or `503 busy`
  * when nothing was read) inside the server's 30 s reply time
  * (`SERVER_TIMEOUTS.handler`), never cut off by it.
  */
@@ -152,6 +153,8 @@ export interface OaiPmhOptions {
   readonly pageTimeLimitMs?: number;
   /** Records known to be slow (S-043b), shared with `GET /records/:id`; one of its own when left out. */
   readonly slowReads?: SlowReads;
+  /** @internal A list request's whole reading time (tests); `OAI_REQUEST_BUDGET_MS` when left out. */
+  readonly requestBudgetMs?: number;
 }
 
 /** An address fit for `adminEmail`, or undefined: plain, short, nothing XML must escape. */
@@ -447,6 +450,16 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
   if (!Number.isInteger(pageTimeLimitMs) || pageTimeLimitMs < 1 || pageTimeLimitMs > 120_000) {
     throw new RangeError("pageTimeLimitMs must be a whole number from 1 to 120000");
   }
+  const requestBudgetMs = options.requestBudgetMs ?? OAI_REQUEST_BUDGET_MS;
+  if (
+    !Number.isInteger(requestBudgetMs) ||
+    requestBudgetMs < 1 ||
+    requestBudgetMs > OAI_REQUEST_BUDGET_MS
+  ) {
+    throw new RangeError(
+      `requestBudgetMs must be a whole number from 1 to ${String(OAI_REQUEST_BUDGET_MS)}`,
+    );
+  }
   const oaiSlots = new ReadSlots(Math.max(1, Math.min(OAI_MAX_SLOTS, slots.size - 1)));
   const tokens = new TokenSeal();
   const adminEmail = oaiAdminEmail(options.adminEmail);
@@ -469,7 +482,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     if (!isRecordId(id)) return undefined;
     const key = slowKey(site, id);
     const slow = slowReads.isSlow(key);
-    const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined);
+    const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined, slowReads);
     // Never past what is left of the request (S-043b); nothing left is busy,
     // and not the record's doing, so it isn't remembered.
     const budgetMs = Math.min(limit.budgetMs, Math.floor(capMs ?? limit.budgetMs));
@@ -481,6 +494,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         baseUrl: `${site.origin}/records/`,
         timeLimitMs: limit.timeLimitMs,
         budgetMs,
+        idleLimitMs: limit.idleLimitMs,
       });
     } catch (thrown) {
       if (ownTimeout(thrown)) slowReads.timedOut(key);
@@ -626,7 +640,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     // On the routes' clock (S-043a), as the brake and responseDate are.
     const deadline = clock() + pageTimeLimitMs;
     // In real time, as the server's reply time is (S-043b).
-    const requestEnd = Date.now() + OAI_REQUEST_BUDGET_MS;
+    const requestEnd = Date.now() + requestBudgetMs;
     while (shown.length < OAI_PAGE_SIZE && scanned < OAI_MAX_SCAN && !exhausted && !outOfTime) {
       const want = Math.min(OAI_PAGE_SIZE - shown.length + 5, OAI_MAX_SCAN - scanned);
       // The page's time bounds each list read too (S-051): checked before the
@@ -634,6 +648,11 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
       const left = deadline - clock();
       // (A break leaves `exhausted` false, so the page ends with a token.)
       if (scanned > 0 && left < 1) break;
+      // What is left of the request once a slow record's whole budget is
+      // kept for the reads after it. None left (S-104): the page ends here
+      // with a token, not after a list read sent with a 1 ms limit.
+      const listLeft = Math.floor(requestEnd - Date.now() - slowBudgetMs);
+      if (scanned > 0 && listLeft < 1) break;
       let candidates: OaiCandidate[];
       try {
         candidates = await listPublishedForOai(options.db, site.organizationId, site.siteId, {
@@ -644,8 +663,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
             1,
             Math.min(
               scanned === 0 ? LIST_READ_LIMIT_MS : Math.min(LIST_READ_LIMIT_MS, left),
-              // At least a slow record's whole budget is kept for the reads after it.
-              Math.floor(requestEnd - Date.now() - slowBudgetMs),
+              listLeft,
             ),
           ),
         });

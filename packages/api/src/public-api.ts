@@ -406,30 +406,43 @@ export class ReadSlots {
  * A read's `timeLimitMs` and `budgetMs` (S-043b): the routes' own limit
  * (or `readPublicRecord`'s default) with at most `PUBLIC_READ_BUDGET_MS` in
  * all, or for a record known to be slow `slowReads`'s larger limit (never
- * below the routes' own) and its budget.
+ * below the routes' own) and its budget. `idleLimitMs` (S-104) is the
+ * largest limit any read beside it may run under: `beside`'s larger limit
+ * when the routes keep slow records (they always do), so a read waiting
+ * between two statements while a known-slow record's output is worked out
+ * doesn't have its connection ended by the server.
  */
 export function readLimit(
   timeLimitMs: number | undefined,
   slowReads: SlowReads | undefined,
-): { timeLimitMs: number; budgetMs: number } {
+  beside: SlowReads | undefined = slowReads,
+): { timeLimitMs: number; budgetMs: number; idleLimitMs: number } {
   const own = timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  const idleLimitMs = Math.max(own, beside?.limitMs ?? 0);
   if (slowReads === undefined) {
-    return { timeLimitMs: own, budgetMs: Math.min(3 * own, PUBLIC_READ_BUDGET_MS) };
+    return { timeLimitMs: own, budgetMs: Math.min(3 * own, PUBLIC_READ_BUDGET_MS), idleLimitMs };
   }
   const limit = Math.max(slowReads.limitMs, own);
   return {
     timeLimitMs: limit,
     budgetMs: Math.max(slowReads.budgetMs, Math.min(limit, PUBLIC_READ_BUDGET_MS)),
+    idleLimitMs: Math.max(limit, idleLimitMs),
   };
 }
 
 /**
  * Whether a read ran out of time on its own (S-043b): a statement or a gap
  * past its limit (SQLSTATE 57014, `TimeLimitError` included), never the
- * pool's wait for a connection, which says nothing about the record.
+ * pool's wait for a connection (nor a budget that wait used up, S-104) or a
+ * connection the server ended while another read held the event loop
+ * (`IdleLimitError`, S-104), which say nothing about the record.
  */
 export function ownTimeout(thrown: unknown): boolean {
-  return isDatabaseTimeout(thrown) && (thrown as { code?: unknown }).code === "57014";
+  return (
+    isDatabaseTimeout(thrown) &&
+    (thrown as { code?: unknown }).code === "57014" &&
+    !(thrown instanceof TimeLimitError && !thrown.own)
+  );
 }
 
 /** What is left of `budgetMs` since `started`; none left is a time limit (S-043b). */
@@ -516,7 +529,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   const outputLimits = (site: PublicSite, id: string) => {
     const key = slowKey(site, id);
     const slow = slowReads.isSlow(key);
-    const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined);
+    const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined, slowReads);
     const started = Date.now();
     return {
       limit,
@@ -793,7 +806,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         // A record whose read ran out of time before gets the larger limit (S-043b).
         const key = slowKey(site, id);
         const slow = slowReads.isSlow(key);
-        const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined);
+        const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined, slowReads);
         // Both reads below share one budget, so the request ends inside the server's reply time.
         const started = Date.now();
         const quickMs = readLimit(options.timeLimitMs, undefined).timeLimitMs;
@@ -822,6 +835,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
                 timeLimitMs: limit.timeLimitMs,
                 budgetMs: leftOf(limit.budgetMs, started),
+                idleLimitMs: limit.idleLimitMs,
               },
             );
             // A shared item's files, as its home site serves them (T-058e).
@@ -1030,6 +1044,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
                   timeLimitMs: limits.limit.timeLimitMs,
                   budgetMs: leftOf(limits.limit.budgetMs, limits.started),
+                  idleLimitMs: limits.limit.idleLimitMs,
                 },
               );
               if (shared.ok) {

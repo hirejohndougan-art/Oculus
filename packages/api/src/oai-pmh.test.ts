@@ -1220,10 +1220,12 @@ describe("a record always slower than the public read limit (S-043b)", () => {
           .map((id) => `${PREFIX}${id}`)
           .sort(),
       );
-      // Read first at the routes' limit, then twice at the larger one, each
-      // gap between statements bounded too (the limit plus IDLE_MARGIN_MS).
+      // Read first at the routes' limit, then twice at the larger one. The
+      // server's idle limit is the larger limit plus IDLE_MARGIN_MS for every
+      // read (S-104), so a read waiting while a slow record's output is
+      // worked out keeps its connection.
       expect(limits).toEqual([
-        { statement: "200ms", idle: "1200ms" },
+        { statement: "200ms", idle: "2s" },
         { statement: "1s", idle: "2s" },
         { statement: "1s", idle: "2s" },
       ]);

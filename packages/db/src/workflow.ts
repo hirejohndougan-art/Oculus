@@ -874,18 +874,30 @@ export interface PublicRecordOptions {
    * between them (and before the COMMIT) is bounded by it too (S-043b): a
    * gap longer than this throws `TimeLimitError`, and the server ends a
    * connection left idle in the transaction `IDLE_MARGIN_MS` longer
-   * (`idle_in_transaction_session_timeout`). Default `PUBLIC_READ_TIME_LIMIT_MS`; a whole number
+   * (`idle_in_transaction_session_timeout`; see `idleLimitMs`). Default `PUBLIC_READ_TIME_LIMIT_MS`; a whole number
    * from 1 to `MAX_PUBLIC_READ_TIME_LIMIT_MS`.
    */
   readonly timeLimitMs?: number;
   /**
    * The whole read's time (S-043b): its statements and the gaps between
-   * them together, so a read fits inside the server's reply time whatever
-   * its per-statement limit. A statement that would outlast it runs under
+   * them together, and the wait for a pooled connection before them (S-104:
+   * counted from when the read is asked for), so a read fits inside the
+   * server's reply time whatever its per-statement limit. A statement that would outlast it runs under
    * what is left; with nothing left, `TimeLimitError`. A whole number from
    * 1 to `MAX_PUBLIC_READ_BUDGET_MS`; left out, only the per-statement limits bound it.
    */
   readonly budgetMs?: number;
+  /**
+   * The largest `timeLimitMs` any public read sharing this process uses
+   * (S-104): the server lets this read's connection sit idle in its
+   * transaction that long plus `IDLE_MARGIN_MS`, not only this read's own
+   * limit. A read's JS work (`publicOutput`) runs without yielding, so while
+   * another read's takes up to that read's larger limit, this one waits
+   * between two statements through no fault of its own, and the server must
+   * not end its connection for it. Never below `timeLimitMs`; a whole number
+   * from 1 to `MAX_PUBLIC_READ_TIME_LIMIT_MS`; left out, `timeLimitMs`.
+   */
+  readonly idleLimitMs?: number;
   /** @internal The clock the gaps between statements are measured on (tests); `Date.now`. */
   readonly clock?: () => number;
 }
@@ -906,21 +918,26 @@ export const IDLE_MARGIN_MS = 1_000;
  * A public read's queries with every gap between them bounded (S-043b):
  * each statement must start within `limitMs` of the end of the one before
  * (or of `start`), and `check` asks the same before the COMMIT. The
- * statements themselves are bounded by `statement_timeout`.
+ * statements themselves are bounded by `statement_timeout`. `end` is when
+ * the read's whole budget runs out on `clock` (undefined: no budget).
  */
 function gapBounded(
   tx: Queryable,
   limitMs: number,
-  budgetMs: number | undefined,
+  end: number | undefined,
   clock: () => number,
+  waited: boolean,
 ): { readonly q: Queryable; check(): void } {
   let last = clock();
-  const end = budgetMs === undefined ? undefined : last + budgetMs;
   // The statement_timeout in force: lowered to what is left of the budget.
   let statementLimit = limitMs;
+  /** The budget ran out: the read's own doing unless it first waited for its connection. */
+  const overBudget = (cause?: unknown): TimeLimitError =>
+    new TimeLimitError("A read ran out of its whole time.", { own: !waited, cause });
   const check = (): void => {
     const now = clock();
-    if (now - last > limitMs || (end !== undefined && now >= end)) throw new TimeLimitError();
+    if (now - last > limitMs) throw new TimeLimitError();
+    if (end !== undefined && now >= end) throw overBudget();
   };
   /** Checks the gap and the budget, and lowers the statement limit to what is left. */
   const before = async (): Promise<void> => {
@@ -935,24 +952,42 @@ function gapBounded(
       check();
     }
   };
-  const done = <T>(result: T): T => {
+  const run = async <T>(statement: () => Promise<T>): Promise<T> => {
+    await before();
+    let result: T;
+    try {
+      result = await statement();
+    } catch (error) {
+      // Cancelled under a limit the wait for a connection had shortened (S-104).
+      if (
+        waited &&
+        statementLimit < limitMs &&
+        typeof error === "object" &&
+        error !== null &&
+        (error as { code?: unknown }).code === "57014"
+      ) {
+        throw overBudget(error);
+      }
+      throw error;
+    }
     last = clock();
     return result;
   };
   return {
     q: {
-      rows: async (query) => {
-        await before();
-        return done(await tx.rows(query));
-      },
-      execute: async (query) => {
-        await before();
-        return done(await tx.execute(query));
-      },
+      rows: (query) => run(() => tx.rows(query)),
+      execute: (query) => run(() => tx.execute(query)),
     },
     check,
   };
 }
+
+/**
+ * A wait for a pooled connection at least this long (S-104) means a read
+ * that then runs out of its budget isn't held against what it read
+ * (`TimeLimitError.own` is false).
+ */
+export const POOL_WAIT_NOTICED_MS = 100;
 
 /** A read's `budgetMs` (S-043b), checked: undefined when left out. */
 function budgetOf(options: object): number | undefined | false {
@@ -966,13 +1001,34 @@ function budgetOf(options: object): number | undefined | false {
     : false;
 }
 
-/** The settings each public read's transaction starts with (S-037, S-043b), local to it. */
-async function limitPublicRead(tx: Queryable, timeLimitMs: number): Promise<void> {
+/** A read's `idleLimitMs` (S-104), checked: undefined when left out. */
+function idleLimitOf(options: object): number | undefined | false {
+  const given = ownValue(options, "idleLimitMs");
+  if (given === undefined) return undefined;
+  return typeof given === "number" &&
+    Number.isInteger(given) &&
+    given >= 1 &&
+    given <= MAX_PUBLIC_READ_TIME_LIMIT_MS
+    ? given
+    : false;
+}
+
+/**
+ * The settings each public read's transaction starts with (S-037, S-043b),
+ * local to it. The idle limit is the longest any read beside it may hold
+ * the event loop (`idleLimitMs`, S-104), never less than its own limit.
+ */
+async function limitPublicRead(
+  tx: Queryable,
+  timeLimitMs: number,
+  idleLimitMs: number | undefined,
+): Promise<void> {
+  const idle = Math.max(timeLimitMs, idleLimitMs ?? 0) + IDLE_MARGIN_MS;
   // Local to the transaction, so the pooled connection keeps its own settings after.
   await tx.execute(
     sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true),
                pg_catalog.set_config('idle_in_transaction_session_timeout',
-                                     ${String(timeLimitMs + IDLE_MARGIN_MS)}, true)`,
+                                     ${String(idle)}, true)`,
   );
 }
 
@@ -1104,6 +1160,14 @@ export async function readPublicRecord(
       `budgetMs must be a whole number from 1 to ${String(MAX_PUBLIC_READ_BUDGET_MS)}.`,
     );
   }
+  const idleLimitMs = idleLimitOf(options);
+  if (idleLimitMs === false) {
+    return refused(
+      ["idleLimitMs"],
+      "invalid_options",
+      `idleLimitMs must be a whole number from 1 to ${String(MAX_PUBLIC_READ_TIME_LIMIT_MS)}.`,
+    );
+  }
   if (typeof baseUrl !== "string" || (mappings !== undefined && !Array.isArray(mappings))) {
     return refused([], "invalid_options", "Give { baseUrl, mappings?, timeLimitMs? }.");
   }
@@ -1119,13 +1183,16 @@ export async function readPublicRecord(
       `timeLimitMs must be a whole number from 1 to ${String(MAX_PUBLIC_READ_TIME_LIMIT_MS)}.`,
     );
   }
+  // S-104: the budget runs from here, so the wait for a pooled connection is inside it.
+  const asked = clock();
+  const end = budgetMs === undefined ? undefined : asked + budgetMs;
   return db.transaction(async (tx) => {
     // One snapshot for every read below, and nothing written.
     await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
     // S-037: each statement below may take at most this long, and S-043b:
     // so may the JS work between them.
-    await limitPublicRead(tx, timeLimitMs);
-    const timed = gapBounded(tx, timeLimitMs, budgetMs, clock);
+    await limitPublicRead(tx, timeLimitMs, idleLimitMs);
+    const timed = gapBounded(tx, timeLimitMs, end, clock, clock() - asked >= POOL_WAIT_NOTICED_MS);
     const read = await publicRecordIn(
       timed.q,
       organizationId,
@@ -1166,6 +1233,8 @@ export interface SharedPublicRecordOptions {
   readonly timeLimitMs?: number;
   /** As `PublicRecordOptions.budgetMs` (S-043b). */
   readonly budgetMs?: number;
+  /** As `PublicRecordOptions.idleLimitMs` (S-104). */
+  readonly idleLimitMs?: number;
   /** @internal As `PublicRecordOptions.clock`. */
   readonly clock?: () => number;
 }
@@ -1207,6 +1276,14 @@ export async function readSharedPublicRecord(
       `budgetMs must be a whole number from 1 to ${String(MAX_PUBLIC_READ_BUDGET_MS)}.`,
     );
   }
+  const idleLimitMs = idleLimitOf(options);
+  if (idleLimitMs === false) {
+    return refused(
+      ["idleLimitMs"],
+      "invalid_options",
+      `idleLimitMs must be a whole number from 1 to ${String(MAX_PUBLIC_READ_TIME_LIMIT_MS)}.`,
+    );
+  }
   if (typeof baseUrlFor !== "function") {
     return refused([], "invalid_options", "Give { baseUrlFor, timeLimitMs? }.");
   }
@@ -1222,11 +1299,14 @@ export async function readSharedPublicRecord(
       `timeLimitMs must be a whole number from 1 to ${String(MAX_PUBLIC_READ_TIME_LIMIT_MS)}.`,
     );
   }
+  // S-104: as readPublicRecord's, the wait for a pooled connection is inside the budget.
+  const asked = clock();
+  const end = budgetMs === undefined ? undefined : asked + budgetMs;
   return db.transaction(async (tx) => {
     await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
     // S-037, S-043b: as readPublicRecord's.
-    await limitPublicRead(tx, timeLimitMs);
-    const timed = gapBounded(tx, timeLimitMs, budgetMs, clock);
+    await limitPublicRead(tx, timeLimitMs, idleLimitMs);
+    const timed = gapBounded(tx, timeLimitMs, end, clock, clock() - asked >= POOL_WAIT_NOTICED_MS);
     const [found] = await timed.q.rows<{ home: Record<string, unknown> | null }>(sql`
       SELECT public.shared_record_home(${organizationId}::uuid, ${siteId}::uuid,
                                        ${recordId}::uuid) AS home`);
