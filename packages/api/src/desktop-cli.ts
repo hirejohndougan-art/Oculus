@@ -28,10 +28,9 @@
  * database `npm run desktop:database` made still needs its setup questions,
  * 4 another start is still starting or busy (nothing done; a message to read).
  */
-import { spawn as nodeSpawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   backup,
@@ -58,10 +57,18 @@ import { buildAdminServer } from "./admin-server.js";
 import {
   appWindowArgs,
   chooseDatabaseUrl,
+  defaultOpenDefault,
+  defaultOpenWindow,
+  openOnRunning,
+  type WindowProcess,
   choosePort,
   DEFAULT_DESKTOP_PORT,
   DesktopError,
   databaseLabel,
+  checkSettingsFolder,
+  DEFAULT_KEEP_UPDATE_BACKUPS,
+  finishUpdateBackups,
+  noteUpdateBackup,
   ensureSettingsFolder,
   findAppBrowser,
   INSTANCE_PATH,
@@ -79,16 +86,13 @@ import { ORIGINS_ENV } from "./origin.js";
 
 type Line = (line: string) => void;
 
-/** The window's process, as much of it as the launcher uses. */
-export interface WindowProcess {
-  once(event: "exit", listener: () => void): unknown;
-  once(event: "error", listener: (error: Error) => void): unknown;
-  kill(): unknown;
-}
+export type { WindowProcess } from "./desktop.js";
 
 export interface DesktopOptions {
   env: Env;
   platform?: NodeJS.Platform;
+  /** The user id the settings folder must belong to (tests; default this process's). */
+  uid?: number;
   home?: string;
   out: Line;
   err: Line;
@@ -104,23 +108,6 @@ export interface DesktopOptions {
   adminDir?: string;
   /** A window that exits sooner than this (ms) was handed to another browser (default 3000). */
   handOffMs?: number;
-}
-
-function defaultOpenWindow(command: string, args: readonly string[]): WindowProcess {
-  return nodeSpawn(command, args, { stdio: "ignore", windowsHide: false });
-}
-
-/** Opens `url` (always our own `http://127.0.0.1:<port>/`) in the default browser. */
-function defaultOpenDefault(url: string): void {
-  const [command, args] =
-    process.platform === "win32"
-      ? ["explorer.exe", [url]]
-      : process.platform === "darwin"
-        ? ["open", [url]]
-        : ["xdg-open", [url]];
-  const child = nodeSpawn(command, args, { stdio: "ignore", detached: true });
-  child.on("error", () => undefined);
-  child.unref();
 }
 
 function defaultStopRequested(): Promise<void> {
@@ -188,16 +175,17 @@ async function sealingKeyIds(db: Database): Promise<string[]> {
  * If the code has migrations the database hasn't (an update), backs the
  * database up first into the settings folder's `backups` (S-034b, D-102),
  * so an update can be undone with `db:restore`. Returns false, having said
- * why, if the backup couldn't be made: nothing is migrated then.
+ * why, if the backup couldn't be made: nothing is migrated then. Otherwise
+ * the new backup's file name, or true when no backup was needed.
  */
-async function backupBeforeUpdate(
+export async function backupBeforeUpdate(
   db: Database,
   connectionString: string,
   folder: string,
   env: Env,
   out: Line,
   err: Line,
-): Promise<boolean> {
+): Promise<boolean | string> {
   let applied: AppliedMigration[];
   try {
     applied = await db.rows<AppliedMigration>(
@@ -249,11 +237,44 @@ async function backupBeforeUpdate(
     for (const signal of signals) process.off(signal, onSignal);
   }
   out(`Backup saved: ${file}`);
-  return true;
+  // Older backups are pruned only once the update has finished
+  // (`pruneAfterUpdate`): until then every backup is kept, and the first
+  // try's is noted, since a retry's can hold a half-updated database.
+  noteUpdateBackup(dir, basename(file), databaseLabel(connectionString));
+  return basename(file);
+}
+
+/**
+ * After the database was updated: removes the launcher's oldest
+ * before-update backups (S-034c, item 13), keeping the newest `keep` and
+ * the one made before this update's first try, and takes the unfinished
+ * update's note away. `keep` undefined (backups before updates turned off)
+ * removes no backup, only the note, so a later update's first backup isn't
+ * mistaken for a retry's.
+ */
+function pruneAfterUpdate(
+  folder: string,
+  keep: number | undefined,
+  connectionString: string,
+  justMade: string | undefined,
+  out: Line,
+): void {
+  const dir = join(folder, "backups");
+  const removed = finishUpdateBackups(
+    dir,
+    keep ?? Number.MAX_SAFE_INTEGER,
+    databaseLabel(connectionString),
+    justMade,
+  );
+  if (removed.length > 0) {
+    out(
+      `Removed ${String(removed.length)} older update backup(s) from ${dir}. Oculus keeps the newest ${String(keep)} and the one made before this update ("keepUpdateBackups" in desktop.json changes how many).`,
+    );
+  }
 }
 
 /** Whether two connections reach the same database on the same running server. */
-async function sameDatabase(a: Database, b: Database): Promise<boolean> {
+export async function sameDatabase(a: Database, b: Database): Promise<boolean> {
   const where = sql`SELECT current_database() AS d, pg_postmaster_start_time()::text AS t,
                            current_setting('port') AS p`;
   const [x] = await a.rows<{ d: string; t: string; p: string }>(where);
@@ -303,12 +324,14 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
   let ownerUrl: string | undefined;
   let ownerFromSettings: boolean;
   let backupFirst: boolean;
+  let keepBackups: number;
   let wantedPort: number;
   try {
     folder = settingsFolder(platform, env, options.home ?? homedir());
     const warning = windowsSettingsWarning(platform, env);
     if (warning !== undefined) err(warning);
     ensureSettingsFolder(folder);
+    checkSettingsFolder(folder, platform, options.uid);
     const settings = readDesktopSettings(folder);
     url = chooseDatabaseUrl(env, settings, folder);
     // The owner's address goes with the settings' writer address only: an
@@ -324,6 +347,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     secrets.push(...passwordOf(url), ...(ownerUrl === undefined ? [] : passwordOf(ownerUrl)));
     wantedPort = settings.port ?? DEFAULT_DESKTOP_PORT;
     backupFirst = settings.backupBeforeUpdate !== false;
+    keepBackups = settings.keepUpdateBackups ?? DEFAULT_KEEP_UPDATE_BACKUPS;
     const fromEnv = env.OCULUS_PORT;
     if (fromEnv !== undefined && fromEnv !== "") {
       const port = Number(fromEnv);
@@ -369,18 +393,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       return 1;
     }
     out(`Oculus is already running at ${lock.lock.url}. Opening another window on it.`);
-    const browser = findBrowser();
-    const address = lock.lock.url;
-    if (browser === undefined) openDefault(address);
-    else {
-      try {
-        openWindow(browser, appWindowArgs(address, profile)).once("error", () => {
-          openDefault(address);
-        });
-      } catch {
-        openDefault(address);
-      }
-    }
+    openOnRunning(lock.lock.url, profile, findBrowser, openWindow, openDefault);
     return 0;
   }
   const { setUrl, release } = lock;
@@ -448,7 +461,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       const known = knownKeyIds(key, env);
       if (sealedWith.some((id) => !known.has(id))) {
         err(
-          `The secret key in use (${env[SECRET_KEY_VARIABLE] ? "OCULUS_SECRET_KEY" : join(folder, "secret-key")}) isn't the one people's two-step sign-in was set up with. Put the right key back from your backup; starting with this one would lock them out.`,
+          `The secret key in use (${env[SECRET_KEY_VARIABLE] ? "OCULUS_SECRET_KEY" : join(folder, "secret-key")}) isn't the one people's two-step sign-in was set up with. Put the right key back from your backup; starting with this one would lock them out. If it's truly lost, "npm run desktop:two-step-reset" (on Windows "node packages\\api\\dist\\desktop-two-step-reset-cli.js") resets everyone's two-step sign-in; see DESKTOP.md.`,
         );
         return 1;
       }
@@ -464,15 +477,25 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       }
       throw error;
     }
+    let backupMade: string | undefined;
     if (backupFirst) {
       const made = await backupBeforeUpdate(checker, ownerUrl ?? url, folder, env, out, err);
-      if (!made) return 1;
+      if (made === false) return 1;
+      if (typeof made === "string") backupMade = made;
     }
     try {
       const result = await migrate({ connectionString: ownerUrl ?? url, log: out });
       if (result.applied.length > 0) {
         out(`Updated the database (${String(result.applied.length)} change(s)).`);
       }
+      // Only now that the update is in: a failed update prunes nothing.
+      pruneAfterUpdate(
+        folder,
+        backupFirst ? keepBackups : undefined,
+        ownerUrl ?? url,
+        backupMade,
+        out,
+      );
       if (ownerDb !== undefined) {
         const owner = ownerDb;
         const server = db;

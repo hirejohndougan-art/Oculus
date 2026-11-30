@@ -32,6 +32,7 @@ import {
   template,
   nowOf,
 } from "./public-output.fixtures.js";
+import { registryOf } from "./template-registry.fixtures.js";
 
 function ok<T>(result: Validated<T>): T {
   if (!result.ok) throw new Error(JSON.stringify(result.issues));
@@ -106,7 +107,7 @@ function output(
   published: readonly RecordId[],
   checkers: Record<string, unknown> = checkersFor(records),
 ): Validated<PublicOutput> {
-  const effective = ok(effectiveRecord(id, records, () => LINK_TPL, { checkers: checkers }));
+  const effective = ok(effectiveRecord(id, records, registryOf(LINK_TPL), { checkers: checkers }));
   const view = publicView(effective);
   if (view === undefined) throw new Error("no view");
   return publicOutput(view, LINK_MAPPING, {
@@ -349,7 +350,7 @@ describe("record links and inheritance", () => {
     );
     const all = [agent, fonds, item];
     const effective = ok(
-      effectiveRecord(item.id, all, () => LINK_TPL, { checkers: checkersFor(all) }),
+      effectiveRecord(item.id, all, registryOf(LINK_TPL), { checkers: checkersFor(all) }),
     );
     expect(effective.fields.creator).toEqual({ recordId: agent.id, label: "Dickinson, John" });
     expect(effective.entries.find((e) => e.key === "creator")?.own).toBe(false);
@@ -369,7 +370,7 @@ describe("record links and inheritance", () => {
       record("archival_unit", "Letter", {}, { level: "item", parentId: fonds.id }),
     );
     const effective = ok(
-      effectiveRecord(item.id, [agent, fonds, item], () => LINK_TPL, { checkers: CHECKERS }),
+      effectiveRecord(item.id, [agent, fonds, item], registryOf(LINK_TPL), { checkers: CHECKERS }),
     );
     expect(effective.fields.creator).toBeUndefined();
     expect(effective.notes.map((n) => n.code)).toEqual(["not_valid_here"]);
@@ -380,7 +381,7 @@ describe("the public view holds no linked record IDs", () => {
   it("holds no record link at all, and a place's name (and gazetteer URI) only", () => {
     const { item, all } = sample();
     const effective = ok(
-      effectiveRecord(item.id, all, () => LINK_TPL, { checkers: checkersFor(all) }),
+      effectiveRecord(item.id, all, registryOf(LINK_TPL), { checkers: checkersFor(all) }),
     );
     const view = publicView(effective);
     // D-045: the view can't tell whether a linked record may be named.

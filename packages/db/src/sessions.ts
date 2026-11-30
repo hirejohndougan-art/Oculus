@@ -263,7 +263,10 @@ function sessionGuardRefused(error: unknown): boolean {
   const state = sqlState(error);
   return (
     (state === "23000" || state === "23514") &&
-    constraintOf(error)?.startsWith("sessions_") === true
+    // 0010's guards, and 0072's on a new site unlock (the session ended or
+    // the account was disabled between the token's rotation and the unlock).
+    (constraintOf(error)?.startsWith("sessions_") === true ||
+      constraintOf(error) === "session_site_unlocks_session")
   );
 }
 
@@ -1214,7 +1217,7 @@ export interface CleanupResult {
   readonly passwordResets: number;
   /** Wrong-code counters (T-038) a day old (unexplained ones, S-045: 30 days), and those of sessions that have ended. */
   readonly secondStepThrottles: number;
-  /** Alerts written for unexplained wrong codes an hour old (S-045). */
+  /** Alerts written for unexplained wrong codes an hour old (S-045), and for codes whose count never came (S-054d). */
   readonly secondStepAlerts: number;
 }
 
@@ -1243,24 +1246,61 @@ export async function runCleanup(db: Queryable): Promise<CleanupResult> {
   // failure; a waiting session's counter is useless once the session is gone.
   // A person's unexplained wrong codes (`wrong:`, S-045) an hour old can't
   // be explained any more (a waiting session lives 10 minutes): they are told
-  // now, as an alert, and taken off; the row itself is kept 30 days.
+  // now, as an alert, and taken off, in a new round so no session's share
+  // of them is taken off again (S-054b); the row itself is kept 30 days.
   const told = await db.rows<{ n: number }>(sql`
     WITH old AS (
-      SELECT key, failures FROM public.second_step_throttles
+      SELECT key, failures, last_failure_at FROM public.second_step_throttles
       WHERE key LIKE 'wrong:%' AND failures > 0
         AND last_failure_at < clock_timestamp() - make_interval(secs => ${UNEXPLAINED_TOLD_AFTER_SECONDS})
       ORDER BY key FOR UPDATE
     ), cleared AS (
-      UPDATE public.second_step_throttles t SET failures = 0
-      FROM old WHERE t.key = old.key RETURNING old.key, old.failures
+      UPDATE public.second_step_throttles t SET failures = 0, told_round = t.told_round + 1
+      FROM old WHERE t.key = old.key RETURNING old.key, old.failures, old.last_failure_at
     ), alerted AS (
-      INSERT INTO public.second_step_alerts (id, user_id, failures)
-      SELECT gen_random_uuid(), u.id, c.failures
+      -- last_code_at: when the newest of the codes was typed (S-054c).
+      INSERT INTO public.second_step_alerts (id, user_id, failures, last_code_at)
+      SELECT gen_random_uuid(), u.id, c.failures, c.last_failure_at
       FROM cleared c JOIN public.users u ON 'wrong:' || u.id::text = c.key
       RETURNING 1
     )
     SELECT count(*)::int AS n FROM alerted`);
-  const secondStepAlerts = told[0]?.n ?? 0;
+  // Sign-in codes checked an hour ago whose count never came (S-054d): told
+  // now, one alert per person, unless a right code in the same waiting
+  // session explained them (its sign-in pass) or the factor was revoked
+  // since (a reset, S-054b). A row marked told (a wait's alert had it) just
+  // goes. Only these rows are locked here, so no counter waits on this;
+  // and a row someone else holds (a wait's alert marking it, a late count
+  // settling it) is skipped, not waited for (review, W17): this statement
+  // never waits on a row lock, so it can't be half of a deadlock, and the
+  // next run has whatever is left.
+  const unsettled = await db.rows<{ n: number }>(sql`
+    WITH due AS (
+      SELECT c.id FROM public.second_step_code_checks c
+      WHERE c.started_at < clock_timestamp() - make_interval(secs => ${UNEXPLAINED_TOLD_AFTER_SECONDS})
+      ORDER BY c.id
+      FOR UPDATE SKIP LOCKED
+    ), old AS (
+      DELETE FROM public.second_step_code_checks c
+      USING due WHERE c.id = due.id
+      RETURNING c.user_id, c.factor_id, c.session_id, c.started_at, c.told
+    ), unexplained AS (
+      SELECT o.user_id, count(*)::int AS failures, max(o.started_at) AS last_code_at
+      FROM old o
+      WHERE NOT o.told
+        AND EXISTS (SELECT 1 FROM public.second_factors f
+                    WHERE f.id = o.factor_id AND f.user_id = o.user_id AND f.state <> 'revoked')
+        AND NOT EXISTS (SELECT 1 FROM public.second_step_passes p
+                        WHERE p.user_id = o.user_id AND p.session_id = o.session_id
+                          AND p.purpose = 'sign_in')
+      GROUP BY o.user_id
+    ), alerted AS (
+      INSERT INTO public.second_step_alerts (id, user_id, failures, last_code_at)
+      SELECT gen_random_uuid(), u.user_id, u.failures, u.last_code_at FROM unexplained u
+      RETURNING 1
+    )
+    SELECT count(*)::int AS n FROM alerted`);
+  const secondStepAlerts = (told[0]?.n ?? 0) + (unsettled[0]?.n ?? 0);
   // Locked in key order first (S-054a), as a code attempt locks its
   // counters: a delete in the table's own order could hold `wrong:` while
   // waiting on the same person's `user:`, which an attempt holds while

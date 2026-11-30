@@ -28,6 +28,9 @@ const ALL_TABLES = [
   "accession_records",
   "accession_versions",
   "accessions",
+  "approval_step_events",
+  "condition_checks",
+  "definition_events",
   "donor_contacts",
   "dublin_core_mappings",
   "file_purge_steps",
@@ -40,6 +43,9 @@ const ALL_TABLES = [
   "identifier_holdings",
   "identifier_types",
   "invitations",
+  "loan_records",
+  "loan_versions",
+  "loans",
   "oai_datestamps",
   "oculus_migrations",
   "organization_members",
@@ -55,16 +61,22 @@ const ALL_TABLES = [
   "record_versions",
   "records",
   "role_assignments",
+  "second_factor_key_losses",
   "second_factors",
   "second_step_alert_notices",
   "second_step_alerts",
+  "second_step_code_checks",
   "second_step_enrolment_tokens",
   "second_step_passes",
   "second_step_recovery_codes",
   "second_step_throttles",
+  "session_site_unlocks",
   "sessions",
   "sign_in_known_sources",
   "sign_in_throttles",
+  "site_password_events",
+  "site_passwords",
+  "site_themes",
   "sites",
   "storage_levels",
   "storage_locations",
@@ -76,6 +88,7 @@ const ALL_TABLES = [
   "template_versions",
   "templates",
   "terms",
+  "themes",
   "users",
 ];
 
@@ -876,8 +889,11 @@ INSERT INTO d VALUES (1);`,
     const db = await database();
     const dir = migrationsDir({
       "0002_settings.sql":
-        "CREATE SCHEMA elsewhere;\nCREATE TABLE elsewhere.oculus_migrations (name text, sha256 text);\nSET search_path = elsewhere;\nSET statement_timeout = 1;",
-      "0003_table.sql": "SELECT pg_sleep(0.05);\nCREATE TABLE t3 (id int);",
+        "CREATE SCHEMA elsewhere;\nCREATE TABLE elsewhere.oculus_migrations (name text, sha256 text);\nSET search_path = elsewhere;\nSET statement_timeout = '20ms';",
+      // 20 ms, not 1 ms (U-008): the runner's own next statement runs under the
+      // limit too, and a busy machine can pass 1 ms on one round trip. A leaked
+      // limit still kills 0003's 200 ms sleep.
+      "0003_table.sql": "SELECT pg_sleep(0.2);\nCREATE TABLE t3 (id int);",
     });
     const result = await migrate({ connectionString: db.url, dir });
     expect(result.applied).toEqual([

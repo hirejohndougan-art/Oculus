@@ -468,11 +468,6 @@ interface Use {
   readonly identifierTypes: readonly IdentifierType[];
   readonly identifiers: readonly RecordIdentifiers[];
   readonly records: readonly CatalogRecord[];
-  /**
-   * Public identifier field keys in some template, by record kind, for
-   * records that name no template; undefined when templates weren't given.
-   */
-  readonly publicKeys: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   /** Public identifier field keys by template key (T-012a); undefined when unknown. */
   readonly publicKeysByTemplate: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   /** The templates given, or undefined. */
@@ -590,7 +585,6 @@ function readUse(input: unknown, type: IdentifierType, listed = true): Validated
   if (!records.ok) return records;
   const published = readPublished(input);
   if (!published.ok) return published;
-  let publicKeys: Map<string, Set<string>> | undefined;
   let publicKeysByTemplate: Map<string, Set<string>> | undefined;
   let templateList: readonly FieldTemplate[] | undefined;
   const templatesInput = own(input, "templates");
@@ -598,7 +592,6 @@ function readUse(input: unknown, type: IdentifierType, listed = true): Validated
     const templates = readList(templatesInput, "templates", validateLegacyTemplate);
     if (!templates.ok) return templates;
     templateList = templates.value;
-    publicKeys = new Map();
     publicKeysByTemplate = new Map();
     for (const t of templates.value) {
       // Every listed template gets an entry, so a template with no public
@@ -611,14 +604,6 @@ function readUse(input: unknown, type: IdentifierType, listed = true): Validated
       for (const f of t.fields) {
         if (f.kind !== "identifier" || f.visibility !== "public") continue;
         mine.add(f.key);
-        for (const kind of t.appliesTo) {
-          let keys = publicKeys.get(kind);
-          if (keys === undefined) {
-            keys = new Set();
-            publicKeys.set(kind, keys);
-          }
-          keys.add(f.key);
-        }
       }
     }
   }
@@ -644,7 +629,6 @@ function readUse(input: unknown, type: IdentifierType, listed = true): Validated
       identifierTypes: typesRead.value,
       identifiers: identifiers.value,
       records: records.value,
-      publicKeys,
       publicKeysByTemplate,
       templates: templateList,
       published: published.value,
@@ -826,15 +810,13 @@ function holders(use: Use, key: string): Held {
  * Records holding a value of the type in a template field that is public in
  * the template the record names (its `templateKey`, T-012a, D-029), or in
  * any field when the templates weren't given or don't include the record's.
- * A record that names no template (stored before records did) is matched,
- * as before, against the fields public for its kind in any template. A staff
+ * A staff
  * type is refused in public fields (D-022), so these stop passing the check.
  */
 function inPublicFields(use: Use, key: string): Held {
   const held = new Held();
   for (const record of use.records) {
     const publicHere = publicFieldKeys(use, record);
-    if (publicHere === null) continue;
     for (const item of fieldIdentifiers(record)) {
       if (item.type === key && (publicHere === undefined || publicHere.has(item.field))) {
         held.add(record.id);
@@ -846,16 +828,12 @@ function inPublicFields(use: Use, key: string): Held {
 }
 
 /**
- * The record's public identifier field keys: by its template, or for a record
- * naming none, public for its kind in some template; `undefined` when unknown
- * (every field may be public); `null` when it has none (a record naming no
- * template, of a kind no template has).
+ * The record's public identifier field keys, by the template it names;
+ * `undefined` when unknown (the templates weren't given or don't include
+ * it), so every field may be public.
  */
-function publicFieldKeys(use: Use, record: CatalogRecord): ReadonlySet<string> | undefined | null {
-  const templateKey = own(record, "templateKey");
-  if (typeof templateKey === "string") return use.publicKeysByTemplate?.get(templateKey);
-  const publicHere = use.publicKeys?.get(record.kind);
-  return use.publicKeys !== undefined && publicHere === undefined ? null : publicHere;
+function publicFieldKeys(use: Use, record: CatalogRecord): ReadonlySet<string> | undefined {
+  return use.publicKeysByTemplate?.get(record.templateKey);
 }
 
 /** Records holding a current value of the type that the new format refuses. */
@@ -898,7 +876,6 @@ function publishedMisfits(use: Use, key: string, source: string): Held {
   for (const record of use.records) {
     if (!published.has(record.id)) continue;
     const publicHere = publicFieldKeys(use, record);
-    if (publicHere === null) continue;
     for (const item of fieldIdentifiers(record)) {
       if (
         item.type === key &&

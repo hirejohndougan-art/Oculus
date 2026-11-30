@@ -96,12 +96,22 @@ export interface FileReplyInput {
   readonly fileName: string;
   /** Asked for; `inline` is given only to `INLINE_FILE_TYPES`. Default `attachment`. */
   readonly disposition?: "inline" | "attachment";
+  /**
+   * Called once by the server when the reply is over, however it ended:
+   * sent whole, cut off, refused, or never sent at all (the client gone,
+   * the handler timed out, the server closing, a HEAD). For what a route
+   * holds for the length of a download (its count against a client's cap,
+   * T-058a). It must not throw.
+   */
+  readonly ended?: () => void;
 }
 
 /** A file reply: made only by `fileReply`, sent only by the server. */
 export interface FileReply {
   readonly headers: Readonly<Record<string, string>>;
   readonly body: Uint8Array | (() => Readable);
+  /** The route's own tidying up, called once when the reply is over (see `FileReplyInput`). */
+  readonly ended?: () => void;
 }
 
 const made = new WeakSet<object>();
@@ -245,8 +255,111 @@ export function fileReply(input: FileReplyInput): FileReply {
     "content-disposition": contentDisposition(inline ? "inline" : "attachment", fileName),
     "content-length": String(size),
   });
-  const reply: FileReply = Object.freeze({ headers, body: sent });
+  const ended: unknown = input.ended;
+  if (ended !== undefined && typeof ended !== "function") {
+    throw new Error("a file's ended must be a function");
+  }
+  let told = false;
+  const reply: FileReply = Object.freeze({
+    headers,
+    body: sent,
+    ...(ended === undefined
+      ? {}
+      : {
+          ended: (): void => {
+            if (told) return;
+            told = true;
+            try {
+              (ended as () => void)();
+            } catch {
+              // A route's tidying up never breaks the reply.
+            }
+          },
+        }),
+  });
   made.add(reply);
+  return reply;
+}
+
+/**
+ * Set on IIIF Image API replies (T-058c3, D-136) in place of
+ * `FILE_SECURITY_HEADERS`: the same, except that another site may load
+ * them (`Cross-Origin-Resource-Policy: cross-origin`, and CORS for anyone,
+ * `Access-Control-Allow-Origin: *`, never with credentials), as the
+ * Image API asks of level 1 servers (compliance §4: CORS) so that viewers
+ * and manifests on other sites can show published images. Only replies made
+ * by `iiifImageReply` (a JPEG Oculus rendered itself) and `iiifInfoReply`
+ * (an image information document) get them; a stored file never does.
+ */
+export const IIIF_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
+  ...FILE_SECURITY_HEADERS,
+  "cross-origin-resource-policy": "cross-origin",
+  "access-control-allow-origin": "*",
+  link: '<http://iiif.io/api/image/3/level1.json>;rel="profile"',
+});
+
+/** The biggest IIIF reply (16 MiB; a 3,000 × 3,000 JPEG is far smaller). */
+export const MAX_IIIF_REPLY = 16 * 2 ** 20;
+
+const iiifMade = new WeakSet<object>();
+
+/** Whether `value` is a reply `iiifImageReply` or `iiifInfoReply` made. */
+export function isIiifReply(value: unknown): value is FileReply {
+  return typeof value === "object" && value !== null && iiifMade.has(value);
+}
+
+/**
+ * A rendered IIIF image: JPEG bytes Oculus's own decoder process made
+ * (T-058c2), never a stored file. Checked to start with a JPEG's SOI and
+ * APP0/DQT marker, sent inline as `image/jpeg`.
+ */
+export function iiifImageReply(jpeg: Uint8Array): FileReply {
+  if (
+    !(jpeg instanceof Uint8Array) ||
+    jpeg.byteLength < 4 ||
+    jpeg.byteLength > MAX_IIIF_REPLY ||
+    jpeg[0] !== 0xff ||
+    jpeg[1] !== 0xd8 ||
+    jpeg[2] !== 0xff
+  ) {
+    throw new Error("a IIIF image reply is a JPEG");
+  }
+  const headers = Object.freeze({
+    "content-type": "image/jpeg",
+    "content-disposition": "inline",
+    "content-length": String(jpeg.byteLength),
+  });
+  const reply: FileReply = Object.freeze({
+    headers,
+    body: Buffer.from(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength),
+  });
+  made.add(reply);
+  iiifMade.add(reply);
+  return reply;
+}
+
+/**
+ * An image information document (IIIF Image API §5.1): JSON-LD with the
+ * Image API's profile, as `application/ld+json`. Only an object whose
+ * `type` is `ImageService3` and `@context` the Image API's.
+ */
+export function iiifInfoReply(info: Readonly<Record<string, unknown>>): FileReply {
+  if (
+    typeof info !== "object" ||
+    info["@context"] !== "http://iiif.io/api/image/3/context.json" ||
+    info.type !== "ImageService3"
+  ) {
+    throw new Error("a IIIF information reply is an ImageService3 document");
+  }
+  const bytes = Buffer.from(JSON.stringify(info), "utf8");
+  if (bytes.byteLength > MAX_IIIF_REPLY) throw new Error("the IIIF information is too large");
+  const headers = Object.freeze({
+    "content-type": 'application/ld+json;profile="http://iiif.io/api/image/3/context.json"',
+    "content-length": String(bytes.byteLength),
+  });
+  const reply: FileReply = Object.freeze({ headers, body: bytes });
+  made.add(reply);
+  iiifMade.add(reply);
   return reply;
 }
 
