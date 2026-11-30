@@ -15,7 +15,10 @@
  *   saved as a draft (`PUT /api/sites/:id/design/menus`); MenusTab.tsx.
  * - **Pages** (T-084d2, D-161): the site's own pages, from blocks, saved as
  *   a draft (`PUT /api/sites/:id/design/pages`); PagesTab.tsx.
- * - **Page templates** (T-084e): each kind of page's layout.
+ * - **Page templates** (T-084e): each kind of page's layout; and which of
+ *   each record template's public fields the site shows (T-082c, D-164),
+ *   saved as a draft (`PUT /api/sites/:id/design/field-display`);
+ *   FieldDisplay.tsx.
  * - **Headers and Footers** (T-084f1, D-161): the site's one header and
  *   one footer as blocks, saved as a draft; HeadersFootersTab.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
@@ -43,6 +46,7 @@ import { MenusTab, siteMenusKey } from "./MenusTab";
 import { StarterThemes } from "./StarterThemes";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
+import { FieldDisplay, siteFieldDisplayKey } from "./FieldDisplay";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -167,11 +171,14 @@ export function SiteDesign() {
       ) : known.path === "pages" ? (
         <PagesTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
       ) : known.path === "page-templates" ? (
-        <PageTemplatesTab
-          siteId={siteId}
-          current={drafts.data.draft.theme?.settings ?? theme.data.settings}
-          draft={drafts.data.draft.theme?.settings ?? null}
-        />
+        <>
+          <PageTemplatesTab
+            siteId={siteId}
+            current={drafts.data.draft.theme?.settings ?? theme.data.settings}
+            draft={drafts.data.draft.theme?.settings ?? null}
+          />
+          <FieldDisplay siteId={siteId} draft={drafts.data.draft.fieldDisplay ?? null} />
+        </>
       ) : (
         <HeadersFootersTab
           siteId={siteId}
@@ -226,6 +233,7 @@ const PART_NAMES: Readonly<Record<string, string>> = {
   menus: "the menus",
   pages: "the pages",
   header_footer: "the header and footer",
+  page_templates: "the fields shown",
 };
 
 /** Says what is waiting to be published, and publishes or discards it. */
@@ -239,6 +247,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     await queries.invalidateQueries({ queryKey: siteMenusKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: sitePagesKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: siteHeaderFooterKey(props.siteId) });
+    await queries.invalidateQueries({ queryKey: siteFieldDisplayKey(props.siteId) });
   };
   const publish = useMutation({
     mutationFn: () =>
@@ -267,6 +276,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     ...((props.draft.menus ?? null) === null ? [] : ["menus"]),
     ...((props.draft.pages ?? null) === null ? [] : ["pages"]),
     ...((props.draft.headerFooter ?? null) === null ? [] : ["header_footer"]),
+    ...((props.draft.fieldDisplay ?? null) === null ? [] : ["page_templates"]),
   ];
   return (
     <div aria-live="polite">

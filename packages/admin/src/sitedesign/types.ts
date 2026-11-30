@@ -292,4 +292,40 @@ export interface SiteDesignDraft {
   readonly pages?: PagesDraftView | null;
   /** Absent from a server before T-084f. */
   readonly headerFooter?: HeaderFooterDraftView | null;
+  /** The field toggles (T-082); absent from a server before T-082a. */
+  readonly fieldDisplay?: FieldDisplayDraftView | null;
+}
+
+/** The fields a site's public pages leave out (T-082, D-164): template key → field keys. */
+export interface SiteFieldDisplay {
+  readonly hidden: Readonly<Record<string, readonly string[]>>;
+}
+
+/** A template's public field, as the toggles list it (staff fields never are). */
+export interface FieldDisplayField {
+  readonly key: string;
+  readonly label: string;
+  /** False for the rights statement, which always shows. */
+  readonly hideable: boolean;
+}
+
+export interface FieldDisplayTemplate {
+  readonly key: string;
+  readonly label: string;
+  readonly fields: readonly FieldDisplayField[];
+}
+
+/** `GET /api/sites/:id/field-display`: the live toggles and what may be hidden. */
+export interface SiteFieldDisplayView {
+  readonly display: SiteFieldDisplay;
+  readonly version: number;
+  readonly templates: readonly FieldDisplayTemplate[];
+}
+
+/** A draft of the toggles (the `page_templates` part). */
+export interface FieldDisplayDraftView {
+  readonly display: SiteFieldDisplay;
+  readonly version: number;
+  readonly basedOn: number;
+  readonly changedAt: string;
 }
