@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:50 CT — W13 (second session) — T-035b2 Pending changes: staff API routes (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-035b2 (W4's autopilot/T-035b2 with main). Review fixes: the list of waiting changes leaves their drafts out; `review_required`, `already_pending` and `not_pending` answer 409 with their own error instead of `422 invalid`; a proposal is as unknown as a missing one to someone who may only view its record (approve, reject and withdraw answered 403 or its state); `Location` on a new proposal. Tests for each and for the propose route's body rules (no `If-Match`, extra keys, a stale version, no change).
+- Decisions: none (D-140's routes). One more item in S-086 (412 on a stale approval).
+- Review: full. Independent subagent review: no must-fix; three should-fix (two fixed, the 412 filed) and the existence oracle (fixed).
+- Gate: GATELINE
+- Next: T-049 (the review queue screen; its base is now on main)
 ## 2026-11-30 16:55 CT — W13 (second session) — T-035b1 Pending changes: storage and the service (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-035b1 (W4's autopilot/T-035b1 with main). Review fixes: the hold covers an unpublished record with a published record below it or scanning it (an edit of a draft parent changed its published children's public output unreviewed); a numbers-only proposal can be approved (0121's check was `>`); proposing tries the save as the proposer and undoes it, so a proposal is only what its proposer could have saved; proposals are read by people who may edit or publish the record, not every viewer; approve and reject take locks in D-065's order. T-012b's `templateKey` change applied to the extracted `updateRecordIn` (checked equal to main's update, line for line). The migration is 0121 on main (0082 on its branch).
