@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 10:47 CT — W5 (sprint) — T-067d2 Donor links in the admin, emailing a link, and tablet mode
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067d2 (1c3cb7a), base autopilot/T-067d1. Intake "Donor links" screen (make from an approved form, copy, email, open in tablet mode, withdraw); `emailTo` on POST /api/deed-form-links through the mail outbox, the link withdrawn if the hand-off fails; the reply's full `url` from the server's public sites; tablet mode ends on a hand-back page showing nothing sent.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api deed-form link, public deed-form file and mail tests (with PostgreSQL) and packages/admin unit tests pass; typecheck, lint, Prettier clean
+- Next: nothing claimed by W5
+
 ## 2026-11-30 10:45 CT — W6 — T-073c1 Accessions and donors: a donor list route, a donor/agent search and a record picker
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: `listDonors` in the service and `GET /api/donors` (S-059a's site rule; label from the agent record), the Donors screen from it (with a contact column), and donor and record pickers on the accession form that search the catalog. T-073c split into T-073c1 to T-073c3. Branch autopilot/T-073c1 (a501499), base autopilot/T-073b.
