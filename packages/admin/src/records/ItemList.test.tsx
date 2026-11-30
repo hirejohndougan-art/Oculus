@@ -363,3 +363,98 @@ describe("Changes waiting for approval (T-049)", () => {
     });
   });
 });
+
+describe("Files waiting for approval (S-082)", () => {
+  const HOLD = {
+    id: "7f0c4c55-6a62-4b6f-9f5e-1d2a3b4c5d6e",
+    recordId: RECORD_ID,
+    recordTitle: "An invented scan <img src=x onerror=alert(1)>",
+    siteId: SITE_1,
+    change: "attach",
+    proposedAt: "2026-11-30T09:00:00.000Z",
+    mayDecide: true,
+    file: { name: "page 1 <b>.png", size: 2048, mediaType: "image/png" },
+  };
+  const QUEUES = {
+    "GET /api/review-queue?limit=25": [200, { records: [], next: null }],
+    "GET /api/proposals": [200, { changes: [] }],
+  } as const;
+
+  it("has no section when nothing waits", async () => {
+    server({ ...QUEUES, "GET /api/file-holds": [200, { holds: [] }] }, true);
+    renderAt(`/sites/${SITE_1}/review`);
+    expect(await screen.findByText("No changes are waiting for approval.")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Files waiting for approval" })).toBeNull();
+  });
+
+  it("lists this site's waiting files as text and approves one", async () => {
+    let decided = false;
+    const sent = server(
+      {
+        ...QUEUES,
+        "GET /api/file-holds": () => [
+          200,
+          { holds: decided ? [] : [HOLD, { ...HOLD, id: "other", siteId: "elsewhere" }] },
+        ],
+        [`POST /api/file-holds/${HOLD.id}/approve`]: () => {
+          decided = true;
+          return [200, { fileKept: true }];
+        },
+      },
+      true,
+    );
+    const { container } = renderAt(`/sites/${SITE_1}/review`);
+    const section = await screen.findByRole("region", { name: "Files waiting for approval" });
+    const link = within(section).getByRole("link", { name: HOLD.recordTitle });
+    expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/records/${RECORD_ID}`);
+    expect(within(section).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(section).getByText(/Add page 1 <b>\.png \(2\.0 KB, image\/png\)/)).toBeTruthy();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("b")).toBeNull();
+    await userEvent.click(within(section).getByRole("button", { name: "Approve page 1 <b>.png" }));
+    expect(await within(section).findByText("No files are waiting for approval.")).toBeTruthy();
+    expect(within(section).getByRole("status").textContent).toContain(
+      "Approved: page 1 <b>.png on An invented scan",
+    );
+    expect(document.activeElement).toBe(
+      within(section).getByRole("heading", { name: "Files waiting for approval" }),
+    );
+    const post = sent.find((r) => r.path === `/api/file-holds/${HOLD.id}/approve`);
+    expect(post?.headers["x-oculus-site"]).toBe(SITE_1);
+    expect(post?.body).toBeUndefined();
+  });
+
+  it("offers no decision to someone who may not publish the record, and words a removal", async () => {
+    server(
+      {
+        ...QUEUES,
+        "GET /api/file-holds": [200, { holds: [{ ...HOLD, change: "remove", mayDecide: false }] }],
+      },
+      true,
+    );
+    renderAt(`/sites/${SITE_1}/review`);
+    const section = await screen.findByRole("region", { name: "Files waiting for approval" });
+    expect(within(section).getByText(/Remove page 1 <b>\.png/)).toBeTruthy();
+    expect(within(section).queryByRole("button")).toBeNull();
+    expect(
+      within(section).getByText("Someone who may publish this record approves or rejects it."),
+    ).toBeTruthy();
+  });
+
+  it("says when someone else decided first", async () => {
+    server(
+      {
+        ...QUEUES,
+        "GET /api/file-holds": [200, { holds: [{ ...HOLD, change: "remove" }] }],
+        [`POST /api/file-holds/${HOLD.id}/reject`]: [409, { error: "not_pending" }],
+      },
+      true,
+    );
+    renderAt(`/sites/${SITE_1}/review`);
+    const section = await screen.findByRole("region", { name: "Files waiting for approval" });
+    await userEvent.click(within(section).getByRole("button", { name: "Keep page 1 <b>.png" }));
+    expect((await within(section).findByRole("alert")).textContent).toContain(
+      "Someone has already decided this.",
+    );
+  });
+});

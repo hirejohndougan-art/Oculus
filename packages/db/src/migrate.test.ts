@@ -94,6 +94,7 @@ const ALL_TABLES = [
   "stored_content_events",
   "stored_contents",
   "stored_file_events",
+  "stored_file_holds",
   "stored_files",
   "system_events",
   "system_settings",

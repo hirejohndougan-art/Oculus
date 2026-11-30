@@ -108,6 +108,13 @@
  * `409 already_pending`; a change already decided `409 not_pending`; an
  * approval of a change whose proposer may no longer edit the record
  * `409 proposer_not_permitted` (S-086a).
+ * Files behind the step (S-082, D-181): a file attached to a published
+ * asset while the step is on answers `"held": true` and isn't public until
+ * approved; `DELETE` of a public file of such an asset answers `202` with
+ * `{ "removed": false, "hold": … }` and the file stays until approved.
+ * `GET /api/file-holds` lists the waiting ones; `POST
+ * /api/file-holds/:holdId/approve`, `/reject` (the publish permission) and
+ * `/withdraw` (whoever asked) decide, with no body.
  * `GET`/`PUT /api/organization/approval-step` read and turn on or off the
  * approval step (`{ "required": true }`; system managers, recent sign-in;
  * T-035a): while it is on, only a record ready for review is published.
@@ -639,6 +646,9 @@ export function refused(
         // Contact details not there, or for an agent out of the person's
         // sites: alike (T-073a).
         (i.code === "unknown_contact" && onPath(i, "agentId")) ||
+        // A held file change of another organization, of an asset out of
+        // sight, or a missing one alike (S-082).
+        ((i.code === "unknown_hold" || i.code === "unknown_file") && onPath(i, "holdId")) ||
         (i.code === "unknown_share" && onPath(i, "shareId")) ||
         // An EAD import that isn't there or isn't the person's to read (T-059c3).
         (i.code === "unknown_import" && onPath(i, "importId")) ||
@@ -1248,7 +1258,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           return refused(result, reply, log);
         }
         reply.status(result.value.created ? 201 : 200);
-        return { file: result.value.file, created: result.value.created };
+        return {
+          file: result.value.file,
+          created: result.value.created,
+          // Waiting for approval before the public sites show it (S-082).
+          held: result.value.held,
+        };
       }),
     },
     {
@@ -1270,9 +1285,39 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           // A file the asset doesn't have: the same reply as a missing record.
           throw new Refusal(404, "not_found");
         }
-        return answer(result, reply, (value) => value);
+        return answer(result, reply, (value) => {
+          // Not removed: the removal waits for approval (S-082, D-181).
+          if (!value.removed) reply.status(202);
+          return value;
+        });
       }),
     },
+    {
+      // Held file changes (S-082, D-181): the waiting ones on assets the
+      // person may edit or publish, oldest first.
+      method: "GET",
+      path: "/api/file-holds",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listFileHolds(context);
+        return answer(result, reply, (value) => ({ holds: value }));
+      }),
+    },
+    ...(["approve", "reject", "withdraw"] as const).map((move): OculusRoute => ({
+      // approve and reject: the publish permission; withdraw: whoever asked.
+      method: "POST",
+      path: `/api/file-holds/:holdId/${move}`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const id = request.params.holdId ?? "";
+        const result =
+          move === "approve"
+            ? await service.approveFileHold(context, id)
+            : move === "reject"
+              ? await service.rejectFileHold(context, id)
+              : await service.withdrawFileHold(context, id);
+        return answer(result, reply, (value) => value);
+      }),
+    })),
     {
       // Download one file (M-003, D-097): whatever it is, an attachment
       // sent as application/octet-stream (fileReply), named by RFC 6266.

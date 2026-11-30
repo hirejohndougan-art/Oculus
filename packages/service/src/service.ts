@@ -4022,6 +4022,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       options.thumbnailsEnabled,
       scanQueue,
       fileWarning,
+      // Deciding a held file change changes what the public sees (S-082).
+      (tx, who, recordId) => publicChangeRefused(tx, who, recordId, "publish"),
     ),
     // A site's logo (T-079c, D-138): a file of its own, through the same queue.
     ...siteLogoOperations(run, options.files, scanQueue, fileWarning),

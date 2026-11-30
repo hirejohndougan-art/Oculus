@@ -640,7 +640,13 @@ describe("uploads: what is stored", () => {
     const triggers = await w.db.rows<{ tgname: string; tgenabled: string }>(sql`
       SELECT tgname, tgenabled FROM pg_trigger
       WHERE tgrelid = 'public.stored_files'::regclass AND NOT tgisinternal`);
-    expect(triggers.length).toBe(2);
+    // 0038's two and, since 0144 (S-082), the one that holds a file stored
+    // on a published asset while the approval step is on.
+    expect(triggers.map((t) => t.tgname).sort()).toEqual([
+      "stored_files_check_new",
+      "stored_files_fixed",
+      "stored_files_hold_new",
+    ]);
     expect(triggers.every((t) => t.tgenabled === "A")).toBe(true);
   });
 });

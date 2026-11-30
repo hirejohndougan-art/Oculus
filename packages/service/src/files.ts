@@ -31,6 +31,19 @@
  * Attaching a file doesn't change the asset's record or its version: the
  * files are their own rows (0038). `If-Match` only makes sure the person
  * attached to the asset as they last saw it.
+ *
+ * Behind the approval step (S-082, D-181, migration 0144): while the step
+ * is on, a file attached to a published asset is **held** (the database
+ * writes the hold with the file's row, and the public sites don't list the
+ * file until someone who may publish the asset approves it), and taking a
+ * public file off a published asset is asked for and happens when it is
+ * approved. `approveFileHold` and `rejectFileHold` need the publish
+ * permission for the asset (`mayPublish`, the service's
+ * `mayChangePublicOutput`); `withdrawFileHold` is the asker's own. Rejecting
+ * or withdrawing a held attach takes the file off the asset. A hold made
+ * while the step was on waits for its decision even if the step is turned
+ * off meanwhile. Locks, always in this order: the record's row, the
+ * organization's file lock, then the hold's row.
  */
 import { randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
@@ -48,6 +61,8 @@ import {
   type UserId,
 } from "@oculus/core";
 import {
+  approvalRequired,
+  decideFileHold,
   accessionFileById,
   accessionProducing,
   countAccessionFiles,
@@ -62,6 +77,12 @@ import {
   type AccessionFile,
   type DeedEvent,
   deleteStoredFile,
+  insertFileRemovalHold,
+  listWaitingFileHolds,
+  readFileHold,
+  readWorkflowState,
+  waitingFileHold,
+  waitingFileHoldsOf,
   sessionIsUsable,
   existingOrganizations,
   findStoredFile,
@@ -96,9 +117,11 @@ import {
   storedFileById,
   versionConflict,
   type Database,
+  type FileHold,
   type Queryable,
   type RecordPlace,
   type StoredFile,
+  type WaitingFileHold,
 } from "@oculus/db";
 import {
   editPermissions,
@@ -168,7 +191,37 @@ export interface AttachedFile {
   readonly file: StoredFile;
   /** False when the asset already held this content (nothing new was stored). */
   readonly created: boolean;
+  /**
+   * True when the file waits for approval before the public sites show it
+   * (S-082, D-181: the asset is published and the approval step is on).
+   */
+  readonly held: boolean;
 }
+
+/** What `removeFile` did: took the file off, or asked a reviewer to (S-082). */
+export type RemovedFile =
+  { readonly removed: true } | { readonly removed: false; readonly hold: FileHold };
+
+/** A file's waiting change, as the asset's file list shows it. */
+export interface ListedFileHold {
+  readonly id: string;
+  readonly change: FileHold["change"];
+  readonly proposedBy: string;
+  readonly proposedAt: string;
+  /** Whether the person reading asked for it (they may withdraw it). */
+  readonly own: boolean;
+  /** Whether the person reading may approve or reject it. */
+  readonly mayDecide: boolean;
+}
+
+/** What a decision on a held file change answers. */
+export interface DecidedFileHold {
+  readonly hold: FileHold;
+  /** Whether the file is still on its asset after the decision. */
+  readonly fileKept: boolean;
+}
+
+export type { FileHold, WaitingFileHold };
 
 export interface RemoveFileOptions {
   /** The asset's version (`If-Match`). */
@@ -225,6 +278,8 @@ export type ListedFile = StoredFile & {
   readonly scan: FileScanState;
   /** Whether a scan of it is queued to run (again) by itself: worth asking again later. */
   readonly scanQueued: boolean;
+  /** Its change waiting for approval, if one does (S-082, D-181). */
+  readonly hold?: ListedFileHold;
 };
 
 /** Virus scanning as System settings shows it, for the session's organization. */
@@ -359,13 +414,47 @@ export interface FileOperations {
    * Removes one file from an asset: the same rule as attaching (the edit
    * permission where the asset is, `If-Match`). The copy on disk stays;
    * the removal logs its time, and only the purge may free it later (S-052).
+   * While the approval step is on, a public file of a published asset isn't
+   * removed: the removal is asked for (`removed: false`, with its hold) and
+   * happens when approved; `already_pending` if one already waits (S-082).
+   * A file whose own attach still waits was never public and is removed at
+   * once (its hold ends `withdrawn`).
    */
   removeFile(
     context: ServiceContext,
     recordId: RecordId,
     fileId: string,
     options: RemoveFileOptions,
-  ): Promise<ServiceResult<{ readonly removed: true }>>;
+  ): Promise<ServiceResult<RemovedFile>>;
+  /**
+   * The organization's waiting file changes (S-082, D-181) on assets the
+   * person may edit or publish, oldest first, each with whether they may
+   * decide it.
+   */
+  listFileHolds(
+    context: ServiceContext,
+  ): Promise<
+    ServiceResult<
+      readonly (WaitingFileHold & { readonly own: boolean; readonly mayDecide: boolean })[]
+    >
+  >;
+  /**
+   * Approves a waiting file change: a held attach becomes public (once it
+   * scans clean), a held removal takes the file off its asset. Needs the
+   * publish permission for the asset. `unknown_hold` for one that doesn't
+   * exist or whose asset the person can't see; `not_pending` once decided.
+   */
+  approveFileHold(context: ServiceContext, holdId: string): Promise<ServiceResult<DecidedFileHold>>;
+  /**
+   * Rejects a waiting file change (the publish permission): a held attach
+   * is taken off the asset, a held removal leaves the file where it is.
+   */
+  rejectFileHold(context: ServiceContext, holdId: string): Promise<ServiceResult<DecidedFileHold>>;
+  /** Takes back one's own waiting file change, as a rejection would end it. */
+  withdrawFileHold(
+    context: ServiceContext,
+    holdId: string,
+  ): Promise<ServiceResult<DecidedFileHold>>;
   /**
    * A job, not a person's operation (no context): removes temporary files
    * older than `incomingMaxAgeMs` in this database's organizations; never a
@@ -574,6 +663,24 @@ export interface DeedOfGiftPanel {
   } | null;
 }
 
+function listedHold(
+  hold: FileHold | undefined,
+  actor: string,
+  mayDecide: boolean,
+): { readonly hold?: ListedFileHold } {
+  if (hold === undefined) return {};
+  return {
+    hold: Object.freeze({
+      id: hold.id,
+      change: hold.change,
+      proposedBy: hold.proposedBy,
+      proposedAt: hold.proposedAt,
+      own: hold.proposedBy === actor,
+      mayDecide,
+    }),
+  };
+}
+
 /** service.ts's `mayChange`: access, the row locked, the place checked. */
 export type PlaceCheck = (
   tx: Queryable,
@@ -646,6 +753,18 @@ export function fileOperations(
   scans?: FileScanQueue,
   /** Where a warning goes (the service's `onError`): a code, never a path or name. */
   warn: (code: string) => void = () => undefined,
+  /**
+   * Who may change what the public sees of a record (the service's
+   * `mayChangePublicOutput` for a publish): `undefined` when the actor may.
+   * It looks the record up and locks its row itself, so it is asked before
+   * any other lock. Without it nobody may decide a held file change.
+   */
+  mayPublish: (
+    tx: Queryable,
+    who: Parameters<PlaceCheck>[1],
+    recordId: RecordId,
+  ) => Promise<ServiceRefusal | undefined> = () =>
+    Promise.resolve(refusal([], "not_permitted", "You don't have permission to do this.")),
 ): FileOperations {
   const scanning = scans !== undefined && store !== undefined;
   /** The largest upload taken: the store's cap, and the scanner's while scanning is on. */
@@ -994,6 +1113,114 @@ export function fileOperations(
     );
   }
 
+  const unknownHold = (): ServiceRefusal =>
+    refusal(["holdId"], "unknown_hold", "No such file change is waiting.");
+  const holdDecided = (): ServiceRefusal =>
+    refusal(["holdId"], "not_pending", "This file change was already decided.");
+
+  /**
+   * Takes a file off its asset, logged with the copy's own time (S-052):
+   * the purge takes the copy only while its time is still this one. A time
+   * before 1970 is logged as none: the removal still works, and that copy
+   * is never purged. `false` if the row wasn't there.
+   */
+  async function takeOff(
+    tx: Queryable,
+    who: Parameters<PlaceCheck>[1],
+    recordId: RecordId,
+    file: StoredFile,
+  ): Promise<boolean> {
+    if (!(await deleteStoredFile(tx, who.organizationId, recordId, file.id))) return false;
+    const stamp = await store?.copyStamp(who.organizationId, file.sha256);
+    const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
+    await insertStoredFileEvent(tx, who.organizationId, "removed", file, who.actor, mtime);
+    return true;
+  }
+
+  /**
+   * A decision on a waiting file change (S-082, D-181). `access` is asked
+   * first and takes the record's row lock; then the organization's file
+   * lock, then the hold's row, the order `removeFile` takes them in.
+   */
+  async function decideHold(
+    operation: string,
+    context: ServiceContext,
+    holdId: string,
+    state: "approved" | "rejected" | "withdrawn",
+    access: (
+      tx: Queryable,
+      who: Parameters<PlaceCheck>[1],
+      hold: FileHold,
+    ) => Promise<ServiceRefusal | undefined>,
+  ): Promise<ServiceResult<DecidedFileHold>> {
+    return run(operation, context, async (tx, who): Promise<ServiceResult<DecidedFileHold>> => {
+      const found = await readFileHold(tx, who.organizationId, holdId);
+      if (found === undefined) return unknownHold();
+      const recordId = found.recordId as RecordId;
+      const refused = await access(tx, who, found);
+      if (refused) return refused;
+      await lockOrganizationFiles(tx, who.organizationId);
+      const hold = await readFileHold(tx, who.organizationId, holdId, { lock: true });
+      if (hold === undefined) return unknownHold();
+      if (hold.state !== "pending") return holdDecided();
+      const file = await findStoredFileById(tx, who.organizationId, recordId, hold.fileId);
+      // A held attach that isn't approved takes its file off the asset; an
+      // approved removal does what was asked. Anything else leaves the file.
+      const remove = hold.change === "attach" ? state !== "approved" : state === "approved";
+      // The file is gone already (taken off some other way): an approval
+      // has nothing to make public or to remove. A rejection or withdrawal
+      // still ends the hold.
+      if (file === undefined && state === "approved") {
+        return refusal(["holdId"], "unknown_file", "The record no longer has this file.");
+      }
+      if (remove && file !== undefined) await takeOff(tx, who, recordId, file);
+      if (
+        !(await decideFileHold(tx, who.organizationId, hold.id, { state, decidedBy: who.actor }))
+      ) {
+        return holdDecided();
+      }
+      const after = await readFileHold(tx, who.organizationId, hold.id);
+      if (after === undefined) return unknownHold();
+      return {
+        ok: true,
+        value: Object.freeze({ hold: after, fileKept: file !== undefined && !remove }),
+      };
+    });
+  }
+
+  /** Approving or rejecting: the publish permission for the hold's asset. */
+  async function mayDecideHold(
+    tx: Queryable,
+    who: Parameters<PlaceCheck>[1],
+    hold: FileHold,
+  ): Promise<ServiceRefusal | undefined> {
+    const denied = await mayPublish(tx, who, hold.recordId as RecordId);
+    if (denied === undefined) return undefined;
+    // A record the person can't see (or that is gone) hides its holds too.
+    return denied.issues.some((i) => i.code === "unknown_record") ? unknownHold() : denied;
+  }
+
+  /**
+   * Whether a list shows the person the approve and reject buttons: the
+   * publish permission where the asset is, by the roles, read from the
+   * check the list already made (no further lock; `mayPublish` would raise
+   * the list's shared row lock). The decision itself asks `mayPublish`.
+   */
+  async function showsDecision(
+    allowed: { readonly place: RecordPlace; readonly checker: RecordAccess },
+    recordId: RecordId,
+  ): Promise<boolean> {
+    const place = allowed.place;
+    const target = await allowed.checker.target({
+      kind: place.kind,
+      id: recordId,
+      parentId: place.parentId,
+      represents: place.represents,
+      siteId: place.siteId,
+    });
+    return allowed.checker.allows(["records.publish"], target);
+  }
+
   return {
     async mayAttachFile(context, recordId, check) {
       return run("mayAttachFile", context, async (tx, who) => {
@@ -1146,7 +1373,15 @@ export function fileOperations(
               // Its scan queued as any upload's (S-040: an unscanned content
               // uploaded again waits for its scan).
               if (scanning) await queueScan(tx, who.organizationId, received.sha256);
-              return { ok: true, value: Object.freeze({ file: existing, created: false }) };
+              const waiting = await waitingFileHold(tx, who.organizationId, existing.id);
+              return {
+                ok: true,
+                value: Object.freeze({
+                  file: existing,
+                  created: false,
+                  held: waiting?.change === "attach",
+                }),
+              };
             }
             if (!(await organizationHasContent(tx, who.organizationId, received.sha256))) {
               const used = await organizationFileBytes(tx, who.organizationId);
@@ -1180,7 +1415,10 @@ export function fileOperations(
               undefined,
               untouchable(touched),
             );
-            return { ok: true, value: Object.freeze({ file, created: true }) };
+            // Whether the database held it (0144's trigger: the asset is
+            // published and the approval step is on).
+            const held = (await waitingFileHold(tx, who.organizationId, file.id)) !== undefined;
+            return { ok: true, value: Object.freeze({ file, created: true, held }) };
           },
         );
         // Scanned after COMMIT, in the background: the upload doesn't wait.
@@ -1192,43 +1430,118 @@ export function fileOperations(
     },
 
     async removeFile(context, recordId, fileId, options) {
-      return run(
-        "removeFile",
-        context,
-        async (tx, who): Promise<ServiceResult<{ readonly removed: true }>> => {
-          const allowed = await placeFor(tx, who, recordId, options.expectedVersion);
-          if (!allowed.ok) return allowed;
-          await lockOrganizationFiles(tx, who.organizationId);
-          const file = await findStoredFileById(tx, who.organizationId, recordId, fileId);
-          if (file === undefined) {
-            return refusal(["fileId"], "unknown_file", "The record has no such file.");
+      return run("removeFile", context, async (tx, who): Promise<ServiceResult<RemovedFile>> => {
+        const allowed = await placeFor(tx, who, recordId, options.expectedVersion);
+        if (!allowed.ok) return allowed;
+        await lockOrganizationFiles(tx, who.organizationId);
+        const file = await findStoredFileById(tx, who.organizationId, recordId, fileId);
+        if (file === undefined) {
+          return refusal(["fileId"], "unknown_file", "The record has no such file.");
+        }
+        // records.edit removes any file; a Scanner (media.attach alone)
+        // only the files they attached themselves.
+        const place = allowed.place;
+        const target = await allowed.checker.target({
+          kind: place.kind,
+          id: recordId,
+          parentId: place.parentId,
+          represents: place.represents,
+          siteId: place.siteId,
+        });
+        if (!allowed.checker.allows(["records.edit"], target) && file.createdBy !== who.actor) {
+          return notPermitted();
+        }
+        // The approval step (S-082, D-181), under the record's row lock
+        // and the file lock. A removal is reviewed while the asset is
+        // published and the step is on (the record's row is locked, so it
+        // isn't published meanwhile; `approvalRequired` holds the setting
+        // still until COMMIT), unless the file's own attach still waits:
+        // that one was never public.
+        const waiting = await waitingFileHold(tx, who.organizationId, fileId, { lock: true });
+        if (waiting?.change !== "attach") {
+          const state = await readWorkflowState(tx, who.organizationId, recordId);
+          if (state?.state === "published" && (await approvalRequired(tx, who.organizationId))) {
+            const hold =
+              waiting !== undefined
+                ? undefined
+                : await insertFileRemovalHold(tx, {
+                    organizationId: who.organizationId,
+                    id: randomUUID(),
+                    recordId,
+                    fileId,
+                    proposedBy: who.actor,
+                  });
+            if (hold === undefined) {
+              return refusal(
+                ["fileId"],
+                "already_pending",
+                "Removing this file is already waiting for review.",
+              );
+            }
+            return { ok: true, value: Object.freeze({ removed: false as const, hold }) };
           }
-          // records.edit removes any file; a Scanner (media.attach alone)
-          // only the files they attached themselves.
-          const place = allowed.place;
-          const target = await allowed.checker.target({
-            kind: place.kind,
-            id: recordId,
-            parentId: place.parentId,
-            represents: place.represents,
-            siteId: place.siteId,
+          // Nothing is reviewed any more (the asset was withdrawn or the
+          // step turned off): a removal asked for earlier doesn't stand in
+          // the way; it ends with this one (the review's finding).
+        }
+        if (!(await takeOff(tx, who, recordId, file))) {
+          return refusal(["fileId"], "unknown_file", "The record has no such file.");
+        }
+        // Taken off at once: whatever still waited for this file ends here.
+        if (waiting !== undefined) {
+          await decideFileHold(tx, who.organizationId, waiting.id, {
+            state: "withdrawn",
+            decidedBy: who.actor,
           });
-          if (!allowed.checker.allows(["records.edit"], target) && file.createdBy !== who.actor) {
-            return notPermitted();
+        }
+        return { ok: true, value: Object.freeze({ removed: true as const }) };
+      });
+    },
+
+    async listFileHolds(context) {
+      return run("listFileHolds", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        const all = await listWaitingFileHolds(tx, who.organizationId);
+        const shown: (WaitingFileHold & { readonly own: boolean; readonly mayDecide: boolean })[] =
+          [];
+        const deciders = new Map<string, boolean>();
+        for (const hold of all) {
+          const recordId = hold.recordId as RecordId;
+          // Only for assets the person may edit or publish, as proposed
+          // record changes are listed (D-140).
+          const seen = await mayChange(tx, who, recordId, "share", [], (kind) => [
+            ...editPermissions(kind),
+            "records.publish",
+          ]);
+          if (!seen.ok) continue;
+          let mayDecide = deciders.get(recordId);
+          if (mayDecide === undefined) {
+            mayDecide = await showsDecision(seen, recordId);
+            deciders.set(recordId, mayDecide);
           }
-          if (!(await deleteStoredFile(tx, who.organizationId, recordId, fileId))) {
-            return refusal(["fileId"], "unknown_file", "The record has no such file.");
-          }
-          // Logged, with the copy's own time (S-052): the purge takes the
-          // copy only while its time is still this one.
-          // A time before 1970 is logged as none: the removal still works,
-          // and that copy is never purged.
-          const stamp = await store?.copyStamp(who.organizationId, file.sha256);
-          const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
-          await insertStoredFileEvent(tx, who.organizationId, "removed", file, who.actor, mtime);
-          return { ok: true, value: Object.freeze({ removed: true as const }) };
-        },
-      );
+          shown.push(Object.freeze({ ...hold, own: hold.proposedBy === who.actor, mayDecide }));
+        }
+        return { ok: true, value: Object.freeze(shown) };
+      });
+    },
+
+    async approveFileHold(context, holdId) {
+      return decideHold("approveFileHold", context, holdId, "approved", mayDecideHold);
+    },
+
+    async rejectFileHold(context, holdId) {
+      return decideHold("rejectFileHold", context, holdId, "rejected", mayDecideHold);
+    },
+
+    async withdrawFileHold(context, holdId) {
+      return decideHold("withdrawFileHold", context, holdId, "withdrawn", async (tx, who, hold) => {
+        // The asset must still be one the person can see; then only the
+        // person who asked takes it back.
+        const seen = await mayChange(tx, who, hold.recordId as RecordId, "share", []);
+        if (!seen.ok) return unknownHold();
+        return hold.proposedBy === who.actor ? undefined : notPermitted();
+      });
     },
 
     async bindFileStore() {
@@ -1549,6 +1862,10 @@ export function fileOperations(
         const allowed = await mayChange(tx, who, recordId, "share", []);
         if (!allowed.ok) return allowed;
         const files = await listStoredFiles(tx, who.organizationId, recordId);
+        const waiting = new Map(
+          (await waitingFileHoldsOf(tx, who.organizationId, recordId)).map((h) => [h.fileId, h]),
+        );
+        const mayDecide = waiting.size > 0 && (await showsDecision(allowed, recordId));
         const results = await scanStates(
           tx,
           who.organizationId,
@@ -1566,6 +1883,7 @@ export function fileOperations(
               ),
               // No row yet: the next pass queues it.
               scanQueued: scanning && stored?.nextAttemptAt !== null,
+              ...listedHold(waiting.get(f.id), who.actor, mayDecide),
             });
           }),
         );
