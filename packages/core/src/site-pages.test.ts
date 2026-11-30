@@ -259,7 +259,7 @@ describe("the collection blocks (T-085a)", () => {
     expect(codes(one({ type: "search", label: "<b>bold</b>\u0007" }))).not.toEqual([]);
     expect(codes(one({ type: "facets", count: 3 }))).toContain("unknown_key");
     expect(codes(one({ type: "search", recordId: record }))).toContain("unknown_key");
-    expect(codes(one({ type: "map" }))).toEqual(["unknown_block"]);
+    expect(codes(one({ type: "chart" }))).toEqual(["unknown_block"]);
   });
 
   it("names its records among the pages' records", () => {
