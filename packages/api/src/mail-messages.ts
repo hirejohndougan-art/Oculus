@@ -34,7 +34,20 @@ import { normalizeEmail } from "@oculus/core";
 
 /** Which message: also the log's `operation` (never the address or token). */
 export type MailKind =
-  "password_reset" | "password_changed" | "two_step_setup" | "two_step_alert" | "invitation";
+  | "password_reset"
+  | "password_changed"
+  | "two_step_setup"
+  | "two_step_alert"
+  | "invitation"
+  | "deed_copy";
+
+/** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
+export interface MailAttachment {
+  /** A plain name: lower-case letters, digits, dots and hyphens, ending `.pdf`. */
+  readonly fileName: string;
+  readonly contentType: "application/pdf";
+  readonly content: Uint8Array;
+}
 
 /** A message ready to send. */
 export interface RenderedMail {
@@ -52,6 +65,8 @@ export interface RenderedMail {
   readonly secrets: readonly string[];
   /** Milliseconds since the epoch after which sending is pointless (the link has expired). */
   readonly notAfter: number;
+  /** Files sent with it (the donor's copy only); absent for every other message. */
+  readonly attachments?: readonly MailAttachment[];
 }
 
 /** Why a message can't be built. The message names the rule, never the value. */
@@ -227,6 +242,79 @@ function build(
     html,
     secrets: Object.freeze([...secrets]),
     notAfter,
+  });
+}
+
+/** The largest PDF sent as a donor's copy (bytes): mail servers commonly take 10 MB or more. */
+export const MAX_DEED_COPY_BYTES = 5 * 1024 * 1024;
+const DEED_COPY_NAME = /^[a-z0-9][a-z0-9.-]{0,95}\.pdf$/;
+const DIGEST = /^[0-9a-f]{64}$/;
+
+/** What `renderDeedCopy` needs: the signed form's PDF (D-154) and who to thank. */
+export interface DeedCopyMailInput {
+  /** The address the donor gave on the form (the answer linked to `donor.email`). */
+  readonly email: string;
+  readonly organizationName: string;
+  /** When the form was received (core's ISO form). */
+  readonly signedAt: string;
+  /** The SHA-256 digest printed on every page of the PDF. */
+  readonly digest: string;
+  readonly fileName: string;
+  readonly pdf: Uint8Array;
+}
+
+/**
+ * The donor's copy of the deed they signed online (T-067f4a, D-157): the
+ * fixed PDF attached, with nothing in the message a donor didn't see on the
+ * form (no staff-only wording, no address or browser). No link: nothing to
+ * click, so nothing to imitate.
+ */
+export function renderDeedCopy(input: DeedCopyMailInput): RenderedMail {
+  const to = checkAddress(input.email);
+  const organization = checkName(input.organizationName);
+  const at = checkExpiry(input.signedAt);
+  if (typeof input.digest !== "string" || !DIGEST.test(input.digest)) {
+    throw new MailContentError("bad_value");
+  }
+  if (typeof input.fileName !== "string" || !DEED_COPY_NAME.test(input.fileName)) {
+    throw new MailContentError("bad_value");
+  }
+  const pdf = input.pdf;
+  if (
+    !(pdf instanceof Uint8Array) ||
+    pdf.byteLength < 5 ||
+    pdf.byteLength > MAX_DEED_COPY_BYTES ||
+    Buffer.from(pdf.buffer, pdf.byteOffset, 5).toString("latin1") !== "%PDF-"
+  ) {
+    throw new MailContentError("bad_value");
+  }
+  const mail = build(
+    "deed_copy",
+    to,
+    "Your signed deed of gift",
+    [
+      {
+        text: `Thank you for your gift to ${organization}. Attached is a copy of the deed of gift you signed online, received at ${expiryText(at)}.`,
+      },
+      {
+        text: `Each page of the copy ends with the start of its digest, a fingerprint of what you signed: ${input.digest}. Keep this email with your papers.`,
+      },
+      {
+        text: `If you didn't sign this form, tell ${organization}. Nothing more is needed otherwise.`,
+      },
+    ],
+    [],
+    Date.now() + NOTICE_LIFE_MS,
+  );
+  return Object.freeze({
+    ...mail,
+    attachments: Object.freeze([
+      Object.freeze({
+        fileName: input.fileName,
+        contentType: "application/pdf" as const,
+        content: Uint8Array.from(pdf),
+      }),
+    ]),
   });
 }
 
