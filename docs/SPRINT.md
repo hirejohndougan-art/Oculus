@@ -173,6 +173,8 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0109, D-173, T-088h1 to T-088h3 | W10 | T-088h |
 | migration 0115, D-177, T-088g2 | W9 | T-088g (0115 and D-177 used, on autopilot/T-088g; T-088g2 filed: popups once per visitor, needs John) |
 | D-178, S-078 | W7 | T-088j3 (S-078: leave locked sites' events out once T-080f2 merges) |
+| S-081 | W10 | the database refuses an identifier change without a version (from S-061's review; filed on integrate-S-061) |
+| S-083 | W16 | S-059a's review: the accession list's paging and cost for someone on some sites, and `duplicate_number` across sites (S-081 is listed twice above, by W14 and by W10: whichever merges second renumbers) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
