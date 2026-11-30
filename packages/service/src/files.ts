@@ -215,7 +215,7 @@ export interface QuarantineRelease {
   readonly sha256: unknown;
   /** The signature the system manager saw (a newer verdict isn't released). */
   readonly signature: unknown;
-  /** Why it is a false positive: kept in the change log. */
+  /** Why it is a false positive: kept in `file_scan_events`. */
   readonly reason: unknown;
 }
 

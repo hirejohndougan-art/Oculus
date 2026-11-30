@@ -8,7 +8,7 @@
  *
  * Quarantined files (S-040a, D-124): each quarantined file with what the
  * scanner found and when, and "Release…" for one the scanner wrongly
- * flagged: the system manager says why (kept in the change log), confirms,
+ * flagged: the system manager says why (kept with the scan results), confirms,
  * signs in again if asked, and the file is scanned afresh; it can be opened
  * only once that scan finds it clean, and is quarantined again if the
  * scanner still finds something. Only while scanning is on.
@@ -357,7 +357,7 @@ function QuarantinedFiles() {
         <p>
           {chosen?.files.map((f) => f.name).join(", ")} will be scanned again. Until that scan finds
           it clean, no one can open it; if the scanner still finds {chosen?.signature}, it is
-          quarantined again. Your name and reason are kept in the change log.
+          quarantined again. Your name and reason are recorded with the file&rsquo;s scan results.
         </p>
         <Field
           label="Why is this a false positive?"

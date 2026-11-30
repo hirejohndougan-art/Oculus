@@ -201,6 +201,9 @@ describe("releaseQuarantine", () => {
       ).rejects.toThrow(TypeError);
     }
     expect(isReleaseReason("é".repeat(1000))).toBe(true);
+    // Code points, as char_length counts them: an emoji is one, not two.
+    expect(isReleaseReason("\u{1F4DC}".repeat(1000))).toBe(true);
+    expect(isReleaseReason("\u{1F4DC}".repeat(1001))).toBe(false);
     await expect(
       db.transaction((tx) => releaseQuarantine(tx, org, sha, SIGNATURE, "someone", "Fine.")),
     ).rejects.toThrow(TypeError);

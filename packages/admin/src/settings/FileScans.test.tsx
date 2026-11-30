@@ -158,7 +158,9 @@ describe("quarantined files", () => {
     expect(within(list).getByText(/and 1 other file/)).toBeTruthy();
     expect(within(list).getByText(/the scanner found Oculus\.Invented\.Marker/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Release ledger-1890.tif…" }));
-    expect(await screen.findByText(/Your name and reason are kept in the change log/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Your name and reason are recorded with the file’s scan results/),
+    ).toBeTruthy();
     // No reason: refused here, nothing sent.
     await user.click(screen.getByRole("button", { name: "Release and scan again" }));
     expect(await screen.findByText("Say why this is a false positive.")).toBeTruthy();
