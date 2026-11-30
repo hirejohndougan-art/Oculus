@@ -1,4 +1,4 @@
--- EAD imports (T-059c2, D-107, D-133). Numbered 0077 as reserved in the
+-- EAD imports (T-059c2, D-107, D-141). Numbered 0077 as reserved in the
 -- sprint (main ends at 0058; 0071 to 0076 are reserved on other branches).
 --
 -- ead_imports: one row per confirmed import of an EAD file: the file's own

@@ -1,4 +1,4 @@
-// EAD import through the service (T-059c2, D-107, D-132, D-133), over a
+// EAD import through the service (T-059c2, D-107, D-140, D-141), over a
 // fresh database as the writer role: the dry run writes nothing, the import
 // makes every unit as a draft under its parent with its identifiers, all or
 // nothing, keeps the original file, refuses the same file again unless as a
