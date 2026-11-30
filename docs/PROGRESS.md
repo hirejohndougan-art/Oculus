@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:48 CT — W3 (sprint) — T-069g Deed templates: a printable blank PDF
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-069g (on autopilot/T-069a): service `blankDeedPdf(template, values)` draws a deed template as a blank paper form (US Letter, Helvetica 11 pt; staff-only sections left out; merge fields filled or blank; lines, boxes, item table, signature lines; "Page n of m"); pdf-lib 1.17.1 added to packages/service; 6 tests (text extracted from the PDF, no links/forms/scripts, Spanish, same bytes each time, invalid refused, long words wrapped).
+- Decisions: D-143
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 60 tests passed; typecheck, lint, Prettier, license check and npm audit clean
+- Next: a route to download it comes with T-069c/T-069d. For John: a new dependency, pdf-lib (MIT), last released 2021; used only to write our own PDFs.
+
 ## 2026-11-30 03:44 CT — W5 — T-069a Deed templates: decision and the form model in core
 - Result: built, not reviewed (sprint Stage 1); T-069 split into T-069a to T-069g first
 - What changed: branch autopilot/T-069a (9e289c9): D-139 and core's deed template model with its two checks, tests.
