@@ -78,6 +78,9 @@ const ALL_TABLES = [
   "sessions",
   "sign_in_known_sources",
   "sign_in_throttles",
+  "site_logo_events",
+  "site_logos",
+  "site_themes",
   "sites",
   "storage_levels",
   "storage_locations",
@@ -92,6 +95,7 @@ const ALL_TABLES = [
   "template_versions",
   "templates",
   "terms",
+  "themes",
   "users",
 ];
 
