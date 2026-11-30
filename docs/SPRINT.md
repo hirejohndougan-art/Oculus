@@ -182,6 +182,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-087 | W11 | T-069b's review: points in the starter deed wording for the attorney's review (needs John) |
 | Q-14 | W13 | T-078's review: OAI-PMH's deleted headers and D-133 (for John) |
 | S-088 | W18 | S-034c's review: the settings check's limits (links, group-writable folders, file systems without permissions, ACLs) and per-database pruning |
+| migration 0120 (was 0080), migration 0121 (was 0082) | W13 (second session) | T-035a's and T-035b1's reviews: main reached 0117 before T-035a merged, so both move above main's highest and every reservation (step 2); T-035b2 and T-049, built on them, follow |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
