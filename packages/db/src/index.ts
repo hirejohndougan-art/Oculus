@@ -748,3 +748,5 @@ export {
   writeSiteMenus,
 } from "./site-menus.js";
 export type { StoredSiteMenus } from "./site-menus.js";
+export { SITE_PAGE_TABLE_PRIVILEGES, readSitePages, writeSitePages } from "./site-pages.js";
+export type { StoredSitePages } from "./site-pages.js";

@@ -746,6 +746,7 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
     expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site))).toEqual({
       theme: null,
       menus: null,
+      pages: null,
     });
     const first = ok(
       await service.saveSiteThemeDraft(
@@ -790,6 +791,7 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
     expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site))).toEqual({
       theme: null,
       menus: null,
+      pages: null,
     });
     expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
       "nothing_to_publish",
@@ -1114,6 +1116,140 @@ describe("a site's menus (T-084c, D-159)", () => {
             as_(w, user),
             site,
             { main: [] },
+            { expectedVersion: 0 },
+          ),
+        ),
+      ).toEqual(["unknown_site"]);
+    }
+  });
+});
+
+describe("a site's own pages (T-084d1, D-161)", () => {
+  async function recordIn(w: World): Promise<string> {
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-object",
+        organizationId: w.org,
+        label: "t-object",
+        appliesTo: ["object"],
+        fields: [
+          {
+            key: "description",
+            label: "Description",
+            kind: "text",
+            required: false,
+            repeatable: false,
+            visibility: "public",
+            inherited: false,
+          },
+        ],
+      }),
+    );
+    const at = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    return ok(
+      await service.createRecord(at, {
+        kind: "object",
+        title: "Invented reading lamp",
+        templateKey: "t-object",
+        fields: {},
+      }),
+    ).record.id;
+  }
+
+  const about = (blocks: unknown[] = [], address = "/about") => ({
+    id: "0b6e4a8e-6f1d-4c3a-9b2e-1d5f7a9c3e21",
+    title: "About the invented archive",
+    address,
+    blocks,
+  });
+
+  it("are a draft until published, then live and versioned", async () => {
+    await ready();
+    const w = await world();
+    const lamp = await recordIn(w);
+    expect(ok(await service.readSitePages(as_(w, w.manager), w.site))).toEqual({
+      pages: { pages: [] },
+      version: 0,
+    });
+    const pages = {
+      pages: [
+        about([
+          { type: "heading", level: 2, text: "Who we are" },
+          { type: "text", paragraphs: ["An invented archive of lamps."] },
+          { type: "image", recordId: lamp, description: "A reading lamp with a green shade" },
+        ]),
+      ],
+    };
+    const draft = ok(
+      await service.saveSitePagesDraft(as_(w, w.manager), w.site, pages, { expectedVersion: 0 }),
+    );
+    expect([draft.version, draft.basedOn]).toEqual([1, 0]);
+    expect(ok(await service.readSitePages(as_(w, w.manager), w.site)).version).toBe(0);
+    expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages?.pages).toEqual(
+      draft.pages,
+    );
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
+      published: ["pages"],
+    });
+    const live = ok(await service.readSitePages(as_(w, w.manager), w.site));
+    expect(live.version).toBe(1);
+    expect(live.pages).toEqual(draft.pages);
+    // Stored pages core refuses are never shown as they are.
+    await s.owner.execute(sql`
+      UPDATE public.site_pages SET pages = '{"pages":[{"id":"x"}]}'::jsonb, version = version + 1,
+        changed_at = clock_timestamp()
+      WHERE site_id = ${w.site}::uuid`);
+    expect(codes(await service.readSitePages(as_(w, w.manager), w.site))).toEqual([
+      "unreadable_pages",
+    ]);
+  });
+
+  it("refuse what core refuses, and records that aren't the organization's", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const theirs = await recordIn(other);
+    const save = (pages: unknown) =>
+      service.saveSitePagesDraft(as_(w, w.manager), w.site, pages, { expectedVersion: 0 });
+    expect(codes(await save({ pages: [about([], "/records")] }))).toEqual(["reserved_address"]);
+    expect(codes(await save({ pages: [about([{ type: "html", html: "<b>" }])] }))).toEqual([
+      "unknown_block",
+    ]);
+    const missing = await save({
+      pages: [
+        about([
+          { type: "image", recordId: theirs, description: "Not ours" },
+          {
+            type: "links",
+            items: [{ label: "Nobody's", link: { type: "record", recordId: newRecordId() } }],
+          },
+        ]),
+      ],
+    });
+    expect(missing.ok ? [] : missing.issues.map((i) => [i.code, i.path])).toEqual([
+      ["unknown_record", ["pages", "pages", 0, "blocks", 0, "recordId"]],
+      ["unknown_record", ["pages", "pages", 0, "blocks", 1, "items", 0, "link", "recordId"]],
+    ]);
+    expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages).toBeNull();
+  });
+
+  it("are for the site's managers only; another site, another organization's and none answer alike", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    for (const [user, site] of [
+      [w.cataloger, w.site],
+      [w.manager, w.otherSite],
+      [w.manager, other.site],
+      [w.manager, newSiteId()],
+    ] as const) {
+      expect(codes(await service.readSitePages(as_(w, user), site))).toEqual(["unknown_site"]);
+      expect(
+        codes(
+          await service.saveSitePagesDraft(
+            as_(w, user),
+            site,
+            { pages: [] },
             { expectedVersion: 0 },
           ),
         ),
