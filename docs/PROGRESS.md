@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 05:38 CT — W3 (sprint) — T-067f4a The donor's copy: the message and its PDF attachment
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-067f4 into T-067f4a and T-067f4b. Branch autopilot/T-067f4a (09f8a5a), on autopilot/T-067f3: a "Your signed deed of gift" email with the signed PDF attached and no link; mail can now carry a checked PDF attachment; `deliverDeedCopy` queues it. Sending it after a form is taken is T-067f4b (needs W1's T-067c1).
+- Decisions: D-157 amended (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); mail tests (47) passed; typecheck, lint, Prettier clean
+- Next: T-067f4b once T-067c1 is built and reviewed.
+
 ## 2026-11-30 05:27 CT — W3 (sprint) — T-067f3 Signed deed forms: the Intake screen
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-067f3 (70e5c32), on autopilot/T-067f2: Intake > Signed forms lists forms waiting for review first; one form shows its answers and proof, downloads its PDF, and is reviewed with an accession (its PDF filed there, with a plain note if filing failed and a button to try again) or rejected.
