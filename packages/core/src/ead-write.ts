@@ -372,6 +372,12 @@ class Writer {
  * model that doesn't pass `validateFindingAid`. Never throws.
  */
 export function writeEad(aid: unknown, options: EadWriteOptions): Validated<EadWritten> {
+  if (typeof options !== "object" || (options as unknown) === null) {
+    return {
+      ok: false,
+      issues: [issue(["version"], "not_allowed", "The version must be ead2002 or ead3.")],
+    };
+  }
   if (!(EAD_VERSIONS as readonly unknown[]).includes(options.version)) {
     return {
       ok: false,
@@ -398,6 +404,16 @@ export function writeEad(aid: unknown, options: EadWriteOptions): Validated<EadW
   const checked = validateFindingAid(aid);
   if (!checked.ok) return checked;
   const w = new Writer(options.version, options);
-  w.findingAid(checked.value);
-  return { ok: true, value: { xml: w.x.toString(), warnings: w.warnings } };
+  try {
+    w.findingAid(checked.value);
+    return { ok: true, value: { xml: w.x.toString(), warnings: w.warnings } };
+  } catch (err) {
+    // A model within the limits can still be longer, escaped, than one
+    // string can hold (about 500 MB): a refusal, never a throw.
+    if (!(err instanceof RangeError)) throw err;
+    return {
+      ok: false,
+      issues: [issue([], "too_large", "The finding aid is too large to write as one file.")],
+    };
+  }
 }

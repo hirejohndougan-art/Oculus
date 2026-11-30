@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { registryOf } from "./template-registry.fixtures.js";
 import {
   DIGITAL_ASSET_DUBLIN_CORE,
   DIGITAL_ASSET_PRESET,
@@ -915,7 +916,7 @@ describe("publicOutput: templateFor", () => {
   const run = (current: unknown) =>
     publicOutput(view, MAPPING, {
       ...nowOf(view),
-      templateFor: () => current as FieldTemplate,
+      templateFor: registryOf(current as FieldTemplate),
       baseUrl: BASE,
       accessions: accessionsFor(view),
       published: [view.id],
@@ -936,10 +937,18 @@ describe("publicOutput: templateFor", () => {
     expect(codes(run(template(TPL.fields.slice(1))))).toEqual(["template_changed"]);
   });
 
-  it("refuses an invalid current template", () => {
-    const result = run({ key: "out" });
-    expect(codes(result)).toEqual(["template_changed"]);
-    expect(JSON.stringify(result)).not.toContain("SECRET");
+  it("refuses a lookup function or a template in place of a registry (T-012b)", () => {
+    for (const templateFor of [() => TPL, TPL]) {
+      const result = publicOutput(view, MAPPING, {
+        ...nowOf(view),
+        templateFor: templateFor as never,
+        baseUrl: BASE,
+        accessions: accessionsFor(view),
+        published: [view.id],
+      });
+      expect(codes(result)).toEqual(["invalid_options"]);
+      expect(JSON.stringify(result)).not.toContain("SECRET");
+    }
   });
 
   it("no longer takes currentTemplate (D-054)", () => {
@@ -956,10 +965,12 @@ describe("publicOutput: templateFor", () => {
 
 describe("publicOutput: digital assets and DCMI types", () => {
   it("types a digital asset from the preset's resource type, as @type and dc:type", () => {
-    const asset = record("digital_asset", "Station postcard scan", {
-      rights: { uri: CNE },
-      resource_type: "StillImage",
-    });
+    const asset = record(
+      "digital_asset",
+      "Station postcard scan",
+      { rights: { uri: CNE }, resource_type: "StillImage" },
+      { templateKey: DIGITAL_ASSET_PRESET.key },
+    );
     const view = viewOf([asset], asset.id, { ...DIGITAL_ASSET_PRESET, organizationId: ORG });
     const o = ok(
       publicOutput(
