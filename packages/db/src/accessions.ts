@@ -13,6 +13,8 @@
  *   deed check needs (`AccessionHold`: deed status, access restriction,
  *   produced records among `ids`), locked `FOR SHARE` on request.
  * - `readDonorContact`, `saveDonorContact`, `deleteDonorContact`.
+ * - `listDonorSources`, `listDonorContactAgents`: what the donor list is
+ *   gathered from (T-073c1).
  *
  * STAFF ONLY: nothing here may reach a public reply (the public output gets
  * holds through `public_record_snapshot` only).
@@ -140,6 +142,70 @@ export async function listAccessions(
     ORDER BY created_at DESC, id DESC
     LIMIT ${limit}`);
   return Object.freeze(rows.map(stored));
+}
+
+/** The most accessions `listDonorSources` reads. */
+export const MAX_DONOR_SOURCES = 20000;
+
+/** One accession as `listDonorSources` gives it: its source agent and the agent record's title. */
+export interface DonorSourceRow {
+  readonly agentId: RecordId;
+  /** The agent record's title now, or null if the record is gone. */
+  readonly agentTitle: string | null;
+  readonly definition: unknown;
+}
+
+/**
+ * Every accession of the organization (at most `MAX_DONOR_SOURCES`, newest
+ * first) with its source agent's current title, for the donor list
+ * (T-073c1). Which of them the person may see is the service's.
+ */
+export async function listDonorSources(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<{ readonly rows: readonly DonorSourceRow[]; readonly complete: boolean }> {
+  if (!isOrganizationId(organizationId)) return { rows: [], complete: true };
+  const rows = await db.rows<{ agent_id: string; agent_title: string | null; definition: unknown }>(
+    sql`
+    SELECT a.source_agent_id::text AS agent_id, r.title AS agent_title, a.definition
+    FROM public.accessions a
+    LEFT JOIN public.records r
+      ON r.organization_id = a.organization_id AND r.id = a.source_agent_id
+    WHERE a.organization_id = ${organizationId}::uuid
+    ORDER BY a.created_at DESC, a.id DESC
+    LIMIT ${MAX_DONOR_SOURCES + 1}`,
+  );
+  const complete = rows.length <= MAX_DONOR_SOURCES;
+  return {
+    rows: Object.freeze(
+      rows.slice(0, MAX_DONOR_SOURCES).map((row) =>
+        Object.freeze({
+          agentId: row.agent_id as RecordId,
+          agentTitle: row.agent_title,
+          definition: row.definition,
+        }),
+      ),
+    ),
+    complete,
+  };
+}
+
+/** The agents with saved contact details, with their record's title, in title order. */
+export async function listDonorContactAgents(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly { readonly agentId: RecordId; readonly title: string }[]> {
+  if (!isOrganizationId(organizationId)) return [];
+  const rows = await db.rows<{ agent_id: string; title: string }>(sql`
+    SELECT c.agent_id::text AS agent_id, r.title
+    FROM public.donor_contacts c
+    JOIN public.records r ON r.organization_id = c.organization_id AND r.id = c.agent_id
+    WHERE c.organization_id = ${organizationId}::uuid
+    ORDER BY r.title, c.agent_id
+    LIMIT ${MAX_DONOR_SOURCES}`);
+  return Object.freeze(
+    rows.map((row) => Object.freeze({ agentId: row.agent_id as RecordId, title: row.title })),
+  );
 }
 
 /**

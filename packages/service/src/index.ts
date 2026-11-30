@@ -139,6 +139,8 @@ export type { IncomingShare, ShareOperations, ShareSummary } from "./shares.js";
 export type {
   AccessionOperations,
   AccessionPage,
+  DonorList,
+  DonorListEntry,
   AccessionView,
   DonorContactView,
   SavedAccession,
