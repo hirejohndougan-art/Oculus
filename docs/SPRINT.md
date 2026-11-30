@@ -153,6 +153,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0092, D-152, T-080f1 to T-080f4 | build run | T-080f (D-152 used, on autopilot/T-080f1; migration 0092 kept for T-080f2) |
 | T-073c1 to T-073c3 | W6 | T-073c |
 | T-086a to T-086c | W6 | T-086 |
+| migration 0116, D-179, T-086b1, T-086b2 | W6 | T-086b (the map with pins) |
 | S-079 | W6 | T-058c2's review: the rendered-image cache's follow-ups |
 | migration 0111, D-175, T-088i1, T-088i2 | W6 | T-088i (0111 redefines `public_site_page` for exhibits, as 0108 does for global blocks: whichever merges later must keep both) |
 | S-076, T-085a to T-085c | W6 | the two accession screen sets (S-076); T-085 |
