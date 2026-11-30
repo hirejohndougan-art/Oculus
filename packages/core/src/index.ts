@@ -828,3 +828,10 @@ export type {
   HeaderFooterPart,
   SiteHeaderFooter,
 } from "./site-header-footer.js";
+export {
+  STARTER_THEMES,
+  DEFAULT_STARTER_THEME_KEY,
+  FLOOR_STARTER_THEME_KEY,
+  starterTheme,
+  starterThemeFile,
+} from "./starter-themes.js";
