@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:23 CT — W2 (sprint) — T-084a Site Design: the screen, and its Themes and Theme settings tabs
+- Result: built, not reviewed (branch autopilot/T-084a, 7d279a2; base autopilot/T-079b + autopilot/T-079c)
+- What changed: split T-084 into T-084a to T-084f. A Design link in the sidebar and `/sites/:id/design/:tab` with six tabs: Themes (choose an installed theme), Theme settings (the site's colours and fonts over the theme, saved with the contrast check's refusals and warnings shown; the logo with its description), and four tabs saying what comes later.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 248 passed, typecheck, lint and Prettier clean; e2e not run
+- Next: T-084b (drafts and publishing). For John: nothing.
+
 ## 2026-11-30 04:23 CT — W3 (sprint) — S-040b Warn, don't refuse, when no virus scanner is set up
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/S-040b: John's answer (2026-11-30) carried out: production without a scanner keeps running, logs `files_not_scanned` and now also prints a plain warning line on standard error; every System settings page shows "Virus scanning is off" while it is. 3 new tests.
