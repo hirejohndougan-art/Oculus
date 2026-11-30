@@ -152,6 +152,7 @@ import {
   insertRecord,
   isActorId,
   insertEadImport,
+  readEadImportOriginal,
   lockArrangement,
   lockDefinition,
   linkedIds,
@@ -3185,6 +3186,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         return {
           ok: true,
           value: Object.freeze({ importId, topRecordId, created: ids.length }),
+        };
+      });
+    },
+
+    async eadImportOriginal(context, importId) {
+      const unknown = refusal(["importId"], "unknown_import", "There is no such import.");
+      return run("eadImportOriginal", context, async (tx, who) => {
+        const found = await readEadImportOriginal(tx, who.organizationId, importId);
+        if (found?.topRecordId === undefined || found.topRecordId === null) return unknown;
+        const allowed = await mayChange(tx, who, found.topRecordId, "share", ["records.edit"]);
+        if (!allowed.ok) return unknown;
+        return {
+          ok: true,
+          value: Object.freeze({ name: found.name, content: new Uint8Array(found.content) }),
         };
       });
     },

@@ -83,11 +83,24 @@ export interface EadImportDone {
   readonly created: number;
 }
 
+/** An import's original file, as uploaded. */
+export interface EadImportOriginal {
+  readonly name: string;
+  readonly content: Uint8Array;
+}
+
 export interface EadImportOperations {
   /** The dry run (see the module header). Writes nothing. */
   planEadImport(context: unknown, input: unknown): Promise<ServiceResult<EadImportDryRun>>;
   /** The import, all or nothing (see the module header). */
   importEad(context: unknown, input: unknown): Promise<ServiceResult<EadImportDone>>;
+  /**
+   * The original file of an import (T-059c3), for someone who may edit its
+   * top unit (`records.edit` there): it holds what EAD marked staff-only.
+   * An import whose top unit was deleted, another organization's, a missing
+   * one and one the person may not have are all `unknown_import`.
+   */
+  eadImportOriginal(context: unknown, importId: string): Promise<ServiceResult<EadImportOriginal>>;
 }
 
 export interface CheckedImportInput extends EadImportInput {

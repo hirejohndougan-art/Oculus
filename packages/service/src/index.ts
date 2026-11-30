@@ -151,3 +151,4 @@ export type {
   EadImportDone,
   EadImportUnitSummary,
 } from "./ead-import.js";
+export type { EadImportOriginal } from "./ead-import.js";
