@@ -6,7 +6,7 @@
 // problems shown beside their fields; a good form stored with its proof and
 // thanked; anything not offered is the page-not-found page. Every person
 // and answer is invented.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { newSiteId } from "@oculus/core";
 import {
   grantPublicReaderRole,
@@ -18,6 +18,7 @@ import {
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FormSeal } from "./deed-form-page.js";
+import { renderDeedCopy, type DeedCopyMailInput } from "./mail-messages.js";
 import { checkPublicSites } from "./public-sites.js";
 import { publicPages } from "./public-pages.js";
 import { buildServer } from "./server.js";
@@ -33,6 +34,8 @@ let app: FastifyInstance;
 let now = Date.UTC(2026, 10, 30, 12, 0, 0);
 let templateId = "";
 let unapproved = "";
+/** The donor's copies queued (T-067f4b). */
+const copies: DeedCopyMailInput[] = [];
 
 async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
   await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
@@ -128,6 +131,10 @@ beforeAll(async () => {
     db: reader,
     sites,
     deedForms: w.service,
+    deliverDeedCopy: (message) => {
+      copies.push(message);
+      return Promise.resolve();
+    },
     clock: () => now,
     formSeal: new FormSeal(Buffer.alloc(32, 7)),
   });
@@ -238,5 +245,52 @@ describe("sending the form", () => {
     expect((await post(`/deed-of-gift/${templateId}`, good(seal), "203.0.113.10")).statusCode).toBe(
       200,
     );
+  });
+});
+
+describe("the donor's emailed copy (T-067f4b)", () => {
+  it("is queued after a form with an address is taken, with the fixed PDF, and not without one", async () => {
+    const seal = sealOf((await page(`/deed-of-gift/${templateId}`)).body);
+    now += 20_000;
+    copies.length = 0;
+    const taken = await post(
+      `/deed-of-gift/${templateId}`,
+      good(seal, { "a.donor-email": "Ada.Invented@Example.org" }),
+      "198.51.100.40",
+    );
+    expect(taken.statusCode, taken.body).toBe(200);
+    await vi.waitFor(() => {
+      expect(copies).toHaveLength(1);
+    });
+    const copy = copies[0];
+    if (copy === undefined) throw new Error("no copy");
+    // Normalized as an account's address is (core's stored form).
+    expect(copy.email).toBe("ada.invented@example.org");
+    expect(copy.organizationName).not.toBe("");
+    expect(Buffer.from(copy.pdf).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(copy.fileName).toMatch(/^signed-deed-\d{4}-\d\d-\d\d-[0-9a-f]{8}\.pdf$/);
+    const stored = await w.db.rows<{ digest: string }>(sql`
+      SELECT digest FROM public.deed_submissions ORDER BY signed_at DESC LIMIT 1`);
+    expect(copy.digest).toBe(stored[0]?.digest);
+    // The mail message accepts it as it is.
+    expect(renderDeedCopy(copy).attachments).toHaveLength(1);
+    // No address given: nothing queued.
+    const none = await post(`/deed-of-gift/${templateId}`, good(seal), "198.51.100.41");
+    expect(none.statusCode).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(copies).toHaveLength(1);
+  });
+
+  it("can't be asked for by anyone but the public form's job", async () => {
+    const rows = await w.db.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.deed_submissions LIMIT 1`);
+    const id = rows[0]?.id ?? "";
+    const asDonorStaff = await w.service.deedCopyForDonor(
+      { organizationId: w.a, actor: actorOf(w.donor) },
+      id,
+    );
+    expect(asDonorStaff.ok ? [] : asDonorStaff.issues.map((i) => i.code)).toEqual([
+      "not_permitted",
+    ]);
   });
 });

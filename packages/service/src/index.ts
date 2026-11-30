@@ -157,6 +157,7 @@ export type {
   DeedSubmissionSummary,
   DeedSubmissionView,
   ReviewedDeedSubmission,
+  DonorDeedCopy,
   SignedDeedFiling,
   DeedFormView,
 } from "./deed-submissions.js";
