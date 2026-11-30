@@ -222,7 +222,7 @@ describe("definition_events", () => {
     expect(await count()).toBe(before);
   });
 
-  it("still logs in replica mode, and has every 0058 trigger enabled ALWAYS", async () => {
+  it("still logs in replica mode, and has every 0058 (and 0083) trigger enabled ALWAYS", async () => {
     const before = (await events("site")).length;
     await db.transaction(async (q) => {
       await q.execute(sql`SET LOCAL session_replication_role = replica`);
@@ -240,11 +240,14 @@ describe("definition_events", () => {
       "definition_events.definition_events_no_truncate",
       "dublin_core_mappings.definition_events_log",
       "identifier_types.definition_events_log",
+      // Themes and a site's theme settings (S-073, 0083).
+      "site_themes.definition_events_log",
       "sites.definition_events_log",
       "storage_levels.definition_events_log",
       "storage_locations.definition_events_log",
       "system_settings.definition_events_log",
       "terms.definition_events_log",
+      "themes.definition_events_log",
     ]);
     expect(rows.every((r) => r.enabled === "A")).toBe(true);
   });
