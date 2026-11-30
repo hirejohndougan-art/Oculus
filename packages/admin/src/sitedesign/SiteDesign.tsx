@@ -18,6 +18,9 @@
  * - **Page templates** (T-084e): each kind of page's layout.
  * - **Headers and Footers** (T-084f1, D-161): the site's one header and
  *   one footer as blocks, saved as a draft; HeadersFootersTab.tsx.
+ * - **Search and sharing** (T-088c3, D-169): whether search engines are
+ *   asked not to list the site, and its description; saved live, not
+ *   drafted; SearchTab.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
  *   the live settings; a bar above the tabs says what isn't published yet
@@ -43,6 +46,7 @@ import { MenusTab, siteMenusKey } from "./MenusTab";
 import { StarterThemes } from "./StarterThemes";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
+import { SearchTab } from "./SearchTab";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -72,6 +76,7 @@ export const TABS = [
   { path: "theme-settings", label: "Theme settings" },
   { path: "page-templates", label: "Page templates" },
   { path: "headers-footers", label: "Headers and Footers" },
+  { path: "search", label: "Search and sharing" },
 ] as const;
 
 export function siteThemeKey(siteId: string) {
@@ -164,6 +169,8 @@ export function SiteDesign() {
         />
       ) : known.path === "menus" ? (
         <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={linkPages} />
+      ) : known.path === "search" ? (
+        <SearchTab siteId={siteId} />
       ) : known.path === "pages" ? (
         <PagesTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
       ) : known.path === "page-templates" ? (
