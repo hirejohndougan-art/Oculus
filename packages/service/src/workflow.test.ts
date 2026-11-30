@@ -25,6 +25,7 @@ import {
 import {
   WRITER_PRIVILEGES,
   checkPublicReaderConnection,
+  changeWorkflowState,
   checkWriterConnection,
   grantPublicReaderRole,
   grantWriterRole,
@@ -42,6 +43,7 @@ import {
   readWorkflowState,
   sql,
   updateIdentifierType,
+  writeApprovalStep,
   type Database,
   type Queryable,
   type Row,
@@ -2574,5 +2576,107 @@ describe("stored Dublin Core mappings (T-050b, D-096)", () => {
       .catch((error: unknown) => (error as { code?: string }).code);
     expect(denied).toBe("42501");
     expect(await checkPublicReaderConnection(s.reader)).toEqual([]);
+  });
+});
+
+describe("the approval step (T-035a, D-137)", () => {
+  const rootCtx = (org: OrganizationId) => {
+    const root = folks?.root;
+    if (root === undefined) throw new Error("No people yet.");
+    return ctx(org, actorOf(root));
+  };
+
+  it("is off by default, turned on and off by system managers only, each change in the log", async () => {
+    await ready();
+    const org = await organization();
+    expect(ok(await service.readApprovalStep(ctx(org))).required).toBe(false);
+    expect(codes(await service.changeApprovalStep(ctx(org), true))).toEqual(["not_permitted"]);
+    expect(codes(await service.changeApprovalStep(rootCtx(org), "yes"))).toEqual(["invalid_value"]);
+    const on = ok(await service.changeApprovalStep(rootCtx(org), true));
+    expect(on.required).toBe(true);
+    expect(on.changedBy).toBe(folks?.root);
+    // Asking again for what is already so changes and logs nothing.
+    ok(await service.changeApprovalStep(rootCtx(org), true));
+    ok(await service.changeApprovalStep(rootCtx(org), false));
+    const log = await s.owner.rows<{ enabled: boolean; changed_by: string }>(sql`
+      SELECT enabled, changed_by::text AS changed_by FROM public.approval_step_events
+      WHERE organization_id = ${org}::uuid ORDER BY changed_at`);
+    expect(log).toEqual([
+      { enabled: true, changed_by: folks?.root },
+      { enabled: false, changed_by: folks?.root },
+    ]);
+    expect(
+      await refusal(s.owner.execute(sql`DELETE FROM public.approval_step_events`)),
+    ).toMatchObject({ code: "23000" });
+  });
+
+  it("while on, publishes only a record ready for review; off, as before", async () => {
+    await ready();
+    const org = await organization();
+    ok(await service.changeApprovalStep(rootCtx(org), true));
+    const { record } = await create(org, objectDraft());
+    expect(codes(await service.publish(ctx(org), record.id, { expectedVersion: 1 }))).toEqual([
+      "review_required",
+    ]);
+    expect(await stateOf(org, record.id)).toBe("draft");
+    ok(await service.submitForReview(ctx(org), record.id, { expectedVersion: 1 }));
+    ok(await service.publish(ctx(org, BOB), record.id, { expectedVersion: 2 }));
+    ok(await service.withdraw(ctx(org), record.id, { expectedVersion: 3 }));
+    // A withdrawn record goes through review again.
+    expect(codes(await service.publish(ctx(org), record.id, { expectedVersion: 4 }))).toEqual([
+      "review_required",
+    ]);
+    ok(await service.changeApprovalStep(rootCtx(org), false));
+    ok(await service.publish(ctx(org), record.id, { expectedVersion: 4 }));
+    expect(await stateOf(org, record.id)).toBe("published");
+  });
+
+  it("is held by the database too, whoever changes the row", async () => {
+    await ready();
+    const org = await organization();
+    ok(await service.changeApprovalStep(rootCtx(org), true));
+    const { record } = await create(org, objectDraft());
+    expect(
+      await refusal(
+        s.owner.execute(sql`
+          UPDATE public.records SET workflow_state = 'published', version = version + 1
+          WHERE organization_id = ${org}::uuid AND id = ${record.id}::uuid`),
+      ),
+    ).toMatchObject({ constraint: "records_approval_step" });
+    // A change of the setting must say who made it.
+    expect(
+      await refusal(
+        s.owner.execute(sql`
+          UPDATE public.organizations SET approval_required = false WHERE id = ${org}::uuid`),
+      ),
+    ).toMatchObject({ constraint: "organizations_approval_changed_by" });
+  });
+
+  it("makes turning the step on wait for a publish in flight", async () => {
+    await ready();
+    const org = await organization();
+    const root = folks?.root;
+    if (root === undefined) throw new Error("No people yet.");
+    const { record } = await create(org, objectDraft());
+    await s.writer.transaction(async (tx) => {
+      // The publish has read "off" and changed the row, but not committed.
+      const moved = await changeWorkflowState(tx, org, record.id, "publish", {
+        expectedVersion: 1,
+        actor: ALICE,
+      });
+      expect(moved.ok).toBe(true);
+      // Without the lock this would commit first, and the draft would be
+      // published after the step went on.
+      const early = await refusal(
+        s.writer2.transaction(async (other) => {
+          await other.execute(sql`SET LOCAL lock_timeout = '300ms'`);
+          await writeApprovalStep(other, org, true, root);
+        }),
+      );
+      expect(early).toMatchObject({ code: "55P03" });
+    });
+    // Once the publish has committed, the step turns on as usual.
+    ok(await service.changeApprovalStep(rootCtx(org), true));
+    expect(await stateOf(org, record.id)).toBe("published");
   });
 });

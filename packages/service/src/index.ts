@@ -145,5 +145,12 @@ export type {
   SavedAccession,
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
+export type {
+  LoanDetail,
+  LoanOperations,
+  LoanVersion,
+  LoanView,
+  UnexplainedLoanMoves,
+} from "./loans.js";
 export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
 export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";

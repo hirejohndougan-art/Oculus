@@ -1,5 +1,5 @@
 // The audit trail on an organization with a long history (S-066): each of
-// the newer kinds (file events, moves, accession saves, share steps) is
+// the newer kinds (file events, moves, accession saves) is
 // read through its `(organization_id, time DESC)` index, one page at a
 // time, so a page reads about a page of rows from each table, never the
 // whole table. Checked on the real plan (EXPLAIN ANALYZE), for the first
@@ -15,7 +15,9 @@ import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
 
 const ROWS = 4000;
 const PAGE = 50;
-const TABLES = ["stored_file_events", "storage_moves", "accession_versions", "record_shares"];
+// Share steps are read from both sides in one part since S-070, not through
+// these indexes (see 0065); the shares rows below still make the trail long.
+const TABLES = ["stored_file_events", "storage_moves", "accession_versions"];
 
 let testDb: TestDatabase;
 let db: Database;
@@ -142,9 +144,8 @@ describe("the audit trail on a long history (S-066)", () => {
     expect(second.count).toBe(PAGE);
     for (const { read } of [first, second]) {
       for (const table of TABLES) {
-        // Two pages at most per part (record_shares has three parts),
-        // against the 8,000 rows of each table.
-        expect(read.get(table) ?? 0, table).toBeLessThanOrEqual(6 * (PAGE + 1));
+        // Two pages at most per part, against the 8,000 rows of each table.
+        expect(read.get(table) ?? 0, table).toBeLessThanOrEqual(2 * (PAGE + 1));
       }
     }
   });

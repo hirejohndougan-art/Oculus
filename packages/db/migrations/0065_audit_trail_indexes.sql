@@ -9,10 +9,10 @@
 -- that table. Record versions, people events, system events and definition
 -- events have theirs already (0020, 0030, 0058).
 --
--- A share has three steps, each with its own time (offered, decided,
--- ended); the trail reads each step as its own part, through its own index.
--- Decided and ended are empty until they happen, so those indexes leave out
--- the shares without them.
+-- Share steps are not indexed here: since S-070 the trail reads a site's
+-- shares from both sides (home and receiving) in one part, which these
+-- per-organization time indexes would not serve; the follow-up filed from
+-- S-066's review takes it up.
 
 CREATE INDEX stored_file_events_time
   ON public.stored_file_events (organization_id, occurred_at DESC, id DESC);
@@ -22,14 +22,3 @@ CREATE INDEX storage_moves_time
 
 CREATE INDEX accession_versions_time
   ON public.accession_versions (organization_id, saved_at DESC, accession_id DESC, version DESC);
-
-CREATE INDEX record_shares_offered_time
-  ON public.record_shares (organization_id, offered_at DESC, id DESC);
-
-CREATE INDEX record_shares_decided_time
-  ON public.record_shares (organization_id, decided_at DESC, id DESC)
-  WHERE decided_at IS NOT NULL;
-
-CREATE INDEX record_shares_ended_time
-  ON public.record_shares (organization_id, ended_at DESC, id DESC)
-  WHERE ended_at IS NOT NULL;
