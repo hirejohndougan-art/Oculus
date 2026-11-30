@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:27 CT — W5 — T-069f Deed templates: translations
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-069f (on autopilot/T-069d; e2ed89e): migration 0085, translations as family members approved on their own, route and tests.
+- Decisions: D-146
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 598, packages/service 338, deed-template API tests passed; typecheck, lint, Prettier
+- Next: T-069e (builder screen) from autopilot/T-069f. For John: nothing.
+
 ## 2026-11-30 04:23 CT — W2 (sprint) — T-084a Site Design: the screen, and its Themes and Theme settings tabs
 - Result: built, not reviewed (branch autopilot/T-084a, 7d279a2; base autopilot/T-079b + autopilot/T-079c)
 - What changed: split T-084 into T-084a to T-084f. A Design link in the sidebar and `/sites/:id/design/:tab` with six tabs: Themes (choose an installed theme), Theme settings (the site's colours and fonts over the theme, saved with the contrast check's refusals and warnings shown; the logo with its description), and four tabs saying what comes later.
