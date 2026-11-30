@@ -641,3 +641,19 @@ export { readPublicSiteLook, readPublicSitePage } from "./public-look.js";
 export type { PublicSiteLook, PublicSitePage } from "./public-look.js";
 export { readPublicRecordFiles } from "./public-files.js";
 export type { PublicFile } from "./public-files.js";
+export {
+  SITE_MEDIA_MAX_BYTES,
+  SITE_MEDIA_MAX_PER_SITE,
+  SITE_MEDIA_MAX_SIDE,
+  SITE_MEDIA_TABLE_PRIVILEGES,
+  SITE_MEDIA_TYPES,
+  countSiteMedia,
+  deleteSiteMedia,
+  insertSiteMedia,
+  insertSiteMediaEvent,
+  isSiteMediaDescription,
+  listSiteMedia,
+  readSiteMedia,
+  updateSiteMediaDescription,
+} from "./site-media.js";
+export type { SiteMedia } from "./site-media.js";

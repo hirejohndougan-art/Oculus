@@ -38,6 +38,7 @@ import { FILE_SCAN_TABLE_PRIVILEGES } from "./file-scans.js";
 import { ACCESSION_TABLE_PRIVILEGES } from "./accessions.js";
 import { ACCESSION_FILE_TABLE_PRIVILEGES } from "./accession-files.js";
 import { SITE_LOGO_TABLE_PRIVILEGES } from "./site-logos.js";
+import { SITE_MEDIA_TABLE_PRIVILEGES } from "./site-media.js";
 import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
 import { sql } from "./sql.js";
@@ -141,6 +142,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
   // A site's logo (T-079c, D-138): set, described, replaced or taken off; its log append-only.
   ...SITE_LOGO_TABLE_PRIVILEGES,
+  // A site's own media (T-088e1, D-171): added, described, removed; its log append-only.
+  ...SITE_MEDIA_TABLE_PRIVILEGES,
 });
 
 /**
