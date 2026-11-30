@@ -174,6 +174,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0108, D-172, T-088f1 and T-088f2 | W9 | T-088f (0108 and D-172 used, on autopilot/T-088f) |
 | migration 0109, D-173, T-088h1 to T-088h3 | W10 | T-088h |
 | migration 0115, D-177, T-088g2 | W9 | T-088g (0115 and D-177 used, on autopilot/T-088g; T-088g2 filed: popups once per visitor, needs John) |
+| S-085a, S-085b | W17 | S-085's split |
 | migration 0126 | W17 | S-065's renumbering (was 0066; used, merged) |
 | migration 0122 | W17 | S-054d's renumbering (was 0059; used, merged) |
 | D-178, S-078 | W7 | T-088j3 (S-078: leave locked sites' events out once T-080f2 merges) |
@@ -182,6 +183,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0130 (was 0067) | build run | T-059b's review: main passed 0067 before it merged, so its migration moves above main's highest and every reservation |
 | S-093 | build run | T-074a's review: tests that decode real AC data in subsampled and progressive JPEGs |
 | S-091 | W12 | T-019d1's review: the whole site's wait after right passwords; rehashing the site's hash |
+| S-099 | W12 | T-019d3's review: a site locked while someone works in it; the unlock page in the end-to-end run |
 | migration 0123, S-092 | W10 | S-061's renumbering (was 0068; main passed it); S-092 the database refusing an identifier change without a version (from S-061's review) |
 | migration 0125 (was 0118, was 0071; 0118 released, unused), S-084 | W14 (second session) | S-040a's review (renumbered again when main reached 0120 first): main reached 0076 before S-040a merged, so its migration moves above main's highest and every reservation (step 2), and it now also redefines `public_record_files` (0076) to carry the released mark; S-084: follow-ups for released files |
 | S-095 | W12 | T-066a and S-059b's review: deed scans' follow-ups |

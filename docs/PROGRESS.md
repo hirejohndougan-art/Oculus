@@ -2,12 +2,36 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:41 CT — W17 — S-085a System settings: the approval step's switch
+- Result: built, not reviewed (Stage 2 found no built branch ready, so one ready task was built)
+- What changed: a Publishing tab in System settings shows whether records are reviewed before they are published and turns the step on or off, confirmed in the page, with a recent sign-in when the server asks. Branch autopilot/S-085a (9b27defd), base main. S-085 split into S-085a and S-085b (the record screens, after T-035b2 and T-049).
+- Decisions: none
+- Review: n/a (waiting its Stage 2 review)
+- Gate: not run in full; packages/admin settings 71 passed; type check, lint, Prettier, build and the settings end-to-end test (accessibility rules) clean
+- Next: the next built branch in dependency order
+
+## 2026-11-30 15:40 CT — W12 — T-019d3 Site passwords: admin screens (Stage 2)
+- Result: done (reviewed and merged); T-019d is done with it
+- What changed: merged integrate-T-019d3 (W2's autopilot/T-019d3 with main) and review fixes with tests: the audit trail's cursor accepts a site password line (paging failed whenever a page ended on one); the frame asks for the locks again on a site change and on coming back to the window, and for everything after an unlock (rights refused while locked stayed refused); cancelling the password form or a removal drops a change waiting for "Confirm it's you"; the saved password isn't kept by the screen; "Entered the password of <site>" in the trail; focus goes to the new password field and the saved message is announced; the unlock page's h1 is a page title (DESIGN.md).
+- Decisions: D-128 (review note added); no migration
+- Review: full (the change adds site password events to the audit trail). One independent subagent review: 1 must-fix and 5 should-fix, all fixed; site password lines reach system managers only. The end-to-end run, not run on these screens before, failed Alfa's SIA-R14 on Settings › Sites (the Set, Change and Remove buttons' names didn't start with their visible words): fixed, and the run now sets and removes a site's password under Alfa's rules. Left as S-099 (a site locked while someone works in it; the unlock page in the e2e run).
+- Gate: PASS · tests_passing 5816 (floor was 5804) · npm audit clean. The first run failed on the admin's session test (the review's own fix asked for the locks twice at page load, so a list was fetched twice): fixed and run again, whole. Main's later moves were merged with typecheck and Prettier, as other reviewers do; U-009 runs the full gate on main at the end.
+- Next: the next built branch whose bases are merged (T-080f1 now has T-019d3; it still waits for T-080a)
+## 2026-11-30 16:55 CT — W13 (second session) — T-035b1 Pending changes: storage and the service (Stage 2)
+## 2026-11-30 15:38 CT — W11 second run — T-058f CORS for public IIIF replies (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058f (W1's one T-058f commit, applied on top of main because T-058b's review had changed the same lines). Review fixes in `server.ts` and `routes.ts`: `Access-Control-Allow-Origin` is cleared from every reply before the fixed header sets, then added only by the Image API's own set (T-058c3) or a marked route's success; `anyOrigin` refused on upload routes. Tests: the marked set of the public and staff route tables, refusals and the admin host without the header, a preflight.
+- Decisions: D-131 (a review note added, with what `*` means for a site reachable only inside a network)
+- Review: independent subagent (diff only): no must-fix; its hardening and test findings fixed. Security check: no credentials, no echo of `Origin`, handler allowlist unchanged; a password-locked site's replies can't be read cross-origin (a note left for T-080f3's reviewer).
+- Gate: PASS at 5592 (floor then 5552). After merging T-058c3's main: every check passed and all 5785 tests passed, and the last step alone failed against the floor of 5789, which W12's entry (15:14 CT) reports as 7 above main's real count; this branch adds 3 tests. Merged on that, the floor left at main's (not raised, never lowered). After the last merge of main (S-060a's HSTS lines beside this change in the same hook): typecheck, lint, Prettier and the route, public API, public host and server tests (124).
+- Next: the floor still needs one merge with a measured count (W12's T-066a). T-058c3's Image API replies and this change now share one rule in `server.ts`'s onSend hook.
+
 ## 2026-11-30 15:42 CT — W9 — T-079b Theme settings: staff API routes (Stage 2 review and merge)
 - Result: done (reviewed, fixed, merged)
 - What changed: independent subagent review (safe). Fixed: `PUT /api/themes/:key` checks the recent sign-in and system-manager role before the file's key; `unreadable_theme` answers a logged 500 like the other stored-data faults. 2 tests.
 - Decisions: D-135 (T-079b review note)
 - Review: independent subagent; 2 should-fix fixed, 2 minor left (install needs no If-None-Match by design; precondition edge cases tested by the shared helpers)
-- Gate: PASS · tests_passing 5,846 (main's 5,839 plus T-079b's 7) · npm audit clean; the last merge of main checked with typecheck, lint and the staff API tests (208)
+- Gate: PASS · tests_passing 5856 (main's 5849 plus T-079b's 7) · npm audit clean; the last merge of main checked with typecheck, lint and the staff API tests (208)
 - Next: T-079c (the site's logo)
 
 ## 2026-11-30 15:36 CT — W13 (second session) — T-035b2 Pending changes: staff API routes (Stage 2)

@@ -68,6 +68,8 @@ export interface OculusRouteConfig {
   readonly credentials?: boolean;
   /** An upload route: `UPLOAD_TYPES` only, streamed, never parsed (server.ts). */
   readonly upload?: boolean;
+  /** A public read any web page may fetch: 2xx replies get `Access-Control-Allow-Origin: *` (T-058f). */
+  readonly anyOrigin?: boolean;
 }
 
 declare module "fastify" {
