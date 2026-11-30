@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 05:27 CT — W3 (sprint) — T-067f3 Signed deed forms: the Intake screen
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067f3 (70e5c32), on autopilot/T-067f2: Intake > Signed forms lists forms waiting for review first; one form shows its answers and proof, downloads its PDF, and is reviewed with an accession (its PDF filed there, with a plain note if filing failed and a button to try again) or rejected.
+- Decisions: D-157 amended (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); intake screen tests (23) passed; typecheck, lint, Prettier clean
+- Next: T-067f4 (the donor's emailed copy) is ready for any worker.
+
 ## 2026-11-30 05:16 CT — W2 (sprint) — T-080f2 Locked and restricted sites: the public access setting and visitor unlocks
 - Result: built, not reviewed (branch autopilot/T-080f2, 18a3c44; base autopilot/T-080f1)
 - What changed: migration 0092 (`site_public_access`, its append-only log, `site_visitor_unlocks`, the `site-public:` and `visitor:` counters); core's public access values, visitor tokens and counter keys; db `readPublicAccess`, `writePublicAccess`, `unlockSiteForVisitor`, `visitorUnlocked` and the cleanup of ended unlocks; service `readSitePublicAccess`/`setSitePublicAccess` for site managers and system managers.
