@@ -654,7 +654,9 @@ export type AuditEntry =
       readonly at: string;
       /**
        * `user:<id>`; `automatic` for an ending the database made;
-       * `other_organization` for someone of the receiving organization.
+       * `other_organization` for someone of the other organization;
+       * `other_site` for someone of the home site, to a viewer who sees
+       * only the receiving site of a share inside one organization (S-070).
        */
       readonly actor: string;
       readonly actorName: string | null;
@@ -1017,20 +1019,38 @@ export async function readAuditTrail(
          sh.decided_at, sh.decided_by),
         ('e', sh.state, sh.ended_at, sh.ended_by)
       ) AS step (part, kind, at, by_id)
-      CROSS JOIN LATERAL (SELECT CASE
-        WHEN step.by_id IS NULL THEN 'automatic'
-        WHEN EXISTS (SELECT 1 FROM names n WHERE n.id = step.by_id) THEN 'user:' || step.by_id::text
-        ELSE 'other_organization' END AS actor) AS who
       CROSS JOIN LATERAL (SELECT coalesce(
         ${wantRecords}::boolean AND sh.organization_id = ${organizationId}::uuid
           AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[])),
         false) AS sees) AS home
+      -- The receiving side: only while the record exists and isn't the
+      -- receiving site's own (moved there since), as its manager's own
+      -- lists show it (shares.ts, sharesIntoSite). The share's state alone
+      -- doesn't say so: 0043 marks only shares still open when the record
+      -- goes, and one declined, withdrawn or removed before keeps its state.
       CROSS JOIN LATERAL (SELECT
         sh.target_organization_id = ${organizationId}::uuid
           AND sh.state NOT IN ('deleted', 'moved')
+          AND r.id IS NOT NULL
+          AND NOT (sh.organization_id = sh.target_organization_id
+                   AND r.site_id IS NOT DISTINCT FROM sh.target_site_id)
           AND (${scope.receivedShares === "all"}::boolean
                OR sh.target_site_id = ANY (${receivedSites}::uuid[]))
         AS sees) AS received
+      -- Who: never someone of another organization (D-019). And between two
+      -- sites of one organization, someone who sees only the receiving site
+      -- is given the home site's people (who offered, who withdrew) as
+      -- other_site, never by name or ID: a site manager sees only people
+      -- with a role on their own sites (T-064). System managers are named
+      -- everywhere, as in the rest of the trail.
+      CROSS JOIN LATERAL (SELECT CASE
+        WHEN step.by_id IS NULL THEN 'automatic'
+        WHEN NOT EXISTS (SELECT 1 FROM names n WHERE n.id = step.by_id) THEN 'other_organization'
+        WHEN home.sees
+          OR step.part = 'd' OR (step.part = 'e' AND sh.state = 'removed')
+          OR EXISTS (SELECT 1 FROM public.users u WHERE u.id = step.by_id AND u.system_admin)
+          THEN 'user:' || step.by_id::text
+        ELSE 'other_site' END AS actor) AS who
       WHERE step.at IS NOT NULL
         AND (sh.organization_id = ${organizationId}::uuid
              OR sh.target_organization_id = ${organizationId}::uuid)

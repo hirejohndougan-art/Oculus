@@ -474,6 +474,10 @@ describe("deciding and ending", () => {
       if (!r.ok) return [];
       return r.value.entries.filter((e) => e.type === "share");
     };
+    const viaServiceAt = async (org: OrganizationId, who: UserId) => {
+      const r = await service.auditTrail(at(org, who), { limit: 100 });
+      return r.ok ? r.value.entries.filter((e) => e.type === "share") : [];
+    };
     expect(await viaService(w.dhsManager)).toHaveLength(3);
     expect(await viaService(w.dhsCataloger)).toEqual([]);
     // A share between two sites of one organization: someone who sees only
@@ -489,9 +493,18 @@ describe("deciding and ending", () => {
     const l2 = await readAuditTrail(s.owner, w.lib, { records: [w.l2], people: [w.l2] }, {});
     expect(JSON.stringify(l2)).not.toContain(w.item.id);
     // L2's manager sees the offer into L2, without the title (S-070).
-    expect(await received(w.lib, [w.l2])).toEqual([
-      ["offered", actorOf(w.libCataloger), null, w.l2],
-    ]);
+    // The person who offered it works on the home site: never named to a
+    // manager who sees only the receiving site (D-019's rule between sites,
+    // T-064), and not found by a person filter.
+    expect(await received(w.lib, [w.l2])).toEqual([["offered", "other_site", null, w.l2]]);
+    const byPerson = await readAuditTrail(
+      s.owner,
+      w.lib,
+      { records: [], people: [], receivedShares: [w.l2] },
+      { limit: 100, actorId: w.libCataloger },
+    );
+    expect(byPerson.entries.filter((e) => e.type === "share")).toEqual([]);
+    expect(JSON.stringify(await viaServiceAt(w.lib, w.l2Manager))).not.toContain(w.libCataloger);
     expect((await steps(w.lib, [w.l1]))[0]).toEqual([
       "offered",
       actorOf(w.libCataloger),
@@ -712,6 +725,64 @@ describe("what the second site sees", () => {
     // Nor does the receiving manager's audit trail show it any more (0043, S-070).
     const trail = ok(await service.auditTrail(at(w.dhs, w.dhsManager), { limit: 100 }));
     expect(trail.entries.filter((e) => e.type === "share")).toEqual([]);
+  });
+
+  it("a share that had already ended shows the receiving manager nothing once its record is deleted, or moved onto the site (0043, S-070 review)", async () => {
+    await ready();
+    const w = await world();
+    const shareSteps = async (org: OrganizationId, who: UserId) =>
+      ok(await service.auditTrail(at(org, who), { limit: 100 })).entries.flatMap((e) =>
+        e.type === "share" ? [e.kind] : [],
+      );
+    // Accepted and removed: ended before the record goes.
+    const removed = await offer(w, { org: w.dhs, site: w.d1 });
+    ok(await service.acceptShare(at(w.dhs, w.dhsManager), removed.id));
+    ok(await service.removeShare(at(w.dhs, w.dhsManager), removed.id));
+    // And one into the library's second site, declined there.
+    const toL2 = ok(
+      await service.offerRecord(at(w.lib, w.libCataloger, w.l1), {
+        recordId: w.item.id,
+        targetOrganizationId: w.lib,
+        targetSiteId: w.l2,
+      }),
+    );
+    ok(await service.declineShare(at(w.lib, w.l2Manager), toL2.id));
+    expect((await shareSteps(w.dhs, w.dhsManager)).sort()).toEqual([
+      "accepted",
+      "offered",
+      "removed",
+    ]);
+    const receivedAtL2 = async () =>
+      (
+        await readAuditTrail(
+          s.owner,
+          w.lib,
+          { records: [], people: [], receivedShares: [w.l2] },
+          { limit: 100 },
+        )
+      ).entries.flatMap((e) => (e.type === "share" ? [e.kind] : []));
+    expect((await receivedAtL2()).sort()).toEqual(["declined", "offered"]);
+    // Moved onto L2: no longer a share into it (the record is the site's own now).
+    const rootAt = at(w.lib, folks.root, w.l1);
+    const before = ok(await service.readRecord(rootAt, w.item.id));
+    ok(
+      await service.updateRecord(
+        rootAt,
+        w.item.id,
+        { ...before.record, siteId: w.l2 },
+        { expectedVersion: before.version },
+      ),
+    );
+    expect(await receivedAtL2()).toEqual([]);
+    // Deleted: the other organization's manager sees none of its ended shares, nor its ID.
+    const l2At = at(w.lib, folks.root, w.l2);
+    const moved = ok(await service.readRecord(l2At, w.item.id));
+    ok(await service.withdraw(l2At, w.item.id, { expectedVersion: moved.version }));
+    const now = ok(await service.readRecord(l2At, w.item.id));
+    ok(await service.deleteRecord(l2At, w.item.id, { expectedVersion: now.version }));
+    expect(await shareSteps(w.dhs, w.dhsManager)).toEqual([]);
+    const trail = ok(await service.auditTrail(at(w.dhs, w.dhsManager), { limit: 100 }));
+    expect(JSON.stringify(trail)).not.toContain(w.item.id);
   });
 });
 
