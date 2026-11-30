@@ -523,6 +523,7 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
       menus: null,
       pages: null,
       headerFooter: null,
+      fieldDisplay: null,
     });
     const first = ok(
       await service.saveSiteThemeDraft(
@@ -569,6 +570,7 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
       menus: null,
       pages: null,
       headerFooter: null,
+      fieldDisplay: null,
     });
     expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
       "nothing_to_publish",
@@ -1175,6 +1177,229 @@ describe("a site's header and footer (T-084f1, D-161)", () => {
         "unknown_site",
       ]);
       expect(codes(await save(user, site, {}))).toEqual(["unknown_site"]);
+    }
+  });
+});
+
+describe("the fields a site hides (T-082a, D-164, D-026)", () => {
+  const field = (key: string, visibility: "public" | "staff" = "public") => ({
+    key,
+    label: `The ${key}`,
+    kind: key === "rights" ? "rights" : "text",
+    required: false,
+    repeatable: false,
+    visibility,
+    inherited: false,
+  });
+  async function templateIn(w: World, makerVisibility: "public" | "staff" = "public") {
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-item",
+        organizationId: w.org,
+        label: "Invented item",
+        appliesTo: ["object"],
+        fields: [
+          field("description"),
+          field("maker", makerVisibility),
+          field("rights"),
+          field("valuation", "staff"),
+        ],
+      }),
+    );
+  }
+
+  it("list the organization's templates with their public fields, and nothing hidden at first", async () => {
+    await ready();
+    const w = await world();
+    await templateIn(w);
+    const read = ok(await service.readSiteFieldDisplay(as_(w, w.manager), w.site));
+    expect(read.display).toEqual({ hidden: {} });
+    expect(read.version).toBe(0);
+    expect(read.templates).toEqual([
+      {
+        key: "t-item",
+        label: "Invented item",
+        fields: [
+          { key: "description", label: "The description", hideable: true },
+          { key: "maker", label: "The maker", hideable: true },
+          { key: "rights", label: "The rights", hideable: false },
+        ],
+      },
+    ]);
+  });
+
+  it("are a draft until published, then live and versioned, published with the rest", async () => {
+    await ready();
+    const w = await world();
+    await templateIn(w);
+    const draft = ok(
+      await service.saveSiteFieldDisplayDraft(
+        as_(w, w.manager),
+        w.site,
+        { hidden: { "t-item": ["maker", "description"] } },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(draft).toMatchObject({
+      display: { hidden: { "t-item": ["description", "maker"] } },
+      version: 1,
+      basedOn: 0,
+    });
+    expect(ok(await service.readSiteFieldDisplay(as_(w, w.manager), w.site)).version).toBe(0);
+    const read = ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site));
+    expect(read.fieldDisplay?.display).toEqual(draft.display);
+    expect(
+      codes(
+        await service.saveSiteFieldDisplayDraft(
+          as_(w, w.manager),
+          w.site,
+          { hidden: {} },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
+      published: ["page_templates"],
+    });
+    const live = ok(await service.readSiteFieldDisplay(as_(w, w.manager), w.site));
+    expect(live.version).toBe(1);
+    expect(live.display).toEqual(draft.display);
+    expect(
+      ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).fieldDisplay,
+    ).toBeNull();
+    // The other site of the organization hides nothing.
+    expect(ok(await service.readSiteFieldDisplay(as_(w, w.root), w.otherSite)).display).toEqual({
+      hidden: {},
+    });
+    // Showing everything again is the next version.
+    ok(
+      await service.saveSiteFieldDisplayDraft(
+        as_(w, w.manager),
+        w.site,
+        { hidden: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    expect(ok(await service.readSiteFieldDisplay(as_(w, w.manager), w.site))).toMatchObject({
+      display: { hidden: {} },
+      version: 2,
+    });
+  });
+
+  it("refuse staff fields, the rights statement, and other organizations' templates, and store nothing", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    await templateIn(w);
+    const save = (hidden: unknown) =>
+      service.saveSiteFieldDisplayDraft(as_(w, w.manager), w.site, hidden, { expectedVersion: 0 });
+    expect(codes(await save({ hidden: { "t-item": ["valuation"] } }))).toEqual(["staff_field"]);
+    expect(codes(await save({ hidden: { "t-item": ["rights"] } }))).toEqual([
+      "rights_always_shown",
+    ]);
+    expect(codes(await save({ hidden: { "t-item": ["nothing"] } }))).toEqual(["unknown_field"]);
+    // Another organization's template answers exactly as a missing one.
+    await templateIn(other);
+    const theirs = await service.saveSiteFieldDisplayDraft(
+      as_(other, other.manager),
+      other.site,
+      { hidden: { "t-item": ["maker"] } },
+      { expectedVersion: 0 },
+    );
+    expect(theirs.ok).toBe(true);
+    const w2 = await world();
+    expect(
+      codes(
+        await service.saveSiteFieldDisplayDraft(
+          as_(w2, w2.manager),
+          w2.site,
+          { hidden: { "t-item": ["maker"] } },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["unknown_template"]);
+    expect(codes(await save({ shown: { "t-item": ["valuation"] } }))).toEqual(["unknown_key"]);
+    const paths = await save({ hidden: { "t-item": ["maker", "valuation"] } });
+    expect(paths.ok ? [] : paths.issues.map((i) => i.path)).toEqual([
+      ["display", "hidden", "t-item", 1],
+    ]);
+    expect(
+      ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).fieldDisplay,
+    ).toBeNull();
+  });
+
+  it("drop at publish what no longer applies, and refuse to publish over a live change", async () => {
+    await ready();
+    const w = await world();
+    await templateIn(w);
+    ok(
+      await service.saveSiteFieldDisplayDraft(
+        as_(w, w.manager),
+        w.site,
+        { hidden: { "t-item": ["description", "maker"] } },
+        { expectedVersion: 0 },
+      ),
+    );
+    // The maker field is made staff meanwhile: hiding it would change nothing.
+    await templateIn(w, "staff");
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    expect(ok(await service.readSiteFieldDisplay(as_(w, w.manager), w.site)).display).toEqual({
+      hidden: { "t-item": ["description"] },
+    });
+    ok(
+      await service.saveSiteFieldDisplayDraft(
+        as_(w, w.manager),
+        w.site,
+        { hidden: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    await s.owner.execute(sql`
+      UPDATE public.site_field_displays SET document = '{"hidden":{}}'::jsonb,
+        version = version + 1, changed_at = clock_timestamp()
+      WHERE site_id = ${w.site}::uuid`);
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
+      "published_changed",
+    ]);
+    await expect(
+      s.owner.execute(sql`
+        UPDATE public.site_field_displays SET version = version + 2, changed_at = clock_timestamp()
+        WHERE site_id = ${w.site}::uuid`),
+    ).rejects.toMatchObject({ constraint: "site_field_displays_version" });
+    // A stored document core refuses is never used as it is.
+    await s.owner.execute(sql`
+      UPDATE public.site_field_displays SET document = '{"hidden":{"t-item":"maker"}}'::jsonb,
+        version = version + 1, changed_at = clock_timestamp()
+      WHERE site_id = ${w.site}::uuid`);
+    expect(codes(await service.readSiteFieldDisplay(as_(w, w.manager), w.site))).toEqual([
+      "unreadable_field_display",
+    ]);
+  });
+
+  it("are for the site's managers only; another site, another organization's and none answer alike", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    for (const [user, site] of [
+      [w.cataloger, w.site],
+      [w.manager, w.otherSite],
+      [w.manager, other.site],
+      [w.manager, newSiteId()],
+    ] as const) {
+      expect(codes(await service.readSiteFieldDisplay(as_(w, user), site))).toEqual([
+        "unknown_site",
+      ]);
+      expect(
+        codes(
+          await service.saveSiteFieldDisplayDraft(
+            as_(w, user),
+            site,
+            { hidden: {} },
+            { expectedVersion: 0 },
+          ),
+        ),
+      ).toEqual(["unknown_site"]);
     }
   });
 });

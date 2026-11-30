@@ -647,3 +647,9 @@ export {
   readPublicRecordsNaming,
 } from "./public-contents.js";
 export type { PublicContents, PublicNaming } from "./public-contents.js";
+export {
+  SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
+  readSiteFieldDisplay,
+  writeSiteFieldDisplay,
+} from "./site-field-displays.js";
+export type { StoredSiteFieldDisplay } from "./site-field-displays.js";
