@@ -120,6 +120,26 @@ describe("sizes (§4.2)", () => {
     expect(capped.width * capped.height).toBeLessThanOrEqual(4000);
   });
 
+  it("makes !w,h and max as large as they may be, never a pixel short (Stage 2 review)", () => {
+    // Floating point once made these 99×99 and 2999×1.
+    expect(rendered(ask("full", "!100,161", {}, { width: 161, height: 161 })).size).toEqual({
+      width: 100,
+      height: 100,
+    });
+    expect(rendered(ask("full", "max", {}, { width: 4177, height: 1 })).size.width).toBe(
+      IIIF_OUTPUT_LIMITS.maxWidth,
+    );
+    for (let side = 2; side <= 400; side++) {
+      for (const cap of [1, 7, 50, 99, 100, 101, 199]) {
+        if (cap > side) continue;
+        const size = rendered(
+          ask("full", `!${String(cap)},${String(side)}`, {}, { width: side, height: side }),
+        ).size;
+        expect([side, cap, size.width]).toEqual([side, cap, cap]);
+      }
+    }
+  });
+
   it("refuses zero, empty and malformed sizes", () => {
     for (const size of [
       "",
