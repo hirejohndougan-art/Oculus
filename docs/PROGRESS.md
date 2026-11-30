@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 16:14 CT — F3 — S-082 Files added to a published asset: held by the approval step
+- Result: built, not reviewed (F3 reviews and merges it next, as John asked at 15:39 CT)
+- What changed: while the approval step is on, a file added to a published asset waits for someone who may publish it (the database writes the hold with the file's row; the public sites, downloads and IIIF leave it out), and taking a public file off waits the same way. Staff routes `GET /api/file-holds` and `POST /api/file-holds/:holdId/approve|reject|withdraw`; the admin's files panel shows waiting files with Approve, Reject and Take back, and says on a published record that added files go on its public site; the share screen says an accepted item follows its home site. Branch autopilot/S-082 (8682e7f3), base main.
+- Decisions: D-181; migration 0132
+- Review: n/a (Stage 2 next)
+- Gate: not run in full; packages/db, service and api tests, the admin's files panel and shares tests, typecheck, lint and Prettier clean
+- Next: S-082's Stage 2 (full review), then the next not-started fix
 ## 2026-11-30 16:15 CT — W9 — S-085a System settings: the approval step's switch (Stage 2 review and merge)
 - Result: done (reviewed, fixed, merged)
 - What changed: independent subagent review (no security, data-loss or privacy problems). Fixed: the confirm panel keeps the value it opened with; the page says which organization the step belongs to; the success note reflects the change sent; the System settings intro mentions the password prompt for this change; a misplaced comment in App.tsx. 1 test. Left: focus after the panel closes goes to the page (as FileScans does today).
