@@ -616,6 +616,7 @@ export {
   throttleAttempt,
   throttleDelaySeconds,
   throttleAccountKey,
+  throttleNetworkKey,
   throttleSourceKey,
   throttleReauthKey,
   decideSignInAttempt,

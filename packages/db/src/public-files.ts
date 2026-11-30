@@ -73,7 +73,7 @@ function fileOf(value: unknown): PublicFile {
           nextAttemptAt: scanQueued === true ? "queued" : null,
           rescanRequested: rescanRequested === true,
           // Released from quarantine and not found clean since (S-040a,
-          // 0135): anything but a plain "no" reads as released, so it
+          // 0142): anything but a plain "no" reads as released, so it
           // isn't sent.
           released: released !== false,
         });

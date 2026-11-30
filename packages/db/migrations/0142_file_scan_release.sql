@@ -1,7 +1,7 @@
--- Releasing a false positive (S-040a, D-124). Numbered 0135, reserved in
--- docs/SPRINT.md above main's highest (0128) and every reservation listed
--- there (built as 0071; renumbered in the Stage 2 review, when main had
--- passed it).
+-- Releasing a false positive (S-040a, D-124). Numbered 0142, reserved in
+-- docs/SPRINT.md above main's highest (0137) and every reservation listed
+-- there (built as 0071; renumbered 0118, 0125 and 0135 in the Stage 2
+-- review, each time main had passed it).
 --
 -- Until now an infected content was quarantined for good: 0048's guard
 -- refuses any change of an infected row, and an operator clearing a scanner's

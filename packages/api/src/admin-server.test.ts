@@ -235,6 +235,9 @@ describe("the startup checks", () => {
       ["OCULUS_FILE_MAX_MIB", "1.5"],
       ["OCULUS_FILES_TOTAL_MAX_MIB", "99999999"],
       ["OCULUS_FILES_TOTAL_MAX_MIB", "-3"],
+      // Public downloads at once per address (D-182).
+      ["OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS", "0"],
+      ["OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS", "many"],
     ] as const) {
       await expect(
         buildAdminServer({ db, env: { ...DEV, [name]: value }, adminFiles: files }),
