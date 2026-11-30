@@ -151,3 +151,43 @@ describe("a site's pages", () => {
     expect(validateSitePages(hostile).ok).toBe(false);
   });
 });
+
+describe("links between pages (T-084d2)", () => {
+  it("lists the pages a links block points at", async () => {
+    const { pageLinkIds } = await import("./site-pages.js");
+    const target = newRecordId();
+    const result = validateSitePages({
+      pages: [
+        page({
+          blocks: [
+            { type: "links", items: [{ label: "Visit", link: { type: "page", pageId: target } }] },
+          ],
+        }),
+      ],
+    });
+    expect(result.ok).toBe(false);
+    expect(codes({ pages: [page({ blocks: [] })] })).toEqual([]);
+    const both = validateSitePages({
+      pages: [
+        page({
+          blocks: [
+            { type: "links", items: [{ label: "Visit", link: { type: "page", pageId: target } }] },
+          ],
+        }),
+        page({ id: target, address: "/visit" }),
+      ],
+    });
+    expect(both.ok && pageLinkIds(both.value)).toEqual([target]);
+    expect(
+      codes({
+        pages: [
+          page({
+            blocks: [
+              { type: "links", items: [{ label: "x", link: { type: "page", pageId: target } }] },
+            ],
+          }),
+        ],
+      }),
+    ).toEqual(["unknown_page"]);
+  });
+});

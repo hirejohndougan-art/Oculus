@@ -795,6 +795,7 @@ export {
   MAX_MENU_URL,
   MENU_NAMES,
   isMenuUrl,
+  menuPageIds,
   menuRecordIds,
   validateSiteMenus,
 } from "./site-menus.js";
@@ -809,6 +810,7 @@ export {
   RESERVED_PAGE_SEGMENTS,
   isPageAddress,
   pageAt,
+  pageLinkIds,
   pageRecordIds,
   validateSitePages,
 } from "./site-pages.js";

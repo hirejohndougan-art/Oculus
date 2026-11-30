@@ -1008,6 +1008,46 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages).toBeNull();
   });
 
+  it("let the menus link to a page that exists (in the draft or live), and keep it so at publish", async () => {
+    await ready();
+    const w = await world();
+    const page = about();
+    const menus = { main: [{ label: "About", link: { type: "page", pageId: page.id } }] };
+    // No such page yet.
+    expect(
+      codes(
+        await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }),
+      ),
+    ).toEqual(["unknown_page"]);
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [page] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }));
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site)).published).toEqual([
+      "menus",
+      "pages",
+    ]);
+    // Taking the page off while a live menu still links to it is refused at publish.
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const refused = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(codes(refused)).toEqual(["unknown_page"]);
+    // Nothing changed: the page is still live, the draft still waits.
+    expect(ok(await service.readSitePages(as_(w, w.manager), w.site)).pages.pages).toHaveLength(1);
+    expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages).not.toBeNull();
+  });
+
   it("are for the site's managers only; another site, another organization's and none answer alike", async () => {
     await ready();
     const w = await world();

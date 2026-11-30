@@ -114,3 +114,20 @@ describe("validateSiteMenus", () => {
     expect(validateSiteMenus(hostile).ok).toBe(false);
   });
 });
+
+describe("links to the site's own pages (T-084d2)", () => {
+  it("take a page by its ID, listed for the service to check", async () => {
+    const { menuPageIds } = await import("./site-menus.js");
+    const r = validateSiteMenus({
+      main: [{ label: "About", link: { type: "page", pageId: RECORD } }],
+      footer: [{ label: "About again", link: { type: "page", pageId: RECORD } }],
+    });
+    expect(r.ok).toBe(true);
+    expect(menuPageIds((r as { value: SiteMenus }).value)).toEqual([RECORD]);
+    expect(
+      codes(
+        validateSiteMenus({ main: [{ label: "x", link: { type: "page", pageId: "/about" } }] }),
+      ),
+    ).toEqual(["main.0.link.pageId:invalid_page"]);
+  });
+});
