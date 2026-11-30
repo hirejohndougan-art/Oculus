@@ -15,7 +15,7 @@ import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const STAMP = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
+const STAMP = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
 
 export type DeedSubmissionState = "waiting_review" | "reviewed" | "rejected";
 
