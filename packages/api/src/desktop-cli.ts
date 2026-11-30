@@ -236,26 +236,35 @@ export async function backupBeforeUpdate(
   // Older backups are pruned only once the update has finished
   // (`pruneAfterUpdate`): until then every backup is kept, and the first
   // try's is noted, since a retry's can hold a half-updated database.
-  noteUpdateBackup(dir, basename(file));
+  noteUpdateBackup(dir, basename(file), databaseLabel(connectionString));
   return basename(file);
 }
 
 /**
  * After the database was updated: removes the launcher's oldest
  * before-update backups (S-034c, item 13), keeping the newest `keep` and
- * the one made before this update's first try.
+ * the one made before this update's first try, and takes the unfinished
+ * update's note away. `keep` undefined (backups before updates turned off)
+ * removes no backup, only the note, so a later update's first backup isn't
+ * mistaken for a retry's.
  */
 function pruneAfterUpdate(
   folder: string,
-  keep: number,
+  keep: number | undefined,
+  connectionString: string,
   justMade: string | undefined,
   out: Line,
 ): void {
   const dir = join(folder, "backups");
-  const removed = finishUpdateBackups(dir, keep, justMade);
+  const removed = finishUpdateBackups(
+    dir,
+    keep ?? Number.MAX_SAFE_INTEGER,
+    databaseLabel(connectionString),
+    justMade,
+  );
   if (removed.length > 0) {
     out(
-      `Removed ${String(removed.length)} older update backup(s) from ${dir}, keeping the newest ${String(keep)} ("keepUpdateBackups" in desktop.json changes how many).`,
+      `Removed ${String(removed.length)} older update backup(s) from ${dir}. Oculus keeps the newest ${String(keep)} and the one made before this update ("keepUpdateBackups" in desktop.json changes how many).`,
     );
   }
 }
@@ -476,7 +485,13 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
         out(`Updated the database (${String(result.applied.length)} change(s)).`);
       }
       // Only now that the update is in: a failed update prunes nothing.
-      if (backupFirst) pruneAfterUpdate(folder, keepBackups, backupMade, out);
+      pruneAfterUpdate(
+        folder,
+        backupFirst ? keepBackups : undefined,
+        ownerUrl ?? url,
+        backupMade,
+        out,
+      );
       if (ownerDb !== undefined) {
         const owner = ownerDb;
         const server = db;

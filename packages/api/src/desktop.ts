@@ -167,8 +167,9 @@ function exposure(
  * either could be swapped for one of theirs. The folder may already exist,
  * or OCULUS_DESKTOP_HOME may point somewhere shared. Skipped on Windows,
  * where `windowsSettingsWarning` says what can't be checked. A missing
- * folder or file is nothing to refuse; one that can't be looked at is
- * refused (`settings_unchecked`), never passed. The message names the path
+ * folder or file is nothing to refuse (nothing is read from it either); one
+ * that stops being readable during the check is refused
+ * (`settings_unchecked`), not passed with an unexplained error. The message names the path
  * that is the problem (it may be a folder above the settings) and the
  * remedy that fits it.
  */
@@ -199,7 +200,7 @@ export function checkSettingsFolder(
       "settings_exposed",
       problem.why === "owner"
         ? `${problem.path} belongs to another account on this computer, so they could change Oculus's settings or secret key (${path}). Make it yours (an administrator can, with \`chown\`), ${elsewhere}.`
-        : `${problem.path} can be changed by other people on this computer, so they could change Oculus's settings or secret key (${path}). Make it writable only by you (\`chmod go-w ${quoted}\`), ${elsewhere}.`,
+        : `${problem.path} can be changed by other people on this computer, so they could change Oculus's settings or secret key (${path}). Make it writable only by its owner (\`chmod go-w ${quoted}\`; if it isn't yours, an administrator must), ${elsewhere}.`,
     );
   }
 }
@@ -932,51 +933,115 @@ export function pruneUpdateBackups(
 
 /**
  * The note, in the backups folder, of an update that hasn't finished: the
- * name of the backup made before its first try. Not a backup's name, so
+ * name of the backup made before its first try and, on a second line, which
+ * database it was (`databaseLabel`, no password). Not a backup's name, so
  * pruning never counts or removes it.
  */
 const UNFINISHED_UPDATE_FILE = "update-not-finished";
 
+type UpdateNote =
+  | { readonly state: "none" }
+  | { readonly state: "unusable" }
+  | { readonly state: "ok"; readonly name: string; readonly database: string };
+
 /**
- * Notes that `name` was backed up before an update that hasn't finished
- * yet, unless an earlier try of the same update already left its note
- * (S-034c's review): migrations commit one file at a time, so a retry's
- * backup can hold a half-updated database, and only the first try's backup
- * is the database as it was. Never throws: without the note, pruning falls
- * back to keeping the newest.
+ * Reads the note. Usable only as a small plain file naming one of the
+ * launcher's own backups that is still there as a plain file; anything else
+ * (empty, cut short, a link, a folder, unreadable) is `unusable`, never
+ * taken for "no update under way".
  */
-export function noteUpdateBackup(dir: string, name: string): void {
+function readUpdateNote(dir: string): UpdateNote {
+  const note = join(dir, UNFINISHED_UPDATE_FILE);
+  let info;
   try {
-    writeFileSync(join(dir, UNFINISHED_UPDATE_FILE), `${name}\n`, { flag: "wx", mode: 0o600 });
+    info = lstatSync(note);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT"
+      ? { state: "none" }
+      : { state: "unusable" };
+  }
+  try {
+    if (!info.isFile() || info.size > 4096) return { state: "unusable" };
+    const [name = "", database = ""] = readFileSync(note, "utf8").split("\n");
+    if (!UPDATE_BACKUP_NAME.test(name) || !lstatSync(join(dir, name)).isFile()) {
+      return { state: "unusable" };
+    }
+    return { state: "ok", name, database };
   } catch {
-    // Already noted by an earlier try (kept), or the folder can't be written.
+    return { state: "unusable" };
   }
 }
 
 /**
- * After an update finished: prunes as `pruneUpdateBackups`, also keeping
- * the backup made before the update's first try, however many retries it
- * took, then removes the note. While an update keeps failing nothing is
- * pruned at all (this isn't called), so the way back is never removed.
- * With no note and no backup made now, nothing is pruned either.
+ * Notes that `name` was backed up before an update of `database` that
+ * hasn't finished yet, unless an earlier try already left a usable note
+ * (S-034c's review): migrations commit one file at a time, so a retry's
+ * backup can hold a half-updated database, and only the first try's backup
+ * is the database as it was. An unusable note is replaced. Written whole
+ * (a temporary file, then renamed). Never throws: if the note can't be
+ * written, the next finished update prunes nothing rather than guess.
  */
-export function finishUpdateBackups(dir: string, keep: number, justMade?: string): string[] {
+export function noteUpdateBackup(dir: string, name: string, database: string): void {
+  if (readUpdateNote(dir).state === "ok") return;
   const note = join(dir, UNFINISHED_UPDATE_FILE);
-  let first: string[] = [];
+  const partial = join(dir, `.${UNFINISHED_UPDATE_FILE}.${String(process.pid)}.partial`);
   try {
-    if (lstatSync(note).isFile()) {
-      const name = readFileSync(note, "utf8").trim();
-      if (UPDATE_BACKUP_NAME.test(name)) first = [name];
-    }
+    rmSync(partial, { force: true });
+    writeFileSync(partial, `${name}\n${database}\n`, { flag: "wx", mode: 0o600 });
+    renameSync(partial, note);
   } catch {
-    // No note: no update was under way, so only a backup made now prunes.
-    if (justMade === undefined) return [];
+    try {
+      rmSync(partial, { force: true });
+    } catch {
+      // Left; it is not a backup's name.
+    }
   }
-  const removed = pruneUpdateBackups(dir, keep, justMade, first);
+}
+
+/**
+ * After an update of `database` finished: prunes as `pruneUpdateBackups`,
+ * also keeping the backup made before the update's first try, however many
+ * retries it took, then removes the note. While an update keeps failing
+ * nothing is pruned at all (this isn't called), so the way back is never
+ * removed. Fails toward keeping:
+ * - no note and no backup made now: nothing is pruned;
+ * - an unusable note: it is removed and nothing is pruned this time, since
+ *   which backup came first isn't known;
+ * - a note of another database's unfinished update (one settings folder
+ *   used with two databases): that note and its backup are left alone.
+ */
+export function finishUpdateBackups(
+  dir: string,
+  keep: number,
+  database: string,
+  justMade?: string,
+): string[] {
+  const note = join(dir, UNFINISHED_UPDATE_FILE);
+  const found = readUpdateNote(dir);
+  if (found.state === "none") {
+    return justMade === undefined ? [] : pruneUpdateBackups(dir, keep, justMade);
+  }
+  if (found.state === "unusable") {
+    clearUpdateNote(note);
+    return [];
+  }
+  if (found.database !== database) {
+    return justMade === undefined ? [] : pruneUpdateBackups(dir, keep, justMade, [found.name]);
+  }
+  const removed = pruneUpdateBackups(dir, keep, justMade, [found.name]);
+  clearUpdateNote(note);
+  return removed;
+}
+
+/** Removes the note; one that can't be removed is emptied, so it is never taken for a later update's. */
+function clearUpdateNote(note: string): void {
   try {
     rmSync(note, { force: true });
   } catch {
-    // Left; the next finished update removes it.
+    try {
+      writeFileSync(note, "", { mode: 0o600 });
+    } catch {
+      // A folder or a file that can't be changed: unusable, so nothing is pruned.
+    }
   }
-  return removed;
 }

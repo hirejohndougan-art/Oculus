@@ -724,45 +724,96 @@ describe("pruneUpdateBackups (S-034c item 13)", () => {
     expect(pruneUpdateBackups(join(folder, "missing"), 5)).toEqual([]);
   });
 
-  // From S-034c's review: migrations commit one file at a time, so each
+  // From S-034c's reviews: migrations commit one file at a time, so each
   // retry of a failing update backed up a half-updated database and pruned;
   // after `keep` retries the backup of the database as it was had gone.
+  const NOTE = "update-not-finished";
+  const X = "oculus as me on localhost";
+  const noted = (): string => readFileSync(join(folder, NOTE), "utf8").split("\n")[0] ?? "";
+
   it("keeps the backup made before an update's first try, however many retries it took", () => {
     writeFileSync(join(folder, name(1)), "an earlier update");
     // The first try: its backup is noted. Nothing is pruned while it fails.
     writeFileSync(join(folder, name(2)), "the database as it was");
-    noteUpdateBackup(folder, name(2));
+    noteUpdateBackup(folder, name(2), X);
     for (const month of [3, 4, 5, 6]) {
       writeFileSync(join(folder, name(month)), "half updated");
-      noteUpdateBackup(folder, name(month));
+      noteUpdateBackup(folder, name(month), X);
     }
-    expect(readFileSync(join(folder, "update-not-finished"), "utf8").trim()).toBe(name(2));
+    expect(noted()).toBe(name(2));
     // The update goes in at last.
-    expect(finishUpdateBackups(folder, 2, name(6)).sort()).toEqual([name(1), name(3), name(4)]);
+    expect(finishUpdateBackups(folder, 2, X, name(6)).sort()).toEqual([name(1), name(3), name(4)]);
     expect(readdirSync(folder).sort()).toEqual([name(2), name(5), name(6)]);
     // The next update starts its own note.
     writeFileSync(join(folder, name(7)), "x");
-    noteUpdateBackup(folder, name(7));
-    expect(readFileSync(join(folder, "update-not-finished"), "utf8").trim()).toBe(name(7));
-    expect(finishUpdateBackups(folder, 2, name(7)).sort()).toEqual([name(2), name(5)]);
+    noteUpdateBackup(folder, name(7), X);
+    expect(noted()).toBe(name(7));
+    expect(finishUpdateBackups(folder, 2, X, name(7)).sort()).toEqual([name(2), name(5)]);
     expect(readdirSync(folder).sort()).toEqual([name(6), name(7)]);
   });
 
   it("an update finished by hand takes the note away, and a start with nothing to update prunes nothing", () => {
     for (const month of [1, 2, 3]) writeFileSync(join(folder, name(month)), "x");
-    expect(finishUpdateBackups(folder, 1)).toEqual([]);
+    expect(finishUpdateBackups(folder, 1, X)).toEqual([]);
     expect(readdirSync(folder).sort()).toEqual([name(1), name(2), name(3)]);
-    noteUpdateBackup(folder, name(1));
-    expect(finishUpdateBackups(folder, 1).sort()).toEqual([name(2)]);
+    noteUpdateBackup(folder, name(1), X);
+    expect(finishUpdateBackups(folder, 1, X).sort()).toEqual([name(2)]);
     expect(readdirSync(folder).sort()).toEqual([name(1), name(3)]);
   });
 
-  it("a note that doesn't name one of the launcher's backups keeps nothing extra and removes nothing else", () => {
+  it("with backups turned off, a finished update still takes the note away and removes no backup", () => {
+    for (const month of [1, 2, 3]) writeFileSync(join(folder, name(month)), "x");
+    noteUpdateBackup(folder, name(1), X);
+    // As the launcher calls it when "backupBeforeUpdate" is false.
+    expect(finishUpdateBackups(folder, Number.MAX_SAFE_INTEGER, X)).toEqual([]);
+    expect(readdirSync(folder).sort()).toEqual([name(1), name(2), name(3)]);
+    // So the next update's first backup is noted, not mistaken for a retry's.
+    noteUpdateBackup(folder, name(3), X);
+    expect(noted()).toBe(name(3));
+  });
+
+  it("a note cut short, empty, or naming a backup that is gone is replaced by the next try's", () => {
     for (const month of [1, 2]) writeFileSync(join(folder, name(month)), "x");
+    for (const broken of ["", "before-update-2026", `${name(9)}\n${X}\n`]) {
+      writeFileSync(join(folder, NOTE), broken);
+      noteUpdateBackup(folder, name(1), X);
+      expect(noted()).toBe(name(1));
+      rmSync(join(folder, NOTE));
+    }
+  });
+
+  it("an unusable note prunes nothing, removes nothing but itself, and never follows a link", () => {
+    for (const month of [1, 2, 3]) writeFileSync(join(folder, name(month)), "x");
     writeFileSync(join(folder, "mine.oculus-backup"), "x");
-    writeFileSync(join(folder, "update-not-finished"), "../mine.oculus-backup\n");
-    expect(finishUpdateBackups(folder, 1)).toEqual([name(1)]);
-    expect(readdirSync(folder).sort()).toEqual([name(2), "mine.oculus-backup"].sort());
+    const all = [name(1), name(2), name(3), "mine.oculus-backup"].sort();
+    // Naming something that isn't the launcher's.
+    writeFileSync(join(folder, NOTE), "../mine.oculus-backup\n");
+    expect(finishUpdateBackups(folder, 1, X, name(3))).toEqual([]);
+    expect(readdirSync(folder).sort()).toEqual(all);
+    // A link: removed itself, its target untouched, nothing pruned.
+    symlinkSync(join(folder, name(1)), join(folder, NOTE));
+    expect(finishUpdateBackups(folder, 1, X)).toEqual([]);
+    expect(readdirSync(folder).sort()).toEqual(all);
+    // A folder can't be removed or replaced: nothing is ever pruned past it.
+    mkdirSync(join(folder, NOTE));
+    writeFileSync(join(folder, NOTE, "kept"), "x");
+    noteUpdateBackup(folder, name(3), X);
+    expect(finishUpdateBackups(folder, 1, X, name(3))).toEqual([]);
+    expect(readdirSync(folder).sort()).toEqual([...all, NOTE].sort());
+    expect(readdirSync(join(folder, NOTE))).toEqual(["kept"]);
+  });
+
+  it("another database's unfinished update keeps its note and its first backup", () => {
+    for (const month of [1, 2, 3, 4]) writeFileSync(join(folder, name(month)), "x");
+    noteUpdateBackup(folder, name(1), X);
+    const other = "another as me on localhost";
+    // A start on an up-to-date database changes nothing.
+    expect(finishUpdateBackups(folder, 1, other)).toEqual([]);
+    expect(noted()).toBe(name(1));
+    // An update of the other database prunes, but not X's way back.
+    expect(finishUpdateBackups(folder, 1, other, name(4)).sort()).toEqual([name(2), name(3)]);
+    expect(noted()).toBe(name(1));
+    expect(readdirSync(folder).sort()).toEqual([name(1), name(4), NOTE].sort());
   });
 
   it("reads keepUpdateBackups from desktop.json, a whole number from 1 to 1000", () => {
