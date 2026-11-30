@@ -20,7 +20,10 @@ let renderer: ThumbnailRenderer;
 const org: OrganizationId = newOrganizationId();
 
 async function* chunksOf(...parts: Uint8Array[]): AsyncIterable<Uint8Array> {
-  for (const part of parts) yield part;
+  for (const part of parts) {
+    await Promise.resolve();
+    yield part;
+  }
 }
 
 async function stored(bytes: Uint8Array, mediaType: string): Promise<IiifSource> {
