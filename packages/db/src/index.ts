@@ -717,5 +717,9 @@ export {
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
 export { readPublicSiteLook } from "./public-look.js";
 export type { PublicSiteLook } from "./public-look.js";
-export { MAX_CONTENTS_PAGE, readPublicRecordContents } from "./public-contents.js";
-export type { PublicContents } from "./public-contents.js";
+export {
+  MAX_CONTENTS_PAGE,
+  readPublicRecordContents,
+  readPublicRecordsNaming,
+} from "./public-contents.js";
+export type { PublicContents, PublicNaming } from "./public-contents.js";
