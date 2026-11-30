@@ -361,6 +361,99 @@ describe("image blocks on the public host (T-084d4)", () => {
   });
 });
 
+describe("news and events on the public host (T-088j2, D-176)", () => {
+  it("shows published posts and coming events only, as text, and nothing else", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const post = (slug: string, date: string, state: string, title = `Post ${slug}`) =>
+      w.service.saveNewsPost(
+        as,
+        w.a1,
+        null,
+        { title, slug, date, paragraphs: [`About <${slug}> & more.`], state },
+        { expectedVersion: 0 },
+      );
+    ok(await post("reopening", "2026-12-01", "published", "The <reading room> reopens"));
+    ok(await post("older", "2026-01-05", "published"));
+    ok(await post("secret-draft", "2026-12-20", "draft"));
+    const hour = 3_600_000;
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+    const event = async (title: string, start: number, end: number, state: string) =>
+      ok(
+        await w.service.saveSiteEvent(
+          as,
+          w.a1,
+          null,
+          { title, startsAt: at(start), endsAt: at(end), place: "The <hall>", state },
+          { expectedVersion: 0 },
+        ),
+      ).id;
+    const talk = await event("A lantern <talk>", 24 * hour, 25 * hour, "published");
+    const past = await event("A past talk", -25 * hour, -24 * hour, "published");
+    const hidden = await event("A drafted talk", 24 * hour, 26 * hour, "draft");
+
+    const news = await get("/news", BROWSER);
+    expect(news.statusCode).toBe(200);
+    expect(news.body).toContain('<a href="/news/reopening">The &lt;reading room&gt; reopens</a>');
+    expect(news.body).toContain('<time datetime="2026-12-01">1 December 2026</time>');
+    expect(news.body).toContain("About &lt;reopening&gt; &amp; more.");
+    expect(news.body.indexOf("reopening")).toBeLessThan(news.body.indexOf("older"));
+    expect(news.body).not.toContain("secret-draft");
+    const one = await get("/news/reopening", BROWSER);
+    expect(one.statusCode).toBe(200);
+    expect(one.body).toContain("<h1>The &lt;reading room&gt; reopens</h1>");
+    expect(one.body).not.toMatch(/<script/i);
+    const events = await get("/events", BROWSER);
+    expect(events.statusCode).toBe(200);
+    expect(events.body).toContain(`<a href="/events/${talk}">A lantern &lt;talk&gt;</a>`);
+    expect(events.body).toContain("The &lt;hall&gt;");
+    expect(events.body).not.toContain("A past talk");
+    expect(events.body).not.toContain("A drafted talk");
+    expect((await get(`/events/${talk}`, BROWSER)).statusCode).toBe(200);
+    // A past event is still found by its link; a draft never.
+    expect((await get(`/events/${past}`, BROWSER)).statusCode).toBe(200);
+    const notFound = (await get("/no-such-page", BROWSER)).body;
+    for (const path of [
+      "/news/secret-draft",
+      "/news/no-such-post",
+      `/events/${hidden}`,
+      "/events/00000000-0000-4000-8000-000000000999",
+      "/news?page=2",
+      "/news?page=1&page=1",
+      "/news/reopening/extra",
+    ]) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode]).toEqual([path, 404]);
+      expect(r.body).toBe(notFound);
+    }
+    // Another site's posts never show here.
+    ok(
+      await w.service.saveNewsPost(
+        as,
+        w.a2,
+        null,
+        {
+          title: "The second site's news",
+          slug: "elsewhere",
+          date: "2026-12-02",
+          paragraphs: ["Not here."],
+          state: "published",
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect((await get("/news", BROWSER)).body).not.toContain("second site");
+    expect((await get("/news/elsewhere", BROWSER)).statusCode).toBe(404);
+    // The public reader reads them through its functions, and no table.
+    await expect(reader.rows(sql`SELECT * FROM public.site_news_posts`)).rejects.toThrow(
+      /permission denied/,
+    );
+    const [row] = await reader.rows<{ found: unknown }>(sql`
+      SELECT public.public_site_news_post(${w.a}::uuid, ${w.a1}::uuid, 'secret-draft') AS found`);
+    expect(row?.found).toBeNull();
+    expect(await checkPublicReaderConnection(reader)).toEqual([]);
+  });
+});
+
 describe("the header and footer on the public host (T-084f2)", () => {
   it("draws them on every page, as text, with only the links that may be shown", async () => {
     const as = { organizationId: w.a, actor: actorOf(w.root) };

@@ -12,6 +12,9 @@ import {
   DEFAULT_LOOK,
   itemPage,
   layout,
+  eventTime,
+  newsAddressOf,
+  newsDay,
   lookOf,
   notFoundPage,
   siteCss,
@@ -313,5 +316,52 @@ describe("the item page (T-080b)", () => {
       false,
     );
     expect(itemPage(look, view).body).toContain('class="item layout-stack"');
+  });
+});
+
+describe("news and events addresses (T-088j2)", () => {
+  it("reads the lists, a page of them, a post and an event, and nothing else", () => {
+    const id = "3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c";
+    expect(newsAddressOf("/news")).toEqual({ kind: "news", page: 1 });
+    expect(newsAddressOf("/news/?page=3")).toEqual({ kind: "news", page: 3 });
+    expect(newsAddressOf("/news/reading-room-reopens")).toEqual({
+      kind: "post",
+      slug: "reading-room-reopens",
+    });
+    expect(newsAddressOf("/events")).toEqual({ kind: "events", page: 1 });
+    expect(newsAddressOf(`/events/${id}`)).toEqual({ kind: "event", id });
+    for (const bad of [
+      "/news?page=0",
+      "/news?page=51",
+      "/news?page=1&page=2",
+      "/news?page=two",
+      "/news/a/b",
+      "/news/Upper",
+      "/news/..%2Fadmin",
+      "/news/post?page=2",
+      "/events/not-an-id",
+      "/newsletter",
+      "/about",
+      "/%E0%A4%A",
+    ]) {
+      expect([bad, newsAddressOf(bad)]).toEqual([bad, undefined]);
+    }
+  });
+
+  it("writes a post's day and an event's time in the organization's zone", () => {
+    expect(newsDay("2026-12-01")).toBe("1 December 2026");
+    const event = {
+      title: "A talk",
+      startsAt: "2026-12-10T18:00:00.000Z",
+      endsAt: "2026-12-10T19:30:00.000Z",
+      paragraphs: [],
+    };
+    expect(eventTime(event, "America/Chicago")).toBe(
+      "Thursday 10 December 2026, 12:00 to 13:30 CST",
+    );
+    expect(eventTime(event, "Not/AZone")).toBe("Thursday 10 December 2026, 18:00 to 19:30 UTC");
+    expect(eventTime({ ...event, endsAt: "2026-12-11T18:00:00.000Z" }, "UTC")).toBe(
+      "Thursday 10 December 2026, 18:00 to Friday 11 December 2026, 18:00 UTC",
+    );
   });
 });
