@@ -230,6 +230,8 @@ function TypeForm(props: {
     stored === undefined ? newTypeDraft(organizationId) : typeDraft(stored.type),
   );
   const [asked, setAsked] = useState<TypeConfirmation & { listChanged?: boolean }>();
+  // Each answer that asks again shows the panel anew, so focus goes to what it now says.
+  const [asks, setAsks] = useState(0);
   const [edited, setEdited] = useState(false);
   const saved = props.justSaved === true && !edited;
   const dropped = props.dropped ?? [];
@@ -295,7 +297,13 @@ function TypeForm(props: {
         return;
       }
       const next = typeConfirmationOf(issuesOf(error.body));
+      // An answer that asks for nothing this screen can show is a refusal, not a question.
+      if (next.confirm.length === 0 && next.publishedRecords === 0 && next.dropped.length === 0) {
+        setAsked(undefined);
+        return;
+      }
       const merged = mergedConfirmation(sent, next);
+      setAsks((n) => n + 1);
       // Asked again only because the published records changed meanwhile: say so.
       const changed =
         sent !== undefined &&
@@ -316,6 +324,9 @@ function TypeForm(props: {
   const keyOk = stored !== undefined ? TYPE_KEY.test(key) : isNewTypeKey(key);
 
   function change(next: Partial<TypeDraft>) {
+    // While a save is on its way the form stays as sent: what the server
+    // then asks to confirm, or saves, is what the person sees here.
+    if (save.isPending) return;
     setEdited(true);
     setAsked(undefined);
     if (save.error !== null) save.reset();
@@ -328,8 +339,9 @@ function TypeForm(props: {
     save.mutate(undefined);
   }
 
+  // `too_many_records`: more records use the type than a change may check at once.
   const lines =
-    error instanceof ApiError && error.code === "invalid"
+    error instanceof ApiError && (error.code === "invalid" || error.code === "too_many_records")
       ? issuesOf(error.body).map((i) => i.message)
       : [];
 
@@ -349,6 +361,7 @@ function TypeForm(props: {
               value={newKey}
               isReadOnly={save.isPending}
               onChange={(v) => {
+                if (save.isPending) return;
                 setNewKey(v);
                 change({});
               }}
@@ -360,6 +373,7 @@ function TypeForm(props: {
           ) : null}
           <TextInput
             label="Name"
+            isReadOnly={save.isPending}
             value={draft.label}
             onChange={(v) => {
               change({ label: v });
@@ -370,6 +384,7 @@ function TypeForm(props: {
           />
           <TextInput
             label="Format"
+            isReadOnly={save.isPending}
             value={draft.pattern}
             onChange={(v) => {
               change({ pattern: v });
@@ -409,24 +424,26 @@ function TypeForm(props: {
           {draft.numbering === "prefix" ? (
             <TextInput
               label="Starts with"
+              isReadOnly={save.isPending}
               value={draft.prefix}
               onChange={(v) => {
                 change({ prefix: v });
               }}
               isRequired
-              maxLength={40}
+              maxLength={20}
             />
           ) : null}
           {draft.numbering === "none" ? null : (
             <TextInput
               label="Digits"
+              isReadOnly={save.isPending}
               value={draft.digits}
               onChange={(v) => {
                 change({ digits: v });
               }}
               isRequired
-              maxLength={2}
-              help="How many digits the running number has, with leading zeros."
+              maxLength={1}
+              help="How many digits the running number has (1 to 9), with leading zeros."
             />
           )}
         </div>
@@ -480,7 +497,7 @@ function TypeForm(props: {
               </ul>
             </Note>
           </div>
-        ) : confirming ? null : (
+        ) : confirming && asked !== undefined ? null : (
           <Problems error={error} />
         )}
         {saved ? (
@@ -509,6 +526,7 @@ function TypeForm(props: {
           <p>You have changes to this ID number type that are not saved.</p>
         </ConfirmPanel>
         <ConfirmPanel
+          key={asks}
           isOpen={asked !== undefined}
           title="Confirm these changes"
           confirmLabel="Save with these changes"

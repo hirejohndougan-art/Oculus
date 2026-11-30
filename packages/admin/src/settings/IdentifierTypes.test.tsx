@@ -228,6 +228,98 @@ describe("Settings › ID numbers", () => {
     expect(puts[1]?.confirmPublished).toBeUndefined();
   });
 
+  it("each time the server asks again, focus goes to what it now asks (Stage 2 review)", async () => {
+    let calls = 0;
+    const ask = (issue: Record<string, unknown>): Reply => [
+      409,
+      { error: "confirmation_required", issues: [issue] },
+    ];
+    server({
+      "PUT /api/identifier-types/box": () => {
+        calls += 1;
+        return calls === 1
+          ? ask({ path: [], code: "publishes_records", message: "x" })
+          : ask({
+              path: ["confirm", "made_public", "box"],
+              code: "needs_confirmation",
+              message: "Numbers of Box label become public.",
+            });
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/identifier-types/box");
+    await user.click(await screen.findByRole("checkbox", { name: /may be shown on public sites/ }));
+    await user.click(screen.getByRole("button", { name: "Save ID number type" }));
+    const first = await screen.findByRole("region", { name: "Confirm these changes" });
+    expect(document.activeElement).toBe(first);
+    await user.click(screen.getByRole("button", { name: "Save with these changes" }));
+    expect(await screen.findByText("Numbers of Box label become public.")).toBeTruthy();
+    const second = screen.getByRole("region", { name: "Confirm these changes" });
+    expect(second).not.toBe(first);
+    expect(document.activeElement).toBe(second);
+  });
+
+  it("keeps the form as it was sent while a save is on its way (Stage 2 review)", async () => {
+    const sent = server({
+      "PUT /api/identifier-types/box": [200, { ...BOX, tag: "d".repeat(32) }],
+    });
+    // The PUT's answer waits until the test lets it go.
+    const answer = globalThis.fetch;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal("fetch", (input: string, init: RequestInit = {}) =>
+      init.method === "PUT" ? held.then(() => answer(input, init)) : answer(input, init),
+    );
+    const user = userEvent.setup();
+    renderAt("/settings/identifier-types/box");
+    const format = await screen.findByRole<HTMLInputElement>("textbox", { name: /^Format/ });
+    await user.type(format, "B-###");
+    await user.click(screen.getByRole("button", { name: "Save ID number type" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Save ID number type" }).disabled,
+      ).toBe(true);
+    });
+    // Typed and clicked while it is on its way: nothing changes.
+    await user.type(format, "9");
+    await user.click(screen.getByRole("checkbox", { name: /may be shown on public sites/ }));
+    expect(format.value).toBe("B-###");
+    expect(
+      screen.getByRole<HTMLInputElement>("checkbox", { name: /may be shown on public sites/ })
+        .checked,
+    ).toBe(false);
+    release();
+    await waitFor(() => {
+      expect(sent.filter((s) => s.method === "PUT").length).toBe(1);
+    });
+    const puts = sent.filter((s) => s.method === "PUT");
+    expect(puts.length).toBe(1);
+    expect((puts[0]?.body as { identifierType: { pattern: string } }).identifierType.pattern).toBe(
+      "B-###",
+    );
+  });
+
+  it("says why when more records use the type than a change may check (Stage 2 review)", async () => {
+    server({
+      "PUT /api/identifier-types/box": [
+        422,
+        {
+          error: "too_many_records",
+          issues: [
+            { path: [], code: "too_many_records", message: "Too many records use Box label." },
+          ],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/identifier-types/box");
+    await user.type(await screen.findByRole("textbox", { name: /^Format/ }), "B-###");
+    await user.click(screen.getByRole("button", { name: "Save ID number type" }));
+    expect(await screen.findByText("Too many records use Box label.")).toBeTruthy();
+  });
+
   it("cancelling a confirmation sends nothing more", async () => {
     const sent = server({
       "PUT /api/identifier-types/box": [
