@@ -1,0 +1,11 @@
+{
+  "note": "WebAssembly built here from permissively licensed sources (S-057, D-125). Rebuild with build.sh; see README.md.",
+  "files": {
+    "webp_dec.wasm": {
+      "license": "BSD-3-Clause AND MIT AND BSD-2-Clause",
+      "licenseFiles": ["COPYING", "PATENTS", "LICENSE-wasi-libc.txt"],
+      "source": "libwebp v1.6.0 (commit 4fa21912338357f89e4fd51cf2368325b59e9bd9), src/dec, src/dsp and src/utils, with oculus_webp.c; Zig 0.13.0's clang and wasi-libc (emmalloc, musl: MIT)",
+      "sha256": "68dfc8dda39fc03c3a3ab86991b7fceaae4c3e46115e1f072304dc5c03d077ab"
+    }
+  }
+}
