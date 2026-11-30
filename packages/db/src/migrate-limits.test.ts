@@ -113,6 +113,32 @@ describe("time limits inside a migration file", () => {
     ]);
   });
 
+  it("keeps its session through a pause longer than the database's idle_session_timeout (review)", async () => {
+    const db = await database();
+    const dir = migrationsDir({ "0002_table.sql": "CREATE TABLE busy (id int);" });
+    await migrate({ connectionString: db.url, dir });
+    const next = migrationsDir({
+      "0002_table.sql": "CREATE TABLE busy (id int);",
+      "0003_alter.sql": "ALTER TABLE busy ADD COLUMN note text;",
+    });
+    // Opened before the limit is set, so only the runner's sessions have it.
+    const reader = await session(db.url);
+    const admin = await session(db.url);
+    await admin.runScript(`ALTER DATABASE ${db.name} SET idle_session_timeout = '200ms'`);
+    await reader.control("BEGIN");
+    await reader.rows(sql`SELECT count(*) FROM public.busy`);
+    setTimeout(() => void reader.control("COMMIT"), 700);
+    const result = await migrate({
+      connectionString: db.url,
+      dir: next,
+      fileLockTimeoutMs: 100,
+      fileLockAttempts: 5,
+      fileLockPauseMs: 400,
+    });
+    expect(result.applied).toEqual(["0003_alter.sql"]);
+    await admin.runScript(`ALTER DATABASE ${db.name} RESET idle_session_timeout`);
+  });
+
   it("stops as file_lock_timeout after the last attempt, applying and recording nothing of it", async () => {
     const db = await database();
     const dir = migrationsDir({ "0002_table.sql": "CREATE TABLE busy (id int);" });

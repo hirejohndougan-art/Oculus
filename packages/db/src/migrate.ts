@@ -736,6 +736,14 @@ export async function migrate(options: MigrateOptions): Promise<MigrateResult> {
               log(
                 `${file.name} waited too long for a lock and was rolled back; trying again (${String(attempt + 1)} of ${String(fileLockAttempts)}).`,
               );
+              // The files' session sits idle through the pause: a role's or
+              // database's idle_session_timeout shorter than it would end
+              // the session (review, W17). Off for the session until the
+              // next file's RESET ALL; the lock's connection has it off
+              // throughout.
+              await session.execute(
+                sql`SELECT pg_catalog.set_config('idle_session_timeout', '0', false)`,
+              );
               await pause(fileLockPauseMs * 2 ** (attempt - 1));
             }
           }

@@ -36,6 +36,13 @@ const COVERED = [
   "0049_file_purge.sql",
   "0050_session_wrong_codes.sql",
   "0055_second_step_alert_code_time.sql",
+  // The sprint's files (S-065's review, W17): 0072 widens
+  // sign_in_throttles' key check (the seed's signInKeys); 0117 adds a
+  // column and kinds to system_events (the seed's events); 0120 adds the
+  // approval columns to organizations (the seed's organization).
+  "0072_site_passwords.sql",
+  "0117_second_factor_key_loss.sql",
+  "0120_approval_step.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -71,6 +78,7 @@ interface Seeded {
   shares: Record<"offered" | "accepted" | "declined" | "withdrawn" | "removed", string>;
   records: string[];
   throttleKeys: string[];
+  signInKeys: string[];
   events: string[];
   alerts: string[];
 }
@@ -159,6 +167,21 @@ async function seed(db: Database): Promise<Seeded> {
     await db.execute(sql`INSERT INTO public.second_step_throttles (key, failures, last_failure_at)
       VALUES (${key}, 3, clock_timestamp())`);
   }
+  // sign_in_throttles (0072): every key shape the check of 0016 allowed.
+  const signInKeys = [
+    `account:${"a".repeat(64)}`,
+    `reset:account:${"b".repeat(64)}`,
+    "source:v4:192.0.2.10",
+    "reset:source:v4:192.0.2.10",
+    "source:v6:2001:db8:0:1::/64",
+    "reset:source:v6:2001:db8:1::/48",
+    "source:other",
+    `reauth:${randomUUID()}`,
+  ];
+  for (const key of signInKeys) {
+    await db.execute(sql`INSERT INTO public.sign_in_throttles (key, failures, last_failure_at)
+      VALUES (${key}, 2, clock_timestamp())`);
+  }
   // system_events (0049): both kinds 0030 knew, with and without an actor.
   const events = [randomUUID(), randomUUID()];
   await db.execute(sql`INSERT INTO public.system_events (id, actor_id, kind, version, from_version)
@@ -171,7 +194,7 @@ async function seed(db: Database): Promise<Seeded> {
     await db.execute(sql`INSERT INTO public.second_step_alerts (id, user_id, failures)
       VALUES (${id}::uuid, ${admin}::uuid, ${5 + 10 * i})`);
   }
-  return { org, admin, siteA, siteB, shares, records, throttleKeys, events, alerts };
+  return { org, admin, siteA, siteB, shares, records, throttleKeys, signInKeys, events, alerts };
 }
 
 async function migratedTo(last: string | undefined): Promise<{ db: Database; url: string }> {
@@ -234,6 +257,19 @@ describe("upgrading a database that holds data", () => {
         sql`SELECT key, failures FROM public.second_step_throttles ORDER BY key`,
       ),
     ).toEqual([...seeded.throttleKeys].sort().map((key) => ({ key, failures: 3 })));
+    // Sign-in counters (0072's wider key check): every old key kept.
+    expect(
+      await db.rows<{ key: string; failures: number }>(
+        sql`SELECT key, failures FROM public.sign_in_throttles ORDER BY key`,
+      ),
+    ).toEqual([...seeded.signInKeys].sort().map((key) => ({ key, failures: 2 })));
+    // The organization (0120): the approval step off, changed by no one.
+    expect(
+      await db.rows<{ on: boolean; by: string | null; at: string | null }>(sql`
+        SELECT approval_required AS on, approval_changed_by::text AS by,
+               approval_changed_at::text AS at
+        FROM public.organizations WHERE id = ${seeded.org}::uuid`),
+    ).toEqual([{ on: false, by: null, at: null }]);
     // …with 0050's new counts at zero.
     expect(
       await db.rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM public.second_step_throttles
