@@ -49,7 +49,7 @@ import {
 } from "@oculus/core";
 import {
   accessionFileById,
-  accessionProducing,
+  accessionsProducing,
   countAccessionFiles,
   deleteAccessionFile,
   findAccessionFile,
@@ -829,7 +829,12 @@ export function fileOperations(
    * the organization's. Checked in
    * this order, so someone without the permission learns nothing of which
    * accessions exist; another organization's is the same `unknown_accession`
-   * as a missing or malformed one.
+   * as a missing or malformed one. For `donors.edit` (an upload or a
+   * removal) the accession's row is held `FOR SHARE` until the transaction
+   * ends (S-095a), so a save that disconnects it from the person's sites
+   * can't land while the change waits on the file lock. Accession saves
+   * take only that row (`FOR UPDATE`) and never the file lock, so the
+   * order can't deadlock.
    */
   async function accessionAllowed(
     tx: Queryable,
@@ -841,7 +846,12 @@ export function fileOperations(
     if (!access.ok) return access;
     if (!holdsDonorPermission(access.value, permission)) return notPermitted();
     if (!isRecordId(accessionId)) return unknownAccession();
-    const stored = await readStoredAccession(tx, who.organizationId, accessionId);
+    const stored = await readStoredAccession(
+      tx,
+      who.organizationId,
+      accessionId,
+      permission === "donors.edit" ? { lock: "share" } : {},
+    );
     if (stored === undefined) return unknownAccession();
     // Only an accession connected to the person's sites (S-059b, D-148;
     // John, Q-13: deed scans follow the donor register's rule).
@@ -1848,21 +1858,24 @@ export function fileOperations(
           const access = await readAccess(tx, who.organizationId, who.actor);
           if (!access.ok) return access;
           if (!holdsDonorPermission(access.value, "donors.view")) return notPermitted();
-          const producing = await accessionProducing(tx, who.organizationId, recordId);
-          // The producing accession's deed only if it is connected to the
-          // person's donor sites (S-059b, D-148).
-          if (producing !== undefined) {
-            const stored = await readStoredAccession(tx, who.organizationId, producing.accessionId);
-            if (
-              stored === undefined ||
-              !(await accessionConnected(
-                tx,
-                who.organizationId,
-                donorSites(access.value, "donors.view"),
-                stored.definition,
-              ))
-            ) {
-              return notPermitted();
+          // The oldest producing accession the person may see: one
+          // connected to their donor sites (S-059b, D-148). One they may not
+          // see is passed over, and with none the panel answers as for a
+          // record no accession produced, so it never tells them one exists
+          // (S-095a).
+          let producing:
+            { readonly accessionId: string; readonly deedStatus: string | null } | undefined;
+          const sites = donorSites(access.value, "donors.view");
+          for (const stored of await accessionsProducing(tx, who.organizationId, recordId)) {
+            const definition = stored.definition as { id?: unknown; deedStatus?: unknown };
+            if (typeof definition.id !== "string") continue;
+            if (await accessionConnected(tx, who.organizationId, sites, stored.definition)) {
+              producing = {
+                accessionId: definition.id,
+                deedStatus:
+                  typeof definition.deedStatus === "string" ? definition.deedStatus : null,
+              };
+              break;
             }
           }
           if (producing === undefined) {
