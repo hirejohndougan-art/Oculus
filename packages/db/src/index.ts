@@ -586,6 +586,8 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+export { approvalRequired, readApprovalStep, writeApprovalStep } from "./approval-step.js";
+export type { ApprovalStep } from "./approval-step.js";
 export {
   SITE_PASSWORD_TABLE_PRIVILEGES,
   WRONG_SITE_PASSWORD,

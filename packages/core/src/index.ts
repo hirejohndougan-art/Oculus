@@ -733,6 +733,7 @@ export type {
   WorkflowAction,
   WorkflowMove,
   WorkflowTransition,
+  WorkflowOptions,
 } from "./workflow.js";
 export {
   newSessionId,
@@ -886,3 +887,5 @@ export type {
   DeedSigner,
   DeedMergeField,
 } from "./deed-templates.js";
+export { DEED_CLAUSE_LIBRARY, STARTER_DEED_TEMPLATES } from "./deed-starters.js";
+export type { StarterDeedTemplate } from "./deed-starters.js";
