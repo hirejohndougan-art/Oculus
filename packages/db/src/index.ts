@@ -615,3 +615,14 @@ export {
 export type { SiteLogo } from "./site-logos.js";
 export { readPublicSiteLook } from "./public-look.js";
 export type { PublicSiteLook } from "./public-look.js";
+export {
+  SITE_PASSWORD_TABLE_PRIVILEGES,
+  WRONG_SITE_PASSWORD,
+  lockedSites,
+  readSiteProtection,
+  removeSitePassword,
+  setSitePassword,
+  siteUnlocked,
+  unlockSite,
+} from "./site-passwords.js";
+export type { SiteProtection, UnlockResult } from "./site-passwords.js";

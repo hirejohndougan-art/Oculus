@@ -627,6 +627,15 @@ export {
   MAX_KNOWN_SOURCES,
   OTHER_SOURCE_KEY,
 } from "./sign-in-throttle.js";
+export {
+  MIN_SITE_PASSWORD_LENGTH,
+  SITE_THROTTLE,
+  SITE_USER_THROTTLE,
+  checkNewSitePassword,
+  siteThrottleKey,
+  siteThrottleUserKey,
+} from "./site-passwords.js";
+export type { SitePasswordContext } from "./site-passwords.js";
 export type {
   ThrottleRule,
   ThrottleState,

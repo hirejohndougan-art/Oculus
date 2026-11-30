@@ -94,6 +94,14 @@ const SHARE_STEPS: Readonly<Record<string, string>> = {
   moved: "Ended the share (record moved) of",
 };
 
+/** A site password line (T-019d3): what happened to which site's password. */
+const SITE_PASSWORD_EVENTS: Readonly<Record<string, string>> = {
+  password_set: "Set the password of",
+  password_removed: "Removed the password of",
+  unlock_failed: "Typed a wrong password for",
+  unlocked: "Opened with its password",
+};
+
 function recordName(title: string | null): string {
   return title === null ? "a deleted record" : `“${title}”`;
 }
@@ -113,6 +121,9 @@ function definitionText(
 
 function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "definition") return definitionText(entry, sites);
+  if (entry.type === "site_password") {
+    return `${SITE_PASSWORD_EVENTS[entry.kind] ?? entry.kind} ${sites.get(entry.siteId) ?? "a site"}`;
+  }
   if (entry.type === "file") {
     const kb = Math.max(1, Math.round(entry.bytes / 1024));
     return `${entry.kind === "removed" ? "Removed a file from" : "Attached a file to"} ${recordName(entry.title)} (${String(kb)} KB)`;

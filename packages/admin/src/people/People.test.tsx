@@ -387,6 +387,47 @@ describe("the audit trail", () => {
     });
   });
 
+  it("shows a site's password being set and a wrong one typed, naming the site (T-019d3)", async () => {
+    fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/people": [200, { people: [person()], truncated: false, rights: SYSTEM }],
+      "GET /api/audit?limit=1": [200, { entries: [], next: null }],
+      "GET /api/audit?limit=50": [
+        200,
+        {
+          entries: [
+            {
+              type: "site_password",
+              at: "2026-11-30T10:00:00.000Z",
+              actor: "user:x",
+              actorName: "Bea Invented",
+              eventId: GRANT,
+              kind: "unlock_failed",
+              siteId: SITE_1,
+              version: 1,
+            },
+            {
+              type: "site_password",
+              at: "2026-11-30T09:00:00.000Z",
+              actor: "user:y",
+              actorName: "Root Invented",
+              eventId: PERSON,
+              kind: "password_set",
+              siteId: SITE_1,
+              version: 1,
+            },
+          ],
+          next: null,
+        },
+      ],
+    });
+    renderAt("/audit");
+    expect(
+      await screen.findByText("Typed a wrong password for Invented archive site"),
+    ).toBeTruthy();
+    expect(screen.getByText("Set the password of Invented archive site")).toBeTruthy();
+  });
+
   it("shows installs and rollbacks of Oculus and purge steps, from the admin and the command line", async () => {
     fakeServer({
       "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
