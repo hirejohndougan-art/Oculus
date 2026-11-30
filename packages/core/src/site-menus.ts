@@ -60,7 +60,8 @@ const LIMITS = {
 /** Control and format characters (bidi overrides, zero-width joiners and the like). */
 const UNSAFE = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 
-function plainText(
+/** Plain text (NFC, trimmed, 1 to `max` characters, no control or format characters); site-pages.ts uses it too. */
+export function checkPlainText(
   value: unknown,
   max: number,
   path: (string | number)[],
@@ -105,7 +106,8 @@ export function isMenuUrl(value: unknown): value is string {
   );
 }
 
-function onlyKeys(
+/** Refuses any key not in `allowed` (`unknown_key`). */
+export function onlyKeys(
   value: Record<string, unknown>,
   allowed: readonly string[],
   path: (string | number)[],
@@ -117,7 +119,8 @@ function onlyKeys(
   }
 }
 
-function checkLink(
+/** One link (home, record, search or url), checked; site-pages.ts uses it too. */
+export function checkMenuLink(
   value: unknown,
   path: (string | number)[],
   issues: Issue[],
@@ -139,7 +142,13 @@ function checkLink(
       return Object.freeze({ type: "record", recordId: value.recordId });
     case "search": {
       onlyKeys(value, ["type", "query"], path, issues);
-      const query = plainText(value.query, MAX_MENU_SEARCH, [...path, "query"], issues, "A search");
+      const query = checkPlainText(
+        value.query,
+        MAX_MENU_SEARCH,
+        [...path, "query"],
+        issues,
+        "A search",
+      );
       return query === undefined ? undefined : Object.freeze({ type: "search", query });
     }
     case "url":
@@ -202,8 +211,14 @@ export function validateSiteMenus(input: unknown): Validated<SiteMenus> {
           return;
         }
         onlyKeys(item, ["label", "link"], path, issues);
-        const label = plainText(item.label, MAX_MENU_LABEL, [...path, "label"], issues, "A label");
-        const link = checkLink(item.link, [...path, "link"], issues);
+        const label = checkPlainText(
+          item.label,
+          MAX_MENU_LABEL,
+          [...path, "label"],
+          issues,
+          "A label",
+        );
+        const link = checkMenuLink(item.link, [...path, "link"], issues);
         if (label !== undefined && link !== undefined)
           out[name].push(Object.freeze({ label, link }));
       });

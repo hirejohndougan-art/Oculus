@@ -799,3 +799,17 @@ export {
   validateSiteMenus,
 } from "./site-menus.js";
 export type { MenuItem, MenuLink, MenuName, SiteMenus } from "./site-menus.js";
+export {
+  EMPTY_PAGES,
+  MAX_PAGE_ADDRESS,
+  MAX_PAGE_BLOCKS,
+  MAX_PAGE_TITLE,
+  MAX_PAGES,
+  PAGE_BLOCK_TYPES,
+  RESERVED_PAGE_SEGMENTS,
+  isPageAddress,
+  pageAt,
+  pageRecordIds,
+  validateSitePages,
+} from "./site-pages.js";
+export type { PageBlock, PageBlockType, SitePage, SitePages } from "./site-pages.js";
