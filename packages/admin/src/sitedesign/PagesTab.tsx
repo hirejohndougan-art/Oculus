@@ -31,6 +31,7 @@ import {
   MAX_PAGE_BLOCKS,
   MAX_PAGE_TITLE,
   MAX_PAGES,
+  MAX_POPUP_TITLE,
   MAX_GLOBAL_BLOCK_BLOCKS,
   MAX_GLOBAL_BLOCK_NAME,
   MAX_GLOBAL_BLOCKS,
@@ -66,6 +67,9 @@ interface PageRow {
   readonly title: string;
   readonly address: string;
   readonly blocks: readonly BlockRow[];
+  /** The global block shown as the page's popup, or "" for none (T-088g). */
+  readonly popupGlobalId: string;
+  readonly popupTitle: string;
 }
 
 export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
@@ -174,6 +178,8 @@ function pageRowOf(page: SitePage): PageRow {
     title: page.title,
     address: page.address,
     blocks: page.blocks.map(blockRowOf),
+    popupGlobalId: page.popup?.globalId ?? "",
+    popupTitle: page.popup?.title ?? "",
   };
 }
 
@@ -183,6 +189,9 @@ function pageOf(row: PageRow): SitePage {
     title: row.title,
     address: row.address.trim(),
     blocks: row.blocks.map(pageBlockOf),
+    ...(row.popupGlobalId === ""
+      ? {}
+      : { popup: { globalId: row.popupGlobalId, title: row.popupTitle } }),
   };
 }
 
@@ -410,10 +419,13 @@ function PagesForm(props: {
     id: x.id,
     name: x.name.trim() === "" ? "A new global block" : x.name,
   }));
-  /** The pages (by title) that place global block `id`. */
+  /** The pages (by title) that place global block `id`, or show it as their popup. */
   const placedOn = (id: string): string[] =>
     pages
-      .filter((p) => p.blocks.some((b) => b.type === "global" && b.globalId === id))
+      .filter(
+        (p) =>
+          p.popupGlobalId === id || p.blocks.some((b) => b.type === "global" && b.globalId === id),
+      )
       .map((p) => (p.title.trim() === "" ? "A new page" : p.title));
   const at = (...rest: (string | number)[]) => reasonsAt(save.error, ["pages", "pages", ...rest]);
   const atGlobal = (...rest: (string | number)[]) =>
@@ -472,7 +484,10 @@ function PagesForm(props: {
         onPress={() => {
           const id = crypto.randomUUID();
           setSaved(false);
-          setPages((old) => [...old, { id, title: "", address: "/", blocks: [] }]);
+          setPages((old) => [
+            ...old,
+            { id, title: "", address: "/", blocks: [], popupGlobalId: "", popupTitle: "" },
+          ]);
           setEditing(id);
         }}
       >
@@ -517,6 +532,16 @@ function PagesForm(props: {
               changePage(page.id, (p) => ({ ...p, blocks }));
             }}
           />
+          {globals.length === 0 && page.popupGlobalId === "" ? null : (
+            <PopupFields
+              row={page}
+              globals={globalChoices}
+              errors={(key) => at(index, "popup", key)}
+              onChange={(change) => {
+                changePage(page.id, (p) => ({ ...p, ...change }));
+              }}
+            />
+          )}
         </fieldset>
       )}
 
@@ -639,6 +664,58 @@ function PagesForm(props: {
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * A page's popup (T-088g, D-177): one of the site's global blocks shown
+ * over the page in a box visitors close, with its title.
+ */
+function PopupFields(props: {
+  readonly row: PageRow;
+  readonly globals: readonly GlobalChoice[];
+  readonly errors: (key: string) => readonly string[];
+  readonly onChange: (change: Pick<PageRow, "popupGlobalId" | "popupTitle">) => void;
+}) {
+  const { row } = props;
+  const known = row.popupGlobalId === "" || props.globals.some((x) => x.id === row.popupGlobalId);
+  const options = [
+    { id: "", label: "No popup" },
+    ...props.globals.map((x) => ({ id: x.id, label: x.name })),
+    ...(known ? [] : [{ id: row.popupGlobalId, label: "A global block that is gone" }]),
+  ];
+  return (
+    <fieldset className={styles.menu}>
+      <legend className={records.sectionTitle}>Popup</legend>
+      <p className={records.meta}>
+        Show one of your global blocks in a box at the foot of this page, which visitors can close.
+        Keep it short: it appears every time the page is opened.
+      </p>
+      <Choice
+        label="Popup"
+        value={row.popupGlobalId}
+        options={options}
+        onChange={(popupGlobalId) => {
+          props.onChange({ popupGlobalId, popupTitle: row.popupTitle });
+        }}
+      />
+      {props.errors("globalId").length === 0 ? null : (
+        <Note tone="amber">{props.errors("globalId").join(" ")}</Note>
+      )}
+      {row.popupGlobalId === "" ? null : (
+        <TextInput
+          label="Popup title"
+          help="Shown at the top of the box, such as Closed for the holidays."
+          value={row.popupTitle}
+          maxLength={MAX_POPUP_TITLE}
+          isRequired
+          errors={props.errors("title")}
+          onChange={(popupTitle) => {
+            props.onChange({ popupGlobalId: row.popupGlobalId, popupTitle });
+          }}
+        />
+      )}
+    </fieldset>
   );
 }
 

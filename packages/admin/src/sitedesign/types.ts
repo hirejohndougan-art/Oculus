@@ -238,7 +238,11 @@ export interface SitePage {
   readonly title: string;
   readonly address: string;
   readonly blocks: readonly SitePageBlock[];
+  /** A global block shown over the page in a closable box (T-088g, D-177). */
+  readonly popup?: { readonly globalId: string; readonly title: string };
 }
+
+export const MAX_POPUP_TITLE = 80;
 
 export interface SitePages {
   readonly pages: readonly SitePage[];
