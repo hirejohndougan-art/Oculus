@@ -456,3 +456,40 @@ describe("a deed marked signed in the change log (T-066c)", () => {
     ).toBe(404);
   });
 });
+
+describe("deed scans scoped by site (S-059b, D-148; Q-13: A)", () => {
+  it("are reached only through an accession connected to the person's sites", async () => {
+    const { grant } = await import("../../service/src/people.fixtures.js");
+    const managerB = await w.member(w.a, "ManagerB");
+    await grant(w.service, w.root, w.a, { userId: managerB, role: "site_manager", siteId: w.a2 });
+    tokens.managerB = (await fullSession(w.db, managerB, w.a)).token;
+    const onA2 = await makeObject(w, w.a, w.a2, "An invented chair on A2");
+    const accessionB = await accession(w.db, w.a, w.root, "2026.777", [onA2.id]);
+
+    // A1's manager: A2's accession is missing; A2's manager: A1's is.
+    for (const [who, theirs] of [
+      ["manager", accessionB],
+      ["managerB", ids.a ?? ""],
+    ] as const) {
+      expect((await send(`/api/accessions/${theirs}/files`, { as: who })).status).toBe(404);
+      expect(
+        (await send(`/api/accessions/${theirs}/files`, { as: who, method: "POST", body: pdf() }))
+          .status,
+      ).toBe(404);
+      expect((await send(`/api/accessions/${theirs}/deed-history`, { as: who })).status).toBe(404);
+    }
+    // Each reaches its own.
+    expect((await send(`/api/accessions/${accessionB}/files`, { as: "managerB" })).status).toBe(
+      200,
+    );
+    expect((await send(`/api/accessions/${ids.a ?? ""}/files`, { as: "manager" })).status).toBe(
+      200,
+    );
+    // The system manager reaches both.
+    expect((await send(`/api/accessions/${accessionB}/files`, { as: "root" })).status).toBe(200);
+    // A2's manager can read A2's item and its deed panel.
+    const panel = await send(`/api/records/${onA2.id}/deed-of-gift`, { as: "managerB" });
+    expect(panel.status).toBe(200);
+    expect((panel.json.accession as { id: string }).id).toBe(accessionB);
+  });
+});
