@@ -416,6 +416,18 @@ describe("validateDeedTemplate (T-069a, D-139)", () => {
     expect(codes(validateDeedTemplate(proto))).toEqual(["invalid_link"]);
   });
 
+  // Review of T-067a (W11): answers are keyed by block ID, and these can never be keys.
+  it("refuses a block or section named like a prototype key", () => {
+    for (const id of ["constructor", "prototype"]) {
+      const t = deed();
+      at(t, 0, 2).id = id;
+      expect([id, codes(validateDeedTemplate(t))]).toEqual([id, ["invalid_id"]]);
+      const s = deed();
+      section(s, 0).id = id;
+      expect([id, codes(validateDeedTemplate(s))]).toEqual([id, ["invalid_id"]]);
+    }
+  });
+
   it("never throws on hostile input", () => {
     for (const value of [
       null,

@@ -43,6 +43,10 @@ const COVERED = [
   "0072_site_passwords.sql",
   "0117_second_factor_key_loss.sql",
   "0120_approval_step.sql",
+  // 0128 (S-073's review, W19) rewrites definition_events' subject and
+  // shape checks. That table is newer than the seed (0058), so its rows are
+  // written and upgraded by a test of their own below.
+  "0128_theme_events.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -325,6 +329,58 @@ describe("upgrading a database that holds data", () => {
         JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
         WHERE n.nspname = 'public' AND NOT c.convalidated`),
     ).toEqual([]);
+  });
+
+  it("keeps the change log's rows through 0128's new subject and shape checks", async () => {
+    // Everything before 0128: the log as 0058 made it.
+    const { db, url } = await migratedTo("0128");
+    const org = randomUUID();
+    const admin = randomUUID();
+    const site = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${admin}::uuid, 'admin@example.test', 'Admin', ${PLACEHOLDER_HASH}, true, true)`);
+      // A site made and renamed (an organization's rows, with a key), and
+      // the System settings (no organization, no key).
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        UPDATE public.sites SET name = 'Invented Archives' WHERE id = ${site}::uuid`);
+      await q.execute(sql`
+        INSERT INTO public.system_settings (settings, version, changed_by)
+        VALUES ('{}'::jsonb, 1, ${admin}::uuid)
+        ON CONFLICT (singleton) DO UPDATE
+          SET settings = '{"upgrade":"test"}'::jsonb,
+              version = public.system_settings.version + 1,
+              changed_by = EXCLUDED.changed_by`);
+    });
+    const log = () =>
+      db.rows<{ id: string; subject: string; action: string; row: string }>(sql`
+        SELECT id::text AS id, subject, action, to_jsonb(d)::text AS row
+        FROM public.definition_events d ORDER BY occurred_at, id`);
+    const before = await log();
+    expect(before.map((r) => `${r.subject} ${r.action}`).sort()).toEqual(
+      expect.arrayContaining(["site changed", "site created"]),
+    );
+    expect(before.some((r) => r.subject === "system_settings")).toBe(true);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0128_theme_events.sql");
+    expect(await log()).toEqual(before);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // And the old subjects still log through the replaced function.
+    await db.execute(sql`UPDATE public.sites SET name = 'Archives again' WHERE id = ${site}::uuid`);
+    expect((await log()).length).toBe(before.length + 1);
   });
 
   it("names every later migration that changes an existing table", () => {
