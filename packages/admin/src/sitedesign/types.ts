@@ -229,7 +229,16 @@ export type PageBlock =
       readonly description: string;
       readonly caption?: string;
     }
-  | { readonly type: "links"; readonly items: readonly MenuItem[] };
+  | { readonly type: "links"; readonly items: readonly MenuItem[] }
+  | CollectionBlock;
+
+/** The collection blocks' kinds (T-085a): kept as they are until the tab edits them (T-085c). */
+export type CollectionBlockType = "search" | "facets" | "items" | "tree" | "featured" | "recent";
+
+/** A collection block as the server gives it: its settings are core's (site-pages.ts). */
+export type CollectionBlock = { readonly type: CollectionBlockType } & Readonly<
+  Record<string, unknown>
+>;
 
 export interface SitePage {
   readonly id: string;
