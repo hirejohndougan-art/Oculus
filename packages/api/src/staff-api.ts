@@ -141,7 +141,12 @@ import {
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
-import { StreamCounter } from "./download-limits.js";
+import {
+  MIN_DOWNLOAD_BYTES,
+  MIN_DOWNLOAD_WINDOW_MS,
+  StreamCounter,
+  releaseWhenAborted,
+} from "./download-limits.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
@@ -216,10 +221,8 @@ export interface StaffApiOptions {
 export const MAX_DOWNLOADS_PER_SESSION = 4;
 /** Files streamed at once per person, across all their sessions (M-003). */
 export const MAX_DOWNLOADS_PER_USER = 8;
-/** A streamed file must send at least this many bytes in every window… */
-export const MIN_DOWNLOAD_BYTES = 64 * 1024;
-/** …of this many milliseconds, or it is cut off. */
-export const MIN_DOWNLOAD_WINDOW_MS = 10_000;
+// Moved to download-limits.ts (S-081); still exported from here for callers.
+export { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS };
 /**
  * A streamed file checks its session this often, and stops once the session
  * has ended (S-060b): signed out, ended by a manager, the account disabled,
@@ -810,17 +813,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   }
 
   /**
-   * The opener, counted against the session and the person while its
-   * stream is open and kept to the minimum rate (`StreamCounter.wrap`), and
+   * The opener, kept to the minimum rate (`StreamCounter.wrap`; the count
+   * against the session and the person is the route's own hold), and
    * stopped once its session has ended (S-060b); the watch keeps the session
    * in use meanwhile.
    */
-  function counted(
-    keys: readonly string[],
-    session: FullSession,
-    open: () => Readable,
-  ): () => Readable {
-    const wrapped = streaming.wrap(keys, open);
+  function rateKept(session: FullSession, open: () => Readable): () => Readable {
+    const wrapped = streaming.wrap([], open);
     return () => {
       const stream = wrapped();
       const unwatch = watchSession(session, () => {
@@ -846,27 +845,44 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ) {
       throw new Refusal(429, "too_many_downloads");
     }
-    const result = await service.fileContent(
-      context,
-      recordId(request),
-      request.params.fileId ?? "",
-      use,
-    );
-    if (!result.ok) {
-      const fixed = fileRefusal(result);
-      if (fixed !== undefined) throw fixed;
-      return refused(result, reply, log);
+    // Counted from here, before the service's reads, until the reply is
+    // over (the server calls `ended`), as the public route does (T-058a's
+    // review, S-081): requests arriving together can't all pass the check
+    // above, and a small file a slow client leaves in the server's buffers
+    // still counts while its connection is open.
+    const release = streaming.hold(keys);
+    // Freed too if the request ends while this handler still waits.
+    releaseWhenAborted(request.signal, release);
+    try {
+      const result = await service.fileContent(
+        context,
+        recordId(request),
+        request.params.fileId ?? "",
+        use,
+      );
+      if (!result.ok) {
+        release();
+        const fixed = fileRefusal(result);
+        if (fixed !== undefined) throw fixed;
+        return refused(result, reply, log);
+      }
+      const { file, open } = result.value;
+      const deadlineMs = streaming.deadlineMs(file.size);
+      return fileReply({
+        body: rateKept(session, open),
+        size: file.size,
+        // The sniffed type (D-086); fileReply sends a download as
+        // application/octet-stream whatever it is.
+        mediaType: file.mediaType,
+        fileName: file.name,
+        disposition: use === "view" ? "inline" : "attachment",
+        ended: release,
+        ...(deadlineMs === undefined ? {} : { deadlineMs }),
+      });
+    } catch (error) {
+      release();
+      throw error;
     }
-    const { file, open } = result.value;
-    return fileReply({
-      body: counted(keys, session, open),
-      size: file.size,
-      // The sniffed type (D-086); fileReply sends a download as
-      // application/octet-stream whatever it is.
-      mediaType: file.mediaType,
-      fileName: file.name,
-      disposition: use === "view" ? "inline" : "attachment",
-    });
   }
 
   const files = options.files;

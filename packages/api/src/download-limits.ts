@@ -11,6 +11,55 @@
  */
 import { pipeline, Transform, type Readable } from "node:stream";
 
+/** A streamed file must send at least this many bytes in every window… */
+export const MIN_DOWNLOAD_BYTES = 64 * 1024;
+/** …of this many milliseconds, or it is cut off. */
+export const MIN_DOWNLOAD_WINDOW_MS = 10_000;
+
+/**
+ * Calls `release` if a request ends while its handler is still working
+ * (S-081): the handler timeout has answered 503 or the client has gone, and
+ * a handler waiting on something that never settles (a hung storage mount)
+ * would otherwise keep its count until restart. `signal` is the request's
+ * (routes.ts); it never fires once the handler has returned, and from then
+ * on the count is the reply's `ended`.
+ */
+export function releaseWhenAborted(signal: AbortSignal, release: () => void): void {
+  if (signal.aborted) release();
+  else signal.addEventListener("abort", release, { once: true });
+}
+
+/** A wait that ran out of time (`within`). */
+export class WaitTimeout extends Error {
+  constructor() {
+    super("the wait ran out of time");
+    this.name = "WaitTimeout";
+  }
+}
+
+/**
+ * `work`'s result, or a `WaitTimeout` rejection once `ms` have passed. The
+ * work itself isn't stopped (a file system call can't be); its late result
+ * or failure is dropped.
+ */
+export function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new WaitTimeout());
+    }, ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error("the work failed"));
+      },
+    );
+  });
+}
+
 export interface StreamRate {
   /** The fewest bytes a stream must send in each window. */
   readonly minBytes: number;
@@ -28,6 +77,24 @@ export class StreamCounter {
     if (!Number.isSafeInteger(rate.windowMs) || rate.windowMs < 1) {
       throw new RangeError("windowMs must be a whole number of milliseconds");
     }
+  }
+
+  /**
+   * The longest a reply of `size` bytes may take at this rate, in
+   * milliseconds, or `undefined` when there is no minimum (S-081): its
+   * bytes leave storage within `ceil(size / minBytes)` windows (plus the
+   * one a check may straddle) or the stream is cut off, and two more windows
+   * are given for what is still in the server's buffers to reach the socket.
+   * The minimum rate watches bytes leaving storage, so without this a file
+   * small enough to sit whole in those buffers could be held open by a
+   * client that reads nothing until the 2-hour download deadline. A route
+   * gives it to `fileReply` as `deadlineMs`.
+   */
+  deadlineMs(size: number): number | undefined {
+    if (this.rate.minBytes === 0) return undefined;
+    const windows = Math.ceil(Math.max(0, size) / this.rate.minBytes) + 3;
+    const ms = windows * this.rate.windowMs;
+    return Number.isSafeInteger(ms) ? ms : undefined;
   }
 
   /** How many streams counted against `key` are open now. */
