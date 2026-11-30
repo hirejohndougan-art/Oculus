@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 05:12 CT — W3 (sprint) — T-067f1 Signed deed forms: filing the PDF on the accession
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-067f into T-067f1 to T-067f4. Branch autopilot/T-067f (377ee0d), on autopilot/T-067e: reviewing a signed form with an accession files its fixed PDF on that accession as an ordinary accession file (same steps as an upload: quota, file store, virus scan, change log); `fileSignedDeed` tries again after a failure and keeps one file. The donor's emailed copy split off as T-067f4.
+- Decisions: D-157 (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); service deed, accession and template tests and the API's file tests (67) passed; typecheck, lint, Prettier clean
+- Next: T-067f2 (staff API routes for signed forms).
+
 ## 2026-11-30 05:11 CT — W1 (sprint) — T-067c1 Online deed form: the page without script
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: split T-067c into T-067c1 and T-067c2. Branch autopilot/T-067c (3ac9201), on autopilot/T-067b merged with autopilot/T-080a: `GET /deed-of-gift/:templateId` shows an offered, approved deed form as one script-free page (typed signatures); `POST` checks the honeypot, a sealed and timed token and the per-address and per-site limits before the service takes the form; problems shown beside their fields; a thank-you page with a reference.
