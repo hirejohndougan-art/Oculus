@@ -571,6 +571,12 @@ describe("finding the donor and records in the catalog (T-073c1)", () => {
     updatedAt: "2026-11-01T12:00:00.000Z",
   });
 
+  const recordSearchButton = () => {
+    const button = screen.getAllByRole("button", { name: "Search" })[1];
+    if (button === undefined) throw new Error("No second Search button");
+    return button;
+  };
+
   it("fills in the donor and adds records, and Enter searches without saving", async () => {
     const sent = server({
       "GET /api/accessions": FIRST_PAGE,
@@ -607,7 +613,7 @@ describe("finding the donor and records in the catalog (T-073c1)", () => {
 
     const recordSearch = screen.getByLabelText("Find a record cataloged from it");
     await userEvent.type(recordSearch, "Invented");
-    await userEvent.click(screen.getAllByRole("button", { name: "Search" })[1] as HTMLElement);
+    await userEvent.click(recordSearchButton());
     const recordResults = await screen.findByRole("list", {
       name: "Results: Find a record cataloged from it",
     });
@@ -619,7 +625,7 @@ describe("finding the donor and records in the catalog (T-073c1)", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Record 1 ID").value).toBe(REC_1);
     expect(screen.getByLabelText<HTMLInputElement>("Record 1 name").value).toBe("Invented lantern");
     // The same record twice is added once.
-    await userEvent.click(screen.getAllByRole("button", { name: "Search" })[1] as HTMLElement);
+    await userEvent.click(recordSearchButton());
     await userEvent.click(await screen.findByRole("button", { name: "Add Invented lantern" }));
     expect(screen.queryByLabelText("Record 2 ID")).toBeNull();
 
