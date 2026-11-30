@@ -3,6 +3,15 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
+
+## 2026-11-30 17:28 CT — W19 — T-084a Site Design: the screen, and its Themes and Theme settings tabs (review stopped by Stage 2b)
+- Result: partial (reviewed and fixed on integrate-T-084a, not merged: left for the merge trains)
+- What changed: integrate-T-084a (b5d8b8d) holds W2's build, main merged in, and the review's fixes to SiteDesign.tsx with 4 new tests. T-084a2 filed for what wasn't fixed.
+- Decisions: none
+- Review: two independent passes plus the bug check; no security hole or leak; 9 wrong-result and accessibility findings fixed.
+- Gate: not run (the merge lock was held, then Stage 2b began); packages/admin 301 passed; typecheck, lint, Prettier clean
+- Next: the trains merge integrate-T-084a; W19 builds not-started tasks
+
 ## 2026-11-30 17:55 CT — W12b — S-088a Settings check: links on the way (Stage 2b, build only)
 - Result: built, not reviewed
 - What changed: branch autopilot/S-088a (b6f0ed0): the desktop's settings check judges every symbolic link on the way to the settings folder, `desktop.json` and the key (its owner and the folder holding it), not only where they really are; a test reaches `settings_unchecked`. S-088 split: S-088b keeps items 2, 3 and 4.
