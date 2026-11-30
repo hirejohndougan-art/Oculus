@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 12:45 CT — W8 — T-088b Site editor: a dated notice bar
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: one plain-text notice per site with a UTC start and end, kept in the header and footer document (drafted and published with it), drawn above the header on every public page while it runs; edited on Design › Headers and Footers. Branch autopilot/T-088b (09aceeb5), base autopilot/T-081b.
+- Decisions: D-168
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); core, api public pages and themes, service themes (110), admin (260) passed; typecheck, lint, Prettier clean
+- Next: the next ready task
+
 ## 2026-11-30 11:10 CT — W6 — T-085a Collection blocks: the six kinds in core; search box, featured item and recent additions on the public host
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: T-085 split into T-085a to T-085c. Core accepts search, facets, items, tree, featured and recent blocks on pages (not in headers or footers); the service checks their records; the public host draws the search box, featured item and recent additions from public output only; the Pages tab keeps blocks it can't edit yet. Branch autopilot/T-085a (29090b2), on T-081b merged with T-080d3 and T-080e. Also filed S-076: two separate sets of accession screens (Chat AC's `intake/` on the T-066b → T-067 chain, and W4's `accessions/`) must be reconciled in Stage 2 before T-073c3b.
