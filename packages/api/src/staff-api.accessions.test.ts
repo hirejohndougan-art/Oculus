@@ -373,3 +373,25 @@ describe("donors' contact details over the staff API (T-073a)", () => {
     expect((await send(path(), { as: "donor" })).status).toBe(404);
   });
 });
+
+describe("the donor list over the staff API (T-073c1)", () => {
+  it("lists this organization's donors connected to the person's sites, for Donor relations only", async () => {
+    const list = await send("/api/donors", { as: "donor" });
+    expect(list.status, JSON.stringify(list.json)).toBe(200);
+    const donors = list.json.donors as { agentId: string; label: string; accessions: number }[];
+    expect(donors.map((d) => d.agentId)).toEqual([ids.agent]);
+    expect(donors[0]?.label).toBe("The invented Quarrington family");
+    expect(donors[0]?.accessions).toBe(1);
+    expect(list.json.complete).toBe(true);
+    // Another organization's donor never appears; nor this one's to the other.
+    expect(JSON.stringify(list.json)).not.toContain(ids.bAgent ?? "-");
+    const bList = await send("/api/donors", { as: "bRoot" });
+    expect((bList.json.donors as { agentId: string }[]).map((d) => d.agentId)).toEqual([
+      ids.bAgent,
+    ]);
+    // Out of the person's sites: not listed.
+    expect((await send("/api/donors", { as: "elsewhere" })).json.donors).toEqual([]);
+    expect((await send("/api/donors", { as: "cataloger" })).status).toBe(403);
+    expect((await send("/api/donors")).status).toBe(401);
+  });
+});
