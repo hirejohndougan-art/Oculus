@@ -201,3 +201,30 @@ ALTER TABLE public.system_events ADD CONSTRAINT system_events_shape
               ELSE version IS NULL AND from_version IS NULL
                 AND file_count IS NOT NULL AND byte_count IS NOT NULL
                 AND factor_count IS NULL END);
+
+-- The reset's change-log line is written only by the reset (S-034g's
+-- review): the writer may insert into system_events (updates and purges log
+-- there), so without this it could add a false "two-step sign-in was reset
+-- for everyone" line. The line is allowed only in a transaction that
+-- recorded a key loss, which only the owner can. An AFTER trigger, so the
+-- table's own checks (kind, shape) answer first.
+CREATE FUNCTION public.system_events_check_key_loss() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NOT public.second_factor_key_loss_here() THEN
+    RAISE EXCEPTION 'A key loss is logged only by the reset that recorded it.'
+      USING ERRCODE = 'integrity_constraint_violation',
+            CONSTRAINT = 'system_events_key_loss';
+  END IF;
+  RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER system_events_check_key_loss
+  AFTER INSERT ON public.system_events
+  FOR EACH ROW WHEN (NEW.kind = 'second_factors_key_lost')
+  EXECUTE FUNCTION public.system_events_check_key_loss();
+
+ALTER TABLE public.system_events ENABLE ALWAYS TRIGGER system_events_check_key_loss;

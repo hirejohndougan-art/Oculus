@@ -156,6 +156,12 @@ async function writerDatabase(): Promise<Database> {
   return writer;
 }
 
+async function keyLossEvents(): Promise<number> {
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::int AS n FROM public.system_events WHERE kind = 'second_factors_key_lost'`);
+  return row?.n ?? -1;
+}
+
 describe("revokeLostKeySecondFactors", () => {
   it("revokes only set-ups sealed with a lost key, signs everyone out and logs it", async () => {
     await ready();
@@ -272,16 +278,19 @@ describe("revokeLostKeySecondFactors", () => {
     await expect(revokeLostKeySecondFactors(writer, [])).rejects.toMatchObject({
       code: "42501",
     });
-    // A false change-log row doesn't open the guard either.
+    // A false change-log line is refused (review): only a reset writes one.
+    const before = await keyLossEvents();
     await expect(
-      writer.transaction(async (tx) => {
-        await tx.execute(sql`
-          INSERT INTO public.system_events (id, kind, factor_count)
-          VALUES (gen_random_uuid(), 'second_factors_key_lost', 1)`);
-        await tx.execute(sql`UPDATE public.second_factors SET state = 'revoked'
-                             WHERE id = ${factor.factorId}::uuid`);
-      }),
-    ).rejects.toMatchObject({ constraint: "second_factors_state" });
+      writer.execute(sql`
+        INSERT INTO public.system_events (id, kind, factor_count)
+        VALUES (gen_random_uuid(), 'second_factors_key_lost', 1)`),
+    ).rejects.toMatchObject({ constraint: "system_events_key_loss" });
+    await expect(
+      db.execute(sql`
+        INSERT INTO public.system_events (id, kind, factor_count)
+        VALUES (gen_random_uuid(), 'second_factors_key_lost', 1)`),
+    ).rejects.toMatchObject({ constraint: "system_events_key_loss" });
+    expect(await keyLossEvents()).toBe(before);
     expect((await stateOf(factor.factorId))?.state).toBe("active");
     // Clean up for the next tests: the owner revokes it properly.
     await revokeLostKeySecondFactors(db, [KEPT.currentKeyId]);

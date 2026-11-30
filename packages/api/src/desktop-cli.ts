@@ -186,7 +186,7 @@ async function sealingKeyIds(db: Database): Promise<string[]> {
  * so an update can be undone with `db:restore`. Returns false, having said
  * why, if the backup couldn't be made: nothing is migrated then.
  */
-async function backupBeforeUpdate(
+export async function backupBeforeUpdate(
   db: Database,
   connectionString: string,
   folder: string,
@@ -249,7 +249,7 @@ async function backupBeforeUpdate(
 }
 
 /** Whether two connections reach the same database on the same running server. */
-async function sameDatabase(a: Database, b: Database): Promise<boolean> {
+export async function sameDatabase(a: Database, b: Database): Promise<boolean> {
   const where = sql`SELECT current_database() AS d, pg_postmaster_start_time()::text AS t,
                            current_setting('port') AS p`;
   const [x] = await a.rows<{ d: string; t: string; p: string }>(where);

@@ -61,6 +61,10 @@ If no copy exists, Oculus refuses to start once anyone has set up two-step sign-
 
 Start Oculus again: it makes a new secret key (back it up this time). Everyone whose set-up was turned off signs in with their password and sets up two-step sign-in again with their phone. A key file that held no usable key is renamed (`secret-key.unusable-…`) so a new one can be made. The command uses the database owner's account from `desktop.json` (`ownerDatabaseUrl`, with its password in your pgpass file), since the app's own account isn't allowed to do this. If you find the old key later, it won't bring the old set-ups back.
 
+Before you type the phrase, read the line that says where the command looked for the key. If Oculus normally gets its key from somewhere else (a shortcut or service that sets `OCULUS_SECRET_KEY`), the key isn't lost: stop and run the command the same way. Oculus must be closed while the command runs. If this copy of Oculus is newer than its database, the command updates the database first, after saving a backup in the `backups` folder as an update does.
+
+Afterwards, anyone whose set-up was turned off must sign in with their password to set up again; a password reset (by email or `desktop-password-cli.js`) works for them only after that, and reset links sent before the command stop working. Someone who has also forgotten their password needs a system manager who has already set up again to help them.
+
 ## What the desktop version doesn't do yet
 
 - **No email unless you set it up.** Oculus can send email through any mail account's SMTP settings (the `OCULUS_SMTP_…` settings in the README, D-085). Without them, "Forgot your password?" and invitations send nothing (see "If you forget your password" above).

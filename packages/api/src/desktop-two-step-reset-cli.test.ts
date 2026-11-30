@@ -1,6 +1,14 @@
 // The desktop's way out when the secret key is truly lost (S-034g, D-129):
 // against a real throwaway database, with invented people and fake keys.
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -15,6 +23,7 @@ import {
 import { loadSecretKeyring } from "../../db/src/secret-key.js";
 import { sql } from "../../db/src/sql.js";
 import { freshDatabase, type TestDatabase } from "../../db/src/test-database.fixtures.js";
+import { defaultMigrationsDir } from "../../db/src/migrate.js";
 import { CONFIRMATION, runTwoStepReset } from "./desktop-two-step-reset-cli.js";
 
 let database: TestDatabase;
@@ -142,4 +151,117 @@ describe("npm run desktop:two-step-reset", () => {
     expect(await kept.done).toBe(0);
     expect(await liveFactors()).toBe(1);
   });
+
+  // From S-034g's review.
+  it("refuses a mistyped previous key rather than count its set-ups as lost", async () => {
+    const before = await liveFactors();
+    const r = run([CONFIRMATION], {
+      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY_2,
+      OCULUS_SECRET_KEY_PREVIOUS: `${FAKE_TEST_SECRET_KEY.slice(0, -3)} `,
+    });
+    expect(await r.done).toBe(2);
+    expect(r.asked).toEqual([]);
+    expect(r.lines.join("\n")).toContain("OCULUS_SECRET_KEY_PREVIOUS");
+    expect(r.lines.join("\n")).not.toContain(FAKE_TEST_SECRET_KEY.slice(0, -3));
+    expect(await liveFactors()).toBe(before);
+  });
+
+  it("says where it looked for the key before asking", async () => {
+    expect(await liveFactors()).toBe(1);
+    const noFile = run([undefined]);
+    expect(await noFile.done).toBe(1);
+    expect(noFile.lines.join("\n")).toContain(
+      `${join(folder, "secret-key")} (there is no such file), and OCULUS_SECRET_KEY isn't set`,
+    );
+    expect(noFile.lines.join("\n")).toContain("Close Oculus");
+    const fromEnv = run([undefined], { OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY_2 });
+    expect(await fromEnv.done).toBe(1);
+    expect(fromEnv.lines.join("\n")).toContain("the OCULUS_SECRET_KEY setting of this window");
+    expect(await liveFactors()).toBe(1);
+  });
+
+  it("says so when only a previous key opens the set-ups and no key is in use", async () => {
+    const r = run([], { OCULUS_SECRET_KEY_PREVIOUS: FAKE_TEST_SECRET_KEY });
+    expect(await r.done).toBe(0);
+    expect(r.asked).toEqual([]);
+    expect(r.lines.join("\n")).toContain("put that previous key back");
+    expect(r.lines.join("\n")).not.toContain("Start Oculus as usual");
+    expect(await liveFactors()).toBe(1);
+  });
+
+  it("refuses when the owner's and the app's addresses are different databases", async () => {
+    const other = await freshDatabase();
+    try {
+      await migrate({ connectionString: other.url });
+      writeFileSync(
+        join(folder, "desktop.json"),
+        JSON.stringify({ databaseUrl: other.url, ownerDatabaseUrl: database.url }),
+      );
+      const r = run([CONFIRMATION]);
+      expect(await r.done).toBe(1);
+      expect(r.asked).toEqual([]);
+      expect(r.lines.join("\n")).toContain("different databases");
+      expect(await liveFactors()).toBe(1);
+    } finally {
+      await other.drop();
+    }
+  });
+
+  it("updates a database that never got this release's changes, backing it up first", async () => {
+    // A stuck install: the launcher refuses (key lost) before it migrates,
+    // so the database stops just short of 0073.
+    const old = await freshDatabase();
+    const dir = mkdtempSync(join(tmpdir(), "oculus-2sr-migrations-"));
+    const oldDb = openDatabase(old.url, { max: 2 });
+    try {
+      for (const name of readdirSync(defaultMigrationsDir())) {
+        if (name < "0073_") copyFileSync(join(defaultMigrationsDir(), name), join(dir, name));
+      }
+      await migrate({ connectionString: old.url, dir });
+      const set = await setUpFirstInstall(oldDb, {
+        email: "keyloss.old@example.org",
+        displayName: "Invented Old Root",
+        password: "Invented lost key lantern 2026",
+        organizationName: "Invented Old Society",
+        siteName: "Invented Old Archive",
+      });
+      if (!set.ok) throw new Error("setup failed");
+      await giveTestFactor(oldDb, testKeyring(), set.value.userId, 1, 10);
+      const live = async (): Promise<number> =>
+        (
+          await oldDb.rows<{ n: number }>(sql`
+            SELECT count(*)::int AS n FROM public.second_factors WHERE state <> 'revoked'`)
+        )[0]?.n ?? -1;
+
+      // Not confirmed: nothing is migrated or backed up.
+      writeFileSync(join(folder, "desktop.json"), JSON.stringify({ databaseUrl: old.url }));
+      const refused = run(["no"]);
+      expect(await refused.done).toBe(1);
+      expect(existsSync(join(folder, "backups"))).toBe(false);
+      const [early] = await oldDb.rows<{ present: boolean }>(
+        sql`SELECT to_regclass('public.second_factor_key_losses') IS NOT NULL AS present`,
+      );
+      expect(early?.present).toBe(false);
+
+      const r = run([CONFIRMATION]);
+      expect(await r.done, r.lines.join("\n")).toBe(0);
+      const printed = r.lines.join("\n");
+      expect(printed).toContain("Backup saved:");
+      expect(printed).toContain("Updated the database");
+      expect(printed).toContain("Done: 1 set-up revoked");
+      expect(readdirSync(join(folder, "backups")).some((f) => f.endsWith(".oculus-backup"))).toBe(
+        true,
+      );
+      expect(await live()).toBe(0);
+      const [logged] = await oldDb.rows<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM public.system_events
+        WHERE kind = 'second_factors_key_lost'`);
+      expect(logged?.n).toBe(1);
+    } finally {
+      await oldDb.close();
+      await old.drop();
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(folder, { recursive: true });
+    }
+  }, 120_000);
 });

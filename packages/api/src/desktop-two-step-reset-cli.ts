@@ -22,6 +22,11 @@
  * (migration 0073). It asks for a typed confirmation, since it can't be
  * undone short of restoring a backup.
  *
+ * A stuck install may never have had this release's database changes (the
+ * launcher refuses before it updates the database), so after the typed
+ * confirmation the command brings the database up to date itself, with the
+ * same backup first as the launcher makes (S-034g's review).
+ *
  * Exit codes: 0 done (or nothing to do), 1 refused or failed, 2 usage.
  */
 import { existsSync, readFileSync, renameSync } from "node:fs";
@@ -31,14 +36,17 @@ import { pathToFileURL } from "node:url";
 import {
   loadSecretKeyring,
   MAX_KEPT_KEYS,
+  migrate,
   openDatabase,
   revokeLostKeySecondFactors,
   secondFactorKeyUse,
   SECRET_KEY_VARIABLE,
+  sql,
   terminalAsk,
   type Ask,
   type Database,
 } from "@oculus/db";
+import { backupBeforeUpdate, sameDatabase } from "./desktop-cli.js";
 import { DesktopError, readDesktopSettings, settingsFolder, type Env } from "./desktop.js";
 
 type Line = (line: string) => void;
@@ -65,6 +73,12 @@ interface KeyInUse {
   readonly ids: ReadonlySet<string>;
   /** The key file exists but holds no usable key: moved aside after the reset. */
   readonly unusableFile: string | undefined;
+  /** Whether there is a usable key in use (not counting previous keys). */
+  readonly current: boolean;
+  /** Where the key in use was looked for, for the person to check. */
+  readonly lookedAt: string;
+  /** Entries of `OCULUS_SECRET_KEY_PREVIOUS` that aren't usable keys (how many). */
+  readonly badPrevious: number;
 }
 
 function fingerprint(text: string): string | undefined {
@@ -79,25 +93,33 @@ function fingerprint(text: string): string | undefined {
 function keysInUse(folder: string, env: Env): KeyInUse {
   const ids = new Set<string>();
   let unusableFile: string | undefined;
+  let lookedAt: string;
   const fromEnv = env[SECRET_KEY_VARIABLE];
   if (fromEnv !== undefined && fromEnv !== "") {
     const id = fingerprint(fromEnv);
     if (id !== undefined) ids.add(id);
+    lookedAt = "the OCULUS_SECRET_KEY setting of this window";
   } else {
     const file = join(folder, KEY_FILE);
     if (existsSync(file)) {
       const id = fingerprint(readFileSync(file, "utf8").trim());
       if (id === undefined) unusableFile = file;
       else ids.add(id);
+      lookedAt = `${file} (${id === undefined ? "it holds no usable key" : "found"})`;
+    } else {
+      lookedAt = `${file} (there is no such file), and OCULUS_SECRET_KEY isn't set in this window`;
     }
   }
+  const current = ids.size > 0;
+  let badPrevious = 0;
   for (const previous of (env.OCULUS_SECRET_KEY_PREVIOUS ?? "").split(",")) {
     const text = previous.trim();
     if (text === "") continue;
     const id = fingerprint(text);
-    if (id !== undefined) ids.add(id);
+    if (id === undefined) badPrevious += 1;
+    else ids.add(id);
   }
-  return { ids, unusableFile };
+  return { ids, unusableFile, current, lookedAt, badPrevious };
 }
 
 function plural(n: number, one: string, many: string): string {
@@ -110,10 +132,14 @@ export async function runTwoStepReset(options: TwoStepResetOptions): Promise<num
   const platform = options.platform ?? process.platform;
   let folder: string;
   let url: string | undefined;
+  let appUrl: string | undefined;
+  let backupFirst: boolean;
   try {
     folder = settingsFolder(platform, env, options.home ?? homedir());
     const settings = readDesktopSettings(folder);
     url = settings.ownerDatabaseUrl ?? settings.databaseUrl;
+    appUrl = settings.ownerDatabaseUrl === undefined ? undefined : settings.databaseUrl;
+    backupFirst = settings.backupBeforeUpdate !== false;
   } catch (error) {
     if (error instanceof DesktopError) {
       err(error.message);
@@ -133,6 +159,13 @@ export async function runTwoStepReset(options: TwoStepResetOptions): Promise<num
     return 2;
   }
   const keys = keysInUse(folder, env);
+  if (keys.badPrevious > 0) {
+    // A mistyped previous key would count the set-ups it opens as lost.
+    err(
+      "OCULUS_SECRET_KEY_PREVIOUS has an entry that isn't a usable key. Fix it or remove it first; nothing was changed.",
+    );
+    return 2;
+  }
   if (keys.ids.size > MAX_KEPT_KEYS) {
     err(`OCULUS_SECRET_KEY_PREVIOUS names more than ${String(MAX_KEPT_KEYS)} keys.`);
     return 2;
@@ -154,11 +187,38 @@ export async function runTwoStepReset(options: TwoStepResetOptions): Promise<num
         lostFactors += use.factors;
         lostPeople += use.people;
       }
+      if (appUrl !== undefined) {
+        // As the launcher: never reset one database while the app uses another.
+        const app = openDatabase(appUrl, {
+          applicationName: "oculus-desktop-two-step-reset",
+          max: 1,
+        });
+        try {
+          if (!(await sameDatabase(db, app))) {
+            err(
+              "The owner's and the app's database addresses in desktop.json point at different databases. Fix desktop.json; nothing was changed.",
+            );
+            return 1;
+          }
+        } finally {
+          await app.close();
+        }
+      }
     } catch {
-      err("Can't reach the database. Check that PostgreSQL is running.");
+      err(
+        "Can't reach the database. Check that PostgreSQL is running and that the addresses in desktop.json are right.",
+      );
       return 1;
     }
     if (lostFactors === 0) {
+      if (!keys.current && keys.ids.size > 0) {
+        // Every set-up opens with a previous key, but there is no key in use:
+        // the launcher would still refuse, and there is nothing to revoke.
+        out(
+          `Nothing to reset: every two-step sign-in set-up opens with a key in OCULUS_SECRET_KEY_PREVIOUS. But there is no usable key in use (looked at ${keys.lookedAt}), so Oculus won't start: put that previous key back as the key in use.`,
+        );
+        return 0;
+      }
       out(
         "Nothing to reset: every two-step sign-in set-up opens with the secret key this computer has. Start Oculus as usual.",
       );
@@ -167,6 +227,10 @@ export async function runTwoStepReset(options: TwoStepResetOptions): Promise<num
 
     out(
       `${plural(lostFactors, "two-step sign-in set-up", "two-step sign-in set-ups")} (${plural(lostPeople, "person", "people")}) can't be opened with the secret key this computer has.`,
+    );
+    out(`The key was looked for in ${keys.lookedAt}.`);
+    out(
+      "If Oculus normally gets its key somewhere else (a shortcut or a service that sets OCULUS_SECRET_KEY), stop here and run this the same way. Close Oculus on this computer before going ahead.",
     );
     out(
       "Do this only if the secret key is truly lost: no backup, no USB drive, no other computer has it. If you find the key later, it won't bring these set-ups back.",
@@ -178,6 +242,35 @@ export async function runTwoStepReset(options: TwoStepResetOptions): Promise<num
     if (answer?.trim().toLowerCase() !== CONFIRMATION) {
       err("Nothing was changed.");
       return 1;
+    }
+
+    // A stuck install may not have this release's database changes yet (the
+    // launcher stops before updating): make them now, with its backup first.
+    let behind: boolean;
+    try {
+      const [table] = await db.rows<{ present: boolean }>(
+        sql`SELECT to_regclass('public.second_factor_key_losses') IS NOT NULL AS present`,
+      );
+      behind = table?.present !== true;
+    } catch {
+      err("Can't reach the database. Check that PostgreSQL is running. Nothing was changed.");
+      return 1;
+    }
+    if (behind) {
+      out("Oculus's database needs this release's changes before the reset can run.");
+      if (backupFirst && !(await backupBeforeUpdate(db, url, folder, env, out, err))) return 1;
+      try {
+        const migrated = await migrate({ connectionString: url, log: out });
+        out(`Updated the database (${String(migrated.applied.length)} change(s)).`);
+      } catch (error) {
+        const code = (error as { code?: unknown }).code;
+        err(
+          code === "42501"
+            ? "The database refused the update: this needs the database owner's account (ownerDatabaseUrl in desktop.json, with its password in your pgpass file). No set-up was revoked."
+            : "Couldn't update the database, so no set-up was revoked. Check that this is the newest Oculus and that PostgreSQL is running, then try again.",
+        );
+        return 1;
+      }
     }
 
     let result: Awaited<ReturnType<typeof revokeLostKeySecondFactors>>;
