@@ -1,7 +1,8 @@
 -- Loans in and out, and condition checks (T-018b with T-018a and S-013,
--- D-118; core: loans.ts and condition-checks.ts, D-044). Numbered 0070:
--- above main's 0058 and every number reserved on the work board (up to
--- Chat AA's 0067, with room to spare); the runner allows gaps.
+-- D-118; core: loans.ts and condition-checks.ts, D-044). Numbered 0119
+-- (built as 0070): above main's highest and every number reserved in
+-- SPRINT.md when it merged; the runner allows gaps, but refuses a file
+-- numbered below one already applied.
 --
 -- STAFF ONLY: loans name lenders, borrowers, values, insurance and dates;
 -- condition checks name checkers. The public reader (D-080) has no

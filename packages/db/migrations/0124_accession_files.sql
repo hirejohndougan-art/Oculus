@@ -1,5 +1,5 @@
 -- Scanned deeds of gift kept with their accession (T-066a, D-130). Numbered
--- 0075 (reserved in docs/SPRINT.md); built on T-018b's branch (0070).
+-- 0124 (built as 0075; reserved in docs/SPRINT.md), after T-018b's loans (0119).
 --
 -- A deed scan is a file like a digital asset's (M-002, D-086): the bytes
 -- are the organization's content-addressed copy under OCULUS_FILES_DIR,

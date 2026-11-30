@@ -1,0 +1,175 @@
+/**
+ * IIIF Image API renderings of a stored image (T-058c2, D-136): what the
+ * public routes (T-058c3) answer for a file they have already decided may
+ * be shown. Nothing here checks who may see the file: the caller does,
+ * exactly as for the file itself (T-058a, D-131).
+ *
+ * - **The image's size** comes from its header only (as thumbnails', T-072
+ *   review B2): the sniffed type's own header, within the decoders' limits
+ *   (`THUMBNAIL_LIMITS`, the same as a thumbnail's source), or no image
+ *   service at all (`not_an_image`, `too_large`).
+ * - **The request** is checked by core (`iiifImageRequest`): the spec's
+ *   400 or 501, before anything is read or decoded.
+ * - **Rendering** is the thumbnail decoder process's (`renderRegion`): the
+ *   same queue, time limit and memory cap, the job checked again there.
+ * - **The cache** keeps only renderings `info.json` lists (`iiifListed`:
+ *   its sizes and tiles), by the content and the request's canonical form,
+ *   beside the copies, moved to the trash with them (file-store.ts).
+ *   Anything else is rendered every time it is asked for, and the decoder's
+ *   queue (`busy`) bounds how often.
+ */
+import { closeSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  iiifImageInformation,
+  iiifImageRequest,
+  iiifListed,
+  IIIF_OUTPUT_LIMITS,
+  type IiifImageInformation,
+  type IiifImageRequest,
+  type ImageSize,
+  type OrganizationId,
+} from "@oculus/core";
+import type { FileStore } from "./file-store.js";
+import {
+  imageDimensions,
+  THUMBNAIL_HEADER_BYTES,
+  THUMBNAIL_LIMITS,
+  THUMBNAIL_TYPES,
+  withinLimits,
+} from "./thumbnail-worker.js";
+import type { ThumbnailRenderer } from "./thumbnails.js";
+
+/** A stored file the caller may show: its content and sniffed type. */
+export interface IiifSource {
+  readonly organizationId: OrganizationId;
+  readonly sha256: string;
+  readonly size: number;
+  readonly mediaType: string;
+}
+
+/** Why there is no image service for a file, or no rendering of one request. */
+export type IiifProblem =
+  /** Not a JPEG, PNG, GIF or WebP, or its header doesn't say its size. */
+  | "not_an_image"
+  /** Past the decoders' limits: no image service. */
+  | "too_large"
+  /** The stored copy is missing or not right. */
+  | "missing_copy"
+  /** The decoder refused or couldn't decode this image. */
+  | "unrenderable"
+  /** The decoder is busy, too slow or failed: try again later. */
+  | "busy";
+
+export type IiifResult<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly problem: IiifProblem }
+  | {
+      readonly ok: false;
+      readonly problem: "bad_request";
+      readonly status: 400 | 501;
+      readonly code: string;
+    };
+
+/** The image's full size from its header, or why there is none. */
+async function sizeOf(store: FileStore, source: IiifSource): Promise<IiifResult<ImageSize>> {
+  if (!THUMBNAIL_TYPES.has(source.mediaType)) return { ok: false, problem: "not_an_image" };
+  const head = await store.readContent(
+    source.organizationId,
+    source.sha256,
+    source.size,
+    THUMBNAIL_HEADER_BYTES,
+  );
+  if (head === undefined) return { ok: false, problem: "missing_copy" };
+  const size = imageDimensions(source.mediaType, head);
+  if (size === undefined || size.width < 1 || size.height < 1) {
+    return { ok: false, problem: "not_an_image" };
+  }
+  if (!withinLimits(size, THUMBNAIL_LIMITS)) return { ok: false, problem: "too_large" };
+  return { ok: true, value: { width: size.width, height: size.height } };
+}
+
+/** `info.json` for the file served at `id` (the image service's base URI). */
+export async function iiifInformation(
+  store: FileStore,
+  source: IiifSource,
+  id: string,
+): Promise<IiifResult<IiifImageInformation>> {
+  const size = await sizeOf(store, source);
+  if (!size.ok) return size;
+  return { ok: true, value: iiifImageInformation(id, size.value, IIIF_OUTPUT_LIMITS) };
+}
+
+/** The cache key of a rendering: 32 hex digits of its canonical form's SHA-256. */
+export function iiifCacheKey(canonical: string): string {
+  return createHash("sha256").update(canonical, "utf8").digest("hex").slice(0, 32);
+}
+
+/** One rendering: its JPEG bytes and the request's canonical form (for a `Link` header). */
+export interface IiifImage {
+  readonly jpeg: Uint8Array;
+  readonly canonical: string;
+  readonly cached: boolean;
+}
+
+/** Renders (or reads from the cache) one Image API request of the file. */
+export async function iiifImage(
+  store: FileStore,
+  renderer: ThumbnailRenderer,
+  source: IiifSource,
+  request: IiifImageRequest,
+): Promise<IiifResult<IiifImage>> {
+  const size = await sizeOf(store, source);
+  if (!size.ok) return size;
+  const answer = iiifImageRequest(request, size.value, IIIF_OUTPUT_LIMITS);
+  if (!answer.ok) {
+    return {
+      ok: false,
+      problem: "bad_request",
+      status: answer.refusal.status,
+      code: answer.refusal.code,
+    };
+  }
+  const rendering = answer.value;
+  const listed = iiifListed(rendering, size.value, IIIF_OUTPUT_LIMITS);
+  const key = iiifCacheKey(rendering.canonical);
+  if (listed) {
+    const cached = await store
+      .readIiifImage(source.organizationId, source.sha256, key)
+      .catch(() => undefined);
+    if (cached !== undefined) {
+      return { ok: true, value: { jpeg: cached, canonical: rendering.canonical, cached: true } };
+    }
+  }
+  if (renderer.renderRegion === undefined) return { ok: false, problem: "busy" };
+  const fd = await store.openContentDescriptor(source.organizationId, source.sha256, source.size);
+  if (fd === undefined) return { ok: false, problem: "missing_copy" };
+  let result: Awaited<ReturnType<NonNullable<ThumbnailRenderer["renderRegion"]>>>;
+  try {
+    result = await renderer.renderRegion(
+      source.mediaType,
+      { fd },
+      {
+        ...rendering.region,
+        width: rendering.size.width,
+        height: rendering.size.height,
+      },
+    );
+  } catch {
+    result = { ok: false, code: "failed" };
+  } finally {
+    closeSync(fd);
+  }
+  if (!result.ok) {
+    return {
+      ok: false,
+      problem: result.code === "refused" || result.code === "killed" ? "unrenderable" : "busy",
+    };
+  }
+  if (listed) {
+    await store
+      .writeIiifImage(source.organizationId, source.sha256, key, result.jpeg)
+      .catch(() => undefined);
+  }
+  return { ok: true, value: { jpeg: result.jpeg, canonical: rendering.canonical, cached: false } };
+}

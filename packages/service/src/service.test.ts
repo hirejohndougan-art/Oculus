@@ -3,7 +3,7 @@
 // are clean issues, deletion leaves a tombstone, races between two
 // connections resolve cleanly, and no other database role can write around
 // the service.
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   newOrganizationId,
   newRecordId,
@@ -164,6 +164,11 @@ async function ready(): Promise<void> {
   ALICE = actorOf(p.alice);
   BOB = actorOf(p.bob);
 }
+
+// Warm the setup before the first test, under the suite's longer hook limit
+// (U-008). A failure stays in `setup`, so with no database each test still
+// fails on its own when it calls ready().
+beforeAll(() => ready().catch(() => undefined));
 
 let people_: Promise<{ folks: People; alice: UserId; bob: UserId }> | undefined;
 
@@ -1615,6 +1620,58 @@ describe("creating records", () => {
     const [versions] = await s.owner.rows<{ n: number }>(sql`
       SELECT count(*)::integer AS n FROM public.record_versions WHERE organization_id = ${org}::uuid`);
     expect(versions?.n).toBe(0);
+  });
+
+  // T-012b: every record names its template. The service's own keyless
+  // refusals were removed; core's validateRecord now answers on each path.
+  const keyless = (): Record<string, unknown> => {
+    const draft: Record<string, unknown> = { ...objectDraft() };
+    Reflect.deleteProperty(draft, "templateKey");
+    return draft;
+  };
+  const stored = async (org: OrganizationId) => {
+    const [count] = await s.owner.rows<{ n: number }>(sql`
+      SELECT count(*)::integer AS n FROM public.record_versions WHERE organization_id = ${org}::uuid`);
+    return count?.n;
+  };
+
+  it("refuses to make a record that names no template, and stores nothing", async () => {
+    await ready();
+    const org = await organization();
+    expect(codes(await service.createRecord(ctx(org), keyless()))).toEqual([
+      "template_key_required",
+    ]);
+    expect(await stored(org)).toBe(0);
+  });
+
+  it("refuses an update that takes the template's name off a record, and stores nothing", async () => {
+    await ready();
+    const org = await organization();
+    const record = await create(org, objectDraft());
+    expect(
+      codes(await service.updateRecord(ctx(org), record.id, keyless(), { expectedVersion: 1 })),
+    ).toEqual(["template_key_required"]);
+    expect(await stored(org)).toBe(1);
+    expect(ok(await readStoredRecord(s.owner, org, record.id)).record.templateKey).toBe(
+      record.templateKey,
+    );
+  });
+
+  it("the dry run of a new record that names no template says so", async () => {
+    await ready();
+    const org = await organization();
+    const check = ok(await service.checkRecord(ctx(org), keyless()));
+    expect(check.issues.map((i) => i.code)).toEqual(["template_key_required"]);
+    expect(await stored(org)).toBe(0);
+  });
+
+  it("the dry run of an update that names no template says so", async () => {
+    await ready();
+    const org = await organization();
+    const record = await create(org, objectDraft());
+    const check = ok(await service.checkRecord(ctx(org), keyless(), { recordId: record.id }));
+    expect(check.issues.map((i) => i.code)).toEqual(["template_key_required"]);
+    expect(await stored(org)).toBe(1);
   });
 
   it("a number another record holds rolls the whole save back, record and version included", async () => {

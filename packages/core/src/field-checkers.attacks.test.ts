@@ -54,6 +54,7 @@ function record(fields: Record<string, unknown>): CatalogRecord {
     id: ID,
     title: "Depot",
     organizationId: ORG,
+    templateKey: "t",
     createdAt: T,
     updatedAt: T,
     fields,
