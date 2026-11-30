@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:57 CT — W4 (sprint) — T-035b2 Pending changes: staff API routes
+- Result: built, not reviewed (branch autopilot/T-035b2, bb4f5d8, on autopilot/T-035b1)
+- What changed: `POST /api/records/:id/proposals`, `GET /api/proposals[/:changeId]`, `POST /api/proposals/:changeId/approve|reject|withdraw`.
+- Decisions: none (D-140)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); new API tests passed, typecheck and lint clean
+- Next: T-049 (review queue screen) is now unblocked once T-035 is merged. For John: nothing new.
+
 ## 2026-11-30 03:57 CT — W2 (sprint) — T-019d3 Site passwords: admin screens
 - Result: built, not reviewed (branch autopilot/T-019d3, 0ff5935; base autopilot/T-019d2)
 - What changed: a locked site shows a password page in place of its screens (frame/SiteLock.tsx); System settings › Sites gets a Password column to set (typed twice), change or remove a site's password with the password re-entry form (settings/SitePassword.tsx); the audit trail shows site password events to whole-organization viewers.
