@@ -590,3 +590,14 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+export {
+  listDeedTemplates,
+  readDeedTemplateRow,
+  readDeedTemplateVersion,
+  insertDeedTemplate,
+  saveDeedTemplateVersion,
+  changeDeedTemplateStatus,
+  readSiteDeedTemplates,
+  replaceSiteDeedTemplates,
+} from "./deed-templates.js";
+export type { StoredDeedTemplate, DeedTemplateStatus } from "./deed-templates.js";

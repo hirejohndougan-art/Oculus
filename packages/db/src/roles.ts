@@ -122,6 +122,13 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Stored OAI-PMH datestamps (S-041, D-108): made and moved by the
   // background pass; a record that stops being shown is marked, never deleted.
   oai_datestamps: ["INSERT", "UPDATE"],
+  // Deed of gift templates (T-069c, D-145): made and moved along (UPDATE
+  // also for their row lock), versions and events only ever added, a
+  // site's offered set replaced (DELETE then INSERT).
+  deed_templates: ["INSERT", "UPDATE"],
+  deed_template_versions: ["INSERT"],
+  deed_template_events: ["INSERT"],
+  deed_template_sites: ["INSERT", "DELETE"],
 });
 
 /**
