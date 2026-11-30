@@ -8,18 +8,17 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { createServer, type Server } from "node:net";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { request } from "node:http";
+import { privateTempFolder } from "./desktop-folder.fixtures.js";
 import type { UserId } from "@oculus/core";
 import { migrate, openDatabase, setUpFirstInstall, sql } from "@oculus/db";
 import {
@@ -66,7 +65,7 @@ async function setUpDatabase(dir?: string): Promise<{ database: TestDatabase; us
 let filesFolder: string;
 
 beforeAll(async () => {
-  filesFolder = mkdtempSync(join(tmpdir(), "oculus-desktop-cli-files-"));
+  filesFolder = privateTempFolder("oculus-desktop-cli-files-");
   setUp = (await setUpDatabase()).database;
   empty = await freshDatabase();
 }, 120_000);
@@ -78,7 +77,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), "oculus-desktop-cli-"));
+  folder = privateTempFolder("oculus-desktop-cli-");
   adminDir = join(folder, "admin-build");
   mkdirSync(adminDir);
   writeFileSync(join(adminDir, "index.html"), "<!doctype html><title>Invented admin</title>");
