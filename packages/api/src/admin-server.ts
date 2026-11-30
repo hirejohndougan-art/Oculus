@@ -445,7 +445,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     // John (2026-11-30, S-040b): warn and keep running, never refuse to
     // start. The record for log tools, and one plain line for people.
     log({ event: "startup_warning", code: "files_not_scanned" });
-    (options.warn ?? warnOnStderr)(SCANNING_OFF_WARNING);
+    try {
+      (options.warn ?? warnOnStderr)(SCANNING_OFF_WARNING);
+    } catch {
+      // A warning can't stop the start, whoever writes it (review, W17).
+    }
   }
   // Uploads over the scanner's limit are refused while scanning is on
   // (S-040 review S1): the file cap is then really the scanner's.

@@ -609,8 +609,9 @@ describe("virus scanning off (S-040b)", () => {
             clean: 0,
             rescanning: 0,
             pending: 0,
-            notYetScanned: 0,
-            tooLarge: 0,
+            unscanned: 0,
+            tooLargeToScan: 0,
+            failedTooLarge: 0,
             failed: 0,
             infected: 0,
           },
@@ -621,7 +622,34 @@ describe("virus scanning off (S-040b)", () => {
     expect(
       await screen.findByText(/Virus scanning is off: uploaded files are served/),
     ).toBeTruthy();
-    expect(screen.getAllByRole("link", { name: "Virus scanning" }).length).toBeGreaterThan(0);
+    // The tab's link and the warning's own.
+    expect(screen.getAllByRole("link", { name: "Virus scanning" })).toHaveLength(2);
+  });
+
+  it("is left to the Virus scanning tab on that tab, which says it itself", async () => {
+    fakeServer({
+      "GET /api/me": [200, admin],
+      "GET /api/system/file-scans": [
+        200,
+        {
+          scanning: false,
+          counts: {
+            clean: 0,
+            rescanning: 0,
+            pending: 0,
+            unscanned: 0,
+            tooLargeToScan: 0,
+            failedTooLarge: 0,
+            failed: 0,
+            infected: 0,
+          },
+        },
+      ],
+    });
+    renderAt("/settings/files");
+    expect(await screen.findByText(/Scanning is off: uploaded files are not scanned/)).toBeTruthy();
+    expect(screen.queryByText(/Virus scanning is off: uploaded files are served/)).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Virus scanning" })).toHaveLength(1);
   });
 
   it("says nothing while scanning is on", async () => {
@@ -635,8 +663,9 @@ describe("virus scanning off (S-040b)", () => {
             clean: 1,
             rescanning: 0,
             pending: 0,
-            notYetScanned: 0,
-            tooLarge: 0,
+            unscanned: 0,
+            tooLargeToScan: 0,
+            failedTooLarge: 0,
             failed: 0,
             infected: 0,
           },

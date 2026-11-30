@@ -308,6 +308,21 @@ describe("the startup checks", () => {
     expect(quiet).toEqual([]);
   });
 
+  it("still starts when the plain warning can't be written (S-040b review)", async () => {
+    const production = { ...DEV, NODE_ENV: "production", OCULUS_CLIENT_ADDRESS: "direct" };
+    const started = await buildAdminServer({
+      db,
+      env: production,
+      adminFiles: files,
+      deliverReset: () => Promise.resolve(),
+      log: () => undefined,
+      warn: () => {
+        throw new Error("standard error is closed");
+      },
+    });
+    await started.close();
+  });
+
   it("makes the SMTP sender from the environment in production, and refuses the development one", async () => {
     const production = { ...DEV, NODE_ENV: "production", OCULUS_CLIENT_ADDRESS: "direct" };
     const smtp = {
