@@ -395,7 +395,8 @@ describe("a deed marked signed in the change log (T-066c)", () => {
     const lamp = await makeObject(w, w.a, w.a1, "An invented second lamp");
     const id = await accession(w.db, w.a, w.root, "2026.002", [lamp.id]);
     await resave(id, w.root, (d) => {
-      const { deedSignedOn: _dropped, ...rest } = d;
+      const rest = { ...d };
+      delete rest.deedSignedOn;
       return { ...rest, deedStatus: "sent" };
     });
     await resave(id, w.manager, (d) => ({
@@ -434,7 +435,8 @@ describe("a deed marked signed in the change log (T-066c)", () => {
 
     // Not signed any more: no signing on the panel.
     await resave(id, w.donor, (d) => {
-      const { deedSignedOn: _dropped, ...rest } = d;
+      const rest = { ...d };
+      delete rest.deedSignedOn;
       return { ...rest, deedStatus: "missing" };
     });
     const unsigned = await send(`/api/records/${lamp.id}/deed-of-gift`, { as: "manager" });
