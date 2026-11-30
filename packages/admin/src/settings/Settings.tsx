@@ -77,6 +77,26 @@ export interface SettingsContext {
 }
 
 /** The frame of System settings: its title, its tabs and the page under them. */
+/**
+ * Virus scanning off (S-040b, D-113): John (2026-11-30) chose to warn and
+ * keep running, never refuse to start. Every System settings page says so
+ * while no scanner is set up. The same query as the Virus scanning tab.
+ */
+function ScanningOffWarning() {
+  const status = useQuery({
+    queryKey: ["file-scans"],
+    queryFn: () => api<{ readonly scanning: boolean }>("/api/system/file-scans"),
+  });
+  if (status.data?.scanning !== false) return null;
+  return (
+    <Note tone="amber">
+      Virus scanning is off: uploaded files are served without being scanned. Whoever runs Oculus
+      can turn it on by installing ClamAV and setting OCULUS_CLAMD_SOCKET (or OCULUS_CLAMD_HOST).{" "}
+      <NavLink to="/settings/files">Virus scanning</NavLink>
+    </Note>
+  );
+}
+
 export function SettingsLayout() {
   const { me } = useOutletContext<FrameContext>();
   if (!me.systemAdmin) {
@@ -95,6 +115,7 @@ export function SettingsLayout() {
     <>
       <div>
         <h1 className={records.pageTitle}>System settings</h1>
+        <ScanningOffWarning />
         <p className={records.lead}>
           Settings for the whole of Oculus, for every organization and site. Only system managers
           see these. Adding or renaming a site and changing the sign-in rules ask for your password
