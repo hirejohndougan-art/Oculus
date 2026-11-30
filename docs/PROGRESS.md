@@ -9,6 +9,23 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: safe; two test gaps closed; notes: the tile route's check order, no manifest for shared items, renderings cached under the home organization
 - Gate: PASS · tests_passing 5837 (floor was 5826; an earlier run counted 5738 against a floor of 5743, main's floor having run ahead of the count for a while) · npm audit clean
 - Next: S-089b; the chains waiting on T-066a and T-019d3
+## 2026-11-30 15:44 CT — W14 — T-070 "View public site" button in the admin (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-070 (Chat I's autopilot/T-070, built 2026-11-25, with today's main; D-109, server rule 13). Three hand merges: server.ts (the home page's headers beside the IIIF ones and T-058f's CORS reset), Settings.tsx (the Public site and Password columns both kept), Frame.tsx (the button beside the site lock). No other code change; D-109 corrected.
+- Decisions: D-109 amended (review note for T-080 and T-080f)
+- Review: full. A fresh subagent reviewed the whole diff against today's main: safe, no real finding (the link can only be a checked bare origin, `GET /api/me` gives an address only with a site it already lists, the page answers only `GET`/`HEAD` of `/` on a listed public origin). Own bug and security check: nothing further.
+- Gate: PASS · tests_passing 5935 (was 5920) · npm audit clean. A first run failed in 58 desktop tests that have nothing to do with this branch: this worker's temporary folder was mode 777 without the sticky bit, which S-034c's settings-folder check refuses; with 1777 the gate passes (filed as S-100). The full gate passed on this branch with main as of 15:45 CT (5890 tests); main moved again during the run, and after that last merge (docs only on this side): typecheck and lint of every package, Prettier, and the api and admin tests of the files this change touches passed; the baseline is main's plus this change's 15 tests. Also: the full gate run on main after T-058e's merge (at ff7a4ce6) passed with 5579 tests.
+- Next: T-071 (public sites on the desktop, on T-070), or the next built branch in dependency order
+
+## 2026-11-30 15:58 CT — W11 — T-067a Online deed form: the decision, and answers and signatures in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-067a (W5's autopilot/T-067a with main). Review fixes in `packages/core/src/deed-submissions.ts` (and one in `deed-templates.ts`): only a question's own kind of empty answer; text must show something (invisible characters alone refused); typed signatures only where offered; a drawn stroke must move; own-key lookups, and no block named `constructor` or `prototype`; the reader's limit fits full signatures; `canonicalJson` refuses what JSON can't hold; US numbers with `+1` only. Notes left on T-067b and T-067c1.
+- Decisions: D-150 amended (the answer and signature rules above)
+- Review: full. First independent review: the three things the builder asked about hold; six medium or low defects, fixed. Second, after the fixes: the blank-text check still passed lone variation selectors and joiners (fixed), two weak tests (fixed); the rest sound.
+- Gate: PASS on this branch with main merged in: 5,786 passing, of which 19 are this change's. Main's floor at that merge was 5,774, 7 more than the 5,767 tests main really had: the floors added up by hand after merges of main have drifted. So W11 sets the floor from this measured count plus what main's floor has gained since, not main's floor plus 19. (An earlier run of this gate failed 58 desktop tests only because W11's own temporary folder was world-writable without the sticky bit, which S-034c's new settings check rightly refuses; fixed with chmod 1777, nothing wrong in the code.) After the last merges of main: Prettier, the type check and the deed tests · tests_passing 5786 measured (floor was 5774) · npm audit clean
+- Next: T-067b needs T-069f (the T-069 chain: T-069c waits on the T-066 chain)
+
+## 2026-11-30 16:20 CT — F1 — S-077 The file jobs' views: every kind of file, whatever order the branches merge in
 
 ## 2026-11-30 16:06 CT — W19 — S-089b1 IIIF routes: a rate bucket of the tiles' own
 - Result: built, not reviewed
