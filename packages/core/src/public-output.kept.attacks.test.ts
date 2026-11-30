@@ -3,6 +3,7 @@
 // now. Before D-054 `records` and `templateFor` were optional, and each of
 // these published a value that was no longer public.
 import { describe, expect, it } from "vitest";
+import { registryOf } from "./template-registry.fixtures.js";
 import {
   effectiveRecord,
   publicOutput,
@@ -11,6 +12,7 @@ import {
   type FieldTemplate,
   type PublicOutput,
   type PublicRecord,
+  type TemplateRegistry,
   type Validated,
 } from "./index.js";
 import {
@@ -21,7 +23,6 @@ import {
   ORG,
   RIGHTS_ENTRY,
   TPL,
-  noAccessions,
   record,
   template,
 } from "./public-output.fixtures.js";
@@ -47,7 +48,7 @@ function staffCreator(key = "out"): FieldTemplate {
 function keep(
   id: CatalogRecord["id"],
   records: readonly CatalogRecord[],
-  lookup: (r: CatalogRecord) => FieldTemplate,
+  lookup: TemplateRegistry,
 ) {
   const built = effectiveRecord(id, records, lookup);
   if (!built.ok) throw new Error(JSON.stringify(built.issues));
@@ -87,7 +88,7 @@ describe("a kept view published without the catalog as it is now (S-010, D-054)"
       rights: { uri: CNE },
       creator: "SECRET-own-creator",
     });
-    const view = keep(item.id, [item], () => tpl);
+    const view = keep(item.id, [item], registryOf(tpl));
     expect(view.fields.creator).toBe("SECRET-own-creator");
     tpl = staffCreator();
     refusedWithoutNow(view, "SECRET");
@@ -95,28 +96,26 @@ describe("a kept view published without the catalog as it is now (S-010, D-054)"
     const recordsOnly = publish(view, { records: [item] });
     expect(codes(recordsOnly)).toEqual(["templates_unknown"]);
     expect(JSON.stringify(recordsOnly)).not.toContain("SECRET");
-    const templatesOnly = publish(view, { templateFor: () => tpl });
+    const templatesOnly = publish(view, { templateFor: registryOf(tpl) });
     expect(codes(templatesOnly)).toEqual(["records_unknown"]);
     expect(JSON.stringify(templatesOnly)).not.toContain("SECRET");
     // With both, the change itself is caught.
-    const now = publish(view, { records: [item], templateFor: () => tpl });
+    const now = publish(view, { records: [item], templateFor: registryOf(tpl) });
     expect(codes(now)).toEqual(["template_changed"]);
     expect(JSON.stringify(now)).not.toContain("SECRET");
   });
 
   it("refuses a value inherited from a parent whose template changed after the view was kept", () => {
-    let fondsTemplate = template(TPL.fields, "fonds");
     const fonds = record(
       "archival_unit",
       "Fonds",
       { rights: { uri: CNE }, creator: "SECRET-parent-creator" },
-      { level: "fonds" },
+      { level: "fonds", templateKey: "fonds" },
     );
     const item = record("archival_unit", "Item", {}, { level: "item", parentId: fonds.id });
-    const lookup = (r: CatalogRecord) => (r.id === fonds.id ? fondsTemplate : TPL);
-    const view = keep(item.id, [item, fonds], lookup);
+    const view = keep(item.id, [item, fonds], registryOf(TPL, template(TPL.fields, "fonds")));
     expect(view.fields.creator).toBe("SECRET-parent-creator");
-    fondsTemplate = staffCreator("fonds");
+    const lookup = registryOf(TPL, staffCreator("fonds"));
     refusedWithoutNow(view, "SECRET");
     const now = publish(view, { records: [item, fonds], templateFor: lookup });
     expect(codes(now)).toEqual(["template_changed"]);
@@ -137,11 +136,11 @@ describe("a kept view published without the catalog as it is now (S-010, D-054)"
       { level: "fonds" },
     );
     const item = record("archival_unit", "Item", {}, { level: "item", parentId: fonds.id });
-    const view = keep(item.id, [item, fonds, other], () => TPL);
+    const view = keep(item.id, [item, fonds, other], registryOf(TPL));
     expect(view.fields.creator).toBe("SECRET-old-parent");
     const moved = { ...item, parentId: other.id } as CatalogRecord;
     refusedWithoutNow(view, "SECRET");
-    const now = publish(view, { records: [moved, fonds, other], templateFor: () => TPL });
+    const now = publish(view, { records: [moved, fonds, other], templateFor: registryOf(TPL) });
     expect(codes(now)).toEqual(["record_changed"]);
     expect(now.ok ? [] : now.issues[0]?.path).toEqual(["records", item.id]);
     expect(JSON.stringify(now)).not.toContain("SECRET");
@@ -155,10 +154,10 @@ describe("a kept view published without the catalog as it is now (S-010, D-054)"
       { level: "fonds" },
     );
     const item = record("archival_unit", "Item", {}, { level: "item", parentId: fonds.id });
-    const view = keep(item.id, [item, fonds], () => TPL);
+    const view = keep(item.id, [item, fonds], registryOf(TPL));
     refusedWithoutNow(view, "SECRET");
     for (const left of [[fonds], [item], []]) {
-      const now = publish(view, { records: left, templateFor: () => TPL });
+      const now = publish(view, { records: left, templateFor: registryOf(TPL) });
       expect(codes(now)).toEqual(["record_changed"]);
       expect(JSON.stringify(now)).not.toContain("SECRET");
     }
@@ -166,8 +165,8 @@ describe("a kept view published without the catalog as it is now (S-010, D-054)"
 
   it("refuses records or templateFor given as null or the wrong kind of thing", () => {
     const item = record("archival_unit", "Item", { rights: { uri: CNE }, creator: "Public" });
-    const view = keep(item.id, [item], () => TPL);
-    expect(codes(publish(view, { records: null, templateFor: () => TPL }))).toEqual([
+    const view = keep(item.id, [item], registryOf(TPL));
+    expect(codes(publish(view, { records: null, templateFor: registryOf(TPL) }))).toEqual([
       "invalid_options",
     ]);
     expect(codes(publish(view, { records: [item], templateFor: null }))).toEqual([
@@ -180,30 +179,34 @@ describe("a kept view published without the catalog as it is now (S-010, D-054)"
       rights: { uri: CNE },
       creator: "Public creator",
     });
-    const view = keep(item.id, [item], () => TPL);
-    const result = publish(view, { records: [item], templateFor: () => structuredClone(TPL) });
+    const view = keep(item.id, [item], registryOf(TPL));
+    const result = publish(view, {
+      records: [item],
+      templateFor: registryOf(structuredClone(TPL)),
+    });
     if (!result.ok) throw new Error(JSON.stringify(result.issues));
     expect(result.value.dublinCore.creator).toEqual(["Public creator"]);
   });
 
-  it("refuses a templateFor that now returns a Proxy or an invalid template", () => {
+  it("refuses a templateFor that isn't a registry: a lookup function, a Proxy or a template", () => {
     const item = record("archival_unit", "Item", { rights: { uri: CNE }, creator: "SECRET-c" });
-    const view = keep(item.id, [item], () => TPL);
-    for (const given of [new Proxy(TPL, {}), { key: "out" }, { ...TPL, fields: "SECRET" }]) {
-      const result = publish(view, { records: [item], templateFor: () => given });
-      expect(codes(result)).toEqual(["template_changed"]);
+    const view = keep(item.id, [item], registryOf(TPL));
+    for (const given of [() => TPL, new Proxy(registryOf(TPL), {}), TPL, { size: 1 }]) {
+      const result = publish(view, { records: [item], templateFor: given });
+      expect(codes(result)).toEqual(["invalid_options"]);
+      expect(result.ok ? [] : result.issues[0]?.path).toEqual(["templateFor"]);
       expect(JSON.stringify(result)).not.toContain("SECRET");
     }
   });
 
   it("refuses records that list the record twice", () => {
     const item = record("archival_unit", "Item", { rights: { uri: CNE }, creator: "SECRET-c" });
-    const view = keep(item.id, [item], () => TPL);
+    const view = keep(item.id, [item], registryOf(TPL));
     for (const twice of [
       [item, item],
       [item, { ...item, title: "SECRET-copy" }],
     ]) {
-      const result = publish(view, { records: twice, templateFor: () => TPL });
+      const result = publish(view, { records: twice, templateFor: registryOf(TPL) });
       expect(codes(result)).toEqual(["record_changed"]);
       expect(JSON.stringify(result)).not.toContain("SECRET");
     }
@@ -217,38 +220,11 @@ describe("a kept view published without the catalog as it is now (S-010, D-054)"
       { rights: { uri: CNE } },
       { represents: object.id },
     );
-    const view = keep(asset.id, [asset, object], () => TPL);
+    const view = keep(asset.id, [asset, object], registryOf(TPL));
     for (const records of [null, {}, "records", new Proxy([asset, object], {})]) {
-      const result = publish(view, { records, templateFor: () => TPL });
+      const result = publish(view, { records, templateFor: registryOf(TPL) });
       expect(codes(result)).toEqual(["invalid_options"]);
       expect(result.ok ? [] : result.issues[0]?.path).toEqual(["records"]);
     }
-  });
-
-  it("reads one snapshot of a records list: a templateFor that edits the list changes nothing", () => {
-    const object = record("object", "Vase", { rights: { uri: CNE } });
-    const asset = record(
-      "digital_asset",
-      "Scan",
-      { rights: { uri: CNE } },
-      { represents: object.id },
-    );
-    const view = keep(asset.id, [asset, object], () => TPL);
-    const list: CatalogRecord[] = [asset, object];
-    const editing = () => {
-      // Drops what the asset represents once the ancestry has been checked.
-      list.length = 1;
-      return TPL;
-    };
-    const result = publicOutput(view, CREATOR_MAP, {
-      baseUrl: BASE,
-      accessions: noAccessions(ORG, [asset, object]),
-      published: [view.id],
-      checkers: CHECKERS,
-      records: list,
-      templateFor: editing,
-    });
-    expect(codes(result)).toEqual([]);
-    expect(list).toHaveLength(1);
   });
 });
