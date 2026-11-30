@@ -73,6 +73,12 @@ Add a short PROGRESS.md entry at the top (session = your name, Result: built, no
 
 Take built branches **one at a time**, in dependency order (a branch before anything built on top of it). For each:
 
+**Two levels of review (John, 2026-11-30 12:29 CT, to save usage).** Re-read this section before each review claim. Decide the level from the branch's diff and task line, and write it in the claim ("Reviewing (W3, …, full)" or "…, light"):
+
+- **Full review: steps 1–8 below, unchanged,** if the task is marked `(risky)` or the diff touches any of: sign-in, sessions, roles, permissions or invitations; passwords, tokens, keys or crypto; anything that decides what reaches public output, the public host or OAI/IIIF/EAD exports (the published/private boundary); uploads, stored files, file paths, virus scanning or the purge; outbound requests; database migrations, triggers, grants or SECURITY DEFINER functions; deleting, moving or overwriting records; concurrency, locks or time limits; the update and restore tools. **When in doubt, full.**
+- **Light review for everything else** (admin screens that only call existing checked routes, themes and theme data, docs, tests, starter content, layout and styling): do steps 1, 2, 4, 6, 7 and 8, and skip steps 3 and 5 (no independent subagent, no separate security pass). The bug check in step 4 still covers wrong results, crashes, edge cases and accessibility. If the bug check turns up anything in the full-review list, switch to a full review.
+
+
 1. **Claim the review** on its ROADMAP line: `Reviewing (W3, <date time>)`. Commit "Review claim <id> (W3)" and push main; on rejection pull and pick another.
 2. Pull main and merge it into `integrate-<id>`. **Renumber** the branch's migrations and decision entries above main's highest if needed, and fix every reference.
 3. **Independent review:** start a separate subagent that has not seen the work, give it only `git diff main...integrate-<id>`, the task line and AUTOPILOT.md step i's instruction. For branches whose notes say they had reviews before, still review what changed since.
