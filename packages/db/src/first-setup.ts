@@ -284,7 +284,7 @@ export async function databaseBeforeSetup(
  * everything in `public` is something the applied migrations make, as they
  * make it (`foreignPublicObjects`, S-055: no table, function or trigger of
  * someone else's), the catalog's fingerprint is the one the applied files
- * were seen to leave (`fingerprints`, S-080 and D-183: no constraint,
+ * were seen to leave (`fingerprints`, S-080 and D-190: no constraint,
  * default, column, index, row security or view text of someone else's),
  * everything in `public` has the one owner and nothing there is granted to
  * PUBLIC (`otherOwnersAndOpenGrants`), and no table holds a row but the
@@ -352,7 +352,7 @@ export async function checkBeforeSetup(
 }
 
 /**
- * How the catalog differs from what the applied files leave (S-080, D-183):
+ * How the catalog differs from what the applied files leave (S-080, D-190):
  * `different constraints` and the like, or that no fingerprint is known for
  * these files (they aren't this release's own, each with the hash the
  * fingerprint was made from). Empty when the catalog is the migrations'.

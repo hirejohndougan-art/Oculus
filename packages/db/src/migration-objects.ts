@@ -43,7 +43,7 @@
  * text, a function's argument types and a condition's brackets. Those can't
  * be read reliably from SQL text, so `checkBeforeSetup` compares the
  * catalog itself with a checked-in fingerprint next (catalog-fingerprint.ts,
- * S-080 and D-183), then owners, grants to PUBLIC and rows already there.
+ * S-080 and D-190), then owners, grants to PUBLIC and rows already there.
  * This reader stays for what it does well: naming the object that is
  * someone else's.
  */

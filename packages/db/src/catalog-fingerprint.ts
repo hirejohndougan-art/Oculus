@@ -1,6 +1,6 @@
 /**
  * A fingerprint of everything in `public` that PostgreSQL's catalog holds
- * (S-080, D-183), so setup can tell a migrated, still empty Oculus database
+ * (S-080, D-190), so setup can tell a migrated, still empty Oculus database
  * from one someone has changed in ways `foreignPublicObjects` can't read out
  * of the migration files: a CHECK constraint or column default of someone
  * else's on an Oculus table (a constraint that calls `pg_notify` with each
@@ -50,7 +50,7 @@
  * in a transaction with a fixed `search_path` (only `pg_catalog`: every name
  * in `public` is written with its schema), time zone, date and interval
  * styles and quoting. They can also change between PostgreSQL versions; CI
- * runs the comparison on every supported version (D-183).
+ * runs the comparison on every supported version (D-190).
  */
 import { createHash } from "node:crypto";
 import type { Database, Queryable } from "./client.js";

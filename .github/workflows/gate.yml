@@ -88,7 +88,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run gate
 
-  # The catalog fingerprints (S-080, D-183) on the versions between the two
+  # The catalog fingerprints (S-080, D-190) on the versions between the two
   # the whole gate runs on: first-time setup compares a migrated database
   # with hashes of what PostgreSQL writes for constraints, defaults, indexes
   # and triggers, so a version that writes one differently must fail here,

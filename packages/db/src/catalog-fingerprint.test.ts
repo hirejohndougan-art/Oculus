@@ -1,5 +1,5 @@
 /**
- * The checked-in catalog fingerprints (S-080, D-183): `catalog-fingerprints.ts`
+ * The checked-in catalog fingerprints (S-080, D-190): `catalog-fingerprints.ts`
  * must say, for every migration file, what the catalog is after it.
  *
  * After adding, renaming or renumbering a migration, write the file again:
@@ -41,7 +41,7 @@ const HOW =
 /** The file's text for these fingerprints, as Prettier leaves it. */
 function fileText(all: Readonly<Record<string, StoredFingerprint>>): string {
   const lines = [
-    "// What the catalog is after each migration (S-080, D-183): made by",
+    "// What the catalog is after each migration (S-080, D-190): made by",
     "// catalog-fingerprint.test.ts from a real run of the migrations. Never edit",
     "// it by hand; `npm run db:fingerprints` writes it again.",
     'import type { StoredFingerprint } from "./catalog-fingerprint.js";',

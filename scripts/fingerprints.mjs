@@ -1,4 +1,4 @@
-// Writes packages/db/src/catalog-fingerprints.ts again (S-080, D-183): what
+// Writes packages/db/src/catalog-fingerprints.ts again (S-080, D-190): what
 // the catalog is after each migration, which first-time setup compares a
 // migrated, still empty database with. Run it after adding, renaming or
 // renumbering a migration, and commit the file with the migration:

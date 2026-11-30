@@ -1,4 +1,4 @@
-// What the catalog is after each migration (S-080, D-183): made by
+// What the catalog is after each migration (S-080, D-190): made by
 // catalog-fingerprint.test.ts from a real run of the migrations. Never edit
 // it by hand; `npm run db:fingerprints` writes it again.
 import type { StoredFingerprint } from "./catalog-fingerprint.js";
