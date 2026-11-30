@@ -1006,6 +1006,10 @@ describe("a site's own pages (T-084d1, D-161)", () => {
           { type: "tree", recordId: theirs },
           { type: "search" },
           { type: "recent", count: 3 },
+          // And the theme blocks' (T-086a).
+          { type: "filmstrip", frames: [{ recordId: theirs }] },
+          { type: "postcard", recordId: newRecordId(), description: "Nobody's" },
+          { type: "decades" },
         ]),
       ],
     });
@@ -1015,6 +1019,8 @@ describe("a site's own pages (T-084d1, D-161)", () => {
       ["unknown_record", ["pages", "pages", 0, "blocks", 2, "recordId"]],
       ["unknown_record", ["pages", "pages", 0, "blocks", 3, "recordId"]],
       ["unknown_record", ["pages", "pages", 0, "blocks", 4, "recordId"]],
+      ["unknown_record", ["pages", "pages", 0, "blocks", 7, "frames", 0, "recordId"]],
+      ["unknown_record", ["pages", "pages", 0, "blocks", 8, "recordId"]],
     ]);
     expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages).toBeNull();
   });

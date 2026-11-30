@@ -43,8 +43,9 @@
  *   - the theme blocks (T-086a), drawn the same way:
  *     - `decades` `{ heading? }`: the site's decades as a bar of links to
  *       searches (Timeline);
- *     - `filmstrip` `{ recordId, count, heading? }`: the first images of a
- *       unit's public parts in a row, 1 to 12 (Contact Sheet);
+ *     - `filmstrip` `{ frames, heading? }`: 1 to 12 chosen records
+ *       (`frames: [{ recordId }]`, each once), each shown by its first
+ *       image, in a row (Contact Sheet);
  *     - `departures` `{ heading?, count }`: the newest records as a
  *       departure board, 1 to 12 (Railroad Depot);
  *     - `postcard` `{ recordId, description, message? }`: one record's image
@@ -154,8 +155,7 @@ export type PageBlock =
   | { readonly type: "decades"; readonly heading?: string }
   | {
       readonly type: "filmstrip";
-      readonly recordId: string;
-      readonly count: number;
+      readonly frames: readonly { readonly recordId: string }[];
       readonly heading?: string;
     }
   | { readonly type: "departures"; readonly heading?: string; readonly count: number }
@@ -428,19 +428,48 @@ export function checkBlock(
       return recordId === undefined ? undefined : Object.freeze({ type: "tree", recordId });
     }
     case "filmstrip": {
-      onlyKeys(value, ["type", "recordId", "count", "heading"], path, issues);
-      const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
-      const count = checkCount(value.count, MAX_FILMSTRIP_ITEMS, [...path, "count"], issues);
+      onlyKeys(value, ["type", "frames", "heading"], path, issues);
+      const list = value.frames;
+      if (!Array.isArray(list) || list.length === 0 || list.length > MAX_FILMSTRIP_ITEMS) {
+        issues.push(
+          issue(
+            [...path, "frames"],
+            "invalid_frames",
+            `A film strip shows 1 to ${String(MAX_FILMSTRIP_ITEMS)} records.`,
+          ),
+        );
+        return undefined;
+      }
+      // Each frame is { recordId }, so the public reader's page lookup finds it.
+      const frames: { readonly recordId: string }[] = [];
+      const seen = new Set<string>();
+      list.forEach((frame: unknown, i) => {
+        const at = [...path, "frames", i];
+        if (!isPlainObject(frame)) {
+          issues.push(issue(at, "not_an_object", "A frame is { recordId }."));
+          return;
+        }
+        onlyKeys(frame, ["recordId"], at, issues);
+        const recordId = checkRecordId(frame.recordId, [...at, "recordId"], issues);
+        if (recordId === undefined) return;
+        if (seen.has(recordId)) {
+          issues.push(
+            issue([...at, "recordId"], "duplicate_record", "Each record shows once in a strip."),
+          );
+          return;
+        }
+        seen.add(recordId);
+        frames.push(Object.freeze({ recordId }));
+      });
       const heading =
         value.heading === undefined
           ? undefined
           : checkPlainText(value.heading, MAX_HEADING, [...path, "heading"], issues, "A heading");
-      if (recordId === undefined || count === undefined) return undefined;
+      if (frames.length !== list.length) return undefined;
       if (value.heading !== undefined && heading === undefined) return undefined;
       return Object.freeze({
         type: "filmstrip",
-        recordId,
-        count,
+        frames: Object.freeze(frames),
         ...(heading === undefined ? {} : { heading }),
       });
     }
@@ -653,11 +682,11 @@ export function pageRecordIds(pages: SitePages): readonly string[] {
         block.type === "featured" ||
         block.type === "items" ||
         block.type === "tree" ||
-        block.type === "filmstrip" ||
         block.type === "postcard"
       ) {
         ids.add(block.recordId);
       }
+      if (block.type === "filmstrip") for (const f of block.frames) ids.add(f.recordId);
       if (block.type === "links") {
         for (const item of block.items)
           if (item.link.type === "record") ids.add(item.link.recordId);

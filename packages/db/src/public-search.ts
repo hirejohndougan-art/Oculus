@@ -337,6 +337,44 @@ export async function facetsOfSite(
   return facetCounts(db, hitsWhere(organizationId, siteId, "", {}), limitMs);
 }
 
+/** The most decades `decadesOfSite` gives. */
+export const MAX_DECADES_SHOWN = 60;
+
+/**
+ * Every decade among what the site showed at the last pass (at most
+ * `MAX_FACET_HITS` records, `MAX_DECADES_SHOWN` decades), earliest first,
+ * with how many records have it: a page's decade bar (T-086a). Public values
+ * only, as the facets (D-155).
+ */
+export async function decadesOfSite(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<readonly FacetCount[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const limitMs = options.timeLimitMs ?? 10_000;
+  if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > 60_000) bad();
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(limitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ value: string; count: string }>(sql`
+      WITH hits AS (
+        SELECT d.decades FROM public.public_search_documents d
+        WHERE ${hitsWhere(organizationId, siteId, "", {})}
+        LIMIT ${MAX_FACET_HITS}
+      )
+      SELECT v::text AS value, count(*)::text AS count
+      FROM hits, unnest(hits.decades) AS v
+      GROUP BY v ORDER BY v
+      LIMIT ${MAX_DECADES_SHOWN}`);
+    return Object.freeze(
+      rows.map((r) => Object.freeze({ value: r.value, count: Number(r.count) })),
+    );
+  });
+}
+
 async function facetCounts(db: Database, where: Sql, limitMs: number): Promise<SearchFacets> {
   return db.transaction(async (tx) => {
     await tx.execute(

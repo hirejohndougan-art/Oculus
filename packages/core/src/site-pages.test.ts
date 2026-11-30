@@ -296,16 +296,21 @@ describe("the theme blocks (T-086a)", () => {
       type: "decades",
       heading: "By decade",
     });
-    expect(blockOf({ type: "filmstrip", recordId: record, count: 12 })).toEqual({
+    const other = newRecordId();
+    expect(blockOf({ type: "filmstrip", frames: [{ recordId: record }] })).toEqual({
       type: "filmstrip",
-      recordId: record,
-      count: 12,
+      frames: [{ recordId: record }],
     });
-    expect(blockOf({ type: "filmstrip", recordId: record, count: 3, heading: "Proofs" })).toEqual({
+    expect(
+      blockOf({
+        type: "filmstrip",
+        heading: "Proofs",
+        frames: [{ recordId: record }, { recordId: other }],
+      }),
+    ).toEqual({
       type: "filmstrip",
-      recordId: record,
-      count: 3,
       heading: "Proofs",
+      frames: [{ recordId: record }, { recordId: other }],
     });
     expect(blockOf({ type: "departures", count: 8 })).toEqual({ type: "departures", count: 8 });
     expect(
@@ -325,10 +330,18 @@ describe("the theme blocks (T-086a)", () => {
 
   it("refuses bad counts, records, descriptions, messages and extra keys", () => {
     const record = newRecordId();
-    expect(codes(one({ type: "filmstrip", recordId: record, count: 13 }))).toEqual([
-      "invalid_count",
+    const many = Array.from({ length: 13 }, () => ({ recordId: newRecordId() }));
+    expect(codes(one({ type: "filmstrip", frames: many }))).toEqual(["invalid_frames"]);
+    expect(codes(one({ type: "filmstrip", frames: [] }))).toEqual(["invalid_frames"]);
+    expect(codes(one({ type: "filmstrip", frames: [{ recordId: "x" }] }))).toEqual([
+      "invalid_record",
     ]);
-    expect(codes(one({ type: "filmstrip", recordId: "x", count: 2 }))).toEqual(["invalid_record"]);
+    expect(
+      codes(one({ type: "filmstrip", frames: [{ recordId: record }, { recordId: record }] })),
+    ).toEqual(["duplicate_record"]);
+    expect(codes(one({ type: "filmstrip", frames: [{ recordId: record, title: "x" }] }))).toEqual([
+      "unknown_key",
+    ]);
     expect(codes(one({ type: "departures", count: 0 }))).toEqual(["invalid_count"]);
     expect(codes(one({ type: "decades", count: 3 }))).toContain("unknown_key");
     expect(codes(one({ type: "postcard", recordId: record }))).not.toEqual([]);
@@ -348,7 +361,7 @@ describe("the theme blocks (T-086a)", () => {
       pages: [
         page({
           blocks: [
-            { type: "filmstrip", recordId: a, count: 3 },
+            { type: "filmstrip", frames: [{ recordId: a }] },
             { type: "postcard", recordId: b, description: "A depot" },
             { type: "decades" },
             { type: "departures", count: 4 },
