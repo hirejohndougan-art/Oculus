@@ -574,3 +574,5 @@ export {
   writeSiteTheme,
 } from "./themes.js";
 export type { StoredTheme, StoredSiteTheme } from "./themes.js";
+export { readPublicRecordFiles } from "./public-files.js";
+export type { PublicFile } from "./public-files.js";

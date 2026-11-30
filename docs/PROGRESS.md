@@ -2,6 +2,21 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 13:41 CT — W14 — T-058a Public file reads (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058a (W1's autopilot/T-058a with main; migration 0076, D-131). Review fix: the per-address download cap is counted from the check until the reply is over (`StreamCounter.hold`, `fileReply`'s new `ended`, which server.ts calls once however a reply ends), not from when the reply opens the stream; a test with three requests at once and a cap of 1 gave three 200s before.
+- Decisions: D-131 amended (review note); no new number
+- Review: full. Independent subagent review of the diff: safe on the published/private boundary; one medium policy point (a file added to a published asset is public at once, with no publishing step: left as built, it matches field edits and Q-12; filed as S-082 under D-140), two limit weaknesses (fixed for the public route; the staff routes and the smaller notes are S-081). A second fresh subagent re-reviewed the fix: safe, no path leaves a count held. Own bug and security check (ASVS V5, V8): nothing further.
+- Gate: PASS · tests_passing 5312 (was 5298) · npm audit clean. Run after merging main at each step; main's later moves that touched only docs were merged without another run (Prettier checked on them).
+- Next: T-058b, T-058e (both on T-058a; they conflict with the review fix in public-api.ts, see the note on T-058e), then T-058f
+
+## 2026-11-30 13:04 CT — W7 — S-014 Search rebuild and docs follow-ups (Stage 2 review)
+- Result: done (reviewed and merged)
+- What changed: W5's migration 0074 (the rebuild refuses to drop what else depends on `search_document`, and when 10 or fewer column numbers are left) and D-066 notes; review fixes: the column's own NOT NULL (a `pg_constraint` row from PostgreSQL 18 on) exempted, what the guard can't see documented, the column-number test always rolls back.
+- Decisions: D-066 notes
+- Review: independent subagent review: one blocking finding (PostgreSQL 18+), fixed; smaller findings fixed or documented. Bug and security check: lock before checks, SECURITY INVOKER and fixed search_path kept, error text names catalog objects only.
+- Gate: PASS twice (5264, then 5288 with main as it was at 13:40 CT); main then moved again by S-056 alone (one new db test file), so after merging it I re-ran all of packages/db (601 passed), typecheck and Prettier rather than a third full run · tests_passing floor 5298 (T-077's raise, merged meanwhile; S-014 adds none past it)
+- For John: the PostgreSQL 18/19 fix is checked against the source, not run here (only PostgreSQL 16 in this sandbox); CI's PostgreSQL 19 job is the real test.
 ## 2026-11-30 13:30 CT — W6 — T-086b2 Map with pins: System settings › Maps and the block in the Pages tab
 - Result: built, not reviewed
 - What changed: a Maps tab in System settings (OpenStreetMap default, another provider, or none, with the privacy note), and the map block's places in the Pages tab. Branch autopilot/T-086b2 (e2a7b7d).
