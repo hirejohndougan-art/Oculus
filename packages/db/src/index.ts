@@ -613,3 +613,12 @@ export {
   updateSiteLogoDescription,
 } from "./site-logos.js";
 export type { SiteLogo } from "./site-logos.js";
+export {
+  DESIGN_PARTS,
+  SITE_DESIGN_TABLE_PRIVILEGES,
+  deleteDesignDrafts,
+  insertDesignPublication,
+  readDesignDrafts,
+  writeDesignDraft,
+} from "./site-designs.js";
+export type { DesignPart, StoredDesignDraft } from "./site-designs.js";
