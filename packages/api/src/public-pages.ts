@@ -394,6 +394,10 @@ export function siteCss(look: Look): string {
     `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(c.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
     `.page-image{margin:${unit(1.25)} 0}.page-image img{max-width:100%;height:auto}`,
     `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    // A page's popup (T-088g): a box at the foot of the window, never over the whole page.
+    `.site-popup{position:fixed;inset:auto ${unit(1)} ${unit(1)} auto;max-width:min(28rem,calc(100vw - 2rem));max-height:60vh;overflow:auto;margin:0;background:${color(c.surface)};color:${color(c.text)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
+    `.site-popup h2{margin-top:0;font-size:1.2rem}`,
+    `.site-popup button{font:inherit;padding:${unit(0.5)} ${unit(1)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
     `.item-body{display:grid;gap:${unit(1.5)}}`,
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
@@ -471,8 +475,16 @@ export interface PageImage {
  * is the one placed; otherwise it is left out, never drawn half-checked.
  */
 export function pageBlocksWithGlobals(page: SitePage, found: PublicSitePage): PageBlock[] {
+  const blocksOf = globalBlocksOf(found);
+  return page.blocks.flatMap((block) =>
+    block.type === "global" ? [...blocksOf(block.globalId)] : [block],
+  );
+}
+
+/** A global block's blocks by ID, each checked once by core; none for one refused or missing. */
+function globalBlocksOf(found: PublicSitePage): (id: string) => readonly PageBlock[] {
   const checked = new Map<string, readonly PageBlock[] | undefined>();
-  const blocksOf = (id: string): readonly PageBlock[] => {
+  return (id) => {
     if (!checked.has(id)) {
       const stored = Object.hasOwn(found.globals, id) ? found.globals[id] : undefined;
       const global = stored === undefined ? undefined : validateGlobalBlock(stored);
@@ -483,9 +495,14 @@ export function pageBlocksWithGlobals(page: SitePage, found: PublicSitePage): Pa
     }
     return checked.get(id) ?? [];
   };
-  return page.blocks.flatMap((block) =>
-    block.type === "global" ? [...blocksOf(block.globalId)] : [block],
-  );
+}
+
+/**
+ * The blocks of the page's popup (T-088g, D-177): its global block's, or
+ * none when it has no popup or its global block can't be drawn.
+ */
+export function popupBlocks(page: SitePage, found: PublicSitePage): readonly PageBlock[] {
+  return page.popup === undefined ? [] : globalBlocksOf(found)(page.popup.globalId);
 }
 
 export function sitePage(
@@ -495,7 +512,7 @@ export function sitePage(
   images: ReadonlyMap<string, PageImage> = new Map(),
 ): PageReply {
   const records = new Set(found.publicRecords);
-  const blocks = pageBlocksWithGlobals(page, found).map((block) => {
+  const draw = (block: PageBlock) => {
     switch (block.type) {
       case "heading":
       case "text":
@@ -512,13 +529,26 @@ export function sitePage(
         </figure>`;
       }
     }
-  });
+  };
+  const blocks = pageBlocksWithGlobals(page, found).map(draw);
+  // The page's popup (T-088g, D-177): a non-modal box after the page's own
+  // content, so it is read after it and covers nothing for screen readers;
+  // its Close button needs no script (`method="dialog"`).
+  const shown = popupBlocks(page, found);
+  const popup =
+    page.popup === undefined || shown.length === 0
+      ? ""
+      : html`<dialog open class="site-popup" aria-labelledby="site-popup-title">
+          <h2 id="site-popup-title">${page.popup.title}</h2>
+          ${shown.map(draw)}
+          <form method="dialog"><button type="submit">Close</button></form>
+        </dialog>`;
   return pageReply(
     200,
     layout(look, {
       title: page.title,
       main: html`<h1>${page.title}</h1>
-        ${blocks}`,
+        ${blocks}${popup}`,
     }),
   );
 }
@@ -783,7 +813,7 @@ export function publicPages(options: PublicPageOptions): {
     const records = new Set(found.publicRecords);
     const wanted = [
       ...new Set(
-        pageBlocksWithGlobals(page, found).flatMap((b) =>
+        [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)].flatMap((b) =>
           b.type === "image" && records.has(b.recordId) ? [b.recordId] : [],
         ),
       ),
