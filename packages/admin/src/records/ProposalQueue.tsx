@@ -36,6 +36,9 @@ function decisionProblem(error: unknown): string {
       return "The record has changed since this was proposed, so it can't be applied. Reject it, and ask for it to be proposed again.";
     }
     if (code === "not_pending") return "Someone has already decided this change.";
+    if (code === "proposer_not_permitted") {
+      return "The person who proposed this change may no longer edit this record, so it can't be approved. Reject it; if the change is right, make it yourself.";
+    }
     if (code === "not_found") {
       return "This change is no longer here: it was decided, or its record was moved or deleted.";
     }

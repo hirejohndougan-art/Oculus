@@ -2856,6 +2856,49 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
     expect(ok(await service.readPendingChange(ctx(org), proposed.id)).state).toBe("pending");
   });
 
+  it("isn't approved once its proposer may no longer edit the record (S-086a)", async () => {
+    const { org, record } = await publishedRecord();
+    const cataloger = await folks?.member(org, "Dana");
+    if (cataloger === undefined || folks === undefined) throw new Error("no people");
+    const assignment = await grant(service, folks.root, org, {
+      userId: cataloger,
+      role: "cataloger",
+      siteId: siteFor(org),
+    });
+    const dana = actorOf(cataloger);
+    const proposed = ok(
+      await service.proposeRecordChange(ctx(org, dana), record.id, note(record, "Dana's note."), {
+        expectedVersion: 2,
+      }),
+    );
+    // Her role is taken away while the proposal waits.
+    ok(await service.revokeRole(ctx(org, actorOf(folks.root)), assignment));
+    expect(codes(await service.approveRecordChange(ctx(org, BOB), proposed.id))).toEqual([
+      "proposer_not_permitted",
+    ]);
+    // Nothing changed: the record, its history, the proposal.
+    expect((await publicText(org, record.id)).text).not.toContain("Dana's note.");
+    expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(2);
+    expect(ok(await service.readPendingChange(ctx(org, BOB), proposed.id)).state).toBe("pending");
+    // It can still be rejected, which frees the record for another proposal.
+    expect(ok(await service.rejectRecordChange(ctx(org, BOB), proposed.id)).state).toBe("rejected");
+    // With the role back, a new proposal of hers is approved as before.
+    await grant(service, folks.root, org, {
+      userId: cataloger,
+      role: "cataloger",
+      siteId: siteFor(org),
+    });
+    const again = ok(
+      await service.proposeRecordChange(ctx(org, dana), record.id, note(record, "Dana's note."), {
+        expectedVersion: 2,
+      }),
+    );
+    expect(ok(await service.approveRecordChange(ctx(org, BOB), again.id)).change.state).toBe(
+      "approved",
+    );
+    expect((await publicText(org, record.id)).text).toContain("Dana's note.");
+  });
+
   it("is only for published records while the step is on, and another organization's is unknown", async () => {
     await ready();
     const org = await organization();

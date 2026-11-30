@@ -81,7 +81,7 @@ export async function loadAccess(
   db: Queryable,
   organizationId: OrganizationId,
   userId: UserId,
-  options: { readonly lock?: boolean } = {},
+  options: { readonly lock?: boolean; readonly standing?: boolean } = {},
 ): Promise<Access | undefined> {
   if (!isOrganizationId(organizationId) || !isUserId(userId)) return undefined;
   // `lock: false` reads without locking, for a first look that is read again
@@ -123,7 +123,12 @@ export async function loadAccess(
     organizationId,
     systemManager: user.system_admin,
     grants: Object.freeze(
-      user.system_admin ? grants : await withoutLockedSites(db, organizationId, userId, grants),
+      // `standing`: the person's rights as granted, whatever any session
+      // has unlocked (S-086a: someone else's rights, asked in a request
+      // that isn't theirs; the request's session says nothing about them).
+      user.system_admin || options.standing === true
+        ? grants
+        : await withoutLockedSites(db, organizationId, userId, grants),
     ),
   });
 }

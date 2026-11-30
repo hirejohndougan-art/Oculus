@@ -2108,8 +2108,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     tx: Queryable,
     who: Who,
     mode: "write" | "read" = "write",
+    standing = false,
   ): Promise<ServiceResult<RecordAccess>> {
-    const access = await readAccess(tx, who.organizationId, who.actor);
+    const access = await readAccess(tx, who.organizationId, who.actor, { standing });
     if (!access.ok) return access;
     const checker = new RecordAccess(tx, who.organizationId, access.value, mode);
     // Before any record's place is read (D-065's lock order).
@@ -2511,6 +2512,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
   }
 
   /** Who reads a proposed change: someone who may edit the record or publish it. */
+  /** An approval refused because the proposer may no longer edit the record (S-086a). */
+  const proposerLostRights = (): ServiceRefusal =>
+    refusal(
+      [],
+      "proposer_not_permitted",
+      "The person who proposed this change may no longer edit this record, so it can't be approved. Reject it; if the change is right, make it yourself.",
+    );
+
   const proposalReaders = (kind: string): readonly Permission[] => [
     ...editPermissions(kind),
     "records.publish",
@@ -2818,6 +2827,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (change.state !== "pending") return notPending();
           const user = actorUser(who.actor);
           if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+          // The proposer's rights as they are now (S-086a): read here, before
+          // any record row is locked (D-065's lock order; "write", since the
+          // update below may take the arrangement lock exclusively), and
+          // asked about the record once the update holds its row.
+          const proposer: Who = {
+            organizationId: org,
+            actor: `user:${change.proposedBy}`,
+            siteId: null,
+            sessionId: null,
+          };
+          // Standing rights: the approver's session has unlocked the
+          // record's site for the approver, not for the proposer.
+          const proposerAccess = await accessFor(tx, proposer, "write", true);
+          if (!proposerAccess.ok) return proposerLostRights();
           const saved = await updateRecordIn(tx, who, recordId, change.request.draft, {
             ...change.request.options,
             expectedVersion: change.baseVersion,
@@ -2830,6 +2853,28 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           // rolls the update back).
           const denied = await publicChangeRefused(tx, who, recordId, "publish");
           if (denied) return denied;
+          // A proposal is only what its proposer could have saved, and still
+          // could: someone whose edit rights on this record ended since
+          // (a role taken away, the account disabled, the record moved out
+          // of their reach) doesn't change it through an approver who
+          // wasn't told. The approver can make the change as their own.
+          const place = await readRecordPlace(tx, org, recordId);
+          if (
+            place === undefined ||
+            (await proposerAccess.value.onRecord(
+              {
+                kind: place.kind,
+                id: recordId,
+                parentId: place.parentId,
+                represents: place.represents,
+                siteId: place.siteId,
+              },
+              [],
+              editPermissions(place.kind),
+            )) !== undefined
+          ) {
+            return proposerLostRights();
+          }
           if (
             !(await decidePendingChange(tx, org, change.id, {
               state: "approved",
