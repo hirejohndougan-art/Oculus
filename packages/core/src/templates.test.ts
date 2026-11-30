@@ -117,6 +117,7 @@ function record(fields: Record<string, unknown>, kind = "object"): CatalogRecord
     id: ID,
     title: "Dickinson Station and Park",
     organizationId: ORG,
+    templateKey: "sample-photo",
     createdAt: T,
     updatedAt: T,
     fields,
@@ -846,12 +847,12 @@ describe("template registries and record template keys (D-029)", () => {
   };
   const events = { ...objects, key: "events", label: "Events", appliesTo: ["event"] };
 
-  function rec(templateKey: string | undefined, fields: Record<string, unknown> = {}) {
+  function rec(templateKey: string, fields: Record<string, unknown> = {}) {
     const r = validateRecord({
       kind: "object",
       id: "3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c",
       title: "Chair",
-      ...(templateKey === undefined ? {} : { templateKey }),
+      templateKey,
       organizationId: ORG,
       createdAt: "2026-11-20T16:05:00.000Z",
       updatedAt: "2026-11-20T16:05:00.000Z",
@@ -887,10 +888,19 @@ describe("template registries and record template keys (D-029)", () => {
     expect(checkRecordAgainstTemplate(rec("objects", { note: "Oak" }), t.value)).toEqual([]);
   });
 
-  it("still checks a record with no templateKey against a template given directly", () => {
+  it("refuses a record with no templateKey, given a template directly or a registry (T-012b)", () => {
     const t = validateTemplate(objects);
-    if (!t.ok) throw new Error("template");
-    expect(checkRecordAgainstTemplate(rec(undefined, { note: "Oak" }), t.value)).toEqual([]);
+    const r = indexTemplates([objects]);
+    if (!t.ok || !r.ok) throw new Error("template");
+    const keyless: Record<string, unknown> = { ...rec("objects", { note: "Oak" }) };
+    delete keyless.templateKey;
+    const forged = keyless as unknown as CatalogRecord;
+    expect(checkRecordAgainstTemplate(forged, t.value).map((i) => i.code)).toEqual([
+      "invalid_record",
+    ]);
+    expect(checkRecordAgainstTemplate(forged, r.value).map((i) => i.code)).toEqual([
+      "invalid_record",
+    ]);
   });
 
   it("refuses more than MAX_REGISTRY_TEMPLATES templates", () => {

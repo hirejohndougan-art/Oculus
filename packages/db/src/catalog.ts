@@ -622,13 +622,11 @@ function columnsOf(r: CatalogRecord) {
   };
 }
 
-const NO_TEMPLATE_KEY = "Every stored record names its template (templateKey).";
-
 /**
  * Stores a new record and its version 1 (T-029, D-063), together: both or
- * neither. It must name its template (`templateKey`): every stored record
- * does (D-029), so a keyless one is refused here (`no_template_key`) before
- * the database would. `change` says who made it and, optionally, why
+ * neither. It must name its template (`templateKey`): every record
+ * does (D-029), so `validateRecord` refuses a keyless one
+ * (`template_key_required`) before the database would. `change` says who made it and, optionally, why
  * (`validateRecordChange`).
  *
  * **Callers must check the record first** with `checkRecordAgainstTemplate`,
@@ -659,9 +657,6 @@ export async function insertRecord(
   const valid = validateRecord(input);
   if (!valid.ok) return valid;
   const r = valid.value;
-  if (r.templateKey === undefined) {
-    return refused(["templateKey"], "no_template_key", NO_TEMPLATE_KEY);
-  }
   const c = columnsOf(r);
   return inSavepoint(db, "insert", async (): Promise<Validated<CatalogRecord>> => {
     // A deleted record's ID has history and is never used again (the
@@ -757,9 +752,6 @@ export async function updateRecord(
   const valid = validateRecord(input);
   if (!valid.ok) return valid;
   const r = valid.value;
-  if (r.templateKey === undefined) {
-    return refused(["templateKey"], "no_template_key", NO_TEMPLATE_KEY);
-  }
   const c = columnsOf(r);
   const result = await inSavepoint(db, "update", async (): Promise<Validated<RecordVersion>> => {
     const [row] = await db.rows<{ version: number }>(sql`
@@ -849,7 +841,7 @@ export async function versionConflict(
     Object.freeze({ name, change }),
   );
   // The numbers aren't part of the record's content (S-061): compare the two
-  // versions' snapshots, like the content. A version from before 0068 has
+  // versions' snapshots, like the content. A version from before 0123 has
   // none: then the versions between name the types they changed.
   const numbers = await db.rows<{ name: string }>(sql`
     WITH ends AS (

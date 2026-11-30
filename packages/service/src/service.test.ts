@@ -1644,6 +1644,58 @@ describe("creating records", () => {
     expect(versions?.n).toBe(0);
   });
 
+  // T-012b: every record names its template. The service's own keyless
+  // refusals were removed; core's validateRecord now answers on each path.
+  const keyless = (): Record<string, unknown> => {
+    const draft: Record<string, unknown> = { ...objectDraft() };
+    Reflect.deleteProperty(draft, "templateKey");
+    return draft;
+  };
+  const stored = async (org: OrganizationId) => {
+    const [count] = await s.owner.rows<{ n: number }>(sql`
+      SELECT count(*)::integer AS n FROM public.record_versions WHERE organization_id = ${org}::uuid`);
+    return count?.n;
+  };
+
+  it("refuses to make a record that names no template, and stores nothing", async () => {
+    await ready();
+    const org = await organization();
+    expect(codes(await service.createRecord(ctx(org), keyless()))).toEqual([
+      "template_key_required",
+    ]);
+    expect(await stored(org)).toBe(0);
+  });
+
+  it("refuses an update that takes the template's name off a record, and stores nothing", async () => {
+    await ready();
+    const org = await organization();
+    const record = await create(org, objectDraft());
+    expect(
+      codes(await service.updateRecord(ctx(org), record.id, keyless(), { expectedVersion: 1 })),
+    ).toEqual(["template_key_required"]);
+    expect(await stored(org)).toBe(1);
+    expect(ok(await readStoredRecord(s.owner, org, record.id)).record.templateKey).toBe(
+      record.templateKey,
+    );
+  });
+
+  it("the dry run of a new record that names no template says so", async () => {
+    await ready();
+    const org = await organization();
+    const check = ok(await service.checkRecord(ctx(org), keyless()));
+    expect(check.issues.map((i) => i.code)).toEqual(["template_key_required"]);
+    expect(await stored(org)).toBe(0);
+  });
+
+  it("the dry run of an update that names no template says so", async () => {
+    await ready();
+    const org = await organization();
+    const record = await create(org, objectDraft());
+    const check = ok(await service.checkRecord(ctx(org), keyless(), { recordId: record.id }));
+    expect(check.issues.map((i) => i.code)).toEqual(["template_key_required"]);
+    expect(await stored(org)).toBe(1);
+  });
+
   it("a number another record holds rolls the whole save back, record and version included", async () => {
     await ready();
     const org = await organization();
@@ -2633,11 +2685,11 @@ describe("identifier versions after the S-061 review", () => {
     expect(history[1]?.changedFields).toEqual(["identifiers.object_number"]);
   });
 
-  it("0068 gives each existing record's latest version a baseline, so its next change is named", async () => {
+  it("0123 gives each existing record's latest version a baseline, so its next change is named", async () => {
     await ready();
     const org = await organization();
     const record = await create(org, objectDraft(), { identifiers: numbers("DHS-20") });
-    // As a record from before 0068: its versions hold no snapshot.
+    // As a record from before 0123: its versions hold no snapshot.
     await s.owner.transaction(async (q) => {
       await q.execute(
         sql`ALTER TABLE public.record_versions DISABLE TRIGGER zzzz_record_versions_append_only`,
@@ -2650,7 +2702,7 @@ describe("identifier versions after the S-061 review", () => {
     });
     // The migration's own backfill, as written in the file.
     const file = readFileSync(
-      new URL("../../db/migrations/0068_identifier_versions.sql", import.meta.url),
+      new URL("../../db/migrations/0123_identifier_versions.sql", import.meta.url),
       "utf8",
     );
     const backfill = file.slice(file.indexOf("ALTER TABLE public.record_versions DISABLE TRIGGER"));

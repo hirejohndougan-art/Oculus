@@ -94,6 +94,7 @@ export {
   VIEW_LIMITS,
   VIEW_TYPES,
   imageDimensions,
+  viewDimensions,
   type ThumbnailSize,
 } from "./thumbnail-worker.js";
 export {
