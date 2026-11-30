@@ -137,6 +137,7 @@ import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
+import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
 import {
   changeWorkflowState,
   checkWriterConnection,
@@ -504,7 +505,8 @@ export interface RecordService
     FileOperations,
     AccessionOperations,
     StorageOperations,
-    LoanOperations {
+    LoanOperations,
+    DeedTemplateOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -3061,6 +3063,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),
     ...storageOperations(run),
+    ...deedTemplateOperations(run),
     ...loanOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
