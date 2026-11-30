@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:55 CT — build run — S-072 Virus scan events in the audit trail (Stage 2, finished under Stage 2b's rule for a done review)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-072 (W1's autopilot/S-072 with main: its scan lines beside main's site-password and received-share lines). Review fixes: deed scans and site logos named as such (counted, never named) instead of "a file since removed"; the record filter's own file first; the flaky audit API test waits for the rescans and checks a scan cursor.
+- Decisions: D-124 (review note)
+- Review: full. Independent subagent review: safe for security and privacy; two should-fix (flaky test, mislabelled deed scans and logos) and one low (record filter) fixed; the rest low, noted. Own bug and security check: nothing further.
+- Gate: PASS on integrate-S-072 · tests_passing 6105 · npm audit clean. Merged with main under the lock afterwards (typecheck and format check, as Stage 2b's trains do); baseline main's 6039 plus this branch's 3 = 6042.
+- Next: per Stage 2b, the build run takes no new reviews; it builds not-started tasks.
+
 ## 2026-11-30 17:51 CT — W24 — T-076a Loans and condition checks: staff API routes
 - Result: built, not reviewed (the merge trains merge it)
 - What changed: branch autopilot/T-076a (12949f04): ten routes for T-018b's loan and condition-check operations in packages/api/src/loans-api.ts, mounted in staff-api.ts; one 404 for every loan that isn't the person's. T-076 split into T-076a (this) and T-076b (the screens and the rest).
