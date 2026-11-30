@@ -183,6 +183,13 @@ export function Frame() {
                 Shared with this site
               </NavLink>
             </li>
+            {abilities.data?.createKinds.includes("archival_unit") === true ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-ead`}>
+                  Import a finding aid
+                </NavLink>
+              </li>
+            ) : null}
             {abilities.data?.review === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/review`}>
