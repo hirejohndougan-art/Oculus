@@ -26,6 +26,7 @@ import {
   openDatabase,
   readPublicRecord,
   writeApprovalStep,
+  changedAboveSince,
   sql,
   type Database,
   type Queryable,
@@ -662,7 +663,7 @@ describe("the access-holds pass (T-034f)", () => {
     expect(await isPublic(w, w.vase.id)).toBe(false);
   });
 
-  it("sees an edit above whose transaction began before the withdrawal and wrote after it (S-109)", async () => {
+  it("withdraws only once no older transaction is open, so an edit above can't look older than it is (S-109)", async () => {
     await ready();
     const w = await world();
     // Only the item is held: the fonds above it stays published and editable.
@@ -676,9 +677,11 @@ describe("the access-holds pass (T-034f)", () => {
     const hasBegun = new Promise<void>((resolve) => {
       began = resolve;
     });
-    // A direct writer's transaction: begun (its versions' time is fixed
-    // here) before the pass runs, writing the fonds only afterwards.
-    const edit = s.owner.transaction(async (q) => {
+    // A staff write's transaction (the writer's role, as the service's own):
+    // begun, so its versions' time is fixed, before the pass runs; it
+    // writes the fonds only afterwards. Its version would be stamped before
+    // a withdrawal made meanwhile, though written after it.
+    const edit = s.writer.transaction(async (q) => {
       await q.rows(sql`SELECT now()`);
       began();
       await mayWrite;
@@ -689,22 +692,26 @@ describe("the access-holds pass (T-034f)", () => {
         WHERE organization_id = ${w.org}::uuid AND id = ${w.fonds.id}::uuid`);
       await storeDirectVersion(q, w.org, w.fonds.id);
     });
+    const errors: unknown[] = [];
     try {
       await hasBegun;
-      await new Promise((r) => setTimeout(r, 20));
-      expect(await pass(w)).toMatchObject({ withdrawn: 1, failed: 0 });
+      // Not withdrawn while that transaction is open: tried again, then
+      // left for the next pass (the public output refuses it meanwhile).
+      const waiting = await applyAccessHolds(s.writer, {
+        apply: true,
+        organizationId: w.org,
+        onError: (e) => errors.push(e),
+      });
+      expect(waiting).toMatchObject({ withdrawn: 0, failed: 1 });
+      expect(String(errors[0])).toContain("an older transaction is still open");
+      expect(await stateOf(w, w.item.id)).toBe("published");
+      expect(await isPublic(w, w.item.id)).toBe(false);
     } finally {
       write();
       await edit;
     }
-    // The edit is stamped before the withdrawal, though it was written after.
-    const [stamps] = await s.owner.rows<{ earlier: boolean }>(sql`
-      SELECT (SELECT max(recorded_at) FROM public.record_versions
-              WHERE organization_id = ${w.org}::uuid AND record_id = ${w.fonds.id}::uuid)
-           < (SELECT max(recorded_at) FROM public.record_versions
-              WHERE organization_id = ${w.org}::uuid AND record_id = ${w.item.id}::uuid)
-             AS earlier`);
-    expect(stamps?.earlier).toBe(true);
+    // The edit has committed: it is before the withdrawal, in every sense.
+    expect(await pass(w)).toMatchObject({ withdrawn: 1, failed: 0 });
     ok(
       await service.updateAccession(
         donors(w),
@@ -713,8 +720,40 @@ describe("the access-holds pass (T-034f)", () => {
         { expectedVersion: 1 },
       ),
     );
-    expect(await pass(w)).toMatchObject({ published: 0, blocked: 1, failed: 0 });
-    expect(await stateOf(w, w.item.id)).toBe("withdrawn");
+    expect(await pass(w)).toMatchObject({ published: 1, blocked: 0, failed: 0 });
+
+    // And an edit above after the withdrawal blocks, even one stamped in
+    // the withdrawal's own millisecond (`>=`): asked of the read itself.
+    const held = ok(
+      await service.updateAccession(
+        donors(w),
+        made.accession.id,
+        { ...input, deedStatus: "missing" },
+        { expectedVersion: 2 },
+      ),
+    );
+    expect(held.version).toBe(3);
+    expect(await pass(w)).toMatchObject({ withdrawn: 1 });
+    const [at] = await s.owner.rows<{ version: number }>(sql`
+      SELECT version FROM public.records
+      WHERE organization_id = ${w.org}::uuid AND id = ${w.item.id}::uuid`);
+    expect(
+      await changedAboveSince(s.owner, w.org, w.item.id, at?.version ?? 0, ACCESS_HOLDS_ACTOR),
+    ).toBe(false);
+    // The item's own withdrawal row stands in for "a version above written
+    // in the same millisecond": asked about the record below it.
+    const fonds = ok(await service.readRecord(root(w), w.fonds.id));
+    ok(
+      await service.updateRecord(
+        root(w),
+        w.fonds.id,
+        { ...fonds.record, fields: { ...fonds.record.fields, description: "Edited after." } },
+        { expectedVersion: fonds.version },
+      ),
+    );
+    expect(
+      await changedAboveSince(s.owner, w.org, w.item.id, at?.version ?? 0, ACCESS_HOLDS_ACTOR),
+    ).toBe(true);
   });
 
   it("holds an edit above back until its withdrawal has committed (S-109)", async () => {
@@ -747,7 +786,8 @@ describe("the access-holds pass (T-034f)", () => {
                       FOR NO KEY UPDATE`);
                     return false;
                   })
-                  .catch(() => true);
+                  // Only a lock wait that ran out counts as held.
+                  .catch((refused: unknown) => (refused as { code?: string }).code === "55P03");
                 seen.push(blocked);
                 throw error;
               });

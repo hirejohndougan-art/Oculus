@@ -151,15 +151,13 @@ export async function lockRecordState(
  * the record would show (inherited, D-013) that nobody decided to publish
  * through it. True also when that version can't be found.
  *
- * "Since" is asked two ways (S-109): a version stamped later (`recorded_at`
- * is its transaction's start), or one written by a later transaction
- * (`written_in`). The stamp alone misses an edit whose transaction began
- * before the withdrawal's and wrote after it, and two stamps in the same
- * millisecond; the pass's withdrawal locks the records above first, so such
- * an edit can only take its own lock, and so its transaction ID, after the
- * withdrawal has committed. Counting a transaction that began later but
- * committed before the withdrawal locked the record errs toward leaving the
- * record for a person.
+ * A version's `recorded_at` is its transaction's start, in whole
+ * milliseconds, so "since" means "by a transaction that began no earlier
+ * than the withdrawal's" (`>=`: the same millisecond counts, which errs
+ * toward leaving the record for a person). That is every edit written
+ * after the withdrawal, because the withdrawal is made only when no older
+ * transaction is still open (`olderTransactionOpen`, S-109): an edit that
+ * began before it has by then committed, and was in what the public saw.
  */
 export async function changedAboveSince(
   db: Queryable,
@@ -180,7 +178,7 @@ export async function changedAboveSince(
       WHERE r.organization_id = ${organizationId}::uuid AND x.id IS NOT NULL
     ),
     since AS (
-      SELECT recorded_at, written_in FROM public.record_versions
+      SELECT recorded_at FROM public.record_versions
       WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
         AND version = ${version}::integer
     )
@@ -189,9 +187,32 @@ export async function changedAboveSince(
           SELECT 1 FROM public.record_versions v JOIN up ON v.record_id = up.id, since
           WHERE v.organization_id = ${organizationId}::uuid
             AND v.actor <> ${actor}
-            AND (v.recorded_at > since.recorded_at OR v.written_in > since.written_in)
+            AND v.recorded_at >= since.recorded_at
         ) AS changed`);
   return row?.changed !== false;
+}
+
+/**
+ * Whether another session of this database has a transaction open that
+ * began no later than this one (S-109). Such a transaction could still
+ * write a version stamped before this transaction's own, so a withdrawal
+ * made now couldn't tell that version from one written before it; the pass
+ * runs the record again instead, in a new transaction.
+ *
+ * Call it once, after every lock is taken: the list of sessions is read at
+ * the first look in a transaction and kept. Only sessions this role may see
+ * are counted (its own, which is every staff write through the service);
+ * a transaction of another database role is not seen.
+ */
+export async function olderTransactionOpen(db: Queryable): Promise<boolean> {
+  const [row] = await db.rows<{ open: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1 FROM pg_catalog.pg_stat_activity a
+      WHERE a.datname = pg_catalog.current_database()
+        AND a.pid <> pg_catalog.pg_backend_pid()
+        AND a.backend_type = 'client backend'
+        AND a.xact_start IS NOT NULL AND a.xact_start <= pg_catalog.now()) AS open`);
+  return row?.open === true;
 }
 
 /**
