@@ -600,13 +600,22 @@ const LEVELS_BY_RANK: readonly ArchivalLevel[] = (Object.keys(LEVEL_RANK) as Arc
 );
 
 /**
- * Levels that Oculus's arrangement accepts (`canFileUnder`): EAD often puts
- * series under a collection, which Oculus ranks the other way. Bottom up, a
- * unit is raised to a level that can hold all its children (the top unit
- * to a fonds, so a collection holding series becomes a fonds; a lower unit
- * to the deepest level that fits); top down, a child that still
- * can't go under its parent is lowered to the highest level that can. Each
- * change is reported (`level_adjusted`). `units` are top down, as `eadUnits`.
+ * Levels that Oculus's arrangement accepts (`canFileUnder`): fonds, then
+ * series, collection, file and item, each under a higher one (series and
+ * files also under their own kind), a fonds under nothing and an item
+ * holding nothing. EAD often puts series under a collection, and marks
+ * parts of a fonds as fonds-level too (subfonds, record groups). In order:
+ *
+ * 1. a fonds that isn't the top unit becomes a series, and an item that
+ *    holds units becomes a file (neither can stay, whatever is around it);
+ * 2. bottom up, a unit that can't hold its children is raised to the
+ *    deepest level that can (the top unit to a fonds, so a collection
+ *    holding series becomes a fonds);
+ * 3. top down, a child that still can't go under its parent is lowered to
+ *    the highest level that can (a net: step 2 leaves none).
+ *
+ * The result always passes the arrangement's rules. Each change is reported
+ * (`level_adjusted`). `units` are top down, as `eadUnits`.
  */
 function fitLevels(units: readonly EadUnitInTree[], notices: Notices): ArchivalLevel[] {
   const levels = units.map((u) => u.unit.level);
@@ -618,6 +627,10 @@ function fitLevels(units: readonly EadUnitInTree[], notices: Notices): ArchivalL
   parentOf.forEach((p, c) => {
     if (p >= 0) childrenOf[p]?.push(c);
   });
+  for (let i = 0; i < units.length; i += 1) {
+    if (levels[i] === "fonds" && parentOf[i] !== -1) levels[i] = "series";
+    if (levels[i] === "item" && (childrenOf[i] ?? []).length > 0) levels[i] = "file";
+  }
   for (let i = units.length - 1; i >= 0; i -= 1) {
     const level = levels[i];
     if (level === undefined) continue;
@@ -625,10 +638,13 @@ function fitLevels(units: readonly EadUnitInTree[], notices: Notices): ArchivalL
     const fits = (candidate: ArchivalLevel) =>
       children.every((c) => c === undefined || canFileUnder(c, candidate));
     if (fits(level)) continue;
+    const top = parentOf[i] === -1;
+    const candidates = LEVELS_BY_RANK.filter(
+      (l) => LEVEL_RANK[l] < LEVEL_RANK[level] && (top || l !== "fonds") && fits(l),
+    );
     // The top unit becomes a fonds (EAD's collection over series is
     // Oculus's fonds); a unit lower down, the deepest level that fits.
-    const candidates = LEVELS_BY_RANK.filter((l) => LEVEL_RANK[l] < LEVEL_RANK[level] && fits(l));
-    const raised = parentOf[i] === -1 ? candidates[0] : candidates.at(-1);
+    const raised = top ? candidates[0] : candidates.at(-1);
     if (raised !== undefined) levels[i] = raised;
   }
   for (let i = 0; i < units.length; i += 1) {

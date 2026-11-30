@@ -426,4 +426,40 @@ describe("EAD import: the Stage 2 review's fixes", () => {
       SELECT count(*)::int AS n FROM public.ead_imports WHERE organization_id = ${w.org}::uuid`);
     expect(row?.n).toBe(0);
   });
+
+  it("imports a file whose own identifier is very long, keeping its start", async () => {
+    await ready();
+    const w = await world();
+    // The row keeps at most 1,000 characters: the dry run passed and the
+    // import then failed at its last step with a database refusal.
+    const content = new TextEncoder().encode(
+      `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>${"a".repeat(1500)}</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader><archdesc level="collection"><did><unittitle>Invented papers</unittitle></did></archdesc></ead>`,
+    );
+    ok(await service.importEad(at(w, w.cataloger), input({ content })));
+    const [kept] = await s.owner.rows<{ file_id: string }>(sql`
+      SELECT file_id FROM public.ead_imports WHERE organization_id = ${w.org}::uuid`);
+    expect(kept?.file_id).toBe("a".repeat(1000));
+  });
+
+  it("tells a person at another site that the file was imported, without its record or who made it", async () => {
+    await ready();
+    const w = await world();
+    const done = ok(await service.importEad(at(w, w.cataloger), input()));
+    const mine = ok(await service.planEadImport(at(w, w.cataloger), input()));
+    expect(mine.earlier.map((e) => e.topRecordId)).toEqual([done.topRecordId]);
+    expect(mine.earlier[0]?.createdBy).toBe(actorOf(w.cataloger));
+    const otherSite = await makeSite(service, w.root, w.org, "Invented second site");
+    const outsider = await folks.member(w.org, "outsider");
+    await grant(service, w.root, w.org, { userId: outsider, role: "cataloger", siteId: otherSite });
+    const theirs = ok(
+      await service.planEadImport(
+        { organizationId: w.org, actor: actorOf(outsider), siteId: otherSite },
+        input(),
+      ),
+    );
+    expect(theirs.earlier).toHaveLength(1);
+    expect(theirs.earlier[0]?.topRecordId).toBeNull();
+    expect(theirs.earlier[0]?.createdBy).toBeNull();
+    expect(JSON.stringify(theirs.earlier)).not.toContain(done.topRecordId);
+  });
 });

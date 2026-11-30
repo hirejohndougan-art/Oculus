@@ -138,6 +138,7 @@ import { fileOperations, type FileOperations } from "./files.js";
 import {
   blockedIssues,
   dryRunOf,
+  storedFileId,
   findEadImports,
   planFromInput,
   readImportInput,
@@ -3149,7 +3150,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const planned = await planFromInput(tx, who.organizationId, checked.value);
         if (!planned.ok) return planned;
         const earlier = await findEadImports(tx, who.organizationId, checked.value.sha256);
-        return { ok: true, value: dryRunOf(planned.value.plan, earlier) };
+        // An earlier import at a site this person can't see is told (the
+        // import itself would be refused), without its record or who made it.
+        const tops = earlier.flatMap((e) => (e.topRecordId === null ? [] : [e.topRecordId]));
+        const hidden = await allowed.value.hiddenAmong(tops);
+        return { ok: true, value: dryRunOf(planned.value.plan, earlier, hidden) };
       });
     },
 
@@ -3161,6 +3166,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (!allowed.ok) return allowed;
         const denied = await mayImportHere(allowed.value, who);
         if (denied) return denied;
+        // Read and planned before the lock is taken: it costs a second or two
+        // for a large file, and everyone else's arrangement work waits on the lock.
+        const planned = await planFromInput(tx, who.organizationId, checked.value);
+        if (!planned.ok) return planned;
         // One import at a time per organization, so "imported before?" holds
         // until COMMIT; units are made under it anyway (D-065).
         await lockArrangement(tx, who.organizationId);
@@ -3172,8 +3181,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             "This file was imported before. Import it as a new copy to make its units again.",
           );
         }
-        const planned = await planFromInput(tx, who.organizationId, checked.value);
-        if (!planned.ok) return planned;
         const plan = planned.value.plan;
         if (plan.report.blocked) return { ok: false, issues: blockedIssues(plan) };
         const ids: RecordId[] = [];
@@ -3214,7 +3221,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         }
         const importId = await insertEadImport(tx, {
           organizationId: who.organizationId,
-          fileId: plan.report.fileId,
+          fileId: storedFileId(plan.report.fileId),
           sha256: checked.value.sha256,
           content: checked.value.content,
           originalName: checked.value.fileName,

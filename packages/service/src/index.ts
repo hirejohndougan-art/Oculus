@@ -150,6 +150,7 @@ export type {
   EadImportInput,
   EadImportDryRun,
   EadImportDone,
+  EadImportEarlier,
   EadImportUnitSummary,
 } from "./ead-import.js";
 export { MAX_EAD_IMPORT_UNITS } from "./ead-import.js";

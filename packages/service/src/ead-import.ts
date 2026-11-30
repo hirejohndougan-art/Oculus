@@ -75,7 +75,35 @@ export interface EadImportDryRun {
   readonly report: EadImportReport;
   readonly units: readonly EadImportUnitSummary[];
   /** Earlier imports of the same file (by content); empty if none. */
-  readonly earlier: readonly EadImportEntry[];
+  readonly earlier: readonly EadImportEarlier[];
+}
+
+/**
+ * An earlier import as the dry run tells it. `topRecordId` and `createdBy`
+ * are null when the top unit is gone or is one the person can't view (an
+ * import made at another site): the import is still told, since importing
+ * the file again would be refused.
+ */
+export interface EadImportEarlier {
+  readonly id: string;
+  readonly unitCount: number;
+  readonly staffOnlyUnits: number;
+  readonly asCopy: boolean;
+  readonly createdAt: string;
+  readonly topRecordId: string | null;
+  readonly createdBy: string | null;
+}
+
+/** The longest file identifier kept with an import (the table's check). */
+export const MAX_EAD_FILE_ID_LENGTH = 1000;
+
+/** The file's `eadid`/`recordid` as the import's row keeps it: its first 1,000 characters. */
+export function storedFileId(fileId: string | undefined): string | undefined {
+  if (fileId === undefined || fileId.length <= MAX_EAD_FILE_ID_LENGTH) return fileId;
+  const whole = Array.from(fileId.slice(0, MAX_EAD_FILE_ID_LENGTH + 1))
+    .slice(0, -1)
+    .join("");
+  return whole.trim() === "" ? undefined : whole.trim();
 }
 
 export interface EadImportDone {
@@ -214,7 +242,11 @@ export async function planFromInput(
   return { ok: true, value: { plan: plan.value, template: stored.value.template } };
 }
 
-export function dryRunOf(plan: EadImportPlan, earlier: readonly EadImportEntry[]): EadImportDryRun {
+export function dryRunOf(
+  plan: EadImportPlan,
+  earlier: readonly EadImportEntry[],
+  hidden: ReadonlySet<string>,
+): EadImportDryRun {
   return Object.freeze({
     report: plan.report,
     units: Object.freeze(
@@ -230,7 +262,20 @@ export function dryRunOf(plan: EadImportPlan, earlier: readonly EadImportEntry[]
         }),
       ),
     ),
-    earlier,
+    earlier: Object.freeze(
+      earlier.map((e) => {
+        const seen = e.topRecordId !== null && !hidden.has(e.topRecordId);
+        return Object.freeze({
+          id: e.id,
+          unitCount: e.unitCount,
+          staffOnlyUnits: e.staffOnlyUnits,
+          asCopy: e.asCopy,
+          createdAt: e.createdAt,
+          topRecordId: seen ? e.topRecordId : null,
+          createdBy: seen ? e.createdBy : null,
+        });
+      }),
+    ),
   });
 }
 
