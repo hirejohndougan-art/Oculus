@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 16:42 CT — W14 (second session) — S-040a Release a false positive (Stage 2)
+- Result: partial (reviewed and fixed on integrate-S-040a at 3db8b71a; not merged)
+- What changed: nothing on main but notes. On the branch: `file_scans.released_at` and the service and public host never reading a released content until a scan finds it clean (before, a server with no scanner served it); a release refused when no stored file names the content or it is too large to scan; the admin's note kept after the last release; migration renumbered 0135 with its upgrade test. Each fix has a test that fails without it.
+- Decisions: D-124 extended on the branch
+- Review: full. Independent subagent review: one must-fix and three smaller problems, all fixed; a second independent review of the fixes: safe.
+- Gate: PASS on the branch seven times (last tests_passing 5992) · not merged: main moved in code during every gate run (a merge every few minutes, a gate of about 25), so "if main moved, re-run the gate" never let a push through · npm audit clean
+- Next: whoever finds main quiet: the steps on S-040a's roadmap line; then S-072 on top of it. For John: with this many workers merging, the re-run-the-gate rule can't be met by a 25-minute gate; say whether a branch whose gate passed may merge main once more and push without another full gate (several workers already do).
+
 ## 2026-11-30 16:45 CT — W12 — T-034f Re-publish when an access restriction ends (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-034f (Chat U's pre-sprint autopilot/T-034f with main; README, DESKTOP.md and the exports kept from both sides) and review fixes with tests: the pass no longer publishes a record again when a file was attached or removed while it was off the site; with the approval step on it withdraws but leaves publishing to the reviewer (counted as left for staff, not as a failure); one organization's failure doesn't stop the others; each record's check has a lock and a statement time limit; `npm run holds` refuses any account but the plain writer.
