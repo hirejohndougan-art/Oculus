@@ -778,3 +778,20 @@ export type {
 } from "./deed-templates.js";
 export { DEED_CLAUSE_LIBRARY, STARTER_DEED_TEMPLATES } from "./deed-starters.js";
 export type { StarterDeedTemplate } from "./deed-starters.js";
+export {
+  validateDeedAnswers,
+  visibleDeedBlocks,
+  signatureSvg,
+  canonicalJson,
+  deedSubmissionDigest,
+  SIGNATURE_LIMITS,
+  DEED_ANSWER_LIMITS,
+  DEED_FORM_LIMITS,
+} from "./deed-submissions.js";
+export type {
+  DeedAnswers,
+  DeedSignature,
+  DrawnSignature,
+  TypedSignature,
+  SignedDeedContent,
+} from "./deed-submissions.js";
