@@ -268,6 +268,10 @@ export function isDatabaseFailure(error: unknown): boolean {
   }
   if (typeof code === "string") {
     if (/^[0-9A-Z]{5}$/.test(code) && FAILURE_CLASSES.has(code.slice(0, 2))) return true;
+    // A lock wait past `lock_timeout` (55P03, lock_not_available), which
+    // S-063's staff pool sets: load, not a programming error. Only this one
+    // code of class 55; the others (55000, 55006 …) are the caller's.
+    if (code === "55P03") return true;
     return systemCode && typeof syscall === "string";
   }
   return (
@@ -390,13 +394,14 @@ const CONNECTION_WAITS = new Set(["timeout exceeded when trying to connect"]);
  * Whether `error` means a time limit ran out (S-037), not that the database
  * failed: a statement cancelled by `statement_timeout` (SQLSTATE 57014,
  * query_canceled), or no pooled connection free within the pool's
- * `connectionTimeoutMillis`. Public reads answer these `503 busy`. Every such error is also
- * an `isDatabaseFailure`.
+ * `connectionTimeoutMillis`, or a lock wait past `lock_timeout` (55P03,
+ * lock_not_available; S-063's staff pool sets one). Public reads answer
+ * these `503 busy`. Every such error is also an `isDatabaseFailure`.
  */
 export function isDatabaseTimeout(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
   const { code } = error as { code?: unknown };
-  if (code === "57014") return true;
+  if (code === "57014" || code === "55P03") return true;
   return (
     code === undefined &&
     error instanceof Error &&
