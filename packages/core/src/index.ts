@@ -757,6 +757,25 @@ export {
   MAX_FILE_NAME_LENGTH,
 } from "./files.js";
 export {
+  parseTheme,
+  validateTheme,
+  contrastRatio,
+  contrastProblems,
+  relativeLuminance,
+  THEME_FORMAT,
+  THEME_FORMAT_VERSION,
+  THEME_COLOR_ROLES,
+  THEME_FONTS,
+  THEME_CONTRAST_PAIRS,
+  THEME_LICENSES,
+  PAGE_TEMPLATES,
+  PAGE_TEMPLATE_LAYOUTS,
+  MIN_TEXT_CONTRAST,
+  MIN_UI_CONTRAST,
+  MAX_THEME_FILE_LENGTH,
+} from "./themes.js";
+export type { Theme, ThemeColorRole, ThemeFont, PageTemplate } from "./themes.js";
+export {
   iiifImageRequest,
   iiifImageInformation,
   iiifListed,
