@@ -181,3 +181,87 @@ describe("Waiting for review", () => {
     expect(await screen.findByText("Nothing is waiting for review.")).toBeTruthy();
   });
 });
+
+describe("Changes waiting for approval (T-049)", () => {
+  const CHANGE = {
+    id: "5f0c4c55-6a62-4b6f-9f5e-1d2a3b4c5d6e",
+    recordId: RECORD_ID,
+    recordTitle: "An invented lantern <img src=x onerror=alert(1)>",
+    siteId: SITE_1,
+    baseVersion: 3,
+    reason: "The wick was replaced.",
+    proposedAt: "2026-11-30T09:00:00.000Z",
+    state: "pending",
+  };
+  const OTHER_SITE = { ...CHANGE, id: "6f0c4c55-6a62-4b6f-9f5e-1d2a3b4c5d6e", siteId: "elsewhere" };
+  const EMPTY_QUEUE = {
+    "GET /api/review-queue?limit=25": [200, { records: [], next: null }],
+  } as const;
+
+  it("lists this site's proposed changes, as text, and approves one with a reason", async () => {
+    let decided = false;
+    const sent = server(
+      {
+        ...EMPTY_QUEUE,
+        "GET /api/proposals": () => [200, { changes: decided ? [] : [CHANGE, OTHER_SITE] }],
+        [`POST /api/proposals/${CHANGE.id}/approve`]: () => {
+          decided = true;
+          return [200, { change: { ...CHANGE, state: "approved" } }];
+        },
+      },
+      true,
+    );
+    const { container } = renderAt(`/sites/${SITE_1}/review`);
+    const section = await screen.findByRole("region", { name: "Changes waiting for approval" });
+    const link = await within(section).findByRole("link", { name: CHANGE.recordTitle });
+    expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/records/${RECORD_ID}`);
+    expect(within(section).getByText(/The wick was replaced\./)).toBeTruthy();
+    // Only this site's changes, and record text stays text.
+    expect(within(section).getAllByRole("listitem")).toHaveLength(1);
+    expect(container.querySelector("img")).toBeNull();
+
+    const user = userEvent.setup();
+    await user.type(
+      within(section).getByLabelText("Your reason (optional)"),
+      "Checked the object.",
+    );
+    await user.click(within(section).getByRole("button", { name: "Approve" }));
+    await waitFor(() => {
+      expect(sent.some((r) => r.path === `/api/proposals/${CHANGE.id}/approve`)).toBe(true);
+    });
+    const post = sent.find((r) => r.path === `/api/proposals/${CHANGE.id}/approve`);
+    expect(post?.body).toEqual({ reason: "Checked the object." });
+    expect(post?.headers["x-oculus-site"]).toBe(SITE_1);
+    expect(await within(section).findByText("No changes are waiting for approval.")).toBeTruthy();
+  });
+
+  it("says why a decision was refused", async () => {
+    server(
+      {
+        ...EMPTY_QUEUE,
+        "GET /api/proposals": [200, { changes: [CHANGE] }],
+        [`POST /api/proposals/${CHANGE.id}/reject`]: [
+          422,
+          { error: "invalid", issues: [{ code: "not_pending", path: ["changeId"] }] },
+        ],
+      },
+      true,
+    );
+    renderAt(`/sites/${SITE_1}/review`);
+    const section = await screen.findByRole("region", { name: "Changes waiting for approval" });
+    const user = userEvent.setup();
+    await user.click(await within(section).findByRole("button", { name: "Reject" }));
+    expect(
+      await within(section).findByText("Someone has already decided this change."),
+    ).toBeTruthy();
+  });
+
+  it("shows nothing to someone the server won't show the changes to", async () => {
+    server({ ...EMPTY_QUEUE, "GET /api/proposals": [403, { error: "not_permitted" }] }, true);
+    renderAt(`/sites/${SITE_1}/review`);
+    expect(await screen.findByText("Nothing is waiting for review.")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole("region", { name: "Changes waiting for approval" })).toBeNull();
+    });
+  });
+});
