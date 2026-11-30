@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:29 CT — W8 — T-088e1 Site media: storage, upload, scanning and staff routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088e split into e1 to e3. A site's own images (PNG/JPEG/WebP, described, at most 200) stored as the organization's files like the logo: counted, scanned, purged; five staff routes. Migration 0107 also rebuilds the file jobs' views from every kind of file that exists. Branch autopilot/T-088e1 (ee83b693), base autopilot/T-081b.
+- Decisions: D-171
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); the file, scan, purge, logo, backup and grant tests (all passed); typecheck, lint, Prettier clean
+- Next: **S-077 (data loss risk, Stage 2):** S-075's 0090 already leaves logos out of the purge's kept list; merge it only with S-077's fix.
+
 ## 2026-11-30 11:27 CT — W7 — T-088c2 Search and sharing settings on the public host
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: `/robots.txt` on public hosts; every public page's head carries the robots (`noindex` when asked), description and Open Graph tags, an item page its own address and description. Sitemap and `og:image` filed as T-088c4. Branch autopilot/T-088c2 (636d153), base autopilot/T-088c1.
