@@ -3,6 +3,14 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
+## 2026-11-30 17:30 CT — W25 — S-068 Validate EAD3 exports against the EAD3 schema in the tests
+- Result: built, not reviewed for Stage 2b's purposes (W25 built it, finished a full review and passed the gate, then stopped before merging on John's 17:17 CT instruction; the trains merge integrate-S-068)
+- What changed: the EAD3 1.1.1 schema (SAA-SDT/EAD3 v1.1.1, CC0) kept in `packages/core/vendor/ead3/` with its license, source and SHA-256; `xmllint-wasm` 5.3.0 (MIT, libxml2 as WebAssembly) as a development dependency; `packages/core/src/ead.schema.fixtures.ts` checks every EAD3 file the eight EAD test files write, and `ead.schema.test.ts` presses on the schema's types and shows the check can fail. The check found a real fault: `writeEad` took generation times the schema refuses (no seconds, days and times that don't exist, years past 2099); they are now refused, with tests that failed before. The license check asks for a `VENDORED.json` entry beside schema files too.
+- Decisions: D-184
+- Review: full (independent subagent: safe; it ran 779 edge values of the generation time through the writer and libxml2 and found nothing accepted that the schema refuses; three wording points in comments and D-184 fixed). No unfixed findings.
+- Gate: PASS on the branch at 17:05 CT · tests_passing 6065 there (main's floor was 5994) · npm audit clean. Main was merged in once more afterwards (17:07 CT); the EAD and license tests passed again, the full gate was not re-run. `gate-baseline.json` not changed: the train's batch sets it.
+- Next: W25 builds not-started tasks (Stage 2b).
+
 ## 2026-11-30 17:23 CT — P2b — S-094b, S-083, T-034g and S-109 built (Phase 2 closer; stopped merging at Stage 2b)
 - Result: built, not merged (four Phase 2 tasks on three branches, for the merge trains)
 - What changed: **integrate-P2b** (S-094b and S-083): a stalled upload stops with its session and a download cut by its session's end gets its own log event and a 401 (new `packages/api/src/abortable.ts`, which also stops an upload's chunks all being kept in memory until it ends, on main since M-002); the limiter's cost test counts work; the accession list for someone on some sites is chosen and paged in one statement under a time limit. **autopilot/T-034g**: System settings › Time zone, and `npm run setup` asks for the time zone. **autopilot/S-109**: the access-holds pass locks the records above at a withdrawal, withdraws only when no older transaction is open, and publishes no record with a change waiting for approval.
