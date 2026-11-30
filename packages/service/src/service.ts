@@ -137,6 +137,7 @@ import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import {
+  approvalRequired,
   changeWorkflowState,
   checkWriterConnection,
   deleteRecord as deleteStoredRecord,
@@ -1936,6 +1937,286 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     return denied ?? { ok: true, place, checker: allowed.value };
   }
 
+  /**
+   * The update a save makes (updateRecord's), in a transaction already
+   * open: also what approving a proposed change runs (T-035b1, D-140), so a
+   * change becomes public only through every check a save makes.
+   */
+  async function updateRecordIn(
+    tx: Queryable,
+    who: Who,
+    recordId: RecordId,
+    draftInput: unknown,
+    updateOptions: unknown,
+  ): Promise<ServiceResult<SavedRecord>> {
+    const org = who.organizationId;
+    if (!isRecordId(recordId)) {
+      return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
+    }
+    const opts = readOptions(updateOptions, [
+      "expectedVersion",
+      "identifiers",
+      "confirmDropped",
+      "confirmTemplateMove",
+      "reason",
+    ]);
+    if (!opts.ok) return opts;
+    const expected = readExpectedVersion(opts.value);
+    if (!expected.ok) return expected;
+    const reason = readReason(opts.value);
+    if (!reason.ok) return reason;
+    const confirmed = readConfirmDropped(opts.value);
+    if (!confirmed.ok) return confirmed;
+    const confirmedMove = readConfirmTemplateMove(opts.value);
+    if (!confirmedMove.ok) return confirmedMove;
+    const draft = readDraft(draftInput, org, "update");
+    if (!draft.ok) return draft;
+    const namedId = own(draft.value, "id");
+    if (namedId !== undefined && namedId !== recordId) {
+      return refusal(["id"], "wrong_record", "The draft is of another record.");
+    }
+    const content = contentOf(draft.value);
+
+    const allowed = await accessFor(tx, who);
+    if (!allowed.ok) return allowed;
+    const checker = allowed.value;
+    // Decide from the row as committed whether the edit moves the record
+    // (a unit's parent or level, an asset's represented record), and if
+    // so take the arrangement lock before the row's lock (D-065). A
+    // person with scoped grants holds it already (RecordAccess).
+    const seen = await readRecordPlace(tx, org, recordId);
+    if (seen === undefined) return noSuchRecord();
+    if (movesInArrangement(seen, content)) await lockArrangement(tx, org);
+    const identifiers = own(opts.value, "identifiers");
+    // The records below it first, so none is published meanwhile
+    // (S-020), when the edit may go ahead and can change what they
+    // inherit (S-028).
+    const atStake = await belowAtStake(
+      tx,
+      checker,
+      org,
+      recordId,
+      expected.value,
+      { all: [], any: editPermissions(seen.kind) },
+      (stored) => ({
+        fields: {},
+        ...(stored.siteId === undefined ? {} : { siteId: stored.siteId }),
+        ...content,
+        kind: stored.kind,
+        id: stored.id,
+        organizationId: org,
+        createdAt: stored.createdAt,
+        updatedAt: stored.updatedAt,
+      }),
+      identifiers !== undefined,
+    );
+    const lockedBelow = atStake ? await lockBelow(tx, checker, org, recordId) : undefined;
+    // Then the row, and its place as it stays until COMMIT: that is what
+    // the permissions are checked against.
+    const place = await lockedPlace(tx, org, recordId, "no_key_update");
+    if (place === undefined) return noSuchRecord();
+    const mayEdit = await checker.onRecord(
+      {
+        kind: place.kind,
+        id: recordId,
+        parentId: place.parentId,
+        represents: place.represents,
+        siteId: place.siteId,
+      },
+      [],
+      editPermissions(place.kind),
+    );
+    if (mayEdit) return mayEdit;
+    // Then the records above it (S-020), so what it inherits holds still.
+    if (!checker.access.systemManager) {
+      const above = await lockAbove(tx, org, [recordId]);
+      if (above) return above;
+    }
+    if (content.kind !== undefined && content.kind !== place.kind) {
+      return refusal(
+        ["kind"],
+        "kind_changed",
+        "A record's kind never changes; make a new record instead.",
+      );
+    }
+    if (place.version !== expected.value) {
+      const conflict = await versionConflict(tx, org, recordId, expected.value);
+      return {
+        ok: false,
+        issues: [
+          issue(
+            ["options", "expectedVersion"],
+            "version_conflict",
+            `The record was saved by someone else since version ${String(expected.value)}; it is now at version ${String(place.version)}. Read it again.`,
+          ),
+        ],
+        ...(conflict === undefined ? {} : { conflict }),
+      };
+    }
+    // Saved between the first look and the lock: the lock decision may
+    // be stale, so start again.
+    if (seen.version !== place.version) return retryRefusal();
+    const stored = await readStoredRecord(tx, org, recordId);
+    if (stored === undefined) {
+      return refusal(["recordId"], "unknown_record", "The organization has no such record.");
+    }
+    if (!stored.ok) {
+      return refusal(
+        ["recordId"],
+        "unreadable_record",
+        "The stored record no longer reads as a valid record; it needs repair.",
+      );
+    }
+    const before = stored.value.record;
+    // Confirming that a published record's values may become public
+    // changes the public output at once (D-076).
+    // (The row is locked, so its state holds.)
+    const state = await readWorkflowState(tx, org, recordId);
+    if (state?.state === "published" && (confirmedMove.value?.size ?? 0) > 0) {
+      const denied = await publicChangeRefused(tx, who, recordId, "confirm_made_public");
+      if (denied) return denied;
+    }
+    // What its public output shows from other records now (S-020): an
+    // edit may add sources only the editor can see.
+    const sourcesBefore =
+      state?.state === "published"
+        ? ((await publicValueSources(tx, org, recordId)) ?? [])
+        : undefined;
+    const stamp = now();
+    if (!stamp.ok) return stamp;
+    const valid = validateRecord({
+      fields: {},
+      // A draft that leaves out the home site keeps it (D-074): a record
+      // leaves its site only by naming another.
+      ...(before.siteId === undefined ? {} : { siteId: before.siteId }),
+      ...content,
+      kind: before.kind,
+      id: before.id,
+      organizationId: org,
+      createdAt: before.createdAt,
+      updatedAt: later(before.updatedAt, stamp.value),
+    });
+    if (!valid.ok) return valid;
+    const record = valid.value;
+    // Moving it (another parent, another represented record) needs the
+    // permission where it leaves and where it goes.
+    const moved = await moveIssues(tx, checker, recordId, before, record);
+    if (moved) return moved;
+    // What the published records below it (and scans of them) show from
+    // other records now (S-020), if the edit can change what they
+    // inherit (S-028): the same answer `belowAtStake` gave, now under
+    // the row lock (the record is still at the version it read).
+    const watching =
+      !checker.access.systemManager &&
+      (identifiers !== undefined || changesInheritance(before, record));
+    if (watching && lockedBelow === undefined) return retryRefusal();
+    const watch = watching
+      ? await watchDependents(tx, checker, org, recordId, placeIds(record), lockedBelow)
+      : NOTHING_WATCHED;
+    if (!watch.ok) return watch;
+    const dependentsBefore = watch.watched;
+    if (record.templateKey === undefined) {
+      return refusal(["templateKey"], "no_template_key", "Every record names its template.");
+    }
+    const compared = compareRecords(before, record);
+    if (!compared.ok) return compared;
+    if (compared.value.differences.length === 0 && identifiers === undefined) {
+      return {
+        ok: true,
+        value: Object.freeze({ record: before, version: stored.value.version, changed: false }),
+      };
+    }
+    let version = stored.value.version;
+    let saved = before;
+    if (compared.value.differences.length > 0) {
+      const below = await hiddenChildrenIssue(tx, checker, before, record, before.siteId ?? null);
+      if (below) return below;
+      const hiddenLinks = await checker.hiddenAmong(addedLinks(record, before));
+      const problems = await recordCheckIssues(tx, record, before, {
+        messages: "own",
+        identifierFields: false,
+        hiddenLinks,
+        hiddenParent: await parentHidden(checker, record),
+      });
+      if (problems.length > 0) return { ok: false, issues: problems };
+      if (before.templateKey !== record.templateKey) {
+        const moved = await templateMoveIssues(tx, before, record, confirmedMove.value);
+        if (moved.length > 0) return { ok: false, issues: moved };
+      }
+      const updated = await updateStoredRecord(tx, record, {
+        expectedVersion: expected.value,
+        actor: who.actor,
+        ...(reason.value === undefined ? {} : { reason: reason.value }),
+      });
+      if (!updated.ok) return updated;
+      version = updated.value.version;
+      saved = record;
+    }
+    if (identifiers !== undefined) {
+      // The template's versions can't change before COMMIT (the checks
+      // above took this lock when the record itself changed).
+      await lockDefinition(tx, org, "template", saved.templateKey ?? "");
+      const set = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
+      if (!set.ok) return set;
+    }
+    const fieldProblems = await identifierFieldProblems(tx, saved);
+    if (fieldProblems.length > 0) return { ok: false, issues: fieldProblems };
+    const terms = await refreshTerms(tx, org, recordId);
+    if (terms) return terms;
+    const unpublishable = await publishedStillPasses(tx, org, recordId, "own");
+    if (unpublishable) return unpublishable;
+    if (sourcesBefore !== undefined) {
+      const hidden = await hiddenSourcesRefusal(tx, checker, org, recordId, sourcesBefore);
+      if (hidden) return hidden;
+    }
+    const below = await dependentsRefusal(tx, checker, org, dependentsBefore);
+    if (below) return below;
+    return {
+      ok: true,
+      value: Object.freeze({
+        record: saved,
+        version,
+        changed: compared.value.differences.length > 0,
+      }),
+    };
+  }
+
+  /**
+   * While the organization's approval step is on (T-035a, D-137), a
+   * published record isn't changed directly: its edits are proposed for
+   * review (T-035b1, D-140). Asked at the end of a write, under the row
+   * lock the write took, so it can't race a publish; the refusal rolls the
+   * write back.
+   */
+  async function heldForReview(
+    tx: Queryable,
+    org: OrganizationId,
+    recordId: RecordId,
+  ): Promise<ServiceRefusal | undefined> {
+    if (!(await approvalRequired(tx, org))) return undefined;
+    const state = await readWorkflowState(tx, org, recordId);
+    if (state?.state !== "published") return undefined;
+    return refusal(
+      ["recordId"],
+      "review_required",
+      "This organization reviews changes to published records: propose this change for review instead.",
+    );
+  }
+
+  /** `run` for a write of a record that the approval step may hold (`heldForReview`). */
+  function heldRun<T>(
+    operation: string,
+    context: unknown,
+    recordId: RecordId,
+    work: (tx: Queryable, who: Who) => Promise<ServiceResult<T>>,
+  ): Promise<ServiceResult<T>> {
+    return run(operation, context, async (tx, who) => {
+      const result = await work(tx, who);
+      if (!result.ok) return result;
+      return (await heldForReview(tx, who.organizationId, recordId)) ?? result;
+    });
+  }
+
   return Object.freeze({
     async createRecord(context, draftInput, createOptions) {
       return run("createRecord", context, async (tx, who) => {
@@ -2022,248 +2303,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     },
 
     async updateRecord(context, recordId, draftInput, updateOptions) {
-      return run("updateRecord", context, async (tx, who) => {
-        const org = who.organizationId;
-        if (!isRecordId(recordId)) {
-          return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
-        }
-        const opts = readOptions(updateOptions, [
-          "expectedVersion",
-          "identifiers",
-          "confirmDropped",
-          "confirmTemplateMove",
-          "reason",
-        ]);
-        if (!opts.ok) return opts;
-        const expected = readExpectedVersion(opts.value);
-        if (!expected.ok) return expected;
-        const reason = readReason(opts.value);
-        if (!reason.ok) return reason;
-        const confirmed = readConfirmDropped(opts.value);
-        if (!confirmed.ok) return confirmed;
-        const confirmedMove = readConfirmTemplateMove(opts.value);
-        if (!confirmedMove.ok) return confirmedMove;
-        const draft = readDraft(draftInput, org, "update");
-        if (!draft.ok) return draft;
-        const namedId = own(draft.value, "id");
-        if (namedId !== undefined && namedId !== recordId) {
-          return refusal(["id"], "wrong_record", "The draft is of another record.");
-        }
-        const content = contentOf(draft.value);
-
-        const allowed = await accessFor(tx, who);
-        if (!allowed.ok) return allowed;
-        const checker = allowed.value;
-        // Decide from the row as committed whether the edit moves the record
-        // (a unit's parent or level, an asset's represented record), and if
-        // so take the arrangement lock before the row's lock (D-065). A
-        // person with scoped grants holds it already (RecordAccess).
-        const seen = await readRecordPlace(tx, org, recordId);
-        if (seen === undefined) return noSuchRecord();
-        if (movesInArrangement(seen, content)) await lockArrangement(tx, org);
-        const identifiers = own(opts.value, "identifiers");
-        // The records below it first, so none is published meanwhile
-        // (S-020), when the edit may go ahead and can change what they
-        // inherit (S-028).
-        const atStake = await belowAtStake(
-          tx,
-          checker,
-          org,
-          recordId,
-          expected.value,
-          { all: [], any: editPermissions(seen.kind) },
-          (stored) => ({
-            fields: {},
-            ...(stored.siteId === undefined ? {} : { siteId: stored.siteId }),
-            ...content,
-            kind: stored.kind,
-            id: stored.id,
-            organizationId: org,
-            createdAt: stored.createdAt,
-            updatedAt: stored.updatedAt,
-          }),
-          identifiers !== undefined,
-        );
-        const lockedBelow = atStake ? await lockBelow(tx, checker, org, recordId) : undefined;
-        // Then the row, and its place as it stays until COMMIT: that is what
-        // the permissions are checked against.
-        const place = await lockedPlace(tx, org, recordId, "no_key_update");
-        if (place === undefined) return noSuchRecord();
-        const mayEdit = await checker.onRecord(
-          {
-            kind: place.kind,
-            id: recordId,
-            parentId: place.parentId,
-            represents: place.represents,
-            siteId: place.siteId,
-          },
-          [],
-          editPermissions(place.kind),
-        );
-        if (mayEdit) return mayEdit;
-        // Then the records above it (S-020), so what it inherits holds still.
-        if (!checker.access.systemManager) {
-          const above = await lockAbove(tx, org, [recordId]);
-          if (above) return above;
-        }
-        if (content.kind !== undefined && content.kind !== place.kind) {
-          return refusal(
-            ["kind"],
-            "kind_changed",
-            "A record's kind never changes; make a new record instead.",
-          );
-        }
-        if (place.version !== expected.value) {
-          const conflict = await versionConflict(tx, org, recordId, expected.value);
-          return {
-            ok: false,
-            issues: [
-              issue(
-                ["options", "expectedVersion"],
-                "version_conflict",
-                `The record was saved by someone else since version ${String(expected.value)}; it is now at version ${String(place.version)}. Read it again.`,
-              ),
-            ],
-            ...(conflict === undefined ? {} : { conflict }),
-          };
-        }
-        // Saved between the first look and the lock: the lock decision may
-        // be stale, so start again.
-        if (seen.version !== place.version) return retryRefusal();
-        const stored = await readStoredRecord(tx, org, recordId);
-        if (stored === undefined) {
-          return refusal(["recordId"], "unknown_record", "The organization has no such record.");
-        }
-        if (!stored.ok) {
-          return refusal(
-            ["recordId"],
-            "unreadable_record",
-            "The stored record no longer reads as a valid record; it needs repair.",
-          );
-        }
-        const before = stored.value.record;
-        // Confirming that a published record's values may become public
-        // changes the public output at once (D-076).
-        // (The row is locked, so its state holds.)
-        const state = await readWorkflowState(tx, org, recordId);
-        if (state?.state === "published" && (confirmedMove.value?.size ?? 0) > 0) {
-          const denied = await publicChangeRefused(tx, who, recordId, "confirm_made_public");
-          if (denied) return denied;
-        }
-        // What its public output shows from other records now (S-020): an
-        // edit may add sources only the editor can see.
-        const sourcesBefore =
-          state?.state === "published"
-            ? ((await publicValueSources(tx, org, recordId)) ?? [])
-            : undefined;
-        const stamp = now();
-        if (!stamp.ok) return stamp;
-        const valid = validateRecord({
-          fields: {},
-          // A draft that leaves out the home site keeps it (D-074): a record
-          // leaves its site only by naming another.
-          ...(before.siteId === undefined ? {} : { siteId: before.siteId }),
-          ...content,
-          kind: before.kind,
-          id: before.id,
-          organizationId: org,
-          createdAt: before.createdAt,
-          updatedAt: later(before.updatedAt, stamp.value),
-        });
-        if (!valid.ok) return valid;
-        const record = valid.value;
-        // Moving it (another parent, another represented record) needs the
-        // permission where it leaves and where it goes.
-        const moved = await moveIssues(tx, checker, recordId, before, record);
-        if (moved) return moved;
-        // What the published records below it (and scans of them) show from
-        // other records now (S-020), if the edit can change what they
-        // inherit (S-028): the same answer `belowAtStake` gave, now under
-        // the row lock (the record is still at the version it read).
-        const watching =
-          !checker.access.systemManager &&
-          (identifiers !== undefined || changesInheritance(before, record));
-        if (watching && lockedBelow === undefined) return retryRefusal();
-        const watch = watching
-          ? await watchDependents(tx, checker, org, recordId, placeIds(record), lockedBelow)
-          : NOTHING_WATCHED;
-        if (!watch.ok) return watch;
-        const dependentsBefore = watch.watched;
-        if (record.templateKey === undefined) {
-          return refusal(["templateKey"], "no_template_key", "Every record names its template.");
-        }
-        const compared = compareRecords(before, record);
-        if (!compared.ok) return compared;
-        if (compared.value.differences.length === 0 && identifiers === undefined) {
-          return {
-            ok: true,
-            value: Object.freeze({ record: before, version: stored.value.version, changed: false }),
-          };
-        }
-        let version = stored.value.version;
-        let saved = before;
-        if (compared.value.differences.length > 0) {
-          const below = await hiddenChildrenIssue(
-            tx,
-            checker,
-            before,
-            record,
-            before.siteId ?? null,
-          );
-          if (below) return below;
-          const hiddenLinks = await checker.hiddenAmong(addedLinks(record, before));
-          const problems = await recordCheckIssues(tx, record, before, {
-            messages: "own",
-            identifierFields: false,
-            hiddenLinks,
-            hiddenParent: await parentHidden(checker, record),
-          });
-          if (problems.length > 0) return { ok: false, issues: problems };
-          if (before.templateKey !== record.templateKey) {
-            const moved = await templateMoveIssues(tx, before, record, confirmedMove.value);
-            if (moved.length > 0) return { ok: false, issues: moved };
-          }
-          const updated = await updateStoredRecord(tx, record, {
-            expectedVersion: expected.value,
-            actor: who.actor,
-            ...(reason.value === undefined ? {} : { reason: reason.value }),
-          });
-          if (!updated.ok) return updated;
-          version = updated.value.version;
-          saved = record;
-        }
-        if (identifiers !== undefined) {
-          // The template's versions can't change before COMMIT (the checks
-          // above took this lock when the record itself changed).
-          await lockDefinition(tx, org, "template", saved.templateKey ?? "");
-          const set = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
-          if (!set.ok) return set;
-        }
-        const fieldProblems = await identifierFieldProblems(tx, saved);
-        if (fieldProblems.length > 0) return { ok: false, issues: fieldProblems };
-        const terms = await refreshTerms(tx, org, recordId);
-        if (terms) return terms;
-        const unpublishable = await publishedStillPasses(tx, org, recordId, "own");
-        if (unpublishable) return unpublishable;
-        if (sourcesBefore !== undefined) {
-          const hidden = await hiddenSourcesRefusal(tx, checker, org, recordId, sourcesBefore);
-          if (hidden) return hidden;
-        }
-        const below = await dependentsRefusal(tx, checker, org, dependentsBefore);
-        if (below) return below;
-        return {
-          ok: true,
-          value: Object.freeze({
-            record: saved,
-            version,
-            changed: compared.value.differences.length > 0,
-          }),
-        };
-      });
+      return heldRun("updateRecord", context, recordId, (tx, who) =>
+        updateRecordIn(tx, who, recordId, draftInput, updateOptions),
+      );
     },
 
     async saveIdentifiers(context, recordId, identifiers, identifierOptions) {
-      return run("saveIdentifiers", context, async (tx, who) => {
+      return heldRun("saveIdentifiers", context, recordId, async (tx, who) => {
         const org = who.organizationId;
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
@@ -2301,7 +2347,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     },
 
     async restoreVersion(context, recordId, version, restoreOptions) {
-      return run("restoreVersion", context, async (tx, who) => {
+      return heldRun("restoreVersion", context, recordId, async (tx, who) => {
         const org = who.organizationId;
         if (!isRecordId(recordId)) {
           return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
