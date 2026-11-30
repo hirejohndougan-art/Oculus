@@ -58,7 +58,21 @@
  * the same content puts it back first (`restoreFromTrash`).
  */
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { closeSync, constants, createReadStream, fstatSync, openSync, rmSync } from "node:fs";
+import {
+  close as closeDescriptor,
+  closeSync,
+  constants,
+  createReadStream,
+  fstat as statDescriptor,
+  fstatSync,
+  open as openDescriptor,
+  openSync,
+  read as readDescriptor,
+  rmSync,
+  type Mode,
+  type OpenMode,
+  type PathLike,
+} from "node:fs";
 import {
   link,
   lstat,
@@ -451,6 +465,39 @@ const MY_UID = typeof process.getuid === "function" ? process.getuid() : undefin
 /** Ours (where uids exist) and not writable by group or others (where modes mean that). */
 /** O_NONBLOCK where there is one (not on Windows, whatever the types say). */
 const NONBLOCK = (constants as { O_NONBLOCK?: number }).O_NONBLOCK ?? 0;
+
+/**
+ * `fs.open` for a stored copy's read stream (S-101b): the open, then a check
+ * that the descriptor is a plain file, both asynchronous. Anything else is
+ * closed and refused before the stream reads a byte.
+ */
+function openPlainFile(
+  path: PathLike,
+  _flags: OpenMode | undefined,
+  mode: Mode | undefined | null,
+  callback: (error: NodeJS.ErrnoException | null, fd: number) => void,
+): void {
+  // The flags are fixed here, whatever the stream asks for. O_NOFOLLOW: no
+  // link put in the copy's place is followed. O_NONBLOCK (review 3): a FIFO
+  // or device renamed over the copy after the check can't hang the open or
+  // the read; the reply fails before it starts instead.
+  const flags = constants.O_RDONLY | constants.O_NOFOLLOW | NONBLOCK;
+  openDescriptor(path, flags, mode, (opening, fd) => {
+    if (opening !== null) {
+      callback(opening, fd);
+      return;
+    }
+    statDescriptor(fd, (checking, info) => {
+      if (checking === null && info.isFile()) {
+        callback(null, fd);
+        return;
+      }
+      closeDescriptor(fd, () => {
+        callback(checking ?? new Error("Not a plain file."), -1);
+      });
+    });
+  });
+}
 
 function safeOwnership(info: { uid: number; mode: number }): boolean {
   if (WINDOWS) return true;
@@ -1024,19 +1071,17 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       if (path === undefined) return undefined;
       // Opened only when the reply goes out (file-replies.ts); O_NOFOLLOW
       // again at that moment, and the reply's exact length checks the rest.
-      return () => {
-        // O_NONBLOCK and a regular-file check on the descriptor (review 3):
-        // a FIFO or device renamed over the copy after the check can't hang
-        // the open or the read; the reply fails before it starts instead.
-        const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | NONBLOCK);
-        try {
-          if (!fstatSync(fd).isFile()) throw new Error("Not a plain file.");
-        } catch (error) {
-          closeSync(fd);
-          throw error;
-        }
-        return createReadStream("", { fd, autoClose: true });
-      };
+      // The open and the check of what was opened run off the main thread
+      // (S-101b): a storage mount that has stopped answering then holds one
+      // of Node's file threads, not every request of the server, as a
+      // synchronous open did. The stream reads nothing until both are done;
+      // a failure is the stream's error before its first byte (the reply's
+      // ordinary 500).
+      return () =>
+        createReadStream(path, {
+          autoClose: true,
+          fs: { open: openPlainFile, read: readDescriptor, close: closeDescriptor },
+        });
     },
 
     async openContentDescriptor(organizationId, sha256, size) {

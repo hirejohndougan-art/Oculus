@@ -512,6 +512,50 @@ describe("the second review's changes", () => {
     rmSync(fresh, { recursive: true, force: true });
   });
 
+  // S-101b: the open ran on the main thread when the reply went out
+  // (openSync), so a storage mount that had stopped answering stopped every
+  // request of the server, not just this download.
+  it("opens a download's copy off the main thread: nothing is opened until the stream is read, and a link put in its place is refused", async () => {
+    const fresh = mkdtempSync(join(tmpdir(), "oculus-store-open-"));
+    try {
+      const own = await openFileStore({ dir: fresh });
+      const org = newOrganizationId();
+      const body = Buffer.from("invented bytes read through an asynchronous open");
+      const got = await own.receive(org, chunksOf(body));
+      if (!got.ok) throw new Error(got.code);
+      await own.place(got.file);
+      const opener = await own.openContent(org, got.file.sha256, body.length);
+      if (opener === undefined) throw new Error("not opened");
+      const stream = opener() as ReturnType<typeof opener> & { pending?: boolean };
+      // The opener has returned and no descriptor exists yet.
+      expect(stream.pending).toBe(true);
+      const read: Buffer[] = [];
+      for await (const chunk of stream) read.push(chunk as Buffer);
+      expect(Buffer.concat(read).equals(body)).toBe(true);
+
+      // After the check, a link to another file takes the copy's place: the
+      // open doesn't follow it, and the stream fails before any byte.
+      const again = await own.openContent(org, got.file.sha256, body.length);
+      if (again === undefined) throw new Error("not opened");
+      const copy = own.pathFor(org, got.file.sha256);
+      const elsewhere = join(fresh, "elsewhere");
+      writeFileSync(elsewhere, "someone else's bytes");
+      rmSync(copy);
+      symlinkSync(elsewhere, copy);
+      const outcome = await new Promise<unknown>((resolve) => {
+        const linked = again();
+        linked.once("error", resolve);
+        linked.once("data", () => {
+          resolve("read something");
+        });
+      });
+      expect(outcome).toBeInstanceOf(Error);
+      expect((outcome as NodeJS.ErrnoException).code).toBe("ELOOP");
+    } finally {
+      rmSync(fresh, { recursive: true, force: true });
+    }
+  });
+
   it("never hangs on a FIFO renamed over a copy after its check, downloading or decoding (review 3)", async () => {
     const fresh = mkdtempSync(join(tmpdir(), "oculus-store-race-"));
     const own = await openFileStore({ dir: fresh });
@@ -549,7 +593,24 @@ describe("the second review's changes", () => {
       expect(opener).toBeDefined();
       expect(race.after).toBeUndefined();
       at = Date.now();
-      expect(() => opener?.()).toThrow();
+      // The open is asynchronous since S-101b: the refusal is the stream's
+      // error, before a byte is read, and nothing waits on the FIFO.
+      const refused = await new Promise<unknown>((resolve) => {
+        const stream = opener?.();
+        if (stream === undefined) {
+          resolve(undefined);
+          return;
+        }
+        stream.once("error", resolve);
+        stream.once("data", () => {
+          resolve("read something");
+        });
+        stream.once("end", () => {
+          resolve("ended");
+        });
+      });
+      expect(refused).toBeInstanceOf(Error);
+      expect((refused as Error).message).toBe("Not a plain file.");
       expect(Date.now() - at).toBeLessThan(2000);
     } finally {
       race.after = undefined;
