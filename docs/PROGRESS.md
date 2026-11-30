@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:56 CT — W8 (Stage 2b) — S-097a EAD import: what a unit costs, and a higher cap.
+- Result: built, not reviewed
+- What changed: branch autopilot/S-097a, last commit 50252838; base: main; docs only (D-142 amended), no code change. Measured: about 11 to 12.5 ms a unit, flat from 1,000 to 5,000 units, spread over about 30 statements a unit that are createRecord's own checks and writes; no single step to cut. The cap stays at 5,000 (the arrangement lock's time); lifting it is S-097b's, whose decision must choose one long transaction or batches with a partial state.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 ## 2026-11-30 17:55 CT — P2a — U-009 The full gate on main; S-104 and S-105 handed to the merge trains
 - Result: done (U-009); built, not merged (S-104 and S-105, on integrate-S-104, for the trains under Stage 2b)
 - What changed: U-009: no code. `npm ci` and `npm run gate` on main at 0882679d passed every step. S-104 and S-105 (one branch, the same files): a public read's idle limit on the server covers the slowest read beside it, a connection the server ends for idling answers `busy` and isn't held against the record, the pool's wait is inside a read's budget; OAI-PMH lists strike a slow record only while another record reads in time, and a record they stepped past gets a new datestamp once it reads again. 17 new tests on the branch.
