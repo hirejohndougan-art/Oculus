@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+
+## 2026-11-30 16:06 CT — W19 — S-089b1 IIIF routes: a rate bucket of the tiles' own
+- Result: built, not reviewed
+- What changed: the IIIF routes count against their own per-minute limit per address (900), so tiles and record pages don't use up each other's. Branch autopilot/S-089b1 (21d077d), on autopilot/S-089a. S-089b split into S-089b1 and S-089b2.
+- Decisions: D-136 note
+- Review: n/a yet
+- Gate: not run yet; api public-api* and rate-limit 55 passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews
+
 ## 2026-11-30 16:00 CT — W13 (second session) — T-049 Admin: review queue (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-049 (W4's autopilot/T-049 with main). Review fixes on the proposals section: the decisions are offered only to people who may publish on the site; a decision's result is a status message and focus stays in the section; refusals are worded by what happened and the list is read again; records of no site are listed; the controls are grouped under the record's name; the list route's summary carries the record's title and site. The end-to-end pass now covers the review page with a change waiting (Alfa, and approving by keyboard).
