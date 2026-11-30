@@ -260,7 +260,14 @@ describe("GET /api/record-types and /api/working-site", () => {
     const r = await get("/api/record-types", "reader");
     expect(r.status).toBe(200);
     expect(r.json.recordTypes).toEqual([
-      { key: "lantern", label: "Lantern", kind: "object", defaultTemplateKey: "t-object" },
+      // With the version an edit starts from, since T-047b1.
+      {
+        key: "lantern",
+        label: "Lantern",
+        kind: "object",
+        defaultTemplateKey: "t-object",
+        version: 1,
+      },
     ]);
     expect((await get("/api/record-types", "stranger")).json.recordTypes).toEqual([]);
     expect((await get("/api/record-types", "donor")).status).toBe(403);

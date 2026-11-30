@@ -15,6 +15,7 @@ import {
   MAX_REGISTRY_TEMPLATES,
   isOrganizationId,
   isRecordId,
+  isRecordTypeKey,
   isTemplateKey,
   validateLegacyTemplate,
   type FieldTemplate,
@@ -83,6 +84,33 @@ export async function readRecordsUsingTemplate(
   const list = ids.map((r) => r.id).filter((id): id is RecordId => isRecordId(id));
   const out: Record<string, unknown>[] = [];
   // In slices, so one statement never carries a huge array.
+  for (let i = 0; i < list.length; i += 1000) {
+    out.push(...(await readRecordsForChecks(db, organizationId, list.slice(i, i + 1000))));
+  }
+  return out;
+}
+
+/**
+ * The records naming the record type `key` (T-047b1), as
+ * `readRecordsUsingTemplate` reads a template's: for core's
+ * `recordTypeChanges`. `undefined` when there are more than `max`.
+ */
+export async function readRecordsOfRecordType(
+  db: Queryable,
+  organizationId: OrganizationId,
+  key: string,
+  max: number,
+): Promise<Record<string, unknown>[] | undefined> {
+  if (!isOrganizationId(organizationId)) throw new TypeError(BAD_ORGANIZATION);
+  if (!isRecordTypeKey(key)) return [];
+  const ids = await db.rows<{ id: string }>(sql`
+    SELECT id::text AS id FROM public.records
+    WHERE organization_id = ${organizationId}::uuid AND record_type_key = ${key}
+    ORDER BY id
+    LIMIT ${max + 1}::integer`);
+  if (ids.length > max) return undefined;
+  const list = ids.map((r) => r.id).filter((id): id is RecordId => isRecordId(id));
+  const out: Record<string, unknown>[] = [];
   for (let i = 0; i < list.length; i += 1000) {
     out.push(...(await readRecordsForChecks(db, organizationId, list.slice(i, i + 1000))));
   }
