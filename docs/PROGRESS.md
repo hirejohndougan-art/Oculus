@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:37 CT — W5 — T-079b Theme settings: staff API routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-079b (on autopilot/T-079a; 33b5a12): the theme and site-theme routes, tests.
+- Decisions: none (D-135's operations over HTTP, D-079's rules)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api tests 78 passed across the theme, staff-api, shares, idle-sign-out and system-api files; typecheck, lint, Prettier
+- Next: Stage 2 review of T-077, T-079a, T-079b in that order. For John: nothing.
+
 ## 2026-11-30 03:34 CT — W1 (sprint) — T-066b Deed scans: admin screens
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-066b (3f13d4b), on autopilot/T-066a merged with autopilot/T-073: the accession screen's "Deed of gift and other scans" panel (list, upload, view, download, remove asked first) and every record's "Deed of gift" panel (deed status, link to the accession, its scans; nothing at all for people without donor permissions).
