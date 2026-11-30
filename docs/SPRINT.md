@@ -179,6 +179,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-085, S-086 | W13 (second session) | T-035a's review: the approval step in the admin (S-085, filed on integrate-T-035a); T-035b1's review's follow-ups (S-086) |
 | S-087 | W11 | T-069b's review: points in the starter deed wording for the attorney's review (needs John) |
 | Q-14 | W13 | T-078's review: OAI-PMH's deleted headers and D-133 (for John) |
+| S-087 | W18 | S-034c's review: the settings check's limits (links, group-writable folders, file systems without permissions, ACLs) and per-database pruning |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
