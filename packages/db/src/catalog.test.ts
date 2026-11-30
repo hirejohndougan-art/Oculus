@@ -569,12 +569,23 @@ describe("records", () => {
 
   it("a record without a template key, or an invalid one, is refused before the database", async () => {
     await ready();
-    const keyless = ok(
-      createRecord({ organizationId: ARCHIVES, kind: "object", title: "No template" }),
+    const keyed = ok(
+      createRecord({
+        organizationId: ARCHIVES,
+        templateKey: "object-basic",
+        kind: "object",
+        title: "No template",
+      }),
     );
-    expect(codes(await insertRecordInTx(db, keyless))).toEqual(["no_template_key"]);
+    const keyless: Record<string, unknown> = { ...keyed };
+    Reflect.deleteProperty(keyless, "templateKey");
+    expect(codes(await insertRecordInTx(db, keyless))).toEqual(["template_key_required"]);
+    // An unknown kind is refused on its own, before the other checks.
     expect(codes(await insertRecordInTx(db, { ...keyless, kind: "spaceship" }))).toEqual([
       "invalid_kind",
+    ]);
+    expect(codes(await insertRecordInTx(db, { ...keyed, templateKey: "Not A Key" }))).toEqual([
+      "invalid_template_key",
     ]);
   });
 

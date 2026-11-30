@@ -171,6 +171,7 @@ describe("hostile record values", () => {
       kind: "object",
       id: ID,
       title: "X",
+      templateKey: "t",
       organizationId: ORG,
       createdAt: T,
       updatedAt: T,
@@ -249,6 +250,7 @@ describe("review fixes", () => {
       kind: "object",
       id: ID,
       title: "X",
+      templateKey: "t",
       organizationId: ORG,
       createdAt: T,
       updatedAt: T,
@@ -414,19 +416,16 @@ describe("a record is never checked against another template", () => {
   it("refuses a record with no templateKey through a registry", () => {
     const registry = indexTemplates([staffTpl, publicTpl]);
     if (!registry.ok) throw new Error("registry");
-    const keyless = validateRecord({
-      kind: "object",
-      id: ID,
-      title: "Chair",
-      organizationId: ORG,
-      createdAt: T,
-      updatedAt: T,
-      fields: {},
-    });
-    if (!keyless.ok) throw new Error("record");
-    expect(checkRecordAgainstTemplate(keyless.value, registry.value).map((i) => i.code)).toEqual([
-      "no_template_key",
+    // validateRecord refuses it (T-012b); a hand-made one is refused here too.
+    const keyless: Record<string, unknown> = { ...rec() };
+    delete keyless.templateKey;
+    const forged = keyless as unknown as CatalogRecord;
+    expect(checkRecordAgainstTemplate(forged, registry.value).map((i) => i.code)).toEqual([
+      "invalid_record",
     ]);
+    expect(
+      checkRecordAgainstTemplate(forged, staffTpl as unknown as FieldTemplate).map((i) => i.code),
+    ).toEqual(["invalid_record"]);
   });
 
   it("doesn't take a hand-made object of the registry's shape as a registry", () => {

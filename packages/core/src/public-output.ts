@@ -163,15 +163,13 @@ import {
   currentRepresented,
   deedIssuesNow,
   effectivePublishIssues,
-  isTemplateSource,
   linkDeedCheck,
   publicView,
   recordIndex,
-  templateFromSource,
+  templateFromRegistry,
   type EffectiveRecord,
   type PublicRecord,
   type RecordLookup,
-  type TemplateSource,
 } from "./effective.js";
 import {
   DCTERMS_NAMESPACE,
@@ -200,7 +198,9 @@ import {
   MAX_REPEATS,
   MAX_URL_LENGTH,
   checkRecordAgainstTemplate,
+  isTemplateRegistry,
   storedTemplateKey,
+  type TemplateRegistry,
   type FieldDefinition,
   type FieldTemplate,
   type TemplateCheckOptions,
@@ -241,15 +241,15 @@ export interface PublishOptions {
   readonly checkers?: TemplateCheckOptions["checkers"];
   /**
    * Required (D-054): the templates as they are now, a registry from
-   * `indexTemplates` or a lookup function, the same kinds `effectiveRecord`
-   * takes (`templates_unknown` without it). The template of the record and
+   * `indexTemplates`, as `effectiveRecord` takes (`templates_unknown` without it). The template of the record and
    * of every ancestor, as they are in `records` now, is found again, and
    * output is refused if any differs from the one the view used
    * (`template_changed`): a field made staff since, the record's own or a
-   * parent's, would otherwise still publish its value. A template whose key
-   * isn't the record's `templateKey` is refused (`template_mismatch`).
+   * parent's, would otherwise still publish its value. The registry finds
+   * each template by the record's own `templateKey`, so a different template
+   * under that key is `template_changed` too.
    */
-  readonly templateFor: TemplateSource;
+  readonly templateFor: TemplateRegistry;
   /**
    * Required (D-054): the records as they are now, a list or a lookup from
    * `indexRecords`, the same kind `effectiveRecord` takes (`records_unknown`
@@ -538,7 +538,7 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
   // The effective record the view was made from, from the mark beside it.
   const effective = origin.effective as EffectiveRecord;
   // The records as they are now, indexed once: every check below reads this
-  // one snapshot, so nothing (a template lookup included) can change what a
+  // one snapshot, so nothing can change what a
   // later check sees.
   const index = indexOnce(records);
   const template = origin.template;
@@ -546,7 +546,7 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
   // the one its record names (D-029).
   for (const step of origin.chain) {
     const named = storedTemplateKey(step.record);
-    if (!named.ok || (named.value !== undefined && named.value !== step.template.key)) {
+    if (!named.ok || named.value !== step.template.key) {
       fail(
         ["templateKey"],
         "template_mismatch",
@@ -693,23 +693,20 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
 }
 
 /**
- * Refuse when the template the lookup gives now, for the record or any of its
+ * Refuse when the template the registry gives now, for the record or any of its
  * ancestors, is not the one the view was built with. Every step is checked,
  * not only those a value came from: a parent whose field became `inherited`
  * or changed visibility changes what the child may publish.
  */
 function sameChainTemplates(
-  templateFor: TemplateSource,
+  templateFor: TemplateRegistry,
   chain: readonly { readonly record: CatalogRecord; readonly template: FieldTemplate }[],
 ): void {
   for (const [index, step] of chain.entries()) {
     const path = index === 0 ? ["templateFor"] : ["templateFor", step.record.id];
-    const checked = templateFromSource(step.record, templateFor);
-    // Messages here never quote the record's title (the lookup's own do).
+    const checked = templateFromRegistry(step.record, templateFor);
+    // Messages here never quote the record's title.
     const code = checked.ok ? undefined : checked.issues[0]?.code;
-    if (code === "template_lookup_failed") {
-      fail(path, code, "Finding a template with templateFor failed.");
-    }
     if (code === "template_mismatch") {
       fail(
         path,
@@ -1170,7 +1167,7 @@ interface ReadOptions {
   readonly baseUrl: string;
   readonly published: ReadonlySet<RecordId>;
   readonly checkers: unknown;
-  readonly templateFor: TemplateSource;
+  readonly templateFor: TemplateRegistry;
   readonly records: unknown;
   readonly identifiers: unknown;
   readonly accessions: unknown;
@@ -1212,11 +1209,11 @@ function readOptions(options: unknown): ReadOptions {
     );
   }
   if (missing.length > 0) throw new OutputError(missing);
-  if (!isTemplateSource(templateFor)) {
+  if (!isTemplateRegistry(templateFor)) {
     fail(
       ["templateFor"],
       "invalid_options",
-      "The templateFor option must be a registry from indexTemplates or a function.",
+      "The templateFor option must be a registry from indexTemplates.",
     );
   }
   // Read once, when it is used.
