@@ -131,6 +131,7 @@ import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
+import { deedFormLinkApiRoutes } from "./deed-form-links-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { accessionsApiRoutes } from "./accessions-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
@@ -1518,6 +1519,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
     // Deed of gift templates (T-069d, D-145).
     ...deedTemplateApiRoutes({ service, log, signedIn }),
+    // Links that open the deed form for one donor (T-067d1, D-160).
+    ...deedFormLinkApiRoutes({ service, log, signedIn }),
     // Accessions and donor contacts (T-073).
     ...accessionsApiRoutes({ service, log, signedIn }),
     {

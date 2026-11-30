@@ -266,3 +266,68 @@ describe("files sent with the deed form", () => {
     expect(joined).toEqual([{ joined: true }]);
   });
 });
+
+describe("the form opened from a donor's link (T-067d1, D-160)", () => {
+  it("shows the link's form, takes files and the form once, then opens nothing", async () => {
+    const donors = { organizationId: w.a, actor: actorOf(w.donor) };
+    // A template not offered on the site: only the link opens it.
+    const own = ok(
+      await w.service.createDeedTemplate(donors, { copyOf: { starter: "standard-deed" } }),
+    );
+    ok(
+      await w.service.approveDeedTemplate(donors, own.id, {
+        expectedVersion: 1,
+        recentlySignedIn: true,
+      }),
+    );
+    const made = ok(
+      await w.service.createDeedFormLink(donors, { siteId: w.a1, templateId: own.id }),
+    );
+    const at = `/deed-of-gift/link?t=${made.token}`;
+    expect((await page(`/deed-of-gift/${own.id}`)).statusCode).toBe(404);
+    const shown = await page(at);
+    expect(shown.statusCode).toBe(200);
+    expect(shown.body).toContain(`action="${at}"`);
+    const seal = sealOf(shown.body);
+    const sent = await app.inject({
+      method: "POST",
+      url: `/deed-of-gift/link/files?t=${made.token}`,
+      remoteAddress: "198.51.100.50",
+      headers: {
+        host: "127.0.0.1",
+        origin: PUBLIC,
+        "content-type": "application/octet-stream",
+        "x-oculus-form-seal": seal,
+        "x-oculus-file-block": "photos",
+      },
+      payload: jpeg(),
+    });
+    expect(sent.statusCode, sent.body).toBe(201);
+    const fileId = sent.json<{ file: { id: string } }>().file.id;
+    now += 20_000;
+    const send = () =>
+      app.inject({
+        method: "POST",
+        url: at,
+        remoteAddress: "198.51.100.50",
+        headers: {
+          host: "127.0.0.1",
+          origin: PUBLIC,
+          accept: BROWSER,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        payload: new URLSearchParams(good(seal, { "f.photos": fileId })).toString(),
+      });
+    const taken = await send();
+    expect(taken.statusCode, taken.body).toBe(200);
+    expect(taken.body).toContain("Thank you");
+    const used = await w.db.rows<{ used: boolean }>(sql`
+      SELECT used_at IS NOT NULL AND submission_id IS NOT NULL AS used FROM public.deed_form_links
+      WHERE id = ${made.link.id}::uuid`);
+    expect(used).toEqual([{ used: true }]);
+    // Used: the link opens the page-not-found page, and sending again stores nothing.
+    expect((await page(at)).statusCode).toBe(404);
+    expect((await send()).statusCode).toBe(404);
+    expect((await page("/deed-of-gift/link?t=not-a-secret")).statusCode).toBe(404);
+  });
+});

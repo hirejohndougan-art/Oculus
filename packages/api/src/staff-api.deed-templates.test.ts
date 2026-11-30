@@ -314,3 +314,56 @@ describe("deed templates over HTTP", () => {
     expect(extra.status).toBe(422);
   });
 });
+
+describe("links that open the deed form for one donor (T-067d1, D-160)", () => {
+  it("are made, listed and revoked by donor staff; the secret shows once, in the query string", async () => {
+    const made = await copyStarter("standard-deed", "donor");
+    const approved = await call("POST", `/api/deed-templates/${made.id}/approve`, {
+      as: "donor",
+      headers: { "if-match": `"v${String(made.version)}"` },
+    });
+    expect(approved.status).toBe(200);
+    expect(
+      (
+        await call("POST", "/api/deed-form-links", {
+          as: "cataloger",
+          body: { siteId: w.a1, templateId: made.id },
+        })
+      ).status,
+    ).toBe(403);
+    const link = await call("POST", "/api/deed-form-links", {
+      as: "donor",
+      body: { siteId: w.a1, templateId: made.id, note: "For Invented Ada Example", days: 7 },
+    });
+    expect(link.status).toBe(201);
+    expect(link.res.headers["cache-control"]).toBe("no-store");
+    const path = link.json.path as string;
+    expect(path).toMatch(/^\/deed-of-gift\/link\?t=[A-Za-z0-9_-]{43}$/);
+    const id = (link.json.link as { id: string }).id;
+    const listed = await call("GET", "/api/deed-form-links", { as: "donor" });
+    expect(listed.status).toBe(200);
+    expect(listed.res.body).not.toContain(path.slice(path.indexOf("=") + 1));
+    expect((listed.json.links as { id: string; note: string }[])[0]).toMatchObject({
+      id,
+      note: "For Invented Ada Example",
+    });
+    // Another organization's people never see it.
+    expect(
+      JSON.stringify((await call("GET", "/api/deed-form-links", { as: "stranger" })).json),
+    ).not.toContain(id);
+    // Another organization's donor staff: no such link there.
+    expect((await call("POST", `/api/deed-form-links/${id}/revoke`, { as: "bDonor" })).status).toBe(
+      404,
+    );
+    const revoked = await call("POST", `/api/deed-form-links/${id}/revoke`, { as: "donor" });
+    expect(revoked.status).toBe(200);
+    expect((revoked.json.link as { revokedAt: string | null }).revokedAt).not.toBeNull();
+    const again = await call("POST", `/api/deed-form-links/${id}/revoke`, { as: "donor" });
+    expect([again.status, again.json.error]).toEqual([409, "link_closed"]);
+    const bad = await call("POST", "/api/deed-form-links", {
+      as: "donor",
+      body: { siteId: w.a1, templateId: made.id, days: 90 },
+    });
+    expect([bad.status, issueCodes(bad)]).toEqual([422, ["invalid_days"]]);
+  });
+});

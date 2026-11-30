@@ -221,7 +221,11 @@ export const SIGN_SCRIPT = `"use strict";
     var field = document.getElementById("f." + block);
     var sealInput = form.querySelector("input[name=seal]");
     if (!block || !field || !sealInput) return;
-    var action = form.getAttribute("action") || "";
+    // The form's address, and its query (a donor's link's secret, T-067d1), kept apart.
+    var whole = form.getAttribute("action") || "";
+    var cut = whole.indexOf("?");
+    var action = cut === -1 ? whole : whole.slice(0, cut);
+    var query = cut === -1 ? "" : whole.slice(cut);
     var list = box.querySelector(".file-list");
     var status = box.querySelector(".file-status");
     var hint = box.querySelector("[data-files-hint]");
@@ -254,7 +258,7 @@ export const SIGN_SCRIPT = `"use strict";
       off.addEventListener("click", function () {
         var id = item.getAttribute("data-file-id");
         off.disabled = true;
-        fetch(action + "/files/" + encodeURIComponent(id), {
+        fetch(action + "/files/" + encodeURIComponent(id) + query, {
           method: "DELETE",
           headers: { "x-oculus-form-seal": sealInput.value },
           credentials: "same-origin",
@@ -287,7 +291,7 @@ export const SIGN_SCRIPT = `"use strict";
       }
       sending++;
       say("Sending " + file.name + "…");
-      fetch(action + "/files", {
+      fetch(action + "/files" + query, {
         method: "POST",
         headers: {
           "content-type": "application/octet-stream",
