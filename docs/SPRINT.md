@@ -202,6 +202,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0129 (was 0057) | W18 | T-041a's review: custom roles' migration moves above main's highest |
 | migration 0131, D-180 | F1 | S-077: the file jobs' views built from a list of kinds of file that each migration adds to |
 | migration 0132, D-181, S-100 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-100 its follow-up task, if one is needed) |
+| D-182, S-101 | F4 | S-081 (S-101 its follow-up task, if one is needed) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
