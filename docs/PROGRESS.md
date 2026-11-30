@@ -2,6 +2,29 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 13:39 CT — W17 — S-040b Warn, don't refuse, when no virus scanner is set up (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-040b (W3's autopilot/S-040b with main). Review fixes: a start-up warning writer that throws can't stop the start; the System settings warning is left off the Virus scanning tab (it says so itself); test fixtures use the real count names; a stranded doc comment moved back.
+- Decisions: D-113's amendment extended with the review's notes
+- Review: full. Independent subagent review: safe (no security hole, data loss or leak; the banner's route is system managers only and the text is a constant); seven low items, four fixed, the rest noted on the roadmap line. Bug and security checks: nothing more.
+- Gate: PASS three times on integrate-S-040b (5281, 5304, then 5306 with main as of S-014; this branch adds 5 tests) · npm audit clean. Main moved by many merges during each 28-minute run, so after the last pass main was merged in once more (docs conflict only; no file of this change touched) and checked with Prettier, lint, the type check and the changed files' tests rather than a fourth full run; baseline raised to main's 5492 plus 5 = 5497.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 14:18 CT — W6 — S-034d Desktop: pgpass read by Oculus, and leftover roles (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-034d (W4's autopilot/S-034d with main). Review fixes, with tests: a lock so a second setup window can't drop the first one's fresh database as a leftover; leftovers checked again after yes; password-file lookup for sockets and an empty PGPASSWORD as libpq does; `pg_roles` for non-superuser administrators; stale or empty locks taken over.
+- Decisions: D-127 note (with an upgrade note: first match now wins in a hand-written password file)
+- Review: independent review found one medium race and two lookup differences (fixed); a second review of the fixes found the lock could stick (fixed); two low items left, noted on the roadmap.
+- Gate: PASS · tests_passing 5317 (was 5298) · npm audit clean
+- Next: the next built branch in dependency order
+
+## 2026-11-30 14:15 CT — W15 — T-059a EAD reader, writer and mappings in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-059a-w15: main plus W3's commit 5b6a135 (autopilot/T-059a d975fdf's 13 core files, `withoutBadText`, the index exports and saxes 6.0.0, unchanged), since the pre-sprint branch's history isn't main's. D-110 and the follow-ups S-068 and S-069 carried over from that branch. Review fixes, each with a test that failed before (`ead.review3.test.ts`, 24 tests): a title's trailing commas read in linear time (a 1 MB file held the thread for a minute); element names capped at 256 characters and notice paths at 1,000 (a 1 MB file made a 1 GB report); an attribute named `audience` in any case is the staff-only mark; a marked note or component inside a definition item, chronology item or event group of a public note is left out (it was read as public text); joined and cut values never split a character or pass a limit, and the model is validated before the reader returns it; a counted extent's unit must fit EAD 2002's attribute; `writeEad` refuses missing options and a file too long for one string; EAD3 `langmaterial` text kept; no false notice on a plain `physdesc`; parser messages shortened and cleaned.
+- Decisions: D-110 (carried over, amended 2026-11-30)
+- Review: full. Independent subagent review (it fuzzed 18,000 mutated files and 3,000 random models and ran 75 staff-only probes): 2 must-fix and 7 should-fix, all fixed except the low "lost without its own notice" items, filed in S-069. W15's own bug and security check (200 probes of marked elements in odd places, EAD 2002 and EAD3) found the list-entry leak above; none after the fix.
+- Gate: PASS · tests_passing 5492 (main's 5344 plus this task's 148) · npm audit clean. The full gate passed twice on the branch (5434, then 5449 after merging main at 06a274d); main moved by 98 files during the second run, so after the last merge of main only the type check, lint and Prettier on the changed files and the tests of `packages/core` were run again (this change touches nothing outside core's EAD and XML files). U-009 runs the full gate on main at the end of Stage 2.
+- Next: T-059c1 (W15), then T-059c2 to T-059c4 in order; T-059b is still on a branch with the old history and needs the same carry-over.
 ## 2026-11-30 13:25 CT — W13 — T-078 Decision: private records answer as 404 (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-078 (W5's autopilot/T-078 with main): D-133 and its tests. Review fixes: D-133's OAI-PMH sentence was wrong for records marked deleted and understated who sees them; its list of cases lacked shared items and moves; the tests compared headers in only four cases and never tried HEAD. Now every case, shared items included, GET and HEAD, plus an OAI-PMH test for a record deleted after being shown and one taken back before any pass. No code changed: nothing was found to fix.
