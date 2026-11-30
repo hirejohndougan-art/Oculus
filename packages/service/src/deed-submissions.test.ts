@@ -444,8 +444,9 @@ describe("filing the signed PDF on the accession (T-067f1)", () => {
           maxBytes: 1024 * 1024,
           timeoutMs: 10_000,
           async scan(source, size) {
-            for await (const _chunk of source as AsyncIterable<unknown>) void _chunk;
-            scanned.push(String(size));
+            let read = 0;
+            for await (const chunk of source as AsyncIterable<Buffer>) read += chunk.length;
+            scanned.push(String(read === size ? size : -1));
             return { ok: true as const, verdict: "clean" as const };
           },
         },

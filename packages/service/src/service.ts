@@ -3070,8 +3070,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...deedTemplateOperations(run),
     ...deedSubmissionOperations(run, {
       store: options.files,
-      mayAttach: files.mayAttachAccessionFile,
-      attach: files.attachAccessionFile,
+      mayAttach: (context, accessionId, check) =>
+        files.mayAttachAccessionFile(context, accessionId, check),
+      attach: (context, accessionId, received, attachOptions) =>
+        files.attachAccessionFile(context, accessionId, received, attachOptions),
     }),
     ...loanOperations(run),
     submitForReview: workflowAction("submit_for_review"),
