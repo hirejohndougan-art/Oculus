@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 06:14 CT — W1 (sprint) — T-067c2c1 Online deed form files: storage and service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-067c2c into T-067c2c1 and T-067c2c2. Branch autopilot/T-067c2c1 (86bd0da), on autopilot/T-067c2b: migration 0097 `deed_form_files` (a donor's photos and file lists, held for one opening of the form until it is sent, then joined to the signed form and kept staff-only), in the content store's quota, virus scan and purge; service operations to add, list, take off and expire held files, and for donor staff to list and read a signed form's files.
+- Decisions: D-158 (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db and service (956) passed; typecheck, lint, Prettier clean
+- Next: T-067c2c2 (claimed): the public upload route and the form's script.
+
 ## 2026-11-30 05:59 CT — W2 (sprint) — T-080f4 Locked and restricted sites: the setting in the admin
 - Result: built, not reviewed (branch autopilot/T-080f4, b28b8b7; base autopilot/T-080f3)
 - What changed: staff routes `GET`/`PUT /api/sites/:id/public-access` (site managers and system managers, recent sign-in for both); a Site settings page with Open / Password / Restricted and a note when no password is set; the changes in the audit trail.
