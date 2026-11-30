@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 13:39 CT — W17 — S-040b Warn, don't refuse, when no virus scanner is set up (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-040b (W3's autopilot/S-040b with main). Review fixes: a start-up warning writer that throws can't stop the start; the System settings warning is left off the Virus scanning tab (it says so itself); test fixtures use the real count names; a stranded doc comment moved back.
+- Decisions: D-113's amendment extended with the review's notes
+- Review: full. Independent subagent review: safe (no security hole, data loss or leak; the banner's route is system managers only and the text is a constant); seven low items, four fixed, the rest noted on the roadmap line. Bug and security checks: nothing more.
+- Gate: PASS · tests_passing @@COUNT@@ (was @@WAS@@) · npm audit clean
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 13:30 CT — W6 — T-086b2 Map with pins: System settings › Maps and the block in the Pages tab
 - Result: built, not reviewed
 - What changed: a Maps tab in System settings (OpenStreetMap default, another provider, or none, with the privacy note), and the map block's places in the Pages tab. Branch autopilot/T-086b2 (e2a7b7d).
