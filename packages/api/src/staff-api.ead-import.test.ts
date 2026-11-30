@@ -1,4 +1,4 @@
-// EAD import routes (T-059c3, D-107, D-133): the dry run and the import as
+// EAD import routes (T-059c3, D-107, D-142): the dry run and the import as
 // raw uploads, with the session, CSRF and Origin rules; the same file again
 // refused (409) unless as a new copy; permissions; and the original file as
 // a download for those who may edit its top unit. Every person, place and
@@ -194,5 +194,46 @@ describe("EAD import routes", () => {
     } finally {
       await tight.close();
     }
+  });
+
+  // From T-059c3's Stage 2 review (W15, 2026-11-30).
+  it("answers a file that can't be imported with what is wrong, and writes nothing", async () => {
+    const before = await units(w.a);
+    const codesOf = (r: { json: Record<string, unknown> }) =>
+      ((r.json.issues ?? []) as { code: string }[]).map((i) => i.code);
+    const xml = (inner: string) =>
+      Buffer.from(
+        `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>r</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader><archdesc level="collection"><did><unittitle>Invented papers</unittitle></did>${inner}</archdesc></ead>`,
+      );
+    // Not XML, XML with its own entities, XML that isn't EAD, and more units
+    // than one import makes: each a 422 naming the problem, for the dry run
+    // and the import alike.
+    const cases: [Buffer, string][] = [
+      [Buffer.from("not xml at all"), "not_well_formed"],
+      [Buffer.from('<!DOCTYPE ead [<!ENTITY x "y">]><ead><archdesc/></ead>'), "doctype_subset"],
+      [Buffer.from("<html><body/></html>"), "not_ead"],
+      [
+        xml(`<dsc>${'<c level="file"><did><unittitle>F</unittitle></did></c>'.repeat(5000)}</dsc>`),
+        "too_many_units",
+      ],
+    ];
+    for (const [body, code] of cases) {
+      for (const send of [plan, importIt]) {
+        const r = await send({ body });
+        expect(r.status, code).toBe(422);
+        expect(codesOf(r), code).toEqual([code]);
+      }
+    }
+    expect(await units(w.a)).toBe(before);
+  });
+
+  it("says how many of the units made are staff-only in the file", async () => {
+    const body = Buffer.from(
+      `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>s</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader><archdesc level="collection"><did><unittitle>Invented papers</unittitle></did><dsc><c level="file" audience="internal"><did><unittitle>Invented donor file</unittitle></did></c></dsc></archdesc></ead>`,
+    );
+    const r = await importIt({ body });
+    expect(r.status).toBe(201);
+    expect(r.json.created).toBe(2);
+    expect(r.json.staffOnly).toBe(1);
   });
 });

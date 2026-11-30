@@ -108,29 +108,36 @@ export async function insertEadImport(tx: Queryable, entry: NewEadImport): Promi
   return id;
 }
 
-/** One import's original file, for staff (T-059c3); undefined when there is no such import. */
-export async function readEadImportOriginal(
+const IMPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/**
+ * Where one import's units begin and what its file was called, without its
+ * bytes (T-059c3): read first, so the right to have the file is checked
+ * before up to 50 MiB are read. Undefined when there is no such import.
+ */
+export async function readEadImportTop(
   db: Queryable,
   organizationId: OrganizationId,
   importId: string,
-): Promise<
-  | { readonly topRecordId: RecordId | null; readonly name: string; readonly content: Buffer }
-  | undefined
-> {
-  if (
-    !isOrganizationId(organizationId) ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(importId)
-  ) {
-    return undefined;
-  }
-  const [row] = await db.rows<{ top: string | null; name: string; content: Buffer }>(sql`
-    SELECT top_record_id::text AS top, original_name AS name, content
+): Promise<{ readonly topRecordId: RecordId | null; readonly name: string } | undefined> {
+  if (!isOrganizationId(organizationId) || !IMPORT_ID.test(importId)) return undefined;
+  const [row] = await db.rows<{ top: string | null; name: string }>(sql`
+    SELECT top_record_id::text AS top, original_name AS name
     FROM public.ead_imports
     WHERE organization_id = ${organizationId}::uuid AND id = ${importId}::uuid`);
   if (row === undefined) return undefined;
-  return Object.freeze({
-    topRecordId: row.top as RecordId | null,
-    name: row.name,
-    content: row.content,
-  });
+  return Object.freeze({ topRecordId: row.top as RecordId | null, name: row.name });
+}
+
+/** One import's original bytes (T-059c3); undefined when there is no such import. */
+export async function readEadImportContent(
+  db: Queryable,
+  organizationId: OrganizationId,
+  importId: string,
+): Promise<Buffer | undefined> {
+  if (!isOrganizationId(organizationId) || !IMPORT_ID.test(importId)) return undefined;
+  const [row] = await db.rows<{ content: Buffer }>(sql`
+    SELECT content FROM public.ead_imports
+    WHERE organization_id = ${organizationId}::uuid AND id = ${importId}::uuid`);
+  return row?.content;
 }

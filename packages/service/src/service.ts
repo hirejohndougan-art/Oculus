@@ -167,7 +167,8 @@ import {
   insertRecord,
   isActorId,
   insertEadImport,
-  readEadImportOriginal,
+  readEadImportContent,
+  readEadImportTop,
   lockArrangement,
   lockDefinition,
   linkedIds,
@@ -3693,14 +3694,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     async eadImportOriginal(context, importId) {
       const unknown = refusal(["importId"], "unknown_import", "There is no such import.");
       return run("eadImportOriginal", context, async (tx, who) => {
-        const found = await readEadImportOriginal(tx, who.organizationId, importId);
+        if (typeof importId !== "string") return unknown;
+        // The right to have the file first; its bytes (up to 50 MiB) only then.
+        const found = await readEadImportTop(tx, who.organizationId, importId);
         if (found?.topRecordId === undefined || found.topRecordId === null) return unknown;
         const allowed = await mayChange(tx, who, found.topRecordId, "share", ["records.edit"]);
         if (!allowed.ok) return unknown;
-        return {
-          ok: true,
-          value: Object.freeze({ name: found.name, content: new Uint8Array(found.content) }),
-        };
+        const content = await readEadImportContent(tx, who.organizationId, importId);
+        if (content === undefined) return unknown;
+        return { ok: true, value: Object.freeze({ name: found.name, content }) };
       });
     },
 

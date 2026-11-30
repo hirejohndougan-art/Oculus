@@ -113,7 +113,7 @@
  * type also needs a recent sign-in (`403 reauthentication_required`, S-060a):
  * each can show staff-only values on every published record.
  *
- * EAD import (T-059c3, D-107, D-133): `POST /api/ead-imports/plan` (the
+ * EAD import (T-059c3, D-107, D-142): `POST /api/ead-imports/plan` (the
  * dry run) and `POST /api/ead-imports` (the import) take the file as a raw
  * upload (at most `MAX_EAD_IMPORT_BYTES`, counted as it streams; its name in
  * `X-Oculus-File-Name`) with `?template=`, `?identifierType=`,
@@ -933,7 +933,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
 
   return [
     {
-      // An EAD import's dry run (T-059c3, D-107, D-133): the file is read
+      // An EAD import's dry run (T-059c3, D-107, D-142): the file is read
       // and planned, nothing is written.
       method: "POST",
       path: "/api/ead-imports/plan",
@@ -964,7 +964,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
-      // The original file (D-133), for those who may edit its top unit:
+      // The original file (D-142), for those who may edit its top unit:
       // always a download, never shown inline (it is XML and holds what the
       // file marked staff-only).
       method: "GET",
