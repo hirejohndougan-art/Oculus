@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:58 CT — W1 (sprint) — T-080e Public pages: person, group and place
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-080e (3dd2d48), on autopilot/T-080c: migration 0093 `public_records_naming` for the public reader (candidate records linking to an agent or place); an agent's or place's page lists, 25 a page, the published records whose own public output links to it, never through a staff-only link.
+- Decisions: D-147 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api with the migration tests 1334 passed; typecheck, lint, Prettier clean
+- Next: T-080f waits for T-019d. For John: nothing.
+
 ## 2026-11-30 04:56 CT — W5 — T-067e Online deed form: the signed PDF
 - Result: built, not reviewed (sprint Stage 1), scoped down: filing, routes, screen and the emailed copy filed as T-067f
 - What changed: branch autopilot/T-067e (89807a7; base T-067b + T-069g): the fixed PDF of a signed form and its staff read; tests.
