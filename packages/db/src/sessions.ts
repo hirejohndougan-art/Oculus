@@ -263,7 +263,10 @@ function sessionGuardRefused(error: unknown): boolean {
   const state = sqlState(error);
   return (
     (state === "23000" || state === "23514") &&
-    constraintOf(error)?.startsWith("sessions_") === true
+    // 0010's guards, and 0072's on a new site unlock (the session ended or
+    // the account was disabled between the token's rotation and the unlock).
+    (constraintOf(error)?.startsWith("sessions_") === true ||
+      constraintOf(error) === "session_site_unlocks_session")
   );
 }
 

@@ -89,6 +89,9 @@
  * the changes also need a recent sign-in (`403 reauthentication_required`).
  * `GET`/`PUT /api/organization/time-zone` read the organization's time
  * zone and local day, and set it (system managers, recent sign-in; T-034e).
+ * `GET`/`PUT /api/organization/approval-step` read and turn on or off the
+ * approval step (`{ "required": true }`; system managers, recent sign-in;
+ * T-035a): while it is on, only a record ready for review is published.
  * An unknown site is `404 not_found`.
  *
  * Dublin Core mappings (T-050b, D-096): `GET`/`PUT
@@ -1553,6 +1556,27 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         if (extra) return extra;
         recentSignIn(session);
         const result = await service.changeOrganizationTimeZone(context, body.timeZone);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // T-035a (D-137): whether records are reviewed before they are published.
+      method: "GET",
+      path: "/api/organization/approval-step",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.readApprovalStep(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/organization/approval-step",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["required"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        const result = await service.changeApprovalStep(context, body.required);
         return answer(result, reply, (value) => value);
       }),
     },

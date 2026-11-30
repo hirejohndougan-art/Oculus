@@ -444,8 +444,11 @@ export {
   MAX_LOAN_ITEMS,
   MAX_LOAN_NUMBER_LENGTH,
   MAX_LOAN_PURPOSE_LENGTH,
+  MAX_AUTHORISER_LENGTH,
+  MAX_VALUATION_DIGITS,
   newLoanId,
   isLoanId,
+  loanNumberKey,
   validateLoan,
   indexLoans,
   isLoanBook,
@@ -460,6 +463,7 @@ export {
   loanProblems,
   unexplainedDepartures,
   unexplainedLoanMoves,
+  unexplainedArrivals,
 } from "./loans.js";
 export type {
   LoanId,
@@ -475,6 +479,9 @@ export type {
   LoanItemState,
   LoanState,
   LoanProblems,
+  LoanValuation,
+  AccessionRecords,
+  LoanBookOptions,
 } from "./loans.js";
 
 export {
@@ -618,6 +625,15 @@ export {
   MAX_KNOWN_SOURCES,
   OTHER_SOURCE_KEY,
 } from "./sign-in-throttle.js";
+export {
+  MIN_SITE_PASSWORD_LENGTH,
+  SITE_THROTTLE,
+  SITE_USER_THROTTLE,
+  checkNewSitePassword,
+  siteThrottleKey,
+  siteThrottleUserKey,
+} from "./site-passwords.js";
+export type { SitePasswordContext } from "./site-passwords.js";
 export type {
   ThrottleRule,
   ThrottleState,
@@ -717,6 +733,7 @@ export type {
   WorkflowAction,
   WorkflowMove,
   WorkflowTransition,
+  WorkflowOptions,
 } from "./workflow.js";
 export {
   newSessionId,
