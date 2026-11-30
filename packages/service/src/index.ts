@@ -152,3 +152,4 @@ export type {
   LoanView,
   UnexplainedLoanMoves,
 } from "./loans.js";
+export type { SiteLogoContent, SiteLogoOperations, SiteLogoView } from "./site-logos.js";

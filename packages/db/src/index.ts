@@ -599,3 +599,17 @@ export {
   writeSiteTheme,
 } from "./themes.js";
 export type { StoredTheme, StoredSiteTheme } from "./themes.js";
+export {
+  LOGO_DESCRIPTION_MAX,
+  LOGO_MAX_BYTES,
+  LOGO_MAX_SIDE,
+  LOGO_TYPES,
+  SITE_LOGO_TABLE_PRIVILEGES,
+  deleteSiteLogo,
+  insertSiteLogo,
+  insertSiteLogoEvent,
+  isLogoDescription,
+  readSiteLogo,
+  updateSiteLogoDescription,
+} from "./site-logos.js";
+export type { SiteLogo } from "./site-logos.js";
