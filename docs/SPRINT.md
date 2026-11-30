@@ -196,6 +196,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0120 (was 0080), migration 0121 (was 0082) | W13 (second session) | T-035a's and T-035b1's reviews: main reached 0117 before T-035a merged, so both move above main's highest and every reservation (step 2); T-035b2 and T-049, built on them, follow |
 | S-094 | W18 | S-060's review: the restore's sign-out window, and the smaller notes |
 | S-098 | W13 (second session) | T-049's review: show what a proposed change changes before it is approved |
+| migration 0129 (was 0057) | W18 | T-041a's review: custom roles' migration moves above main's highest |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
