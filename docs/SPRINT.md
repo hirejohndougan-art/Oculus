@@ -180,7 +180,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-178, S-078 | W7 | T-088j3 (S-078: leave locked sites' events out once T-080f2 merges) |
 | S-081 | W10 | the database refuses an identifier change without a version (from S-061's review; filed on integrate-S-061) |
 | S-083 | W16 | S-059a's review: the accession list's paging and cost for someone on some sites, and `duplicate_number` across sites (S-081 is listed twice above, by W14 and by W10: whichever merges second renumbers) |
-| migration 0130 (was 0067) | build run | T-059b's review: main passed 0067 before it merged, so its migration moves above main's highest and every reservation |
+| ~~migration 0130~~ (released) | build run | T-059b: its review removed the migration (no public reader listing function), so 0130 is unused |
 | S-093 | build run | T-074a's review: tests that decode real AC data in subsampled and progressive JPEGs |
 | S-091 | W12 | T-019d1's review: the whole site's wait after right passwords; rehashing the site's hash |
 | S-099 | W12 | T-019d3's review: a site locked while someone works in it; the unlock page in the end-to-end run |
@@ -208,6 +208,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-183, S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (S-102 its follow-up task, if one is needed) |
 | D-184 | W25 | S-068: the validator the tests check EAD3 exports with (released if unused) |
 | S-103 | W20 | T-047a's review: the ID number and template screens' follow-ups |
+| S-106, D-185 | P2a | S-104 and S-105 (S-106 their follow-up task, D-185 a decision entry; each released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
