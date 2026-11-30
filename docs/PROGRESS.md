@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:35 CT — W13 — S-070 Share steps in the receiving side's audit trail (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-070 (Chat S's autopilot/S-070 with main). Review fixes in `readAuditTrail`'s share rows: the receiving side sees a share only while its record exists and isn't the site's own (the state alone missed shares that ended before the record was deleted or moved); an open offer only while its record is published at home; the home site's people are `other_site` to someone who sees only the receiving site. Three tests that failed before; the screen says "Someone at the other site".
+- Decisions: D-117 amended (review note)
+- Review: full. First independent pass: one must-fix (a deleted record's ended share still shown, with its ID) and two should-fix; second pass after the fixes: no must-fix, two should-fix (hidden offers, actor labels), all done.
+- Gate: PASS · tests_passing 5499 (was 5497) · npm audit clean
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 13:39 CT — W17 — S-040b Warn, don't refuse, when no virus scanner is set up (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-S-040b (W3's autopilot/S-040b with main). Review fixes: a start-up warning writer that throws can't stop the start; the System settings warning is left off the Virus scanning tab (it says so itself); test fixtures use the real count names; a stranded doc comment moved back.
