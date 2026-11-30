@@ -215,3 +215,21 @@ export async function ageSessionsOf(email: string, seconds: number): Promise<voi
     await db.close();
   }
 }
+
+/**
+ * Turns the organization's approval step on or off (T-035a, D-137), as the
+ * database's owner in the system manager's name: the review queue's test
+ * needs it on for a moment (T-049), and the other specs need it off.
+ */
+export async function setApprovalStep(on: boolean): Promise<void> {
+  const db = openDatabase(seed().databaseUrl, { max: 1 });
+  try {
+    await db.execute(sql`
+      UPDATE public.organizations SET approval_required = ${on}::boolean,
+        approval_changed_by = (SELECT u.id FROM public.users u WHERE u.email = ${seed().rootEmail}),
+        approval_changed_at = clock_timestamp()
+      WHERE approval_required IS DISTINCT FROM ${on}::boolean`);
+  } finally {
+    await db.close();
+  }
+}

@@ -26,7 +26,7 @@
  * signature block can't be drawn-only once approved. Contrast and the rest
  * are the rendering's (T-067, the site's theme, D-132).
  */
-import { IssueList, readPlainData, shown, type ReadLimits } from "./plain-data.js";
+import { FORBIDDEN_KEYS, IssueList, readPlainData, shown, type ReadLimits } from "./plain-data.js";
 import { isPlainObject, type Issue, type Validated } from "./issues.js";
 
 export const DEED_TEMPLATE_FORMAT = "oculus-deed-template";
@@ -626,7 +626,8 @@ function uniqueId(
   ids: Set<string>,
   issues: IssueList,
 ): string | undefined {
-  if (typeof value !== "string" || !ID.test(value)) {
+  // (Answers are keyed by block ID, and plain data never has these keys.)
+  if (typeof value !== "string" || !ID.test(value) || FORBIDDEN_KEYS.has(value)) {
     issues.add(
       path,
       "invalid_id",

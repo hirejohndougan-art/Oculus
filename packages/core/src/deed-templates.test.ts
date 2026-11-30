@@ -224,6 +224,10 @@ describe("validateDeedTemplate (T-069a, D-139)", () => {
     const leak = deed();
     at(leak, 1, 1).text = "Your accession number is {{accession.number}}.";
     expect(codes(validateDeedTemplate(leak))).toEqual(["staff_merge_field"]);
+    // In labels and option labels too.
+    const label = deed();
+    at(label, 2, 3).label = "Accepted for {{organization.nickname}}";
+    expect(codes(validateDeedTemplate(label))).toEqual(["unknown_merge_field"]);
     // In option labels too.
     const option = deed();
     item(at(option, 1, 2).options, 0).label = "None, {{accession.number}}";
@@ -410,6 +414,18 @@ describe("validateDeedTemplate (T-069a, D-139)", () => {
     const proto = deed();
     at(proto, 0, 0).linkTo = "toString";
     expect(codes(validateDeedTemplate(proto))).toEqual(["invalid_link"]);
+  });
+
+  // Review of T-067a (W11): answers are keyed by block ID, and these can never be keys.
+  it("refuses a block or section named like a prototype key", () => {
+    for (const id of ["constructor", "prototype"]) {
+      const t = deed();
+      at(t, 0, 2).id = id;
+      expect([id, codes(validateDeedTemplate(t))]).toEqual([id, ["invalid_id"]]);
+      const s = deed();
+      section(s, 0).id = id;
+      expect([id, codes(validateDeedTemplate(s))]).toEqual([id, ["invalid_id"]]);
+    }
   });
 
   it("never throws on hostile input", () => {

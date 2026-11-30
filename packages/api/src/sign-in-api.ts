@@ -24,6 +24,15 @@
  *    `no-store` JSON replies (the sign-in reply, `GET /api/sign-in/pending`,
  *    `GET /api/me`), never in a cookie.
  *
+ * Site passwords (T-019d2, D-052, D-128) are here too, with the same
+ * steps: `POST /api/sites/:id/unlock` (a credentials post: the site's
+ * password; a new token in the cookie and its CSRF token in the reply, as
+ * re-entering the password gives), `GET /api/site-locks` (the session's
+ * organization's sites it hasn't unlocked), and for system managers `GET`,
+ * `PUT` (a credentials post, recent sign-in) and `DELETE`
+ * `/api/sites/:id/password` (whether a site has one and its version; never
+ * the password or its hash).
+ *
  * Replies are JSON with fixed codes. Wherever the database gives one reply
  * for several cases (a wrong password and an unknown address; every reason
  * a reset link can't be used; every reset request let through), so does
@@ -42,7 +51,9 @@ import {
   clientLabel,
   csrfTokenFor,
   isOrganizationId,
+  isSiteId,
   throttleSourceKey,
+  type Issue,
   type OrganizationId,
 } from "@oculus/core";
 import {
@@ -54,16 +65,21 @@ import {
   confirmEnrolment,
   endOtherSessions,
   endSession,
+  lockedSites,
   organizationChoices,
   pendingSignInState,
   readOrganization,
+  readSiteProtection,
   reauthenticate,
   readPendingSession,
   readSignedInPerson,
+  removeSitePassword,
   requestPasswordReset,
   resolveSession,
+  setSitePassword,
   startEnrolment,
   switchOrganization,
+  unlockSite,
   type Database,
   type FullSession,
   type PasswordChangedDelivery,
@@ -74,6 +90,7 @@ import {
 import type { RecordService } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
+import { publicOriginKey } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import {
@@ -91,6 +108,12 @@ export interface SignInApiOptions {
   readonly keys: SecretKeyring;
   /** For `listMySites` (the site selector, D-072). */
   readonly service: RecordService;
+  /**
+   * Each public site's address, by `publicOriginKey` (public-sites.ts): `GET
+   * /api/me` gives it with each site the person can work in, for the "View
+   * public site" button (T-070, D-109). Absent: every site has none.
+   */
+  readonly publicOrigins?: ReadonlyMap<string, string>;
   /**
    * Sends a password reset link (T-040 makes the email; D-078's rules:
    * honour the signal, never log or keep the token). Required: the startup
@@ -229,6 +252,41 @@ function fixedAnswer(code: string): Refusal {
   return known === undefined ? new Refusal(500, "internal_error") : new Refusal(...known);
 }
 
+/** The fixed codes of a refused site unlock or site password change (T-019d2). */
+const SITE_ANSWERS: Readonly<Record<string, readonly [number, string]>> = {
+  ...SECOND_STEP_ANSWERS,
+  unknown_site: [404, "not_found"],
+  not_protected: [409, "not_protected"],
+  wrong_password: [403, "wrong_password"],
+  password_changed: [409, "password_changed"],
+};
+
+function siteAnswer(code: string): Refusal {
+  const known = SITE_ANSWERS[code];
+  return known === undefined ? new Refusal(500, "internal_error") : new Refusal(...known);
+}
+
+/** The password rule's own codes (never the password): 422 with the issues. */
+const SITE_PASSWORD_RULES = new Set([
+  "not_text",
+  "invalid_text",
+  "too_short",
+  "too_long",
+  "common_password",
+  "context_words",
+]);
+
+function sitePasswordRefusal(reply: OculusReply, issues: readonly Issue[]): unknown {
+  if (issues.length > 0 && issues.every((i) => SITE_PASSWORD_RULES.has(i.code))) {
+    reply.status(422);
+    return {
+      error: "invalid",
+      issues: issues.map((i) => ({ path: ["password"], code: i.code, message: i.message })),
+    };
+  }
+  throw siteAnswer(issues[0]?.code ?? "internal_error");
+}
+
 /** A 429 with `Retry-After` and the seconds to wait; nothing about the account. */
 function throttled(reply: OculusReply, seconds: number): unknown {
   const wait = Math.min(86_400, Math.max(1, Math.ceil(seconds)));
@@ -297,6 +355,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     throw new TypeError("deliverPasswordChanged is a function.");
   }
   const log = options.log ?? defaultLog;
+  const publicOrigins = options.publicOrigins ?? new Map<string, string>();
   const clock = options.clock ?? Date.now;
   const limiter = new SessionRateLimiter({ ...DEFAULT_RATE_LIMITS, ...options.rateLimits }, clock);
   const onError = (operation: string) => (error: unknown) => {
@@ -626,6 +685,109 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         return signedIn(reply, done.token, done.session);
       },
     },
+    // Site passwords (T-019d2, D-052, D-128). Unlocking: the site's
+    // password typed by someone who may open the site, an 8 KiB credentials
+    // post; the right one gives the session a new token (the cookie) and
+    // its CSRF token (the reply), as re-entering the password does. A wrong
+    // one is 403 (the session is still alive), a wait 429 with Retry-After.
+    // A site the person can't open, another organization's and none are
+    // the same 404.
+    {
+      method: "POST",
+      path: "/api/sites/:id/unlock",
+      credentials: true,
+      handler: async (request, reply) => {
+        const { token } = await fullSessionOf(request, true);
+        const body = textBody(request, ["password"]);
+        if (body.password === undefined) throw new Refusal(400, "bad_body");
+        const done = await unlockSite(
+          db,
+          token,
+          { siteId: request.params.id ?? "", password: body.password },
+          { onError: onError("unlockSite") },
+        );
+        if (!done.ok) {
+          if (done.code === "throttled") {
+            return throttled(reply, "retryAfterSeconds" in done ? done.retryAfterSeconds : 1);
+          }
+          throw siteAnswer(done.code);
+        }
+        return signedIn(reply, done.token, done.session);
+      },
+    },
+    {
+      // The organization's sites this session hasn't unlocked (none for a
+      // system manager, whom site passwords don't limit): for the site
+      // selector to ask for the password before opening one.
+      method: "GET",
+      path: "/api/site-locks",
+      handler: async (request) => {
+        const { session } = await fullSessionOf(request, false);
+        if (session.systemAdmin) return { locked: [] };
+        const locked = await redacted("lockedSites", () =>
+          lockedSites(db, session.sessionId, session.organizationId),
+        );
+        return { locked };
+      },
+    },
+    {
+      // Whether a site of the session's organization has a password, and
+      // its version (never the password or its hash): system managers only.
+      method: "GET",
+      path: "/api/sites/:id/password",
+      handler: async (request) => {
+        const { session } = await fullSessionOf(request, false);
+        if (!session.systemAdmin) throw new Refusal(403, "not_permitted");
+        const siteId = request.params.id ?? "";
+        if (!isSiteId(siteId)) throw new Refusal(404, "not_found");
+        const found = await redacted("readSiteProtection", () =>
+          readSiteProtection(db, session.organizationId, siteId),
+        );
+        if (found === undefined) throw new Refusal(404, "not_found");
+        return found;
+      },
+    },
+    {
+      // Setting or changing a site's password (a system manager who entered
+      // their own password in the last 10 minutes): 422 with the rule's
+      // issues for one that's too short or made of the site's own words.
+      method: "PUT",
+      path: "/api/sites/:id/password",
+      credentials: true,
+      handler: async (request, reply) => {
+        const { token, session } = await fullSessionOf(request, true);
+        const body = textBody(request, ["password"]);
+        if (body.password === undefined) throw new Refusal(400, "bad_body");
+        const siteId = request.params.id ?? "";
+        if (!isSiteId(siteId)) throw new Refusal(404, "not_found");
+        const done = await setSitePassword(
+          db,
+          token,
+          { organizationId: session.organizationId, siteId, password: body.password },
+          { onError: onError("setSitePassword") },
+        );
+        if (!done.ok) return sitePasswordRefusal(reply, done.issues);
+        return { protected: true, version: done.value.version };
+      },
+    },
+    {
+      // Removing it (the same rule): every unlock ends; 409 if it has none.
+      method: "DELETE",
+      path: "/api/sites/:id/password",
+      handler: async (request, reply) => {
+        const { token, session } = await fullSessionOf(request, true);
+        const siteId = request.params.id ?? "";
+        if (!isSiteId(siteId)) throw new Refusal(404, "not_found");
+        const done = await removeSitePassword(
+          db,
+          token,
+          { organizationId: session.organizationId, siteId },
+          { onError: onError("removeSitePassword") },
+        );
+        if (!done.ok) return sitePasswordRefusal(reply, done.issues);
+        return { protected: false, version: done.value.version };
+      },
+    },
     {
       method: "POST",
       path: "/api/organization",
@@ -668,7 +830,13 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           },
           organizationName:
             named?.organizationName ?? (organization?.ok === true ? organization.value.name : ""),
-          sites: sites.value,
+          // Each site's public address, or null (T-070, D-109): only the
+          // sites listMySites gives this person, only origins checked at startup.
+          sites: sites.value.map((site) => ({
+            ...site,
+            publicOrigin:
+              publicOrigins.get(publicOriginKey(site.organizationId, site.siteId)) ?? null,
+          })),
         };
       },
     },

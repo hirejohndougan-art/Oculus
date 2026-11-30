@@ -139,6 +139,28 @@ describe("sites", () => {
     expect(within(table).getByRole("cell", { name: "Invented library site" })).toBeTruthy();
   });
 
+  it("each site's row opens its public site, or says it has no public address yet (T-070)", async () => {
+    server(
+      {},
+      {
+        ...admin,
+        sites: [{ ...SITES[0], publicOrigin: "https://archive.example.org" }, SITES[1], SITES[2]],
+      },
+    );
+    renderAt("/settings/sites");
+    const link = await screen.findByRole("link", {
+      name: "View the public site of Invented archive site (opens in a new tab)",
+    });
+    expect(link.getAttribute("href")).toBe("https://archive.example.org/");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    const none = screen.getByRole("button", {
+      name: "View the public site of Invented second site",
+    });
+    expect((none as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByText("This site has no public address yet")).toHaveLength(2);
+  });
+
   it("adds a site to the chosen organization, with the CSRF token, and lists it", async () => {
     let added = false;
     const sent = server({
@@ -678,5 +700,46 @@ describe("virus scanning off (S-040b)", () => {
     });
     await screen.findByRole("heading", { level: 1, name: "System settings" });
     expect(screen.queryByText(/Virus scanning is off/)).toBeNull();
+  });
+});
+
+describe("saving a template needs a recent sign-in (S-060a)", () => {
+  it("asks for the password and a code again, then saves the same change", async () => {
+    let calls = 0;
+    const sent = server({
+      "POST /api/reauthenticate": [200, { reauthenticated: true }],
+      "PUT /api/templates/lantern": (s) => {
+        calls += 1;
+        return calls === 1
+          ? [403, { error: "reauthentication_required" }]
+          : [
+              200,
+              {
+                key: "lantern",
+                version: 4,
+                template: { key: "lantern", ...(s.body as { template: object }).template },
+                publishedRecords: [],
+              },
+            ];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/templates/lantern");
+    const maker = await screen.findByRole("region", { name: "Maker" });
+    const label = within(maker).getByRole("textbox", { name: /^Label/ });
+    await user.clear(label);
+    await user.type(label, "Maker or workshop");
+    await user.click(screen.getByRole("button", { name: "Save template" }));
+    expect(await screen.findByRole("heading", { name: "Confirm it's you" })).toBeTruthy();
+    expect(screen.getByText(/For changes to templates, enter your password/)).toBeTruthy();
+    expect(screen.queryByText("Saved.")).toBeNull();
+    await user.type(screen.getByLabelText("Your password"), "an invented password");
+    await user.type(screen.getByLabelText("Code from your app, or a recovery code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Confirm and continue" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    const puts = sent.filter((s) => s.method === "PUT");
+    expect(puts).toHaveLength(2);
+    expect(puts[1]?.body).toEqual(puts[0]?.body);
+    expect(puts[1]?.headers["if-match"]).toBe('"v3"');
   });
 });

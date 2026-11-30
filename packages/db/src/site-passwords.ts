@@ -500,7 +500,10 @@ export async function siteUnlocked(
 /**
  * The organization's sites that have a password the session hasn't
  * unlocked under its current version, in ID order: for the site selector
- * to mark and the service layer to refuse.
+ * to mark. Only sites the session's own person may open (a system manager,
+ * or a role on the site or on every site, as `unlockSite` and the selector
+ * decide), so nobody learns which other sites have a password; none for a
+ * session that doesn't exist.
  */
 export async function lockedSites(
   db: Queryable,
@@ -516,6 +519,16 @@ export async function lockedSites(
         SELECT 1 FROM public.session_site_unlocks u
         WHERE u.session_id = ${sessionId}::uuid AND u.organization_id = p.organization_id
           AND u.site_id = p.site_id AND u.password_version = p.version)
+      AND EXISTS (
+        SELECT 1 FROM public.sessions s
+        JOIN public.users x ON x.id = s.user_id AND x.disabled_at IS NULL
+        WHERE s.id = ${sessionId}::uuid
+          AND (x.system_admin OR EXISTS (
+            SELECT 1 FROM public.role_assignments a
+            JOIN public.organization_members m
+              ON m.organization_id = a.organization_id AND m.user_id = a.user_id
+            WHERE a.organization_id = p.organization_id AND a.user_id = x.id
+              AND (a.site_id IS NULL OR a.site_id = p.site_id))))
     ORDER BY p.site_id`);
   return Object.freeze(rows.map((r) => r.site_id));
 }
