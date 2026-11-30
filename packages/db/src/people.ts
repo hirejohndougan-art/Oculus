@@ -693,6 +693,9 @@ export const DEFINITION_SUBJECTS = Object.freeze([
   "storage_location",
   "dublin_core_mapping",
   "system_settings",
+  // S-073: an install's themes, and a site's theme settings.
+  "theme",
+  "site_theme",
 ] as const);
 export type DefinitionSubject = (typeof DEFINITION_SUBJECTS)[number];
 
@@ -965,20 +968,24 @@ export async function readAuditTrail(
         AND (${to}::timestamptz IS NULL OR s.occurred_at < ${to}::timestamptz)
       UNION ALL
       -- Definitions made or changed (S-064, D-117): the organization's for
-      -- whole-organization viewers, a site's for those who see its records,
-      -- the System settings for system managers.
+      -- whole-organization viewers, a site's (its name, its theme settings:
+      -- S-073) for those who see its records, the System settings and
+      -- installed themes for system managers.
       SELECT 'definition', d.occurred_at, 'd' || d.id::text,
              coalesce(d.actor, 'command_line'), NULL, NULL, d.action,
              coalesce(d.after ->> 'name', d.after ->> 'label',
-                      d.after #>> '{definition,name}', d.after #>> '{definition,label}'),
+                      d.after #>> '{definition,name}', d.after #>> '{definition,label}',
+                      d.after #>> '{theme,name}'),
              NULL, NULL, NULL, NULL, d.id::text, d.subject, NULL, NULL,
-             CASE WHEN d.subject = 'site' THEN d.subject_key END, NULL, NULL, NULL, NULL, NULL,
+             CASE WHEN d.subject IN ('site', 'site_theme') THEN d.subject_key END,
+             NULL, NULL, NULL, NULL, NULL,
              NULL, jsonb_build_object('key', d.subject_key, 'before', d.before, 'after', d.after)
       FROM public.definition_events d
       WHERE ${filter.recordId === undefined}::boolean
         AND ((${wantRecords}::boolean AND d.organization_id = ${organizationId}::uuid
               AND (${recordSites === null}::boolean
-                   OR (d.subject = 'site' AND d.subject_key = ANY (${recordSites ?? []}::text[]))))
+                   OR (d.subject IN ('site', 'site_theme')
+                       AND d.subject_key = ANY (${recordSites ?? []}::text[]))))
              OR (${wantSystem}::boolean AND d.organization_id IS NULL))
         AND (${actor}::text IS NULL OR d.actor = 'user:' || ${actor}::text)
         AND (${from}::timestamptz IS NULL OR d.occurred_at >= ${from}::timestamptz)

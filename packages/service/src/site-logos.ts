@@ -1,5 +1,5 @@
 /**
- * A site's logo through the service (T-079c, D-138; storage: migration 0135).
+ * A site's logo through the service (T-079c, D-138; storage: migration 0137).
  *
  * **Who.** Reading, setting, describing and taking off a site's logo take
  * `site.settings` on that site, like its theme settings (T-079a, D-135):

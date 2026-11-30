@@ -1,4 +1,4 @@
-// A site's logo (T-079c, D-138, migration 0135) over the staff API against
+// A site's logo (T-079c, D-138, migration 0137) over the staff API against
 // a fresh migrated database and a throwaway files folder: set with a text
 // description (required), shown inline, described again from the version
 // read, replaced and taken off, each logged; only a PNG, JPEG or WebP

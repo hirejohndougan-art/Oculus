@@ -1,11 +1,11 @@
 /**
- * A site's logo (T-079c, D-138; migration 0135).
+ * A site's logo (T-079c, D-138; migration 0137).
  *
  * One per site: a plain raster image (PNG, JPEG, WebP) stored as the
  * organization's content-addressed copy (M-002, D-086), with its size read
  * from its header and a required text description (D-027). Its copy is
  * counted, scanned and purged with every other file through 0133's views
- * (0135 adds logos to them). Every query names one organization (D-019).
+ * (0137 adds logos to them). Every query names one organization (D-019).
  */
 import {
   isOrganizationId,
@@ -28,7 +28,7 @@ export const SITE_LOGO_TABLE_PRIVILEGES: Readonly<Record<string, readonly string
     site_logo_events: Object.freeze(["INSERT"]),
   });
 
-/** The logo's limits (0135's checks). */
+/** The logo's limits (0137's checks). */
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 export const LOGO_MAX_SIDE = 4000;
 export const LOGO_DESCRIPTION_MAX = 250;
@@ -41,7 +41,7 @@ export const LOGO_TYPES: ReadonlySet<string> = new Set(["image/png", "image/jpeg
  */
 const UNSAFE_DESCRIPTION_CHARACTER = /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
 
-/** A description as 0135 keeps it: 1 to 250 code points on one line, none of them unsafe, not only spaces. */
+/** A description as 0137 keeps it: 1 to 250 code points on one line, none of them unsafe, not only spaces. */
 export function isLogoDescription(value: unknown): value is string {
   return (
     typeof value === "string" &&
@@ -124,7 +124,7 @@ export async function readSiteLogo(
 
 /**
  * The version a new logo of the site starts at: above every version its
- * removed logos reached (0135's `site_logos_first_version`), so a version
+ * removed logos reached (0137's `site_logos_first_version`), so a version
  * read from one image never matches another's. Call it after the old
  * logo's removal is logged.
  */

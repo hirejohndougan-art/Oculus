@@ -1,4 +1,4 @@
--- A site's logo (T-079c, D-138). Numbered 0135 (built as 0081; renumbered
+-- A site's logo (T-079c, D-138). Numbered 0137 (built as 0081; renumbered
 -- above main's highest at its Stage 2 review, reserved in docs/SPRINT.md),
 -- after T-079a's themes (0079) and T-066a's deed scans (0133), whose
 -- content views it joins.
