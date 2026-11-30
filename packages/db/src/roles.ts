@@ -129,6 +129,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   deed_template_versions: ["INSERT"],
   deed_template_events: ["INSERT"],
   deed_template_sites: ["INSERT", "DELETE"],
+  // Signed deed forms (T-067b, D-151): stored, then reviewed once; never
+  // deleted, and what was signed never changed (0089's trigger).
+  deed_submissions: ["INSERT", "UPDATE"],
 });
 
 /**
