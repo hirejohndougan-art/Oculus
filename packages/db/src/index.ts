@@ -552,6 +552,19 @@ export {
   saveDonorContact,
   updateAccession,
 } from "./accessions.js";
+export {
+  ACCESSION_FILE_TABLE_PRIVILEGES,
+  MAX_ACCESSION_FILES,
+  accessionFileById,
+  accessionProducing,
+  countAccessionFiles,
+  deleteAccessionFile,
+  findAccessionFile,
+  insertAccessionFile,
+  insertAccessionFileEvent,
+  listAccessionFiles,
+} from "./accession-files.js";
+export type { AccessionFile, NewAccessionFile } from "./accession-files.js";
 export type { SaveOutcome, StoredAccession, StoredDonorContact } from "./accessions.js";
 export {
   STORAGE_TABLE_PRIVILEGES,
@@ -607,6 +620,7 @@ export {
 export type { StoredTheme, StoredSiteTheme } from "./themes.js";
 export {
   SITE_PASSWORD_TABLE_PRIVILEGES,
+  UNUSABLE_SITE_PASSWORD,
   WRONG_SITE_PASSWORD,
   lockedSites,
   readSiteProtection,
@@ -627,3 +641,11 @@ export {
   readPendingChange,
 } from "./pending-changes.js";
 export type { PendingChange, PendingChangeState } from "./pending-changes.js";
+
+export {
+  EAD_IMPORT_TABLE_PRIVILEGES,
+  MAX_EAD_IMPORT_BYTES,
+  findEadImports,
+  insertEadImport,
+} from "./ead-imports.js";
+export type { EadImportEntry, NewEadImport } from "./ead-imports.js";

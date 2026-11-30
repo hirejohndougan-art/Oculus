@@ -90,6 +90,7 @@ import {
 import type { RecordService } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
+import { publicOriginKey } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import {
@@ -107,6 +108,12 @@ export interface SignInApiOptions {
   readonly keys: SecretKeyring;
   /** For `listMySites` (the site selector, D-072). */
   readonly service: RecordService;
+  /**
+   * Each public site's address, by `publicOriginKey` (public-sites.ts): `GET
+   * /api/me` gives it with each site the person can work in, for the "View
+   * public site" button (T-070, D-109). Absent: every site has none.
+   */
+  readonly publicOrigins?: ReadonlyMap<string, string>;
   /**
    * Sends a password reset link (T-040 makes the email; D-078's rules:
    * honour the signal, never log or keep the token). Required: the startup
@@ -252,6 +259,8 @@ const SITE_ANSWERS: Readonly<Record<string, readonly [number, string]>> = {
   not_protected: [409, "not_protected"],
   wrong_password: [403, "wrong_password"],
   password_changed: [409, "password_changed"],
+  // The stored hash can't be checked any more (S-091): a system manager sets it again.
+  password_unusable: [409, "password_unusable"],
 };
 
 function siteAnswer(code: string): Refusal {
@@ -348,6 +357,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     throw new TypeError("deliverPasswordChanged is a function.");
   }
   const log = options.log ?? defaultLog;
+  const publicOrigins = options.publicOrigins ?? new Map<string, string>();
   const clock = options.clock ?? Date.now;
   const limiter = new SessionRateLimiter({ ...DEFAULT_RATE_LIMITS, ...options.rateLimits }, clock);
   const onError = (operation: string) => (error: unknown) => {
@@ -723,8 +733,9 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       },
     },
     {
-      // Whether a site of the session's organization has a password, and
-      // its version (never the password or its hash): system managers only.
+      // Whether a site of the session's organization has a password, its
+      // version, and how the stored hash stands against today's settings
+      // (`stored`, S-091; never the password or its hash): system managers only.
       method: "GET",
       path: "/api/sites/:id/password",
       handler: async (request) => {
@@ -822,7 +833,13 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           },
           organizationName:
             named?.organizationName ?? (organization?.ok === true ? organization.value.name : ""),
-          sites: sites.value,
+          // Each site's public address, or null (T-070, D-109): only the
+          // sites listMySites gives this person, only origins checked at startup.
+          sites: sites.value.map((site) => ({
+            ...site,
+            publicOrigin:
+              publicOrigins.get(publicOriginKey(site.organizationId, site.siteId)) ?? null,
+          })),
         };
       },
     },
