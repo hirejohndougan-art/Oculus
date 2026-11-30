@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:26 CT — W1 (sprint) — T-058f CORS for public IIIF replies
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-058f (7fd925c), on top of autopilot/T-058b: routes may be marked `anyOrigin` (GET only); the server adds `Access-Control-Allow-Origin: *` to their successful replies only. The IIIF manifest route is the one marked, so other sites' IIIF viewers can show Oculus manifests.
+- Decisions: D-131 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api 1234 tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews in order T-058a, T-058b, T-058f; T-058e. For John: nothing.
+
 ## 2026-11-30 03:19 CT — W1 (sprint) — T-058e Files of shared items on the public sites
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-058e (83ade17), on top of autopilot/T-058a: an item shared in from another site lists and sends its files as its home site does (home organization's files, scan states and store), under its home site's host when that is one of this server's.
