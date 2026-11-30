@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:44 CT — W9 — T-088f1 Global blocks: in the pages document, read and drawn on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088f split into T-088f1 and T-088f2. Core: `globals` in the pages document and a `global` page block (placed by ID, never nested); migration 0108 (`public_site_page` carries the placed global blocks and their public records); the public host draws them in place; the service checks their records; the Pages tab keeps them unchanged. Branch autopilot/T-088f (c99d6d9), base autopilot/T-084f2.
+- Decisions: D-172
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); core, service, admin, api and db migrate passed with a throwaway PostgreSQL; typecheck, lint, Prettier clean
+- Next: T-088f2 (global blocks in the Pages tab)
+
 ## 2026-11-30 11:41 CT — W7 — T-088e3 Site media: the Media tab on Design
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: a Media tab on Design (MediaTab.tsx): add an image with its description, list the site's images (shown only once scanned), change a description, remove one after asking. Branch autopilot/T-088e3 (2edd33d1), base autopilot/T-088e1.
