@@ -8,8 +8,10 @@
  * 1. Asks for the `postgres` account's password (never shown, kept only in
  *    memory) and connects to `OCULUS_DESKTOP_ADMIN_URL` (default
  *    `postgresql://postgres@localhost:5432/postgres`).
- * 2. Refuses if `desktop.json` already names a database, if the server is
- *    older than PostgreSQL 15, or if the database or either role exists.
+ * 2. Refuses if `desktop.json` already names a database, or if the server
+ *    is older than PostgreSQL 15. If the database or either role exists, it
+ *    is refused unless it is an unfinished earlier run's, still empty
+ *    (`leftoverProblems`); then it offers to remove it and start again.
  * 3. Makes the owner and writer roles (desktop-database.ts) and the database
  *    owned by the owner, applies the migrations as the owner, and gives the
  *    writer `grantWriterRole`.
@@ -23,7 +25,9 @@
  *
  * Exit codes: 0 done, 1 refused or failed, 2 usage.
  */
+import { closeSync, openSync, readFileSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   createDatabase,
@@ -121,8 +125,100 @@ async function formatted(
   });
 }
 
-/** Runs the helper; returns the exit code. */
+/** The lock file that keeps two runs of the helper apart (Stage 2 review of S-034d). */
+export const SETUP_LOCK = "desktop-database.lock";
+
+/** A lock older than this is taken over whatever process ID it names. */
+const STALE_LOCK_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Takes the settings folder's setup lock: a file made only if it isn't
+ * there (`wx`), holding this process's ID. One left by a process that has
+ * ended is taken over; one held by a running process isn't, so a second
+ * window (`start-oculus.cmd` double-clicked on first run) can't take the
+ * first one's fresh database for a leftover and drop it. Returns the
+ * release, or undefined when another run holds it.
+ */
+export function takeSetupLock(folder: string): (() => void) | undefined {
+  const path = join(folder, SETUP_LOCK);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fd = openSync(path, "wx", 0o600);
+      try {
+        writeSync(fd, String(process.pid));
+      } finally {
+        closeSync(fd);
+      }
+      return () => {
+        try {
+          unlinkSync(path);
+        } catch {
+          // Already gone: nothing to release.
+        }
+      };
+    } catch (error) {
+      if ((error as { code?: unknown }).code !== "EEXIST") throw error;
+      let holder: number;
+      let ageMs: number;
+      try {
+        holder = Number(readFileSync(path, "utf8").trim());
+        ageMs = Date.now() - statSync(path).mtimeMs;
+      } catch {
+        // Unreadable: taken as held.
+        return undefined;
+      }
+      // A run never takes this long: an old lock (its process ID perhaps
+      // reused since) is taken over, and so is one with no ID in it (a run
+      // stopped before writing it) once a minute has passed.
+      const old = ageMs > STALE_LOCK_MS;
+      const unwritten = !(Number.isSafeInteger(holder) && holder > 0);
+      if (unwritten && ageMs < 60_000) return undefined;
+      if (!old && !unwritten && holder !== process.pid) {
+        try {
+          process.kill(holder, 0);
+          return undefined;
+        } catch (signal) {
+          // EPERM: running, someone else's. Anything else: ended.
+          if ((signal as { code?: unknown }).code === "EPERM") return undefined;
+        }
+      }
+      try {
+        unlinkSync(path);
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Runs the helper; returns the exit code. One run at a time per settings folder. */
 export async function runDesktopDatabase(options: DesktopDatabaseOptions): Promise<number> {
+  const platform = options.platform ?? process.platform;
+  const home = options.home ?? homedir();
+  let release: (() => void) | undefined;
+  try {
+    const folder = settingsFolder(platform, options.env, home);
+    ensureSettingsFolder(folder);
+    release = takeSetupLock(folder);
+    if (release === undefined) {
+      options.err(
+        `Another window is already setting up Oculus's database. Finish or close it, then run this again. If no other window is open, delete ${join(folder, SETUP_LOCK)} and try again. Nothing was changed.`,
+      );
+      return 1;
+    }
+  } catch (error) {
+    if (!(error instanceof DesktopError)) throw error;
+    // The run itself says what's wrong with the folder.
+  }
+  try {
+    return await runUnlocked(options);
+  } finally {
+    release?.();
+  }
+}
+
+async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
   const { env, ask } = options;
   const platform = options.platform ?? process.platform;
   const home = options.home ?? homedir();
@@ -219,10 +315,46 @@ export async function runDesktopDatabase(options: DesktopDatabaseOptions): Promi
       UNION ALL
       SELECT 'role ' || rolname FROM pg_roles WHERE rolname IN (${names.owner}, ${names.writer})`);
     if (existing.length > 0) {
-      err(
-        `PostgreSQL already has ${existing.map((r) => r.what).join(" and ")}. Nothing was changed. If it's from an earlier try, remove it in pgAdmin (or ask for help) and run this again.`,
+      const listed = existing.map((r) => r.what).join(" and ");
+      const adminInDatabase =
+        adminPassword === ""
+          ? addressFor(adminBase, adminUser, names.database)
+          : withPassword(addressFor(adminBase, adminUser, names.database), adminPassword);
+      const problems = await leftoverProblems(admin, adminInDatabase, adminUser, names);
+      if (problems.length > 0) {
+        err(
+          `PostgreSQL already has ${listed}, and ${problems.join("; ")}. Nothing was changed. If it's from an earlier try, remove it in pgAdmin (or ask for help) and run this again.`,
+        );
+        return 1;
+      }
+      out(
+        `PostgreSQL already has ${listed}, left by an earlier try that didn't finish. Nothing is in ${existing.some((r) => r.what.startsWith("database ")) ? "it" : "them"} yet.`,
       );
-      return 1;
+      const answer = await ask("Remove it and start again? Type yes to remove it: ", {
+        secret: false,
+      });
+      if (answer?.trim().toLowerCase() !== "yes") {
+        err(`Nothing was changed. Remove ${listed} in pgAdmin, or run this again and type yes.`);
+        return 1;
+      }
+      try {
+        // Checked again now the person has answered: what was found may
+        // have changed while the question waited.
+        const again = await leftoverProblems(admin, adminInDatabase, adminUser, names);
+        if (again.length > 0) {
+          err(
+            `${listed} changed while you were answering (${again.join("; ")}). Nothing was changed.`,
+          );
+          return 1;
+        }
+        await removeLeftovers(admin, adminUrl, names);
+      } catch {
+        err(
+          `Couldn't remove ${listed}. In pgAdmin, remove the database "${names.database}" and the roles "${names.owner}" and "${names.writer}" before trying again.`,
+        );
+        return 1;
+      }
+      out("Removed. Starting again…");
     }
 
     made = true;
@@ -375,6 +507,103 @@ async function resume(
   }
   out("Oculus's database is made, but the first-time setup wasn't finished.");
   return firstSetup(ownerAddress, env, ask, out, err, finished);
+}
+
+/**
+ * Why what PostgreSQL already has under Oculus's names isn't simply an
+ * earlier, unfinished run's (S-034d, item 10), or [] when it is and can be
+ * removed: a run killed after making the roles and before writing
+ * desktop.json leaves them, and possibly a database with no people in it.
+ *
+ * - Each role that exists must be a plain LOGIN role, as this command
+ *   makes them (no superuser, CREATEROLE, CREATEDB, REPLICATION or
+ *   BYPASSRLS; no memberships either way), and own or hold rights on
+ *   nothing in any database but Oculus's own (`pg_shdepend` covers every
+ *   database of the cluster).
+ * - The database, if it exists, must belong to the owner role or to the
+ *   administrator (a run stopped before handing it over), have no one else
+ *   connected, and be `empty` by the setup's own check (S-031): nothing in
+ *   it, or only this release's migrations and no people. A database alone,
+ *   with neither role and owned by the administrator, isn't taken as a
+ *   leftover: it may be the person's own.
+ */
+async function leftoverProblems(
+  admin: Database,
+  adminInDatabase: string,
+  adminUser: string,
+  names: { database: string; owner: string; writer: string },
+): Promise<string[]> {
+  const problems: string[] = [];
+  const roles = await admin.rows<{ name: string; plain: boolean; members: boolean }>(sql`
+    SELECT r.rolname AS name,
+           r.rolcanlogin AND NOT (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb
+                                  OR r.rolreplication OR r.rolbypassrls) AS plain,
+           EXISTS (SELECT 1 FROM pg_auth_members m
+                   WHERE m.member = r.oid OR m.roleid = r.oid) AS members
+    FROM pg_roles r WHERE r.rolname IN (${names.owner}, ${names.writer}) ORDER BY r.rolname`);
+  for (const role of roles) {
+    if (!role.plain) problems.push(`the role "${role.name}" has more than Oculus gives it`);
+    if (role.members)
+      problems.push(`the role "${role.name}" is a member of a group, or has members`);
+  }
+  const [database] = await admin.rows<{ owner: string }>(sql`
+    SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = ${names.database}`);
+  // Anything a role owns or has rights on, in any database, other than
+  // Oculus's database itself and what is inside it (dropped with it).
+  const elsewhere = await admin.rows<{ name: string }>(sql`
+    WITH oculus AS (SELECT (SELECT oid FROM pg_database WHERE datname = ${names.database}) AS oid)
+    SELECT DISTINCT a.rolname AS name
+    FROM pg_shdepend d JOIN pg_roles a ON a.oid = d.refobjid, oculus
+    WHERE d.refclassid = 'pg_authid'::regclass
+      AND a.rolname IN (${names.owner}, ${names.writer})
+      AND d.deptype <> 'p'
+      -- With no Oculus database, oculus.oid is null and nothing is excused.
+      AND NOT (d.dbid = 0 AND d.classid = 'pg_database'::regclass
+               AND d.objid IS NOT DISTINCT FROM oculus.oid)
+      AND d.dbid IS DISTINCT FROM oculus.oid
+    ORDER BY 1`);
+  for (const role of elsewhere) {
+    problems.push(
+      `the role "${role.name}" owns or has rights on things outside "${names.database}"`,
+    );
+  }
+  if (database !== undefined) {
+    if (roles.length === 0 && database.owner !== names.owner) {
+      problems.push(`the database "${names.database}" may be someone's own`);
+    } else if (database.owner !== names.owner && database.owner !== adminUser) {
+      problems.push(`the database "${names.database}" belongs to "${database.owner}"`);
+    }
+    const [others] = await admin.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM pg_stat_activity
+      WHERE datname = ${names.database} AND pid <> pg_backend_pid()`);
+    if ((others?.n ?? 0) > 0) problems.push(`something is connected to "${names.database}"`);
+    if (problems.length === 0) {
+      const inside = openDatabase(adminInDatabase, {
+        applicationName: "oculus-desktop-database",
+        max: 1,
+      });
+      try {
+        const state = await databaseBeforeSetup(inside);
+        if (state !== "empty") problems.push(`the database "${names.database}" isn't empty`);
+      } catch {
+        problems.push(`the database "${names.database}" couldn't be checked`);
+      } finally {
+        await inside.close();
+      }
+    }
+  }
+  return problems;
+}
+
+/** Drops an earlier run's leftovers, once `leftoverProblems` found none. */
+async function removeLeftovers(
+  admin: Database,
+  adminUrl: string,
+  names: { database: string; owner: string; writer: string },
+): Promise<void> {
+  await dropDatabase(adminUrl, names.database);
+  await formatted(admin, "DROP ROLE IF EXISTS %I", [names.writer]);
+  await formatted(admin, "DROP ROLE IF EXISTS %I", [names.owner]);
 }
 
 /** Drops what this run made, so it can be run again. */

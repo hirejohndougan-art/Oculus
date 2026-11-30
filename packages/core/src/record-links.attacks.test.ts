@@ -35,6 +35,7 @@ import {
   ORG,
   nowOf,
 } from "./public-output.fixtures.js";
+import { registryOf } from "./template-registry.fixtures.js";
 
 function ok<T>(result: Validated<T>): T {
   if (!result.ok) throw new Error(JSON.stringify(result.issues));
@@ -87,7 +88,7 @@ function viewOf(
   id: RecordId,
   checkers: Record<string, unknown>,
 ): PublicRecord {
-  const effective = ok(effectiveRecord(id, records, () => LINK_TPL, { checkers: checkers }));
+  const effective = ok(effectiveRecord(id, records, registryOf(LINK_TPL), { checkers: checkers }));
   const view = publicView(effective);
   if (view === undefined) throw new Error("no view");
   return view;
@@ -250,7 +251,7 @@ describe("D-045: a link the public may not follow leaves no trace", () => {
       { creator: { recordId: agent.id, label: privateName } },
       agent,
     );
-    const effective = ok(effectiveRecord(item.id, all, () => LINK_TPL, { checkers }));
+    const effective = ok(effectiveRecord(item.id, all, registryOf(LINK_TPL), { checkers }));
     const view = publicView(effective);
     if (view === undefined) throw new Error("no view");
     expect(JSON.stringify(view)).not.toContain("SECRET");
@@ -360,7 +361,9 @@ describe("D-048: a place value shows its name only when its place record is vouc
   };
 
   function publish(records: CatalogRecord[], id: RecordId, checkers: Record<string, unknown>) {
-    const effective = ok(effectiveRecord(id, records, () => PLACE_TPL, { checkers: checkers }));
+    const effective = ok(
+      effectiveRecord(id, records, registryOf(PLACE_TPL), { checkers: checkers }),
+    );
     const view = publicView(effective);
     if (view === undefined) throw new Error("no view");
     const result = publicOutput(view, PLACE_MAPPING, {
@@ -437,7 +440,9 @@ describe("D-048: a place value shows its name only when its place record is vouc
     // only the places the organization's place checker vouches for.
     const made = linkChecker(all);
     const effective = ok(
-      effectiveRecord(item.id, all, () => PLACE_TPL, { checkers: { ...CHECKERS, place: made } }),
+      effectiveRecord(item.id, all, registryOf(PLACE_TPL), {
+        checkers: { ...CHECKERS, place: made },
+      }),
     );
     expect(effective.notes.map((n) => n.code)).toEqual([]);
     const view = publicView(effective);
@@ -734,7 +739,9 @@ describe("a value kept from before a template change never reaches the public vi
         ...record("object", "Postcard", { rights: { uri: CNE }, kept: stored as never }),
         templateKey: "changed",
       } as CatalogRecord;
-      const effective = ok(effectiveRecord(item.id, [item], () => now, { checkers: CHECKERS }));
+      const effective = ok(
+        effectiveRecord(item.id, [item], registryOf(now), { checkers: CHECKERS }),
+      );
       const view = publicView(effective);
       if (view === undefined) throw new Error("no view");
       const text = JSON.stringify(view);
@@ -775,7 +782,7 @@ describe("a value kept from before a template change never reaches the public vi
       templateKey: "changed",
     } as CatalogRecord;
     const now = template([RIGHTS_DEF], "changed");
-    const effective = ok(effectiveRecord(item.id, [item], () => now, { checkers: CHECKERS }));
+    const effective = ok(effectiveRecord(item.id, [item], registryOf(now), { checkers: CHECKERS }));
     const text = JSON.stringify(publicView(effective));
     expect(text).not.toContain("SECRET");
     expect(text).not.toContain(secretId);
@@ -788,7 +795,7 @@ describe("a value kept from before a template change never reaches the public vi
       ...record("object", "Postcard", { rights: { uri: CNE }, kept: "Plain text" }),
       templateKey: "changed",
     } as CatalogRecord;
-    const effective = ok(effectiveRecord(item.id, [item], () => now, { checkers: CHECKERS }));
+    const effective = ok(effectiveRecord(item.id, [item], registryOf(now), { checkers: CHECKERS }));
     expect(publicView(effective)?.fields.kept).toBe("Plain text");
     expect(effectivePublishIssues(effective, { accessions: accessionsFor(effective) })).toEqual([]);
   });
@@ -848,7 +855,7 @@ describe("the checker's organization (T-015a review)", () => {
       "no_organization_checker",
     );
     // effectiveRecord: the place name it can't vouch for is left out of the view.
-    const effective = ok(effectiveRecord(item.id, all, () => LINK_TPL, { checkers }));
+    const effective = ok(effectiveRecord(item.id, all, registryOf(LINK_TPL), { checkers }));
     const view = publicView(effective);
     expect(JSON.stringify(view)).not.toContain("SECRET");
     // publicOutput: refused or empty of the link, never the label or the ID.
