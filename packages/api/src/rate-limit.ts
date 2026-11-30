@@ -25,10 +25,12 @@
  * The kinds of request counted apart, each with its own limit per minute.
  * `credentials` counts sign-in, code, set-up and password-reset posts per
  * client address (T-045, D-081), before the database's own throttles.
- * `public` counts a public site's record reads per client address (T-050d,
- * D-100).
+ * `credentialsNetwork` counts the same posts per IPv6 /48 beside the /64's
+ * count (S-060d): a site's 65,536 /64s share it. `public` counts a public
+ * site's record reads per client address (T-050d, D-100).
  */
-export type RateBucket = "read" | "write" | "check" | "search" | "credentials" | "public" | "oai";
+export type RateBucket =
+  "read" | "write" | "check" | "search" | "credentials" | "credentialsNetwork" | "public" | "oai";
 
 export type RateLimits = Readonly<Record<RateBucket, number>>;
 
@@ -39,6 +41,9 @@ export const DEFAULT_RATE_LIMITS: RateLimits = Object.freeze({
   check: 600,
   search: 60,
   credentials: 60,
+  // Ten /64s' worth for a whole IPv6 /48 (S-060d): room for an institution
+  // behind one allocation, far below the 65,536 × 60 its /64s would get.
+  credentialsNetwork: 600,
   public: 300,
   // OAI-PMH requests (T-050c, D-105): each reads up to a page of records.
   oai: 12,
@@ -148,6 +153,16 @@ export class SessionRateLimiter {
       this.limited.add(key, window, now);
     }
     return true;
+  }
+
+  /**
+   * Whether the session has used up its limit of `bucket` for this minute,
+   * without counting a request or keeping anything new: for a check made
+   * before another key is counted (S-060d).
+   */
+  atLimit(sessionId: string, bucket: RateBucket): boolean {
+    const held = this.limited.get(`${bucket}:${sessionId}`);
+    return held !== undefined && !ended(held, this.clock());
   }
 
   /** How many windows are kept (for tests). */
