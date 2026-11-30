@@ -2,7 +2,7 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
-## 2026-11-30 16:55 CT — W13 (second session) — T-035b1 Pending changes: storage and the service (Stage 2)
+## 2026-11-30 15:15 CT — W13 (second session) — T-035b1 Pending changes: storage and the service (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-035b1 (W4's autopilot/T-035b1 with main). Review fixes: the hold covers an unpublished record with a published record below it or scanning it (an edit of a draft parent changed its published children's public output unreviewed); a numbers-only proposal can be approved (0121's check was `>`); proposing tries the save as the proposer and undoes it, so a proposal is only what its proposer could have saved; proposals are read by people who may edit or publish the record, not every viewer; approve and reject take locks in D-065's order. T-012b's `templateKey` change applied to the extracted `updateRecordIn` (checked equal to main's update, line for line). The migration is 0121 on main (0082 on its branch).
 - Decisions: D-140 (amended). Filed S-086 (nine follow-ups: restores of held records, the list's paging, stale proposals, other writes not held, and smaller ones).
@@ -63,7 +63,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: full. One independent subagent review of the central check: every staff route's context carries the session, every grant read happens inside the service's runner, `oculus.session` can't leak between transactions, a malformed or someone else's session unlocks nothing, the new routes have the CSRF, Origin and credentials-post rules of their neighbours. One should-fix (fixed, above); notes recorded in D-128 for later work (`GET /api/me` builds its context by hand; a new route must use `contextFromSession`). After T-018b merged, checked that the loans service reads access through the same runner.
 - Gate: PASS · tests_passing 5585 on main as of 14:28 CT; main then moved (T-018b's loans, T-058b, T-058e): merged, and typecheck, lint, Prettier and the site lock, loans, service, staff API and site password suites (122) run again rather than a second full gate. Floor 5667 (main's 5659 plus this branch's 8).
 - Next: T-019d3 (the screens; W12 has its review under way)
-## 2026-11-30 16:05 CT — W13 (second session) — T-035a The approval step setting, and publishing only reviewed records while it is on (Stage 2)
+## 2026-11-30 14:52 CT — W13 (second session) — T-035a The approval step setting, and publishing only reviewed records while it is on (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-035a (W4's autopilot/T-035a with main). Review fix: `changeWorkflowState` read the approval step without holding it, so a publish that read "off" could commit after a system manager turned the step on; `approvalRequired` now locks the organization's row `FOR SHARE` and turning the step on or off waits for publishes in flight (an ordered two-connection test fails without it). D-137 amended with that. The migration is 0120 on main (0080 on its branch; main had reached 0117).
 - Decisions: D-137 (amended). Filed S-085 (the admin has no switch for the setting and still offers Publish on a draft while it is on).
