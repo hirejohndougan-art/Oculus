@@ -1,0 +1,232 @@
+/**
+ * Deep zoom on the public item page (T-058d, D-163): a small viewer written
+ * here and served as it is (`scriptAsset`) from the site's own host at
+ * `/site/zoom.js`, loaded only by an item page that shows an image
+ * (`script-src 'self'`).
+ *
+ * For each `figure.zoom[data-zoom]` it puts a viewing area in place of the
+ * plain picture, with Zoom in, Zoom out and Fit buttons and a status line,
+ * and draws the visible part of the image from the file's IIIF Image API
+ * tiles (T-058c3, D-136: `<region>/<width>,/0/default.jpg`, regions of the
+ * listed tile width times a listed scale factor, so every request is one
+ * the service lists). It moves by dragging (mouse, finger or stylus), the
+ * arrow keys, or the buttons; it zooms by the buttons, + and −, a double
+ * click or tap, pinching, or Ctrl and the wheel (a plain wheel still
+ * scrolls the page). 0 fits the image again.
+ *
+ * It reads only the figure's data attributes (checked: a service path on
+ * this host and whole-number sizes), adds no request but image tiles from
+ * that path, and sets positions only through the CSS object model (the page
+ * policy allows no inline style markup). Without it the page shows the
+ * plain picture and its download link (WCAG 2.1 AA: nothing needs the
+ * script).
+ */
+export const ZOOM_SCRIPT = `"use strict";
+(function () {
+  var MAX_SCALE = 2, MAX_TILES = 96, SERVICE = /^\\/records\\/[0-9a-f-]{36}\\/files\\/[0-9a-f-]{36}\\/iiif$/;
+  function whole(value) {
+    return /^[1-9][0-9]{0,5}$/.test(value || "") ? Number(value) : 0;
+  }
+  function viewer(figure) {
+    var service = figure.getAttribute("data-zoom") || "";
+    var W = whole(figure.getAttribute("data-width"));
+    var H = whole(figure.getAttribute("data-height"));
+    var T = whole(figure.getAttribute("data-tile"));
+    var factors = (figure.getAttribute("data-factors") || "").split(",").map(whole).filter(function (f) { return f > 0; });
+    factors.sort(function (a, b) { return a - b; });
+    var picture = figure.querySelector("img");
+    if (!SERVICE.test(service) || !W || !H || !T || factors.length === 0 || !picture) return;
+
+    var view = document.createElement("div");
+    view.className = "zoom-view";
+    view.tabIndex = 0;
+    view.setAttribute("role", "group");
+    view.setAttribute("aria-roledescription", "zoomable image");
+    view.setAttribute("aria-label", (picture.alt || "Image") + ". Zoom with the buttons or the + and − keys; move with the arrow keys or by dragging.");
+    var under = document.createElement("img");
+    under.className = "zoom-under";
+    under.alt = "";
+    under.draggable = false;
+    under.src = picture.getAttribute("src");
+    var layer = document.createElement("div");
+    layer.className = "zoom-layer";
+    view.appendChild(under);
+    view.appendChild(layer);
+
+    var tools = document.createElement("div");
+    tools.className = "zoom-tools";
+    function button(text) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = text;
+      tools.appendChild(b);
+      return b;
+    }
+    var zoomIn = button("Zoom in"), zoomOut = button("Zoom out"), fitButton = button("Fit");
+    var status = document.createElement("span");
+    status.className = "zoom-status";
+    status.setAttribute("aria-live", "polite");
+    tools.appendChild(status);
+
+    figure.insertBefore(view, picture);
+    figure.insertBefore(tools, picture);
+    picture.hidden = true;
+
+    var scale = 0, x = 0, y = 0, tiles = {};
+    function box() {
+      var r = view.getBoundingClientRect();
+      return { w: Math.max(1, r.width), h: Math.max(1, r.height), left: r.left, top: r.top };
+    }
+    function fit() {
+      var b = box();
+      return Math.min(b.w / W, b.h / H);
+    }
+    function most() {
+      return Math.max(fit(), MAX_SCALE);
+    }
+    function clamp() {
+      var b = box(), vw = b.w / scale, vh = b.h / scale;
+      x = vw >= W ? (W - vw) / 2 : Math.max(0, Math.min(W - vw, x));
+      y = vh >= H ? (H - vh) / 2 : Math.max(0, Math.min(H - vh, y));
+    }
+    function place(element, left, top, width, height) {
+      element.style.left = left + "px";
+      element.style.top = top + "px";
+      element.style.width = width + "px";
+      element.style.height = height + "px";
+    }
+    function factorFor() {
+      // The coarsest listed factor still sharp on this screen.
+      var wanted = 1 / (scale * (window.devicePixelRatio || 1)), chosen = factors[0];
+      for (var i = 0; i < factors.length; i++) if (factors[i] <= wanted) chosen = factors[i];
+      return chosen;
+    }
+    function draw() {
+      if (scale < fit()) scale = fit();
+      if (scale > most()) scale = most();
+      clamp();
+      var b = box();
+      place(under, -x * scale, -y * scale, W * scale, H * scale);
+      var f = factorFor(), R = T * f, wanted = {}, count = 0;
+      var i0 = Math.max(0, Math.floor(x / R)), i1 = Math.min(Math.ceil(W / R) - 1, Math.floor((x + b.w / scale) / R));
+      var j0 = Math.max(0, Math.floor(y / R)), j1 = Math.min(Math.ceil(H / R) - 1, Math.floor((y + b.h / scale) / R));
+      for (var j = j0; j <= j1; j++) {
+        for (var i = i0; i <= i1 && count < MAX_TILES; i++) {
+          var rx = i * R, ry = j * R, rw = Math.min(R, W - rx), rh = Math.min(R, H - ry);
+          var url = service + "/" + rx + "," + ry + "," + rw + "," + rh + "/" + Math.ceil(rw / f) + ",/0/default.jpg";
+          var tile = tiles[url];
+          if (!tile) {
+            tile = document.createElement("img");
+            tile.className = "zoom-tile";
+            tile.alt = "";
+            tile.draggable = false;
+            tile.src = url;
+            tiles[url] = tile;
+          }
+          if (tile.parentNode !== layer) layer.appendChild(tile);
+          place(tile, (rx - x) * scale, (ry - y) * scale, rw * scale, rh * scale);
+          wanted[url] = true;
+          count++;
+        }
+      }
+      for (var key in tiles) {
+        if (!wanted[key]) {
+          if (tiles[key].parentNode === layer) layer.removeChild(tiles[key]);
+          delete tiles[key];
+        }
+      }
+      var shown = Math.round((scale / fit()) * 100);
+      status.textContent = shown <= 100 ? "Whole image" : "Zoomed to " + shown + "%";
+      zoomOut.disabled = scale <= fit();
+      fitButton.disabled = scale <= fit();
+      zoomIn.disabled = scale >= most();
+      if (scale > fit()) view.classList.add("zoomed");
+      else view.classList.remove("zoomed");
+    }
+    function zoomAt(k, cx, cy) {
+      var b = box();
+      if (cx === undefined) { cx = b.w / 2; cy = b.h / 2; }
+      var ix = x + cx / scale, iy = y + cy / scale;
+      scale = Math.max(fit(), Math.min(most(), scale * k));
+      x = ix - cx / scale;
+      y = iy - cy / scale;
+      draw();
+    }
+    function pan(dx, dy) {
+      x -= dx / scale;
+      y -= dy / scale;
+      draw();
+    }
+    zoomIn.addEventListener("click", function () { zoomAt(2); });
+    zoomOut.addEventListener("click", function () { zoomAt(0.5); });
+    fitButton.addEventListener("click", function () { scale = fit(); draw(); });
+    view.addEventListener("keydown", function (event) {
+      var b = box(), step = 0.2;
+      switch (event.key) {
+        case "+": case "=": zoomAt(2); break;
+        case "-": case "_": zoomAt(0.5); break;
+        case "0": scale = fit(); draw(); break;
+        case "ArrowLeft": pan(b.w * step, 0); break;
+        case "ArrowRight": pan(-b.w * step, 0); break;
+        case "ArrowUp": pan(0, b.h * step); break;
+        case "ArrowDown": pan(0, -b.h * step); break;
+        default: return;
+      }
+      event.preventDefault();
+    });
+    var pointers = {}, held = 0, spread = 0;
+    function points() {
+      var list = [];
+      for (var id in pointers) list.push(pointers[id]);
+      return list;
+    }
+    function apart(list) {
+      return Math.hypot(list[0].x - list[1].x, list[0].y - list[1].y);
+    }
+    view.addEventListener("pointerdown", function (event) {
+      if (event.button !== undefined && event.button > 0) return;
+      if (view.setPointerCapture) view.setPointerCapture(event.pointerId);
+      pointers[event.pointerId] = { x: event.clientX, y: event.clientY };
+      held++;
+      if (held === 2) spread = apart(points());
+    });
+    view.addEventListener("pointermove", function (event) {
+      var last = pointers[event.pointerId];
+      if (!last) return;
+      var now = { x: event.clientX, y: event.clientY };
+      if (held === 1) {
+        pan(now.x - last.x, now.y - last.y);
+        pointers[event.pointerId] = now;
+      } else if (held === 2) {
+        pointers[event.pointerId] = now;
+        var list = points(), d = apart(list), b = box();
+        if (spread > 0 && d > 0) zoomAt(d / spread, (list[0].x + list[1].x) / 2 - b.left, (list[0].y + list[1].y) / 2 - b.top);
+        spread = d;
+      }
+    });
+    function release(event) {
+      if (!pointers[event.pointerId]) return;
+      delete pointers[event.pointerId];
+      held = Math.max(0, held - 1);
+      spread = held === 2 ? apart(points()) : 0;
+    }
+    view.addEventListener("pointerup", release);
+    view.addEventListener("pointercancel", release);
+    view.addEventListener("dblclick", function (event) {
+      var b = box();
+      zoomAt(2, event.clientX - b.left, event.clientY - b.top);
+    });
+    view.addEventListener("wheel", function (event) {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      var b = box();
+      zoomAt(event.deltaY < 0 ? 1.25 : 0.8, event.clientX - b.left, event.clientY - b.top);
+    }, { passive: false });
+    window.addEventListener("resize", function () { draw(); });
+    scale = fit();
+    draw();
+  }
+  var figures = document.querySelectorAll("figure.zoom[data-zoom]");
+  for (var n = 0; n < figures.length; n++) viewer(figures[n]);
+})();
+`;

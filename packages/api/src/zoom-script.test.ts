@@ -1,0 +1,163 @@
+// @vitest-environment jsdom
+/// <reference lib="dom" />
+// The item page's deep zoom (T-058d, D-163): the viewer script run on the
+// item page's own markup in a DOM. It replaces the plain picture with a
+// viewing area and its buttons, asks only for tiles the IIIF Image API
+// answers (T-058c3, D-136), and leaves anything that isn't a service path
+// on this host alone. The record and image are invented.
+import { runInThisContext } from "node:vm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { iiifImageInformation, iiifImageRequest } from "@oculus/core";
+import type { PublicImageService } from "./public-api.js";
+import { ZOOM_SCRIPT } from "./zoom-script.js";
+
+const RECORD = "0b0e0c4a-1111-4222-8333-444455556666";
+const FILE = "1c1e1d4b-2222-4333-8444-555566667777";
+const SERVICE = `/records/${RECORD}/files/${FILE}/iiif`;
+const WIDTH = 1300;
+const HEIGHT = 700;
+
+function serviceOf(width: number, height: number): PublicImageService {
+  const info = iiifImageInformation(`http://127.0.0.1${SERVICE}`, { width, height });
+  const tile = info.tiles[0];
+  if (tile === undefined) throw new Error("no tiles");
+  return {
+    service: SERVICE,
+    width,
+    height,
+    tileWidth: tile.width,
+    scaleFactors: [...tile.scaleFactors],
+    sizes: info.sizes.map((z) => ({ width: z.width, height: z.height })),
+  };
+}
+
+/**
+ * A figure as the item page draws it (public-pages.ts `picturesOf`; its own
+ * markup is checked in public-pages.zoom.test.ts): this file runs in a DOM,
+ * where the server's modules don't load.
+ */
+function pageOf(image: PublicImageService): string {
+  return `<figure class="zoom" data-zoom="${image.service}" data-width="${String(image.width)}"
+    data-height="${String(image.height)}" data-tile="${String(image.tileWidth)}"
+    data-factors="${image.scaleFactors.join(",")}">
+    <img src="${SERVICE}/full/650,350/0/default.jpg" alt="An invented &lt;harbour&gt; photograph" width="650" height="350" />
+    <figcaption class="muted"><a href="/records/${RECORD}/files/${FILE}" download>Download the full-size image</a></figcaption>
+  </figure>`;
+}
+
+/** Puts the figure in the document and runs the viewer. */
+function load(body: string): void {
+  document.body.innerHTML = body;
+  // As the browser would: the script's own code, run once in this window.
+  runInThisContext(ZOOM_SCRIPT);
+}
+
+/** The tile requests now in the viewer, each checked against the Image API's rules. */
+function tiles(width = WIDTH, height = HEIGHT): string[] {
+  return [...document.querySelectorAll<HTMLImageElement>("img.zoom-tile")].map((img) => {
+    const src = img.getAttribute("src") ?? "";
+    expect(src.startsWith(`${SERVICE}/`)).toBe(true);
+    const [region = "", size = "", rotation = "", image = ""] = src
+      .slice(SERVICE.length + 1)
+      .split("/");
+    const [quality = "", format = ""] = image.split(".");
+    const answer = iiifImageRequest({ region, size, rotation, quality, format }, { width, height });
+    expect(answer.ok, src).toBe(true);
+    return src;
+  });
+}
+
+const button = (text: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent === text);
+
+beforeEach(() => {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
+    width: 800,
+    height: 430,
+    left: 0,
+    top: 0,
+    right: 800,
+    bottom: 430,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.body.innerHTML = "";
+});
+
+describe("the deep-zoom viewer (T-058d)", () => {
+  it("puts a viewing area with its buttons in place of the picture", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    const view = document.querySelector(".zoom-view");
+    expect(view?.getAttribute("role")).toBe("group");
+    expect(view?.getAttribute("tabindex")).toBe("0");
+    expect(view?.getAttribute("aria-label")).toContain("An invented <harbour> photograph");
+    expect(document.querySelector<HTMLImageElement>("figure.zoom > img")?.hidden).toBe(true);
+    expect(button("Zoom in")?.disabled).toBe(false);
+    expect(button("Zoom out")?.disabled).toBe(true);
+    expect(document.querySelector(".zoom-status")?.textContent).toBe("Whole image");
+    expect(document.querySelector(".zoom-status")?.getAttribute("aria-live")).toBe("polite");
+    expect(tiles().length).toBeGreaterThan(0);
+  });
+
+  it("asks only for the tiles in view, each one the Image API answers, and stops at its most", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    expect(tiles()).toHaveLength(6);
+    for (let n = 0; n < 6; n++) {
+      button("Zoom in")?.click();
+      tiles();
+    }
+    expect(button("Zoom in")?.disabled).toBe(true);
+    expect(document.querySelector(".zoom-status")?.textContent).toMatch(/^Zoomed to \d+%$/);
+    // Zoomed in, only the tiles in view are asked for; moving shows others, still all valid.
+    const before = tiles();
+    expect(before.length).toBeLessThan(6);
+    const view = document.querySelector<HTMLElement>(".zoom-view");
+    for (const key of ["ArrowRight", "ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown"]) {
+      view?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    }
+    expect(tiles()).not.toEqual(before);
+    view?.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }));
+    expect(button("Zoom out")?.disabled).toBe(true);
+    expect(document.querySelector(".zoom-status")?.textContent).toBe("Whole image");
+  });
+
+  it("zooms in where it is double-clicked, and back to the whole image with Fit", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    const view = document.querySelector<HTMLElement>(".zoom-view");
+    view?.dispatchEvent(new MouseEvent("dblclick", { clientX: 700, clientY: 400, bubbles: true }));
+    expect(document.querySelector(".zoom-status")?.textContent).toBe("Zoomed to 200%");
+    expect(view?.classList.contains("zoomed")).toBe(true);
+    // The bottom-right corner was clicked, so the bottom-right tile stays in view.
+    expect(tiles()).toContain(`${SERVICE}/1024,512,276,188/276,/0/default.jpg`);
+    button("Fit")?.click();
+    expect(document.querySelector(".zoom-status")?.textContent).toBe("Whole image");
+    expect(view?.classList.contains("zoomed")).toBe(false);
+  });
+
+  it("uses coarser tiles for a large image seen whole, and never too many at once", () => {
+    load(pageOf(serviceOf(6000, 4000)));
+    const shown = document.querySelectorAll("img.zoom-tile");
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.length).toBeLessThanOrEqual(96);
+    // Seen whole at 800 pixels across, a factor of 8: regions of 4,096 sent 512 wide.
+    expect(tiles(6000, 4000)).toContain(`${SERVICE}/0,0,4096,4000/512,/0/default.jpg`);
+  });
+
+  it("leaves a figure alone whose service isn't a path on this host", () => {
+    for (const service of [
+      `https://elsewhere.invalid${SERVICE}`,
+      `//elsewhere.invalid${SERVICE}`,
+      `${SERVICE}/../../admin`,
+      "javascript:alert(1)",
+    ]) {
+      load(pageOf({ ...serviceOf(WIDTH, HEIGHT), service }));
+      expect([service, document.querySelector(".zoom-view")]).toEqual([service, null]);
+      expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
+    }
+  });
+});
