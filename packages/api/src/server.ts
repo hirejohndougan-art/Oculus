@@ -207,7 +207,32 @@ export interface ServerOptions {
     readonly accept: string | undefined;
     readonly ip: string;
   }) => Promise<PageReply | undefined>;
+  /**
+   * A public host's gate (T-080f3, D-152): asked before every route and the
+   * page-not-found page, for every request this server takes. An answer
+   * (a page, or JSON with its status) is sent instead of whatever the path
+   * would have answered; `undefined` lets the request through. A gate that
+   * throws answers `503 unavailable`: a fault never opens a closed site.
+   */
+  readonly publicGate?: (request: PublicGateRequest) => Promise<PublicGateAnswer | undefined>;
 }
+
+/** What a public host's gate sees of a request. */
+export interface PublicGateRequest {
+  readonly method: string;
+  readonly path: string;
+  readonly protocol: string;
+  readonly host: string;
+  readonly accept: string | undefined;
+  readonly ip: string;
+  /** The raw Cookie header, read only through cookies.ts's `readOculusCookie`. */
+  readonly cookie: string | undefined;
+}
+
+/** A gate's answer: a page (pages.ts) or a JSON body with its status. */
+export type PublicGateAnswer =
+  | { readonly page: PageReply }
+  | { readonly status: 403 | 503; readonly json: { readonly error: string } };
 
 function chooseTimeouts(overrides: Partial<ServerTimeouts> = {}): ServerTimeouts {
   const result = { ...SERVER_TIMEOUTS };
@@ -762,6 +787,38 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     }
     done(refusal);
   });
+
+  // A public host's gate (T-080f3, D-152): before every route and the
+  // page-not-found page (Fastify runs preHandler hooks for both). A locked
+  // or restricted site answers here, the same for every path.
+  const publicGate = options.publicGate;
+  if (publicGate !== undefined) {
+    app.addHook("preHandler", async (request, reply) => {
+      let answer: PublicGateAnswer | undefined;
+      try {
+        answer = await publicGate({
+          method: request.method,
+          path: pathOf(request.raw.url ?? ""),
+          protocol: request.protocol,
+          host: request.host,
+          accept: request.headers.accept,
+          ip: request.ip,
+          cookie: typeof request.headers.cookie === "string" ? request.headers.cookie : undefined,
+        });
+      } catch {
+        answer = { status: 503, json: { error: "unavailable" } };
+      }
+      if (answer === undefined) return;
+      if ("page" in answer) {
+        if (!isPageReply(answer.page)) {
+          return reply.code(503).send({ error: "unavailable" });
+        }
+        pageReplies.add(request);
+        return reply.code(answer.page.status).send(answer.page.body);
+      }
+      return reply.code(answer.status).send({ error: answer.json.error });
+    });
+  }
 
   /**
    * An accepted upload (D-086): no byte for `uploadTimeouts.idle` ends it

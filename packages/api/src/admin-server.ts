@@ -454,6 +454,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ? undefined
       : publicPages({
           db: publicDb,
+          // A site's public access and visitors' unlocks (T-080f3, D-152)
+          // are read and written on the writer's pool, never the reader's.
+          accessDb: options.db,
           sites: publicSites,
           log,
           slots: publicSlots,
@@ -582,6 +585,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(options.logger === undefined ? {} : { logger: options.logger }),
       ...(admin === undefined ? {} : { admin }),
       ...(pages === undefined ? {} : { notFoundPage: pages.notFoundPage }),
+      ...(pages?.gate === undefined ? {} : { publicGate: pages.gate }),
       // Stopped before the server's close finishes: the public counts and
       // the scans running now (S-040 review L5).
       onClose: async () => {
