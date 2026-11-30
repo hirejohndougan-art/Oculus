@@ -318,8 +318,6 @@ export type {
   EffectiveOptions,
   PublicField,
   PublicRecord,
-  TemplateLookup,
-  TemplateSource,
   RecordLookup,
 } from "./effective.js";
 
@@ -620,6 +618,15 @@ export {
   MAX_KNOWN_SOURCES,
   OTHER_SOURCE_KEY,
 } from "./sign-in-throttle.js";
+export {
+  MIN_SITE_PASSWORD_LENGTH,
+  SITE_THROTTLE,
+  SITE_USER_THROTTLE,
+  checkNewSitePassword,
+  siteThrottleKey,
+  siteThrottleUserKey,
+} from "./site-passwords.js";
+export type { SitePasswordContext } from "./site-passwords.js";
 export type {
   ThrottleRule,
   ThrottleState,
@@ -747,6 +754,65 @@ export {
   SNIFF_BYTES,
   MAX_FILE_NAME_LENGTH,
 } from "./files.js";
+
+export {
+  MAX_XML_BYTES,
+  MAX_XML_DEPTH,
+  MAX_XML_ELEMENTS,
+  MAX_XML_ATTRIBUTES,
+  MAX_XML_ATTRIBUTE_LENGTH,
+  MAX_XML_NAME_LENGTH,
+  MAX_XML_TOTAL_ATTRIBUTES,
+  parseXml,
+} from "./xml-tree.js";
+export type { XmlAttribute, XmlElement } from "./xml-tree.js";
+
+export {
+  EAD_VERSIONS,
+  EAD2002_NAMESPACE,
+  EAD3_NAMESPACE,
+  EAD_NOTE_KINDS,
+  EAD_NAME_ELEMENTS,
+  EAD_ACCESS_ELEMENTS,
+  EAD_DACS_FIELDS,
+  EAD2002_NORMAL_DATE,
+  MAX_EAD_UNITS,
+  MAX_EAD_TEXT_LENGTH,
+  normalizeEadText,
+  eadParagraphs,
+  levelFromEad,
+  eadDateEdtf,
+  eadUnits,
+  validateFindingAid,
+} from "./ead-model.js";
+export type {
+  EadVersion,
+  EadNoteKind,
+  EadNameElement,
+  EadAccessElement,
+  EadNote,
+  EadName,
+  EadAccessPoint,
+  EadDate,
+  EadExtent,
+  EadLanguage,
+  EadContainer,
+  EadLink,
+  EadUnit,
+  EadHeader,
+  FindingAid,
+  LevelFromEad,
+  EadDacsMapping,
+  EadDateEdtf,
+  EadUnitInTree,
+} from "./ead-model.js";
+
+export { MAX_EAD_NOTICES, readEad } from "./ead-read.js";
+export type { EadNotice, EadLevelChange, EadReadReport, EadRead } from "./ead-read.js";
+
+export { writeEad } from "./ead-write.js";
+export type { EadWriteOptions, EadWritten } from "./ead-write.js";
+
 export {
   parseTheme,
   validateTheme,
