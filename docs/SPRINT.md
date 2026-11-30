@@ -4,7 +4,7 @@ John's instructions (2026-11-25 18:01 CT): from Monday 2026-11-30, 2:00 AM Centr
 
 While this file says the sprint is in force, its rules **override** AUTOPILOT.md where they differ (one task per run, deps all `[x]`, merging after each task). All of AUTOPILOT.md's "Rules that never change" still apply: never force-push or rewrite `main`, never weaken the gate, no secrets or private data (the repo is public), no copyleft code, no code from John's private repos, never touch a live site or server, never deploy, never decide a `(needs John)` item.
 
-**Status: IN FORCE. Stage 1 (build).** The first run that finds Stage 1 finished changes this line to "Stage 2 (review), started <date time>" and pushes.
+**Status: IN FORCE. Stage 2 (review), started 2026-11-30 12:12 CT (W6: no task left `[ ]` and ready, no live `Building` claim).** The first run that finds Stage 1 finished changes this line to "Stage 2 (review), started <date time>" and pushes.
 
 ## John's answers (2026-11-30 04:14 CT)
 
