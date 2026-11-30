@@ -532,13 +532,16 @@ describe("keeping the index in step", () => {
     expect(await ids(org, "lighthouse")).toEqual([r.id]);
   });
 
-  it("refuses to rebuild when records is out of column numbers, before dropping anything (S-014)", async () => {
-    await ready();
-    // Used up in a transaction that is rolled back: each column added and
-    // dropped takes a number for good, as each rebuild does.
-    await expect(
-      tx((q) =>
-        q.execute(sql`DO $$
+  it(
+    "refuses to rebuild when records is out of column numbers, before dropping anything (S-014)",
+    { timeout: 120_000 },
+    async () => {
+      await ready();
+      // Used up in a transaction that is rolled back: each column added and
+      // dropped takes a number for good, as each rebuild does.
+      await expect(
+        tx((q) =>
+          q.execute(sql`DO $$
           BEGIN
             WHILE (SELECT max(attnum) FROM pg_attribute
                    WHERE attrelid = 'public.records'::regclass) < 1590 LOOP
@@ -546,18 +549,22 @@ describe("keeping the index in step", () => {
               ALTER TABLE public.records DROP COLUMN oculus_test_s014_slot;
             END LOOP;
             PERFORM public.rebuild_search_documents();
+            -- Without the guard the rebuild succeeds: fail here, so the
+            -- numbers used up are still rolled back.
+            RAISE EXCEPTION 'the rebuild did not refuse' USING ERRCODE = 'P0001';
           END $$`),
-      ),
-    ).rejects.toMatchObject({
-      code: "54011",
-      message: expect.stringContaining("dump and restore") as string,
-    });
-    const [count] = await db.rows<{ n: number }>(
-      sql`SELECT count(*)::int AS n FROM pg_attribute
+        ),
+      ).rejects.toMatchObject({
+        code: "54011",
+        message: expect.stringContaining("dump and restore") as string,
+      });
+      const [count] = await db.rows<{ n: number }>(
+        sql`SELECT count(*)::int AS n FROM pg_attribute
           WHERE attrelid = 'public.records'::regclass AND attname = 'search_document'`,
-    );
-    expect(count?.n).toBe(1);
-  });
+      );
+      expect(count?.n).toBe(1);
+    },
+  );
 
   it("stays under the 1 MB tsvector limit for the densest text known (hyphenated pairs)", async () => {
     await ready();

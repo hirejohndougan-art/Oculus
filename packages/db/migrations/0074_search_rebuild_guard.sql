@@ -12,9 +12,13 @@
 -- column's own generation expression and its records_search index depends
 -- on it, naming each object (SQLSTATE 2BP01, dependent_objects_still_exist).
 -- Recreate such an object after the rebuild, or drop it first on purpose.
+-- (The column's own NOT NULL, a constraint row from PostgreSQL 18 on, is
+-- remade with it and isn't counted.) Not caught, because nothing records
+-- them in pg_depend: a column-level GRANT, a comment or a statistics target
+-- set on search_document itself; none is made by Oculus, and they are lost.
 --
--- It also refuses, before it drops anything, when records has no column
--- slot left for the new column (below).
+-- It also refuses, before it drops anything, when records has 10 or fewer
+-- column numbers left (below).
 --
 -- How to run it (as before, as the role that owns public.records, the
 -- migrations' role; anyone else gets SQLSTATE 42501: "permission denied for
@@ -44,7 +48,7 @@
 -- table has at most 1,600, dropped ones included. Each rebuild uses one, so
 -- records allows about 1,570 rebuilds in its life (a few a decade are
 -- expected: after major upgrades and locale changes). The rebuild refuses
--- (SQLSTATE 54011, too_many_columns) when fewer than 10 are left, before it
+-- (SQLSTATE 54011, too_many_columns) when 10 or fewer are left, before it
 -- drops anything; a dump and restore (D-064's backup and restore) renumbers
 -- the columns and frees them all.
 
@@ -63,7 +67,9 @@ BEGIN
   WHERE attrelid = 'public.records'::regclass AND attname = 'search_document' AND NOT attisdropped;
   IF column_number IS NOT NULL THEN
     -- Everything built on the column, but its own generation expression
-    -- (the column's default, deptype 'i') and the index this rebuilds.
+    -- (the column's default, deptype 'i'), its own NOT NULL (a pg_constraint
+    -- row of type 'n' from PostgreSQL 18 on, which depends on the column)
+    -- and the index this rebuilds.
     SELECT string_agg(pg_describe_object(d.classid, d.objid, d.objsubid), ', '
                       ORDER BY pg_describe_object(d.classid, d.objid, d.objsubid))
     INTO others
@@ -72,6 +78,10 @@ BEGIN
       AND d.refobjid = 'public.records'::regclass
       AND d.refobjsubid = column_number
       AND NOT (d.classid = 'pg_attrdef'::regclass AND d.deptype = 'i')
+      AND NOT (d.classid = 'pg_constraint'::regclass
+               AND EXISTS (SELECT 1 FROM pg_constraint c
+                           WHERE c.oid = d.objid AND c.contype = 'n'
+                             AND c.conrelid = 'public.records'::regclass))
       AND NOT (d.classid = 'pg_class'::regclass
                AND d.objid = to_regclass('public.records_search'));
     IF others IS NOT NULL THEN
