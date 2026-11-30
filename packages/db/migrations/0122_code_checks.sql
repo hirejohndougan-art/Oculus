@@ -1,6 +1,6 @@
 -- A wrong sign-in code is never lost between its check and its count
--- (S-054d, D-077 amended). Numbered 0059 above main's 0058 and the numbers
--- reserved on the work board (up to 0058).
+-- (S-054d, D-077 amended). Written as 0059; renumbered 0122 at its review
+-- (W17, 2026-11-30), above main's migrations and the sprint's reservations.
 --
 -- Since S-054b a sign-in's TOTP code goes on the person's unexplained
 -- counter (`wrong:`) only once it is known to be wrong, in a transaction of
@@ -23,7 +23,18 @@
 -- (they would be told twice otherwise).
 --
 -- The writer inserts, marks told and deletes (roles.ts). Rows go with their
--- person or factor.
+-- person, and within the hour either way.
+--
+-- No foreign key to second_factors (review, W17): the attempt writes this
+-- row while it holds the person's counters, and a foreign key would make
+-- that insert wait on the factor row (FOR KEY SHARE). The lost-key reset
+-- (second-factor-key-loss.ts) and the pass trigger (0014) lock the factor
+-- FOR UPDATE and the counters after it, the opposite order: a deadlock,
+-- which S-054a removed from these paths. The cleanup tells a row only if
+-- its factor still exists and isn't revoked, so a stray factor_id tells
+-- nothing. The foreign key to users stays: user rows are locked FOR NO KEY
+-- UPDATE on those paths, which a key-share lock doesn't wait for, and the
+-- alerts an attempt writes already take it.
 
 CREATE TABLE public.second_step_code_checks (
   id uuid PRIMARY KEY
@@ -33,9 +44,7 @@ CREATE TABLE public.second_step_code_checks (
   -- The waiting session the code was typed in.
   session_id uuid NOT NULL,
   started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  told boolean NOT NULL DEFAULT false,
-  FOREIGN KEY (user_id, factor_id) REFERENCES public.second_factors (user_id, id)
-    ON DELETE CASCADE
+  told boolean NOT NULL DEFAULT false
 );
 
 CREATE INDEX second_step_code_checks_user ON public.second_step_code_checks (user_id);

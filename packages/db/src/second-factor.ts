@@ -646,10 +646,17 @@ async function takeCodeAttempt(
       // A wait's alert told every code the person's counter has, codes
       // other sign-ins are still checking included (S-054c): those won't go
       // on the unexplained counter after their check (S-054d).
+      // Only codes still in flight (review, W17): a row older than
+      // CODE_CHECK_IN_FLIGHT_SECONDS is a count that failed, perhaps before
+      // a right code cleared the person's counter, so this alert's number
+      // may not have it; the cleanup tells it (an extra alert at worst,
+      // never a guess left out).
       if (waitAlert) {
         await tx.execute(sql`
           UPDATE public.second_step_code_checks SET told = true
-          WHERE user_id = ${who.userId}::uuid AND NOT told`);
+          WHERE user_id = ${who.userId}::uuid AND NOT told
+            AND started_at >= clock_timestamp()
+                              - make_interval(secs => ${CODE_CHECK_IN_FLIGHT_SECONDS})`);
       }
       const countIfWrong = signInSessionKey !== undefined && input.kind === "totp" && !waitAlert;
       // This code, until its check is settled (S-054d): in this transaction,
@@ -676,6 +683,13 @@ async function takeCodeAttempt(
     if (round >= 3) return { allowed: false, retryAfterSeconds: 1 };
   }
 }
+
+/**
+ * How long a sign-in code's check can still be in flight (S-054d review):
+ * a wait's alert marks only check rows this young as told. A check is one
+ * clock read and a comparison, so a minute is generous.
+ */
+const CODE_CHECK_IN_FLIGHT_SECONDS = 60;
 
 /** A code's check settled without a count (S-054d): best effort, the cleanup knows a right code by its pass. */
 async function dropCodeCheck(db: Queryable, counted: Counted): Promise<void> {
@@ -918,7 +932,15 @@ async function checkCode(
     }
     return throttled(attempt.retryAfterSeconds);
   }
-  const verified = await verifyCode(db, keys, who.userId, factor, input);
+  let verified: Verified;
+  try {
+    verified = await verifyCode(db, keys, who.userId, factor, input);
+  } catch (error) {
+    // Never judged (the clock read failed, say): not a guess to tell an
+    // hour later (S-054d review). Best effort, as every drop.
+    await dropCodeCheck(db, attempt);
+    throw error;
+  }
   if (verified.ok) {
     return {
       ok: true,

@@ -3129,4 +3129,136 @@ describe("a wrong code's count can't be lost (S-054d)", () => {
     await runCleanup(db);
     expect(await alertsOf(person.userId)).toHaveLength(2);
   });
+
+  /** A wrong code whose count is lost to a busy database: its check row stays. */
+  async function lostCount(userId: UserId, token: string): Promise<void> {
+    const base = openDatabase(testDb.url, { max: 1 });
+    try {
+      const busy = hooked(base, settling, () => Promise.reject(new Error("lock timeout")));
+      await completeSecondStep(busy, keys, token, {
+        source: source(),
+        code: await wrongFor(userId),
+      }).catch(() => undefined);
+    } finally {
+      await base.close();
+    }
+  }
+  /** `work`, or a failure if it is still waiting after four seconds. */
+  async function soon<T>(work: Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error("still waiting after four seconds"));
+      }, 4000);
+    });
+    try {
+      return await Promise.race([work, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  it("a code attempt never waits on the factor row (review: no lock from the counters to the factor)", async () => {
+    await ready();
+    const org = await organization();
+    const person = await member(org);
+    const a = await pending(person.userId, org);
+    const wrong = await wrongFor(person.userId);
+    const other = openDatabase(testDb.url, { max: 1 });
+    try {
+      // As the lost-key reset and the pass trigger hold it, before the counters.
+      const result = await other.transaction(async (tx) => {
+        await tx.rows(sql`
+          SELECT 1 FROM public.second_factors WHERE user_id = ${person.userId}::uuid FOR UPDATE`);
+        return soon(completeSecondStep(db, keys, a.token, { source: source(), code: wrong }));
+      });
+      expect(result).toMatchObject({ ok: false, code: "invalid_code" });
+    } finally {
+      await other.close();
+    }
+    expect(await unexplained(person.userId)).toBe(1);
+    expect(await checks(person.userId)).toEqual([]);
+  });
+
+  it("the cleanup skips a check row someone holds, and has it next time (review)", async () => {
+    await ready();
+    const org = await organization();
+    const person = await member(org);
+    const a = await pending(person.userId, org);
+    await lostCount(person.userId, a.token);
+    await db.execute(sql`
+      UPDATE public.second_step_code_checks SET started_at = started_at - interval '2 hours'
+      WHERE user_id = ${person.userId}::uuid`);
+    const other = openDatabase(testDb.url, { max: 1 });
+    try {
+      await other.transaction(async (tx) => {
+        await tx.rows(sql`
+          SELECT 1 FROM public.second_step_code_checks
+          WHERE user_id = ${person.userId}::uuid FOR UPDATE`);
+        await soon(runCleanup(db));
+      });
+    } finally {
+      await other.close();
+    }
+    expect(await alertsOf(person.userId)).toEqual([]);
+    expect(await checks(person.userId)).toEqual([{ told: false }]);
+    await runCleanup(db);
+    expect(await alertsOf(person.userId)).toEqual([1]);
+    expect(await checks(person.userId)).toEqual([]);
+  });
+
+  it("a wait's alert leaves a code whose count failed minutes ago to the cleanup (review)", async () => {
+    await ready();
+    const org = await organization();
+    const person = await member(org);
+    const wrong = await wrongFor(person.userId);
+    const stuck = await pending(person.userId, org);
+    await lostCount(person.userId, stuck.token);
+    await db.execute(sql`
+      UPDATE public.second_step_code_checks SET started_at = started_at - interval '10 minutes'
+      WHERE user_id = ${person.userId}::uuid`);
+    // Four more wrong codes: the person's fifth starts the wait, with its alert.
+    const second = await pending(person.userId, org);
+    for (let i = 0; i < 3; i++) {
+      await completeSecondStep(db, keys, second.token, { source: source(), code: wrong });
+    }
+    const third = await pending(person.userId, org);
+    await completeSecondStep(db, keys, third.token, { source: source(), code: wrong });
+    const before = await alertsOf(person.userId);
+    expect(before.length).toBeGreaterThan(0);
+    expect(before[before.length - 1]).toBeGreaterThanOrEqual(5);
+    // Not marked told: the wait's number may not have held it.
+    expect(await checks(person.userId)).toEqual([{ told: false }]);
+    await cleanupLater(person.userId);
+    expect(await alertsOf(person.userId)).toEqual([...before, 1]);
+    expect(await checks(person.userId)).toEqual([]);
+  });
+
+  it("a code whose check threw before a verdict leaves no check behind (review)", async () => {
+    await ready();
+    const org = await organization();
+    const person = await member(org);
+    const a = await pending(person.userId, org);
+    const wrong = await wrongFor(person.userId);
+    const base = openDatabase(testDb.url, { max: 1 });
+    let failed = false;
+    try {
+      const broken = hooked(
+        base,
+        (text) => text.includes("public.totp_step_now()"),
+        () => Promise.reject(new Error("the clock read failed")),
+      );
+      await completeSecondStep(broken, keys, a.token, { source: source(), code: wrong }).catch(
+        () => {
+          failed = true;
+        },
+      );
+    } finally {
+      await base.close();
+    }
+    expect(failed).toBe(true);
+    expect(await checks(person.userId)).toEqual([]);
+    await cleanupLater(person.userId);
+    expect(await alertsOf(person.userId)).toEqual([]);
+  });
 });

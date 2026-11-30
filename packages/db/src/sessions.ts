@@ -1266,11 +1266,20 @@ export async function runCleanup(db: Queryable): Promise<CleanupResult> {
   // now, one alert per person, unless a right code in the same waiting
   // session explained them (its sign-in pass) or the factor was revoked
   // since (a reset, S-054b). A row marked told (a wait's alert had it) just
-  // goes. Only these rows are locked here, so no counter waits on this.
+  // goes. Only these rows are locked here, so no counter waits on this;
+  // and a row someone else holds (a wait's alert marking it, a late count
+  // settling it) is skipped, not waited for (review, W17): this statement
+  // never waits on a row lock, so it can't be half of a deadlock, and the
+  // next run has whatever is left.
   const unsettled = await db.rows<{ n: number }>(sql`
-    WITH old AS (
-      DELETE FROM public.second_step_code_checks c
+    WITH due AS (
+      SELECT c.id FROM public.second_step_code_checks c
       WHERE c.started_at < clock_timestamp() - make_interval(secs => ${UNEXPLAINED_TOLD_AFTER_SECONDS})
+      ORDER BY c.id
+      FOR UPDATE SKIP LOCKED
+    ), old AS (
+      DELETE FROM public.second_step_code_checks c
+      USING due WHERE c.id = due.id
       RETURNING c.user_id, c.factor_id, c.session_id, c.started_at, c.told
     ), unexplained AS (
       SELECT o.user_id, count(*)::int AS failures, max(o.started_at) AS last_code_at
