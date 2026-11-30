@@ -90,6 +90,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-136, T-058c1 to T-058c3 | W4 | T-058c |
 | D-132 | W5 | T-077 (used, on autopilot/T-077; reserved first, in 75fe5f5. W3's T-059c used it too by mistake and has been renumbered to D-141) |
 | D-133 | W5 | T-078 (used, on autopilot/T-078) |
+| migration 0084, D-145 | W5 | T-069c |
 | migration 0079, D-135, T-079a to T-079c, S-073 | W5 | T-079 (0079 and D-135 used, on autopilot/T-079a; S-073 its follow-up task) |
 | migration 0080, D-137, T-035a and T-035b | W4 | T-035 |
 | migration 0081, D-138 | W1 | T-079c |
