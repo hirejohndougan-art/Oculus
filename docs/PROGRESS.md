@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:07 CT — W1 (sprint) — T-058a Public file reads
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-058 into T-058a to T-058e. Branch autopilot/T-058a (to e822569): migration 0076 `public_record_files` for the public reader; a published digital asset's reply lists the files it serves (ID, URL, size, sniffed type, never the name) and `GET /records/:id/files/:fileId` sends one full size as a download, after the record's public output reads, by the staff side's scan rules, with per-address stream limits (`StreamCounter`, moved out of staff-api.ts).
+- Decisions: D-131
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api and packages/db 1825 tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2 review of T-058a; T-058b and T-058e are ready on top of it. For John: public files are named by ID, not by their uploaded names (D-131); say if published file names should show.
+
 ## 2026-11-30 03:06 CT — W3 (sprint) — T-059c1 EAD import: the dry-run plan in core
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-059c1 (5b6a135, 76e12de): T-059a's core EAD files taken unchanged onto today's main (saxes 6.0.0 with them); new `planEadImport` (core ead-import.ts) turning a read finding aid into archival unit drafts under one chosen template, with the dry-run report (warnings, unmapped, level changes, names, staff-only units, missing required fields, `blocked`) and `fillMissing` for required text and dates; 13 tests. T-059c re-split: c2 is the service save (migration 0077 reserved), c3 the API and admin screen.
