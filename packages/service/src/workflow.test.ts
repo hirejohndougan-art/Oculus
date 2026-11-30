@@ -2538,3 +2538,73 @@ describe("stored Dublin Core mappings (T-050b, D-096)", () => {
     expect(await checkPublicReaderConnection(s.reader)).toEqual([]);
   });
 });
+
+describe("the approval step (T-035a, D-137)", () => {
+  const rootCtx = (org: OrganizationId) => ctx(org, actorOf(folks?.root!));
+
+  it("is off by default, turned on and off by system managers only, each change in the log", async () => {
+    await ready();
+    const org = await organization();
+    expect(ok(await service.readApprovalStep(ctx(org))).required).toBe(false);
+    expect(codes(await service.changeApprovalStep(ctx(org), true))).toEqual(["not_permitted"]);
+    expect(codes(await service.changeApprovalStep(rootCtx(org), "yes"))).toEqual(["invalid_value"]);
+    const on = ok(await service.changeApprovalStep(rootCtx(org), true));
+    expect(on.required).toBe(true);
+    expect(on.changedBy).toBe(folks?.root);
+    // Asking again for what is already so changes and logs nothing.
+    ok(await service.changeApprovalStep(rootCtx(org), true));
+    ok(await service.changeApprovalStep(rootCtx(org), false));
+    const log = await s.owner.rows<{ enabled: boolean; changed_by: string }>(sql`
+      SELECT enabled, changed_by::text AS changed_by FROM public.approval_step_events
+      WHERE organization_id = ${org}::uuid ORDER BY changed_at`);
+    expect(log).toEqual([
+      { enabled: true, changed_by: folks?.root },
+      { enabled: false, changed_by: folks?.root },
+    ]);
+    expect(
+      await refusal(s.owner.execute(sql`DELETE FROM public.approval_step_events`)),
+    ).toMatchObject({ code: "23000" });
+  });
+
+  it("while on, publishes only a record ready for review; off, as before", async () => {
+    await ready();
+    const org = await organization();
+    ok(await service.changeApprovalStep(rootCtx(org), true));
+    const { record } = await create(org, objectDraft());
+    expect(codes(await service.publish(ctx(org), record.id, { expectedVersion: 1 }))).toEqual([
+      "review_required",
+    ]);
+    expect(await stateOf(org, record.id)).toBe("draft");
+    ok(await service.submitForReview(ctx(org), record.id, { expectedVersion: 1 }));
+    ok(await service.publish(ctx(org, BOB), record.id, { expectedVersion: 2 }));
+    ok(await service.withdraw(ctx(org), record.id, { expectedVersion: 3 }));
+    // A withdrawn record goes through review again.
+    expect(codes(await service.publish(ctx(org), record.id, { expectedVersion: 4 }))).toEqual([
+      "review_required",
+    ]);
+    ok(await service.changeApprovalStep(rootCtx(org), false));
+    ok(await service.publish(ctx(org), record.id, { expectedVersion: 4 }));
+    expect(await stateOf(org, record.id)).toBe("published");
+  });
+
+  it("is held by the database too, whoever changes the row", async () => {
+    await ready();
+    const org = await organization();
+    ok(await service.changeApprovalStep(rootCtx(org), true));
+    const { record } = await create(org, objectDraft());
+    expect(
+      await refusal(
+        s.owner.execute(sql`
+          UPDATE public.records SET workflow_state = 'published', version = version + 1
+          WHERE organization_id = ${org}::uuid AND id = ${record.id}::uuid`),
+      ),
+    ).toMatchObject({ constraint: "records_approval_step" });
+    // A change of the setting must say who made it.
+    expect(
+      await refusal(
+        s.owner.execute(sql`
+          UPDATE public.organizations SET approval_required = false WHERE id = ${org}::uuid`),
+      ),
+    ).toMatchObject({ constraint: "organizations_approval_changed_by" });
+  });
+});

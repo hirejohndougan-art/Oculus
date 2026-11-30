@@ -101,6 +101,7 @@ import { holdsFrom, readAccessionHolds } from "./accessions.js";
 import { linkedIds } from "./record-checks.js";
 import { validateRecordChange, writeVersion, type RecordVersion } from "./record-versions.js";
 import { sql } from "./sql.js";
+import { approvalRequired } from "./approval-step.js";
 
 function refused<T>(
   path: readonly (string | number)[],
@@ -378,7 +379,10 @@ export async function changeWorkflowState(
         `The record was saved by someone else since version ${String(expected)}; it is now at version ${String(locked.version)}. Read it again.`,
       );
     }
-    const move = applyWorkflowAction(locked.workflow_state, action);
+    // The organization's approval step (T-035a, D-137), read in this transaction.
+    const move = applyWorkflowAction(locked.workflow_state, action, {
+      approvalRequired: await approvalRequired(db, org),
+    });
     if (!move.ok) {
       return {
         ok: false,

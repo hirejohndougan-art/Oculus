@@ -28,6 +28,7 @@ const ALL_TABLES = [
   "accession_records",
   "accession_versions",
   "accessions",
+  "approval_step_events",
   "definition_events",
   "donor_contacts",
   "dublin_core_mappings",
