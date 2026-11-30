@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:04 CT — W3 (sprint) — S-073 Theme changes in the change log
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-073 (on autopilot/T-079a): migration 0083 logs every theme install (`theme`, install-wide) and every change of a site's theme settings (`site_theme`, the organization's, keyed by site) in `definition_events` through 0058's trigger; the audit trail shows them to system managers and to those who see the site's records; the admin's wording for both; 3 service tests and the trigger-list test updated.
+- Decisions: D-144
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); db, admin, api and service tests passed; typecheck, lint and Prettier clean
+- Next: the next ready task. For John: nothing.
+
 ## 2026-11-30 04:02 CT — W4 (sprint) — T-049 Admin: review queue
 - Result: built, not reviewed (branch autopilot/T-049, 43cf57c, on autopilot/T-035b2)
 - What changed: the review screen's "Changes waiting for approval" section (approve or reject with an optional reason); the proposals list carries the record's title and site.
