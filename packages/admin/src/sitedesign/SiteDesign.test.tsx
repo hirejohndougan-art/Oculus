@@ -543,3 +543,75 @@ describe("review fixes (T-084a, Stage 2)", () => {
     expect(screen.queryByRole("img", { name: "Invented Archive, in gold letters" })).toBeNull();
   });
 });
+
+describe("page templates (T-084e)", () => {
+  const LAYOUTS = {
+    item: "side",
+    collection: "list",
+    findingAid: "tree",
+    search: "list",
+    entity: "side",
+    notFound: "standard",
+    restricted: "standard",
+    password: "standard",
+  };
+  const WITH = {
+    ...VIEW,
+    adjustments: { colors: { link: "#0b3d5c" } },
+    effective: { colors: COLORS, fonts: FONTS, layouts: LAYOUTS },
+  };
+
+  it("offers a layout only where a page template has a choice, and keeps the colours", async () => {
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: WITH }],
+      [`PUT /api/sites/${SITE_1}/design/theme`]: (s) => [
+        200,
+        { theme: DRAFT({ adjustments: (s.body as { adjustments: object }).adjustments }, 1) },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/page-templates`);
+    const item = await screen.findByRole("button", { name: /An item's page/ });
+    expect(screen.queryByRole("button", { name: /Page not found/ })).toBeNull();
+    await user.click(item);
+    const listbox = await screen.findByRole("listbox");
+    expect(
+      within(listbox)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual([
+      "The theme's (Pictures beside the details)",
+      "Pictures beside the details",
+      "Pictures above the details",
+    ]);
+    await user.click(within(listbox).getByRole("option", { name: "Pictures above the details" }));
+    await user.click(screen.getByRole("button", { name: "Save layouts" }));
+    expect(await screen.findByText(/Layouts saved in the draft/)).toBeTruthy();
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.body).toEqual({
+      themeKey: "reading-room",
+      adjustments: { colors: { link: "#0b3d5c" }, layouts: { item: "stack" } },
+    });
+    expect(put?.headers["if-none-match"]).toBe("*");
+  });
+
+  it("keeps the layouts when the colours are saved", async () => {
+    const own = { ...WITH, adjustments: { layouts: { collection: "grid" } } };
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: own }],
+      [`PUT /api/sites/${SITE_1}/design/theme`]: (s) => [
+        200,
+        { theme: DRAFT({ adjustments: (s.body as { adjustments: object }).adjustments }, 1) },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/theme-settings`);
+    await user.type(await screen.findByRole("textbox", { name: "Links" }), "#0b3d5c");
+    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await screen.findByText("Colours and fonts saved.");
+    expect(sent.find((s) => s.method === "PUT")?.body).toEqual({
+      themeKey: "reading-room",
+      adjustments: { layouts: { collection: "grid" }, colors: { link: "#0b3d5c" } },
+    });
+  });
+});

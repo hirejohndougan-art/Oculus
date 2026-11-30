@@ -308,6 +308,29 @@ describe("a site's adjustments (T-079a, D-135)", () => {
     expect(t.colors.link).toBe("#1d4f73");
   });
 
+  it("choose a page template's layout among its choices (T-084e)", () => {
+    const t = base();
+    expect(validateThemeAdjustments({ layouts: { item: "stack", collection: "grid" } }).ok).toBe(
+      true,
+    );
+    const bad = validateThemeAdjustments({
+      layouts: { item: "carousel", password: "fancy", homepage: "side", search: 3 },
+    });
+    expect(codes(bad).sort()).toEqual(
+      [
+        "layouts.item:not_a_choice",
+        "layouts.password:not_a_choice",
+        "layouts.homepage:unknown_key",
+        "layouts.search:not_a_choice",
+      ].sort(),
+    );
+    expect(codes(validateThemeAdjustments({ layouts: "grid" }))).toEqual(["layouts:not_an_object"]);
+    const effective = effectiveTheme(t, { layouts: { item: "stack" } });
+    expect(effective.layouts.item).toBe("stack");
+    expect(effective.layouts.collection).toBe(t.layouts.collection);
+    expect(t.layouts.item).toBe("side");
+  });
+
   it("are reported as problems under the line and warnings close to it", () => {
     const t = base();
     const fine = contrastReport(t.colors);
