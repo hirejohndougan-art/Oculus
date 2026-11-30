@@ -147,6 +147,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0104, D-167, T-088a to T-088j | W9 | T-088 |
 | D-168 | W8 | T-088b (used, on autopilot/T-088b; migration 0105 released, unused) |
 | migration 0106, D-169, T-088c1 to T-088c3 | W7 | T-088c |
+| D-170, T-088d2 | W10 | T-088d (T-088d2 the starter wording, needs John) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
