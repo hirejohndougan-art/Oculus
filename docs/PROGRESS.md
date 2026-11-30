@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 12:03 CT — W10 — T-088h2 Forms: drawn and taken on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: a live page's form is drawn without script and posted to `/site/forms/<page>` on the site's host; taken with a sealed, single-use token (5 s to 24 h), a honeypot, 5 an hour per address and 100 a day per site, then the service's cap; refused ones store nothing and show the form again with the problems by field; taken ones get a thank-you page. Branch autopilot/T-088h2 (f1218c7c), base autopilot/T-088h1.
+- Decisions: D-173 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api (1310) passed; typecheck, lint, Prettier clean
+- Next: T-088h3
+
 ## 2026-11-30 12:02 CT — W7 — T-088h3a Public submissions: the staff routes and the screen
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: T-088h3 split into T-088h3a and T-088h3b. Staff routes to list (by status, in pages), read and mark a site's Public submissions; Sites › Public submissions in the admin for the site's managers. Branch autopilot/T-088h3a (96007c54), base autopilot/T-088h1.
