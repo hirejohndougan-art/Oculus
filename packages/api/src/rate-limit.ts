@@ -17,9 +17,12 @@
  * `credentials` counts sign-in, code, set-up and password-reset posts per
  * client address (T-045, D-081), before the database's own throttles.
  * `public` counts a public site's record reads per client address (T-050d,
- * D-100).
+ * D-100). `iiif` counts a public site's IIIF Image API requests per client
+ * address (S-089b1): a deep-zoom viewer asks for a screenful of tiles at
+ * every move, which must not use up the record pages' limit, nor they its.
  */
-export type RateBucket = "read" | "write" | "check" | "search" | "credentials" | "public" | "oai";
+export type RateBucket =
+  "read" | "write" | "check" | "search" | "credentials" | "public" | "oai" | "iiif";
 
 export type RateLimits = Readonly<Record<RateBucket, number>>;
 
@@ -33,6 +36,10 @@ export const DEFAULT_RATE_LIMITS: RateLimits = Object.freeze({
   public: 300,
   // OAI-PMH requests (T-050c, D-105): each reads up to a page of records.
   oai: 12,
+  // IIIF image requests (S-089b1): about 20 tiles a view, a move every
+  // second or two; each is two short reads and, at most, a queued decode
+  // (the decoder's own share per address is public-api.ts's).
+  iiif: 900,
 });
 
 const WINDOW_MS = 60_000;
