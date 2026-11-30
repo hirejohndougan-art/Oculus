@@ -24,6 +24,15 @@ John said "go with your recommendations". Build and review with these:
 
 Still for John, not the workers: the attorney's review of the starter deed wording and the Texas unclaimed-property wording for the temporary receipt (no deed template goes public until he approves one), T-051 (deploy), and T-088g2 (W9: may the public sites set a small functional cookie so a popup shows once per visitor?).
 
+## John's answers (2026-11-30 12:40 CT)
+
+1. **Map with pins (T-086b):** use an outside map service (details on the roadmap line). Now a normal task.
+2. **Popups shown once (T-088g2):** a small functional cookie is allowed, with a short notice to visitors. Now a normal task.
+3. **Legal pages (T-088d2):** draft the starter wording now, marked as needing an attorney's review; nothing ships until John approves. Now a normal task.
+4. **Deed form in other languages (T-089):** build it now; translations need John's approval before use. Now a normal task.
+
+These four are built during Stage 2 like any filed task, then reviewed.
+
 ## Who works
 
 - **Build workers W1 to W5**: five scheduled chats that start Monday 2:00–2:16 AM and keep going, task after task, until no work is left or their session ends.
