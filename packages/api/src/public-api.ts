@@ -187,6 +187,8 @@ export interface PublicItemView {
     readonly mediaType: string;
   }[];
   readonly sharedFrom?: { readonly site: string; readonly organization: string };
+  /** The page of its contents asked for (`?page=`, from 1), for an archival unit (T-080c). */
+  readonly contentsPage?: number;
 }
 
 /** The server-built pages these routes answer with when a page is asked for (T-080b, D-147). */
@@ -473,6 +475,13 @@ export const MAX_MANIFEST_SIZINGS = 2;
 
 /** A stored copy that is missing or isn't right, met while sizing an image. */
 class MissingCopy extends Error {}
+
+/** `?page=N` (1 to 10,000) for an archival unit's contents; 1 when absent or not a page. */
+function contentsPageOf(request: OculusRequest): number {
+  const raw = request.query.page;
+  if (typeof raw !== "string" || !/^[1-9][0-9]{0,4}$/.test(raw)) return 1;
+  return Math.min(Number(raw), 10_000);
+}
 
 const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -1125,6 +1134,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             const shown = await pages.item(site, {
               id: out.id,
               recordId: id,
+              contentsPage: contentsPageOf(request),
               dublinCore: out.dublinCore,
               files: (listed ?? []).map((f) => ({
                 id: f.id,

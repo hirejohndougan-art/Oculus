@@ -13,6 +13,7 @@ import { csrfTokenFor, newSiteId } from "@oculus/core";
 import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
+  insertTemplateVersion,
   openDatabase,
   queueScan,
   recordScanResult,
@@ -464,5 +465,127 @@ describe("a public record's page", () => {
     // As data, the JSON 404 as before.
     const data = await get(`/records/${ids.draft ?? ""}`, "application/json");
     expect([data.statusCode, data.json()]).toEqual([404, { error: "not_found" }]);
+  });
+});
+
+// T-080c: an archival unit's page lists its public parts: a page of them,
+// or a finding aid's tree; nothing unpublished named or counted.
+describe("an archival unit's contents", () => {
+  const ids: Record<string, string> = {};
+  const unit = async (title: string, level: string, parentId?: string) =>
+    makeAs(w, w.a, w.a1, {
+      kind: "archival_unit",
+      level,
+      ...(parentId === undefined ? {} : { parentId }),
+      title,
+      templateKey: "t-unit",
+      fields: { rights: { uri: INC } },
+    });
+
+  beforeAll(async () => {
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        "t-unit",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ids.series = await unit("Invented series of letters", "series");
+    await publishAs(w, w.a, ids.series);
+    for (let n = 1; n <= 27; n++) {
+      const id = await unit(`Invented file ${String(n).padStart(2, "0")}`, "file", ids.series);
+      if (n !== 5) await publishAs(w, w.a, id);
+      ids[`file${String(n)}`] = id;
+    }
+    // A published part whose output doesn't read (its template has no mapping): never shown.
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-unit-plain",
+        organizationId: w.a,
+        label: "Plain unit",
+        appliesTo: ["archival_unit"],
+        fields: [
+          {
+            key: "rights",
+            label: "rights",
+            kind: "rights",
+            required: false,
+            repeatable: false,
+            visibility: "public",
+            inherited: false,
+          },
+        ],
+      }),
+    );
+    ids.unmapped = await makeAs(w, w.a, w.a1, {
+      kind: "archival_unit",
+      level: "file",
+      parentId: ids.series,
+      title: "Invented unmapped file",
+      templateKey: "t-unit-plain",
+      fields: { rights: { uri: INC } },
+    });
+    await publishAs(w, w.a, ids.unmapped);
+    // A fonds with a tree: series, then files, one series unpublished.
+    ids.fonds = await unit("Invented family fonds", "fonds");
+    await publishAs(w, w.a, ids.fonds);
+    ids.s1 = await unit("Invented series A", "series", ids.fonds);
+    await publishAs(w, w.a, ids.s1);
+    ids.s2 = await unit("Invented secret series", "series", ids.fonds);
+    ids.f1 = await unit("Invented file A1", "file", ids.s1);
+    await publishAs(w, w.a, ids.f1);
+    ids.f2 = await unit("Invented file under the secret series", "file", ids.s2);
+    await publishAs(w, w.a, ids.f2);
+  });
+
+  it("lists one page of the public parts, by title, with pages before and after", async () => {
+    const first = await get(`/records/${ids.series ?? ""}`, BROWSER);
+    expect(first.statusCode).toBe(200);
+    expect(first.body).toContain('<h2 id="item-contents">Contents</h2>');
+    expect(first.body).toContain("Invented file 01");
+    // The unpublished part is neither named nor counted.
+    expect(first.body).not.toContain("Invented file 05");
+    expect(first.body).toContain(`href="/records/${ids.series ?? ""}?page=2"`);
+    expect(first.body).not.toContain('rel="prev"');
+    expect((first.body.match(/Invented file \d\d/g) ?? []).length).toBe(25);
+    const second = await get(`/records/${ids.series ?? ""}?page=2`, BROWSER);
+    expect(second.body).toContain("Invented file 27");
+    expect(second.body).not.toContain("unmapped");
+    expect(second.body).toContain('rel="prev"');
+    expect(second.body).not.toContain('rel="next"');
+    // A page past the end, or a nonsense page, still answers.
+    expect((await get(`/records/${ids.series ?? ""}?page=99`, BROWSER)).body).toContain(
+      "No more parts.",
+    );
+    expect((await get(`/records/${ids.series ?? ""}?page=x`, BROWSER)).body).toContain(
+      "Invented file 01",
+    );
+  });
+
+  it("draws a fonds as a finding aid's tree, leaving out what isn't public and what's under it", async () => {
+    const r = await get(`/records/${ids.fonds ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain('<h2 id="item-contents">Finding aid</h2>');
+    expect(r.body).toContain("Invented series A");
+    expect(r.body).toContain("Invented file A1");
+    expect(r.body).not.toContain("secret");
+    expect(r.body).not.toContain(ids.s2 ?? "none");
+    expect(r.body).not.toContain(ids.f2 ?? "none");
+    // A file has no contents section.
+    const file = await get(`/records/${ids.f1 ?? ""}`, BROWSER);
+    expect(file.body).not.toContain("item-contents");
+  });
+
+  it("answers nothing through the reader for a unit that isn't public here", async () => {
+    const rows = await reader.rows<{ c: unknown }>(sql`
+      SELECT public.public_record_contents(${w.a}::uuid, ${w.a1}::uuid, ${ids.s2 ?? ""}::uuid,
+        0, 50) AS c`);
+    expect(rows).toEqual([{ c: null }]);
+    const page = await reader.rows<{ c: { children: { id: string }[]; more: boolean } }>(sql`
+      SELECT public.public_record_contents(${w.a}::uuid, ${w.a1}::uuid, ${ids.fonds ?? ""}::uuid,
+        0, 50) AS c`);
+    expect(page[0]?.c.children.map((c) => c.id)).toEqual([ids.s1]);
+    expect(page[0]?.c.more).toBe(false);
   });
 });
