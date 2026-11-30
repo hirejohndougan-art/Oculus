@@ -145,6 +145,7 @@ export type {
   SavedAccession,
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
+export type { InstalledTheme, SiteThemeView, ThemeOperations } from "./themes.js";
 export type {
   LoanDetail,
   LoanOperations,
