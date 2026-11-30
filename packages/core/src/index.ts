@@ -843,5 +843,6 @@ export {
   MAX_FIELD_DISPLAY_TEMPLATES,
   MAX_HIDDEN_FIELDS,
   validateSiteFieldDisplay,
+  withoutHiddenFields,
 } from "./site-field-display.js";
 export type { SiteFieldDisplay } from "./site-field-display.js";
