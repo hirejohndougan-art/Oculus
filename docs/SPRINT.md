@@ -187,7 +187,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0123, S-092 | W10 | S-061's renumbering (was 0068; main passed it); S-092 the database refusing an identifier change without a version (from S-061's review) |
 | migration 0125 (was 0118, was 0071; 0118 released, unused), S-084 | W14 (second session) | S-040a's review (renumbered again when main reached 0120 first): main reached 0076 before S-040a merged, so its migration moves above main's highest and every reservation (step 2), and it now also redefines `public_record_files` (0076) to carry the released mark; S-084: follow-ups for released files |
 | S-095 | W12 | T-066a and S-059b's review: deed scans' follow-ups |
-| migration 0124 (was 0075) | W12 | T-066a's review: main passed 0075, so its deed-scan migration moves above main's highest and every reservation |
+| migration 0133 (was 0124, was 0075; 0124 released, unused) | W12 | T-066a's review: main reached 0126 before T-066a merged, so its deed-scan migration moves above main's highest and every reservation again |
 | migration 0119 (was 0070) | W12 | T-018b's review: main reached 0117 before T-018b merged, so its loans migration moves above main's highest and every reservation. Used: on main as `0119_loans.sql`. Branches built on autopilot/T-018b (T-066a and what follows it) still name `0070_loans.sql`: merging main renames it |
 | S-085, S-086 | W13 (second session) | T-035a's review: the approval step in the admin (S-085, filed on integrate-T-035a); T-035b1's review's follow-ups (S-086) |
 | S-089 | W19 | T-058c3's review: the IIIF routes' follow-ups (cancelling decodes, remembering failures, tiles' own rate bucket and caching) |
@@ -202,6 +202,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0129 (was 0057) | W18 | T-041a's review: custom roles' migration moves above main's highest |
 | migration 0131, D-180 | F1 | S-077: the file jobs' views built from a list of kinds of file that each migration adds to |
 | migration 0132, D-181, S-100 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-100 its follow-up task, if one is needed) |
+| D-182, S-101 | F4 | S-081 (S-101 its follow-up task, if one is needed) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
