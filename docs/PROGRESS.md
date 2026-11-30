@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 16:45 CT — W15 — T-059c3 EAD import: staff API routes (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-059c3 (W3's commit 234af81 picked onto main; decision references are D-142). Review fixes with tests: the routes check the query, the file name, a declared length and the person's right to import (`mayImportEad`, new) before reading a byte of the body (a read-only person's 20 MiB was held in memory before the 403); one EAD transfer per session at a time and four in the process, the original's download included (`429 too_many_imports`); the session is watched while the body arrives and checked again when the units are made (an import whose session ended mid-upload answered 201); `eadImportOriginal` checks the right to the file before reading its bytes.
+- Decisions: D-142 amended (the routes)
+- Review: full. Independent subagent review with a probe against a throwaway server: no must-fix; authentication, CSRF, origin, the 50 MiB cap, file-name handling, download headers and who may fetch an original all sound; its four should-fix items fixed (memory before permission, session ended mid-upload, concurrent transfers) or filed (S-097: parsing on the request's thread, the dry run not checking the identifier type exists).
+- Gate: PASS · tests_passing 6010 (main's 5999 plus this task's 11) · npm audit clean. The full gate passed on the branch with main merged at 16:15 CT; after the last merge of main only the type check and the import's own tests were run again.
+- Next: T-059c4 (W15)
+
 ## 2026-11-30 16:14 CT — F3 — S-082 Files added to a published asset: held by the approval step
 - Result: built, not reviewed (F3 reviews and merges it next, as John asked at 15:39 CT)
 - What changed: while the approval step is on, a file added to a published asset waits for someone who may publish it (the database writes the hold with the file's row; the public sites, downloads and IIIF leave it out), and taking a public file off waits the same way. Staff routes `GET /api/file-holds` and `POST /api/file-holds/:holdId/approve|reject|withdraw`; the admin's files panel shows waiting files with Approve, Reject and Take back, and says on a published record that added files go on its public site; the share screen says an accepted item follows its home site. Branch autopilot/S-082 (8682e7f3), base main.
