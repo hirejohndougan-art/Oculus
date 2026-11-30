@@ -168,6 +168,8 @@ describe("npm run desktop:database, then npm run desktop", () => {
       OCULUS_SETUP_SITE: "Invented Archive",
       OCULUS_SETUP_NAME: "Invented Root",
       OCULUS_SETUP_EMAIL: "root@example.org",
+      // Asked before the passwords otherwise (T-034g).
+      OCULUS_SETUP_TIME_ZONE: "America/Chicago",
       ...extra,
     };
   }

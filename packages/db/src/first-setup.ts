@@ -57,6 +57,11 @@ import {
   type MigrationFile,
 } from "./migrate.js";
 import { foreignPublicObjects, madeByMigrations } from "./migration-objects.js";
+import {
+  UNKNOWN_TIME_ZONE,
+  isKnownTimeZone,
+  writeOrganizationTimeZone,
+} from "./organization-time-zone.js";
 import { insertSite } from "./permissions.js";
 import { inTransaction } from "./sessions.js";
 import { sql } from "./sql.js";
@@ -68,6 +73,8 @@ export interface FirstInstall {
   readonly password: string;
   readonly organizationName: string;
   readonly siteName: string;
+  /** The organization's time zone (D-103); UTC when left out. */
+  readonly timeZone?: string;
 }
 
 /** What `setUpFirstInstall` made. */
@@ -153,7 +160,15 @@ function own(input: object, key: string): unknown {
   return d !== undefined && "value" in d ? (d.value as unknown) : undefined;
 }
 
-const KEYS = ["email", "displayName", "password", "organizationName", "siteName"] as const;
+const KEYS = [
+  "email",
+  "displayName",
+  "password",
+  "organizationName",
+  "siteName",
+  // Optional (T-034g, D-103): left out, the organization starts in UTC.
+  "timeZone",
+] as const;
 
 /**
  * Database-wide settings Oculus's migrations never make, which would copy or
@@ -427,6 +442,7 @@ export async function setUpFirstInstall(
       password: own(input, "password"),
       organizationName: own(input, "organizationName"),
       siteName: own(input, "siteName"),
+      timeZone: own(input, "timeZone"),
     };
   } catch {
     return refused("invalid_request", `Give ${KEYS.join(", ")} only.`);
@@ -517,6 +533,15 @@ export async function setUpFirstInstall(
   }
   // Checked before the password work too, so a second run answers at once.
   if (!(await isEmptyInstall(db))) return refused("already_set_up", ALREADY_SET_UP);
+  // The organization's time zone (T-034g, D-103): a name this PostgreSQL
+  // knows, checked before anything is saved.
+  const timeZone = answers.timeZone;
+  if (timeZone !== undefined && !(await isKnownTimeZone(db, timeZone))) {
+    return {
+      ok: false,
+      issues: [{ path: ["timeZone"], code: "unknown_time_zone", message: UNKNOWN_TIME_ZONE }],
+    };
+  }
   let hash: string;
   try {
     hash = await hashPassword(password.value);
@@ -539,6 +564,11 @@ export async function setUpFirstInstall(
         INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
         VALUES (${userId}::uuid, ${email}, ${displayName}, ${hash}, true, true)`);
       must(await insertOrganization(tx, organization.value));
+      // Stamped as the first system manager's choice, like a later change.
+      // (UTC is what a new organization has: nothing to write.)
+      if (timeZone !== undefined && timeZone !== "UTC") {
+        must(await writeOrganizationTimeZone(tx, organizationId, timeZone, userId));
+      }
       must(await insertSite(tx, site.value));
       must(await insertTemplateVersion(tx, template.value));
       // Setup runs after every migration (setup-cli, the desktop helper), so
