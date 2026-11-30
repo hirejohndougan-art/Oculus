@@ -140,6 +140,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | T-081a to T-081c | build run | T-081 (no migration or decision number needed: a T-081a note under D-132) |
 | D-162 | build run | T-083 |
 | D-163 | W7 | T-058d |
+| migration 0103, D-164 | W8 | T-082 |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
