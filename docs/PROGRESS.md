@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:52 CT — W10 — T-088h1 Forms: the decision, form blocks and submissions in core, storage and the service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-088h into h1 to h3. A `form` page block (contact, research request, donation offer, each with fixed fields) and core's check of visitors' answers; migration 0109 `public_submissions` (staff-only, what was sent never changes); the service takes a submission for a live page's form as `system:public-form` within a per-site daily cap, and lists, reads and marks them for the site's managers. Branch autopilot/T-088h1 (63bb0449), base autopilot/T-081b.
+- Decisions: D-173
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, db, service and api all passed (5200); typecheck, lint, Prettier clean
+- For John: nothing to decide now. D-173 leaves how long submissions are kept, and removing one on request, for a later decision.
+- Next: T-088h2 and T-088h3 (both now ready on this branch)
+
 ## 2026-11-30 11:49 CT — W9 — T-088f2 Global blocks: edited and placed in the Pages tab
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: the Pages tab gains a Global blocks section (add, name, edit, remove; removal off while placed) and "A global block" among a page's new blocks; the block editor is shared by pages and global blocks. Branch autopilot/T-088f2 (38dfd7be), base autopilot/T-088f.
