@@ -89,7 +89,7 @@ Take built branches **one at a time**, in dependency order (a branch before anyt
 
 
 1. **Claim the review** on its ROADMAP line: `Reviewing (W3, <date time>)`. Commit "Review claim <id> (W3)" and push main; on rejection pull and pick another.
-2. Pull main and merge it into `integrate-<id>`. **Renumber** the branch's migrations and decision entries above main's highest if needed, and fix every reference.
+2. Pull main and merge it into `integrate-<id>`. **Renumber** the branch's migrations and decision entries above main's highest if needed, and fix every reference. Since S-065 merged (W17, 2026-11-30): a migration that changes an existing table (`ALTER TABLE … ADD/DROP/ALTER/RENAME`, `UPDATE`, `DELETE FROM`) must also be named in `COVERED` in `packages/db/src/migrate-upgrade.test.ts`, with rows in that test's seed for what it changes, or the gate fails there (D-122).
 3. **Independent review:** start a separate subagent that has not seen the work, give it only `git diff main...integrate-<id>`, the task line and AUTOPILOT.md step i's instruction. For branches whose notes say they had reviews before, still review what changed since.
 4. **Bug check:** read the change and its least-tested paths for wrong results, crashes, broken edge cases, data loss, concurrency problems and accessibility failures in anything a person sees. Write a test that fails for each real bug, then fix it.
 5. **Security check:** check the change against OWASP ASVS and the plan's Security risk: auth and permission checks, input handling, escaping, file paths, outbound requests, tokens, and above all private data reaching public output. Each real hole gets a test that tries the attack, then the fix.
@@ -172,7 +172,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0108, D-172, T-088f1 and T-088f2 | W9 | T-088f (0108 and D-172 used, on autopilot/T-088f) |
 | migration 0109, D-173, T-088h1 to T-088h3 | W10 | T-088h |
 | migration 0115, D-177, T-088g2 | W9 | T-088g (0115 and D-177 used, on autopilot/T-088g; T-088g2 filed: popups once per visitor, needs John) |
-| migration 0126 | W17 | S-065's renumbering (was 0066) |
+| migration 0126 | W17 | S-065's renumbering (was 0066; used, merged) |
 | migration 0122 | W17 | S-054d's renumbering (was 0059; used, merged) |
 | D-178, S-078 | W7 | T-088j3 (S-078: leave locked sites' events out once T-080f2 merges) |
 | S-081 | W10 | the database refuses an identifier change without a version (from S-061's review; filed on integrate-S-061) |

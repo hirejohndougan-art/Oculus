@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:17 CT — W17 — S-065 Data and operations follow-ups from the Phase 2 review (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-065-w17 (Chat X's pre-sprint autopilot/S-065 with main; the name integrate-S-065 was taken by a 2026-11-25 branch); migration renumbered 0066 to 0126. Review fixes: the upgrade test covers the sprint's 0072, 0117 and 0120 with seed rows (its last test failed on today's main); the migration runner's session survives a retry pause under a short idle_session_timeout (test that failed before). Other workers: a migration that changes an existing table must now be named in COVERED in migrate-upgrade.test.ts (noted in SPRINT.md, Stage 2 step 2).
+- Decisions: D-122 (carried from the branch), with the review's notes
+- Review: full. Independent subagent review: no security hole, data loss or leak; nothing on today's main touches the four guarded tables; one medium (the stale upgrade test, fixed) and four low items (one fixed, one in D-122's list, two accepted in D-122).
+- Gate: @@GATE@@
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 14:43 CT — W17 — S-054d A wrong code's count can't be lost to a busy database (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-S-054d (Chat S's pre-sprint autopilot/S-054d with main); migration renumbered 0059 to 0122. Review fixes, each with a test that failed before: no foreign key from a code check to its factor (a deadlock with the lost-key reset and the pass trigger); the cleanup skips check rows someone holds; a wait's alert marks only in-flight codes told; a check that threw drops its row.
