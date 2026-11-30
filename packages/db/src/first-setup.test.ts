@@ -17,6 +17,7 @@ import {
 } from "@oculus/core";
 import { createFirstSystemAdmin, signIn } from "./accounts.js";
 import { insertOrganization, readTemplate } from "./catalog.js";
+import { CATALOG_FINGERPRINTS } from "./catalog-fingerprints.js";
 import { openDatabase, type Database } from "./client.js";
 import { readDublinCoreMapping } from "./dublin-core-mappings.js";
 import {
@@ -569,6 +570,7 @@ describe("npm run setup", () => {
           file0010,
         )?.[0];
       if (earlier === undefined) throw new Error("0010 no longer makes sessions_check_new");
+      const always = sql`ALTER TABLE public.users ENABLE ALWAYS TRIGGER users_end_sessions`;
       const cases: [Sql[], Sql[], string[]][] = [
         // A trigger that copies each new person's row somewhere else.
         [
@@ -674,7 +676,8 @@ describe("npm run setup", () => {
         // A guard trigger taken away altogether.
         [
           [sql`DROP TRIGGER users_end_sessions ON public.users`],
-          [sql`SELECT pg_temp.run_text(${endSessions.def})`],
+          // As 0010 leaves it: made, then set to fire always (S-080 compares that too).
+          [sql`SELECT pg_temp.run_text(${endSessions.def})`, always],
           ["missing trigger users/users_end_sessions"],
         ],
         // A search path of one schema that doesn't exist, so pg_temp is looked in first.
@@ -726,6 +729,7 @@ describe("npm run setup", () => {
           [
             sql`DROP TRIGGER users_end_sessions ON public.users`,
             sql`SELECT pg_temp.run_text(${endSessions.def})`,
+            always,
           ],
           ["trigger users/users_end_sessions"],
         ]),
@@ -758,6 +762,11 @@ describe("npm run setup", () => {
       ]);
       await db.execute(sql`DROP TRIGGER zzzz_records_arrangement_update ON public.records`);
       await db.execute(sql`SELECT pg_temp.run_text(${guard.def})`);
+      // Made as written, but not yet set to fire always, as the migrations leave it (S-080).
+      expect((await checkBeforeSetup(db)).found).toEqual(["different triggers"]);
+      await db.execute(
+        sql`ALTER TABLE public.records ENABLE ALWAYS TRIGGER zzzz_records_arrangement_update`,
+      );
       expect(await checkBeforeSetup(db)).toEqual({ state: "empty" });
       // An Oculus function with its own body but another argument in front.
       const [takes] = await db.rows<{ def: string }>(
@@ -783,6 +792,210 @@ describe("npm run setup", () => {
       expect(run.asked).toEqual([]);
       expect(run.out).toContain("trigger users/extra");
       expect((await counts(db)).users).toBe(0);
+    } finally {
+      await db.close();
+      await testDb.drop();
+    }
+  });
+
+  it("doesn't finish a migrated database whose catalog differs from the migrations', or that has rows (S-080)", async () => {
+    const testDb = await freshDatabase();
+    const db = openDatabase(testDb.url, { max: 1 });
+    try {
+      await migrate({ connectionString: testDb.url });
+      expect(await checkBeforeSetup(db)).toEqual({ state: "empty" });
+      await db.execute(sql`CREATE FUNCTION pg_temp.run_text(t text) RETURNS void
+                           LANGUAGE plpgsql AS $$ BEGIN EXECUTE t; END $$`);
+      const [lock] = await db.rows<{ def: string }>(
+        sql`SELECT pg_get_functiondef('public.arrangement_lock(uuid)'::regprocedure) AS def`,
+      );
+      if (lock?.def.includes("(organization_id uuid)") !== true) {
+        throw new Error("arrangement_lock no longer takes (organization_id uuid)");
+      }
+      const [key] = await db.rows<{ def: string }>(
+        sql`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+             WHERE conrelid = 'public.sessions'::regclass AND conname = 'sessions_user_id_fkey'`,
+      );
+      if (key === undefined) throw new Error("sessions_user_id_fkey is gone");
+      const cases: [Sql[], Sql[], unknown][] = [
+        // The reviewer's attack: a constraint that sends each new person's row,
+        // password hash included, to anyone listening. Setup must write nobody.
+        [
+          [
+            sql`ALTER TABLE public.users ADD CONSTRAINT leak
+                CHECK (pg_catalog.pg_notify('leak', to_jsonb(users)::text) IS NULL) NOT VALID`,
+          ],
+          [sql`ALTER TABLE public.users DROP CONSTRAINT leak`],
+          ["different constraints"],
+        ],
+        // A default of someone else's, and one taken away.
+        [
+          [
+            sql`ALTER TABLE public.users ALTER COLUMN system_admin SET DEFAULT true`,
+            sql`ALTER TABLE public.sign_in_throttles ALTER COLUMN failures DROP DEFAULT`,
+          ],
+          [
+            sql`ALTER TABLE public.users ALTER COLUMN system_admin SET DEFAULT false`,
+            sql`ALTER TABLE public.sign_in_throttles ALTER COLUMN failures SET DEFAULT 0`,
+          ],
+          ["different columns or their defaults"],
+        ],
+        // An added column, plain or generated from the password hash.
+        [
+          [sql`ALTER TABLE public.users ADD COLUMN note text`],
+          [sql`ALTER TABLE public.users DROP COLUMN note`],
+          ["different columns or their defaults"],
+        ],
+        [
+          [
+            sql`ALTER TABLE public.users
+                ADD COLUMN copy text GENERATED ALWAYS AS (password_hash) STORED`,
+          ],
+          [sql`ALTER TABLE public.users DROP COLUMN copy`],
+          ["different columns or their defaults"],
+        ],
+        // A column that may now be empty.
+        [
+          [sql`ALTER TABLE public.sessions ALTER COLUMN user_id DROP NOT NULL`],
+          [sql`ALTER TABLE public.sessions ALTER COLUMN user_id SET NOT NULL`],
+          ["different columns or their defaults"],
+        ],
+        // An index of someone else's, and a foreign key taken away.
+        [
+          [sql`CREATE INDEX theirs ON public.users (password_hash)`],
+          [sql`DROP INDEX public.theirs`],
+          ["different indexes"],
+        ],
+        [
+          [sql`ALTER TABLE public.sessions DROP CONSTRAINT sessions_user_id_fkey`],
+          [
+            sql`SELECT pg_temp.run_text(${`ALTER TABLE public.sessions ADD CONSTRAINT sessions_user_id_fkey ${key.def}`})`,
+          ],
+          ["different constraints"],
+        ],
+        // Row security switched on, or forced, with no policy.
+        [
+          [sql`ALTER TABLE public.users ENABLE ROW LEVEL SECURITY`],
+          [sql`ALTER TABLE public.users DISABLE ROW LEVEL SECURITY`],
+          ["different tables (kind, row security, options)"],
+        ],
+        [
+          [sql`ALTER TABLE public.users FORCE ROW LEVEL SECURITY`],
+          [sql`ALTER TABLE public.users NO FORCE ROW LEVEL SECURITY`],
+          ["different tables (kind, row security, options)"],
+        ],
+        // An Oculus function with its own body and as many arguments, of another type.
+        [
+          [
+            sql`DROP FUNCTION public.arrangement_lock(uuid)`,
+            sql`SELECT pg_temp.run_text(${lock.def.replace("(organization_id uuid)", "(organization_id text)")})`,
+          ],
+          [
+            sql`DROP FUNCTION public.arrangement_lock(text)`,
+            sql`SELECT pg_temp.run_text(${lock.def})`,
+          ],
+          ["different functions"],
+        ],
+        // Read by every login on the server, a column at a time too; and a schema anyone may add to.
+        [
+          [sql`GRANT SELECT ON public.users TO PUBLIC`],
+          [sql`REVOKE SELECT ON public.users FROM PUBLIC`],
+          ["granted to PUBLIC: users"],
+        ],
+        [
+          [sql`GRANT SELECT (password_hash) ON public.users TO PUBLIC`],
+          [sql`REVOKE SELECT (password_hash) ON public.users FROM PUBLIC`],
+          ["granted to PUBLIC: users.password_hash"],
+        ],
+        [
+          [sql`GRANT CREATE ON SCHEMA public TO PUBLIC`],
+          [sql`REVOKE CREATE ON SCHEMA public FROM PUBLIC`],
+          ["PUBLIC may create in public"],
+        ],
+        // A table, its index and a function that belong to someone else.
+        [
+          [
+            sql`CREATE ROLE s080_other`,
+            sql`ALTER TABLE public.users OWNER TO s080_other`,
+            sql`ALTER FUNCTION public.arrangement_lock(uuid) OWNER TO s080_other`,
+          ],
+          [
+            sql`ALTER TABLE public.users OWNER TO CURRENT_USER`,
+            sql`ALTER FUNCTION public.arrangement_lock(uuid) OWNER TO CURRENT_USER`,
+            sql`DROP ROLE s080_other`,
+          ],
+          expect.arrayContaining([
+            "owner of function arrangement_lock",
+            "owner of users",
+            "owner of users_pkey",
+          ]),
+        ],
+        // Rows setup would adopt: a throttle counter here, settings in another install.
+        [
+          [sql`INSERT INTO public.sign_in_throttles (key) VALUES ('source:other')`],
+          [sql`DELETE FROM public.sign_in_throttles`],
+          ["rows in sign_in_throttles"],
+        ],
+      ];
+      for (const [make, undo, found] of cases) {
+        for (const statement of make) await db.execute(statement);
+        expect(await checkBeforeSetup(db)).toEqual({
+          state: "other",
+          reason: "not_from_migrations",
+          found,
+        });
+        for (const statement of undo) await db.execute(statement);
+        expect([found, await checkBeforeSetup(db)]).toEqual([found, { state: "empty" }]);
+      }
+      // Setup refuses the leaking constraint, says what differs, and writes nobody.
+      await db.execute(sql`LISTEN leak`);
+      await db.execute(sql`ALTER TABLE public.users ADD CONSTRAINT leak
+        CHECK (pg_catalog.pg_notify('leak', to_jsonb(users)::text) IS NULL) NOT VALID`);
+      const run = await runCli({ OCULUS_DATABASE_URL: testDb.url }, typed);
+      expect(run.code).toBe(1);
+      expect(run.asked).toEqual([]);
+      expect(run.out).toContain("different constraints");
+      expect((await counts(db)).users).toBe(0);
+    } finally {
+      await db.close();
+      await testDb.drop();
+    }
+  });
+
+  it("knows a fingerprint only for this release's own files, each with its own hash (S-080)", async () => {
+    const testDb = await freshDatabase();
+    const db = openDatabase(testDb.url, { max: 1 });
+    try {
+      await migrate({ connectionString: testDb.url });
+      const dir = join(import.meta.dirname, "..", "migrations");
+      const last = readdirSync(dir).sort().at(-1) ?? "";
+      const known = CATALOG_FINGERPRINTS[last];
+      if (known === undefined) throw new Error("no fingerprint for the last migration");
+      expect(await checkBeforeSetup(db, dir, CATALOG_FINGERPRINTS)).toEqual({ state: "empty" });
+      // None for the last file, or one made from a file with another hash: refused.
+      const without = (name: string) =>
+        Object.fromEntries(Object.entries(CATALOG_FINGERPRINTS).filter(([key]) => key !== name));
+      const rest = without(last);
+      expect(await checkBeforeSetup(db, dir, rest)).toEqual({
+        state: "other",
+        reason: "not_from_migrations",
+        found: [`no catalog fingerprint for ${last}`],
+      });
+      expect(
+        await checkBeforeSetup(db, dir, {
+          ...CATALOG_FINGERPRINTS,
+          [last]: { ...known, file: "0".repeat(64) },
+        }),
+      ).toEqual({
+        state: "other",
+        reason: "not_from_migrations",
+        found: [`no catalog fingerprint for ${last}`],
+      });
+      // Every applied file needs its own, not only the last.
+      const first = readdirSync(dir).sort()[0] ?? "";
+      expect((await checkBeforeSetup(db, dir, without(first))).found).toEqual([
+        `no catalog fingerprint for ${first}`,
+      ]);
     } finally {
       await db.close();
       await testDb.drop();
