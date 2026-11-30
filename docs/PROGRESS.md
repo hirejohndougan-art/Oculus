@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 13:24 CT — W18 — T-012b Require `templateKey` in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged autopilot/T-012b (W3) through integrate-T-012b: `CatalogRecord.templateKey` is required, the template lookup-function path is gone, and db's publish check and public output use a registry. Review additions: six tests (the publish check with an unreadable stored template; keyless drafts through the service's create, update and both dry runs, and db's update) and two corrected doc comments in core.
+- Decisions: none new (D-029's amendment came with the branch)
+- Review: full. Independent subagent: safe, no must-fix (stored records can't lack a template key; publish and public output fail closed on an unreadable template; another organization's templates are still refused; the deleted core tests covered only lookup-function behaviour). Its notes: the new registry path in db had no test (added) and two stale comments (fixed); a draft with no `templateKey` now answers `template_key_required` where the service said `no_template_key` (nothing in the admin or API relied on the old code). Bug and security check by reading the source change: nothing further.
+- Gate: PASS · tests_passing 5288 (was 5287; the branch removed lookup-only tests, so the review's tests also keep the count above the floor) · npm audit clean
+- Note: on this sandbox the gate's throwaway PostgreSQL needs a `TMPDIR` the `postgres` user can reach (a world-writable folder such as /tmp/w18), not one under root's own temp folder.
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 13:18 CT — W10 — S-056 A test for the sign-in rehash racing a reset (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged autopilot/S-056 (one new test, packages/db/src/sign-in-rehash-race.test.ts) through integrate-S-056. No code changed.
