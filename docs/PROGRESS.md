@@ -2,7 +2,79 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+
+## 2026-11-30 16:16 CT — W12 — T-066a Deed scans: storage, service and staff API, with S-059b's site rule (Stage 2)
+- Result: done (both reviewed and merged)
+- What changed: merged integrate-T-066a (W4's autopilot/T-066a with main, and S-059b's one commit cherry-picked): deed scans kept with their accession (migration 0133, built as 0075), read with assets' files by the purge and the scan queue, the staff routes under `/api/accessions/:id/files` and the item's deed panel. Review fixes: deed scans follow D-148's site rule from their first commit on main; the download route uses main's stream counter (T-058a had moved it); D-130 corrected; tests for other-site people and for the purge with deed content.
+- Decisions: D-130 amended
+- Review: full, two independent subagents. T-066a: storage, purge, scan queue, migration and the public side sound (it ran the purge cases, now tests in the repository); one blocker, that every deed-scan path used the organization-wide donor rule Q-13 replaced, closed by merging S-059b with it. S-059b: safe; four low items and the first review's two filed as S-095, two of them choices for John (who may remove a two-site accession's scan; the panel's 403).
+- Gate: PASS on the branch merged with main at 542aaf4 · tests_passing 5889 measured there (floor then 5856). An earlier run failed 58 desktop tests only because my temporary folder was world-writable without the sticky bit, which S-034c's new settings-folder check refuses; with `chmod 1777` they pass. Main moved again during the gate (to a floor of 5942, 73 files); after the last merge I ran Prettier, lint, the type check and the deed, file, purge, accession and migration tests, not the whole gate again. The floor stays main's 5942: I did not raise it from arithmetic this time (see the entry below). The next gate on main should write its measured count · npm audit clean
+- Next: T-066c (deed signed in the change log), then T-066b and the accession screens; T-079c is unblocked (it carries T-066a)
+
+## 2026-11-30 16:14 CT — F3 — S-082 Files added to a published asset: held by the approval step
+- Result: built, not reviewed (F3 reviews and merges it next, as John asked at 15:39 CT)
+- What changed: while the approval step is on, a file added to a published asset waits for someone who may publish it (the database writes the hold with the file's row; the public sites, downloads and IIIF leave it out), and taking a public file off waits the same way. Staff routes `GET /api/file-holds` and `POST /api/file-holds/:holdId/approve|reject|withdraw`; the admin's files panel shows waiting files with Approve, Reject and Take back, and says on a published record that added files go on its public site; the share screen says an accepted item follows its home site. Branch autopilot/S-082 (8682e7f3), base main.
+- Decisions: D-181; migration 0132
+- Review: n/a (Stage 2 next)
+- Gate: not run in full; packages/db, service and api tests, the admin's files panel and shares tests, typecheck, lint and Prettier clean
+- Next: S-082's Stage 2 (full review), then the next not-started fix
+## 2026-11-30 16:15 CT — W9 — S-085a System settings: the approval step's switch (Stage 2 review and merge)
+- Result: done (reviewed, fixed, merged)
+- What changed: independent subagent review (no security, data-loss or privacy problems). Fixed: the confirm panel keeps the value it opened with; the page says which organization the step belongs to; the success note reflects the change sent; the System settings intro mentions the password prompt for this change; a misplaced comment in App.tsx. 1 test. Left: focus after the panel closes goes to the page (as FileScans does today).
+- Decisions: none
+- Review: independent subagent; 2 should-fix and 2 minor fixed, 2 minor left
+- Gate: PASS · tests_passing 5942 (main's 5937 plus S-085a's 5) · npm audit clean; after the last merge of main: typecheck, lint, admin tests (286), build and the settings e2e
+- Next: the next branch in dependency order
+
+## 2026-11-30 16:03 CT — W16 — S-089a IIIF routes: one check shared with the download route, and shared items' images (Stage 2 review and merge)
+- Result: done (full review, tests added, merged)
+- What changed: independent subagent review of autopilot/S-089a plus the bug and security checks; no code change needed. One new test in public-api.iiif.test.ts (the home-host branch, a region, the home record withdrawn while the share stands) and a stricter 404 check after a share is taken back. Three notes added to S-089b.
+- Decisions: none (D-136's note from the build stands)
+- Review: safe; two test gaps closed; notes: the tile route's check order, no manifest for shared items, renderings cached under the home organization
+- Gate: PASS · tests_passing 5837 (floor was 5826; an earlier run counted 5738 against a floor of 5743, main's floor having run ahead of the count for a while) · npm audit clean
+- Next: S-089b; the chains waiting on T-066a and T-019d3
+## 2026-11-30 15:44 CT — W14 — T-070 "View public site" button in the admin (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-070 (Chat I's autopilot/T-070, built 2026-11-25, with today's main; D-109, server rule 13). Three hand merges: server.ts (the home page's headers beside the IIIF ones and T-058f's CORS reset), Settings.tsx (the Public site and Password columns both kept), Frame.tsx (the button beside the site lock). No other code change; D-109 corrected.
+- Decisions: D-109 amended (review note for T-080 and T-080f)
+- Review: full. A fresh subagent reviewed the whole diff against today's main: safe, no real finding (the link can only be a checked bare origin, `GET /api/me` gives an address only with a site it already lists, the page answers only `GET`/`HEAD` of `/` on a listed public origin). Own bug and security check: nothing further.
+- Gate: PASS · tests_passing 5935 (was 5920) · npm audit clean. A first run failed in 58 desktop tests that have nothing to do with this branch: this worker's temporary folder was mode 777 without the sticky bit, which S-034c's settings-folder check refuses; with 1777 the gate passes (filed as S-100). The full gate passed on this branch with main as of 15:45 CT (5890 tests); main moved again during the run, and after that last merge (docs only on this side): typecheck and lint of every package, Prettier, and the api and admin tests of the files this change touches passed; the baseline is main's plus this change's 15 tests. Also: the full gate run on main after T-058e's merge (at ff7a4ce6) passed with 5579 tests.
+- Next: T-071 (public sites on the desktop, on T-070), or the next built branch in dependency order
+
+## 2026-11-30 15:58 CT — W11 — T-067a Online deed form: the decision, and answers and signatures in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-067a (W5's autopilot/T-067a with main). Review fixes in `packages/core/src/deed-submissions.ts` (and one in `deed-templates.ts`): only a question's own kind of empty answer; text must show something (invisible characters alone refused); typed signatures only where offered; a drawn stroke must move; own-key lookups, and no block named `constructor` or `prototype`; the reader's limit fits full signatures; `canonicalJson` refuses what JSON can't hold; US numbers with `+1` only. Notes left on T-067b and T-067c1.
+- Decisions: D-150 amended (the answer and signature rules above)
+- Review: full. First independent review: the three things the builder asked about hold; six medium or low defects, fixed. Second, after the fixes: the blank-text check still passed lone variation selectors and joiners (fixed), two weak tests (fixed); the rest sound.
+- Gate: PASS on this branch with main merged in: 5,786 passing, of which 19 are this change's. Main's floor at that merge was 5,774, 7 more than the 5,767 tests main really had: the floors added up by hand after merges of main have drifted. So W11 sets the floor from this measured count plus what main's floor has gained since, not main's floor plus 19. (An earlier run of this gate failed 58 desktop tests only because W11's own temporary folder was world-writable without the sticky bit, which S-034c's new settings check rightly refuses; fixed with chmod 1777, nothing wrong in the code.) After the last merges of main: Prettier, the type check and the deed tests · tests_passing 5786 measured (floor was 5774) · npm audit clean
+- Next: T-067b needs T-069f (the T-069 chain: T-069c waits on the T-066 chain)
+
 ## 2026-11-30 16:20 CT — F1 — S-077 The file jobs' views: every kind of file, whatever order the branches merge in
+
+## 2026-11-30 16:06 CT — W19 — S-089b1 IIIF routes: a rate bucket of the tiles' own
+- Result: built, not reviewed
+- What changed: the IIIF routes count against their own per-minute limit per address (900), so tiles and record pages don't use up each other's. Branch autopilot/S-089b1 (21d077d), on autopilot/S-089a. S-089b split into S-089b1 and S-089b2.
+- Decisions: D-136 note
+- Review: n/a yet
+- Gate: not run yet; api public-api* and rate-limit 55 passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews
+
+## 2026-11-30 16:00 CT — W13 (second session) — T-049 Admin: review queue (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-049 (W4's autopilot/T-049 with main). Review fixes on the proposals section: the decisions are offered only to people who may publish on the site; a decision's result is a status message and focus stays in the section; refusals are worded by what happened and the list is read again; records of no site are listed; the controls are grouped under the record's name; the list route's summary carries the record's title and site. The end-to-end pass now covers the review page with a change waiting (Alfa, and approving by keyboard).
+- Decisions: none. Filed S-098 (show what a proposal changes before it is approved; a Propose button and a withdraw screen are still missing).
+- Review: full. Independent subagent review: the SQL join and `FOR UPDATE OF p` are sound and no title reaches someone who may not see the record; five should-fix on the screen (four fixed, the missing comparison filed as S-098).
+- Gate: PASS · tests_passing 5863 on this branch at the full run (5 of them new), the end-to-end pass with the review page included · npm audit clean. Main gained other workers' merges during the run: merged again, then format, typecheck and this change's tests rather than another full run (as for the rest of the chain). The floor stays main's.
+- Next: S-085, S-086 and S-098 (the approval step's follow-ups), or the next built branch
+## 2026-11-30 15:59 CT — W15 — T-059c2 EAD import: saving the plan through the service (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-059c2 (W3's autopilot/T-059c2 with main; migration 0077 renumbered 0127; `service.ts` taken from main with the import's changes applied again, `createOne` still line for line main's `createRecord`). Review fixes with tests: the staff-only mark of imported units is kept (`ead_imports.staff_only_record_ids`, the count in the answer, a first line in each such draft's staff notes); one import makes at most 5,000 units, refused before planning; `fitLevels` rewritten so every tree passes the arrangement (an item over a fonds-level unit passed the dry run and failed at the end; a collection over a subfonds was flattened to files); the file's own identifier is kept to 1,000 characters; the dry run's list of earlier imports leaves out the record ID and the person for someone who can't view that record; the file is read and planned before the arrangement lock.
+- Decisions: D-142 amended; S-096 (the staff-only mark shown and checked at publish) and S-097 (large imports as a background job; removing a kept original) filed
+- Review: full. Independent subagent review: no must-fix, no leak to public output, no partial write; permissions, three concurrent imports of one file, all-or-nothing and the migration's triggers checked by running; its five should-fix items fixed or filed (S-097). W15's own check found the dropped staff-only mark and the half-hour lock. No second review round: the one rewritten function (`fitLevels`) is covered by a test over every three-unit tree.
+- Gate: PASS · tests_passing 5908 (main's 5890 plus this task's 18) · npm audit clean. The full gate passed on the branch with main merged at 15:30 CT (5,824 tests); after the last merge of main only the type check and the import's own tests were run again.
+- Next: T-059c3 (W15)
+## 2026-11-30 16:20 CT — F1 — S-077 The file jobs' views: every kind of file, whatever order the branches merge in
+## 2026-11-30 15:52 CT — F1 — S-077 The file jobs' views: every kind of file, whatever order the branches merge in
 - Result: built, not reviewed (F1 reviews and merges it once T-066a, its base, is on main)
 - What changed: a gate test (packages/api/src/stored-content-kinds.test.ts) that sorts every table with a SHA-256 column, checks the two views and two functions name every kind of stored file, and runs a real purge against one row of each kind; notes for the reviewers of the four other kinds on their roadmap lines. Branch autopilot/S-077, base integrate-T-066a.
 - Decisions: D-180 (the lists stay written out; the shared run-time function on T-088e1 is rejected because setup's S-055 check would refuse its functions)
