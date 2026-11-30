@@ -397,12 +397,15 @@ describe("Changes waiting for approval (T-049)", () => {
       const section = await screen.findByRole("region", { name: "Changes waiting for approval" });
       const user = userEvent.setup();
       const buttons = await within(section).findAllByRole("button", show);
-      expect(buttons).toHaveLength(2);
-      await user.click(buttons[0] as HTMLElement);
+      const [first, second] = buttons;
+      if (first === undefined || second === undefined || buttons.length !== 2) {
+        throw new Error("two changes were expected");
+      }
+      await user.click(first);
       expect(
         await within(section).findByText(/The change or its record can't be read any more/),
       ).toBeTruthy();
-      await user.click(buttons[1] as HTMLElement);
+      await user.click(second);
       expect(await within(section).findByText(/what was proposed isn't a record/)).toBeTruthy();
       // Deciding is still offered: the server decides either way.
       expect(within(section).getAllByRole("button", { name: "Reject" })).toHaveLength(2);
