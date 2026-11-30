@@ -631,5 +631,5 @@ export {
 export type { StoredSiteMenus } from "./site-menus.js";
 export { SITE_PAGE_TABLE_PRIVILEGES, readSitePages, writeSitePages } from "./site-pages.js";
 export type { StoredSitePages } from "./site-pages.js";
-export { readPublicSiteLook } from "./public-look.js";
-export type { PublicSiteLook } from "./public-look.js";
+export { readPublicSiteLook, readPublicSitePage } from "./public-look.js";
+export type { PublicSiteLook, PublicSitePage } from "./public-look.js";

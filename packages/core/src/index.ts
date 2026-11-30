@@ -812,6 +812,7 @@ export {
   pageAt,
   pageLinkIds,
   pageRecordIds,
+  validateSitePage,
   validateSitePages,
 } from "./site-pages.js";
 export type { PageBlock, PageBlockType, SitePage, SitePages } from "./site-pages.js";
