@@ -655,6 +655,8 @@ export {
 export {
   MAX_HOLD_CANDIDATES,
   changedAboveSince,
+  hasPendingChange,
+  olderTransactionOpen,
   filesChangedSince,
   lockRecordState,
   organizationDay,

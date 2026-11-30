@@ -586,6 +586,13 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
           `Access restrictions: ${String(holds.published)} record(s) published again, ${String(holds.withdrawn)} withdrawn (see each record's history).`,
         );
       }
+      if (holds.blocked > 0) {
+        // No longer held back, but something a person decides changed
+        // meanwhile (S-109): said, so they don't stay off the site unseen.
+        out(
+          `${String(holds.blocked)} record(s) are no longer held back but were left withdrawn, because they, a record above them, their files or a change waiting for approval changed meanwhile: check and publish them yourself.`,
+        );
+      }
       if (holds.failed > 0 || holds.organizationsFailed > 0) {
         out(
           holds.failed > 0
