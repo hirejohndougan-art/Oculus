@@ -356,6 +356,42 @@ describe("templates", () => {
     );
   });
 
+  it("keeps the template as it was sent while a save is on its way (S-103a)", async () => {
+    const sent = server({
+      "PUT /api/templates/lantern": [200, { ...TEMPLATE, version: 4, publishedRecords: [] }],
+    });
+    // The PUT's answer waits until the test lets it go.
+    const answer = globalThis.fetch;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal("fetch", (input: string, init: RequestInit = {}) =>
+      init.method === "PUT" ? held.then(() => answer(input, init)) : answer(input, init),
+    );
+    const user = userEvent.setup();
+    renderAt("/settings/templates/lantern");
+    const maker = await screen.findByRole("region", { name: "Maker" });
+    await user.click(within(maker).getByRole("button", { name: "Remove Maker" }));
+    await user.click(screen.getByRole("button", { name: "Save template" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Save template" }).disabled,
+      ).toBe(true);
+    });
+    // Pressed while it is on its way: nothing more is removed.
+    const regions = screen.getAllByRole("region").length;
+    const another = screen
+      .getAllByRole("button", { name: /^Remove / })
+      .find((button) => !(button as HTMLButtonElement).disabled);
+    if (another !== undefined) await user.click(another);
+    expect(screen.getAllByRole("region").length).toBe(regions);
+    release();
+    await waitFor(() => {
+      expect(sent.filter((s) => s.method === "PUT").length).toBe(1);
+    });
+  });
+
   it("asks before changes the server wants confirmed, then sends exactly those back", async () => {
     let calls = 0;
     const sent = server({
@@ -409,8 +445,14 @@ describe("templates", () => {
       await screen.findByText("2 records have a value in Maker, which this removes."),
     ).toBeTruthy();
     expect(sent.filter((s) => s.method === "PUT").length).toBe(1);
+    // The first question took the focus; the second, shown anew, takes it again (S-103a).
+    const first = screen.getByRole("region", { name: "Confirm these changes" });
+    expect(document.activeElement).toBe(first);
     await user.click(screen.getByRole("button", { name: "Save with these changes" }));
     expect(await screen.findByText(/shows values at once on 2 published records/)).toBeTruthy();
+    const second = screen.getByRole("region", { name: "Confirm these changes" });
+    expect(second).not.toBe(first);
+    expect(document.activeElement).toBe(second);
     await user.click(screen.getByRole("button", { name: "Save with these changes" }));
     expect(await screen.findByText("Saved.")).toBeTruthy();
     const puts = sent
