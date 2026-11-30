@@ -51,6 +51,7 @@ function record(id: string, fields: Record<string, unknown>): Record<string, unk
     organizationId: ORG,
     id,
     title: "Postcard",
+    templateKey: "objects",
     createdAt: T,
     updatedAt: T,
     fields,
