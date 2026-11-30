@@ -163,3 +163,4 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | D-133 | W5 | T-078 (used, on autopilot/T-078) |
 | migration 0098, D-159 | W2 | T-084c |
 | migration 0100, D-161, T-084d1 to T-084d3 | W2 | T-084d |
+| migration 0101 | W2 | T-084d3 (the public reads of a site's pages and menus) |
