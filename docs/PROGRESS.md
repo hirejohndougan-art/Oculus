@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 05:17 CT — W3 (sprint) — T-067f2 Signed deed forms: staff API routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067f2 (ad7ce7b), on autopilot/T-067f: `/api/deed-submissions` list and read (with `digestMatches`), review once with an accession (the PDF filed, `filing` in the reply) or reject, file the PDF again, and download it (always as a download).
+- Decisions: D-157 amended (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); deed and accession API tests (31) passed; typecheck, lint, Prettier clean
+- Next: T-067f3 (the Intake screen).
+
 ## 2026-11-30 05:12 CT — W3 (sprint) — T-067f1 Signed deed forms: filing the PDF on the accession
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: split T-067f into T-067f1 to T-067f4. Branch autopilot/T-067f (377ee0d), on autopilot/T-067e: reviewing a signed form with an accession files its fixed PDF on that accession as an ordinary accession file (same steps as an upload: quota, file store, virus scan, change log); `fileSignedDeed` tries again after a failure and keeps one file. The donor's emailed copy split off as T-067f4.
