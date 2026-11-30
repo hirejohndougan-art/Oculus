@@ -888,12 +888,45 @@ const SIGN_IN_RULES: ThrottleRules = Object.freeze({
 });
 
 /**
+ * A counter an attempt was counted on (S-091): the time the attempt stamped
+ * on it and the time it held before, both in milliseconds by the database's
+ * clock (`previousAt` null for a counter with no failure yet). `giveBack`
+ * needs them to take the attempt off again.
+ */
+export interface CountedOn {
+  readonly key: string;
+  readonly stampedAt: number;
+  readonly previousAt: number | null;
+}
+
+/**
+ * Takes an attempt back off a counter (S-091): one failure fewer, and the
+ * counter's time put back to what it was before the attempt, unless a later
+ * attempt has stamped it since (that one's time stays). For an attempt that
+ * turned out right, or was never checked (`busy`): it must not count as a
+ * failure, and it must not start the counter's wait or its forgetting time
+ * again either, or a counter in steady use by people with the right
+ * password would keep everyone waiting and never be forgotten.
+ */
+export async function giveBack(tx: Queryable, counted: CountedOn): Promise<void> {
+  await tx.execute(sql`
+    UPDATE public.sign_in_throttles
+    SET failures = greatest(failures - 1, 0),
+        last_failure_at = CASE
+          WHEN last_failure_at = to_timestamp(${counted.stampedAt}::float8 / 1000)
+            THEN to_timestamp(${counted.previousAt}::float8 / 1000)
+          ELSE last_failure_at END
+    WHERE key = ${counted.key}`);
+}
+
+/**
  * Counts this attempt against both counters, or says how long to wait. One
  * short transaction with both rows locked (account key first; every caller
  * locks in key order), so attempts sent at once are counted one by one.
  * Sign-in's rules unless others are given (password-resets.ts gives its own,
- * with its own keys, and an `extra` counter per IPv6 /48). Not exported
- * from `@oculus/db`.
+ * with its own keys, and an `extra` counter per IPv6 /48). An attempt let
+ * through comes with what it was counted on, in the order given (account,
+ * source, then `extra`), for `giveBack`. Not exported from `@oculus/db`.
  */
 export async function takeAttempt(
   db: Database,
@@ -901,7 +934,9 @@ export async function takeAttempt(
   sourceKey: string,
   rules: ThrottleRules = SIGN_IN_RULES,
   extra: readonly { readonly key: string; readonly rule: ThrottleRule }[] = [],
-): Promise<{ allowed: true } | { allowed: false; retryAfterSeconds: number }> {
+): Promise<
+  { allowed: true; counted: readonly CountedOn[] } | { allowed: false; retryAfterSeconds: number }
+> {
   const counters = [
     { key: accountKey, rule: rules.account },
     { key: sourceKey, rule: rules.source },
@@ -919,7 +954,11 @@ export async function takeAttempt(
 async function decideAttempt(
   tx: Queryable,
   counters: readonly { readonly key: string; readonly rule: ThrottleRule }[],
-): Promise<{ allowed: true } | { allowed: false; retryAfterSeconds: number } | "row_gone"> {
+): Promise<
+  | { allowed: true; counted: readonly CountedOn[] }
+  | { allowed: false; retryAfterSeconds: number }
+  | "row_gone"
+> {
   const keys = counters.map((c) => c.key);
   await tx.execute(sql`
     INSERT INTO public.sign_in_throttles (key) SELECT unnest(${keys}::text[])
@@ -947,19 +986,27 @@ async function decideAttempt(
     const waits = decisions.map((x) => (x.d.allowed ? 0 : x.d.retryAfterSeconds));
     return { allowed: false, retryAfterSeconds: Math.max(...waits) };
   }
+  const counted: CountedOn[] = [];
   for (const { key, d } of decisions) {
     if (!d.allowed) continue;
     await tx.execute(sql`
       UPDATE public.sign_in_throttles
       SET failures = ${d.next.failures}, last_failure_at = to_timestamp(${d.next.lastFailureAt}::float8 / 1000)
       WHERE key = ${key}`);
+    // A key given twice is stamped twice with the same time; its time before
+    // is the stored one, not the first stamp.
+    if (!counted.some((c) => c.key === key)) {
+      counted.push({ key, stampedAt: now, previousAt: state(key)?.lastFailureAt ?? null });
+    }
   }
-  return { allowed: true };
+  return { allowed: true, counted };
 }
 
-/** Which counters an attempt let through was counted on, to give it back (`busy`). */
+/** Which counters an attempt let through was counted on, to give it back. */
 interface Counted {
   readonly known: boolean;
+  readonly account: CountedOn;
+  readonly source: CountedOn;
 }
 
 /**
@@ -1065,7 +1112,20 @@ async function decideSignInAttemptRows(
             last_failure_at = to_timestamp(${decided.known.lastFailureAt}::float8 / 1000)
         WHERE account_key = ${accountKey} AND source_key = ${sourceKey}`);
     }
-    return { allowed: true, known: decided.known !== undefined };
+    return {
+      allowed: true,
+      known: decided.known !== undefined,
+      account: {
+        key: accountKey,
+        stampedAt: now,
+        previousAt: state(accountKey)?.lastFailureAt ?? null,
+      },
+      source: {
+        key: sourceKey,
+        stampedAt: now,
+        previousAt: state(sourceKey)?.lastFailureAt ?? null,
+      },
+    };
   }
 }
 
@@ -1077,9 +1137,13 @@ async function giveBackAttempt(
   counted: Counted,
 ): Promise<void> {
   await inTransaction(db, async (tx) => {
-    await tx.execute(sql`
-      UPDATE public.sign_in_throttles SET failures = greatest(failures - 1, 0)
-      WHERE key IN (${accountKey}, ${sourceKey})`);
+    // In key order, as the counting locks them. The counters' times go back
+    // too (S-091): a try never checked starts no wait.
+    for (const one of [counted.account, counted.source].sort((a, b) =>
+      a.key < b.key ? -1 : a.key > b.key ? 1 : 0,
+    )) {
+      await giveBack(tx, one);
+    }
     if (counted.known) {
       await tx.execute(sql`
         UPDATE public.sign_in_known_sources SET failures = greatest(failures - 1, 0)
@@ -1253,9 +1317,10 @@ export async function signInChecked(
   await inTransaction(db, async (tx) => {
     verifiedHash = user.password_hash;
     await tx.execute(sql`DELETE FROM public.sign_in_throttles WHERE key = ${accountKey}`);
-    await tx.execute(sql`
-      UPDATE public.sign_in_throttles SET failures = greatest(failures - 1, 0)
-      WHERE key = ${sourceKey}`);
+    // The address's counter gives this attempt back, its time too (S-091):
+    // a right password from an office that shares an address doesn't start
+    // the address's wait, or its hour, again for everyone there.
+    await giveBack(tx, attempt.source);
     // The address becomes known, and "last sign-in" is stamped, only once
     // the second step passes (`markSignedIn`, S-044, S-053): a right
     // password alone could otherwise push the person's real addresses out

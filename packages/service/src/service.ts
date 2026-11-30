@@ -107,6 +107,13 @@ import {
   readPlainData,
   templateMoveChanges,
   validateRecord,
+  findingAidFromUnits,
+  MAX_EAD_EXPORT_BYTES,
+  valueFitsField,
+  writeEad,
+  type EadExportField,
+  type EadExportUnit,
+  type EadVersion,
   type CatalogRecord,
   type Issue,
   type JsonValue,
@@ -189,6 +196,10 @@ import {
   readRecordPlace,
   readStoredRecord,
   readTemplate,
+  readIdentifierTypes,
+  effectiveEntries,
+  findingAidUnitIds,
+  MAX_STAFF_FINDING_AID_UNITS,
   readVersion,
   readVersionSummaries,
   compareVersions,
@@ -465,6 +476,18 @@ export interface RecordAbilities {
 }
 
 /** A record as read (staff view: every field). */
+/** An EAD export (T-059b): the file and what was left out of it. */
+export interface FindingAidFile {
+  readonly xml: string;
+  /** A download name: the top unit's ID and the version, `….xml`. */
+  readonly fileName: string;
+  readonly version: EadVersion;
+  /** How many units the file holds. */
+  readonly units: number;
+  /** Values left out (field keys and labels only) and units out of the person's sight. */
+  readonly notices: readonly Issue[];
+}
+
 export interface ReadRecord {
   readonly record: CatalogRecord;
   readonly version: number;
@@ -545,6 +568,21 @@ export interface RecordService
     EadImportOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
+  /**
+   * An EAD file (T-059b, D-107, D-120) of an archival unit and the units
+   * below it on its site, for someone who may view it (`records.view`).
+   * Units below that they may not view are left out with everything under
+   * them. Staff-only values go in, each marked `audience="internal"`, and
+   * the file's header says so; numbers of identifier types that aren't
+   * public too. `options.version`: `ead2002` (the default, TARO's) or `ead3`.
+   * Refused for a record that isn't an archival unit (`not_archival_unit`)
+   * and past `MAX_STAFF_FINDING_AID_UNITS` units (`too_many_units`).
+   */
+  exportFindingAid(
+    context: ServiceContext,
+    recordId: RecordId,
+    options?: { readonly version?: unknown },
+  ): Promise<ServiceResult<FindingAidFile>>;
   /**
    * The record's history, oldest first, without content (T-043, D-082):
    * `records.view` and `records.history` where the record is now (D-072:
@@ -1477,6 +1515,14 @@ function inheritsFromHidden(): ServiceRefusal {
 }
 
 /** Makes the service over `db`, a pool connected as the writer role. */
+
+/** How long a staff EAD export may take, each statement and in all (T-059b's review). */
+export const EAD_EXPORT_TIME_LIMIT_MS = 60_000;
+
+function exportTimeout(): ServiceResult<never> {
+  return refusal([], "timeout", "The finding aid took too long to read; export a unit lower down.");
+}
+
 export function createService(db: Database, options: ServiceOptions = {}): RecordService {
   const clock = options.now ?? (() => new Date());
   const attempts = options.attempts ?? 3;
@@ -3104,6 +3150,196 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }),
         };
       });
+    },
+
+    async exportFindingAid(context, recordId, exportOptions) {
+      return run(
+        "exportFindingAid",
+        context,
+        async (tx, who): Promise<ServiceResult<FindingAidFile>> => {
+          if (!isRecordId(recordId)) {
+            return refusal(
+              ["recordId"],
+              "invalid_id",
+              "A record ID is a lowercase version 4 UUID.",
+            );
+          }
+          const asked: unknown = isPlainObject(exportOptions) ? exportOptions.version : undefined;
+          if (asked !== undefined && asked !== "ead2002" && asked !== "ead3") {
+            return refusal(
+              ["version"],
+              "invalid_ead_version",
+              'The version is "ead2002" or "ead3".',
+            );
+          }
+          const version: EadVersion = asked ?? "ead2002";
+          // Bounded like search (T-059b's review): every statement, and the
+          // whole read, stop after EAD_EXPORT_TIME_LIMIT_MS.
+          await tx.rows(
+            sql`SELECT set_config('statement_timeout', ${String(EAD_EXPORT_TIME_LIMIT_MS)}, true)`,
+          );
+          const until = Date.now() + EAD_EXPORT_TIME_LIMIT_MS;
+          try {
+            const allowed = await mayChange(tx, who, recordId, "share", []);
+            if (!allowed.ok) return allowed;
+            if (allowed.place.kind !== "archival_unit") {
+              return refusal(
+                ["recordId"],
+                "not_archival_unit",
+                "Only an archival unit (a fonds, series, collection, file or item) can be exported as EAD.",
+              );
+            }
+            const rows = await findingAidUnitIds(tx, who.organizationId, recordId);
+            if (rows.length > MAX_STAFF_FINDING_AID_UNITS) {
+              return refusal(
+                ["recordId"],
+                "too_many_units",
+                `A finding aid holds at most ${String(MAX_STAFF_FINDING_AID_UNITS)} units; export a unit lower down.`,
+              );
+            }
+            const types = await readIdentifierTypes(tx, who.organizationId);
+            const publicTypes = new Set(
+              types.ok ? types.value.filter((t) => t.public === true).map((t) => t.key) : [],
+            );
+            const templates = new Map<string, Awaited<ReturnType<typeof readTemplate>>>();
+            const units: EadExportUnit[] = [];
+            const notices: Issue[] = [];
+            const seen = new Set<string>();
+            for (const row of rows) {
+              if (Date.now() > until) return exportTimeout();
+              // Below a unit left out, nothing is placed (findingAidFromUnits).
+              if (row.parentId !== undefined && !seen.has(row.parentId)) continue;
+              const stored = await readStoredRecord(tx, who.organizationId, row.id);
+              if (stored?.ok !== true || stored.value.record.kind !== "archival_unit") {
+                notices.push(
+                  issue(
+                    [],
+                    "unit_unreadable",
+                    "A unit that can't be read as stored was left out, with everything below it; it needs repair.",
+                  ),
+                );
+                continue;
+              }
+              const record = stored.value.record;
+              if (row.id !== recordId) {
+                const target = await allowed.checker.target({
+                  kind: record.kind,
+                  id: record.id,
+                  parentId: record.parentId ?? null,
+                  represents: null,
+                  siteId: record.siteId ?? null,
+                });
+                if (!allowed.checker.allows(["records.view"], target)) {
+                  notices.push(
+                    issue(
+                      [],
+                      "unit_not_visible",
+                      "A unit you may not view was left out, with everything below it.",
+                    ),
+                  );
+                  continue;
+                }
+              }
+              const key = record.templateKey;
+              if (!templates.has(key))
+                templates.set(key, await readTemplate(tx, who.organizationId, key));
+              const template = templates.get(key);
+              const defs = new Map(
+                template?.ok === true ? template.value.template.fields.map((d) => [d.key, d]) : [],
+              );
+              const fields: EadExportField[] = [];
+              // Each value as core's effective record and public view see it
+              // (effective.ts): staff-only unless the public view of this unit
+              // holds it as core publishes it. Over-marking is safe; under-marking never.
+              // The top unit's inherited values too, only from units the person
+              // may view: visibleInherited locks the chain (FOR SHARE) and checks
+              // it first, so the entries read next come from that same chain.
+              const visible =
+                row.id === recordId && record.parentId !== undefined
+                  ? await visibleInherited(tx, who.organizationId, recordId, allowed.checker)
+                  : [];
+              const visibleFrom = new Set(visible.map((v) => `${v.key}\u0000${v.from}`));
+              const entries = await effectiveEntries(tx, who.organizationId, record.id);
+              if (entries === undefined) {
+                // Can't be checked: its own values go in marked staff-only, nothing inherited.
+                notices.push(
+                  issue(
+                    [record.id],
+                    "unit_unchecked",
+                    "This unit's values couldn't be checked, so its own values are marked staff-only and nothing it inherits is included.",
+                  ),
+                );
+              }
+              const all: [string, JsonValue, boolean][] =
+                entries === undefined
+                  ? Object.entries(record.fields).map(([k, v]): [string, JsonValue, boolean] => [
+                      k,
+                      v,
+                      false,
+                    ])
+                  : entries
+                      .filter((e) => e.own || visibleFrom.has(`${e.key}\u0000${e.from}`))
+                      .map((e): [string, JsonValue, boolean] => [
+                        e.key,
+                        e.value as JsonValue,
+                        e.visibility === "public",
+                      ]);
+              for (const [fieldKey, value, publicEffective] of all) {
+                const def = defs.get(fieldKey);
+                const shown =
+                  publicEffective && def?.visibility === "public" && valueFitsField(value, def);
+                fields.push({
+                  key: fieldKey,
+                  label: def?.label ?? fieldKey,
+                  kind: def?.kind ?? "text",
+                  value,
+                  staffOnly: !shown,
+                  ...(def?.options === undefined ? {} : { options: def.options }),
+                });
+              }
+              seen.add(record.id);
+              units.push({
+                id: record.id,
+                ...(row.id === recordId || record.parentId === undefined
+                  ? {}
+                  : { parentId: record.parentId }),
+                level: record.level,
+                title: record.title,
+                fields,
+              });
+            }
+            const made = findingAidFromUnits(recordId, units, {
+              audience: "staff",
+              publicIdentifierTypes: publicTypes,
+            });
+            if (!made.ok) return made;
+            const time = now();
+            if (!time.ok) return time;
+            const written = writeEad(made.value.findingAid, { version, generatedAt: time.value });
+            if (!written.ok) return written;
+            if (Buffer.byteLength(written.value.xml, "utf8") > MAX_EAD_EXPORT_BYTES) {
+              return refusal(
+                ["recordId"],
+                "too_large",
+                "This finding aid is too big for one file; export a unit lower down.",
+              );
+            }
+            return {
+              ok: true,
+              value: Object.freeze({
+                xml: written.value.xml,
+                fileName: `${recordId}-${version}.xml`,
+                version,
+                units: units.length,
+                notices: [...notices, ...made.value.notices, ...written.value.warnings],
+              }),
+            };
+          } catch (error) {
+            if (sqlState(error) === "57014") return exportTimeout();
+            throw error;
+          }
+        },
+      );
     },
 
     async listVersions(context, recordId, listOptions) {

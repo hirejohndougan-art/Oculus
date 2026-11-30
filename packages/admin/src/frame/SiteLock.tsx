@@ -38,6 +38,9 @@ export function unlockProblem(error: unknown): string {
     if (error.code === "password_changed") {
       return "The site's password changed just now. Ask for the new one and try again.";
     }
+    if (error.code === "password_unusable") {
+      return "This site's password has to be set again before anyone can enter it. Ask your system manager to set it in Settings.";
+    }
   }
   return problemText(error);
 }
