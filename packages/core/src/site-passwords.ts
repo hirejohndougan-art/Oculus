@@ -21,9 +21,10 @@
  *   role on the site can push it, and it should never keep colleagues out
  *   for long.
  */
+import { createHash, randomBytes } from "node:crypto";
 import { issue, type Issue, type Validated } from "./issues.js";
 import { checkNewPassword, passwordContextWords, type PasswordContext } from "./passwords.js";
-import { ACCOUNT_THROTTLE, type ThrottleRule } from "./sign-in-throttle.js";
+import { ACCOUNT_THROTTLE, throttleSourceKey, type ThrottleRule } from "./sign-in-throttle.js";
 
 /** The shortest site password, in characters (D-052). */
 export const MIN_SITE_PASSWORD_LENGTH = 15;
@@ -124,4 +125,60 @@ export function siteThrottleUserKey(siteId: string, userId: string): string {
   if (!UUID.test(siteId)) throw new TypeError("siteId is a site ID.");
   if (!UUID.test(userId)) throw new TypeError("userId is a user ID.");
   return `site-user:${siteId.toLowerCase()}:${userId.toLowerCase()}`;
+}
+
+// ---------------------------------------------------------------------------
+// The public side (T-080f2, D-152)
+
+/**
+ * A site's public access: `open` (anyone, the default), `password` (visitors
+ * enter the site's password, D-128's) or `restricted` (closed to the public).
+ */
+export const PUBLIC_ACCESS = Object.freeze(["open", "password", "restricted"] as const);
+export type PublicAccess = (typeof PUBLIC_ACCESS)[number];
+
+export function isPublicAccess(value: unknown): value is PublicAccess {
+  return typeof value === "string" && (PUBLIC_ACCESS as readonly string[]).includes(value);
+}
+
+/** How long a visitor's unlock lasts: 7 days (D-152). */
+export const VISITOR_UNLOCK_SECONDS = 7 * 24 * 60 * 60;
+
+/** The per-visitor-address counter's rule: sign-in's account rule (D-152). */
+export const VISITOR_THROTTLE: ThrottleRule = ACCOUNT_THROTTLE;
+
+/** The whole site's counter for visitors' tries: `SITE_THROTTLE`'s rule under its own key. */
+export const SITE_PUBLIC_THROTTLE: ThrottleRule = SITE_THROTTLE;
+
+/** The site's counter for visitors' tries, apart from staff's `site:` (D-152). */
+export function siteThrottlePublicKey(siteId: string): string {
+  if (!UUID.test(siteId)) throw new TypeError("siteId is a site ID.");
+  return `site-public:${siteId.toLowerCase()}`;
+}
+
+/**
+ * A visitor address's counter for site passwords: `visitor:` and the
+ * address's sign-in key (IPv4 per address, IPv6 per /64, unreadable ones
+ * shared), kept apart from sign-in's own address counter.
+ */
+export function visitorThrottleKey(address: unknown): string {
+  return `visitor:${throttleSourceKey(address)}`;
+}
+
+const VISITOR_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+/** A new visitor unlock token: 256 random bits, base64url (43 characters). */
+export function newVisitorToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+/** True only for a visitor token in its one canonical spelling. */
+export function isVisitorToken(value: unknown): value is string {
+  if (typeof value !== "string" || !VISITOR_TOKEN.test(value)) return false;
+  return Buffer.from(value, "base64url").toString("base64url") === value;
+}
+
+/** The stored form of a visitor token: its SHA-256, 32 bytes. */
+export function hashVisitorToken(token: string): Uint8Array {
+  return new Uint8Array(createHash("sha256").update(token, "utf8").digest());
 }

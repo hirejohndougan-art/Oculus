@@ -626,3 +626,12 @@ export {
   unlockSite,
 } from "./site-passwords.js";
 export type { SiteProtection, UnlockResult } from "./site-passwords.js";
+export {
+  SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES,
+  deleteEndedVisitorUnlocks,
+  readPublicAccess,
+  unlockSiteForVisitor,
+  visitorUnlocked,
+  writePublicAccess,
+} from "./site-public-access.js";
+export type { PublicAccessState, VisitorUnlockResult } from "./site-public-access.js";
