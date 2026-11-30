@@ -191,6 +191,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-083 | W16 | S-059a's review: the accession list's paging and cost for someone on some sites, and `duplicate_number` across sites (S-081 was listed twice above, by W14 and by W10; W10's is now S-092: whichever merges second renumbers) |
 | ~~migration 0130~~ (released) | build run | T-059b: its review removed the migration (no public reader listing function), so 0130 is unused |
 | S-111 | build run | S-040a's merge: quarantined deed scans (accession files) can't yet be listed or released |
+| migration 0142 (was 0135) | build run | S-040a's merge: main reached 0137 before it merged, so its migration moves above main's highest and every reservation |
 | S-093 | build run | T-074a's review: tests that decode real AC data in subsampled and progressive JPEGs |
 | S-091 | W12 | T-019d1's review: the whole site's wait after right passwords; rehashing the site's hash |
 | S-109 | W12 | T-034f's review: what the access-holds pass still can't see |
