@@ -24,10 +24,13 @@ import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
 
 /** Every table the real migrations create, in name order. */
 const ALL_TABLES = [
+  "accession_file_events",
+  "accession_files",
   "accession_numbers",
   "accession_records",
   "accession_versions",
   "accessions",
+  "condition_checks",
   "definition_events",
   "donor_contacts",
   "dublin_core_mappings",
@@ -42,6 +45,9 @@ const ALL_TABLES = [
   "identifier_holdings",
   "identifier_types",
   "invitations",
+  "loan_records",
+  "loan_versions",
+  "loans",
   "oai_datestamps",
   "oculus_migrations",
   "organization_members",
@@ -71,6 +77,9 @@ const ALL_TABLES = [
   "storage_levels",
   "storage_locations",
   "storage_moves",
+  // Views (0075): both kinds of file, by content.
+  "stored_content_events",
+  "stored_contents",
   "stored_file_events",
   "stored_files",
   "system_events",

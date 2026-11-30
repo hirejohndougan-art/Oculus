@@ -187,7 +187,7 @@ export async function queueUnscanned(tx: Queryable, limit: number): Promise<numb
   return tx.execute(sql`
     INSERT INTO public.file_scans (organization_id, sha256, state)
     SELECT c.organization_id, c.sha256, 'unscanned'
-    FROM (SELECT DISTINCT f.organization_id, f.sha256 FROM public.stored_files f
+    FROM (SELECT DISTINCT f.organization_id, f.sha256 FROM public.stored_contents f
           WHERE NOT EXISTS (SELECT 1 FROM public.file_scans s
                             WHERE s.organization_id = f.organization_id AND s.sha256 = f.sha256)
           LIMIT ${limit}::integer) c
@@ -232,7 +232,7 @@ export async function claimDueScan(
       SELECT s.organization_id, s.sha256 FROM public.file_scans s
       WHERE s.state <> 'infected' AND s.next_attempt_at <= clock_timestamp()
         AND (s.leased_until IS NULL OR s.leased_until <= clock_timestamp())
-        AND EXISTS (SELECT 1 FROM public.stored_files f
+        AND EXISTS (SELECT 1 FROM public.stored_contents f
                     WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256)
       ORDER BY (${after ?? null}::uuid IS NOT NULL AND s.organization_id <= ${after ?? null}::uuid),
         s.organization_id, s.next_attempt_at
@@ -244,7 +244,7 @@ export async function claimDueScan(
     FROM next
     WHERE s.organization_id = next.organization_id AND s.sha256 = next.sha256
     RETURNING s.organization_id::text AS organization_id, s.sha256, s.attempts, s.generation,
-      (SELECT f.byte_size FROM public.stored_files f
+      (SELECT f.byte_size FROM public.stored_contents f
        WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256
        LIMIT 1)::float8 AS size`);
   const row = rows[0];
@@ -409,7 +409,7 @@ export async function rescanContents(
       rescan_requested_at = CASE WHEN s.state = 'clean' THEN clock_timestamp() END,
       generation = CASE WHEN s.generation >= 2147483647 THEN 0 ELSE s.generation + 1 END
     WHERE s.organization_id = ${organizationId}::uuid AND s.state <> 'infected'
-      AND EXISTS (SELECT 1 FROM public.stored_files f
+      AND EXISTS (SELECT 1 FROM public.stored_contents f
                   WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256)`);
   await tx.execute(sql`
     INSERT INTO public.file_scan_events (organization_id, id, kind, queued, actor)
@@ -464,7 +464,7 @@ export async function scanCounts(
         WHEN s.state = 'failed' AND s.next_attempt_at IS NULL THEN 'failedTooLarge'
         ELSE s.state END AS bucket,
       count(*)::integer AS n
-    FROM (SELECT f.sha256, max(f.byte_size) AS size FROM public.stored_files f
+    FROM (SELECT f.sha256, max(f.byte_size) AS size FROM public.stored_contents f
           WHERE f.organization_id = ${organizationId}::uuid GROUP BY f.sha256) c
     LEFT JOIN public.file_scans s
       ON s.organization_id = ${organizationId}::uuid AND s.sha256 = c.sha256
@@ -473,7 +473,7 @@ export async function scanCounts(
     SELECT 'rescanning', count(*)::integer FROM public.file_scans s
     WHERE s.organization_id = ${organizationId}::uuid AND s.state = 'clean'
       AND s.rescan_requested_at IS NOT NULL
-      AND EXISTS (SELECT 1 FROM public.stored_files f
+      AND EXISTS (SELECT 1 FROM public.stored_contents f
                   WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256)`);
   const count = (bucket: string): number =>
     rows.filter((r) => r.bucket === bucket).reduce((n, r) => n + r.n, 0);
