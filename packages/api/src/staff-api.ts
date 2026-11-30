@@ -761,8 +761,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   ): Promise<unknown> {
     const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
     if (
-      (streaming.get(keys[0] ?? "") ?? 0) >= downloadLimits.perSession ||
-      (streaming.get(keys[1] ?? "") ?? 0) >= downloadLimits.perUser
+      streaming.count(keys[0] ?? "") >= downloadLimits.perSession ||
+      streaming.count(keys[1] ?? "") >= downloadLimits.perUser
     ) {
       throw new Refusal(429, "too_many_downloads");
     }
@@ -779,7 +779,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     }
     const { file, open } = result.value;
     return fileReply({
-      body: counted(keys, open),
+      body: streaming.wrap(keys, open),
       size: file.size,
       mediaType: file.mediaType,
       fileName: file.name,
