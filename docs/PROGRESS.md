@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:52 CT — W24 — S-095c Removing a two-site accession's deed scan: a manager of either site may
+- Result: built, not reviewed (the merge trains merge it)
+- What changed: branch autopilot/S-095c (f83ec48e): a test of John's rule (17:43 CT) and its note in D-130. The rule is what the code already did, so nothing else changed.
+- Decisions: D-130 amended
+- Review: n/a (Stage 2b: reviewed later)
+- Gate: not run in full; the deed-file API tests pass (8); lint, Prettier clean
+- Next: the next not-started task
+
 ## 2026-11-30 17:51 CT — W24 — T-076a Loans and condition checks: staff API routes
 - Result: built, not reviewed (the merge trains merge it)
 - What changed: branch autopilot/T-076a (12949f04): ten routes for T-018b's loan and condition-check operations in packages/api/src/loans-api.ts, mounted in staff-api.ts; one 404 for every loan that isn't the person's. T-076 split into T-076a (this) and T-076b (the screens and the rest).
