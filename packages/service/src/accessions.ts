@@ -105,7 +105,10 @@ export interface DonorContactView {
 
 export interface AccessionPage {
   readonly accessions: readonly AccessionView[];
-  /** The `before` for the next page, or null when this one wasn't full. */
+  /**
+   * The `before` for the next page (the last accession shown), or null when
+   * this page wasn't full: only the last page is short (S-083).
+   */
   readonly next: string | null;
 }
 
@@ -259,7 +262,14 @@ const BAD_VERSION = (): Refusal =>
     "Give the version you edited (a whole number) as expectedVersion.",
   );
 
-export function accessionOperations(run: Runner): AccessionOperations {
+/** A thrown error's SQLSTATE (own data property only), if any. */
+function sqlStateOf(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const d = Object.getOwnPropertyDescriptor(error, "code");
+  return d !== undefined && typeof d.value === "string" ? d.value : undefined;
+}
+
+export function accessionOperations(run: Runner, listTimeoutMs = 5_000): AccessionOperations {
   /** The person's access, if they hold `permission` for accessions. */
   async function allowed(
     tx: Queryable,
@@ -494,18 +504,29 @@ export function accessionOperations(run: Runner): AccessionOperations {
         if (before !== undefined && !isRecordId(before)) {
           return refusal(["page", "before"], "invalid_id", "before is an accession ID.");
         }
-        const rows = await listAccessions(tx, who.organizationId, {
-          ...(before === undefined ? {} : { before }),
-        });
-        // Only those connected to the person's sites (S-059a); the page's
-        // `next` still follows the rows read, so paging goes on past them.
+        // Only those connected to the person's sites (S-059a, D-148),
+        // chosen by the statement that reads the page (S-083): every row
+        // read is shown, so `next` is always an accession the person sees,
+        // a page is short only at the end, and a `before` naming another
+        // site's accession reads as one naming none.
         const sites = donorSites(may.access, "donors.view");
-        const shown: StoredAccession[] = [];
-        for (const row of rows) {
-          if (await connected(tx, who.organizationId, sites, row.definition)) shown.push(row);
+        // As the audit trail (D-117): a statement_timeout for the list's
+        // own statement, which reads what is filed below each accession.
+        await tx.rows(sql`SELECT set_config('statement_timeout', ${String(listTimeoutMs)}, true)`);
+        let rows: readonly StoredAccession[];
+        try {
+          rows = await listAccessions(tx, who.organizationId, {
+            ...(before === undefined ? {} : { before }),
+            ...(sites === "all" ? {} : { sites: [...sites].sort() }),
+          });
+        } catch (error) {
+          if (sqlStateOf(error) === "57014") {
+            return refusal([], "timeout", "Reading the accessions took too long and was stopped.");
+          }
+          throw error;
         }
         // As stored: core checked each one when it was saved.
-        const out = shown.map((row) => view(row, row.definition as Accession));
+        const out = rows.map((row) => view(row, row.definition as Accession));
         const last = rows.at(-1);
         return {
           ok: true,
