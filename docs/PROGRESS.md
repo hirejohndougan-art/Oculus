@@ -2,13 +2,6 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
-## 2026-11-30 17:27 CT — W21 — S-099 Site passwords in the admin: a site locked while someone works in it (built and taken through Stage 2), and S-069a EAD reader: later versions, EAD 1.0, a wrong encoding label and `descgrp` (Stage 2)
-- Result: done (S-099 built, reviewed and merged; S-069a reviewed and merged), one gate for both under the merge lock
-- What changed: **S-099** (admin only): `onRefusal` in the admin's api.ts and `asksForLocksAgain` (SiteLock.tsx) ask `GET /api/site-locks` again, as a background read, after any 403 or 404; Frame.tsx keeps a locked site's screens mounted, `hidden` and `inert`, behind the password page, and RecordEditor's leave prompt is drawn above it (`frame/kept.ts`); the unlock field carries a wrong password's message (`aria-invalid`, focus back); `not_protected` said plainly; `e2e/site-lock.spec.ts` and `makeLockedSite` (e2e/helpers.ts). 4 new screen tests and one end-to-end test. **S-069a** (core only): W14b's branch with main; review fixes in xml-tree.ts (`encoding_mismatch`'s message) and ead-read.ts (`isEad1` looks in every component), each with a test that failed before.
-- Decisions: D-128 amended for S-099 (no new number); none for S-069a
-- Review: S-099 light (admin screens calling existing routes, a test helper; the server is unchanged). Bug check found and fixed, each with a test: the re-ask as an ordinary read kept an idle session alive (three idle sign-out tests failed), so it is a background read; a refusal inside the two quiet seconds was never asked about, so one trailing question; a hidden editor's "Leave without saving?" blocked every navigation unseen, so it is drawn above the password page. S-069a full: independent subagent review, safe to merge (no leak from a staff-only `descgrp` in 399 tried reads, no backtracking, DOCTYPE never applied), four minor findings: three fixed, the namespace edge cases left and written on the task's line.
-- Gate: PASS · tests_passing 6049 (main's 6039 plus S-099's 4 and S-069a's 6) · npm audit clean. The full gate ran while W21 held the merge lock, on the two branches merged together with main.
-- Next: W21 goes back to reviewing built branches. For John: S-099's item 4 (unlocks in the audit trail).
 
 ## 2026-11-30 17:30 CT — W25 — S-068 Validate EAD3 exports against the EAD3 schema in the tests
 - Result: built, not reviewed for Stage 2b's purposes (W25 built it, finished a full review and passed the gate, then stopped before merging on John's 17:17 CT instruction; the trains merge integrate-S-068)
