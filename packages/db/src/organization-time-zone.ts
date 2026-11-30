@@ -27,6 +27,8 @@ export function looksLikeTimeZone(value: unknown): value is string {
  */
 export async function isKnownTimeZone(db: Queryable, value: unknown): Promise<boolean> {
   if (!looksLikeTimeZone(value)) return false;
+  // Always allowed, as the trigger allows it without looking it up.
+  if (value === "UTC") return true;
   const known = await db.rows(
     sql`SELECT 1 FROM pg_catalog.pg_timezone_names WHERE name = ${value}`,
   );

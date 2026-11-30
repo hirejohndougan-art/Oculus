@@ -565,7 +565,9 @@ export async function setUpFirstInstall(
         VALUES (${userId}::uuid, ${email}, ${displayName}, ${hash}, true, true)`);
       must(await insertOrganization(tx, organization.value));
       // Stamped as the first system manager's choice, like a later change.
-      // (UTC is what a new organization has: nothing to write.)
+      // (UTC is what a new organization has: nothing to write. Setup runs
+      // after every migration; on a schema from before 0029 a zone other
+      // than UTC fails here and nothing is saved.)
       if (timeZone !== undefined && timeZone !== "UTC") {
         must(await writeOrganizationTimeZone(tx, organizationId, timeZone, userId));
       }

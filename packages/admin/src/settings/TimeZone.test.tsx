@@ -100,12 +100,23 @@ describe("time zone settings", () => {
       await user.click(screen.getByRole("button", { name: "Change the time zone" }));
       expect(await screen.findByText(/Type a time zone as an area and a place/)).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Change it" })).toBeNull();
+      // Focus is back on the field, marked invalid and described by the
+      // message, so the refusal is read out (review).
+      expect(document.activeElement).toBe(field());
+      expect(field().getAttribute("aria-invalid")).toBe("true");
+      const described = (field().getAttribute("aria-describedby") ?? "").split(" ");
+      expect(
+        described.some((id) =>
+          document.getElementById(id)?.textContent.includes("Type a time zone as an area"),
+        ),
+      ).toBe(true);
     }
     // The zone it already has: said so, not sent.
     await user.clear(field());
     await user.type(field(), "UTC");
     await user.click(screen.getByRole("button", { name: "Change the time zone" }));
     expect(await screen.findByText("The time zone is already UTC.")).toBeTruthy();
+    expect(document.activeElement).toBe(field());
     await user.clear(field());
     await user.type(field(), "Europe/London");
     await user.click(screen.getByRole("button", { name: "Change the time zone" }));

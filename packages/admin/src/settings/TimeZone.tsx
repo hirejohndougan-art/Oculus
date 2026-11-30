@@ -11,7 +11,7 @@
  * What the panel offers is fixed when it opens, as in Publishing: editing
  * the field or a refetch meanwhile doesn't change what confirming sends.
  */
-import { useState, type SubmitEvent } from "react";
+import { useRef, useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useOutletContext } from "react-router";
 import { api } from "../api";
@@ -91,6 +91,7 @@ export function TimeZoneSettings() {
     },
   });
   const reauth = useReauthenticated("To change the time zone");
+  const form = useRef<HTMLFormElement>(null);
   if (read.data === undefined) {
     return read.error === null ? <p role="status">Loading…</p> : <Problems error={read.error} />;
   }
@@ -99,18 +100,28 @@ export function TimeZoneSettings() {
   const here = browserTimeZone();
   const busy = change.isPending || target !== undefined || reauth.form !== null;
 
+  /**
+   * A refusal made here goes under the field, and focus goes back to the
+   * field, so the message is read out with it (the field's error text is
+   * not a live region; review).
+   */
+  function refuse(message: string) {
+    setProblem(message);
+    form.current?.querySelector<HTMLInputElement>('input[name="timeZone"]')?.focus();
+  }
+
   function ask(zone: string) {
     const wanted = zone.trim();
     setChangedTo(undefined);
     change.reset();
     if (!looksLikeTimeZone(wanted)) {
-      setProblem(
+      refuse(
         "Type a time zone as an area and a place, such as America/Chicago or Europe/London, or UTC.",
       );
       return;
     }
     if (wanted === timeZone) {
-      setProblem(`The time zone is already ${timeZone}.`);
+      refuse(`The time zone is already ${timeZone}.`);
       return;
     }
     setProblem(undefined);
@@ -133,7 +144,7 @@ export function TimeZoneSettings() {
           <Note tone="amber">
             The time zone is {timeZone}, but the database no longer knows that name, so Oculus can’t
             tell what day it is there. Until a current name is chosen below, records can’t be
-            published.
+            published or shown on the public sites.
           </Note>
         ) : (
           <Note tone="blue">
@@ -149,7 +160,12 @@ export function TimeZoneSettings() {
           )}
         </div>
       </section>
-      <form className={records.panel} onSubmit={submit} aria-labelledby="time-zone-change">
+      <form
+        ref={form}
+        className={records.panel}
+        onSubmit={submit}
+        aria-labelledby="time-zone-change"
+      >
         <h2 id="time-zone-change" className={records.sectionTitle}>
           Change the time zone
         </h2>
@@ -207,7 +223,8 @@ export function TimeZoneSettings() {
         <p>
           From then on, {me.organizationName}’s day begins and ends in {target}. A record held back
           until a date becomes public when that day begins there, which can be some hours earlier or
-          later than it is now.
+          later than it is now. Records already public or held back are brought into line at the
+          next daily check of access restrictions.
         </p>
       </ConfirmPanel>
       {reauth.form}
