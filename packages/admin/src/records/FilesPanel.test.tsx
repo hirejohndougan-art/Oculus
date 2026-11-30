@@ -331,6 +331,32 @@ describe("the files panel", () => {
 describe("virus scans (S-040)", () => {
   const scanned = (scan: string, over: Partial<typeof PHOTO> = {}) => ({ ...PHOTO, ...over, scan });
 
+  it("says a released file waits for a scanner where none is set up, and doesn't keep asking", async () => {
+    // S-084: released from quarantine, never found clean since, no scanner here.
+    const stalled = (scan: string) =>
+      ({ ...PHOTO, scan, scanQueued: false, scanStalled: true }) as Parameters<
+        typeof scanPollMs
+      >[0][number];
+    expect(scanPollMs([stalled("pending")])).toBeUndefined();
+    expect(scanPollMs([stalled("failed")])).toBeUndefined();
+    // Another file's scan is still waited for.
+    expect(scanPollMs([stalled("pending"), { ...stalled("pending"), scanStalled: false }])).toBe(
+      SCAN_POLL_MS,
+    );
+    fakeServer({
+      [LIST]: [200, { files: [{ ...scanned("pending"), scanStalled: true }], maxFileBytes: 1000 }],
+    });
+    show(false);
+    const table = await screen.findByRole("table", { name: "Files on this record" });
+    expect(within(table).getByText("Waiting for a scanner")).toBeTruthy();
+    expect(within(table).queryByText("Scanning…")).toBeNull();
+    expect(
+      within(table).getByText(/Released from quarantine: download once a virus scanner is set up/),
+    ).toBeTruthy();
+    expect(within(table).queryByRole("link", { name: "Download photo.jpg" })).toBeNull();
+    expect(within(table).queryByRole("button", { name: "Preview photo.jpg" })).toBeNull();
+  });
+
   it("shows each file's scan as a pill, and offers only clean files", async () => {
     const files = [
       scanned("clean", { id: "71111111-1111-4111-8111-111111111111", name: "clean.jpg" }),

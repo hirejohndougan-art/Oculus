@@ -67,7 +67,7 @@ export type {
   StoreMarker,
 } from "./file-store.js";
 export { MAX_THUMBNAIL_SOURCE_BYTES, VIEW_HEADER_BYTES } from "./files.js";
-export { shownScanState } from "./files.js";
+export { scanStalled, shownScanState } from "./files.js";
 export {
   CLAMD_DEFAULT_STREAM_MAX_BYTES,
   DEFAULT_CHUNK_BYTES,

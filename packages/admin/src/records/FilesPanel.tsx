@@ -54,6 +54,11 @@ export interface StoredFileEntry {
   readonly scan?: ScanState;
   /** A scan of it is queued to run (again) by itself. */
   readonly scanQueued?: boolean;
+  /**
+   * Released from quarantine and waiting for a scan no scanner on this
+   * server will run (S-084): withheld, and not worth reading again.
+   */
+  readonly scanStalled?: boolean;
 }
 
 /** How often the list is read again while a new upload is being scanned. */
@@ -63,10 +68,13 @@ export const SCAN_RETRY_POLL_MS = 30_000;
 
 /** How soon to read the list again for its scans, or `undefined` for not. */
 export function scanPollMs(files: readonly StoredFileEntry[]): number | undefined {
-  if (files.some((f) => f.scan === "pending")) return SCAN_POLL_MS;
+  if (files.some((f) => f.scan === "pending" && f.scanStalled !== true)) return SCAN_POLL_MS;
   if (
     files.some(
-      (f) => (f.scan === "failed" || f.scan === "not_yet_scanned") && f.scanQueued === true,
+      (f) =>
+        (f.scan === "failed" || f.scan === "not_yet_scanned") &&
+        f.scanQueued === true &&
+        f.scanStalled !== true,
     )
   ) {
     return SCAN_RETRY_POLL_MS;
@@ -96,8 +104,15 @@ const SCAN_PILLS: Readonly<Record<ScanState, { readonly label: string; readonly 
 };
 
 /** The file's scan as DESIGN.md's pill. */
-export function ScanPill(props: { readonly scan: ScanState | undefined }) {
-  const pill = SCAN_PILLS[props.scan ?? "not_scanned"];
+export function ScanPill(props: {
+  readonly scan: ScanState | undefined;
+  /** Released, and no scanner here to scan it: said instead of "Scanning…". */
+  readonly stalled?: boolean;
+}) {
+  const pill =
+    props.stalled === true
+      ? { label: "Waiting for a scanner", tone: styles.amber }
+      : SCAN_PILLS[props.scan ?? "not_scanned"];
   return <span className={`${styles.pill} ${pill.tone}`}>{pill.label}</span>;
 }
 
@@ -107,6 +122,10 @@ const WITHHELD: Readonly<Record<string, string>> = {
   failed: "Download once a scan succeeds",
   infected: "Quarantined: can't be downloaded",
 };
+
+/** For a released file on a server with no scanner (S-084). */
+const STALLED =
+  "Released from quarantine: download once a virus scanner is set up and finds it clean";
 
 interface FileListReply {
   readonly files: readonly StoredFileEntry[];
@@ -570,7 +589,7 @@ export function FilesPanel(props: Props) {
                     <td>{f.mediaType}</td>
                     <td>{whenText(f.createdAt)}</td>
                     <td>
-                      <ScanPill scan={f.scan} />
+                      <ScanPill scan={f.scan} stalled={f.scanStalled === true} />
                     </td>
                     <td>
                       <div className={styles.fileActions}>
@@ -583,7 +602,9 @@ export function FilesPanel(props: Props) {
                             Download {f.name}
                           </a>
                         ) : (
-                          <span className={styles.meta}>{WITHHELD[f.scan ?? ""] ?? ""}</span>
+                          <span className={styles.meta}>
+                            {f.scanStalled === true ? STALLED : (WITHHELD[f.scan ?? ""] ?? "")}
+                          </span>
                         )}
                         {props.canUpload ? (
                           <Button

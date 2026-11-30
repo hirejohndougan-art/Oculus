@@ -408,6 +408,19 @@ describe("releasing a false positive", () => {
       const r = await send(to, content(file), { as: "cataloger" });
       expect([r.status, r.json]).toEqual([409, { error: "scan_failed" }]);
     }
+    // The list says which server has nothing to scan it with (S-084): only
+    // there is asking again later no use.
+    for (const [to, stalled] of [
+      [plain.base, true],
+      [scanned.base, false],
+    ] as const) {
+      const list = await send(to, `/api/records/${asset}/files`, { as: "cataloger" });
+      expect(list.status, list.body.toString()).toBe(200);
+      const listed = (list.json.files as { id: string; scan: string; scanStalled: boolean }[]).find(
+        (f) => f.id === file,
+      );
+      expect([listed?.scan, listed?.scanStalled]).toEqual(["failed", stalled]);
+    }
     // Scanned again and clean: served by both.
     clamd.mode = "ok";
     const again = await send(scanned.base, "/api/system/file-scans/rescan", {
@@ -422,6 +435,11 @@ describe("releasing a false positive", () => {
     for (const to of [plain.base, scanned.base]) {
       expect((await send(to, content(file), { as: "cataloger" })).status).toBe(200);
     }
+    const after = await send(plain.base, `/api/records/${asset}/files`, { as: "cataloger" });
+    expect(
+      (after.json.files as { id: string; scanStalled: boolean }[]).find((f) => f.id === file)
+        ?.scanStalled,
+    ).toBe(false);
     clamd.mode = "detect";
   });
 
