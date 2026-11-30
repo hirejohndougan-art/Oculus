@@ -3,6 +3,15 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
+
+## 2026-11-30 17:47 CT — F4 — S-101a and S-096b (built; Stage 2b)
+- Result: built, not reviewed (two tasks, for the merge trains)
+- What changed: S-101a (integrate-S-101a): tests only, 8 added, for S-081's review: each streaming route hands its deadline and release to the reply, a staff download's count is freed when the service throws or the request is cut off, bursts on an accession's files and a site's logo, and the server's catch before a reply is taken over. S-096b (autopilot/S-096b a3862064, on integrate-S-096a): the record read carries the mark of an unconfirmed imported staff-only unit (or a unit under one) for people who may edit or publish it; the edit screen says so and Publish asks before it sends the confirmation.
+- Decisions: a note under D-188 (who is told: may edit or publish, never read-only). S-096b2 filed (the mark in lists).
+- Review: S-101a's light review was stopped by Stage 2b after its bug check (one flaky test fixed); S-096b not reviewed.
+- Gate: not run in full on either (S-101a's run was stopped in its test step); the packages' own tests, type check, lint and Prettier pass.
+- Next: the merge trains take both; S-078 once T-080f2 and T-088j3 are on main
+
 ## 2026-11-30 17:58 CT — W19 — T-084a2b1 Site Design: focus, a failed reload, a waiting logo, the theme's swatch, tests
 - Result: built, not reviewed
 - What changed: "Load their version" says when it fails and, when it works, says so where focus goes; Cancel gives focus back; a logo waiting for its virus scan is read again by itself; nothing typed during a save is lost unnoticed (the fields wait); tests for the Themes tab's and the logo description's conflict paths and a successful upload. Branch autopilot/T-084a2b1 (77155a2), on autopilot/T-084a2a. T-084a2b split into T-084a2b1 and T-084a2b2.
