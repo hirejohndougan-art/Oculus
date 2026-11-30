@@ -104,7 +104,7 @@ describe("who sees Design", () => {
     expect(within(sidebar).queryByRole("link", { name: "Design" })).toBeNull();
   });
 
-  it("has the six tabs", async () => {
+  it("has its tabs", async () => {
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
       [`GET /api/sites/${SITE_1}/header-footer`]: [
@@ -125,6 +125,8 @@ describe("who sees Design", () => {
       "Theme settings",
       "Page templates",
       "Headers and Footers",
+      "News",
+      "Events",
     ]);
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`${DESIGN}/themes`);
@@ -522,6 +524,175 @@ describe("menus (T-084c)", () => {
     await userEvent.click(within(lantern).getByRole("button", { name: "Remove" }));
     expect(screen.queryByRole("group", { name: "Main menu: Lantern" })).toBeNull();
     expect(screen.getAllByText("No links yet.")).toHaveLength(2);
+  });
+});
+
+describe("news and events (T-088j4)", () => {
+  const POST = {
+    id: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+    post: {
+      title: "The reading room reopens",
+      slug: "reopens",
+      date: "2026-12-01",
+      paragraphs: ["Open again.", "From 9 to 5."],
+    },
+    state: "published",
+    version: 3,
+  };
+
+  it("lists posts, edits one from its version, writes a new one, and deletes after asking", async () => {
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/news`]: [200, { posts: [POST] }],
+      [`PUT /api/sites/${SITE_1}/news/${POST.id}`]: (put) => [
+        200,
+        { post: { ...POST, post: put.body, version: 4 } },
+      ],
+      [`POST /api/sites/${SITE_1}/news`]: (post) => [
+        201,
+        { post: { ...POST, id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", post: post.body } },
+      ],
+      [`DELETE /api/sites/${SITE_1}/news/${POST.id}`]: [200, { deleted: true }],
+    });
+    renderAt(`${DESIGN}/news`);
+    const row = await screen.findByRole("group", { name: "Post: The reading room reopens" });
+    expect(within(row).getByText(/2026-12-01 · \/news\/reopens · Published/)).toBeTruthy();
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    const text = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Text/ });
+    expect(text.value).toBe("Open again.\n\nFrom 9 to 5.");
+    await userEvent.click(screen.getByRole("button", { name: /Shown/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /Draft/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Save the post" }));
+    expect(await screen.findByText("Post saved.")).toBeTruthy();
+    const put = sent.find((x) => x.method === "PUT");
+    expect(put?.headers["if-match"]).toBe('"v3"');
+    expect(put?.body).toEqual({ ...POST.post, state: "draft" });
+    // A new one.
+    await userEvent.click(screen.getByRole("button", { name: "Write a post" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "Winter hours");
+    await userEvent.type(screen.getByRole("textbox", { name: /Address/ }), "winter-hours");
+    const date = screen.getByRole("textbox", { name: /Date/ });
+    await userEvent.clear(date);
+    await userEvent.type(date, "2026-12-15");
+    await userEvent.type(screen.getByRole("textbox", { name: /Text/ }), "Closed <Mondays>.");
+    await userEvent.click(screen.getByRole("button", { name: "Save the post" }));
+    await screen.findByText("Post saved.");
+    expect(sent.find((x) => x.method === "POST")?.body).toEqual({
+      title: "Winter hours",
+      slug: "winter-hours",
+      date: "2026-12-15",
+      paragraphs: ["Closed <Mondays>."],
+      state: "draft",
+    });
+    // Deleting asks first.
+    const again = await screen.findByRole("group", { name: "Post: The reading room reopens" });
+    await userEvent.click(within(again).getByRole("button", { name: "Delete" }));
+    expect(sent.some((x) => x.method === "DELETE")).toBe(false);
+    await userEvent.click(
+      within(again).getByRole("button", { name: "Delete The reading room reopens for good" }),
+    );
+    await waitFor(() => {
+      expect(sent.find((x) => x.method === "DELETE")?.headers["if-match"]).toBe('"v3"');
+    });
+  });
+
+  it("shows the server's reasons by the field", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/news`]: [200, { posts: [] }],
+      [`POST /api/sites/${SITE_1}/news`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["slug"],
+              code: "slug_taken",
+              message: "Another news post on this site has this address.",
+            },
+          ],
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/news`);
+    await userEvent.click(await screen.findByRole("button", { name: "Write a post" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save the post" }));
+    expect(
+      (await screen.findAllByText(/Another news post on this site has this address/)).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("adds an event with times sent as UTC, and imports another site's", async () => {
+    const OTHER = {
+      sourceSiteId: "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f",
+      eventId: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      site: "An invented museum",
+      organization: "Invented Museum Society",
+      event: {
+        title: "A quilt show",
+        startsAt: "2026-12-20T15:00:00.000Z",
+        endsAt: "2026-12-20T20:00:00.000Z",
+        paragraphs: [],
+      },
+    };
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/events`]: [200, { events: [] }],
+      [`GET /api/sites/${SITE_1}/events/importable`]: [200, { events: [OTHER] }],
+      [`POST /api/sites/${SITE_1}/events`]: (post) => [
+        201,
+        {
+          event: {
+            id: "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+            event: post.body,
+            state: "draft",
+            importedFrom: null,
+            version: 1,
+          },
+        },
+      ],
+      [`POST /api/sites/${SITE_1}/events/import`]: [
+        201,
+        {
+          event: {
+            id: "3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a",
+            event: OTHER.event,
+            state: "draft",
+            importedFrom: { site: OTHER.site },
+            version: 1,
+          },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/events`);
+    await userEvent.click(await screen.findByRole("button", { name: "Add an event" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "A lantern talk");
+    const starts = screen.getByLabelText<HTMLInputElement>("Starts");
+    expect(starts.type).toBe("datetime-local");
+    await userEvent.type(starts, "2026-12-10T12:00");
+    await userEvent.type(screen.getByLabelText("Ends"), "2026-12-10T13:30");
+    await userEvent.click(screen.getByRole("button", { name: "Save the event" }));
+    expect(await screen.findByText("Event saved.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "POST" && x.path.endsWith("/events"))?.body).toEqual({
+      title: "A lantern talk",
+      startsAt: new Date("2026-12-10T12:00").toISOString(),
+      endsAt: new Date("2026-12-10T13:30").toISOString(),
+      paragraphs: [],
+      state: "draft",
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Show other sites' events" }));
+    const offered = await screen.findByRole("list", { name: "Other sites' events" });
+    expect(
+      within(offered).getByText(/An invented museum \(Invented Museum Society\)/),
+    ).toBeTruthy();
+    await userEvent.click(within(offered).getByRole("button", { name: "Import A quilt show" }));
+    expect(
+      await screen.findByText("A quilt show imported as a draft of this site's own."),
+    ).toBeTruthy();
+    expect(sent.find((x) => x.path.endsWith("/events/import"))?.body).toEqual({
+      sourceSiteId: OTHER.sourceSiteId,
+      eventId: OTHER.eventId,
+    });
   });
 });
 

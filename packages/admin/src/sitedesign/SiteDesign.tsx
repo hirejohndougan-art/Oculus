@@ -18,6 +18,9 @@
  * - **Page templates** (T-084e): each kind of page's layout.
  * - **Headers and Footers** (T-084f1, D-161): the site's one header and
  *   one footer as blocks, saved as a draft; HeadersFootersTab.tsx.
+ * - **News** and **Events** (T-088j4, D-176): posts and events, each saved
+ *   on its own as a draft or published, and other sites' events imported
+ *   (D-028); NewsEventsTabs.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
  *   the live settings; a bar above the tabs says what isn't published yet
@@ -43,6 +46,7 @@ import { MenusTab, siteMenusKey } from "./MenusTab";
 import { StarterThemes } from "./StarterThemes";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
+import { EventsTab, NewsTab } from "./NewsEventsTabs";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -72,6 +76,8 @@ export const TABS = [
   { path: "theme-settings", label: "Theme settings" },
   { path: "page-templates", label: "Page templates" },
   { path: "headers-footers", label: "Headers and Footers" },
+  { path: "news", label: "News" },
+  { path: "events", label: "Events" },
 ] as const;
 
 export function siteThemeKey(siteId: string) {
@@ -172,6 +178,10 @@ export function SiteDesign() {
           current={drafts.data.draft.theme?.settings ?? theme.data.settings}
           draft={drafts.data.draft.theme?.settings ?? null}
         />
+      ) : known.path === "news" ? (
+        <NewsTab siteId={siteId} />
+      ) : known.path === "events" ? (
+        <EventsTab siteId={siteId} />
       ) : (
         <HeadersFootersTab
           siteId={siteId}
