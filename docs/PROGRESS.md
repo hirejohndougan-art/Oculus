@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:32 CT — W23 — T-088d2 Legal pages: starter wording (a draft for John and his attorney)
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/T-088d2 (c642b7dd), base main: docs/LEGAL_PAGES.md, draft wording for the privacy notice, terms of use and accessibility statement, written from what the public sites do (no tracking or script; the two functional cookies; the map provider; forms; the deed form), with a table tying each sentence to its decision. Nothing in the product offers it.
+- Decisions: none (D-170 stands: no starter wording ships until John approves)
+- Review: n/a
+- Gate: not run (a document only); Prettier clean
+- Next: **needs John:** read section 6 of docs/LEGAL_PAGES.md (nine points) and pass the draft to the attorney; then a task to offer approved wording in the Pages tab
+
 ## 2026-11-30 17:32 CT — W20 — S-095b1 Deed scans attached and removed in the audit trail (Stage 2b)
 - Result: built, not reviewed
 - What changed: branch autopilot/S-095b1 (f7cf2a0a, on main): the audit trail shows a deed scan attached to or removed from an accession (until now no screen showed a removal), to people with donors.view on every site, by accession number only. S-095b split: the deed log's lines are S-095b2, after T-066c merges.
