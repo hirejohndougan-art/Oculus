@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:14 CT — F3 — S-082 Files added to a published asset: held by the approval step (Stage 2)
+- Result: done (built, reviewed, merged)
+- What changed: merged integrate-S-082. While the approval step is on, a file added to a published asset waits for someone who may publish it (the database writes the hold; the public record, downloads, IIIF and manifests leave the file out), and taking a public file off waits the same way; staff routes for the waiting list and the decisions; the files panel and the review queue show waiting files with Approve and Reject (asked first when it removes the file); a published record's upload control says files go public; the share screen says an accepted item follows its home site. Migration 0138 (0132 on the branch; main had reached 0133).
+- Decisions: D-181
+- Review: full. Independent subagent (the diff, the task line, AUTOPILOT's instruction): no way found for a held file to reach public output, no data loss; three should-fix findings fixed with tests (a waiting removal blocked later removals for ever once the asset was withdrawn or the step off; Reject and Take back removed an upload in one click; the IIIF test asked a route that doesn't exist) and a guard test widened. Bug and security check: lock order, permissions, CSRF, the 404s. Left as S-112, one of them for John (should a publisher's take-down of a public file be one step?).
+- Gate: PASS · tests_passing 6077 at the second full run (floor 6010) · npm audit clean. Main moved during it; after the last merge only build, type check, lint, Prettier and 361 affected tests were run again (U-009 runs the whole gate on main). Baseline raised to main's 6021 plus this branch's 22.
+- Next: the next not-started fix (S-085b or S-086b); S-040a's migration, when it merges, must keep 0138's condition in `public_record_files` (noted in SPRINT.md)
+
 ## 2026-11-30 17:08 CT — W14b — S-069a EAD reader: later versions, EAD 1.0, a wrong encoding label and descgrp
 - Result: built, not reviewed (branch autopilot/S-069a, df717d2)
 - What changed: core only. A namespace like `https://archivists.org/ns/ead/v4` is refused as an unsupported version; a UTF-8 file whose first line says UTF-16 gets a plain message (`encoding_mismatch`); an EAD 1.0 file is read by the 2002 rules with an `ead_1_0` warning; the notes inside EAD 2002's `descgrp` are read as the unit's own, a staff-only group's notes kept staff-only. S-069 split: the rest is S-069b.
