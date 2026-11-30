@@ -564,3 +564,5 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+export { readPublicRecordFiles } from "./public-files.js";
+export type { PublicFile } from "./public-files.js";
