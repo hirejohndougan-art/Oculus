@@ -3,7 +3,12 @@
  * reviewed before they are published, and the switch that turns the step on
  * or off. The server decides who may: system managers only, with a recent
  * sign-in, which is asked for here when the server wants one. Turning it
- * on or off is confirmed in the page first, saying what changes.
+ * on or off is confirmed in the page first, saying what changes. The step
+ * belongs to the signed-in organization, which the page names.
+ *
+ * What the panel offers is fixed when it opens (S-085a review): if the
+ * setting changes meanwhile (another manager, a refetch), confirming still
+ * sends what was asked, never the opposite.
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,8 +16,9 @@ import { api } from "../api";
 import { Button, Note } from "../components/ui";
 import { ConfirmPanel } from "../records/controls";
 import records from "../records/Records.module.css";
+import { useOutletContext } from "react-router";
 import { useReauthenticated } from "../people/Reauth";
-import { Problems } from "./Settings";
+import { Problems, type SettingsContext } from "./Settings";
 
 /** What `GET` and `PUT /api/organization/approval-step` answer. */
 interface ApprovalStep {
@@ -32,8 +38,11 @@ function dayOf(iso: string): string | undefined {
 
 export function PublishingSettings() {
   const queries = useQueryClient();
-  const [confirming, setConfirming] = useState(false);
-  const [changed, setChanged] = useState(false);
+  const { me } = useOutletContext<SettingsContext>();
+  /** The value the open panel would set; undefined while it is closed. */
+  const [target, setTarget] = useState<boolean>();
+  /** The value this person's last change set, for the note. */
+  const [changedTo, setChangedTo] = useState<boolean>();
   const read = useQuery({
     queryKey: APPROVAL_STEP_KEY,
     queryFn: () => api<ApprovalStep>("/api/organization/approval-step"),
@@ -44,8 +53,8 @@ export function PublishingSettings() {
         method: "PUT",
         body: { required },
       }),
-    onSuccess: (reply) => {
-      setChanged(true);
+    onSuccess: (reply, sent) => {
+      setChangedTo(sent);
       queries.setQueryData(APPROVAL_STEP_KEY, reply);
     },
   });
@@ -60,6 +69,7 @@ export function PublishingSettings() {
       <h2 id="review-step" className={records.sectionTitle}>
         Review before publishing
       </h2>
+      <p className={records.meta}>For {me.organizationName} only.</p>
       {required ? (
         <Note tone="green">
           The review step is on. A record is published only after it has been marked ready for
@@ -72,43 +82,45 @@ export function PublishingSettings() {
       )}
       {day === undefined ? null : <p className={records.meta}>Last changed on {day}.</p>}
       <div aria-live="polite">
-        {changed ? (
+        {changedTo === undefined ? null : (
           <Note tone="green">
-            {required ? "The review step is now on." : "The review step is now off."}
+            {changedTo ? "The review step is now on." : "The review step is now off."}
           </Note>
-        ) : null}
+        )}
       </div>
       <Problems error={change.error} />
       <div className={records.actions}>
         <Button
           variant="secondary"
-          isDisabled={change.isPending || confirming}
+          isDisabled={change.isPending || target !== undefined || reauth.form !== null}
           onPress={() => {
-            setChanged(false);
-            setConfirming(true);
+            setChangedTo(undefined);
+            setTarget(!required);
           }}
         >
           {required ? "Turn the review step off" : "Turn the review step on"}
         </Button>
       </div>
       <ConfirmPanel
-        isOpen={confirming}
-        title={required ? "Turn the review step off?" : "Turn the review step on?"}
-        confirmLabel={required ? "Turn it off" : "Turn it on"}
+        isOpen={target !== undefined}
+        title={target === true ? "Turn the review step on?" : "Turn the review step off?"}
+        confirmLabel={target === true ? "Turn it on" : "Turn it off"}
         busy={change.isPending}
         onCancel={() => {
-          setConfirming(false);
+          setTarget(undefined);
         }}
         onConfirm={() => {
-          setConfirming(false);
+          const sent = target;
+          setTarget(undefined);
+          if (sent === undefined) return;
           void reauth
             .run(async () => {
-              await change.mutateAsync(!required);
+              await change.mutateAsync(sent);
             })
             .catch(() => undefined);
         }}
       >
-        {required ? (
+        {target !== true ? (
           <p>
             Records can then be published straight from a draft again. Records and changes already
             waiting for review stay as they are until someone publishes or approves them.

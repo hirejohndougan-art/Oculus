@@ -172,8 +172,9 @@ export const ROUTES: RouteObject[] = [
               { path: "templates/:key/dublin-core", element: <DublinCoreScreen /> },
               { path: "new-template", element: <TemplateScreen isNew /> },
               { path: "sign-in", element: <SignInSettings /> },
-              // Virus scanning (S-040).
+              // The review step (S-085a).
               { path: "publishing", element: <PublishingSettings /> },
+              // Virus scanning (S-040).
               { path: "files", element: <FileScanSettings /> },
               // Software updates (T-060).
               { path: "updates", element: <Updates /> },

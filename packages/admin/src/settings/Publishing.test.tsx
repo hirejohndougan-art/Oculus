@@ -111,3 +111,25 @@ describe("publishing settings", () => {
     expect(screen.queryByText("The review step is now on.")).toBeNull();
   });
 });
+
+describe("review fixes (S-085a, Stage 2, W9)", () => {
+  it("names the organization it changes, and says what this person's change did", async () => {
+    const sent = server({
+      "GET /api/organization/approval-step": [200, ON],
+      "PUT /api/organization/approval-step": [200, OFF],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/publishing");
+    expect(await screen.findByText(/The review step is on\./)).toBeTruthy();
+    expect(screen.getByText("For Invented Archive only.")).toBeTruthy();
+    expect(
+      screen.getByText(/turning the review step on or off ask for your password/),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Turn the review step off" }));
+    await user.click(await screen.findByRole("button", { name: "Turn it off" }));
+    expect(await screen.findByText("The review step is now off.")).toBeTruthy();
+    expect(sent.filter((s) => s.method === "PUT").map((s) => s.body)).toEqual([
+      { required: false },
+    ]);
+  });
+});
