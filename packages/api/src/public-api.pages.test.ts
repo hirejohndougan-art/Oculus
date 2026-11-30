@@ -1,0 +1,315 @@
+// The public sites' server-built pages (T-080a, D-147, migration 0140)
+// through the real admin server: on a public host, a request for a page at
+// any path nothing answers gets the site's page-not-found page, the same
+// bytes every time, with the page policy (no script); a request for data
+// gets the JSON 404 as before; the site's stylesheet is drawn from its
+// chosen theme and adjustments; its logo is shown with its description and
+// sent from its public host. Every name, record and file is invented.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor, newSiteId } from "@oculus/core";
+import {
+  checkPublicReaderConnection,
+  grantPublicReaderRole,
+  openDatabase,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import type { FastifyInstance } from "fastify";
+import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
+import { pngOf } from "../../service/src/images.fixtures.js";
+import { loadAdminFiles } from "./admin-files.js";
+import { buildAdminServer } from "./admin-server.js";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { CSRF_HEADER } from "./staff-api.js";
+import { actorOf, fullSession, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+import { DEFAULT_LOOK, publicPages } from "./public-pages.js";
+
+const ADMIN = "http://localhost";
+const PUBLIC = "http://127.0.0.1";
+const BROWSER = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+
+let w: World;
+let reader: Database;
+let readerRole: string;
+let app: FastifyInstance;
+let dir: string;
+let filesDir: string;
+let token = "";
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+const get = (url: string, accept?: string, host = "127.0.0.1") =>
+  app.inject({
+    method: "GET",
+    url,
+    headers: { host, ...(accept === undefined ? {} : { accept }) },
+  });
+
+beforeAll(async () => {
+  w = await makeWorld();
+  readerRole = `oculus_t080a_reader_${newSiteId().slice(0, 8)}`;
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", readerRole));
+  } finally {
+    await server.close();
+  }
+  await w.db.transaction((q) => grantPublicReaderRole(q, readerRole));
+  const url = new URL(w.testDb.url);
+  url.username = readerRole;
+  reader = openDatabase(url.toString(), { max: 2 });
+  // The site's name, with characters that must be escaped.
+  await w.db.execute(sql`UPDATE public.sites SET name = 'Invented <Harbour> & Society'
+    WHERE id = ${w.a1}::uuid`);
+  dir = mkdtempSync(join(tmpdir(), "oculus-t080a-"));
+  writeFileSync(join(dir, "index.html"), "<!doctype html><title>Oculus admin</title>");
+  mkdirSync(join(dir, "assets"));
+  filesDir = mkdtempSync(join(tmpdir(), "oculus-t080a-files-"));
+  app = await buildAdminServer({
+    db: w.db,
+    publicDb: reader,
+    env: {
+      NODE_ENV: "development",
+      OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
+      OCULUS_ADMIN_ORIGIN: ADMIN,
+      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+      OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+      OCULUS_FILES_DIR: filesDir,
+    },
+    adminFiles: loadAdminFiles(dir),
+    log: () => undefined,
+  });
+  token = (await fullSession(w.db, w.root, w.a)).token;
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(filesDir, { recursive: true, force: true });
+  await reader.close();
+  await w.db.close();
+  await w.testDb.drop();
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", readerRole));
+  } finally {
+    await server.close();
+  }
+});
+
+describe("the page-not-found page on a public host", () => {
+  it("is the same page for every path nothing answers, with the page policy", async () => {
+    const first = await get("/no-such-page", BROWSER);
+    expect(first.statusCode).toBe(404);
+    expect(first.headers["content-type"]).toBe("text/html; charset=utf-8");
+    const csp = String(first.headers["content-security-policy"]);
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).not.toMatch(/script-src|unsafe-inline/);
+    expect(first.headers["x-content-type-options"]).toBe("nosniff");
+    expect(first.headers["cache-control"]).toBe("no-store");
+    expect(first.headers.vary).toBe("Accept");
+    expect(first.body.startsWith("<!doctype html>")).toBe(true);
+    expect(first.body).toContain("Page not found");
+    expect(first.body).toContain("Invented &lt;Harbour&gt; &amp; Society");
+    expect(first.body).not.toContain("<Harbour>");
+    expect(first.body).not.toMatch(/<script/i);
+    for (const path of ["/items/1", "/a/b/c", "/records/x/y/z", "/site.css/extra"]) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode, r.body]).toEqual([path, 404, first.body]);
+    }
+  });
+
+  it("leaves data requests, other hosts and other methods with the JSON replies", async () => {
+    for (const accept of [undefined, "application/json", "*/*"]) {
+      const r = await get("/no-such-page", accept);
+      expect([accept, r.statusCode, r.json()]).toEqual([accept, 404, { error: "not_found" }]);
+    }
+    const other = await get("/no-such-page", BROWSER, "unlisted.example.org");
+    expect(other.statusCode).toBe(404);
+    expect(other.body).not.toContain("Invented");
+    const post = await app.inject({
+      method: "POST",
+      url: "/no-such-page",
+      headers: { host: "127.0.0.1", origin: PUBLIC, accept: BROWSER },
+    });
+    expect(post.body).not.toContain("<!doctype html>");
+  });
+
+  it("reads the Host as the routes do: one that carries a path or a name and password is no site's", async () => {
+    for (const host of ["127.0.0.1/x", "127.0.0.1/x/", "user:pw@127.0.0.1", "127.0.0.1:81"]) {
+      const r = await get("/no-such-page", BROWSER, host);
+      expect([host, r.statusCode]).toEqual([host, r.statusCode === 400 ? 400 : 404]);
+      expect([host, r.body.includes("<!doctype html>"), r.body.includes("Invented")]).toEqual([
+        host,
+        false,
+        false,
+      ]);
+    }
+  });
+});
+
+describe("the site's stylesheet and logo", () => {
+  it("draws the default look until a theme is chosen, then the theme with its adjustments", async () => {
+    const before = await get("/site.css");
+    expect(before.statusCode).toBe(200);
+    expect(before.headers["content-type"]).toBe("text/css; charset=utf-8");
+    expect(before.body).toContain(`background:${DEFAULT_LOOK.colors.page}`);
+    const theme = {
+      format: "oculus-theme",
+      formatVersion: 1,
+      key: "invented-harbour",
+      name: "Invented Harbour",
+      version: "1.0.0",
+      license: "MIT",
+      colors: { ...DEFAULT_LOOK.colors, page: "#fbfaf6", headerBackground: "#0b2a44" },
+      fonts: { heading: "roboto", body: "open-sans", mono: "system-mono" },
+      text: { baseSize: 19, headingWeight: 700, headingCase: "none", navigationCase: "none" },
+      shape: { corner: 2, borderWidth: 1, shadow: "none", spacing: "compact" },
+      header: { style: "bar", rule: "none" },
+      footer: { rule: "thin" },
+      layouts: {
+        item: "side",
+        collection: "list",
+        findingAid: "tree",
+        search: "list",
+        entity: "side",
+        notFound: "standard",
+        restricted: "standard",
+        password: "standard",
+      },
+    };
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(await w.service.installTheme(as, theme, { expectedRevision: 0 }));
+    ok(
+      await w.service.saveSiteTheme(
+        as,
+        w.a1,
+        { themeKey: "invented-harbour", adjustments: { colors: { headerBackground: "#102030" } } },
+        { expectedVersion: 0 },
+      ),
+    );
+    const after = await get("/site.css");
+    expect(after.body).toContain("background:#fbfaf6");
+    expect(after.body).toContain("background:#102030");
+    expect(after.body).toContain("html{font-size:19px}");
+    // The admin's host has no stylesheet of a site.
+    expect((await get("/site.css", undefined, "localhost")).statusCode).not.toBe(200);
+  });
+
+  it("shows the logo with its description, and sends it from the public host", async () => {
+    expect((await get("/site/logo")).statusCode).toBe(404);
+    const png = pngOf(300, 100, new Uint8Array([0]));
+    const set = await app.inject({
+      method: "POST",
+      url: `/api/sites/${w.a1}/logo?description=${encodeURIComponent('The "Harbour" lighthouse')}`,
+      headers: {
+        host: "localhost",
+        origin: ADMIN,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+        "content-type": "application/octet-stream",
+      },
+      payload: png,
+    });
+    expect(set.statusCode, set.body).toBe(201);
+    const page = await get("/no-such-page", BROWSER);
+    expect(page.body).toContain('src="/site/logo?v=1"');
+    expect(page.body).toContain('alt="The &quot;Harbour&quot; lighthouse"');
+    const logo = await get("/site/logo?v=1");
+    expect(logo.statusCode).toBe(200);
+    expect(logo.headers["content-type"]).toBe("image/png");
+    expect(logo.rawPayload.equals(png)).toBe(true);
+  });
+
+  it("caps the logo streams one client address may have open", async () => {
+    const routesWith = (perClient: number) =>
+      publicPages({
+        db: reader,
+        sites: [{ origin: PUBLIC, organizationId: w.a, siteId: w.a1 }] as never,
+        files: {
+          store: { openContent: () => Promise.resolve(undefined) } as never,
+          logoStreams: { perClient },
+        },
+      }).routes.find((route) => route.path === "/site/logo");
+    const ask = async (perClient: number) => {
+      try {
+        await routesWith(perClient)?.handler(
+          { protocol: "http", host: "127.0.0.1", ip: "203.0.113.9" } as never,
+          {} as never,
+        );
+        return "sent";
+      } catch (error) {
+        return (error as { code?: string }).code;
+      }
+    };
+    // At the cap: refused before anything is read. Under it: on to the copy (missing here).
+    expect(await ask(0)).toBe("too_many_downloads");
+    expect(await ask(1)).toBe("unavailable");
+  });
+
+  it("is read through a public reader that still holds no table privilege", async () => {
+    expect(await checkPublicReaderConnection(reader)).toEqual([]);
+    await expect(reader.rows(sql`SELECT * FROM public.site_logos`)).rejects.toThrow(
+      /permission denied/,
+    );
+    // Another organization's site: nothing.
+    const rows = await reader.rows<{ look: unknown }>(sql`
+      SELECT public.public_site_look(${w.a}::uuid, ${w.b1}::uuid) AS look`);
+    expect(rows).toEqual([{ look: null }]);
+  });
+});
+
+// Last: it replaces the server the tests above use.
+describe("the public pages' limit", () => {
+  it("counts against the same per-client limit as record reads", async () => {
+    // The files folder has one server at a time: this one takes the place of the first.
+    await app.close();
+    const limited = await buildAdminServer({
+      db: w.db,
+      publicDb: reader,
+      env: {
+        NODE_ENV: "development",
+        OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
+        OCULUS_ADMIN_ORIGIN: ADMIN,
+        OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+        OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+        OCULUS_FILES_DIR: filesDir,
+      },
+      adminFiles: loadAdminFiles(dir),
+      log: () => undefined,
+      publicRateLimits: { public: 4 },
+    });
+    app = limited;
+    {
+      const ask = (url: string, accept?: string) =>
+        limited.inject({
+          method: "GET",
+          url,
+          headers: { host: "127.0.0.1", ...(accept === undefined ? {} : { accept }) },
+        });
+      const missing = "/records/00000000-0000-4000-8000-000000000001";
+      // Two record reads, a page and the stylesheet: four of the four.
+      expect((await ask(missing)).statusCode).toBe(404);
+      expect((await ask(missing)).statusCode).toBe(404);
+      const page = await ask("/no-such-page", BROWSER);
+      expect(page.body.startsWith("<!doctype html>")).toBe(true);
+      expect((await ask("/site.css")).statusCode).toBe(200);
+      // Past it: record reads and the stylesheet are braked, and the page is the plain 404.
+      expect((await ask(missing)).statusCode).toBe(429);
+      expect((await ask("/site.css")).statusCode).toBe(429);
+      const after = await ask("/no-such-page", BROWSER);
+      expect([after.statusCode, after.json()]).toEqual([404, { error: "not_found" }]);
+    }
+  });
+});
