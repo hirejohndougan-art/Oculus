@@ -5,7 +5,8 @@
  * held. This lists the ones of this site's records the person may edit or
  * publish; each links to its record, where the file itself can be looked
  * at. Someone who may publish the record gets Approve and Reject; anyone
- * else sees what is waiting. The server decides either way.
+ * else sees what is waiting. The server decides either way. Rejecting a
+ * waiting upload removes it, so that is asked first.
  *
  * The section is left out when nothing waits and nothing was just decided:
  * most organizations never turn the step on. A decided file leaves the
@@ -16,6 +17,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
+import { ConfirmPanel } from "./controls";
 import { sizeText } from "./FilesPanel";
 import { recordPath, whenText } from "./model";
 import { decideWaitingFile, useWaitingFiles, waitingFilesKey, type WaitingFile } from "./queries";
@@ -64,6 +66,8 @@ function HoldRow(props: {
   const { hold } = props;
   const queries = useQueryClient();
   const [busy, setBusy] = useState(false);
+  /** Rejecting a waiting upload removes it: asked first, in the row. */
+  const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const href = recordPath(props.siteId, hold.recordId);
   const said = words(hold);
@@ -83,6 +87,7 @@ function HoldRow(props: {
       void queries.invalidateQueries({ queryKey: waitingFilesKey });
     } finally {
       setBusy(false);
+      setConfirming(false);
     }
   };
 
@@ -115,7 +120,8 @@ function HoldRow(props: {
             variant="secondary"
             isDisabled={busy}
             onPress={() => {
-              void decide("reject");
+              if (hold.change === "attach") setConfirming(true);
+              else void decide("reject");
             }}
           >
             {hold.change === "attach" ? `Reject ${hold.file.name}` : `Keep ${hold.file.name}`}
@@ -124,6 +130,24 @@ function HoldRow(props: {
       ) : (
         <p className={styles.lead}>Someone who may publish this record approves or rejects it.</p>
       )}
+      <ConfirmPanel
+        isOpen={confirming}
+        title={`Reject ${hold.file.name}?`}
+        confirmLabel="Reject the file"
+        danger
+        busy={busy}
+        onCancel={() => {
+          setConfirming(false);
+        }}
+        onConfirm={() => {
+          void decide("reject");
+        }}
+      >
+        <p>
+          It is taken off its record and never shown on the public site. To have it there again, it
+          must be uploaded again.
+        </p>
+      </ConfirmPanel>
       {problem === undefined ? null : (
         <Note tone="amber" alert>
           {problem}

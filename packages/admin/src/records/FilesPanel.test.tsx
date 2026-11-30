@@ -475,7 +475,7 @@ describe("the approval step (S-082)", () => {
     const table = await screen.findByRole("table", { name: "Files on this record" });
     expect(within(table).getByRole("columnheader", { name: "Approval" })).toBeTruthy();
     expect(within(table).getByText("Waiting for approval")).toBeTruthy();
-    expect(screen.getByText(/is not on the public site yet/)).toBeTruthy();
+    expect(screen.getByText(/is not on the public site yet, and one marked/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Approve letter.txt" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Take back letter.txt" })).toBeNull();
     // The other file keeps its Remove; the waiting one isn't removed from here.
@@ -503,7 +503,11 @@ describe("the approval step (S-082)", () => {
       },
     });
     show();
-    expect(await screen.findByRole("button", { name: "Reject letter.txt" })).toBeTruthy();
+    // Rejecting removes the upload, so it is asked first; cancelling sends nothing.
+    await userEvent.click(await screen.findByRole("button", { name: "Reject letter.txt" }));
+    expect(screen.getByRole("region", { name: "Reject letter.txt?" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(sent.some((r) => r.method === "POST")).toBe(false);
     await userEvent.click(screen.getByRole("button", { name: "Approve letter.txt" }));
     expect(await screen.findByText(/Approved letter\.txt\. The public site shows it/)).toBeTruthy();
     await waitFor(() => {

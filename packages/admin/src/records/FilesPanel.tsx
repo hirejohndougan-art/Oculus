@@ -336,6 +336,12 @@ export function FilesPanel(props: Props) {
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<StoredFileEntry>();
   const [removeBusy, setRemoveBusy] = useState(false);
+  /** A decision that takes a waiting file off the record, asked first. */
+  const [dropping, setDropping] = useState<{
+    readonly file: StoredFileEntry;
+    readonly hold: FileHoldEntry;
+    readonly move: HoldMove;
+  }>();
   const [notice, setNotice] = useState<{ tone: "amber" | "green"; text: string }>();
   const [viewing, setViewing] = useState<number>();
   const cancel = useRef<AbortController | undefined>(undefined);
@@ -432,7 +438,7 @@ export function FilesPanel(props: Props) {
         tone: "green",
         text:
           reply?.removed === false
-            ? `Removing ${file.name} waits for approval. It stays on the public site until someone who may publish this record approves.`
+            ? `Removing ${file.name} waits for approval. It stays on the public site until someone who may publish this record approves it, here or under Waiting for review.`
             : `Removed ${file.name}.`,
       });
       await queries.invalidateQueries({ queryKey: filesKey(recordId) });
@@ -471,7 +477,10 @@ export function FilesPanel(props: Props) {
       setNotice({ tone: "amber", text: `Nothing changed for ${file.name}. ${why}` });
     } finally {
       await queries.invalidateQueries({ queryKey: filesKey(recordId) });
+      // The review queue lists the same waiting files.
+      void queries.invalidateQueries({ queryKey: ["file-holds"] });
       setRemoveBusy(false);
+      setDropping(undefined);
     }
   }
 
@@ -615,6 +624,28 @@ export function FilesPanel(props: Props) {
           It is taken off this record. Its copy on the server is deleted once no record uses it.
         </p>
       </ConfirmPanel>
+      <ConfirmPanel
+        isOpen={dropping !== undefined}
+        title={
+          dropping?.move === "reject"
+            ? `Reject ${dropping.file.name}?`
+            : `Take back ${dropping?.file.name ?? "this file"}?`
+        }
+        confirmLabel={dropping?.move === "reject" ? "Reject the file" : "Take the file back"}
+        danger
+        busy={removeBusy}
+        onCancel={() => {
+          setDropping(undefined);
+        }}
+        onConfirm={() => {
+          if (dropping !== undefined) void decide(dropping.file, dropping.hold, dropping.move);
+        }}
+      >
+        <p>
+          It is taken off this record and never shown on the public site. To have it here again, it
+          must be uploaded again.
+        </p>
+      </ConfirmPanel>
       <p role="status" className={styles.meta}>
         {busy ? "Uploading…" : done > 0 ? `${String(done)} added.` : ""}
       </p>
@@ -647,9 +678,9 @@ export function FilesPanel(props: Props) {
           {scanNotes}
           {held ? (
             <Note tone="blue">
-              Your organization reviews changes to published records. A file marked Waiting for
-              approval is not on the public site yet, and one marked Removal waiting for approval is
-              still there, until someone who may publish this record decides.
+              A file marked Waiting for approval is not on the public site yet, and one marked
+              Removal waiting for approval is still there, until someone who may publish this record
+              decides.
             </Note>
           ) : null}
           <div className={styles.tableWrap}>
@@ -727,7 +758,15 @@ export function FilesPanel(props: Props) {
                                     variant="link"
                                     isDisabled={busy || removeBusy}
                                     onPress={() => {
-                                      if (f.hold !== undefined) void decide(f, f.hold, move);
+                                      if (f.hold === undefined) return;
+                                      // Rejecting or taking back a waiting
+                                      // upload removes it: asked first.
+                                      if (f.hold.change === "attach" && move !== "approve") {
+                                        setNotice(undefined);
+                                        setDropping({ file: f, hold: f.hold, move });
+                                      } else {
+                                        void decide(f, f.hold, move);
+                                      }
                                     }}
                                   >
                                     {holdWords(f.hold, move, f.name).label}

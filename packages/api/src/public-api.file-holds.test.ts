@@ -20,7 +20,13 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
-import { createService, openFileStore, type FileStore } from "@oculus/service";
+import {
+  createService,
+  createThumbnailRenderer,
+  openFileStore,
+  type FileStore,
+  type ThumbnailRenderer,
+} from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { grant } from "../../service/src/people.fixtures.js";
@@ -49,6 +55,7 @@ let reader: Database;
 let readerRole: string;
 let filesDir: string;
 let store: FileStore;
+let renderer: ThumbnailRenderer;
 let staff: FastifyInstance;
 let site: FastifyInstance;
 let scanner: UserId;
@@ -251,17 +258,19 @@ beforeAll(async () => {
       { expectedVersion: 0 },
     ),
   );
+  renderer = createThumbnailRenderer({ maxQueued: 8 });
   const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
   site = await buildServer({
     env: { OCULUS_ORIGINS: `${ADMIN},${PUBLIC}` },
     logger: false,
-    routes: publicApiRoutes({ db: reader, sites, files: { store } }),
+    routes: publicApiRoutes({ db: reader, sites, files: { store, iiif: renderer } }),
   });
 }, 120_000);
 
 afterAll(async () => {
   await staff.close();
   await site.close();
+  await renderer.close();
   await reader.close();
   await w.db.close();
   await w.testDb.drop();
@@ -329,9 +338,20 @@ describe("a file attached to a published asset while the approval step is on (S-
     expect(up.json.held).toBe(true);
     const fileId = fileIdOf(up);
     expect(await publicFiles(id)).not.toContain(fileId);
-    expect((await visit(`/iiif/3/${id}/${fileId}/info.json`)).statusCode).toBe(404);
+    // No image service and no canvas for it (the routes exist: after the
+    // approval below they answer).
+    const info = `/records/${id}/files/${fileId}/iiif/info.json`;
+    expect((await visit(info)).statusCode).toBe(404);
+    expect((await visit(`/records/${id}/files/${fileId}/iiif`)).statusCode).toBe(404);
+    expect(
+      (await visit(`/records/${id}/files/${fileId}/iiif/full/max/0/default.jpg`)).statusCode,
+    ).toBe(404);
+    expect((await visit(`/iiif/${id}/manifest`)).body).not.toContain(fileId);
     const record = await visit(`/records/${id}`);
     expect(record.body).not.toContain(fileId);
+    expect((await decide((await holdOf(id, fileId)).id, "approve", "manager")).status).toBe(200);
+    expect((await visit(info)).statusCode).toBe(200);
+    expect((await visit(`/iiif/${id}/manifest`)).body).toContain(fileId);
     const byCataloger = await upload(id, text("a cataloger's"), "c.txt", "cataloger");
     expect(byCataloger.json.held).toBe(true);
     expect(await publicFiles(id)).not.toContain(fileIdOf(byCataloger));
@@ -444,6 +464,23 @@ describe("taking a file off a published asset while the approval step is on (S-0
     expect(await publicFiles(id)).toEqual([first]);
   });
 
+  it("is made at once when nothing is reviewed any more, ending the waiting ask", async () => {
+    const { id, first } = await publishedAsset();
+    const asked = await remove(id, first, "cataloger");
+    expect(asked.status).toBe(202);
+    const holdId = (asked.json.hold as { id: string }).id;
+    // The step goes off: the file comes off like any other, by anyone who may.
+    await step(false);
+    const removed = await remove(id, first, "manager");
+    expect(removed.status).toBe(200);
+    expect(removed.json).toEqual({ removed: true });
+    expect(await publicFiles(id)).toEqual([]);
+    const rows = await w.db.rows<{ state: string; decided_by: string }>(sql`
+      SELECT state, decided_by FROM public.stored_file_holds WHERE id = ${holdId}::uuid`);
+    expect(rows).toEqual([{ state: "withdrawn", decided_by: actorOf(w.manager) }]);
+    await step(true);
+  });
+
   it("is not asked of a Scanner for someone else's file", async () => {
     const { id, first } = await publishedAsset();
     expect((await remove(id, first, "scanner")).status).toBe(403);
@@ -483,7 +520,8 @@ describe("the hold rows (0132)", () => {
           () => "done",
           (e: unknown) => (e as { constraint?: string }).constraint ?? String(e),
         );
-    // Not deleted, not moved back to waiting, not approved twice, not pointed elsewhere.
+    // Not deleted, not pointed elsewhere, not made already approved; and
+    // once decided, never decided again or moved back to waiting.
     expect(
       await attempt(sql`DELETE FROM public.stored_file_holds WHERE file_id = ${fileId}::uuid`),
     ).not.toBe("done");
@@ -496,6 +534,20 @@ describe("the hold rows (0132)", () => {
           file_id, change, proposed_by, state, decided_by, decided_at)
         VALUES (${w.a}::uuid, ${newSiteId()}::uuid, ${id}::uuid, ${first}::uuid, 'attach',
           ${actorOf(scanner)}, 'approved', ${actorOf(scanner)}, now())`),
+    ).toBe("stored_file_holds_guard");
+    expect(await publicFiles(id)).toEqual([first]);
+    // Rejected as the database alone would leave it (the file's row still
+    // there): it can't be turned into an approval, and stays out.
+    const set = (state: string, from: string) =>
+      attempt(sql`UPDATE public.stored_file_holds
+        SET state = ${state}, decided_by = ${actorOf(scanner)}
+        WHERE file_id = ${fileId}::uuid AND state = ${from}`);
+    expect(await set("rejected", "pending")).toBe("done");
+    expect(await set("approved", "rejected")).toBe("stored_file_holds_guard");
+    expect(
+      await attempt(sql`UPDATE public.stored_file_holds
+        SET state = 'pending', decided_by = NULL, decided_at = NULL
+        WHERE file_id = ${fileId}::uuid`),
     ).toBe("stored_file_holds_guard");
     expect(await publicFiles(id)).toEqual([first]);
   });

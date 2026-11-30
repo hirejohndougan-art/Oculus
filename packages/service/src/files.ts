@@ -1246,28 +1246,25 @@ export function fileOperations(
           return notPermitted();
         }
         // The approval step (S-082, D-181), under the record's row lock
-        // and the file lock.
+        // and the file lock. A removal is reviewed while the asset is
+        // published and the step is on (the record's row is locked, so it
+        // isn't published meanwhile; `approvalRequired` holds the setting
+        // still until COMMIT), unless the file's own attach still waits:
+        // that one was never public.
         const waiting = await waitingFileHold(tx, who.organizationId, fileId, { lock: true });
-        if (waiting?.change === "remove") {
-          return refusal(
-            ["fileId"],
-            "already_pending",
-            "Removing this file is already waiting for review.",
-          );
-        }
-        if (waiting === undefined) {
-          // A public file of a published asset: its removal is reviewed.
-          // (The record's row is locked, so it isn't published meanwhile;
-          // `approvalRequired` holds the setting still until COMMIT.)
+        if (waiting?.change !== "attach") {
           const state = await readWorkflowState(tx, who.organizationId, recordId);
           if (state?.state === "published" && (await approvalRequired(tx, who.organizationId))) {
-            const hold = await insertFileRemovalHold(tx, {
-              organizationId: who.organizationId,
-              id: randomUUID(),
-              recordId,
-              fileId,
-              proposedBy: who.actor,
-            });
+            const hold =
+              waiting !== undefined
+                ? undefined
+                : await insertFileRemovalHold(tx, {
+                    organizationId: who.organizationId,
+                    id: randomUUID(),
+                    recordId,
+                    fileId,
+                    proposedBy: who.actor,
+                  });
             if (hold === undefined) {
               return refusal(
                 ["fileId"],
@@ -1277,12 +1274,14 @@ export function fileOperations(
             }
             return { ok: true, value: Object.freeze({ removed: false as const, hold }) };
           }
+          // Nothing is reviewed any more (the asset was withdrawn or the
+          // step turned off): a removal asked for earlier doesn't stand in
+          // the way; it ends with this one (the review's finding).
         }
         if (!(await takeOff(tx, who, recordId, file))) {
           return refusal(["fileId"], "unknown_file", "The record has no such file.");
         }
-        // A file whose own attach still waited was never public: taken
-        // off at once, and its hold ends here.
+        // Taken off at once: whatever still waited for this file ends here.
         if (waiting !== undefined) {
           await decideFileHold(tx, who.organizationId, waiting.id, {
             state: "withdrawn",
