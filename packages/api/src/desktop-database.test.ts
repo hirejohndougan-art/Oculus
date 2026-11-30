@@ -8,6 +8,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -597,6 +598,25 @@ describe("npm run desktop:database, then npm run desktop", () => {
     });
     expect(second.asked.length).toBe(1);
     expect(existsSync(join(folder, SETUP_LOCK))).toBe(false);
+    expect(lines.join("\n")).toContain(join(folder, SETUP_LOCK));
+    // A lock with no ID in it, or one twelve hours old (its ID perhaps reused), is taken over.
+    for (const [text, hoursAgo] of [
+      ["", 1],
+      [String(process.ppid), 13],
+    ] as const) {
+      writeFileSync(join(folder, SETUP_LOCK), text);
+      const when = new Date(Date.now() - hoursAgo * 3_600_000);
+      utimesSync(join(folder, SETUP_LOCK), when, when);
+      const again = answers([undefined]);
+      await runDesktopDatabase({
+        env: env(),
+        ask: again.ask,
+        out: () => undefined,
+        err: () => undefined,
+        names: names("lock"),
+      });
+      expect([text, again.asked.length]).toEqual([text, 1]);
+    }
   });
 
   it("refuses when desktop.json already names a database, before asking anything", async () => {

@@ -25,7 +25,7 @@
  *
  * Exit codes: 0 done, 1 refused or failed, 2 usage.
  */
-import { closeSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
+import { closeSync, openSync, readFileSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -128,6 +128,9 @@ async function formatted(
 /** The lock file that keeps two runs of the helper apart (Stage 2 review of S-034d). */
 export const SETUP_LOCK = "desktop-database.lock";
 
+/** A lock older than this is taken over whatever process ID it names. */
+const STALE_LOCK_MS = 12 * 60 * 60 * 1000;
+
 /**
  * Takes the settings folder's setup lock: a file made only if it isn't
  * there (`wx`), holding this process's ID. One left by a process that has
@@ -155,13 +158,22 @@ export function takeSetupLock(folder: string): (() => void) | undefined {
       };
     } catch (error) {
       if ((error as { code?: unknown }).code !== "EEXIST") throw error;
-      let holder = Number.NaN;
+      let holder: number;
+      let ageMs: number;
       try {
         holder = Number(readFileSync(path, "utf8").trim());
+        ageMs = Date.now() - statSync(path).mtimeMs;
       } catch {
         // Unreadable: taken as held.
+        return undefined;
       }
-      if (Number.isSafeInteger(holder) && holder > 0 && holder !== process.pid) {
+      // A run never takes this long: an old lock (its process ID perhaps
+      // reused since) is taken over, and so is one with no ID in it (a run
+      // stopped before writing it) once a minute has passed.
+      const old = ageMs > STALE_LOCK_MS;
+      const unwritten = !(Number.isSafeInteger(holder) && holder > 0);
+      if (unwritten && ageMs < 60_000) return undefined;
+      if (!old && !unwritten && holder !== process.pid) {
         try {
           process.kill(holder, 0);
           return undefined;
@@ -169,8 +181,6 @@ export function takeSetupLock(folder: string): (() => void) | undefined {
           // EPERM: running, someone else's. Anything else: ended.
           if ((signal as { code?: unknown }).code === "EPERM") return undefined;
         }
-      } else if (!Number.isSafeInteger(holder) || holder <= 0) {
-        return undefined;
       }
       try {
         unlinkSync(path);
@@ -193,7 +203,7 @@ export async function runDesktopDatabase(options: DesktopDatabaseOptions): Promi
     release = takeSetupLock(folder);
     if (release === undefined) {
       options.err(
-        "Another window is already setting up Oculus's database. Finish or close it, then run this again. Nothing was changed.",
+        `Another window is already setting up Oculus's database. Finish or close it, then run this again. If no other window is open, delete ${join(folder, SETUP_LOCK)} and try again. Nothing was changed.`,
       );
       return 1;
     }
