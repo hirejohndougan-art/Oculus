@@ -108,3 +108,16 @@
   color: var(--text-muted);
   font-size: var(--size-caption);
 }
+/* A site's password (T-019d3): its state, its buttons and the form in place. */
+.passwordCell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.passwordForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 420px;
+}
