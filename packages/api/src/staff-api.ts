@@ -107,6 +107,7 @@
  * 8 KiB limit, and writes the cookie through the reply's cookie writer).
  */
 import { createHash } from "node:crypto";
+import type { Readable } from "node:stream";
 import {
   checkCsrfToken,
   cleanFileName,
@@ -117,7 +118,7 @@ import {
   type Issue,
   type RecordId,
 } from "@oculus/core";
-import { resolveSession, type FullSession, type Queryable } from "@oculus/db";
+import { keepSessionInUse, resolveSession, type FullSession, type Queryable } from "@oculus/db";
 import {
   contextFromSession,
   type FileStore,
@@ -188,6 +189,8 @@ export interface StaffApiOptions {
     readonly perUser?: number;
     readonly minBytes?: number;
     readonly windowMs?: number;
+    /** How often a running stream checks its session is still live (S-060b). */
+    readonly sessionCheckMs?: number;
   };
   /** People, roles and the audit trail (T-048, people-api.ts); left out, those routes aren't served. */
   readonly people?: PeopleApiOptions;
@@ -205,6 +208,12 @@ export const MAX_DOWNLOADS_PER_USER = 8;
 export const MIN_DOWNLOAD_BYTES = 64 * 1024;
 /** …of this many milliseconds, or it is cut off. */
 export const MIN_DOWNLOAD_WINDOW_MS = 10_000;
+/**
+ * A streamed file checks its session this often, and stops once the session
+ * has ended (S-060b): signed out, ended by a manager, the account disabled,
+ * the membership removed, timed out, from this process or another.
+ */
+export const DOWNLOAD_SESSION_CHECK_MS = 5_000;
 
 /** The headers carrying an upload's original name (percent-encoded UTF-8) and claimed type. */
 export const FILE_NAME_HEADER = "x-oculus-file-name";
@@ -511,6 +520,8 @@ function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   if (codes.has("file_too_large")) return new Refusal(413, "payload_too_large");
   if (codes.has("quota_exceeded")) return new Refusal(413, "quota_exceeded");
   if (codes.has("disk_full")) return new Refusal(507, "disk_full");
+  // The session ended while an upload ran (S-060b).
+  if (codes.has("no_session")) return new Refusal(401, "unauthenticated");
   return undefined;
 }
 
@@ -712,9 +723,84 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     perUser: options.downloads?.perUser ?? MAX_DOWNLOADS_PER_USER,
     minBytes: options.downloads?.minBytes ?? MIN_DOWNLOAD_BYTES,
     windowMs: options.downloads?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
+    sessionCheckMs: options.downloads?.sessionCheckMs ?? DOWNLOAD_SESSION_CHECK_MS,
   };
   // Counted per session and person, kept to the minimum rate (download-limits.ts).
   const streaming = new StreamCounter(downloadLimits);
+
+  /**
+   * Transfers still running, by session (S-060b): one check per session
+   * every `sessionCheckMs`, by session ID (a new token from re-entering the
+   * password changes nothing), which also keeps the session in use, so a
+   * long download or upload doesn't hit the idle limit. Once the session is
+   * no longer a usable full session (signed out, ended by a manager, the
+   * account disabled, the membership removed, past its absolute end, from
+   * this process or another), every transfer of it is stopped. A database
+   * that can't answer for a moment stops nothing.
+   */
+  interface Watch {
+    readonly stops: Set<() => void>;
+    timer?: NodeJS.Timeout;
+    checking: boolean;
+  }
+  const watched = new Map<string, Watch>();
+  function watchSession(session: FullSession, stop: () => void): () => void {
+    let entry = watched.get(session.sessionId);
+    if (entry === undefined) {
+      const made: Watch = { stops: new Set(), checking: false };
+      made.timer = setInterval(() => {
+        if (made.checking) return;
+        made.checking = true;
+        keepSessionInUse(db, session.sessionId, session.userId, {
+          onError: (error) => {
+            log({ event: "session_error", ...redactedError(error) });
+          },
+        })
+          .then((state) => {
+            if (state !== "ended") return;
+            for (const each of [...made.stops]) each();
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            made.checking = false;
+          });
+      }, downloadLimits.sessionCheckMs);
+      made.timer.unref();
+      watched.set(session.sessionId, made);
+      entry = made;
+    }
+    const mine = entry;
+    mine.stops.add(stop);
+    return () => {
+      mine.stops.delete(stop);
+      if (mine.stops.size === 0 && watched.get(session.sessionId) === mine) {
+        clearInterval(mine.timer);
+        watched.delete(session.sessionId);
+      }
+    };
+  }
+
+  /**
+   * The opener, counted against the session and the person while its
+   * stream is open and kept to the minimum rate (`StreamCounter.wrap`), and
+   * stopped once its session has ended (S-060b); the watch keeps the session
+   * in use meanwhile.
+   */
+  function counted(
+    keys: readonly string[],
+    session: FullSession,
+    open: () => Readable,
+  ): () => Readable {
+    const wrapped = streaming.wrap(keys, open);
+    return () => {
+      const stream = wrapped();
+      const unwatch = watchSession(session, () => {
+        stream.destroy(new Error("the session ended"));
+      });
+      stream.once("close", unwatch);
+      return stream;
+    };
+  }
 
   /** Download or view one file (M-003): the service checks, fileReply sends. */
   async function readFileRoute(
@@ -744,7 +830,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     }
     const { file, open } = result.value;
     return fileReply({
-      body: streaming.wrap(keys, open),
+      body: counted(keys, session, open),
       size: file.size,
       // The sniffed type (D-086); fileReply sends a download as
       // application/octet-stream whatever it is.
@@ -766,7 +852,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       method: "POST",
       path: "/api/records/:id/files",
       upload: { maxBytes: uploadLimit },
-      handler: signedIn("write", true, async (request, reply, { context }) => {
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const expectedVersion = ifMatchVersion(request);
         const upload = request.upload;
         if (upload === undefined) throw new Refusal(400, "bad_body");
@@ -787,11 +873,24 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         }
         // The smaller cap while scanning is on: the scanner's (S-040).
         const cap = check.value.maxFileBytes;
-        const received = await files.receive(context.organizationId, upload.chunks(), {
-          signal: request.signal,
-          usedBytes: check.value.usedBytes,
-          maxBytes: cap,
+        // Stopped if the session ends while the bytes arrive (S-060b).
+        const sessionEnded = new AbortController();
+        const unwatch = watchSession(session, () => {
+          sessionEnded.abort();
         });
+        let received: Awaited<ReturnType<typeof files.receive>>;
+        try {
+          received = await files.receive(context.organizationId, upload.chunks(), {
+            signal: AbortSignal.any([request.signal, sessionEnded.signal]),
+            usedBytes: check.value.usedBytes,
+            maxBytes: cap,
+          });
+        } catch (error) {
+          if (sessionEnded.signal.aborted) throw new Refusal(401, "unauthenticated");
+          throw error;
+        } finally {
+          unwatch();
+        }
         if (!received.ok) {
           switch (received.code) {
             case "empty_file":
@@ -809,6 +908,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         }
         const result = await service.attachFile(context, id, received.file, {
           expectedVersion,
+          // Still live and this person's when the file is attached (S-060b).
+          sessionId: session.sessionId,
           name,
           ...(claimed === undefined ? {} : { claimedType: claimed }),
         });

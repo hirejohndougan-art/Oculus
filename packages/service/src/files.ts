@@ -48,6 +48,7 @@ import {
 } from "@oculus/core";
 import {
   deleteStoredFile,
+  keepSessionInUse,
   existingOrganizations,
   findStoredFile,
   findStoredFileById,
@@ -131,6 +132,15 @@ export interface AttachOptions {
   readonly name: string;
   /** The media type the client claimed, if any: a hint only. */
   readonly claimedType?: string;
+  /**
+   * The uploader's session (S-060b): when given, the attach is refused
+   * (`no_session`) unless that session is still a usable full session of
+   * the actor, checked by its ID in each of the attach's transactions (and
+   * kept in use, as a request would). An upload can run for a long time; a
+   * session ended, an account disabled or a membership removed meanwhile
+   * stops it here. The staff API always gives it.
+   */
+  readonly sessionId?: string;
 }
 
 export interface AttachedFile {
@@ -832,6 +842,8 @@ export function fileOperations(
                 "The file was received for another organization.",
               );
             }
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             const refused = await attachable(tx, who, recordId, options.expectedVersion);
             if (refused) return refused;
             // A copy already there shows its last use in its own times (by
@@ -879,6 +891,8 @@ export function fileOperations(
             if (claimed !== null && !isClaimedMediaType(claimed)) {
               return refusal(["claimedType"], "invalid_media_type", "Not a media type.");
             }
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             const refused = await attachable(tx, who, recordId, options.expectedVersion);
             if (refused) return refused;
             await lockOrganizationFiles(tx, who.organizationId);
@@ -1403,4 +1417,21 @@ export function fileOperations(
       await scans?.stop();
     },
   };
+}
+
+/**
+ * `no_session` unless `sessionId` is a usable full session of the actor
+ * (S-060b), which it keeps in use. No session (a job, a test): nothing to check.
+ */
+async function stillSignedIn(
+  tx: Queryable,
+  who: { readonly actor: string },
+  sessionId: string | undefined,
+): Promise<ServiceRefusal | undefined> {
+  if (sessionId === undefined) return undefined;
+  const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+  if (user === undefined || (await keepSessionInUse(tx, sessionId, user)) !== "live") {
+    return refusal([], "no_session", "Sign in again.");
+  }
+  return undefined;
 }
