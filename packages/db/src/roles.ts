@@ -32,6 +32,7 @@ import { SESSION_TABLE_PRIVILEGES } from "./sessions.js";
 import { STORED_FILE_TABLE_PRIVILEGES } from "./stored-files.js";
 import { FILE_SCAN_TABLE_PRIVILEGES } from "./file-scans.js";
 import { ACCESSION_TABLE_PRIVILEGES } from "./accessions.js";
+import { PENDING_CHANGE_TABLE_PRIVILEGES } from "./pending-changes.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
 import { sql } from "./sql.js";
 
@@ -95,6 +96,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // changed, never deleted; a contact may be deleted. Their produced-records
   // list and history are the migration's trigger's.
   ...ACCESSION_TABLE_PRIVILEGES,
+  // Proposed changes while the approval step is on (T-035b1, D-140):
+  // proposed, then decided once; never deleted (0082's guard).
+  ...PENDING_CHANGE_TABLE_PRIVILEGES,
   // Storage (T-018d, D-115): levels and locations made and changed, never
   // deleted; moves insert only (a mistake is put right by a later move).
   ...STORAGE_TABLE_PRIVILEGES,

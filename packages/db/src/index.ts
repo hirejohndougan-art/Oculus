@@ -566,3 +566,12 @@ export {
 } from "./organization-time-zone.js";
 export { approvalRequired, readApprovalStep, writeApprovalStep } from "./approval-step.js";
 export type { ApprovalStep } from "./approval-step.js";
+export {
+  MAX_PENDING_LIST,
+  PENDING_CHANGE_TABLE_PRIVILEGES,
+  decidePendingChange,
+  insertPendingChange,
+  listPendingChanges,
+  readPendingChange,
+} from "./pending-changes.js";
+export type { PendingChange, PendingChangeState } from "./pending-changes.js";
