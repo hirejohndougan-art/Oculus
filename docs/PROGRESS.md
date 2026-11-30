@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:35 CT — W3 (sprint) — S-074 Scan the original EAD file like other uploads
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-074 (on autopilot/T-059c4): with a scanner set up, an EAD import checks who may import, then scans the whole file, and imports only a clean one: infected (`422 infected_file`, never stored), too large for the scanner (`413`) and no answer (`503 scan_failed`) all import nothing; migration 0088 records `scan`/`scanned_at` on `ead_imports` (fixed like the rest of the row); without a scanner the original is kept as `not_scanned`. Admin wording for the three refusals. 3 tests. Follow-up S-075 filed (rescans after signature updates).
+- Decisions: D-142 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); service and api 1557 tests passed; typecheck, lint, Prettier clean
+- Next: the next ready task. For John: I scanned the file before keeping it rather than moving it into the files store (D-142's amendment says why); S-075 covers rescans.
+
 ## 2026-11-30 04:33 CT — W5 — T-067a Online deed form: the decision, and answers and signatures in core
 - Result: built, not reviewed (sprint Stage 1); T-067 split into T-067a to T-067e first
 - What changed: branch autopilot/T-067a (on autopilot/T-069b; b3129a9): D-150 and core's checks of a donor's answers and signatures, the SVG of a drawn signature, the digest of what was signed, the form's abuse limits; tests.
