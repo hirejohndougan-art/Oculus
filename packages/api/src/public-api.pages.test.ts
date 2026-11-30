@@ -467,3 +467,114 @@ describe("an archival unit's contents", () => {
     expect(page[0]?.c.more).toBe(false);
   });
 });
+
+// T-080e: a person's, group's or place's page lists the published records
+// whose public output names it; a link in a staff-only field never counts.
+describe("a person's, group's or place's page", () => {
+  const ids: Record<string, string> = {};
+  const f = (key: string, kind: string, extra: Record<string, unknown> = {}) => ({
+    key,
+    label: key,
+    kind,
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    ...extra,
+  });
+
+  beforeAll(async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    for (const [key, kind, fields] of [
+      ["t-agent", "agent", [f("rights", "rights")]],
+      [
+        "t-linked",
+        "object",
+        [
+          f("rights", "rights"),
+          f("creator", "record_link", { recordKinds: ["agent"] }),
+          f("hidden_maker", "record_link", { recordKinds: ["agent"], visibility: "staff" }),
+        ],
+      ],
+    ] as const) {
+      ok(
+        await insertTemplateVersion(w.db, {
+          key,
+          organizationId: w.a,
+          label: key,
+          appliesTo: [kind],
+          fields: fields as never,
+        }),
+      );
+    }
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-agent",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-linked",
+        {
+          entries: [
+            { field: "rights", term: "rights" },
+            { field: "creator", term: "creator" },
+          ],
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    ids.maker = await makeAs(w, w.a, w.a1, {
+      kind: "agent",
+      agentType: "person",
+      title: "Invented Maker",
+      templateKey: "t-agent",
+      fields: { rights: { uri: INC } },
+    });
+    await publishAs(w, w.a, ids.maker);
+    const object = async (title: string, fields: Record<string, unknown>, publish = true) => {
+      const id = await makeAs(w, w.a, w.a1, {
+        kind: "object",
+        title,
+        templateKey: "t-linked",
+        fields: { rights: { uri: INC }, ...fields },
+      });
+      if (publish) await publishAs(w, w.a, id);
+      return id;
+    };
+    const link = { recordId: ids.maker, label: "Invented Maker" };
+    ids.chair = await object("An invented chair", { creator: link });
+    ids.table = await object("An invented table", { creator: link });
+    ids.secret = await object("An invented secretly made box", { hidden_maker: link });
+    ids.draft = await object("An invented draft stool", { creator: link }, false);
+  });
+
+  it("lists the published records whose public output names it", async () => {
+    const r = await get(`/records/${ids.maker ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain('<h2 id="item-naming">Records that name this person</h2>');
+    expect(r.body).toContain(`<a href="/records/${ids.chair ?? ""}">An invented chair</a>`);
+    expect(r.body).toContain("An invented table");
+    // A link in a staff-only field, and an unpublished record: never.
+    expect(r.body).not.toContain("secretly");
+    expect(r.body).not.toContain(ids.secret ?? "none");
+    expect(r.body).not.toContain("draft stool");
+  });
+
+  it("answers nothing through the reader for a record that isn't a published agent or place", async () => {
+    const rows = await reader.rows<{ n: unknown }>(sql`
+      SELECT public.public_records_naming(${w.a}::uuid, ${w.a1}::uuid, ${ids.chair ?? ""}::uuid,
+        0, 25) AS n`);
+    expect(rows).toEqual([{ n: null }]);
+    const naming = await reader.rows<{ n: { records: string[] } }>(sql`
+      SELECT public.public_records_naming(${w.a}::uuid, ${w.a1}::uuid, ${ids.maker ?? ""}::uuid,
+        0, 25) AS n`);
+    // The candidates hold the staff-linked one (filtered on the page), never the draft.
+    expect(naming[0]?.n.records).toContain(ids.secret);
+    expect(naming[0]?.n.records).not.toContain(ids.draft);
+  });
+});

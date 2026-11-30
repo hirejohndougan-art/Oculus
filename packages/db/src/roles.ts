@@ -650,6 +650,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_look(uuid, uuid)",
   // T-080c (D-147): a published archival unit's public parts, by page.
   "public.public_record_contents(uuid, uuid, uuid, integer, integer)",
+  // T-080e (D-147): the published records that name a person, group or place.
+  "public.public_records_naming(uuid, uuid, uuid, integer, integer)",
   // T-058a (D-131): a published digital asset's files.
   "public.public_record_files(uuid, uuid, uuid)",
 ]);

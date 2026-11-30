@@ -39,6 +39,7 @@ import {
 import {
   readPublicRecord,
   readPublicRecordContents,
+  readPublicRecordsNaming,
   readPublicSiteLook,
   type Database,
   type PublicSiteLook,
@@ -393,7 +394,54 @@ function contentsHtml(look: Look, recordId: string, contents: UnitContents): Saf
   </section>`;
 }
 
-export function itemPage(look: Look, view: PublicItemView, contents?: UnitContents): PageReply {
+/** The published records that name a person, group or place (T-080e): one page of them. */
+export interface EntityNaming {
+  /** "person", "organization", "family" or "place". */
+  readonly noun: string;
+  readonly records: readonly ContentsPart[];
+  readonly page: number;
+  readonly previous: boolean;
+  readonly next: boolean;
+}
+
+function namingHtml(recordId: string, naming: EntityNaming): SafeHtml {
+  if (naming.records.length === 0 && !naming.previous) return html``;
+  return html`<section class="panel" aria-labelledby="item-naming">
+    <h2 id="item-naming">Records that name this ${naming.noun}</h2>
+    <ul class="contents">
+      ${naming.records.map((p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`)}
+    </ul>
+    ${naming.records.length === 0 ? html`<p class="muted">No more records.</p>` : ""}
+    ${
+      naming.previous || naming.next
+        ? html`<nav aria-label="Pages of the records" class="pager">
+            ${
+              naming.previous
+                ? html`<a href="/records/${recordId}?page=${naming.page - 1}" rel="prev"
+                    >Previous page</a
+                  >`
+                : ""
+            }
+            <span>Page ${naming.page}</span>
+            ${
+              naming.next
+                ? html`<a href="/records/${recordId}?page=${naming.page + 1}" rel="next"
+                    >Next page</a
+                  >`
+                : ""
+            }
+          </nav>`
+        : ""
+    }
+  </section>`;
+}
+
+export function itemPage(
+  look: Look,
+  view: PublicItemView,
+  contents?: UnitContents,
+  naming?: EntityNaming,
+): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
   const terms = Object.entries(view.dublinCore).filter(
@@ -459,6 +507,7 @@ export function itemPage(look: Look, view: PublicItemView, contents?: UnitConten
           ${files}
         </div>
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents)}
+        ${naming === undefined ? "" : namingHtml(view.recordId, naming)}
       </article>`,
     }),
   );
@@ -633,6 +682,60 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /**
+   * One page of the published records that name agent or place `recordId`
+   * (T-080e): candidates from 0093, each listed only when its own public
+   * output links to the agent or place (a link in a staff-only field, or to
+   * a record its output may not link to, isn't). `undefined` for anything
+   * that isn't a published agent or place here.
+   */
+  const entityNaming = async (
+    site: PublicSite,
+    recordId: string,
+    page: number,
+  ): Promise<EntityNaming | undefined> => {
+    if (!isRecordId(recordId)) return undefined;
+    if (!slots.take()) return undefined;
+    try {
+      const naming = await readPublicRecordsNaming(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        recordId,
+        { offset: (page - 1) * CONTENTS_PAGE, limit: CONTENTS_PAGE, ...timeLimit },
+      );
+      if (naming === undefined) return undefined;
+      const link = `${site.origin}/records/${recordId}`;
+      const records: ContentsPart[] = [];
+      for (const id of naming.records) {
+        const out = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+          baseUrl: `${site.origin}/records/`,
+          ...timeLimit,
+        });
+        if (!out.ok) continue;
+        const published = JSON.stringify([out.value.dublinCore, out.value.jsonLd]);
+        if (!published.includes(JSON.stringify(link).slice(1, -1))) continue;
+        records.push({ id, title: out.value.dublinCore.title?.[0] ?? "Untitled" });
+      }
+      const noun =
+        naming.kind === "place"
+          ? "place"
+          : naming.agentType === "organization" || naming.agentType === "family"
+            ? naming.agentType
+            : "person";
+      return { noun, records, page, previous: page > 1, next: naming.more };
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicNaming",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return undefined;
+    } finally {
+      slots.give();
+    }
+  };
+
   const siteOf = (request: OculusRequest): PublicSite => {
     const origin = originOf(request);
     const site = origin === undefined ? undefined : byOrigin.get(origin);
@@ -690,7 +793,12 @@ export function publicPages(options: PublicPageOptions): {
           view.sharedFrom === undefined
             ? await unitContents(site, view.recordId, look, view.contentsPage ?? 1)
             : undefined;
-        return itemPage(look, view, contents);
+        // A person, group or place: the records that name it (T-080e).
+        const naming =
+          view.sharedFrom === undefined && contents === undefined
+            ? await entityNaming(site, view.recordId, view.contentsPage ?? 1)
+            : undefined;
+        return itemPage(look, view, contents, naming);
       },
       async notFound(site) {
         const stored = await read(site);
