@@ -174,8 +174,10 @@ import {
   insertRecord,
   isActorId,
   confirmStaffOnlyReview,
+  MAX_REASON_LENGTH,
   insertEadImport,
   staffOnlyReviewPending,
+  underUnconfirmedStaffOnly,
   lockArrangement,
   lockDefinition,
   linkedIds,
@@ -1004,6 +1006,10 @@ function readOptions(options: unknown, allowed: readonly string[]): ServiceResul
   }
   return plainCopy(options, IDENTIFIER_LIMITS, "options");
 }
+
+/** Added to the publish's reason when it confirms an imported staff-only unit (S-096a). */
+const STAFF_ONLY_CONFIRMED_NOTE =
+  "Confirmed: read this unit, which the file it was imported from marked staff-only.";
 
 /** At most this many confirmed field keys (no template has more fields). */
 const MAX_CONFIRMED_KEYS = 1_000;
@@ -1866,6 +1872,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           const allowed = await mayChange(tx, who, recordId, "no_key_update", [], editPermissions);
           if (!allowed.ok) return allowed;
         }
+        let historyReason = reason.value;
         if (action === "publish" && (await staffOnlyReviewPending(tx, org, recordId))) {
           // An imported staff-only unit (S-096a, D-188): asked only after
           // the person was found allowed to publish this record, so nobody
@@ -1887,11 +1894,33 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             );
           }
           await confirmStaffOnlyReview(tx, org, recordId, who.actor);
+          // In the record's own history too: the publish's version says so.
+          const noted =
+            reason.value === undefined
+              ? STAFF_ONLY_CONFIRMED_NOTE
+              : `${reason.value} (${STAFF_ONLY_CONFIRMED_NOTE})`;
+          if (noted.length > MAX_REASON_LENGTH) {
+            return refusal(
+              ["options", "reason"],
+              "invalid_reason",
+              `With the confirmation's note after it, the reason must still be at most ${String(MAX_REASON_LENGTH)} characters.`,
+            );
+          }
+          historyReason = noted;
+        }
+        if (action === "publish" && (await underUnconfirmedStaffOnly(tx, org, recordId))) {
+          // A unit above it is a staff-only unit nobody has confirmed: this
+          // record's public output would carry that unit's inherited values.
+          return refusal(
+            [],
+            "staff_only_above_unconfirmed",
+            "A unit above this one was marked staff-only in the file it was imported from. Publish that unit first, confirming you have read it.",
+          );
         }
         const changed = await changeWorkflowState(tx, org, recordId, action, {
           expectedVersion: expected.value,
           actor: who.actor,
-          ...(reason.value === undefined ? {} : { reason: reason.value }),
+          ...(historyReason === undefined ? {} : { reason: historyReason }),
         });
         if (!changed.ok) return changed;
         if (action === "publish") {

@@ -632,6 +632,7 @@ export function refused(
     "already_pending",
     "not_pending",
     "staff_only_unconfirmed",
+    "staff_only_above_unconfirmed",
   ]) {
     if (codes.has(code)) {
       reply.status(409);

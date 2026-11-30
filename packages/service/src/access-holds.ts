@@ -39,6 +39,7 @@ import {
   changeWorkflowState,
   approvalRequired,
   staffOnlyReviewPending,
+  underUnconfirmedStaffOnly,
   changedAboveSince,
   filesChangedSince,
   lockRecordState,
@@ -183,7 +184,12 @@ const publishIfFree: Step = async (tx, org, id) => {
   if (await approvalRequired(tx, org)) return { outcome: "blocked", keep: false };
   // An imported staff-only unit nobody has confirmed reading (S-096a, D-188):
   // a person's to publish (the database would refuse it here anyway).
-  if (await staffOnlyReviewPending(tx, org, id)) return { outcome: "blocked", keep: false };
+  if (
+    (await staffOnlyReviewPending(tx, org, id)) ||
+    (await underUnconfirmedStaffOnly(tx, org, id))
+  ) {
+    return { outcome: "blocked", keep: false };
+  }
   const changed = await changeWorkflowState(tx, org, id, "publish", {
     expectedVersion: state.version,
     actor: ACCESS_HOLDS_ACTOR,

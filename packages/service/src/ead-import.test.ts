@@ -532,6 +532,53 @@ describe("EAD import: the Stage 2 review's fixes", () => {
       codes(await service.publish(root, series.id, { expectedVersion: sent.version })),
     ).toEqual(["staff_only_unconfirmed"]);
 
+    // A unit under an unconfirmed staff-only unit would carry its inherited
+    // values in public: refused even with its own confirmation, by the
+    // service and, past it, by the database; nothing is kept.
+    const below = await unit("Invented appraisal");
+    expect(
+      codes(
+        await service.publish(root, below.id, {
+          expectedVersion: below.version,
+          confirmStaffOnlyRead: true,
+        }),
+      ),
+    ).toEqual(["staff_only_above_unconfirmed"]);
+    expect(await confirmations()).toEqual([]);
+    await expect(
+      s.owner.transaction(async (q) => {
+        await q.execute(sql`INSERT INTO public.ead_staff_only_reviews
+          (organization_id, record_id, confirmed_by)
+          VALUES (${w.org}::uuid, ${below.id}::uuid, ${actorOf(w.root)})`);
+        return changeWorkflowState(q, w.org, below.id, "publish", {
+          expectedVersion: below.version,
+          actor: actorOf(w.root),
+        });
+      }),
+    ).rejects.toThrow(/under an imported staff-only unit/);
+    // Nor is a published unit moved under it (in replica mode too).
+    await expect(
+      s.owner.transaction(async (q) => {
+        await q.execute(sql`SET LOCAL session_replication_role = replica`);
+        await q.execute(sql`UPDATE public.records SET parent_id = ${series.id}::uuid
+          WHERE organization_id = ${w.org}::uuid AND id = ${open.id}::uuid`);
+      }),
+    ).rejects.toThrow(/moved under an imported staff-only unit/);
+    // A raw change of state as any writer, in replica mode: still refused.
+    await expect(
+      s.owner.transaction(async (q) => {
+        await q.execute(sql`SET LOCAL session_replication_role = replica`);
+        await q.execute(sql`UPDATE public.records SET workflow_state = 'published'
+          WHERE organization_id = ${w.org}::uuid AND id = ${series.id}::uuid`);
+      }),
+    ).rejects.toThrow(/staff-only/);
+    // A confirmation names a person with an account.
+    await expect(
+      s.owner.execute(sql`INSERT INTO public.ead_staff_only_reviews
+        (organization_id, record_id, confirmed_by)
+        VALUES (${w.org}::uuid, ${series.id}::uuid, ${`user:${newRecordId()}`})`),
+    ).rejects.toThrow(/person with an account/);
+
     // Confirmed: published, with who confirmed kept.
     const published = ok(
       await service.publish(root, series.id, {
@@ -541,6 +588,12 @@ describe("EAD import: the Stage 2 review's fixes", () => {
     );
     expect(published.state).toBe("published");
     expect(await confirmations()).toEqual([{ record: series.id, by: actorOf(w.root) }]);
+    // The record's own history says so, on the publish's version.
+    const [noted] = await s.owner.rows<{ reason: string | null }>(sql`
+      SELECT reason FROM public.record_versions
+      WHERE organization_id = ${w.org}::uuid AND record_id = ${series.id}::uuid
+        AND version = ${published.version}`);
+    expect(noted?.reason).toContain("Confirmed: read this unit");
     // The unit under it has its own mark and its own confirmation.
     const under = await unit("Invented appraisal");
     expect(

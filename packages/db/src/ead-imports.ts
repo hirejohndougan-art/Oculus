@@ -128,6 +128,24 @@ export async function staffOnlyReviewPending(
 }
 
 /**
+ * Whether a unit above the record (never the record itself) is an imported
+ * staff-only unit nobody has confirmed (S-096a, D-188). A unit's public
+ * values are inherited by the units under it, so such a record can't be
+ * published either (`records_staff_only_above`).
+ */
+export async function underUnconfirmedStaffOnly(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  const [row] = await db.rows<{ under: boolean }>(sql`
+    SELECT public.record_under_unconfirmed_staff_only(r.organization_id, r.parent_id) AS under
+    FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid AND r.id = ${recordId}::uuid`);
+  return row?.under === true;
+}
+
+/**
  * Stores a person's confirmation that they have read an imported
  * staff-only unit, stamped by the database; one per record, kept for good.
  * `actor` is `user:<id>`. The caller has already checked the person may
