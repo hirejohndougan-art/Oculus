@@ -516,6 +516,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ? []
       : publicApiRoutes({
           db: publicDb,
+          // The EAD export's unit list only (T-059b's review), as OAI-PMH's lists.
+          staffDb: options.oaiDb ?? options.db,
           sites: publicSites,
           log,
           slots: publicSlots,

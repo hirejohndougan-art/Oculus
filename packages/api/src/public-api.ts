@@ -91,11 +91,18 @@
  * `publicFile`), named under its home site's host when that is one of
  * this server's.
  */
-import { isRecordId, type DublinCoreValues, type RecordId } from "@oculus/core";
+import {
+  isRecordId,
+  MAX_EAD_EXPORT_BYTES,
+  writeEad,
+  type DublinCoreValues,
+  type RecordId,
+} from "@oculus/core";
 import {
   isDatabaseTimeout,
   MAX_PUBLIC_READ_BUDGET_MS,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
+  readPublicFindingAid,
   PUBLIC_READ_TIME_LIMIT_MS,
   TimeLimitError,
   readPublicRecord,
@@ -161,6 +168,13 @@ export function publicPoolOptions(max = PUBLIC_POOL_SIZE): {
 export interface PublicApiOptions {
   /** The public reader's pool (D-080), checked at startup (public-sites.ts). */
   readonly db: Database;
+  /**
+   * The server's staff connection, for the EAD export's list of candidate
+   * units only (T-059b's review: never a listing function for the public
+   * reader, D-095, D-105); every value is read through `db`. Left out, there
+   * is no public EAD route.
+   */
+  readonly staffDb?: Database;
   /** The public hosts and their sites, resolved at startup (`checkPublicSites`). */
   readonly sites: readonly PublicSite[];
   readonly log?: (record: ApiLogRecord) => void;
@@ -967,8 +981,106 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           },
         ];
 
+  // One public EAD export at a time per process (T-059b): each reads up to
+  // MAX_PUBLIC_FINDING_AID_UNITS records, so they never take every slot.
+  const eadSlots = new ReadSlots(1);
+
+  const staffDb = options.staffDb;
+  const eadRoutes: OculusRoute[] =
+    staffDb === undefined
+      ? []
+      : [
+          {
+            // A finding aid's "Download EAD" (T-059b, D-107, D-120): the archival
+            // unit and the published units below it, only what this site shows
+            // (readPublicFindingAid, through the public reader). `?version=ead3`
+            // for EAD3; EAD 2002 otherwise. Everything a visitor could tell apart
+            // answers 404 as an unknown record does; a download, never rendered.
+            method: "GET",
+            path: "/records/:id/ead",
+            handler: async (request) => {
+              const origin = originOf(request);
+              const site = origin === undefined ? undefined : byOrigin.get(origin);
+              if (site === undefined) throw NOT_FOUND();
+              if (!limiter.take(clientKey(request.ip), "ead")) {
+                throw new Refusal(429, "rate_limited");
+              }
+              const id = request.params.id ?? "";
+              if (!isRecordId(id)) throw NOT_FOUND();
+              const asked = request.query.version;
+              if (asked !== undefined && asked !== "ead2002" && asked !== "ead3") throw NOT_FOUND();
+              const version = asked ?? "ead2002";
+              if (!eadSlots.take()) throw new Refusal(503, "busy");
+              if (!slots.take()) {
+                eadSlots.give();
+                throw new Refusal(503, "busy");
+              }
+              let xml: string | undefined;
+              let timedOut: boolean;
+              try {
+                const read = await readPublicFindingAid(
+                  options.db,
+                  site.organizationId,
+                  site.siteId,
+                  id,
+                  {
+                    staffDb,
+                    baseUrl: `${site.origin}/records/`,
+                    ...(options.timeLimitMs === undefined
+                      ? {}
+                      : { timeLimitMs: options.timeLimitMs }),
+                  },
+                );
+                timedOut = !read.ok && read.issues.some((i) => i.code === "timeout");
+                // Written while the slots are still held, so they bound this work too.
+                const written = read.ok
+                  ? writeEad(read.value.findingAid, {
+                      version,
+                      generatedAt: new Date(options.clock?.() ?? Date.now()).toISOString(),
+                    })
+                  : undefined;
+                if (
+                  written?.ok === true &&
+                  Buffer.byteLength(written.value.xml, "utf8") <= MAX_EAD_EXPORT_BYTES
+                ) {
+                  xml = written.value.xml;
+                }
+              } catch (error) {
+                if (isDatabaseTimeout(error)) {
+                  log({
+                    event: "service_error",
+                    operation: "readPublicFindingAid",
+                    name: "timeout",
+                  });
+                  throw new Refusal(503, "busy");
+                }
+                log({
+                  event: "service_error",
+                  operation: "readPublicFindingAid",
+                  name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                });
+                throw new Refusal(503, "unavailable");
+              } finally {
+                slots.give();
+                eadSlots.give();
+              }
+              if (timedOut) throw new Refusal(503, "busy");
+              if (xml === undefined) throw NOT_FOUND();
+              const bytes = new TextEncoder().encode(xml);
+              return fileReply({
+                body: bytes,
+                size: bytes.byteLength,
+                mediaType: "application/xml",
+                fileName: `${id}-${version}.xml`,
+                disposition: "attachment",
+              });
+            },
+          },
+        ];
+
   return [
     ...iiifRoutes,
+    ...eadRoutes,
     {
       method: "GET",
       path: "/records/:id",

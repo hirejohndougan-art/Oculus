@@ -785,6 +785,80 @@ export async function inheritedValues(
   });
 }
 
+/** One of a record's effective values, as core's `effectiveRecord` sees it (T-059b). */
+export interface EffectiveEntry {
+  readonly key: string;
+  readonly value: unknown;
+  /** True for the record's own value. */
+  readonly own: boolean;
+  /** The record the value comes from (the record itself when own). */
+  readonly from: RecordId;
+  /**
+   * "public" only when the record's public view holds this value as it is
+   * (strictest visibility along the way, in the template, fitting its field,
+   * a held number of a public type, a place name that may show: effective.ts);
+   * "staff" otherwise.
+   */
+  readonly visibility: "public" | "staff";
+}
+
+/**
+ * STAFF ONLY. Every effective value of the record (its own and inherited),
+ * each with the visibility core's `effectiveRecord` gives it, for the EAD
+ * staff export (T-059b), which must mark exactly what core calls staff.
+ * Undefined when the record or what it depends on can't be read. Run inside
+ * the caller's transaction; no permission is checked here.
+ */
+export async function effectiveEntries(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<readonly EffectiveEntry[] | undefined> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return undefined;
+  const snapshot = await readSnapshot(db, organizationId, recordId, false);
+  if (!snapshot.ok) return undefined;
+  const s = snapshot.value;
+  const index = indexRecords(s.records);
+  if (!index.ok) return undefined;
+  const effective = effectiveRecord(recordId, index.value, s.templateFor, {
+    checkers: s.checkers,
+    identifiers: s.identifiers,
+  });
+  if (!effective.ok) return undefined;
+  const view = publicView(effective.value);
+  // The public view holds values as core publishes them: a number without its
+  // type, a place without its record ID, a rights statement without its note
+  // (effective.ts). Compare in that form, keys sorted; any other difference
+  // (a place name that may not show, a list item left out) reads as staff.
+  const canonical = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (typeof value !== "object" || value === null) return value;
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([k]) => k !== "type" && k !== "recordId" && k !== "note")
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => [k, canonical(v)]);
+    return Object.fromEntries(entries);
+  };
+  const same = (value: unknown): string => JSON.stringify(canonical(value));
+  const shown = new Map((view?.entries ?? []).map((e) => [e.key, same(e.value)]));
+  return Object.freeze(
+    effective.value.entries.map((entry) =>
+      Object.freeze({
+        key: entry.key,
+        value: entry.value,
+        own: entry.own,
+        from: entry.from.id,
+        visibility:
+          entry.inTemplate &&
+          entry.visibility === "public" &&
+          shown.get(entry.key) === same(entry.value)
+            ? "public"
+            : "staff",
+      }),
+    ),
+  );
+}
+
 /**
  * The records whose public output can depend on the record (S-020): every
  * record below it (units filed under it, at any depth) and every digital
