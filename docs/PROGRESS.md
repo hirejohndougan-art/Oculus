@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:20 CT — P2b — S-094b S-060's smaller notes, and S-083 the accession list by site (built and Stage 2)
+- Result: done (both built, reviewed and merged together from integrate-P2b; one gate run covers the two)
+- What changed: S-094b: a stalled upload stops with its session; a download cut by its session's end has its own log event and a 401 before the first byte; the limiter's cost test counts work; new `packages/api/src/abortable.ts`. S-083: `listAccessions` chooses the person's accessions in the statement that reads the page (no other site's ID as `next`, no empty pages, `before` only for an accession the person sees), with a time limit.
+- Decisions: D-186 (new); D-148 amended. D-187 and S-107 released, unused.
+- Review: full, for both. S-094b: independent subagent, no must-fix; its should-fix fixed with a test (every chunk of an upload stayed in memory until the upload ended, on main since M-002). S-083: two independent reviews; the second timed the rewritten statement at size and found it far too slow, fixed and timed again (about 1.6 s for 200,000 site records and 100,000 accessions). The first S-094b gate run failed at lint on my own new test (fixed).
+- Gate: GATE_LINE
+- For John: (1) D-186: after a restore, recovery codes used (or replaced) since the backup work again; say so if a restore should revoke everyone's codes instead. (2) D-148: someone with donor access on one site can learn, from a refused number, that another site's accession has it; say so if that should be limited.
+- Next: the remaining Phase 2 claims (other workers'), then U-009
+
 ## 2026-11-30 16:45 CT — W12 — T-034f Re-publish when an access restriction ends (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-034f (Chat U's pre-sprint autopilot/T-034f with main; README, DESKTOP.md and the exports kept from both sides) and review fixes with tests: the pass no longer publishes a record again when a file was attached or removed while it was off the site; with the approval step on it withdraws but leaves publishing to the reviewer (counted as left for staff, not as a failure); one organization's failure doesn't stop the others; each record's check has a lock and a statement time limit; `npm run holds` refuses any account but the plain writer.
