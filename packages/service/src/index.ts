@@ -147,6 +147,20 @@ export type {
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
 export type { InstalledTheme, SiteThemeView, ThemeOperations } from "./themes.js";
 export type {
+  DeedTemplateOperations,
+  DeedTemplateSummary,
+  DeedTemplateView,
+  StarterSummary,
+} from "./deed-templates.js";
+export { MAX_SITE_DEED_TEMPLATES } from "./deed-templates.js";
+export type {
+  DeedSubmissionOperations,
+  DeedSubmissionSummary,
+  DeedSubmissionView,
+  DeedFormView,
+} from "./deed-submissions.js";
+export { DEED_FORM_ACTOR, fillMergeFields } from "./deed-submissions.js";
+export type {
   LoanDetail,
   LoanOperations,
   LoanVersion,

@@ -460,6 +460,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           sites: publicSites,
           log,
           slots: publicSlots,
+          // The online deed of gift form (T-067c1, D-150), as system:deed-form.
+          deedForms: service,
           files: {
             store: files,
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),

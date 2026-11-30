@@ -547,8 +547,9 @@ export {
   insertAccessionFile,
   insertAccessionFileEvent,
   listAccessionFiles,
+  readDeedEvents,
 } from "./accession-files.js";
-export type { AccessionFile, NewAccessionFile } from "./accession-files.js";
+export type { AccessionFile, DeedEvent, NewAccessionFile } from "./accession-files.js";
 export type { SaveOutcome, StoredAccession, StoredDonorContact } from "./accessions.js";
 export {
   STORAGE_TABLE_PRIVILEGES,
@@ -589,6 +590,32 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+export {
+  listDeedTemplates,
+  readDeedTemplateRow,
+  readDeedTemplateVersion,
+  insertDeedTemplate,
+  saveDeedTemplateVersion,
+  changeDeedTemplateStatus,
+  readSiteDeedTemplates,
+  replaceSiteDeedTemplates,
+  listDeedTemplateFamily,
+} from "./deed-templates.js";
+export type { StoredDeedTemplate, DeedTemplateStatus } from "./deed-templates.js";
+export {
+  readDeedFormSource,
+  deedSigningTime,
+  insertDeedSubmission,
+  listDeedSubmissions,
+  readDeedSubmission,
+  reviewDeedSubmissionRow,
+  accessionOfOrganization,
+} from "./deed-submissions.js";
+export type {
+  StoredDeedSubmission,
+  DeedSubmissionState,
+  DeedFormSource,
+} from "./deed-submissions.js";
 export {
   listThemes,
   readTheme,

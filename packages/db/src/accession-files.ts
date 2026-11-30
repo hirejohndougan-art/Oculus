@@ -265,3 +265,57 @@ export async function accessionProducing(
   const row = rows[0];
   return row === undefined ? undefined : { accessionId: row.id, deedStatus: row.deed_status };
 }
+
+/** One change of a deed's status or signing date (0078, T-066c). */
+export interface DeedEvent {
+  readonly accessionVersion: number;
+  readonly fromStatus: string | null;
+  readonly toStatus: string;
+  /** The signing day the accession gave then, `YYYY-MM-DD`, if any. */
+  readonly signedOn: string | null;
+  /** The person who saved that version (the service's signed-in person). */
+  readonly recordedBy: string;
+  readonly recordedByName: string;
+  readonly recordedAt: string;
+}
+
+/** STAFF ONLY: the accession's deed changes, oldest first (at most 200). */
+export async function readDeedEvents(
+  db: Queryable,
+  organizationId: OrganizationId,
+  accessionId: string,
+): Promise<readonly DeedEvent[]> {
+  checkOrganization(organizationId);
+  if (!isRecordId(accessionId)) return [];
+  const rows = await db.rows<{
+    accession_version: number;
+    from_status: string | null;
+    to_status: string;
+    signed_on: string | null;
+    recorded_by: string;
+    recorded_by_name: string;
+    recorded_at: string;
+  }>(sql`
+    SELECT e.accession_version, e.from_status, e.to_status,
+      to_char(e.signed_on, 'YYYY-MM-DD') AS signed_on, e.recorded_by::text AS recorded_by,
+      u.display_name AS recorded_by_name,
+      to_char(e.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS recorded_at
+    FROM public.accession_deed_events e
+    JOIN public.users u ON u.id = e.recorded_by
+    WHERE e.organization_id = ${organizationId}::uuid AND e.accession_id = ${accessionId}::uuid
+    ORDER BY e.recorded_at, e.accession_version
+    LIMIT 200`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        accessionVersion: r.accession_version,
+        fromStatus: r.from_status,
+        toStatus: r.to_status,
+        signedOn: r.signed_on,
+        recordedBy: r.recorded_by,
+        recordedByName: r.recorded_by_name,
+        recordedAt: r.recorded_at,
+      }),
+    ),
+  );
+}

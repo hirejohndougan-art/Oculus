@@ -2,6 +2,93 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:37 CT — W5 — T-079b Theme settings: staff API routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-079b (on autopilot/T-079a; 33b5a12): the theme and site-theme routes, tests.
+- Decisions: none (D-135's operations over HTTP, D-079's rules)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api tests 78 passed across the theme, staff-api, shares, idle-sign-out and system-api files; typecheck, lint, Prettier
+- Next: Stage 2 review of T-077, T-079a, T-079b in that order. For John: nothing.
+
+## 2026-11-30 03:34 CT — W1 (sprint) — T-066b Deed scans: admin screens
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-066b (3f13d4b), on autopilot/T-066a merged with autopilot/T-073: the accession screen's "Deed of gift and other scans" panel (list, upload, view, download, remove asked first) and every record's "Deed of gift" panel (deed status, link to the accession, its scans; nothing at all for people without donor permissions).
+- Decisions: D-130 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 246 tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2: T-018b, T-073, T-066a, then T-066b. For John: nothing.
+
+## 2026-11-30 03:33 CT — W5 — T-079a Theme settings: installed themes and each site's choice and adjustments
+- Result: built, not reviewed (sprint Stage 1); T-079 split into T-079a to T-079c first
+- What changed: branch autopilot/T-079a (on autopilot/T-077; last 9c04514): migration 0079, db and service theme operations, core's site adjustments and contrast report with warnings, tests; S-073 filed (theme changes in the change log).
+- Decisions: D-135
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 598 and packages/service 330 passed, core themes tests, typecheck, lint, Prettier
+- Next: Stage 2 review of T-077 then T-079a; T-079b (routes) can start from autopilot/T-079a. For John: nothing.
+
+## 2026-11-30 03:33 CT — W4 (sprint) — T-058c3 IIIF Image API: the public routes
+- Result: built, not reviewed (branch autopilot/T-058c3, ea98af2; base T-058c2 + T-058a)
+- What changed: public `/records/:id/files/:fileId/iiif` (303), `/iiif/info.json` and `/iiif/:region/:size/:rotation/:quality.:format` behind the download route's checks; `iiifImageReply`/`iiifInfoReply` with CORS (only these; stored files stay same-origin); a decoder renderer of the public side's own.
+- Decisions: D-136 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck and lint clean
+- Next: T-058d (deep zoom on the item page) once T-080 exists. For John: nothing.
+
+## 2026-11-30 03:32 CT — W2 (sprint) — T-019d2 Site passwords: API routes and the service check on every site request
+- Result: built, not reviewed (branch autopilot/T-019d2, c683652; base autopilot/T-019d1)
+- What changed: the service context takes the session's ID; the runner sets `oculus.session`; db `loadAccess` leaves locked sites out of a person's grants (system managers and jobs not limited), so every operation refuses a locked site as one with no role. Routes: `POST /api/sites/:id/unlock`, `GET /api/site-locks`, `GET`/`PUT`/`DELETE /api/sites/:id/password`.
+- Decisions: D-128 amended (how every request is checked; system managers exempt)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, db, service and api tests 5007 passed, typecheck, lint and Prettier clean
+- Next: T-019d3 (screens). For John: system managers aren't limited by site passwords (D-128); say if they should be.
+
+## 2026-11-30 03:26 CT — W4 (sprint) — T-058c2 IIIF Image API: rendering regions and sizes, cached
+- Result: built, not reviewed (branch autopilot/T-058c2, a1cb27a, on autopilot/T-058c1)
+- What changed: region jobs in the thumbnail decoder process (`renderRegion`, crop-and-reduce without a full-size copy); service `iiifInformation` and `iiifImage`; core `iiifListed`; the file store's IIIF cache (listed tiles and sizes only), moved into the trash with its content.
+- Decisions: D-136 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck and lint clean
+- Next: T-058c3 (public routes). For John: nothing.
+
+## 2026-11-30 03:26 CT — W3 (sprint) — T-059c2 EAD import: saving the plan through the service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-059c2 (on autopilot/T-059c1): service `planEadImport` (dry run) and `importEad` (one transaction under the arrangement lock; every unit made by `createRecord`'s own checks via the new `createOne`; refused if blocked or imported before unless `asCopy`); migration 0077 `ead_imports` (original bytes, SHA-256 checked, append-only, top unit SET NULL); core plan now fits EAD levels to Oculus's arrangement (`level_adjusted`); 9 service tests and 1 more core test.
+- Decisions: D-133
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); core, db, service and api all passed (5136 tests); typecheck, lint and Prettier clean
+- Next: T-059c3 (API route and admin screen). For John: the original EAD file is kept in the database, not the files store, so it isn't virus-scanned (D-133).
+## 2026-11-30 03:26 CT — W1 (sprint) — T-058f CORS for public IIIF replies
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-058f (7fd925c), on top of autopilot/T-058b: routes may be marked `anyOrigin` (GET only); the server adds `Access-Control-Allow-Origin: *` to their successful replies only. The IIIF manifest route is the one marked, so other sites' IIIF viewers can show Oculus manifests.
+- Decisions: D-131 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api 1234 tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews in order T-058a, T-058b, T-058f; T-058e. For John: nothing.
+
+## 2026-11-30 03:19 CT — W1 (sprint) — T-058e Files of shared items on the public sites
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-058e (83ade17), on top of autopilot/T-058a: an item shared in from another site lists and sends its files as its home site does (home organization's files, scan states and store), under its home site's host when that is one of this server's.
+- Decisions: D-131 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 169 public, OAI, admin-server and file tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2 review of T-058a, then T-058b and T-058e (siblings: merge one, then the other on top). For John: nothing.
+
+## 2026-11-30 03:19 CT — W4 (sprint) — T-058c1 IIIF Image API: requests, sizes and info.json in core
+- Result: built, not reviewed (branch autopilot/T-058c1, 2c2e2fe); T-058c split into T-058c1 to T-058c3
+- What changed: core `iiifImageRequest` (region, size, rotation, quality and format checked against the image and the output limits; what to render and the canonical form, or 400/501) and `iiifImageInformation` (level 1 info.json, tiles and sizes).
+- Decisions: D-136
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2857 passed, typecheck and lint clean
+- Next: T-058c2 (rendering through the thumbnail worker), then T-058c3 (routes). For John: nothing.
+
+## 2026-11-30 03:15 CT — W1 (sprint) — T-058b IIIF Presentation manifests
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-058b (3b89e52), on top of autopilot/T-058a: `GET /iiif/:id/manifest` on a public host answers a IIIF Presentation 3.0 manifest for a published image asset (a canvas per listed image, sized from its header, public Dublin Core as label, summary, metadata and rights). Filed T-058f (CORS for public IIIF replies, which D-058 doesn't allow yet).
+- Decisions: D-131 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api 1232 tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2 review of T-058a, then T-058b. For John: nothing.
+
 ## 2026-11-30 03:08 CT — W4 (sprint) — T-066c Deed signed: date and who in the change log
 - Result: built, not reviewed (branch autopilot/T-066c, 43ac98f, on autopilot/T-066a)
 - What changed: migration 0078 `accession_deed_events` (trigger-written, append-only: each deed status or signing-day change, who and when); `deedHistory` and `GET /api/accessions/:id/deed-history`; the item's deed panel shows who marked the deed signed and when.

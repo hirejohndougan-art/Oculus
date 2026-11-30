@@ -1,0 +1,236 @@
+/**
+ * Signed deed forms stored (T-067b, D-151; migration 0089). STAFF ONLY:
+ * every row holds a donor's personal details and signatures. Nothing here
+ * decides who may do what; the service checks every answer with core
+ * before it stores it.
+ */
+import {
+  isOrganizationId,
+  isSiteId,
+  type OrganizationId,
+  type SiteId,
+  type UserId,
+} from "@oculus/core";
+import type { Queryable } from "./client.js";
+import { sql } from "./sql.js";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const STAMP = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
+
+export type DeedSubmissionState = "waiting_review" | "reviewed" | "rejected";
+
+export interface StoredDeedSubmission {
+  readonly id: string;
+  readonly siteId: string;
+  readonly templateId: string;
+  readonly templateVersion: number;
+  readonly merged: unknown;
+  readonly answers: unknown;
+  readonly consentText: string;
+  readonly signedAt: string;
+  readonly clientAddress: string | null;
+  readonly userAgent: string | null;
+  readonly digest: string;
+  readonly state: DeedSubmissionState;
+  readonly accessionId: string | null;
+  readonly reviewedAt: string | null;
+}
+
+interface Row {
+  id: string;
+  site_id: string;
+  template_id: string;
+  template_version: number;
+  merged: unknown;
+  answers: unknown;
+  consent_text: string;
+  signed_at: string;
+  client_address: string | null;
+  user_agent: string | null;
+  digest: string;
+  state: DeedSubmissionState;
+  accession_id: string | null;
+  reviewed_at: string | null;
+}
+
+function stored(row: Row): StoredDeedSubmission {
+  return Object.freeze({
+    id: row.id,
+    siteId: row.site_id,
+    templateId: row.template_id,
+    templateVersion: row.template_version,
+    merged: row.merged,
+    answers: row.answers,
+    consentText: row.consent_text,
+    signedAt: row.signed_at,
+    clientAddress: row.client_address,
+    userAgent: row.user_agent,
+    digest: row.digest,
+    state: row.state,
+    accessionId: row.accession_id,
+    reviewedAt: row.reviewed_at,
+  });
+}
+
+/** What the form on a site needs about one template, or `undefined` when it isn't offered there approved. */
+export interface DeedFormSource {
+  readonly templateId: string;
+  readonly approvedVersion: number;
+  readonly definition: unknown;
+  readonly organizationName: string;
+  readonly siteName: string;
+}
+
+/**
+ * The approved version of `templateId` if the site offers it (or another
+ * member of its family, D-146) and it is approved and not retired.
+ */
+export async function readDeedFormSource(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  templateId: string,
+): Promise<DeedFormSource | undefined> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !UUID.test(templateId)) {
+    return undefined;
+  }
+  const [row] = await db.rows<{
+    approved_version: number;
+    definition: unknown;
+    organization_name: string;
+    site_name: string;
+  }>(sql`
+    SELECT t.approved_version, v.definition, o.name AS organization_name, s.name AS site_name
+    FROM public.deed_templates t
+    JOIN public.deed_template_versions v
+      ON v.organization_id = t.organization_id AND v.template_id = t.id
+     AND v.version = t.approved_version
+    JOIN public.organizations o ON o.id = t.organization_id
+    JOIN public.sites s ON s.organization_id = t.organization_id AND s.id = ${siteId}::uuid
+    WHERE t.organization_id = ${organizationId}::uuid AND t.id = ${templateId}::uuid
+      AND t.status = 'approved'
+      AND EXISTS (
+        SELECT 1 FROM public.deed_template_sites o2
+        JOIN public.deed_templates member
+          ON member.organization_id = o2.organization_id AND member.id = o2.template_id
+        WHERE o2.organization_id = t.organization_id AND o2.site_id = ${siteId}::uuid
+          AND member.family_id = t.family_id)`);
+  if (row === undefined) return undefined;
+  return Object.freeze({
+    templateId,
+    approvedVersion: row.approved_version,
+    definition: row.definition,
+    organizationName: row.organization_name,
+    siteName: row.site_name,
+  });
+}
+
+/** The database's time now, to the millisecond, in UTC (what `signed_at` stores). */
+export async function deedSigningTime(db: Queryable): Promise<string> {
+  const [row] = await db.rows<{ now: string }>(
+    sql`SELECT to_char(now() AT TIME ZONE 'UTC', ${STAMP}) AS now`,
+  );
+  if (row === undefined) throw new Error("no time");
+  return row.now;
+}
+
+/** Stores a signed form (already checked), waiting for staff review. */
+export async function insertDeedSubmission(
+  db: Queryable,
+  organizationId: OrganizationId,
+  submission: {
+    readonly id: string;
+    readonly siteId: string;
+    readonly templateId: string;
+    readonly templateVersion: number;
+    readonly merged: unknown;
+    readonly answers: unknown;
+    readonly consentText: string;
+    readonly signedAt: string;
+    readonly clientAddress: string | null;
+    readonly userAgent: string | null;
+    readonly digest: string;
+  },
+): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO public.deed_submissions
+      (organization_id, id, site_id, template_id, template_version, merged, answers,
+       consent_text, signed_at, client_address, user_agent, digest)
+    VALUES (${organizationId}::uuid, ${submission.id}::uuid, ${submission.siteId}::uuid,
+            ${submission.templateId}::uuid, ${submission.templateVersion}::integer,
+            ${JSON.stringify(submission.merged)}::jsonb, ${JSON.stringify(submission.answers)}::jsonb,
+            ${submission.consentText}, ${submission.signedAt}::timestamptz,
+            ${submission.clientAddress}, ${submission.userAgent}, ${submission.digest})`);
+}
+
+const COLUMNS = sql`id::text AS id, site_id::text AS site_id, template_id::text AS template_id,
+  template_version, merged, answers, consent_text,
+  to_char(signed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS signed_at,
+  client_address, user_agent, digest, state, accession_id::text AS accession_id,
+  to_char(reviewed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS reviewed_at`;
+
+/** The organization's submissions, newest first (at most 500). */
+export async function listDeedSubmissions(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly StoredDeedSubmission[]> {
+  if (!isOrganizationId(organizationId)) return [];
+  const rows = await db.rows<Row>(sql`
+    SELECT ${COLUMNS} FROM public.deed_submissions
+    WHERE organization_id = ${organizationId}::uuid
+    ORDER BY signed_at DESC, id LIMIT 500`);
+  return Object.freeze(rows.map(stored));
+}
+
+/** One submission, or `undefined`; `lock` takes it FOR UPDATE. */
+export async function readDeedSubmission(
+  db: Queryable,
+  organizationId: OrganizationId,
+  id: string,
+  options: { readonly lock?: boolean } = {},
+): Promise<StoredDeedSubmission | undefined> {
+  if (!isOrganizationId(organizationId) || !UUID.test(id)) return undefined;
+  const [row] =
+    options.lock === true
+      ? await db.rows<Row>(sql`
+          SELECT ${COLUMNS} FROM public.deed_submissions
+          WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid FOR UPDATE`)
+      : await db.rows<Row>(sql`
+          SELECT ${COLUMNS} FROM public.deed_submissions
+          WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid`);
+  return row === undefined ? undefined : stored(row);
+}
+
+/** Records the review of a submission still waiting for one; false if it was reviewed meanwhile. */
+export async function reviewDeedSubmissionRow(
+  db: Queryable,
+  organizationId: OrganizationId,
+  id: string,
+  review: {
+    readonly state: "reviewed" | "rejected";
+    readonly accessionId: string | null;
+    readonly by: UserId;
+  },
+): Promise<boolean> {
+  const rows = await db.rows<{ one: number }>(sql`
+    UPDATE public.deed_submissions
+    SET state = ${review.state}, accession_id = ${review.accessionId}::uuid,
+        reviewed_by = ${review.by}::uuid, reviewed_at = now()
+    WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid
+      AND state = 'waiting_review'
+    RETURNING 1 AS one`);
+  return rows.length > 0;
+}
+
+/** Whether `accessionId` is one of the organization's accessions. */
+export async function accessionOfOrganization(
+  db: Queryable,
+  organizationId: OrganizationId,
+  accessionId: string,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !UUID.test(accessionId)) return false;
+  const rows = await db.rows<{ one: number }>(sql`
+    SELECT 1 AS one FROM public.accessions
+    WHERE organization_id = ${organizationId}::uuid AND id = ${accessionId}::uuid`);
+  return rows.length > 0;
+}

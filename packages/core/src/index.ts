@@ -755,6 +755,54 @@ export {
   MAX_FILE_NAME_LENGTH,
 } from "./files.js";
 export {
+  validateDeedTemplate,
+  deedApprovalProblems,
+  mergeFieldsIn,
+  DEED_TEMPLATE_FORMAT,
+  DEED_TEMPLATE_FORMAT_VERSION,
+  DEED_MERGE_FIELDS,
+  STAFF_ONLY_MERGE_FIELDS,
+  DEED_SIGNERS,
+  GIVING_SIGNERS,
+  DEED_BLOCK_TYPES,
+  DEED_ITEM_COLUMNS,
+  DEED_CLAUSES,
+  DEED_LINK_TARGETS,
+  MAX_DEED_SECTIONS,
+  MAX_DEED_BLOCKS,
+  MAX_DEED_TEXT_LENGTH,
+  MAX_DEED_OPTIONS,
+} from "./deed-templates.js";
+export type {
+  DeedTemplate,
+  DeedSection,
+  DeedBlock,
+  DeedBlockType,
+  DeedCondition,
+  DeedOption,
+  DeedSigner,
+  DeedMergeField,
+} from "./deed-templates.js";
+export { DEED_CLAUSE_LIBRARY, STARTER_DEED_TEMPLATES } from "./deed-starters.js";
+export type { StarterDeedTemplate } from "./deed-starters.js";
+export {
+  validateDeedAnswers,
+  visibleDeedBlocks,
+  signatureSvg,
+  canonicalJson,
+  deedSubmissionDigest,
+  SIGNATURE_LIMITS,
+  DEED_ANSWER_LIMITS,
+  DEED_FORM_LIMITS,
+} from "./deed-submissions.js";
+export type {
+  DeedAnswers,
+  DeedSignature,
+  DrawnSignature,
+  TypedSignature,
+  SignedDeedContent,
+} from "./deed-submissions.js";
+export {
   parseTheme,
   validateTheme,
   contrastRatio,
