@@ -10,6 +10,9 @@
  *   ID (the pages show it only while it is public on the site, D-080; an
  *   unpublished one is left out, never named);
  * - `search`: a search on the site, by its words;
+ * - `page`: one of the site's own pages, by its ID (T-084d2, D-161; the
+ *   service checks the page exists, and the public pages leave out a link
+ *   to one that doesn't);
  * - `url`: a web address, `http:` or `https:` only, with no user name or
  *   password in it (never `javascript:`, `data:` or the like), at most
  *   2,000 characters.
@@ -34,6 +37,7 @@ export type MenuLink =
   | { readonly type: "home" }
   | { readonly type: "record"; readonly recordId: string }
   | { readonly type: "search"; readonly query: string }
+  | { readonly type: "page"; readonly pageId: string }
   | { readonly type: "url"; readonly url: string };
 
 export interface MenuItem {
@@ -151,6 +155,13 @@ export function checkMenuLink(
       );
       return query === undefined ? undefined : Object.freeze({ type: "search", query });
     }
+    case "page":
+      onlyKeys(value, ["type", "pageId"], path, issues);
+      if (!isRecordId(value.pageId)) {
+        issues.push(issue([...path, "pageId"], "invalid_page", "Link to a page by its ID."));
+        return undefined;
+      }
+      return Object.freeze({ type: "page", pageId: value.pageId });
     case "url":
       onlyKeys(value, ["type", "url"], path, issues);
       if (!isMenuUrl(value.url)) {
@@ -169,7 +180,7 @@ export function checkMenuLink(
         issue(
           [...path, "type"],
           "unknown_link",
-          "A link is to home, a record, a search or a web address.",
+          "A link is to home, a record, a search, a page or a web address.",
         ),
       );
       return undefined;
@@ -241,6 +252,15 @@ export function menuRecordIds(menus: SiteMenus): readonly string[] {
   const ids = new Set<string>();
   for (const name of MENU_NAMES) {
     for (const item of menus[name]) if (item.link.type === "record") ids.add(item.link.recordId);
+  }
+  return [...ids];
+}
+
+/** The page IDs the menus link to (for the service to check the pages exist). */
+export function menuPageIds(menus: SiteMenus): readonly string[] {
+  const ids = new Set<string>();
+  for (const name of MENU_NAMES) {
+    for (const item of menus[name]) if (item.link.type === "page") ids.add(item.link.pageId);
   }
   return [...ids];
 }

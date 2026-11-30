@@ -22,7 +22,8 @@
  *     required text description (1 to 250 characters) and an optional
  *     caption;
  *   - `links` `{ items }`: 1 to 20 `{ label, link }`, links as the menus'
- *     (site-menus.ts: home, a record, a search, an http(s) address).
+ *     (site-menus.ts: home, a record, a search, one of the site's pages, an
+ *     http(s) address).
  *
  * At most 50 pages a site. Plain text everywhere follows the menus' rule:
  * NFC, trimmed, no control or format characters. Nothing else is
@@ -369,6 +370,24 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
       pages.push(page);
     });
     if (issues.length > 0) return { ok: false, issues };
+    // A link to a page must be to one of these pages.
+    pages.forEach((page, p) => {
+      page.blocks.forEach((block, b) => {
+        if (block.type !== "links") return;
+        block.items.forEach((item, i) => {
+          if (item.link.type === "page" && !ids.has(item.link.pageId)) {
+            issues.push(
+              issue(
+                ["pages", p, "blocks", b, "items", i, "link", "pageId"],
+                "unknown_page",
+                "This site has no such page.",
+              ),
+            );
+          }
+        });
+      });
+    });
+    if (issues.length > 0) return { ok: false, issues };
     return { ok: true, value: Object.freeze({ pages: Object.freeze(pages) }) };
   } catch {
     return {
@@ -399,4 +418,16 @@ export function pageAt(pages: SitePages, address: string): SitePage | undefined 
     address.length > 1 && address.endsWith("/") ? address.slice(0, -1) : address
   ).toLowerCase();
   return pages.pages.find((p) => p.address === wanted);
+}
+
+/** The page IDs the pages' links blocks link to (each must be one of the site's pages). */
+export function pageLinkIds(pages: SitePages): readonly string[] {
+  const ids = new Set<string>();
+  for (const page of pages.pages) {
+    for (const block of page.blocks) {
+      if (block.type !== "links") continue;
+      for (const item of block.items) if (item.link.type === "page") ids.add(item.link.pageId);
+    }
+  }
+  return [...ids];
 }

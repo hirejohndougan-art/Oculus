@@ -520,3 +520,63 @@ describe("a site's menus over HTTP (T-084c)", () => {
     expect(noCsrf.status).toBe(403);
   });
 });
+
+describe("a site's own pages over HTTP (T-084d2)", () => {
+  it("saves pages as a draft, publishes them live, and refuses a reserved address", async () => {
+    const site = w.a1;
+    const before = await call("GET", `/api/sites/${site}/pages`, { as: "manager" });
+    expect([before.status, before.json]).toEqual([200, { pages: { pages: [] }, version: 0 }]);
+    const page = {
+      id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+      title: "About us",
+      address: "/about",
+      blocks: [{ type: "text", paragraphs: ["An invented archive."] }],
+    };
+    const reserved = await call("PUT", `/api/sites/${site}/design/pages`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { pages: [{ ...page, address: "/records/1" }] },
+    });
+    expect([reserved.status, issueCodes(reserved)]).toEqual([422, ["reserved_address"]]);
+    const stray = await call("PUT", `/api/sites/${site}/design/pages`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { pages: [page], html: "<b>" },
+    });
+    expect(stray.status).toBeGreaterThanOrEqual(400);
+    const saved = await call("PUT", `/api/sites/${site}/design/pages`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { pages: [page] },
+    });
+    expect([saved.status, saved.res.headers.etag]).toEqual([200, '"v1"']);
+    const published = await call("POST", `/api/sites/${site}/design/publish`, {
+      as: "manager",
+      body: {},
+    });
+    expect([published.status, published.json]).toEqual([200, { published: ["pages"] }]);
+    expect((await call("GET", `/api/sites/${site}/pages`, { as: "manager" })).json).toEqual({
+      pages: { pages: [page] },
+      version: 1,
+    });
+  });
+
+  it("answers 404 for a site out of reach", async () => {
+    for (const [who, site] of [
+      ["manager", w.a2],
+      ["cataloger", w.a1],
+      ["stranger", w.a1],
+    ] as const) {
+      expect((await call("GET", `/api/sites/${site}/pages`, { as: who })).status).toBe(404);
+      expect(
+        (
+          await call("PUT", `/api/sites/${site}/design/pages`, {
+            as: who,
+            headers: { "if-none-match": "*" },
+            body: { pages: [] },
+          })
+        ).status,
+      ).toBe(404);
+    }
+  });
+});

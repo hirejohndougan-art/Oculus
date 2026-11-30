@@ -123,7 +123,7 @@ describe("who sees Design", () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`${DESIGN}/themes`);
     });
-    await userEvent.click(within(tabs).getByRole("link", { name: "Pages" }));
+    await userEvent.click(within(tabs).getByRole("link", { name: "Headers and Footers" }));
     expect(await screen.findByText(/isn't built yet/)).toBeTruthy();
   });
 });
@@ -710,5 +710,106 @@ describe("menus (T-084c)", () => {
     await userEvent.click(within(lantern).getByRole("button", { name: "Remove" }));
     expect(screen.queryByRole("group", { name: "Main menu: Lantern" })).toBeNull();
     expect(screen.getAllByText("No links yet.")).toHaveLength(2);
+  });
+});
+
+describe("pages (T-084d2)", () => {
+  const ABOUT = {
+    id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+    title: "About <i>us</i>",
+    address: "/about",
+    blocks: [{ type: "text", paragraphs: ["An invented archive.", "Open daily."] }],
+  };
+
+  it("adds a page with blocks and saves all the pages as a draft", async () => {
+    let draft: unknown = null;
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT] }, version: 1 }],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: null, pages: draft } }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => {
+        draft = { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" };
+        return [200, { pages: draft }];
+      },
+    });
+    vi.stubGlobal("crypto", { randomUUID: () => "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d" });
+    renderAt(`${DESIGN}/pages`);
+    const about = await screen.findByRole("group", { name: "Page: About <i>us</i>" });
+    expect(document.querySelector("form i")).toBeNull();
+    await userEvent.click(within(about).getByRole("button", { name: "Edit" }));
+    const text = screen.getByRole("group", { name: "Block 1: Text" });
+    expect(within(text).getByRole<HTMLTextAreaElement>("textbox", { name: /Text/ }).value).toBe(
+      "An invented archive.\n\nOpen daily.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Add a page" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "Visit");
+    const address = screen.getByRole("textbox", { name: /Address/ });
+    await userEvent.type(address, "visit");
+    await userEvent.click(screen.getByRole("button", { name: /A new block/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Heading" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add the block" }));
+    await userEvent.type(
+      within(screen.getByRole("group", { name: "Block 1: Heading" })).getByRole("textbox", {
+        name: /Heading/,
+      }),
+      "Opening hours",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    const put = sent.find((x) => x.method === "PUT");
+    expect(put?.headers["if-none-match"]).toBe("*");
+    expect(put?.body).toEqual({
+      pages: [
+        ABOUT,
+        {
+          id: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+          title: "Visit",
+          address: "/visit",
+          blocks: [{ type: "heading", level: 2, text: "Opening hours" }],
+        },
+      ],
+    });
+    expect(await screen.findByText(/Not published yet: the pages/)).toBeTruthy();
+  });
+
+  it("shows the server's refusal by the field, and the menus can link to a page", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT] }, version: 1 }],
+      [`GET /api/sites/${SITE_1}/menus`]: [200, { menus: { main: [], footer: [] }, version: 0 }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["pages", "pages", 0, "address"],
+              code: "reserved_address",
+              message: "Addresses starting /records are the public site's own. Choose another.",
+            },
+          ],
+        },
+      ],
+    });
+    const { router } = renderAt(`${DESIGN}/pages`);
+    await userEvent.click(
+      within(await screen.findByRole("group", { name: "Page: About <i>us</i>" })).getByRole(
+        "button",
+        { name: "Edit" },
+      ),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(
+      (await screen.findAllByText(/Addresses starting \/records are the public site's own/)).length,
+    ).toBeGreaterThan(0);
+    await router.navigate(`${DESIGN}/menus`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Add a link to the main menu" }),
+    );
+    const link = screen.getByRole("group", { name: "Main menu: link 1" });
+    await userEvent.click(within(link).getByRole("button", { name: /Goes to/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "One of the site's pages" }));
+    await userEvent.click(within(link).getByRole("button", { name: /The page/ }));
+    expect(await screen.findByRole("option", { name: "About <i>us</i> (/about)" })).toBeTruthy();
   });
 });

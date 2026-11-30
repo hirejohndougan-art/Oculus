@@ -125,3 +125,20 @@
   border: 1px solid #d7dce2;
   border-radius: 6px;
 }
+/* Design › Pages (T-084d2). */
+.pageRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid #d7dce2;
+  border-radius: 6px;
+}
+.blockLinks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  grid-column: 1 / -1;
+}

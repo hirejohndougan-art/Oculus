@@ -32,6 +32,7 @@ import {
   EMPTY_PAGES,
   isSiteId,
   issue,
+  menuPageIds,
   menuRecordIds,
   pageRecordIds,
   permits,
@@ -493,6 +494,49 @@ export function themeOperations(run: Runner): ThemeOperations {
     return { ok: true, pages: result.value };
   }
 
+  /**
+   * The IDs of the site's pages: the live ones, or (`draft`) the pages'
+   * draft where there is one. Stored pages core refuses count as none.
+   */
+  async function sitePageIds(
+    tx: Queryable,
+    org: OrganizationId,
+    siteId: SiteId,
+    draft: boolean,
+  ): Promise<ReadonlySet<string>> {
+    let document: unknown;
+    if (draft) {
+      const drafts = await readDesignDrafts(tx, org, siteId);
+      document = drafts.find((d) => d.part === "pages")?.document;
+    }
+    if (document === undefined) {
+      const live = await readStoredPages(tx, org, siteId);
+      if (live.version === 0) return new Set();
+      document = live.pages;
+    }
+    const pages = validateSitePages(document);
+    return new Set(pages.ok ? pages.value.pages.map((p) => p.id) : []);
+  }
+
+  /** `unknown_page` for every menu link to a page not in `pageIds`. */
+  function menuLinksToMissing(menus: SiteMenus, pageIds: ReadonlySet<string>): Issue[] {
+    const issues: Issue[] = [];
+    for (const name of ["main", "footer"] as const) {
+      menus[name].forEach((item, index) => {
+        if (item.link.type === "page" && !pageIds.has(item.link.pageId)) {
+          issues.push(
+            issue(
+              ["menus", name, index, "link", "pageId"],
+              "unknown_page",
+              "This site has no such page (or it is being taken off in the draft).",
+            ),
+          );
+        }
+      });
+    }
+    return issues;
+  }
+
   /** The stored theme, checked again by core; undefined when core refuses it. */
   function checked(stored: unknown): Theme | undefined {
     const theme = validateTheme(stored);
@@ -910,6 +954,16 @@ export function themeOperations(run: Runner): ThemeOperations {
             };
           }
         }
+        // Every menu link to a page must still find it once all is live.
+        const liveMenus = await readStoredMenus(tx, who.organizationId, site.siteId);
+        if (liveMenus.version > 0) {
+          const menus = validateSiteMenus(liveMenus.menus);
+          if (menus.ok && menuPageIds(menus.value).length > 0) {
+            const pageIds = await sitePageIds(tx, who.organizationId, site.siteId, false);
+            const missing = menuLinksToMissing(menus.value, pageIds);
+            if (missing.length > 0) return { ok: false, issues: missing };
+          }
+        }
         const parts = await deleteDesignDrafts(tx, who.organizationId, site.siteId);
         await insertDesignPublication(tx, {
           organizationId: who.organizationId,
@@ -955,6 +1009,10 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (expected === undefined) return BAD_NUMBER("expectedVersion");
         const result = await checkMenus(tx, who.organizationId, menus);
         if (!result.ok) return result;
+        // Pages the menus link to: the pages' draft if there is one, else the live pages.
+        const pageIds = await sitePageIds(tx, who.organizationId, site.siteId, true);
+        const missingPages = menuLinksToMissing(result.menus, pageIds);
+        if (missingPages.length > 0) return { ok: false, issues: missingPages };
         const live = await readStoredMenus(tx, who.organizationId, site.siteId);
         const written = await writeDesignDraft(
           tx,

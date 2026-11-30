@@ -186,6 +186,7 @@ export type MenuLink =
   | { readonly type: "home" }
   | { readonly type: "record"; readonly recordId: string }
   | { readonly type: "search"; readonly query: string }
+  | { readonly type: "page"; readonly pageId: string }
   | { readonly type: "url"; readonly url: string };
 
 export interface MenuItem {
@@ -213,9 +214,53 @@ export interface MenusDraftView {
   readonly changedAt: string;
 }
 
+/** A block of a site's page (T-084d, D-161; core's site-pages.ts). */
+export type PageBlock =
+  | { readonly type: "heading"; readonly level: 2 | 3; readonly text: string }
+  | { readonly type: "text"; readonly paragraphs: readonly string[] }
+  | {
+      readonly type: "image";
+      readonly recordId: string;
+      readonly description: string;
+      readonly caption?: string;
+    }
+  | { readonly type: "links"; readonly items: readonly MenuItem[] };
+
+export interface SitePage {
+  readonly id: string;
+  readonly title: string;
+  readonly address: string;
+  readonly blocks: readonly PageBlock[];
+}
+
+export interface SitePages {
+  readonly pages: readonly SitePage[];
+}
+
+export const MAX_PAGES = 50;
+export const MAX_PAGE_BLOCKS = 50;
+export const MAX_PAGE_TITLE = 120;
+export const MAX_PAGE_ADDRESS = 100;
+
+/** The site's live pages (`GET /api/sites/:id/pages`). */
+export interface SitePagesView {
+  readonly pages: SitePages;
+  readonly version: number;
+}
+
+/** A draft of the site's pages (T-084d). */
+export interface PagesDraftView {
+  readonly pages: SitePages;
+  readonly version: number;
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
 /** The site's design drafts (T-084b): the parts with a draft. */
 export interface SiteDesignDraft {
   readonly theme: ThemeDraftView | null;
   /** Absent from a server before T-084c. */
   readonly menus?: MenusDraftView | null;
+  /** Absent from a server before T-084d. */
+  readonly pages?: PagesDraftView | null;
 }
