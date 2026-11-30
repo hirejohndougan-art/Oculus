@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 12:00 CT — W9 — T-088g Site editor: popups
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: a page's `popup` (one global block and a title) drawn as a non-modal box after the page's content, closed without script; migration 0115 (`public_site_page` carries the popup's global block and its public records); Popup fields in the Pages tab. Branch autopilot/T-088g (7d87476), base autopilot/T-088f2.
+- Decisions: D-177
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api, core and db migrate (4,276 passed) with a throwaway PostgreSQL, admin sitedesign (21); typecheck, lint, Prettier clean
+- Needs John: T-088g2, whether the public sites may set a small functional cookie so a popup shows once per visitor (without it, it shows every time the page opens)
+- Next: the next ready task
+
 ## 2026-11-30 11:59 CT — W8 — T-088h3b Forms: form blocks in the Pages tab
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: the Pages tab reads, adds and edits a page's form block (kind and introduction; one a page), never in headers and footers. Branch autopilot/T-088h3b (632a488a), base autopilot/T-088h1.
