@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:05 CT — W21 — T-047b1 Record types: the service operation and the staff API route
+- Result: built, not reviewed (Stage 2b: for the merge trains)
+- What changed: on autopilot/T-047b1 (efa0af0): `saveRecordType` in the service, `PUT /api/record-types/:key`, db's `readRecordsOfRecordType`, and `version` in the record type list. T-047b split into T-047b1 and T-047b2 (the Settings screen, not started).
+- Decisions: D-037 amended on the branch
+- Review: n/a (Stage 2b)
+- Gate: not run · the new API test (4), staff-api tests and all of packages/service pass; typecheck, lint, Prettier
+- Next: T-047b2 (the Settings screen), on top of this branch
 ## 2026-11-30 17:47 CT — W8 (Stage 2b) — S-086b2a Pending changes: the list paged and filtered in the query, the size cap's answer, the walk below unpublished records.
 - Result: built, not reviewed
 - What changed: branch autopilot/S-086b2a, last commit b2d32932; base: main; no migration, D-140 amended. Tests run: service workflow and permissions, api proposals, typecheck, lint, Prettier. For the reviewer: the list's visibility is still decided in TypeScript (batch of 200, one placesHolding statement, no row locks; at most five batches a page), not in SQL; the service result is now { changes, next } (the admin ignores next until S-098b); the size check runs before the proposer's try; ServiceOptions.proposalByteLimit is for tests.
