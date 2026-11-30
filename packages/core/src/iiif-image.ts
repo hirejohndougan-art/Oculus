@@ -187,8 +187,9 @@ function largestWithin(
   scale = Math.min(scale, limits.maxWidth / region.w, limits.maxHeight / region.h);
   const area = region.w * region.h * scale * scale;
   if (area > limits.maxArea) scale *= Math.sqrt(limits.maxArea / area);
-  let w = Math.max(1, Math.floor(region.w * scale));
-  let h = Math.max(1, Math.floor(region.h * scale));
+  // Rounded to the nearest pixel, never past a cap or a limit.
+  let w = Math.max(1, Math.min(Math.round(region.w * scale), capW, limits.maxWidth));
+  let h = Math.max(1, Math.min(Math.round(region.h * scale), capH, limits.maxHeight));
   // Floating point can leave the area a pixel row over the limit.
   while (w * h > limits.maxArea && (w > 1 || h > 1)) {
     if (w >= h) w -= 1;
