@@ -8,6 +8,7 @@ declare const styles: {
   readonly draftBar: string;
   readonly draftText: string;
   readonly fileLabel: string;
+  readonly locked: string;
   readonly logoForm: string;
   readonly logoImage: string;
   readonly logoNow: string;
@@ -15,6 +16,11 @@ declare const styles: {
   readonly menuList: string;
   readonly menuRow: string;
   readonly pageRow: string;
+  readonly previewBlock: string;
+  readonly previewHeading: string;
+  readonly previewLinks: string;
+  readonly previewSmallHeading: string;
+  readonly previewText: string;
   readonly swatch: string;
   readonly swatches: string;
   readonly themeCard: string;

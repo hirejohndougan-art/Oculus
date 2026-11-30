@@ -15,7 +15,7 @@
  *   runs out (`EDITOR_BAR_TTL_MS`), signed. Pages show the bar while it is
  *   valid for the host's own site; "Hide this bar" clears it.
  * - **The bar is a convenience, not an authority.** Its links lead into
- *   the admin, which checks the session and permissions itself; the bar
+ *   the admin (Edit page to the page's edit mode there, T-087b), which checks the session and permissions itself; the bar
  *   shows nothing that isn't already public and names no person. So the
  *   signing key is this process's own (as OAI-PMH's resumption tokens): a
  *   restart, or another process, simply stops showing the bar until the
@@ -187,7 +187,7 @@ export function editorBar(links: EditorBarLinks): SafeHtml {
   const design = `${links.adminOrigin}/sites/${links.siteId}/design`;
   const edit =
     links.pageId !== undefined && UUID.test(links.pageId)
-      ? html`<a href="${design}/pages?page=${links.pageId}">Edit page</a>`
+      ? html`<a href="${design}/pages/${links.pageId}">Edit page</a>`
       : "";
   return html`<div class="editor-bar" role="region" aria-label="Editing this site">
     <p>You can edit this site.</p>

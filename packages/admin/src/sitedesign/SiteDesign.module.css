@@ -138,3 +138,40 @@
   gap: 10px;
   grid-column: 1 / -1;
 }
+/* Edit mode for one page (T-087b): the page as visitors see it, between
+   the site's locked header and footer. */
+.locked {
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  border: 1px dashed var(--border-input);
+  border-radius: 6px;
+  background: var(--surface-soft);
+}
+.previewBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #d7dce2;
+  border-radius: 6px;
+}
+.previewHeading {
+  margin: 0;
+  font: 600 1.25rem var(--font-heading);
+  color: var(--ink);
+}
+.previewSmallHeading {
+  margin: 0;
+  font: 600 1.05rem var(--font-heading);
+  color: var(--ink);
+}
+.previewText {
+  margin: 0;
+  color: var(--text);
+}
+.previewLinks {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--link);
+  text-decoration: underline;
+}

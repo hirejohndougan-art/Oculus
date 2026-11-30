@@ -18,7 +18,7 @@ import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { api, problemText } from "../api";
-import { Button, Note } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
@@ -282,6 +282,14 @@ function PagesForm(props: {
             <li key={p.id} className={styles.pageRow} role="group" aria-label={`Page: ${name}`}>
               <span>
                 <strong>{name}</strong> <span className={records.meta}>{p.address}</span>
+                {saved || props.start.pages.some((x) => x.id === p.id) ? (
+                  <>
+                    {" "}
+                    <TextLink href={`/sites/${siteId}/design/pages/${p.id}`}>
+                      Edit as on the site
+                    </TextLink>
+                  </>
+                ) : null}
               </span>
               <div className={settings.row}>
                 <Button

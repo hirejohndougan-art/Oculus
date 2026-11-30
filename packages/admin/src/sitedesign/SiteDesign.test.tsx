@@ -820,3 +820,175 @@ describe("the edit bar (T-087a)", () => {
     expect(screen.queryByRole("textbox", { name: /Title/ })).toBeNull();
   });
 });
+
+describe("edit mode for one page (T-087b)", () => {
+  const ABOUT = {
+    id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+    title: "About <i>us</i>",
+    address: "/about",
+    blocks: [
+      { type: "heading", level: 2, text: "Who we are" },
+      { type: "text", paragraphs: ["An invented archive.", "<b>Open</b> daily."] },
+      { type: "image", recordId: "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e", description: "A lantern" },
+    ],
+  };
+  const VISIT = {
+    id: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+    title: "Visit",
+    address: "/visit",
+    blocks: [],
+  };
+  const HF = {
+    header: { blocks: [{ type: "text", paragraphs: ["A header <note>"] }] },
+    footer: { blocks: [{ type: "heading", level: 3, text: "Find us" }] },
+  };
+  const EDIT = `${DESIGN}/pages/${ABOUT.id}`;
+
+  function editServer(extra: Record<string, Reply | ((s: Sent) => Reply)> = {}) {
+    return server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT, VISIT] }, version: 2 }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [200, { headerFooter: HF, version: 1 }],
+      ...extra,
+    });
+  }
+
+  it("shows the page between the locked header and footer, every value as text", async () => {
+    editServer();
+    renderAt(EDIT);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Edit page: About <i>us</i>" }),
+    ).toBeTruthy();
+    const header = screen.getByRole("region", { name: "The site's header (locked)" });
+    expect(within(header).getByText("Invented archive site")).toBeTruthy();
+    expect(within(header).getByText("A header <note>")).toBeTruthy();
+    expect(within(header).getByRole("link", { name: "Headers and Footers" })).toBeTruthy();
+    const footer = screen.getByRole("region", { name: "The site's footer (locked)" });
+    expect(within(footer).getByText("Find us")).toBeTruthy();
+    // Nothing in the header or footer can be edited here.
+    expect(within(header).queryByRole("textbox")).toBeNull();
+    expect(within(footer).queryByRole("button")).toBeNull();
+    const text = screen.getByRole("group", { name: "Block 2: Text" });
+    expect(within(text).getByText("<b>Open</b> daily.")).toBeTruthy();
+    expect(document.querySelector("form b, form i, section note")).toBeNull();
+    expect(screen.getByRole("group", { name: "Block 3: Image" }).textContent).toContain(
+      "A lantern",
+    );
+  });
+
+  it("changes only this page's blocks and saves all the pages as a draft", async () => {
+    let put: Sent | undefined;
+    editServer({
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return [
+          200,
+          {
+            pages: { pages: sent.body, version: 1, basedOn: 2, changedAt: "2026-11-30T10:00:00Z" },
+          },
+        ];
+      },
+    });
+    renderAt(EDIT);
+    const text = await screen.findByRole("group", { name: "Block 2: Text" });
+    await userEvent.click(within(text).getByRole("button", { name: "Edit" }));
+    const area = within(text).getByRole<HTMLTextAreaElement>("textbox", { name: /Text/ });
+    await userEvent.clear(area);
+    await userEvent.type(area, "Open on Saturdays.");
+    await userEvent.click(within(text).getByRole("button", { name: "Done" }));
+    expect(within(text).getByText("Open on Saturdays.")).toBeTruthy();
+    // The heading moves below the text; the image goes.
+    await userEvent.click(
+      within(screen.getByRole("group", { name: "Block 1: Heading" })).getByRole("button", {
+        name: "Move down",
+      }),
+    );
+    await userEvent.click(
+      within(screen.getByRole("group", { name: "Block 3: Image" })).getByRole("button", {
+        name: "Remove",
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save the page" }));
+    expect(
+      await screen.findByText("Page saved in the draft. Publish the design to show it."),
+    ).toBeTruthy();
+    expect(put?.headers["if-none-match"]).toBe("*");
+    expect(put?.body).toEqual({
+      pages: [
+        {
+          ...ABOUT,
+          blocks: [
+            { type: "text", paragraphs: ["Open on Saturdays."] },
+            { type: "heading", level: 2, text: "Who we are" },
+          ],
+        },
+        VISIT,
+      ],
+    });
+  });
+
+  it("works on the draft when there is one, and shows the server's reasons by the block", async () => {
+    let ifMatch: string | undefined;
+    editServer({
+      [`GET /api/sites/${SITE_1}/design`]: [
+        200,
+        {
+          draft: {
+            theme: null,
+            pages: {
+              pages: { pages: [{ ...ABOUT, title: "About (draft)" }] },
+              version: 4,
+              basedOn: 2,
+              changedAt: "2026-11-30T10:00:00Z",
+            },
+          },
+        },
+      ],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        ifMatch = sent.headers["if-match"];
+        return [
+          422,
+          {
+            error: "invalid",
+            issues: [
+              {
+                path: ["pages", "pages", 0, "blocks", 0],
+                code: "too_long",
+                message: "This heading is too long.",
+              },
+            ],
+          },
+        ];
+      },
+    });
+    renderAt(EDIT);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Edit page: About (draft)" }),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save the page" }));
+    const heading = screen.getByRole("group", { name: "Block 1: Heading" });
+    expect(await within(heading).findByText("This heading is too long.")).toBeTruthy();
+    expect(ifMatch).toBe('"v4"');
+  });
+
+  it("says so for a page that isn't there, or to someone who can't edit it", async () => {
+    editServer();
+    renderAt(`${DESIGN}/pages/9e8d7c6b-5a4f-4e3d-9c2b-1a0f9e8d7c6b`);
+    expect(await screen.findByText(/isn't there any more/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Back to Pages" })).toBeTruthy();
+    cleanup();
+    server({ [`GET /api/sites/${SITE_1}/theme`]: [404, { error: "not_found" }] });
+    renderAt(EDIT);
+    expect(await screen.findByText(/Only this site's managers/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save the page" })).toBeNull();
+  });
+
+  it("is linked from each saved page in the Pages tab", async () => {
+    editServer();
+    renderAt(`${DESIGN}/pages`);
+    const about = await screen.findByRole("group", { name: "Page: About <i>us</i>" });
+    expect(
+      within(about).getByRole("link", { name: "Edit as on the site" }).getAttribute("href"),
+    ).toBe(EDIT);
+  });
+});
