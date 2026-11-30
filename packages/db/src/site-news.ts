@@ -279,3 +279,92 @@ export async function deleteNewsItem(
             AND id = ${id}::uuid AND version = ${expectedVersion}`);
   return deleted > 0;
 }
+
+/**
+ * A published event of another site, as the import list shows it
+ * (T-088j3, D-178, D-028): its content and the names of the site and
+ * organization it belongs to. Nothing else of the other organization: not
+ * who wrote it, not when, not its version, not where it was itself
+ * imported from.
+ */
+export interface ImportableEvent {
+  readonly id: string;
+  readonly siteId: SiteId;
+  readonly siteName: string;
+  readonly organizationName: string;
+  /** Unchecked: the caller checks it with core. */
+  readonly document: unknown;
+}
+
+/** The most events the import list reads at once. */
+export const IMPORTABLE_EVENTS_LIMIT = 200;
+
+interface ImportableRow {
+  id: string;
+  site_id: string;
+  site_name: string;
+  organization_name: string;
+  document: unknown;
+}
+
+function importableOf(row: ImportableRow): ImportableEvent {
+  if (!isSiteId(row.site_id)) throw new Error("An event's site doesn't read as one.");
+  return Object.freeze({
+    id: row.id,
+    siteId: row.site_id,
+    siteName: row.site_name,
+    organizationName: row.organization_name,
+    document: row.document,
+  });
+}
+
+/**
+ * The one read across organizations (D-028, D-178): published events of
+ * every site on the install but `siteId` of `organizationId` (the importing
+ * site), that haven't ended, soonest first, at most `IMPORTABLE_EVENTS_LIMIT`.
+ * Drafts never; only the columns `ImportableEvent` names.
+ */
+export async function listImportableEvents(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<ImportableEvent[]> {
+  check(organizationId, siteId);
+  const rows = await db.rows<ImportableRow>(sql`
+    SELECT e.id::text AS id, e.site_id::text AS site_id, s.name AS site_name,
+           o.name AS organization_name, e.document
+    FROM public.site_events e
+    JOIN public.sites s ON s.organization_id = e.organization_id AND s.id = e.site_id
+    JOIN public.organizations o ON o.id = e.organization_id
+    WHERE e.state = 'published' AND e.ends_at > clock_timestamp()
+      AND NOT (e.organization_id = ${organizationId}::uuid AND e.site_id = ${siteId}::uuid)
+    ORDER BY e.starts_at, e.id
+    LIMIT ${IMPORTABLE_EVENTS_LIMIT}`);
+  return rows.map(importableOf);
+}
+
+/**
+ * One event `listImportableEvents` would offer the importing site: by its
+ * site and ID, published, not ended, not the importing site's own; else
+ * undefined.
+ */
+export async function readImportableEvent(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  sourceSiteId: SiteId,
+  eventId: string,
+): Promise<ImportableEvent | undefined> {
+  check(organizationId, siteId);
+  if (!isSiteId(sourceSiteId) || !isRecordId(eventId)) return undefined;
+  const [row] = await db.rows<ImportableRow>(sql`
+    SELECT e.id::text AS id, e.site_id::text AS site_id, s.name AS site_name,
+           o.name AS organization_name, e.document
+    FROM public.site_events e
+    JOIN public.sites s ON s.organization_id = e.organization_id AND s.id = e.site_id
+    JOIN public.organizations o ON o.id = e.organization_id
+    WHERE e.site_id = ${sourceSiteId}::uuid AND e.id = ${eventId}::uuid
+      AND e.state = 'published' AND e.ends_at > clock_timestamp()
+      AND NOT (e.organization_id = ${organizationId}::uuid AND e.site_id = ${siteId}::uuid)`);
+  return row === undefined ? undefined : importableOf(row);
+}

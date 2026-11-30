@@ -73,6 +73,7 @@ beforeAll(async () => {
     ["manager", w.manager, w.a],
     ["cataloger", w.cataloger, w.a],
     ["stranger", w.stranger, w.b],
+    ["rootB", w.root, w.b],
   ] as const) {
     tokens[name] = (await fullSession(w.db, user, org)).token;
   }
@@ -270,5 +271,140 @@ describe("a site's events", () => {
       version = version + 1, changed_at = clock_timestamp() WHERE id = ${id}::uuid`);
     const list = await call("GET", `/api/sites/${w.a1}/events`, "manager");
     expect([list.statusCode, codesOf(list)]).toEqual([422, ["unreadable_event"]]);
+  });
+});
+
+describe("importing another site's published events (T-088j3, D-178, D-028)", () => {
+  const day = 86_400_000;
+  const at = (days: number, hours = 0) =>
+    new Date(Math.floor(Date.now() / day) * day + days * day + hours * 3_600_000).toISOString();
+  const event = (title: string, days: number, state: string) => ({
+    title,
+    startsAt: at(days, 18),
+    endsAt: at(days, 20),
+    place: "An invented hall",
+    paragraphs: ["Bring a <lantern>."],
+    state,
+  });
+  const ids: Record<string, string> = {};
+
+  beforeAll(async () => {
+    const make = async (as: string, site: string, body: Record<string, unknown>) => {
+      const r = await call("POST", `/api/sites/${site}/events`, as, { body });
+      expect(r.statusCode, r.body).toBe(201);
+      return r.json<{ event: { id: string } }>().event.id;
+    };
+    ids.other = await make("rootB", w.b1, event("An invented library fair", 20, "published"));
+    ids.otherDraft = await make("rootB", w.b1, event("An invented secret draft", 21, "draft"));
+    ids.otherPast = await make("rootB", w.b1, event("An invented past fair", -20, "published"));
+    ids.sister = await make("root", w.a1, event("An invented sister-site walk", 10, "published"));
+    ids.own = await make("root", w.a2, event("An invented own talk", 5, "published"));
+  });
+
+  it("lists other sites' published, coming events, with their site and organization only", async () => {
+    const r = await call("GET", `/api/sites/${w.a2}/events/importable`, "root");
+    expect(r.statusCode, r.body).toBe(200);
+    const events = r.json<{ events: Record<string, unknown>[] }>().events;
+    const ours = events.filter((e) => [ids.other, ids.sister].includes(String(e.eventId)));
+    expect(ours.map((e) => e.eventId)).toEqual([ids.sister, ids.other]);
+    expect(ours[1]).toEqual({
+      sourceSiteId: w.b1,
+      eventId: ids.other,
+      site: "Invented library site",
+      organization: "Invented Library",
+      event: {
+        title: "An invented library fair",
+        startsAt: at(20, 18),
+        endsAt: at(20, 20),
+        place: "An invented hall",
+        paragraphs: ["Bring a <lantern>."],
+      },
+    });
+    // Never a draft, an ended event, or the site's own.
+    for (const hidden of [ids.otherDraft, ids.otherPast, ids.own]) {
+      expect(r.body).not.toContain(hidden ?? "none");
+    }
+    expect(r.body).not.toContain("secret draft");
+    // Nothing about who wrote it, or its versions.
+    expect(r.body).not.toMatch(/changed|version|createdAt|importedFrom/);
+  });
+
+  it("imports one as a draft copy this site owns, noting where it came from, linked to nothing", async () => {
+    const r = await call("POST", `/api/sites/${w.a2}/events/import`, "root", {
+      body: { sourceSiteId: w.b1, eventId: ids.other ?? "" },
+    });
+    expect(r.statusCode, r.body).toBe(201);
+    const copy = r.json<{
+      event: { id: string; state: string; version: number; importedFrom: unknown; event: unknown };
+    }>().event;
+    expect(copy.id).not.toBe(ids.other);
+    expect(copy).toMatchObject({
+      state: "draft",
+      version: 1,
+      importedFrom: { site: "Invented library site", organization: "Invented Library" },
+      event: { title: "An invented library fair", place: "An invented hall" },
+    });
+    // The copy is the site's own: it shows in its list and can be edited.
+    const mine = await call("GET", `/api/sites/${w.a2}/events`, "root");
+    expect(mine.body).toContain(copy.id);
+    const edited = await call("PUT", `/api/sites/${w.a2}/events/${copy.id}`, "root", {
+      body: { ...event("Our own name for the fair", 20, "published") },
+      ifMatch: '"v1"',
+    });
+    expect(edited.statusCode, edited.body).toBe(200);
+    expect(edited.json<{ event: { importedFrom: unknown } }>().event.importedFrom).toEqual({
+      site: "Invented library site",
+      organization: "Invented Library",
+    });
+    // The source is untouched, and changing it doesn't change the copy.
+    const source = await w.db.rows<{ title: string }>(
+      sql`SELECT document ->> 'title' AS title FROM public.site_events WHERE id = ${ids.other ?? ""}::uuid`,
+    );
+    expect(source).toEqual([{ title: "An invented library fair" }]);
+  });
+
+  it("refuses what isn't offered as a missing event, and anything else in the body", async () => {
+    const url = `/api/sites/${w.a2}/events/import`;
+    const missing = await call("POST", url, "root", {
+      body: { sourceSiteId: w.b1, eventId: "00000000-0000-4000-8000-000000000998" },
+    });
+    expect(missing.statusCode).toBe(404);
+    for (const [sourceSiteId, eventId] of [
+      [w.b1, ids.otherDraft],
+      [w.b1, ids.otherPast],
+      [w.a2, ids.own],
+      [w.a1, ids.other],
+      [w.b1, "00000000-0000-4000-8000-000000000999"],
+      ["not-a-site", ids.other],
+    ]) {
+      const r = await call("POST", url, "root", { body: { sourceSiteId, eventId } });
+      expect([eventId, r.statusCode, r.body]).toEqual([eventId, 404, missing.body]);
+    }
+    const extra = await call("POST", url, "root", {
+      body: { sourceSiteId: w.b1, eventId: ids.other ?? "", importedFrom: { site: "Forged" } },
+    });
+    expect(extra.statusCode).toBe(422);
+  });
+
+  it("is for the site's managers only", async () => {
+    for (const [as, site] of [
+      ["cataloger", w.a1],
+      ["manager", w.a2],
+      ["stranger", w.a1],
+      ["stranger", w.b1],
+    ] as const) {
+      expect([
+        as,
+        (await call("GET", `/api/sites/${site}/events/importable`, as)).statusCode,
+      ]).toEqual([as, 404]);
+      expect([
+        as,
+        (
+          await call("POST", `/api/sites/${site}/events/import`, as, {
+            body: { sourceSiteId: w.b1, eventId: ids.other ?? "" },
+          })
+        ).statusCode,
+      ]).toEqual([as, 404]);
+    }
   });
 });

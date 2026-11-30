@@ -14,6 +14,13 @@
  * - The same four for events under `/events`, the body
  *   `{ title, startsAt, endsAt, place?, paragraphs?, state }` (times as UTC
  *   instants); `{ events }`, soonest first, each with `importedFrom`.
+ * - `GET /api/sites/:id/events/importable` (T-088j3, D-178, D-028): the
+ *   published, not yet ended events of every other site on the install,
+ *   `{ events: [{ sourceSiteId, eventId, site, organization, event }] }`,
+ *   soonest first. The one read across organizations.
+ * - `POST /api/sites/:id/events/import` `{ sourceSiteId, eventId }`: copies
+ *   one as a new draft event of this site (201, `{ event }` with
+ *   `importedFrom: { site, organization }`); one not offered is 404.
  *
  * Every value is data: nothing here is run or written into a page as
  * markup.
@@ -125,6 +132,29 @@ export function newsApiRoutes(shared: Shared): OculusRoute[] {
         const result = await service.saveSiteEvent(context, request.params.id ?? "", null, body, {
           expectedVersion: 0,
         });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return { event: result.value };
+      }),
+    },
+    // Other sites' published events, and importing a copy (T-088j3, D-178, D-028).
+    {
+      method: "GET",
+      path: "/api/sites/:id/events/importable",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listImportableEvents(context, request.params.id ?? "");
+        return result.ok ? { events: result.value } : refused(result, reply, log);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/events/import",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["sourceSiteId", "eventId"], reply);
+        if (extra) return extra;
+        const result = await service.importSiteEvent(context, request.params.id ?? "", body);
         if (!result.ok) return refused(result, reply, log);
         reply.status(201);
         reply.header("etag", `"v${String(result.value.version)}"`);

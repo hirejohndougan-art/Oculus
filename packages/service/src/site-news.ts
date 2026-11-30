@@ -15,6 +15,12 @@
  * stored document core refuses is never shown as it is
  * (`unreadable_post`, `unreadable_event`). Where an imported event came
  * from is set only by the import (T-088j3), never by a save.
+ *
+ * **Importing events (T-088j3, D-178, D-028).** The one read across
+ * organizations: a site's managers see the published, not yet ended events
+ * of every other site (content, site and organization names only) and
+ * import one as a new draft of their own site, a copy noting where it came
+ * from (`{ site, organization }`) and linked to nothing.
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -31,12 +37,15 @@ import {
 } from "@oculus/core";
 import {
   deleteNewsItem,
+  listImportableEvents,
   listNewsItems,
+  readImportableEvent,
   readNewsItem,
   siteOfOrganization,
   writeNewsPost,
   writeSiteEvent,
   type NewsKind,
+  type ImportableEvent,
   type NewsState,
   type Queryable,
   type StoredNewsItem,
@@ -66,6 +75,19 @@ export interface SiteEventView {
   readonly version: number;
   readonly changedAt: string;
   readonly createdAt: string;
+}
+
+/**
+ * A published event of another site that this site may import (T-088j3,
+ * D-178, D-028): its content, and the names of the site and organization it
+ * comes from. Its `sourceSiteId` and `eventId` are what an import names.
+ */
+export interface ImportableEventView {
+  readonly sourceSiteId: string;
+  readonly eventId: string;
+  readonly site: string;
+  readonly organization: string;
+  readonly event: SiteEvent;
 }
 
 export interface SiteNewsOperations {
@@ -101,6 +123,24 @@ export interface SiteNewsOperations {
     eventId: unknown,
     input: unknown,
     options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<SiteEventView>>;
+  /**
+   * The published events of every other site on the install, in any
+   * organization, that haven't ended (D-028, the one exception to D-019):
+   * what the site's managers may import. Soonest first.
+   */
+  listImportableEvents(
+    context: unknown,
+    siteId: unknown,
+  ): Promise<ServiceResult<readonly ImportableEventView[]>>;
+  /**
+   * Imports one of them as a new draft event of this site: an independent
+   * copy it owns, noting the site and organization it came from (D-028).
+   */
+  importSiteEvent(
+    context: unknown,
+    siteId: unknown,
+    source: unknown,
   ): Promise<ServiceResult<SiteEventView>>;
   /** Deletes an event, from the version read. */
   deleteSiteEvent(
@@ -155,6 +195,17 @@ function importedFromOf(value: unknown): Readonly<Record<string, string>> | null
   const out: Record<string, string> = {};
   for (const [key, v] of Object.entries(value)) if (typeof v === "string") out[key] = v;
   return Object.freeze(out);
+}
+
+/** An own string property, never a getter's or a proxy's. */
+function ownString(input: unknown, key: string): string | undefined {
+  if (typeof input !== "object" || input === null) return undefined;
+  try {
+    const d = Object.getOwnPropertyDescriptor(input, key);
+    return d !== undefined && "value" in d && typeof d.value === "string" ? d.value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function siteNewsOperations(run: Runner): SiteNewsOperations {
@@ -322,7 +373,93 @@ export function siteNewsOperations(run: Runner): SiteNewsOperations {
       );
   }
 
+  /** An importable event as the list shows it; undefined when core refuses its document. */
+  function importableView(found: ImportableEvent): ImportableEventView | undefined {
+    const event = validateSiteEvent(found.document);
+    if (!event.ok) return undefined;
+    return Object.freeze({
+      sourceSiteId: found.siteId,
+      eventId: found.id,
+      site: found.siteName,
+      organization: found.organizationName,
+      event: event.value,
+    });
+  }
+
   return {
+    listImportableEvents(context, siteId) {
+      return run(
+        "listImportableEvents",
+        context,
+        async (tx, who): Promise<ServiceResult<readonly ImportableEventView[]>> => {
+          const site = await managedSite(tx, who, siteId);
+          if (!site.ok) return site;
+          const found = await listImportableEvents(tx, who.organizationId, site.siteId);
+          // One another site stored that core refuses is left out, never shown as it is.
+          const views = found.flatMap((f) => {
+            const view = importableView(f);
+            return view === undefined ? [] : [view];
+          });
+          return { ok: true, value: Object.freeze(views) };
+        },
+      );
+    },
+
+    importSiteEvent(context, siteId, source) {
+      return run(
+        "importSiteEvent",
+        context,
+        async (tx, who): Promise<ServiceResult<SiteEventView>> => {
+          const site = await managedSite(tx, who, siteId);
+          if (!site.ok) return site;
+          const sourceSiteId = ownString(source, "sourceSiteId");
+          const eventId = ownString(source, "eventId");
+          const unknownKeys =
+            typeof source === "object" && source !== null && !Array.isArray(source)
+              ? Object.keys(source).filter((k) => k !== "sourceSiteId" && k !== "eventId")
+              : [];
+          if (unknownKeys.length > 0) {
+            return refusal(
+              [unknownKeys[0] ?? ""],
+              "unknown_key",
+              "An import names the event's site and the event only.",
+            );
+          }
+          // Not offered (a draft, ended, deleted, this site's own, or no such
+          // event): the same answer as a missing one.
+          const found =
+            sourceSiteId !== undefined && eventId !== undefined && isSiteId(sourceSiteId)
+              ? await readImportableEvent(
+                  tx,
+                  who.organizationId,
+                  site.siteId,
+                  sourceSiteId,
+                  eventId,
+                )
+              : undefined;
+          const view = found === undefined ? undefined : importableView(found);
+          if (view === undefined) {
+            return refusal(["eventId"], "unknown_event", "There is no such event to import.");
+          }
+          const written = await writeSiteEvent(
+            tx,
+            who.organizationId,
+            site.siteId,
+            randomUUID(),
+            view.event,
+            "draft",
+            0,
+            site.userId,
+            Object.freeze({ site: view.site, organization: view.organization }),
+          );
+          if (!written.ok) return written;
+          const shown = eventView(written.value);
+          if (shown === undefined) return UNREADABLE("event");
+          return { ok: true, value: shown };
+        },
+      );
+    },
+
     listSiteNews: list("news", postView),
     saveNewsPost: save("news", validateNewsPost, postView, writeNewsPost),
     deleteNewsPost: remove("news"),

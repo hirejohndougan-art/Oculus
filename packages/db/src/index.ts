@@ -642,12 +642,15 @@ export type { PublicSiteLook, PublicSitePage } from "./public-look.js";
 export { readPublicRecordFiles } from "./public-files.js";
 export type { PublicFile } from "./public-files.js";
 export {
+  IMPORTABLE_EVENTS_LIMIT,
   SITE_NEWS_LIST_LIMIT,
   SITE_NEWS_TABLE_PRIVILEGES,
   deleteNewsItem,
+  listImportableEvents,
   listNewsItems,
+  readImportableEvent,
   readNewsItem,
   writeNewsPost,
   writeSiteEvent,
 } from "./site-news.js";
-export type { NewsKind, NewsState, StoredNewsItem } from "./site-news.js";
+export type { ImportableEvent, NewsKind, NewsState, StoredNewsItem } from "./site-news.js";
