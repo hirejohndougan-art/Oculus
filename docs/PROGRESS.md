@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 02:36 CT — W5 — S-057 A libwebp decoder without CVE-2023-4863
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-057 (8b45aab, 9351b06, e9d6c79): libwebp 1.6.0's decoder built to WebAssembly in `packages/service/vendor/libwebp` (build script, license texts, SHA-256); the thumbnail worker loads it, checks the version is at least 1.3.2 and drops the instance after a trap; T-072's prefix-code validation kept; the license check refuses unlisted or changed `.wasm` files; @jsquash/webp moved to devDependencies (test encoder only).
+- Decisions: D-125
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/service and scripts 370 passed, api file tests 113 passed, typecheck, lint, Prettier, license check pass
+- Next: Stage 2 review of S-057; for John: nothing
+
 ## 2026-11-30 02:27 CT — W2 (sprint) — S-055 Setup: objects of someone else's in a migrated, empty database
 - Result: built, not reviewed (branch autopilot/S-055, 9a1e403)
 - What changed: a migrated database with no people counts as `empty` only if everything in `public` is something the applied migrations make, as they make it (new `migration-objects.ts`: names read from the migration files; function bodies compared per name; triggers by table, name and function, and only when enabled). `checkBeforeSetup` returns the reason; setup names what it found, and setup, `npm run desktop` and `desktop:database` say the migrations don't match this release's instead of "isn't an Oculus database".
