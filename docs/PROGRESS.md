@@ -9,6 +9,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: full. Independent subagent (the diff, the task line, AUTOPILOT's instruction): no way found for a held file to reach public output, no data loss; three should-fix findings fixed with tests (a waiting removal blocked later removals for ever once the asset was withdrawn or the step off; Reject and Take back removed an upload in one click; the IIIF test asked a route that doesn't exist) and a guard test widened. Bug and security check: lock order, permissions, CSRF, the 404s. Left as S-112, one of them for John (should a publisher's take-down of a public file be one step?).
 - Gate: PASS · tests_passing 6077 at the second full run (floor 6010) · npm audit clean. Main moved during it; after the last merge only build, type check, lint, Prettier and 361 affected tests were run again (U-009 runs the whole gate on main). Baseline raised to main's 6021 plus this branch's 22.
 - Next: the next not-started fix (S-085b or S-086b); S-040a's migration, when it merges, must keep 0138's condition in `public_record_files` (noted in SPRINT.md)
+## 2026-11-30 17:15 CT — build run — S-040a Release a false positive (Stage 2, finishing W14's review)
+- Result: done (merged)
+- What changed: W14's second session had reviewed and fixed integrate-S-040a but couldn't merge it before main moved. Merged main in (clean), ran the full gate, then merged main again: main had reached migration 0137, so 0135 became **0142** (references, D-124, the upgrade test's `COVERED`; migrate-upgrade.test.ts's conflict kept both sides' tests). Filed S-084 (the review's smaller notes) and S-111 (found at this merge: deed scans are scanned since T-066a but S-040a's quarantine list and release read `stored_files` only, so an infected deed scan can't be listed or released; it stays quarantined).
+- Decisions: D-124 (migration number)
+- Review: W14's full review and two independent reviews stand; main's changes since touched the scan queue (`stored_contents`), checked here: nothing lets a released content be served before a clean scan.
+- Gate: PASS on integrate-S-040a with main as of 16:45 CT · tests_passing 6062 · npm audit clean. After the last merge and renumbering: typecheck, lint, Prettier and the migrate, upgrade, file-scan, release and public file tests (98); baseline main's 6021 plus this branch's 18 = 6039.
+- Next: the next unclaimed built branch whose bases are merged
 
 ## 2026-11-30 17:08 CT — W14b — S-069a EAD reader: later versions, EAD 1.0, a wrong encoding label and descgrp
 - Result: built, not reviewed (branch autopilot/S-069a, df717d2)

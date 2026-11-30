@@ -118,6 +118,7 @@ export type {
   WaitingFileHold,
   FileScanState,
   FileScanStatus,
+  QuarantineRelease,
   ListedFile,
   FileStoreProblem,
   FileStoreWarning,

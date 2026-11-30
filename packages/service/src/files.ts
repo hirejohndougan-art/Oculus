@@ -51,6 +51,7 @@ import {
   cleanFileName,
   isClaimedMediaType,
   isRecordId,
+  isSha256Hex,
   issue,
   sniffMediaType,
   type OrganizationId,
@@ -93,10 +94,16 @@ import {
   lockFileStoreLease,
   insertFileStoreEpoch,
   queueScan,
+  isReleaseReason,
+  isScanSignature,
+  listQuarantined,
+  namedContentSize,
+  releaseQuarantine,
   rescanContents,
   scanCounts,
   scanState,
   scanStates,
+  type QuarantinedContent,
   type ScanCounts,
   type StoredScan,
   readFileStoreBinding,
@@ -280,6 +287,16 @@ export interface FileScanStatus {
   readonly counts: ScanCounts;
 }
 
+/** A false positive to release (S-040a, D-124). */
+export interface QuarantineRelease {
+  /** The content's SHA-256. */
+  readonly sha256: unknown;
+  /** The signature the system manager saw (a newer verdict isn't released). */
+  readonly signature: unknown;
+  /** Why it is a false positive: kept in `file_scan_events`. */
+  readonly reason: unknown;
+}
+
 /** The scan state shown for a content's stored result. */
 export function shownScanState(
   scanning: boolean,
@@ -298,6 +315,10 @@ export function shownScanState(
     return "too_large_to_scan";
   }
   if (stored?.state === "clean") return "clean";
+  // Released from quarantine and not found clean since (S-040a): never
+  // read, also with no scanner, where pending and failed are otherwise
+  // "not scanned" and served.
+  if (stored?.released === true) return stored.state === "failed" ? "failed" : "pending";
   if (!scanning) return "not_scanned";
   // No row: stored before scanning was on (every upload with it on makes one).
   if (stored === undefined || stored.state === "unscanned") return "not_yet_scanned";
@@ -519,6 +540,26 @@ export interface FileOperations {
    * quarantined. System managers only; `scanning_off` without a scanner.
    */
   rescanFiles(context: ServiceContext): Promise<ServiceResult<{ readonly queued: number }>>;
+  /**
+   * The organization's quarantined contents, newest first, with the files
+   * holding each (S-040a). System managers only.
+   */
+  listQuarantinedFiles(
+    context: ServiceContext,
+  ): Promise<ServiceResult<readonly QuarantinedContent[]>>;
+  /**
+   * Releases a quarantined content the scanner wrongly flagged (S-040a,
+   * D-124): logged with the reason and who, then scanned afresh (not served
+   * until clean; quarantined again if the scanner still finds something).
+   * System managers only (the route asks for a recent sign-in);
+   * `scanning_off` without a scanner, `not_quarantined` when it isn't (or
+   * no longer) quarantined, `scan_changed` when the verdict isn't the one
+   * the caller saw.
+   */
+  releaseQuarantinedFile(
+    context: ServiceContext,
+    release: QuarantineRelease,
+  ): Promise<ServiceResult<{ readonly released: true }>>;
   /**
    * A job (no context): queues contents without a scan result and scans
    * what is due; resolves when the queue is idle. Nothing without a scanner.
@@ -2200,6 +2241,81 @@ export function fileOperations(
           }
           const queued = await rescanContents(tx, who.organizationId, who.actor);
           return { ok: true, value: Object.freeze({ queued }) };
+        },
+      );
+      if (result.ok) scans?.kick();
+      return result;
+    },
+
+    async listQuarantinedFiles(context) {
+      return run("listQuarantinedFiles", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (!access.value.systemManager) return notPermitted();
+        return { ok: true, value: await listQuarantined(tx, who.organizationId) };
+      });
+    },
+
+    async releaseQuarantinedFile(context, release) {
+      const result = await run(
+        "releaseQuarantinedFile",
+        context,
+        async (tx, who): Promise<ServiceResult<{ readonly released: true }>> => {
+          const access = await readAccess(tx, who.organizationId, who.actor);
+          if (!access.ok) return access;
+          if (!access.value.systemManager) return notPermitted();
+          const { sha256, signature } = release;
+          const reason =
+            typeof release.reason === "string" ? release.reason.trim() : release.reason;
+          if (!isSha256Hex(sha256)) {
+            return refusal(["sha256"], "invalid", "Not a file's SHA-256.");
+          }
+          if (!isScanSignature(signature)) {
+            return refusal(["signature"], "invalid", "Not a virus scanner's signature name.");
+          }
+          if (!isReleaseReason(reason)) {
+            return refusal(
+              ["reason"],
+              "invalid",
+              "Say why this is a false positive, in at most 1,000 characters on one line.",
+            );
+          }
+          // Without a scanner a released file would be served unscanned.
+          if (!scanning) {
+            return refusal(
+              ["files"],
+              "scanning_off",
+              "No virus scanner is set up on this server, so a released file couldn't be scanned again.",
+            );
+          }
+          // A content no stored file names is never scanned again (the
+          // queue takes named contents only) and, once out of quarantine,
+          // is the purge's to delete: nothing to release. One larger than
+          // the scanner takes could never be found clean.
+          const size = await namedContentSize(tx, who.organizationId, sha256);
+          if (size === undefined) {
+            return refusal(["sha256"], "not_quarantined", "This file isn't quarantined.");
+          }
+          if (size > scans.maxBytes) return tooLargeToScan();
+          const outcome = await releaseQuarantine(
+            tx,
+            who.organizationId,
+            sha256,
+            signature,
+            who.actor,
+            reason,
+          );
+          if (outcome === "not_quarantined") {
+            return refusal(["sha256"], "not_quarantined", "This file isn't quarantined.");
+          }
+          if (outcome === "changed") {
+            return refusal(
+              ["signature"],
+              "scan_changed",
+              "The scanner found something else in this file since the page was loaded.",
+            );
+          }
+          return { ok: true, value: Object.freeze({ released: true as const }) };
         },
       );
       if (result.ok) scans?.kick();
