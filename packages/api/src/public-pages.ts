@@ -55,6 +55,7 @@ import {
   answersFromForm,
   deedFormPage,
   deedReceivedPage,
+  deedHandBackPage,
   type DeedFormState,
 } from "./deed-form-page.js";
 import { SIGN_SCRIPT } from "./deed-sign-script.js";
@@ -343,6 +344,15 @@ function linkOf(request: OculusRequest): string | undefined {
   return typeof value === "string" ? value.slice(0, 64) : "";
 }
 
+/**
+ * Tablet mode (T-067d2): a donor's link opened with `&tablet=1` on a tablet
+ * staff hand over in person; after sending, the page asks for the tablet
+ * back and shows nothing of what was sent.
+ */
+function tabletOf(request: OculusRequest): boolean {
+  return linkOf(request) !== undefined && request.query.tablet === "1";
+}
+
 /** `{ link }` for a request on a link's routes, `{}` otherwise. */
 function linkPart(request: OculusRequest): { readonly link?: string } {
   const link = linkOf(request);
@@ -579,7 +589,7 @@ export function publicPages(options: PublicPageOptions): {
   const actionOf = (request: OculusRequest, form: { readonly templateId: string }): string =>
     linkOf(request) === undefined
       ? `/deed-of-gift/${form.templateId}`
-      : `/deed-of-gift/link?t=${encodeURIComponent(linkOf(request) ?? "")}`;
+      : `/deed-of-gift/link?t=${encodeURIComponent(linkOf(request) ?? "")}${tabletOf(request) ? "&tablet=1" : ""}`;
 
   /** The form page (T-067c1); anything not offered is the page-not-found page (D-133). */
   const showForm = async (request: OculusRequest): Promise<unknown> => {
@@ -704,6 +714,7 @@ export function publicPages(options: PublicPageOptions): {
       }
       return again(problems);
     }
+    if (tabletOf(request)) return deedHandBackPage(look, form.value.organizationName);
     return deedReceivedPage(
       look,
       { title: form.value.template.title, organizationName: form.value.organizationName },

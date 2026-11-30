@@ -594,3 +594,24 @@ export function deedReceivedPage(
     }),
   );
 }
+
+/**
+ * Tablet mode's page after a form is sent (T-067d2): staff handed the
+ * tablet to a donor in person, so the next person to see the screen may be
+ * someone else. It thanks the donor and asks for the tablet back, and shows
+ * nothing of what was sent: no name, no reference, no link back to the form
+ * (its link is used up, so going back opens nothing either).
+ */
+export function deedHandBackPage(look: Look, organizationName: string): PageReply {
+  return pageReply(
+    200,
+    layout(look, {
+      title: "Thank you",
+      main: html`<h1>Thank you</h1>
+        <div class="panel" role="status">
+          <p>${organizationName} received your signed form.</p>
+          <p><strong>Please hand this tablet back to a member of staff.</strong></p>
+        </div>`,
+    }),
+  );
+}
