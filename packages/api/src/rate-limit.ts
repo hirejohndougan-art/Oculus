@@ -18,7 +18,7 @@
  * client address (T-045, D-081), before the database's own throttles.
  * `public` counts a public site's record reads per client address (T-050d,
  * D-100). `import` counts EAD dry runs and imports per session (T-059c3,
- * D-133): each reads and plans a whole file of up to 50 MiB.
+ * D-141): each reads and plans a whole file of up to 50 MiB.
  */
 export type RateBucket =
   "read" | "write" | "check" | "search" | "credentials" | "public" | "oai" | "import";
