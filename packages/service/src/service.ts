@@ -164,6 +164,8 @@ import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import {
   approvalRequired,
   changeWorkflowState,
+  applyingPendingChange,
+  closePendingChange,
   decidePendingChange,
   insertPendingChange,
   listPendingChanges as listPendingChangesIn,
@@ -651,6 +653,20 @@ export interface RecordService
     recordId: RecordId,
     draft: unknown,
     options: UpdateOptions,
+  ): Promise<ServiceResult<PendingChange>>;
+  /**
+   * While the approval step holds the record's changes (S-086b2b, D-140):
+   * proposes a restore of an old version instead of making it. The same
+   * arguments `restoreVersion` takes; the restore is tried as the proposer
+   * and undone, so a proposal is only what its proposer could have
+   * restored. Approving runs the restore itself, at the version it was
+   * proposed from.
+   */
+  proposeRecordRestore(
+    context: ServiceContext,
+    recordId: RecordId,
+    version: number,
+    options: RestoreOptions,
   ): Promise<ServiceResult<PendingChange>>;
   /** The waiting changes of records the person may see (at most 200, oldest first). */
   listPendingChanges(context: ServiceContext): Promise<ServiceResult<readonly PendingChange[]>>;
@@ -2166,6 +2182,205 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
   }
 
   /**
+   * A restore inside a transaction the caller opened (`restoreVersion`'s
+   * work, without the approval step's hold): also what proposing a restore
+   * tries and what approving one runs (S-086b2b, D-140), so a restore
+   * becomes public only through every check a restore makes.
+   */
+  async function restoreVersionIn(
+    tx: Queryable,
+    who: Who,
+    recordId: RecordId,
+    version: number,
+    restoreOptions: unknown,
+  ): Promise<ServiceResult<RecordVersion>> {
+    const org = who.organizationId;
+    if (!isRecordId(recordId)) {
+      return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
+    }
+    const opts = readOptions(restoreOptions, ["expectedVersion", "reason", "confirmMadePublic"]);
+    if (!opts.ok) return opts;
+    const expected = readExpectedVersion(opts.value);
+    if (!expected.ok) return expected;
+    const reason = readReason(opts.value);
+    if (!reason.ok) return reason;
+    // Restoring reveals the old version and writes it: history and edit
+    // (D-065), where the record is and wherever the old version puts it.
+    const allowed = await accessFor(tx, who);
+    if (!allowed.ok) return allowed;
+    const checker = allowed.value;
+    // A first look, to decide whether the restore moves the record and
+    // so needs the arrangement lock before the row's (D-065).
+    const seen = await readRecordPlace(tx, org, recordId);
+    if (seen === undefined) return noSuchRecord();
+    // Before the old version is read (T-043 review B1): a record the
+    // person can't view is answered at once, as a missing one, without
+    // reading its version (whose size would show in the time taken) or
+    // taking any lock; one they may not restore reads no version either
+    // and is refused by the full check under the row lock below. This
+    // look locks no row; the full check under the lock stays as it is.
+    let mayLook = true;
+    if (!checker.access.systemManager) {
+      const look = await checker.allowsUnlocked(
+        recordId,
+        ["records.history"],
+        editPermissions(seen.kind),
+      );
+      if (look === undefined) return noSuchRecord();
+      if (!look.allowed) {
+        const viewing = await checker.allowsUnlocked(recordId, []);
+        if (!viewing?.allowed) return noSuchRecord();
+        mayLook = false;
+      }
+    }
+    const wanted =
+      mayLook && Number.isInteger(version) && version >= 1 && version < 2 ** 31 - 1
+        ? await readVersion(tx, org, recordId, version)
+        : undefined;
+    // A version without a home site keeps the record's (D-074).
+    const stored = wanted?.ok ? wanted.value.record : undefined;
+    const old =
+      stored !== undefined && stored.siteId === undefined && seen.siteId !== null
+        ? ({ ...stored, siteId: seen.siteId } as CatalogRecord)
+        : stored;
+    if (old !== undefined && movesInArrangement(seen, old)) await lockArrangement(tx, org);
+    // The records below it first, so none is published meanwhile
+    // (S-020), when the restore may go ahead and can change what they
+    // inherit (S-028). As the database's restore builds it: the old
+    // version, keeping the home site when it names none.
+    const restoredFrom = (current: CatalogRecord): unknown => ({
+      ...stored,
+      ...(stored?.siteId === undefined && current.siteId !== undefined
+        ? { siteId: current.siteId }
+        : {}),
+      updatedAt: current.updatedAt,
+    });
+    const atStake = await belowAtStake(
+      tx,
+      checker,
+      org,
+      recordId,
+      expected.value,
+      { all: ["records.history"], any: editPermissions(seen.kind) },
+      stored === undefined ? undefined : restoredFrom,
+    );
+    const lockedBelow = atStake ? await lockBelow(tx, checker, org, recordId) : undefined;
+    // Then the row, and the place it is checked at, as it stays until COMMIT.
+    const place = await lockedPlace(tx, org, recordId, "no_key_update");
+    if (place === undefined) return noSuchRecord();
+    const mayRestore = await checker.onRecord(
+      {
+        kind: place.kind,
+        id: recordId,
+        parentId: place.parentId,
+        represents: place.represents,
+        siteId: place.siteId,
+      },
+      ["records.history"],
+      editPermissions(place.kind),
+    );
+    if (mayRestore) return mayRestore;
+    // Allowed now though the first look said not (a grant meanwhile):
+    // nothing was decided from the old version, so start again.
+    if (!mayLook) return retryRefusal();
+    // Then the records above it (S-020), so what it inherits holds still.
+    if (!checker.access.systemManager) {
+      const above = await lockAbove(tx, org, [recordId]);
+      if (above) return above;
+    }
+    // What a published record's public output shows from other records
+    // now (S-020): a restore may add sources only the person can see.
+    const sourcesBefore =
+      (await readWorkflowState(tx, org, recordId))?.state === "published"
+        ? ((await publicValueSources(tx, org, recordId)) ?? [])
+        : undefined;
+    // Saved between the first look and the lock (and still at the
+    // version the person saw): the lock decision may be stale.
+    if (place.version === expected.value && seen.version !== place.version) {
+      return retryRefusal();
+    }
+    let hiddenLinks: ReadonlySet<RecordId> = new Set();
+    let hiddenParent = false;
+    // The record as it stays until COMMIT (its row is locked).
+    const current =
+      old === undefined || checker.access.systemManager
+        ? undefined
+        : await readStoredRecord(tx, org, recordId);
+    // What the published records below it show from other records now
+    // (S-020), if the restore can change what they inherit (S-028): the
+    // same answer `belowAtStake` gave, now under the row lock. Not when
+    // the restore is refused anyway (another version than the person
+    // saw: the database's restore refuses it).
+    const watching =
+      old !== undefined &&
+      !checker.access.systemManager &&
+      place.version === expected.value &&
+      (current === undefined ||
+        !current.ok ||
+        changesInheritance(current.value.record, restoredFrom(current.value.record)));
+    if (watching && lockedBelow === undefined) return retryRefusal();
+    const watch = watching
+      ? await watchDependents(tx, checker, org, recordId, placeIds(old), lockedBelow)
+      : NOTHING_WATCHED;
+    if (!watch.ok) return watch;
+    const dependentsBefore = watch.watched;
+    if (old !== undefined) {
+      const moved = await moveIssues(tx, checker, recordId, place, old);
+      if (moved) return moved;
+      hiddenParent = await parentHidden(checker, old);
+      const below = await hiddenChildrenIssue(tx, checker, place, old, place.siteId);
+      if (below) return below;
+      if (!checker.access.systemManager) {
+        hiddenLinks = await checker.hiddenAmong(
+          addedLinks(old, current?.ok ? current.value.record : undefined),
+        );
+      }
+    }
+    const stamp = clock();
+    const confirm = own(opts.value, "confirmMadePublic");
+    const restored = await restoreStoredVersion(
+      tx,
+      org,
+      recordId,
+      version,
+      {
+        expectedVersion: expected.value,
+        actor: who.actor,
+        ...(reason.value === undefined ? {} : { reason: reason.value }),
+      },
+      {
+        now: stamp,
+        hiddenLinks,
+        ...(hiddenParent ? { hiddenParent: true } : {}),
+        ...(confirm === undefined ? {} : { confirmMadePublic: confirm as readonly string[] }),
+      },
+    );
+    if (!restored.ok) return restored;
+    // The row is locked now (the restore wrote it), so its state holds.
+    const state = await readWorkflowState(tx, org, recordId);
+    if (
+      state?.state === "published" &&
+      Array.isArray(confirm) &&
+      (confirm as readonly unknown[]).length > 0
+    ) {
+      const denied = await publicChangeRefused(tx, who, recordId, "confirm_made_public");
+      if (denied) return denied;
+    }
+    const terms = await refreshTerms(tx, org, recordId);
+    if (terms) return terms;
+    // Fixed messages: a restore's refusal must not quote old values (D-065).
+    const unpublishable = await publishedStillPasses(tx, org, recordId, "fixed");
+    if (unpublishable) return unpublishable;
+    if (sourcesBefore !== undefined) {
+      const hidden = await hiddenSourcesRefusal(tx, checker, org, recordId, sourcesBefore);
+      if (hidden) return hidden;
+    }
+    const below = await dependentsRefusal(tx, checker, org, dependentsBefore);
+    if (below) return below;
+    return restored;
+  }
+
+  /**
    * The update a save makes (updateRecord's), in a transaction already
    * open: also what approving a proposed change runs (T-035b1, D-140), so a
    * change becomes public only through every check a save makes.
@@ -2420,7 +2635,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     refusal(
       ["changeId"],
       "not_pending",
-      "This change was already approved, rejected or withdrawn.",
+      "This change was already approved, rejected, withdrawn or closed.",
     );
 
   /** A decision's optional reason: 1 to 2,000 characters. */
@@ -2515,6 +2730,46 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...editPermissions(kind),
     "records.publish",
   ];
+
+  /**
+   * Stores a proposal. If another change of the record is waiting, it
+   * stays in the way (`undefined`) unless its proposer may no longer edit
+   * the record (S-086b2b): such a change can never be applied, since
+   * approval asks its proposer's rights again, so it is closed
+   * (`proposer_lost_access`) and this one takes the place. A waiting change
+   * whose record changed or was deleted is closed by the database itself
+   * (migration 0148). The caller holds the record's row.
+   */
+  async function storeProposal(
+    tx: Queryable,
+    who: Who,
+    change: Parameters<typeof insertPendingChange>[1],
+  ): Promise<PendingChange | undefined> {
+    const stored = await insertPendingChange(tx, change);
+    if (stored !== undefined) return stored;
+    const org = who.organizationId;
+    const [waiting] = await listPendingChangesIn(tx, org, { recordId: change.recordId });
+    if (waiting === undefined) return insertPendingChange(tx, change);
+    const locked = await readPendingChangeIn(tx, org, waiting.id, { lock: true });
+    if (locked?.state !== "pending") return insertPendingChange(tx, change);
+    const proposer: Who = {
+      organizationId: org,
+      actor: `user:${locked.proposedBy}`,
+      siteId: null,
+      sessionId: null,
+    };
+    const still = await mayChange(
+      tx,
+      proposer,
+      change.recordId as RecordId,
+      "share",
+      [],
+      editPermissions,
+    );
+    if (still.ok) return undefined;
+    await closePendingChange(tx, org, locked.id, "proposer_lost_access");
+    return insertPendingChange(tx, change);
+  }
 
   /** `run` for a write of a record that the approval step may hold (`heldForReview`). */
   function heldRun<T>(
@@ -2733,7 +2988,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             const value = own(opts.value, key);
             if (value !== undefined) options[key] = value;
           }
-          const saved = await insertPendingChange(tx, {
+          const saved = await storeProposal(tx, who, {
             organizationId: org,
             id: randomUUID(),
             recordId,
@@ -2742,6 +2997,94 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             options,
             reason: reason.value ?? null,
             proposedBy: user,
+          });
+          if (saved === undefined) {
+            return refusal(
+              ["recordId"],
+              "already_pending",
+              "Another change of this record is waiting for review: it must be approved, rejected or withdrawn first.",
+            );
+          }
+          return { ok: true, value: saved };
+        },
+      );
+    },
+
+    async proposeRecordRestore(context, recordId, version, restoreOptions) {
+      return run(
+        "proposeRecordRestore",
+        context,
+        async (tx, who): Promise<ServiceResult<PendingChange>> => {
+          const org = who.organizationId;
+          if (!isRecordId(recordId)) {
+            return refusal(
+              ["recordId"],
+              "invalid_id",
+              "A record ID is a lowercase version 4 UUID.",
+            );
+          }
+          const opts = readOptions(restoreOptions, [
+            "expectedVersion",
+            "reason",
+            "confirmMadePublic",
+          ]);
+          if (!opts.ok) return opts;
+          const expected = readExpectedVersion(opts.value);
+          if (!expected.ok) return expected;
+          const reason = readReason(opts.value);
+          if (!reason.ok) return reason;
+          if (
+            reason.value !== undefined &&
+            (reason.value.length < 1 || reason.value.length > 2000)
+          ) {
+            return refusal(
+              ["options", "reason"],
+              "invalid_reason",
+              "A reason is 1 to 2,000 characters.",
+            );
+          }
+          if (!(await approvalRequired(tx, org))) {
+            return refusal(
+              [],
+              "no_review_step",
+              "This organization doesn't review changes before they are published: restore it directly.",
+            );
+          }
+          // The restore itself, tried as the proposer and undone, as a
+          // proposed edit is: the history and edit permissions, the version,
+          // and every check a restore makes (what it would move, link to or
+          // make public, D-065). What the record would then hold is kept as
+          // the proposal's draft, for its readers to compare; approving runs
+          // the restore again, as the approver.
+          await tx.execute(sql`SAVEPOINT oculus_proposal`);
+          const tried = await restoreVersionIn(tx, who, recordId, version, { ...opts.value });
+          const restored = tried.ok ? await readStoredRecord(tx, org, recordId) : undefined;
+          await tx.execute(sql`ROLLBACK TO SAVEPOINT oculus_proposal`);
+          await tx.execute(sql`RELEASE SAVEPOINT oculus_proposal`);
+          if (!tried.ok) return tried;
+          const held = await lockedPlace(tx, org, recordId, "share");
+          if (held === undefined) return noSuchRecord();
+          if (held.version !== expected.value) return retryRefusal();
+          if (!(await reviewHolds(tx, org, recordId))) {
+            return refusal(
+              ["recordId"],
+              "not_published",
+              "Only changes that reach the public are reviewed: restore this one directly.",
+            );
+          }
+          const user = actorUser(who.actor);
+          if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+          const confirm = own(opts.value, "confirmMadePublic");
+          const saved = await storeProposal(tx, who, {
+            organizationId: org,
+            id: randomUUID(),
+            recordId,
+            baseVersion: expected.value,
+            draft: restored?.ok ? restored.value.record : null,
+            options: confirm === undefined ? {} : { confirmMadePublic: confirm },
+            reason: reason.value ?? null,
+            proposedBy: user,
+            restoreVersion: version,
           });
           if (saved === undefined) {
             return refusal(
@@ -2818,13 +3161,39 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (change.state !== "pending") return notPending();
           const user = actorUser(who.actor);
           if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
-          const saved = await updateRecordIn(tx, who, recordId, change.request.draft, {
+          const applied = {
             ...change.request.options,
             expectedVersion: change.baseVersion,
             ...((reason.value ?? change.reason ?? undefined) === undefined
               ? {}
               : { reason: reason.value ?? change.reason ?? undefined }),
-          });
+          };
+          // This write is the change's own (migration 0148): any other
+          // write of the record would close its waiting change.
+          await applyingPendingChange(tx, change.id);
+          let saved: ServiceResult<SavedRecord>;
+          if (change.request.restore === undefined) {
+            saved = await updateRecordIn(tx, who, recordId, change.request.draft, applied);
+          } else {
+            // A proposed restore (S-086b2b): the restore itself, as the approver.
+            const restored = await restoreVersionIn(
+              tx,
+              who,
+              recordId,
+              change.request.restore.version,
+              applied,
+            );
+            saved = restored.ok
+              ? {
+                  ok: true,
+                  value: Object.freeze({
+                    record: restored.value.record,
+                    version: restored.value.version,
+                    changed: true,
+                  }),
+                }
+              : restored;
+          }
           if (!saved.ok) return saved;
           // And again under the row lock the update took (a refusal here
           // rolls the update back).
@@ -2840,6 +3209,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           ) {
             return notPending();
           }
+          await applyingPendingChange(tx, "");
           const after = await readPendingChangeIn(tx, org, change.id);
           if (after === undefined) return unknownChange();
           return { ok: true, value: Object.freeze({ change: after, saved: saved.value }) };
@@ -3014,196 +3384,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     },
 
     async restoreVersion(context, recordId, version, restoreOptions) {
-      return heldRun("restoreVersion", context, recordId, async (tx, who) => {
-        const org = who.organizationId;
-        if (!isRecordId(recordId)) {
-          return refusal(["recordId"], "invalid_id", "A record ID is a lowercase version 4 UUID.");
-        }
-        const opts = readOptions(restoreOptions, [
-          "expectedVersion",
-          "reason",
-          "confirmMadePublic",
-        ]);
-        if (!opts.ok) return opts;
-        const expected = readExpectedVersion(opts.value);
-        if (!expected.ok) return expected;
-        const reason = readReason(opts.value);
-        if (!reason.ok) return reason;
-        // Restoring reveals the old version and writes it: history and edit
-        // (D-065), where the record is and wherever the old version puts it.
-        const allowed = await accessFor(tx, who);
-        if (!allowed.ok) return allowed;
-        const checker = allowed.value;
-        // A first look, to decide whether the restore moves the record and
-        // so needs the arrangement lock before the row's (D-065).
-        const seen = await readRecordPlace(tx, org, recordId);
-        if (seen === undefined) return noSuchRecord();
-        // Before the old version is read (T-043 review B1): a record the
-        // person can't view is answered at once, as a missing one, without
-        // reading its version (whose size would show in the time taken) or
-        // taking any lock; one they may not restore reads no version either
-        // and is refused by the full check under the row lock below. This
-        // look locks no row; the full check under the lock stays as it is.
-        let mayLook = true;
-        if (!checker.access.systemManager) {
-          const look = await checker.allowsUnlocked(
-            recordId,
-            ["records.history"],
-            editPermissions(seen.kind),
-          );
-          if (look === undefined) return noSuchRecord();
-          if (!look.allowed) {
-            const viewing = await checker.allowsUnlocked(recordId, []);
-            if (!viewing?.allowed) return noSuchRecord();
-            mayLook = false;
-          }
-        }
-        const wanted =
-          mayLook && Number.isInteger(version) && version >= 1 && version < 2 ** 31 - 1
-            ? await readVersion(tx, org, recordId, version)
-            : undefined;
-        // A version without a home site keeps the record's (D-074).
-        const stored = wanted?.ok ? wanted.value.record : undefined;
-        const old =
-          stored !== undefined && stored.siteId === undefined && seen.siteId !== null
-            ? ({ ...stored, siteId: seen.siteId } as CatalogRecord)
-            : stored;
-        if (old !== undefined && movesInArrangement(seen, old)) await lockArrangement(tx, org);
-        // The records below it first, so none is published meanwhile
-        // (S-020), when the restore may go ahead and can change what they
-        // inherit (S-028). As the database's restore builds it: the old
-        // version, keeping the home site when it names none.
-        const restoredFrom = (current: CatalogRecord): unknown => ({
-          ...stored,
-          ...(stored?.siteId === undefined && current.siteId !== undefined
-            ? { siteId: current.siteId }
-            : {}),
-          updatedAt: current.updatedAt,
-        });
-        const atStake = await belowAtStake(
-          tx,
-          checker,
-          org,
-          recordId,
-          expected.value,
-          { all: ["records.history"], any: editPermissions(seen.kind) },
-          stored === undefined ? undefined : restoredFrom,
-        );
-        const lockedBelow = atStake ? await lockBelow(tx, checker, org, recordId) : undefined;
-        // Then the row, and the place it is checked at, as it stays until COMMIT.
-        const place = await lockedPlace(tx, org, recordId, "no_key_update");
-        if (place === undefined) return noSuchRecord();
-        const mayRestore = await checker.onRecord(
-          {
-            kind: place.kind,
-            id: recordId,
-            parentId: place.parentId,
-            represents: place.represents,
-            siteId: place.siteId,
-          },
-          ["records.history"],
-          editPermissions(place.kind),
-        );
-        if (mayRestore) return mayRestore;
-        // Allowed now though the first look said not (a grant meanwhile):
-        // nothing was decided from the old version, so start again.
-        if (!mayLook) return retryRefusal();
-        // Then the records above it (S-020), so what it inherits holds still.
-        if (!checker.access.systemManager) {
-          const above = await lockAbove(tx, org, [recordId]);
-          if (above) return above;
-        }
-        // What a published record's public output shows from other records
-        // now (S-020): a restore may add sources only the person can see.
-        const sourcesBefore =
-          (await readWorkflowState(tx, org, recordId))?.state === "published"
-            ? ((await publicValueSources(tx, org, recordId)) ?? [])
-            : undefined;
-        // Saved between the first look and the lock (and still at the
-        // version the person saw): the lock decision may be stale.
-        if (place.version === expected.value && seen.version !== place.version) {
-          return retryRefusal();
-        }
-        let hiddenLinks: ReadonlySet<RecordId> = new Set();
-        let hiddenParent = false;
-        // The record as it stays until COMMIT (its row is locked).
-        const current =
-          old === undefined || checker.access.systemManager
-            ? undefined
-            : await readStoredRecord(tx, org, recordId);
-        // What the published records below it show from other records now
-        // (S-020), if the restore can change what they inherit (S-028): the
-        // same answer `belowAtStake` gave, now under the row lock. Not when
-        // the restore is refused anyway (another version than the person
-        // saw: the database's restore refuses it).
-        const watching =
-          old !== undefined &&
-          !checker.access.systemManager &&
-          place.version === expected.value &&
-          (current === undefined ||
-            !current.ok ||
-            changesInheritance(current.value.record, restoredFrom(current.value.record)));
-        if (watching && lockedBelow === undefined) return retryRefusal();
-        const watch = watching
-          ? await watchDependents(tx, checker, org, recordId, placeIds(old), lockedBelow)
-          : NOTHING_WATCHED;
-        if (!watch.ok) return watch;
-        const dependentsBefore = watch.watched;
-        if (old !== undefined) {
-          const moved = await moveIssues(tx, checker, recordId, place, old);
-          if (moved) return moved;
-          hiddenParent = await parentHidden(checker, old);
-          const below = await hiddenChildrenIssue(tx, checker, place, old, place.siteId);
-          if (below) return below;
-          if (!checker.access.systemManager) {
-            hiddenLinks = await checker.hiddenAmong(
-              addedLinks(old, current?.ok ? current.value.record : undefined),
-            );
-          }
-        }
-        const stamp = clock();
-        const confirm = own(opts.value, "confirmMadePublic");
-        const restored = await restoreStoredVersion(
-          tx,
-          org,
-          recordId,
-          version,
-          {
-            expectedVersion: expected.value,
-            actor: who.actor,
-            ...(reason.value === undefined ? {} : { reason: reason.value }),
-          },
-          {
-            now: stamp,
-            hiddenLinks,
-            ...(hiddenParent ? { hiddenParent: true } : {}),
-            ...(confirm === undefined ? {} : { confirmMadePublic: confirm as readonly string[] }),
-          },
-        );
-        if (!restored.ok) return restored;
-        // The row is locked now (the restore wrote it), so its state holds.
-        const state = await readWorkflowState(tx, org, recordId);
-        if (
-          state?.state === "published" &&
-          Array.isArray(confirm) &&
-          (confirm as readonly unknown[]).length > 0
-        ) {
-          const denied = await publicChangeRefused(tx, who, recordId, "confirm_made_public");
-          if (denied) return denied;
-        }
-        const terms = await refreshTerms(tx, org, recordId);
-        if (terms) return terms;
-        // Fixed messages: a restore's refusal must not quote old values (D-065).
-        const unpublishable = await publishedStillPasses(tx, org, recordId, "fixed");
-        if (unpublishable) return unpublishable;
-        if (sourcesBefore !== undefined) {
-          const hidden = await hiddenSourcesRefusal(tx, checker, org, recordId, sourcesBefore);
-          if (hidden) return hidden;
-        }
-        const below = await dependentsRefusal(tx, checker, org, dependentsBefore);
-        if (below) return below;
-        return restored;
-      });
+      return heldRun("restoreVersion", context, recordId, (tx, who) =>
+        restoreVersionIn(tx, who, recordId, version, restoreOptions),
+      );
     },
 
     async deleteRecord(context, recordId, deleteOptions) {

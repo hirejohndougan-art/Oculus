@@ -1,6 +1,7 @@
 /**
  * Proposed changes of published records while the approval step is on
- * (T-035b1, D-140, migration 0121). STAFF ONLY. The service decides who may
+ * (T-035b1, D-140, migration 0121; closed changes and restores, S-086b2b,
+ * migration 0148). STAFF ONLY. The service decides who may
  * propose, see, approve or reject; this module only stores and reads.
  */
 import { isOrganizationId, isRecordId, isUserId, type OrganizationId } from "@oculus/core";
@@ -13,16 +14,34 @@ export const PENDING_CHANGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly s
     pending_record_changes: Object.freeze(["INSERT", "UPDATE"]),
   });
 
-export type PendingChangeState = "pending" | "approved" | "rejected" | "withdrawn";
+/**
+ * `closed` (0148): ended without anyone's decision, because the change
+ * could no longer be applied; `decisionReason` then holds one of
+ * `PENDING_CHANGE_CLOSED_REASONS` and `decidedBy` is null.
+ */
+export type PendingChangeState = "pending" | "approved" | "rejected" | "withdrawn" | "closed";
+
+/** Why a change was closed: the record got another version, was deleted, or its proposer may no longer edit it. */
+export const PENDING_CHANGE_CLOSED_REASONS = Object.freeze([
+  "record_changed",
+  "record_deleted",
+  "proposer_lost_access",
+] as const);
 
 export interface PendingChange {
   readonly id: string;
   readonly recordId: string;
   readonly baseVersion: number;
-  /** The update as it was asked: `{ draft, options }` (options without the expected version). */
+  /**
+   * The update as it was asked: `{ draft, options }` (options without the
+   * expected version). A proposed restore (S-086b2b) also holds `restore`,
+   * the version to restore: approving runs the restore itself, and `draft`
+   * is then what the record would hold, for readers to compare.
+   */
   readonly request: {
     readonly draft: unknown;
     readonly options: Readonly<Record<string, unknown>>;
+    readonly restore?: { readonly version: number };
   };
   readonly reason: string | null;
   readonly proposedBy: string;
@@ -41,7 +60,7 @@ interface Row {
   id: string;
   record_id: string;
   base_version: number;
-  request: { draft?: unknown; options?: unknown };
+  request: { draft?: unknown; options?: unknown; restore?: unknown };
   reason: string | null;
   proposed_by: string;
   proposed_at: string;
@@ -66,17 +85,31 @@ const COLUMNS = sql`
 const FROM = sql`public.pending_record_changes p
   LEFT JOIN public.records r ON r.organization_id = p.organization_id AND r.id = p.record_id`;
 
+/** A stored request's `restore`, if it names a version. */
+function restoreOf(given: unknown): { readonly version: number } | undefined {
+  if (typeof given !== "object" || given === null) return undefined;
+  const version = (given as { version?: unknown }).version;
+  return typeof version === "number" && Number.isInteger(version) && version >= 1
+    ? Object.freeze({ version })
+    : undefined;
+}
+
 function fromRow(row: Row): PendingChange {
   const given = row.request.options;
   const options: Readonly<Record<string, unknown>> =
     typeof given === "object" && given !== null && !Array.isArray(given)
       ? (given as Record<string, unknown>)
       : {};
+  const restore = restoreOf(row.request.restore);
   return Object.freeze({
     id: row.id,
     recordId: row.record_id,
     baseVersion: row.base_version,
-    request: Object.freeze({ draft: row.request.draft, options: Object.freeze({ ...options }) }),
+    request: Object.freeze({
+      draft: row.request.draft,
+      options: Object.freeze({ ...options }),
+      ...(restore === undefined ? {} : { restore }),
+    }),
     reason: row.reason,
     proposedBy: row.proposed_by,
     proposedAt: row.proposed_at,
@@ -109,13 +142,25 @@ export async function insertPendingChange(
     readonly options: Readonly<Record<string, unknown>>;
     readonly reason: string | null;
     readonly proposedBy: string;
+    /** For a proposed restore: the version to restore. */
+    readonly restoreVersion?: number;
   },
 ): Promise<PendingChange | undefined> {
   checkOrganization(change.organizationId);
   if (!isRecordId(change.id) || !isRecordId(change.recordId) || !isUserId(change.proposedBy)) {
     throw new TypeError("Not an ID.");
   }
-  const request = JSON.stringify({ draft: change.draft, options: change.options });
+  if (
+    change.restoreVersion !== undefined &&
+    !(Number.isInteger(change.restoreVersion) && change.restoreVersion >= 1)
+  ) {
+    throw new TypeError("Not a version.");
+  }
+  const request = JSON.stringify({
+    draft: change.draft,
+    options: change.options,
+    ...(change.restoreVersion === undefined ? {} : { restore: { version: change.restoreVersion } }),
+  });
   const rows = await tx.rows<{ id: string }>(sql`
     INSERT INTO public.pending_record_changes AS p (organization_id, id, record_id, base_version,
       request, reason, proposed_by)
@@ -184,6 +229,37 @@ export async function decidePendingChange(
     SET state = ${decision.state}, decided_by = ${decision.decidedBy}::uuid,
         decision_reason = ${decision.reason},
         applied_version = ${decision.appliedVersion ?? null}::integer
+    WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid AND state = 'pending'`);
+  return changed === 1;
+}
+
+/**
+ * Names the change this transaction is about to apply (0148): the record's
+ * write that follows leaves it waiting, for `decidePendingChange` to mark
+ * approved, where any other write of the record closes its waiting change.
+ * Transaction-local; an empty `id` takes the name back.
+ */
+export async function applyingPendingChange(tx: Queryable, id: string): Promise<void> {
+  if (id !== "" && !isRecordId(id)) throw new TypeError("Not an ID.");
+  await tx.rows(sql`SELECT pg_catalog.set_config('oculus.applying_change', ${id}, true)`);
+}
+
+/**
+ * Closes a waiting change nobody decided (0148), for a reason the service
+ * found (`proposer_lost_access`; the database closes the others itself);
+ * `false` if it wasn't waiting.
+ */
+export async function closePendingChange(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  id: string,
+  reason: "proposer_lost_access",
+): Promise<boolean> {
+  checkOrganization(organizationId);
+  if (!isRecordId(id)) return false;
+  const changed = await tx.execute(sql`
+    UPDATE public.pending_record_changes
+    SET state = 'closed', decision_reason = ${reason}
     WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid AND state = 'pending'`);
   return changed === 1;
 }

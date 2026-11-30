@@ -654,6 +654,9 @@ export type { PublicFile } from "./public-files.js";
 export {
   MAX_PENDING_LIST,
   PENDING_CHANGE_TABLE_PRIVILEGES,
+  PENDING_CHANGE_CLOSED_REASONS,
+  applyingPendingChange,
+  closePendingChange,
   decidePendingChange,
   insertPendingChange,
   listPendingChanges,

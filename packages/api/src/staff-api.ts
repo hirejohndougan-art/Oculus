@@ -98,6 +98,8 @@
  * `GET`/`PUT /api/organization/time-zone` read the organization's time
  * zone and local day, and set it (system managers, recent sign-in; T-034e).
  * Proposed changes (T-035b2, D-140): while the approval step is on,
+ * `POST /api/records/:id/versions/:version/restore-proposals` proposes a
+ * restore the same way (S-086b2b; the restore route's body);
  * `POST /api/records/:id/proposals` (the body `PUT /api/records/:id` takes,
  * `If-Match` the version it starts from) proposes an edit of a published
  * record; `GET /api/proposals` lists the waiting ones (without their
@@ -1942,6 +1944,33 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => {
           reply.header("etag", `"v${String(value.version)}"`);
           return { record: value.record, version: value.version };
+        });
+      }),
+    },
+    {
+      // A restore of a record the approval step holds, proposed for review
+      // (S-086b2b, D-140): the same request as the restore itself.
+      method: "POST",
+      path: "/api/records/:id/versions/:version/restore-proposals",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const read = optionalBody(request, ["reason", "confirmMadePublic"], reply);
+        if ("error" in read) return read;
+        const result = await service.proposeRecordRestore(
+          context,
+          recordId(request),
+          versionNumber(request.params.version),
+          {
+            expectedVersion,
+            ...(read.body.reason === undefined ? {} : { reason: read.body.reason }),
+            ...(read.body.confirmMadePublic === undefined
+              ? {}
+              : { confirmMadePublic: read.body.confirmMadePublic }),
+          } as never,
+        );
+        return answer(result, reply, (value) => {
+          reply.status(201).header("location", `/api/proposals/${value.id}`);
+          return { change: value };
         });
       }),
     },
