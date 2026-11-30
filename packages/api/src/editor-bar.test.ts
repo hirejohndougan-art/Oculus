@@ -25,7 +25,7 @@ function clocked(start = 1_800_000_000_000) {
   const passes = new EditorPasses({ clock: () => now, key: randomBytes(32) });
   return {
     passes,
-    advance(ms: number) {
+    advance: (ms: number) => {
       now += ms;
     },
   };
