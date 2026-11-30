@@ -39,7 +39,17 @@
  *       its image (the description required, D-027, as an image block's)
  *       and its title, linking to it;
  *     - `recent` `{ heading?, count }`: the site's most recently added or
- *       changed records, 1 to 12.
+ *       changed records, 1 to 12;
+ *   - the theme blocks (T-086a), drawn the same way:
+ *     - `decades` `{ heading? }`: the site's decades as a bar of links to
+ *       searches (Timeline);
+ *     - `filmstrip` `{ recordId, count, heading? }`: the first images of a
+ *       unit's public parts in a row, 1 to 12 (Contact Sheet);
+ *     - `departures` `{ heading?, count }`: the newest records as a
+ *       departure board, 1 to 12 (Railroad Depot);
+ *     - `postcard` `{ recordId, description, message? }`: one record's image
+ *       (the description required, as an image block's) with its title and
+ *       a short message of at most 500 characters (Postcard).
  *
  * At most 50 pages a site. Plain text everywhere follows the menus' rule:
  * NFC, trimmed, no control or format characters. Nothing else is
@@ -99,6 +109,8 @@ export const RESERVED_PAGE_SEGMENTS: ReadonlySet<string> = new Set([
 export const MAX_SEARCH_LABEL = 60;
 export const MAX_GRID_ITEMS = 48;
 export const MAX_RECENT_ITEMS = 12;
+export const MAX_FILMSTRIP_ITEMS = 12;
+export const MAX_POSTCARD_MESSAGE = 500;
 
 export const PAGE_BLOCK_TYPES = Object.freeze([
   "heading",
@@ -111,6 +123,10 @@ export const PAGE_BLOCK_TYPES = Object.freeze([
   "tree",
   "featured",
   "recent",
+  "decades",
+  "filmstrip",
+  "departures",
+  "postcard",
 ] as const);
 export type PageBlockType = (typeof PAGE_BLOCK_TYPES)[number];
 
@@ -134,7 +150,21 @@ export type PageBlock =
       readonly description: string;
       readonly caption?: string;
     }
-  | { readonly type: "recent"; readonly heading?: string; readonly count: number };
+  | { readonly type: "recent"; readonly heading?: string; readonly count: number }
+  | { readonly type: "decades"; readonly heading?: string }
+  | {
+      readonly type: "filmstrip";
+      readonly recordId: string;
+      readonly count: number;
+      readonly heading?: string;
+    }
+  | { readonly type: "departures"; readonly heading?: string; readonly count: number }
+  | {
+      readonly type: "postcard";
+      readonly recordId: string;
+      readonly description: string;
+      readonly message?: string;
+    };
 
 /** The collection blocks' kinds (T-085): drawn from public output, never in a header or footer. */
 export const COLLECTION_BLOCK_TYPES: ReadonlySet<PageBlockType> = new Set([
@@ -144,6 +174,10 @@ export const COLLECTION_BLOCK_TYPES: ReadonlySet<PageBlockType> = new Set([
   "tree",
   "featured",
   "recent",
+  "decades",
+  "filmstrip",
+  "departures",
+  "postcard",
 ]);
 
 export interface SitePage {
@@ -365,21 +399,19 @@ export function checkBlock(
       return label === undefined ? undefined : Object.freeze({ type: "search", label });
     }
     case "facets":
+    case "decades":
+    case "departures":
     case "recent": {
       const type = value.type;
-      onlyKeys(
-        value,
-        type === "recent" ? ["type", "heading", "count"] : ["type", "heading"],
-        path,
-        issues,
-      );
+      const counted = type === "recent" || type === "departures";
+      onlyKeys(value, counted ? ["type", "heading", "count"] : ["type", "heading"], path, issues);
       const heading =
         value.heading === undefined
           ? undefined
           : checkPlainText(value.heading, MAX_HEADING, [...path, "heading"], issues, "A heading");
       if (value.heading !== undefined && heading === undefined) return undefined;
       const withHeading = heading === undefined ? {} : { heading };
-      if (type === "facets") return Object.freeze({ type, ...withHeading });
+      if (!counted) return Object.freeze({ type, ...withHeading });
       const count = checkCount(value.count, MAX_RECENT_ITEMS, [...path, "count"], issues);
       return count === undefined ? undefined : Object.freeze({ type, ...withHeading, count });
     }
@@ -394,6 +426,52 @@ export function checkBlock(
       onlyKeys(value, ["type", "recordId"], path, issues);
       const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
       return recordId === undefined ? undefined : Object.freeze({ type: "tree", recordId });
+    }
+    case "filmstrip": {
+      onlyKeys(value, ["type", "recordId", "count", "heading"], path, issues);
+      const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
+      const count = checkCount(value.count, MAX_FILMSTRIP_ITEMS, [...path, "count"], issues);
+      const heading =
+        value.heading === undefined
+          ? undefined
+          : checkPlainText(value.heading, MAX_HEADING, [...path, "heading"], issues, "A heading");
+      if (recordId === undefined || count === undefined) return undefined;
+      if (value.heading !== undefined && heading === undefined) return undefined;
+      return Object.freeze({
+        type: "filmstrip",
+        recordId,
+        count,
+        ...(heading === undefined ? {} : { heading }),
+      });
+    }
+    case "postcard": {
+      onlyKeys(value, ["type", "recordId", "description", "message"], path, issues);
+      const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
+      const description = checkPlainText(
+        value.description,
+        MAX_IMAGE_DESCRIPTION,
+        [...path, "description"],
+        issues,
+        "An image's description",
+      );
+      const message =
+        value.message === undefined
+          ? undefined
+          : checkPlainText(
+              value.message,
+              MAX_POSTCARD_MESSAGE,
+              [...path, "message"],
+              issues,
+              "A message",
+            );
+      if (recordId === undefined || description === undefined) return undefined;
+      if (value.message !== undefined && message === undefined) return undefined;
+      return Object.freeze({
+        type: "postcard",
+        recordId,
+        description,
+        ...(message === undefined ? {} : { message }),
+      });
     }
     case "featured": {
       onlyKeys(value, ["type", "recordId", "description", "caption"], path, issues);
@@ -429,7 +507,7 @@ export function checkBlock(
         issue(
           [...path, "type"],
           "unknown_block",
-          "A block is a heading, text, an image, a list of links, or one of the collection blocks: a search box, browse facets, an item grid, a finding-aid tree, a featured item or recent additions.",
+          "A block is a heading, text, an image, a list of links, one of the collection blocks (a search box, browse facets, an item grid, a finding-aid tree, a featured item, recent additions) or one of the theme blocks (a decade bar, a film strip, a departure board, a postcard).",
         ),
       );
       return undefined;
@@ -574,7 +652,9 @@ export function pageRecordIds(pages: SitePages): readonly string[] {
         block.type === "image" ||
         block.type === "featured" ||
         block.type === "items" ||
-        block.type === "tree"
+        block.type === "tree" ||
+        block.type === "filmstrip" ||
+        block.type === "postcard"
       ) {
         ids.add(block.recordId);
       }

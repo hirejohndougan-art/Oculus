@@ -281,3 +281,83 @@ describe("the collection blocks (T-085a)", () => {
     expect([...pageRecordIds(result.value)].sort()).toEqual([a, b, c].sort());
   });
 });
+
+describe("the theme blocks (T-086a)", () => {
+  const one = (block: Record<string, unknown>) => ({ pages: [page({ blocks: [block] })] });
+  const blockOf = (block: Record<string, unknown>) => {
+    const result = validateSitePages(one(block));
+    return result.ok ? result.value.pages[0]?.blocks[0] : undefined;
+  };
+
+  it("accepts each kind, with its optional parts left out or given", () => {
+    const record = newRecordId();
+    expect(blockOf({ type: "decades" })).toEqual({ type: "decades" });
+    expect(blockOf({ type: "decades", heading: "By decade" })).toEqual({
+      type: "decades",
+      heading: "By decade",
+    });
+    expect(blockOf({ type: "filmstrip", recordId: record, count: 12 })).toEqual({
+      type: "filmstrip",
+      recordId: record,
+      count: 12,
+    });
+    expect(blockOf({ type: "filmstrip", recordId: record, count: 3, heading: "Proofs" })).toEqual({
+      type: "filmstrip",
+      recordId: record,
+      count: 3,
+      heading: "Proofs",
+    });
+    expect(blockOf({ type: "departures", count: 8 })).toEqual({ type: "departures", count: 8 });
+    expect(
+      blockOf({
+        type: "postcard",
+        recordId: record,
+        description: "A depot",
+        message: " Wish you were here ",
+      }),
+    ).toEqual({
+      type: "postcard",
+      recordId: record,
+      description: "A depot",
+      message: "Wish you were here",
+    });
+  });
+
+  it("refuses bad counts, records, descriptions, messages and extra keys", () => {
+    const record = newRecordId();
+    expect(codes(one({ type: "filmstrip", recordId: record, count: 13 }))).toEqual([
+      "invalid_count",
+    ]);
+    expect(codes(one({ type: "filmstrip", recordId: "x", count: 2 }))).toEqual(["invalid_record"]);
+    expect(codes(one({ type: "departures", count: 0 }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "decades", count: 3 }))).toContain("unknown_key");
+    expect(codes(one({ type: "postcard", recordId: record }))).not.toEqual([]);
+    expect(
+      codes(
+        one({ type: "postcard", recordId: record, description: "x", message: "m".repeat(501) }),
+      ),
+    ).not.toEqual([]);
+    expect(
+      codes(one({ type: "postcard", recordId: record, description: "x", message: "<p>\u0000" })),
+    ).not.toEqual([]);
+  });
+
+  it("names its records among the pages' records", () => {
+    const [a, b] = [newRecordId(), newRecordId()];
+    const result = validateSitePages({
+      pages: [
+        page({
+          blocks: [
+            { type: "filmstrip", recordId: a, count: 3 },
+            { type: "postcard", recordId: b, description: "A depot" },
+            { type: "decades" },
+            { type: "departures", count: 4 },
+          ],
+        }),
+      ],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect([...pageRecordIds(result.value)].sort()).toEqual([a, b].sort());
+  });
+});

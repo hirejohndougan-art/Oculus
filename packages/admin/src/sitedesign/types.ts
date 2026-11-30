@@ -233,7 +233,18 @@ export type PageBlock =
   | CollectionBlock;
 
 /** The collection blocks' kinds (T-085a): kept as they are until the tab edits them (T-085c). */
-export type CollectionBlockType = "search" | "facets" | "items" | "tree" | "featured" | "recent";
+export type CollectionBlockType =
+  | "search"
+  | "facets"
+  | "items"
+  | "tree"
+  | "featured"
+  | "recent"
+  // The theme blocks (T-086a).
+  | "decades"
+  | "filmstrip"
+  | "departures"
+  | "postcard";
 
 /** A collection block as the server gives it: its settings are core's (site-pages.ts). */
 export type CollectionBlock = { readonly type: CollectionBlockType } & Readonly<
