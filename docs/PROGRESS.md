@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:42 CT — W9 — T-079b Theme settings: staff API routes (Stage 2 review and merge)
+- Result: done (reviewed, fixed, merged)
+- What changed: independent subagent review (safe). Fixed: `PUT /api/themes/:key` checks the recent sign-in and system-manager role before the file's key; `unreadable_theme` answers a logged 500 like the other stored-data faults. 2 tests.
+- Decisions: D-135 (T-079b review note)
+- Review: independent subagent; 2 should-fix fixed, 2 minor left (install needs no If-None-Match by design; precondition edge cases tested by the shared helpers)
+- Gate: PASS · tests_passing 5,846 (main's 5,839 plus T-079b's 7) · npm audit clean; the last merge of main checked with typecheck, lint and the staff API tests (208)
+- Next: T-079c (the site's logo)
+
 ## 2026-11-30 15:36 CT — W13 (second session) — T-035b2 Pending changes: staff API routes (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-035b2 (W4's autopilot/T-035b2 with main). Review fixes: the list of waiting changes leaves their drafts out; `review_required`, `already_pending` and `not_pending` answer 409 with their own error instead of `422 invalid`; a proposal is as unknown as a missing one to someone who may only view its record (approve, reject and withdraw answered 403 or its state); `Location` on a new proposal. Tests for each and for the propose route's body rules (no `If-Match`, extra keys, a stale version, no change).
