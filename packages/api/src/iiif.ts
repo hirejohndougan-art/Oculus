@@ -29,7 +29,7 @@ export const MANIFEST_IMAGE_TYPES: ReadonlySet<string> = new Set([
 export const MAX_MANIFEST_CANVASES = 100;
 
 /** The labels shown for the Dublin Core terms in a manifest's metadata (English). */
-const TERM_LABELS: Readonly<Record<string, string>> = Object.freeze({
+export const TERM_LABELS: Readonly<Record<string, string>> = Object.freeze({
   alternative: "Alternative title",
   creator: "Creator",
   contributor: "Contributor",

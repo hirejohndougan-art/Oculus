@@ -495,6 +495,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           sites: publicSites,
           log,
           slots: publicSlots,
+          // Server-built pages for requests that ask for one (T-080b, D-147).
+          ...(pages === undefined ? {} : { pages: pages.hooks }),
           // Published files (T-058a, D-131), by the same scan rules as staff reads.
           files: {
             store: files,
