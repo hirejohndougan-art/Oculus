@@ -233,6 +233,52 @@ describe("theme settings", () => {
     expect(await screen.findByText(/has a contrast of 1.20:1/)).toBeTruthy();
   });
 
+  it("puts each contrast refusal on its colour's field, in the fields' words (T-084a2a)", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`PUT /api/sites/${SITE_1}/theme`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["adjustments", "colors", "text"],
+              code: "low_contrast",
+              message:
+                '"text" (#eeeeee) on "page" (#ffffff) has a contrast of 1.16:1; it needs at least 4.5:1 to be readable (WCAG 2.2 AA).',
+            },
+            {
+              path: ["adjustments", "colors", "text"],
+              code: "low_contrast",
+              message:
+                '"text" (#eeeeee) on "surface" (#fafafa) has a contrast of 1.11:1; it needs at least 4.5:1 to be readable (WCAG 2.2 AA).',
+            },
+          ],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/theme-settings`);
+    const text = await screen.findByRole("textbox", { name: "Body text" });
+    await user.type(text, "#eeeeee");
+    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    expect(await screen.findByText(/Some colours are too low in contrast/)).toBeTruthy();
+    // On the field, with the other colour's label, not the server's role names.
+    await waitFor(() => {
+      expect(text.getAttribute("aria-invalid")).toBe("true");
+    });
+    const field = text.parentElement?.textContent ?? "";
+    expect(field).toContain(
+      "Too little contrast on Page background: 1.16 to 1 (at least 4.5 to 1 needed).",
+    );
+    expect(field).toContain("Too little contrast on Card and panel background: 1.11 to 1");
+    expect(document.body.textContent).not.toContain('"text" (#eeeeee) on "page"');
+    // And focus is on it.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(text);
+    });
+  });
+
   it("describes the logo again and takes it off", async () => {
     let logo: unknown = {
       id: "00000000-0000-4000-8000-0000000000aa",
@@ -268,8 +314,18 @@ describe("theme settings", () => {
     const put = sent.find((s) => s.method === "PUT");
     expect(put?.body).toEqual({ description: "Invented Archive, gold letters on black" });
     expect(put?.headers["if-match"]).toBe('"v2"');
+    // Taking it off asks first, and sends the version read (T-084a2a).
     await user.click(screen.getByRole("button", { name: "Take the logo off" }));
+    expect(sent.some((s) => s.method === "DELETE")).toBe(false);
+    const question = screen.getByRole("group", { name: /Take the logo off the public site\?/ });
+    expect(document.activeElement).toBe(question);
+    await user.click(screen.getByRole("button", { name: "Keep the logo" }));
+    expect(sent.some((s) => s.method === "DELETE")).toBe(false);
+    expect(screen.getByRole("img", { name: "Invented Archive, in gold letters" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Take the logo off" }));
+    await user.click(screen.getByRole("button", { name: "Yes, take it off" }));
     expect(await screen.findByText(/This site has no logo/)).toBeTruthy();
+    expect(sent.find((s) => s.method === "DELETE")?.headers["if-match"]).toBe('"v2"');
   });
 });
 

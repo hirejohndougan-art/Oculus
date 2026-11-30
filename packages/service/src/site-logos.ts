@@ -106,10 +106,15 @@ export interface SiteLogoOperations {
     description: unknown,
     options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<SiteLogoView>>;
-  /** Takes the site's logo off (its copy stays until the purge). */
+  /**
+   * Takes the site's logo off (its copy stays until the purge), from the
+   * version read: a logo someone else set or described since is kept
+   * (T-084a2a; a site's logo versions never repeat, 0137).
+   */
   removeSiteLogo(
     context: unknown,
     siteId: unknown,
+    options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<{ readonly removed: true }>>;
   /** The logo's bytes, to show it (a scan the server won't send is refused as files are). */
   siteLogoContent(context: unknown, siteId: unknown): Promise<ServiceResult<SiteLogoContent>>;
@@ -400,16 +405,31 @@ export function siteLogoOperations(
       });
     },
 
-    removeSiteLogo(context, siteId) {
+    removeSiteLogo(context, siteId, options) {
       return run(
         "removeSiteLogo",
         context,
         async (tx, who): Promise<ServiceResult<{ readonly removed: true }>> => {
           const site = await managedSite(tx, who, siteId);
           if (!site.ok) return site;
+          const expected = (options as { expectedVersion?: unknown } | undefined)?.expectedVersion;
+          if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 1) {
+            return refusal(
+              ["options", "expectedVersion"],
+              "invalid_version",
+              "Give the logo's version you started from as expectedVersion.",
+            );
+          }
           await lockOrganizationFiles(tx, who.organizationId);
           const old = await readSiteLogo(tx, who.organizationId, site.siteId, { lock: true });
           if (old === undefined) return NO_LOGO();
+          if (old.version !== expected) {
+            return refusal(
+              ["options", "expectedVersion"],
+              "version_conflict",
+              "Someone else changed the logo meanwhile. Read it again.",
+            );
+          }
           await deleteSiteLogo(tx, who.organizationId, site.siteId);
           const stamp = await store?.copyStamp(who.organizationId, old.sha256);
           const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;

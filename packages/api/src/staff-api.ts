@@ -1403,7 +1403,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/sites/:siteId/logo",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         if (request.body !== undefined) throw new Refusal(400, "bad_body");
-        const result = await service.removeSiteLogo(context, request.params.siteId ?? "");
+        // The version read (T-084a2a): never a logo someone else just saved.
+        const expectedVersion = ifMatchVersion(request);
+        const result = await service.removeSiteLogo(context, request.params.siteId ?? "", {
+          expectedVersion,
+        });
         return answer(result, reply, (value) => value);
       }),
     },

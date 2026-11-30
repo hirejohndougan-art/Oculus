@@ -58,6 +58,15 @@ function call(
 }
 
 const logoUrl = (site: string) => `/api/sites/${site}/logo`;
+/** Takes the site's logo off from the version it has now (T-084a2a). */
+async function takeOff(site: string, as = "root") {
+  const read = await call("GET", logoUrl(site), as);
+  const version =
+    read.statusCode === 200
+      ? (read.json<{ logo: { version: number } | null }>().logo?.version ?? 1)
+      : 1;
+  return call("DELETE", logoUrl(site), as, { ifMatch: `"v${String(version)}"` });
+}
 const upload = (site: string, body: Buffer, description: string | undefined, as = "root") =>
   call(
     "POST",
@@ -165,7 +174,7 @@ describe("a site's logo", () => {
     // A cataloger manages no site.
     expect((await upload(w.a1, WEBP, "No", "cataloger")).statusCode).toBe(404);
     expect((await call("GET", logoUrl(w.a1), "cataloger")).statusCode).toBe(404);
-    expect((await call("DELETE", logoUrl(w.a1), "cataloger")).statusCode).toBe(404);
+    expect((await takeOff(w.a1, "cataloger")).statusCode).toBe(404);
     // Another organization's site, a made-up site and a malformed ID: the same 404.
     for (const site of [w.b1, "00000000-0000-4000-8000-000000000999", "not-a-site"]) {
       expect([site, (await call("GET", logoUrl(site), "root")).statusCode]).toEqual([site, 404]);
@@ -219,12 +228,45 @@ describe("a site's logo", () => {
     expect(bad.statusCode).toBe(422);
   });
 
+  it("is taken off only from the version read (T-084a2a)", async () => {
+    const before = (await call("GET", logoUrl(w.a1), "root")).json<{
+      logo: { version: number };
+    }>().logo;
+    // No version: refused before anything is read.
+    expect((await call("DELETE", logoUrl(w.a1), "root")).statusCode).toBe(428);
+    expect(
+      (await call("DELETE", logoUrl(w.a1), "root", { ifMatch: '"nonsense"' })).statusCode,
+    ).toBe(400);
+    // Someone else describes it (or sets another image) meanwhile: kept.
+    const described = await call("PUT", `${logoUrl(w.a1)}/description`, "root", {
+      body: { description: "Described by someone else meanwhile" },
+      ifMatch: `"v${String(before.version)}"`,
+    });
+    expect(described.statusCode, described.body).toBe(200);
+    const stale = await call("DELETE", logoUrl(w.a1), "root", {
+      ifMatch: `"v${String(before.version)}"`,
+    });
+    expect([stale.statusCode, stale.json<{ error: string }>().error]).toEqual([
+      412,
+      "version_conflict",
+    ]);
+    expect((await call("GET", logoUrl(w.a1), "root")).json()).toMatchObject({
+      logo: { description: "Described by someone else meanwhile" },
+    });
+    expect((await events(w.a1)).at(-1)?.kind).not.toBe("removed");
+    // A person who may not manage the site learns nothing from a version.
+    const other = await call("DELETE", logoUrl(w.a1), "cataloger", {
+      ifMatch: `"v${String(before.version + 1)}"`,
+    });
+    expect(other.statusCode).toBe(404);
+  });
+
   it("is taken off, logged, and then answers as none", async () => {
-    const r = await call("DELETE", logoUrl(w.a1), "root");
+    const r = await takeOff(w.a1);
     expect([r.statusCode, r.json()]).toEqual([200, { removed: true }]);
     expect((await call("GET", logoUrl(w.a1), "root")).json()).toEqual({ logo: null });
     expect((await call("GET", `${logoUrl(w.a1)}/content`, "root")).statusCode).toBe(404);
-    expect((await call("DELETE", logoUrl(w.a1), "root")).statusCode).toBe(404);
+    expect((await takeOff(w.a1)).statusCode).toBe(404);
     expect((await events(w.a1)).at(-1)?.kind).toBe("removed");
   });
 
@@ -250,7 +292,7 @@ describe("a site's logo", () => {
       ifMatch: `"v${String(replaced.version)}"`,
     });
     expect(described.statusCode, described.body).toBe(200);
-    expect((await call("DELETE", logoUrl(w.a1), "root")).statusCode).toBe(200);
+    expect((await takeOff(w.a1)).statusCode).toBe(200);
     const third = (await upload(w.a1, PNG, "The third image")).json<{
       logo: { version: number };
     }>().logo;
@@ -266,7 +308,7 @@ describe("a site's logo", () => {
       logo: { description: "The third image", version: third.version },
     });
     // The database holds it too: a new row can't start at a version already used.
-    expect((await call("DELETE", logoUrl(w.a1), "root")).statusCode).toBe(200);
+    expect((await takeOff(w.a1)).statusCode).toBe(200);
     await expect(
       w.db.execute(sql`
         INSERT INTO public.site_logos (organization_id, site_id, id, sha256, byte_size,
