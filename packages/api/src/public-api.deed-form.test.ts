@@ -166,6 +166,12 @@ describe("the deed of gift form page", () => {
     // The receiving organization's signature and staff-only sections never show.
     expect(r.body).not.toMatch(/representative/i);
     expect(sealOf(r.body)).toMatch(/^\d{13}\./);
+    // A block shown only for some answers is never `required` in the browser,
+    // or the form couldn't be sent when it doesn't apply (core checks it).
+    const closedUntil = /<input[^>]*name="a\.closed-until-date"[^>]*>/.exec(r.body)?.[0] ?? "";
+    expect(closedUntil).not.toBe("");
+    expect(closedUntil).not.toMatch(/\brequired\b/);
+    expect(r.body).toMatch(/<input[^>]*name="a\.donor-name"[^>]*\brequired\b/);
   });
 
   it("answers anything not offered with the page-not-found page", async () => {

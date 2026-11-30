@@ -137,8 +137,12 @@ function conditionNote(template: DeedTemplate, block: DeedBlock): SafeHtml {
 function blockHtml(state: DeedFormState, block: DeedBlock, today: string): SafeHtml {
   const name = `a.${block.id}`;
   const label = fill(block.label ?? block.text ?? block.id, state, today);
-  const required = block.required === true;
-  const mark = required ? html` <span class="muted">(required)</span>` : "";
+  // A block shown only for some answers is checked by core, not the browser:
+  // marked "(required)", but without `required`, or the form couldn't be sent
+  // when its condition doesn't hold.
+  const marked = block.required === true;
+  const required = marked && block.showIf === undefined;
+  const mark = marked ? html` <span class="muted">(required)</span>` : "";
   const described = (state.problems?.[block.id]?.length ?? 0) > 0 ? `p-${block.id}` : undefined;
   const input = (type: string, autocomplete: string, max: number) =>
     html`<input
