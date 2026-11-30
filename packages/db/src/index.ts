@@ -91,13 +91,14 @@ export type { RecordCheckOptions } from "./record-checks.js";
 export { deleteRecord } from "./record-delete.js";
 export {
   listPublishedForOai,
+  listShownOnSite,
   oaiRepository,
   oaiStoredStamp,
   writeOaiStamps,
   MAX_OAI_CANDIDATES,
   OAI_READ_TIME_LIMIT_MS,
 } from "./oai.js";
-export type { OaiCandidate, OaiListOptions, OaiReadOptions } from "./oai.js";
+export type { OaiCandidate, OaiListOptions, OaiReadOptions, ShownRecord } from "./oai.js";
 export {
   changeWorkflowState,
   publishCheckIssues,
