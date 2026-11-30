@@ -64,12 +64,20 @@ function ended(window: RateWindow, now: number): boolean {
 /**
  * Windows by key, with the order they were added kept in an array and a
  * head index: dropping from the front is O(1) and never restarts a scan.
- * An entry whose key now holds another window (or none) is skipped.
+ * An entry whose key now holds another window (or none) is skipped. Every
+ * loop over entries here adds what it visits to `steps`: the test of the
+ * cost per new key counts on it.
  */
 class WindowQueue {
   private readonly byKey = new Map<string, RateWindow>();
   private order: { readonly key: string; readonly window: RateWindow }[] = [];
   private head = 0;
+  /**
+   * Queue entries looked at, moved or copied so far (S-094b): the work
+   * behind "O(1), amortized" as a count, so a test can hold it to a bound
+   * whatever the machine's load (a wall-time ratio could fail on a busy one).
+   */
+  steps = 0;
 
   constructor(private readonly max: number) {}
 
@@ -91,6 +99,7 @@ class WindowQueue {
     while (this.head < this.order.length) {
       const first = this.order[this.head];
       if (first === undefined) break;
+      this.steps++;
       const current = this.byKey.get(first.key) === first.window;
       if (current && !ended(first.window, now) && this.byKey.size < this.max) break;
       if (current) this.byKey.delete(first.key);
@@ -100,10 +109,13 @@ class WindowQueue {
     this.order.push({ key, window });
     // Entries skipped and dropped are let go in batches (amortized O(1));
     // so are stale ones piling up behind a window still counting.
+    this.steps++;
     if (this.head > 1024 && this.head * 2 > this.order.length) {
+      this.steps += this.order.length - this.head;
       this.order = this.order.slice(this.head);
       this.head = 0;
     } else if (this.order.length - this.head > 2 * this.max + 1024) {
+      this.steps += this.order.length - this.head;
       this.order = this.order.slice(this.head).filter((e) => this.byKey.get(e.key) === e.window);
       this.head = 0;
     }
@@ -151,6 +163,14 @@ export class SessionRateLimiter {
       this.limited.add(key, window, now);
     }
     return true;
+  }
+
+  /**
+   * Queue entries the limiter has looked at, moved or copied so far (for
+   * tests): a request's cost, counted rather than timed (S-094b).
+   */
+  get work(): number {
+    return this.windows.steps + this.limited.steps;
   }
 
   /** How many windows are kept (for tests). */

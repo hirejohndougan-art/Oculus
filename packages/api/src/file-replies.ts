@@ -401,13 +401,32 @@ export function oaiPmhReply(xml: string): FileReply {
   return reply;
 }
 
-/** Why a streamed file reply stopped: `client` (the client went away) isn't a fault. */
-export type FileStreamEnd = "done" | "client" | "storage" | "length" | "deadline" | "closing";
+/**
+ * Why a streamed file reply stopped: `client` (the client went away) isn't a
+ * fault, and neither is `session` (its session ended while it ran, S-094b).
+ */
+export type FileStreamEnd =
+  "done" | "client" | "session" | "storage" | "length" | "deadline" | "closing";
+
+/**
+ * What a route destroys a download's stream with once the session it was
+ * started under has ended (S-060b, S-094b): `sendFileStream` then reports
+ * `session`, not a storage fault, and answers `401 unauthenticated` if no
+ * byte has been sent yet. Nothing else may pass for it: the check is the
+ * class itself, never a message or a name a storage error could carry.
+ */
+export class SessionEndedError extends Error {
+  constructor() {
+    super("the session ended");
+    this.name = "SessionEndedError";
+  }
+}
 
 /** The longest a streamed download may run (2 hours); `SERVER_TIMEOUTS.download`. */
 export const MAX_DOWNLOAD_MS = 7_200_000;
 
 const ERROR_BODY = '{"error":"internal_error"}';
+const SESSION_ENDED_BODY = '{"error":"unauthenticated"}';
 
 /**
  * Sends a streamed file reply on the raw response (server.ts, after
@@ -417,7 +436,8 @@ const ERROR_BODY = '{"error":"internal_error"}';
  * - GET: opens the stream, and waits for its first bytes (or its end) before
  *   writing the headers, so a file that can't be read is the ordinary
  *   `500 {"error":"internal_error"}` with `errorHeaders`, not a dropped
- *   connection. Then `pipeline(source, ExactLength, response)`: a storage
+ *   connection (or `401 {"error":"unauthenticated"}` when the stream was
+ *   stopped with a `SessionEndedError` first). Then `pipeline(source, ExactLength, response)`: a storage
  *   error, a stream of the wrong length or the client going away destroys
  *   the source and the response together (never more than Content-Length).
  * - The whole download must end within `deadlineMs`, and `stop()` (the
@@ -464,13 +484,17 @@ export function sendFileStream(
     finished = true;
     clearTimeout(timer);
     source?.destroy();
-    response.writeHead(500, {
+    // The session ended before the first byte: the answer any request of
+    // an ended session gets, and no storage fault (S-094b).
+    const session = cause === "session";
+    const body = session ? SESSION_ENDED_BODY : ERROR_BODY;
+    response.writeHead(session ? 401 : 500, {
       ...errorHeaders,
       "content-type": "application/json; charset=utf-8",
-      "content-length": String(Buffer.byteLength(ERROR_BODY)),
+      "content-length": String(Buffer.byteLength(body)),
     });
-    response.end(ERROR_BODY);
-    ended("storage");
+    response.end(body);
+    ended(session ? "session" : "storage");
   };
   const timer = setTimeout(() => {
     finish("deadline");
@@ -492,13 +516,15 @@ export function sendFileStream(
   }
   const opened = source;
   const size = Number(file.headers["content-length"]);
-  opened.on("error", () => {
-    cause ??= "storage";
+  opened.on("error", (error) => {
+    cause ??= error instanceof SessionEndedError ? "session" : "storage";
     if (!started) failBeforeStart();
   });
   const start = (): void => {
     if (finished || started) return;
     if (opened.errored !== null || (opened.destroyed && !opened.readableEnded)) {
+      // Stopped before its `error` event has run: still a session's end.
+      if (opened.errored instanceof SessionEndedError) cause ??= "session";
       failBeforeStart();
       return;
     }

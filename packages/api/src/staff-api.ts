@@ -140,7 +140,8 @@ import {
 } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
-import { fileReply } from "./file-replies.js";
+import { untilAborted } from "./abortable.js";
+import { SessionEndedError, fileReply } from "./file-replies.js";
 import { StreamCounter } from "./download-limits.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
@@ -775,8 +776,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
    * long download or upload doesn't hit the idle limit. Once the session is
    * no longer a usable full session (signed out, ended by a manager, the
    * account disabled, the membership removed, past its absolute end, from
-   * this process or another), every transfer of it is stopped. A database
-   * that can't answer for a moment stops nothing.
+   * this process or another), every transfer of it is stopped. Switching
+   * organization is one of those ends, on purpose (D-186): the old
+   * organization's transfers stop with its session. A database that can't
+   * answer for a moment stops nothing.
    */
   interface Watch {
     readonly stops: Set<() => void>;
@@ -835,7 +838,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     return () => {
       const stream = wrapped();
       const unwatch = watchSession(session, () => {
-        stream.destroy(new Error("the session ended"));
+        stream.destroy(new SessionEndedError());
       });
       stream.once("close", unwatch);
       return stream;
@@ -956,7 +959,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
         let received: Awaited<ReturnType<typeof files.receive>>;
         try {
-          received = await files.receive(context.organizationId, upload.chunks(), {
+          // The bytes' wait is ended too (S-094b): a client that has
+          // stopped sending would otherwise hold the socket and the partial
+          // file until the upload's own time limits.
+          const chunks = untilAborted(upload.chunks(), sessionEnded.signal);
+          received = await files.receive(context.organizationId, chunks, {
             signal: AbortSignal.any([request.signal, sessionEnded.signal]),
             usedBytes: check.value.usedBytes,
             maxBytes: cap,
