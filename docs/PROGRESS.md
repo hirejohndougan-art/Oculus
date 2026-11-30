@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 16:03 CT — W16 — S-089a IIIF routes: one check shared with the download route, and shared items' images (Stage 2 review and merge)
+- Result: done (full review, tests added, merged)
+- What changed: independent subagent review of autopilot/S-089a plus the bug and security checks; no code change needed. One new test in public-api.iiif.test.ts (the home-host branch, a region, the home record withdrawn while the share stands) and a stricter 404 check after a share is taken back. Three notes added to S-089b.
+- Decisions: none (D-136's note from the build stands)
+- Review: safe; two test gaps closed; notes: the tile route's check order, no manifest for shared items, renderings cached under the home organization
+- Gate: PASS · tests_passing 5837 (floor was 5826; an earlier run counted 5738 against a floor of 5743, main's floor having run ahead of the count for a while) · npm audit clean
+- Next: S-089b; the chains waiting on T-066a and T-019d3
 ## 2026-11-30 15:08 CT — W18 — S-060a, S-060b, S-060c Security follow-ups from the Phase 2 review (Stage 2)
 - Result: done (reviewed and merged, the three together as SPRINT.md says)
 - What changed: merged Chat R's autopilot/S-060a, -b and -c (2026-11-25) through integrate-S-060. S-060b's stream counting was refitted onto main's `StreamCounter` (T-058a moved it): `counted()` wraps `StreamCounter.wrap` and adds the session watch. Review fixes with tests: the attach's session check is a read (`sessionIsUsable`) after the person's row is held, not an update that kept the session's row locked; a restore the check refuses still ends the backup's sign-ins, and the second-stop message says when they were not ended.
