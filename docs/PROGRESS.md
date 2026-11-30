@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:00 CT — W11 second run — S-057 A libwebp decoder without CVE-2023-4863 (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-057 (W5's autopilot/S-057 with main). Full review. Rebuilt `packages/service/vendor/libwebp/webp_dec.wasm` with `build.sh` (Zig 0.13.0, libwebp v1.6.0 at the pinned commit): the same bytes as the checked-in file, and the same license texts. Fixes: the decode step is `decodeWebpWith`, with tests that look at one instance (CVE-2023-4863's kind of stream answers status 3, not a trap; memory flat over 300 decodes; a failed allocation is transient, statuses 2 to 7 are refusals, everything freed); addresses from WebAssembly read unsigned; `build.sh` stops unless Zig is 0.13.0; two wrong comments corrected.
+- Decisions: D-125 (a review note added)
+- Review: independent subagent (diff only): no memory-safety or data hole; its test and build findings fixed. Security check: the module's only import is `random_get`; no record data or public output touched.
+- Gate: PASS · tests_passing 5310 (was 5298) · npm audit clean. After the last merge of main (S-014: packages/db only), typecheck and the service's thumbnail tests and the scripts' tests were run again rather than the whole gate.
+- Next: the next built branch in dependency order. Note: two scheduled runs named W11 started together. The other holds T-069a; this one's extra T-069a fixes (consent before the first signature, a reachable receiving signature, language tags with a script or numbered region) are on `autopilot/T-069a-w11-second-run-extras` for whoever follows up.
+
 ## 2026-11-30 13:04 CT — W7 — S-014 Search rebuild and docs follow-ups (Stage 2 review)
 - Result: done (reviewed and merged)
 - What changed: W5's migration 0074 (the rebuild refuses to drop what else depends on `search_document`, and when 10 or fewer column numbers are left) and D-066 notes; review fixes: the column's own NOT NULL (a `pg_constraint` row from PostgreSQL 18 on) exempted, what the guard can't see documented, the column-number test always rolls back.
