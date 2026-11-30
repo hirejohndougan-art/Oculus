@@ -452,9 +452,10 @@ describe("EAD import through the service", () => {
         maxBytes: 1024 * 1024,
         timeoutMs: 1000,
         scan: async (source) => {
-          for await (const _chunk of source) {
-            // read it all
-          }
+          // Reads it all, as clamd would.
+          let size = 0;
+          for await (const chunk of source) size += (chunk as Buffer).length;
+          expect(size).toBe(FILE.byteLength);
           return verdict;
         },
       };

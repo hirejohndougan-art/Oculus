@@ -3250,9 +3250,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const bytes = checked.value.content;
         const got = await store.receive(
           may.value,
-          (async function* () {
-            yield bytes;
-          })(),
+          Readable.from([Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)]),
           { declaredBytes: bytes.byteLength },
         );
         if (!got.ok) {
