@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:15 CT — W15 — T-059c1 EAD import: the dry-run plan in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-059c1 (W3's autopilot/T-059c1 with main). Review fixes in `planEadImport`, each with a test that failed before (18 new tests): the check rounds end only on a draft that passes or a field named as missing (a placeholder the template refused was filled twice and passed as importable); a "required" problem below a field is a refused value (a template limited to checked vocabularies blocked every file with a local term and kept the term); only the refused values of a list are dropped, the same value twice is imported once, lists stop at 500; cuts never leave a trailing space and titles are made one line (either refused the whole file); a unit past a record's own limits has its longest list or largest text halved instead of refusing the file; a repeatable text field gets a list; every cut, every identifier that can't be kept and every value sent to the notes is reported or labelled; duplicate unit IDs are warned about; drafts are frozen all the way down.
+- Decisions: D-141 amended (the rules above, and what a staff-only unit's flag has to carry for T-059c2)
+- Review: full. Two independent subagent reviews (the second after the fixes: no must-fix; its three should-fix items fixed too) and W15's own check. Neither found staff-only note text in a public field (about 25 marked positions against 7 template variants). Left as roadmap notes: planning cost per unit and the 2,000-notice cap (S-069 e to h); T-059c2's reviewer must check the `staffOnly` flag is kept with the drafts.
+- Gate: PASS · tests_passing 5375 (main's 5344 plus this task's 31) · npm audit clean. The full gate passed on the branch with main merged at 14:38 CT; main moved during the run, so after the last merge only the type check and the tests of `packages/core` were run again (the change is core's `ead-import.ts`, its test and one index export).
+- Next: T-059c2 (W15)
+
 ## 2026-11-30 14:03 CT — W14 — T-058e Files of shared items on the public sites (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-058e (W1's autopilot/T-058e with main). The merge put the shared-item read inside T-058a's review fix in public-api.ts (the client counted from the cap check, released by `ended` or on refusal). No other code change.
