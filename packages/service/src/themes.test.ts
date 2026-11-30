@@ -510,3 +510,181 @@ describe("the tables", () => {
     });
   });
 });
+
+describe("a site's design as a draft (T-084b, D-149)", () => {
+  it("keeps theme changes as a draft until published, then copies them live and logs it", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site))).toEqual({
+      theme: null,
+    });
+    const first = ok(
+      await service.saveSiteThemeDraft(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: { colors: { link: "#0b3d5c" } } },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(first.basedOn).toBe(0);
+    expect(first.settings.version).toBe(1);
+    // Nothing live yet.
+    expect(ok(await service.readSiteTheme(as_(w, w.manager), w.site))).toBeNull();
+    const again = ok(
+      await service.saveSiteThemeDraft(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: { colors: { link: "#0a3550" } } },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(again.settings.version).toBe(2);
+    // A stale draft version is a conflict.
+    expect(
+      codes(
+        await service.saveSiteThemeDraft(
+          as_(w, w.manager),
+          w.site,
+          { themeKey: key, adjustments: {} },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["version_conflict"]);
+    const read = ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site));
+    expect(read.theme?.settings.adjustments).toEqual({ colors: { link: "#0a3550" } });
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
+      published: ["theme"],
+    });
+    const live = ok(await service.readSiteTheme(as_(w, w.manager), w.site));
+    expect(live?.adjustments).toEqual({ colors: { link: "#0a3550" } });
+    expect(live?.version).toBe(1);
+    expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site))).toEqual({
+      theme: null,
+    });
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
+      "nothing_to_publish",
+    ]);
+    const log = await s.owner.rows<{ action: string; parts: string[]; actor: string }>(sql`
+      SELECT action, parts, actor_id::text AS actor FROM public.site_design_publications
+      WHERE site_id = ${w.site}::uuid ORDER BY occurred_at`);
+    expect(log).toEqual([{ action: "published", parts: ["theme"], actor: w.manager }]);
+  });
+
+  it("checks a draft as the live settings are, and refuses one whose live settings changed meanwhile", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    expect(
+      codes(
+        await service.saveSiteThemeDraft(
+          as_(w, w.manager),
+          w.site,
+          { themeKey: key, adjustments: { colors: { text: "#eeeeee" } } },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toContain("low_contrast");
+    ok(
+      await service.saveSiteThemeDraft(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    // Someone changes the live settings directly meanwhile.
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.root),
+        w.site,
+        { themeKey: key, adjustments: { colors: { link: "#0b3d5c" } } },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
+      "published_changed",
+    ]);
+    // The draft stays; discarding it is logged, and nothing live changes.
+    expect(ok(await service.discardSiteDesignDraft(as_(w, w.manager), w.site))).toEqual({
+      discarded: ["theme"],
+    });
+    expect(ok(await service.discardSiteDesignDraft(as_(w, w.manager), w.site))).toEqual({
+      discarded: [],
+    });
+    expect(ok(await service.readSiteTheme(as_(w, w.manager), w.site))?.adjustments).toEqual({
+      colors: { link: "#0b3d5c" },
+    });
+    const log = await s.owner.rows<{ action: string }>(sql`
+      SELECT action FROM public.site_design_publications WHERE site_id = ${w.site}::uuid`);
+    expect(log).toEqual([{ action: "discarded" }]);
+  });
+
+  it("is for the site's managers only; another site, another organization's and none answer alike", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    const settings = { themeKey: key, adjustments: {} };
+    for (const [user, site] of [
+      [w.cataloger, w.site],
+      [w.manager, w.otherSite],
+      [w.manager, other.site],
+      [w.manager, newSiteId()],
+    ] as const) {
+      expect(codes(await service.readSiteDesignDraft(as_(w, user), site))).toEqual([
+        "unknown_site",
+      ]);
+      expect(
+        codes(
+          await service.saveSiteThemeDraft(as_(w, user), site, settings, { expectedVersion: 0 }),
+        ),
+      ).toEqual(["unknown_site"]);
+      expect(codes(await service.publishSiteDesign(as_(w, user), site))).toEqual(["unknown_site"]);
+      expect(codes(await service.discardSiteDesignDraft(as_(w, user), site))).toEqual([
+        "unknown_site",
+      ]);
+    }
+  });
+
+  it("keeps the database's own rules: draft versions step by one, the log is append-only", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    ok(
+      await service.saveSiteThemeDraft(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    await expect(
+      s.owner.execute(sql`
+        UPDATE public.site_design_drafts SET version = version + 2, changed_at = clock_timestamp()
+        WHERE site_id = ${w.site}::uuid`),
+    ).rejects.toMatchObject({ constraint: "site_design_drafts_version" });
+    await expect(
+      s.owner.execute(sql`
+        UPDATE public.site_design_drafts SET based_on = 7, version = version + 1,
+          changed_at = clock_timestamp()
+        WHERE site_id = ${w.site}::uuid`),
+    ).rejects.toMatchObject({ constraint: "site_design_drafts_identity" });
+    ok(await service.discardSiteDesignDraft(as_(w, w.manager), w.site));
+    await expect(
+      s.owner.execute(
+        sql`DELETE FROM public.site_design_publications WHERE site_id = ${w.site}::uuid`,
+      ),
+    ).rejects.toMatchObject({ constraint: "site_design_publications_append_only" });
+    const triggers = await s.owner.rows<{ enabled: string }>(sql`
+      SELECT t.tgenabled::text AS enabled FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+      WHERE NOT t.tgisinternal
+        AND c.relname IN ('site_design_drafts', 'site_design_publications')`);
+    expect(triggers).toHaveLength(4);
+    expect(triggers.every((t) => t.enabled === "A")).toBe(true);
+  });
+});
