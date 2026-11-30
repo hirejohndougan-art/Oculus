@@ -99,7 +99,9 @@ import {
   isOrganizationId,
   isPlainObject,
   isRecordId,
+  isSessionId,
   isSiteId,
+  holdsForWholeCatalog,
   issue,
   newRecordId,
   readPlainData,
@@ -113,6 +115,7 @@ import {
   type Permission,
   type RecordId,
   type RecordIdentifiers,
+  type SessionId,
   type SiteId,
   type WorkflowAction,
   type WorkflowState,
@@ -138,7 +141,9 @@ import { fileOperations, type FileOperations } from "./files.js";
 import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
+import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
+import { themeOperations, type ThemeOperations } from "./themes.js";
 import {
   approvalRequired,
   changeWorkflowState,
@@ -176,6 +181,8 @@ import {
   compareVersions,
   grantsScopedTo,
   hasRecordsBelow,
+  onAgreedLoan,
+  accessionUses,
   childrenOffSite,
   readWorkflowState,
   recordsInState,
@@ -222,13 +229,21 @@ export interface ServiceContext {
    * site).
    */
   readonly siteId?: SiteId | null;
+  /**
+   * The session the request came through (T-019d2, D-052, D-128): the
+   * person's grants then leave out every site with a password this session
+   * hasn't unlocked (db `loadAccess`), in every operation. Left out for jobs
+   * and commands, which no site password limits.
+   */
+  readonly sessionId?: SessionId | null;
 }
 
-/** The context as read: the organization, the actor and the working site. */
+/** The context as read: the organization, the actor, the working site and the session. */
 interface Who {
   readonly organizationId: OrganizationId;
   readonly actor: string;
   readonly siteId: SiteId | null;
+  readonly sessionId: SessionId | null;
 }
 
 /** A refusal: what is wrong, and for an edit conflict what changed since (names only, T-031). */
@@ -511,7 +526,9 @@ export interface RecordService
     ShareOperations,
     FileOperations,
     AccessionOperations,
-    StorageOperations {
+    StorageOperations,
+    ThemeOperations,
+    LoanOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -873,12 +890,12 @@ const WRONG_ORGANIZATION = "This names another organization than the one you are
 
 /** The context, read safely: the organization, actor and working site, or a refusal. */
 function readContext(context: unknown): ServiceResult<Who> {
-  const extra = keyBeyond(context, new Set(["organizationId", "actor", "siteId"]));
+  const extra = keyBeyond(context, new Set(["organizationId", "actor", "siteId", "sessionId"]));
   if (extra !== undefined) {
     return refusal(
       ["context", extra],
       "unknown_property",
-      "The context is organizationId, actor and siteId.",
+      "The context is organizationId, actor, siteId and sessionId.",
     );
   }
   const organizationId = ownValue(context, "organizationId");
@@ -905,7 +922,15 @@ function readContext(context: unknown): ServiceResult<Who> {
       "The working site must be a lowercase version 4 UUID, or null.",
     );
   }
-  return { ok: true, value: { organizationId, actor, siteId } };
+  const sessionId = ownValue(context, "sessionId") ?? null;
+  if (sessionId !== null && !isSessionId(sessionId)) {
+    return refusal(
+      ["context", "sessionId"],
+      "invalid_session",
+      "The session must be a lowercase version 4 UUID, or null.",
+    );
+  }
+  return { ok: true, value: { organizationId, actor, siteId, sessionId } };
 }
 
 /** Options read safely: only `allowed` keys, own data properties. */
@@ -960,9 +985,8 @@ async function templateMoveIssues(
   const unreadable = [
     issue(["templateKey"], "unknown_template", "The record's templates can't be read."),
   ];
-  const toKey = after.templateKey ?? "";
-  // A stored record always names its template (0002: NOT NULL).
-  const fromKey = before.templateKey ?? "";
+  const toKey = after.templateKey;
+  const fromKey = before.templateKey;
   await lockDefinition(tx, org, "template", fromKey);
   const [from, to] = [await readTemplate(tx, org, fromKey), await readTemplate(tx, org, toKey)];
   if (!from?.ok || !to?.ok) return unreadable;
@@ -1223,6 +1247,33 @@ async function moveIssues(
         "has_role_grants",
         "Roles on its site are granted for this unit. Change those grants first.",
       );
+    }
+    // A record an agreed loan names keeps its site, for everyone (Stage 2
+    // review of T-018b): a loan shows only to people who may view every
+    // record it names, so moving its lender or an item to another site took
+    // an overdue loan off its own site's lists with nothing in its history.
+    if (await onAgreedLoan(tx, org, recordId)) {
+      return refusal(
+        ["siteId"],
+        "on_agreed_loan",
+        "An agreed loan names this record, so it stays on its site until the loan is closed.",
+      );
+    }
+    // A record an accession names (as produced, or as its source) or an
+    // agent with contact details carries that accession or contact into the
+    // other site's donor register (S-059a, D-148): moving it takes
+    // `donors.edit` on the site it leaves and on the one it goes to.
+    if (!checker.access.systemManager) {
+      const uses = await accessionUses(tx, org, recordId);
+      const holds = (site: SiteId | null | undefined) =>
+        site != null && holdsForWholeCatalog(checker.access, "donors.edit", site);
+      if ((uses.produced || uses.source) && !(holds(from.siteId) && holds(to.siteId))) {
+        return refusal(
+          ["siteId"],
+          "in_donor_register",
+          "An accession or a donor's contact details name it. Someone who works with donors on both sites can move it.",
+        );
+      }
     }
     // Units filed under it and scans of it stay on its site: only a system
     // manager leaves them behind (items belong to one site).
@@ -1804,6 +1855,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           await tx.rows(
             sql`SELECT pg_catalog.set_config('oculus.actor', ${who.value.actor}, true)`,
           );
+          // The session whose site unlocks the person's grants follow (db
+          // loadAccess, T-019d2); empty for a job, which nothing locks.
+          await tx.rows(
+            sql`SELECT pg_catalog.set_config('oculus.session', ${who.value.sessionId ?? ""}, true)`,
+          );
           const result = await work(tx, who.value);
           if (!result.ok) throw new Refused(result);
           return result;
@@ -1864,7 +1920,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     tx: Queryable,
     record: CatalogRecord,
   ): Promise<readonly Issue[]> {
-    const template = await readTemplate(tx, record.organizationId, record.templateKey ?? "");
+    const template = await readTemplate(tx, record.organizationId, record.templateKey);
     if (!template?.ok) {
       return [issue(["templateKey"], "unknown_template", "The record's template can't be read.")];
     }
@@ -2166,9 +2222,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       : NOTHING_WATCHED;
     if (!watch.ok) return watch;
     const dependentsBefore = watch.watched;
-    if (record.templateKey === undefined) {
-      return refusal(["templateKey"], "no_template_key", "Every record names its template.");
-    }
     const compared = compareRecords(before, record);
     if (!compared.ok) return compared;
     if (compared.value.differences.length === 0 && identifiers === undefined) {
@@ -2206,7 +2259,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     if (identifiers !== undefined) {
       // The template's versions can't change before COMMIT (the checks
       // above took this lock when the record itself changed).
-      await lockDefinition(tx, org, "template", saved.templateKey ?? "");
+      await lockDefinition(tx, org, "template", saved.templateKey);
       const set = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
       if (!set.ok) return set;
     }
@@ -2254,26 +2307,85 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
   }
 
   /**
-   * While the organization's approval step is on (T-035a, D-137), a
-   * published record isn't changed directly: its edits are proposed for
-   * review (T-035b1, D-140). Asked at the end of a write, under the row
-   * lock the write took, so it can't race a publish; the refusal rolls the
-   * write back.
+   * Whether the approval step holds changes of the record (T-035b1, D-140):
+   * the step is on (T-035a, D-137), and the record is published or a
+   * published record depends on it (one filed below it, or a scan of it or
+   * of one below). A published record shows values it inherits from records
+   * above it that aren't published themselves (D-016, D-076), so an edit of
+   * such a record changes public output as surely as an edit of a published
+   * one (the Stage 2 review's finding).
+   */
+  async function reviewHolds(
+    tx: Queryable,
+    org: OrganizationId,
+    recordId: RecordId,
+  ): Promise<boolean> {
+    if (!(await approvalRequired(tx, org))) return false;
+    const state = await readWorkflowState(tx, org, recordId);
+    if (state?.state === "published") return true;
+    return (await recordDependents(tx, org, recordId)).some((d) => d.published);
+  }
+
+  /**
+   * While the approval step holds the record's changes (`reviewHolds`), it
+   * isn't changed directly: its edits are proposed for review. Asked at the
+   * end of a write, under the row lock the write took, so it can't race a
+   * publish of the record; the refusal rolls the write back.
    */
   async function heldForReview(
     tx: Queryable,
     org: OrganizationId,
     recordId: RecordId,
   ): Promise<ServiceRefusal | undefined> {
-    if (!(await approvalRequired(tx, org))) return undefined;
-    const state = await readWorkflowState(tx, org, recordId);
-    if (state?.state !== "published") return undefined;
+    if (!(await reviewHolds(tx, org, recordId))) return undefined;
     return refusal(
       ["recordId"],
       "review_required",
-      "This organization reviews changes to published records: propose this change for review instead.",
+      "This organization reviews changes that reach the public: propose this change for review instead.",
     );
   }
+
+  /**
+   * What a decision on a proposed change checks before it locks any record
+   * row (so the update that follows takes its locks in D-065's order, and
+   * no shared lock is raised to an exclusive one): the actor's access for a
+   * write, and the record's place as committed. `unknown_change` unless the
+   * actor may view the record and edit or publish it; `not_permitted`
+   * without the publish permission there. The checks that count are made again under the row
+   * lock (`publicChangeRefused`, and `updateRecordIn`'s own).
+   */
+  async function mayDecide(
+    tx: Queryable,
+    who: Who,
+    recordId: RecordId,
+  ): Promise<ServiceRefusal | undefined> {
+    const allowed = await accessFor(tx, who);
+    if (!allowed.ok) return allowed;
+    const place = await readRecordPlace(tx, who.organizationId, recordId);
+    if (place === undefined) return unknownChange();
+    const target = {
+      kind: place.kind,
+      id: recordId,
+      parentId: place.parentId,
+      represents: place.represents,
+      siteId: place.siteId,
+    };
+    if (await allowed.value.onRecord(target, [])) return unknownChange();
+    if ((await allowed.value.onRecord(target, ["records.publish"])) === undefined) {
+      return undefined;
+    }
+    // Someone who may edit the record may read its proposals, so may know
+    // this one exists; to anyone else it is as unknown as a missing one.
+    return (await allowed.value.onRecord(target, [], editPermissions(place.kind))) === undefined
+      ? refusal([], "not_permitted", NOT_PERMITTED_MESSAGE)
+      : unknownChange();
+  }
+
+  /** Who reads a proposed change: someone who may edit the record or publish it. */
+  const proposalReaders = (kind: string): readonly Permission[] => [
+    ...editPermissions(kind),
+    "records.publish",
+  ];
 
   /** `run` for a write of a record that the approval step may hold (`heldForReview`). */
   function heldRun<T>(
@@ -2339,9 +2451,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           false,
         );
         if (denied) return denied;
-        if (record.templateKey === undefined) {
-          return refusal(["templateKey"], "no_template_key", "Every record names its template.");
-        }
         // Links to records the actor can't view: as links to none (D-072).
         const hiddenLinks = await allowed.value.hiddenAmong(addedLinks(record));
         const problems = await recordCheckIssues(tx, record, undefined, {
@@ -2424,28 +2533,33 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               "This organization doesn't review changes before they are published: save it directly.",
             );
           }
-          const allowed = await mayChange(tx, who, recordId, "share", [], editPermissions);
-          if (!allowed.ok) return allowed;
-          if (allowed.place.version !== expected.value) {
-            const conflict = await versionConflict(tx, org, recordId, expected.value);
-            return {
-              ok: false,
-              issues: [
-                issue(
-                  ["options", "expectedVersion"],
-                  "version_conflict",
-                  `The record was saved by someone else since version ${String(expected.value)}; it is now at version ${String(allowed.place.version)}. Read it again.`,
-                ),
-              ],
-              ...(conflict === undefined ? {} : { conflict }),
-            };
+          // The save itself, tried as the proposer and undone: a proposal is
+          // only what its proposer could have saved (the edit permission, the
+          // version, every check of the draft, and the moves, links and
+          // inherited values a person may make only where they can see,
+          // S-020). Approval runs it again as the approver, under its own
+          // locks: that is the check that counts.
+          await tx.execute(sql`SAVEPOINT oculus_proposal`);
+          const tried = await updateRecordIn(tx, who, recordId, draft.value, {
+            ...opts.value,
+          });
+          await tx.execute(sql`ROLLBACK TO SAVEPOINT oculus_proposal`);
+          await tx.execute(sql`RELEASE SAVEPOINT oculus_proposal`);
+          if (!tried.ok) return tried;
+          if (!tried.value.changed && own(opts.value, "identifiers") === undefined) {
+            return refusal([], "no_change", "This draft changes nothing in the record.");
           }
-          const state = await readWorkflowState(tx, org, recordId);
-          if (state?.state !== "published") {
+          // Rolling back to the savepoint let go of the locks the try took.
+          // The row again, so the record is at the version tried, and in
+          // the state read below, when the proposal is stored.
+          const held = await lockedPlace(tx, org, recordId, "share");
+          if (held === undefined) return noSuchRecord();
+          if (held.version !== expected.value) return retryRefusal();
+          if (!(await reviewHolds(tx, org, recordId))) {
             return refusal(
               ["recordId"],
               "not_published",
-              "Only a published record's changes are reviewed: save this one directly.",
+              "Only changes that reach the public are reviewed: save this one directly.",
             );
           }
           const user = actorUser(who.actor);
@@ -2484,8 +2598,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const all = await listPendingChangesIn(tx, who.organizationId);
         const shown: PendingChange[] = [];
         for (const change of all) {
-          // Only the records the person may see (the usual read rule).
-          const seen = await mayChange(tx, who, change.recordId as RecordId, "share", []);
+          // Only for records the person may edit or publish: a proposal is
+          // a whole draft of the record (old versions need a permission too).
+          const seen = await mayChange(
+            tx,
+            who,
+            change.recordId as RecordId,
+            "share",
+            [],
+            proposalReaders,
+          );
           if (seen.ok) shown.push(change);
         }
         return { ok: true, value: Object.freeze(shown) };
@@ -2496,7 +2618,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       return run("readPendingChange", context, async (tx, who) => {
         const change = await readPendingChangeIn(tx, who.organizationId, changeId);
         if (change === undefined) return unknownChange();
-        const seen = await mayChange(tx, who, change.recordId as RecordId, "share", []);
+        const seen = await mayChange(
+          tx,
+          who,
+          change.recordId as RecordId,
+          "share",
+          [],
+          proposalReaders,
+        );
         if (!seen.ok) return unknownChange();
         return { ok: true, value: change };
       });
@@ -2518,12 +2647,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           const change = await readPendingChangeIn(tx, org, changeId, { lock: true });
           if (change === undefined) return unknownChange();
           const recordId = change.recordId as RecordId;
-          const seen = await mayChange(tx, who, recordId, "share", []);
-          if (!seen.ok) return unknownChange();
+          // Approving changes what the public sees: the publish permission,
+          // looked at first without a row lock (`mayDecide`).
+          const early = await mayDecide(tx, who, recordId);
+          if (early) return early;
           if (change.state !== "pending") return notPending();
-          // Approving changes what the public sees: the publish permission.
-          const denied = await publicChangeRefused(tx, who, recordId, "publish");
-          if (denied) return denied;
           const user = actorUser(who.actor);
           if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
           const saved = await updateRecordIn(tx, who, recordId, change.request.draft, {
@@ -2534,6 +2662,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               : { reason: reason.value ?? change.reason ?? undefined }),
           });
           if (!saved.ok) return saved;
+          // And again under the row lock the update took (a refusal here
+          // rolls the update back).
+          const denied = await publicChangeRefused(tx, who, recordId, "publish");
+          if (denied) return denied;
           if (
             !(await decidePendingChange(tx, org, change.id, {
               state: "approved",
@@ -2562,8 +2694,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           const change = await readPendingChangeIn(tx, org, changeId, { lock: true });
           if (change === undefined) return unknownChange();
           const recordId = change.recordId as RecordId;
-          const seen = await mayChange(tx, who, recordId, "share", []);
-          if (!seen.ok) return unknownChange();
+          const early = await mayDecide(tx, who, recordId);
+          if (early) return early;
           if (change.state !== "pending") return notPending();
           const denied = await publicChangeRefused(tx, who, recordId, "publish");
           if (denied) return denied;
@@ -2592,14 +2724,22 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           const org = who.organizationId;
           const change = await readPendingChangeIn(tx, org, changeId, { lock: true });
           if (change === undefined) return unknownChange();
-          const seen = await mayChange(tx, who, change.recordId as RecordId, "share", []);
+          const seen = await mayChange(
+            tx,
+            who,
+            change.recordId as RecordId,
+            "share",
+            [],
+            proposalReaders,
+          );
           if (!seen.ok) return unknownChange();
-          if (change.state !== "pending") return notPending();
           const user = actorUser(who.actor);
-          // Only the person who proposed it takes it back.
+          // Only the person who proposed it takes it back (asked before
+          // its state, which is the proposer's and the readers' to know).
           if (user === undefined || user !== change.proposedBy) {
             return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
           }
+          if (change.state !== "pending") return notPending();
           if (
             !(await decidePendingChange(tx, org, change.id, {
               state: "withdrawn",
@@ -2642,7 +2782,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           );
         }
         // Its template's versions can't change before COMMIT (0008).
-        await lockDefinition(tx, org, "template", stored.value.record.templateKey ?? "");
+        await lockDefinition(tx, org, "template", stored.value.record.templateKey);
         const saved = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
         if (!saved.ok) return saved;
         const fieldProblems = await identifierFieldProblems(tx, stored.value.record);
@@ -3089,11 +3229,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             if (denied.issues.every((i) => i.code === "not_permitted")) return denied;
             return found(denied.issues);
           }
-          if (record.templateKey === undefined) {
-            return found([
-              issue(["templateKey"], "no_template_key", "Every record names its template."),
-            ]);
-          }
           const hiddenLinks = await allowed.value.hiddenAmong(addedLinks(record));
           return found(
             await recordCheckIssues(tx, record, undefined, {
@@ -3152,11 +3287,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (moved) {
           if (moved.issues.every((i) => i.code === "not_permitted")) return moved;
           return found(moved.issues);
-        }
-        if (record.templateKey === undefined) {
-          return found([
-            issue(["templateKey"], "no_template_key", "Every record names its template."),
-          ]);
         }
         const below = await hiddenChildrenIssue(
           tx,
@@ -3393,7 +3523,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       db,
       run,
       (tx, who, recordId, rowLock, all, any) =>
-        mayChange(tx, { ...who, siteId: null }, recordId, rowLock, all, any),
+        mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
       options.files,
       clock,
       options.thumbnails,
@@ -3412,6 +3542,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),
     ...storageOperations(run),
+    ...themeOperations(run),
+    ...loanOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),

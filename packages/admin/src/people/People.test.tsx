@@ -428,6 +428,19 @@ describe("the audit trail", () => {
               files: 3,
               bytes: 3 * 1024 * 1024,
             },
+            {
+              type: "system",
+              at: "2026-11-23T09:00:00.000Z",
+              actor: "command_line",
+              actorName: null,
+              eventId: "00000000-0000-4000-8000-0000000000f2",
+              kind: "second_factors_key_lost",
+              version: "",
+              fromVersion: null,
+              files: null,
+              bytes: null,
+              factors: 1,
+            },
           ],
           next: null,
         },
@@ -437,10 +450,17 @@ describe("the audit trail", () => {
     expect(
       await screen.findByText("Installed Oculus 1.3.0 (from a development build)"),
     ).toBeTruthy();
-    expect(screen.getByText("The server's command line")).toBeTruthy();
+    // The install and the lost-key reset below.
+    expect(screen.getAllByText("The server's command line")).toHaveLength(2);
     expect(screen.getByText("Went back to Oculus 1.1.0 (from 1.2.0)")).toBeTruthy();
     // A purge step (S-052).
     expect(screen.getByText("Moved removed files to the trash: 3 files (3.0 MB)")).toBeTruthy();
+    // A lost-key reset (S-034g).
+    expect(
+      screen.getByText(
+        "Reset two-step sign-in for everyone after the secret key was lost: 1 set-up revoked",
+      ),
+    ).toBeTruthy();
     expect(screen.getByText("Root Invented")).toBeTruthy();
     expect(screen.getByText("Oculus's daily clean-up")).toBeTruthy();
   });
@@ -532,6 +552,18 @@ describe("the audit trail", () => {
               deleted: false,
               targetSiteId: null,
             },
+            {
+              type: "share",
+              at: "2026-11-25T03:00:00.000Z",
+              actor: "other_site",
+              actorName: null,
+              shareId: id(8),
+              kind: "offered",
+              recordId: id(15),
+              title: null,
+              deleted: false,
+              targetSiteId: null,
+            },
           ],
           next: null,
         },
@@ -548,5 +580,8 @@ describe("the audit trail", () => {
     expect(screen.getByText("Oculus (automatically)")).toBeTruthy();
     expect(screen.getByText("Accepted the share of “Invented lamp”")).toBeTruthy();
     expect(screen.getByText("Someone at the other organization")).toBeTruthy();
+    // A share into the viewer's site from another site of the organization (S-070): no title, no name.
+    expect(screen.getByText(/ a shared item$/)).toBeTruthy();
+    expect(screen.getByText("Someone at the other site")).toBeTruthy();
   });
 });

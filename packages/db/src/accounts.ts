@@ -41,6 +41,8 @@ import {
   RESET_NETWORK_THROTTLE,
   RESET_SOURCE_THROTTLE,
   SOURCE_THROTTLE,
+  SITE_THROTTLE,
+  SITE_USER_THROTTLE,
   checkNewPassword,
   decideSignInAttempt,
   dummyPasswordHash,
@@ -1422,6 +1424,8 @@ export async function deleteExpiredSignInThrottles(db: Queryable): Promise<numbe
                  WHEN key LIKE 'reset:%' THEN ${RESET_SOURCE_THROTTLE.resetAfterSeconds}::int
                  WHEN key LIKE 'account:%' THEN ${ACCOUNT_THROTTLE.resetAfterSeconds}::int
                  WHEN key LIKE 'reauth:%' THEN ${ACCOUNT_THROTTLE.resetAfterSeconds}::int
+                 WHEN key LIKE 'site-user:%' THEN ${SITE_USER_THROTTLE.resetAfterSeconds}::int
+                 WHEN key LIKE 'site:%' THEN ${SITE_THROTTLE.resetAfterSeconds}::int
                  ELSE ${SOURCE_THROTTLE.resetAfterSeconds}::int END)`);
   // Addresses no longer known (S-018): no whole sign-in from there in 30 days.
   const known = await db.execute(sql`

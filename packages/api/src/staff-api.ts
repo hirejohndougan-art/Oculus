@@ -19,10 +19,12 @@
  *    (`checkCsrfToken`); otherwise `403 csrf_failed`, before the session is
  *    looked up;
  * 4. a per-session limit (rate-limit.ts): `429 rate_limited`;
- * 5. the service context is built from the session only: its organization
- *    and `user:<id>`, plus the working site from `X-Oculus-Site` (checked as
- *    a site ID here; whether the person works there is the service's,
- *    answered as for a site that doesn't exist).
+ * 5. the service context is built from the session only: its organization,
+ *    `user:<id>` and the session's ID (so the person's grants leave out the
+ *    sites with a password the session hasn't unlocked, T-019d2), plus the
+ *    working site from `X-Oculus-Site` (checked as a site ID here; whether
+ *    the person works there is the service's, answered as for a site that
+ *    doesn't exist, a locked one included).
  *
  * Replies: data as JSON. Refusals are fixed codes: `{ "error": code }`,
  * with core's `issues` (fixed codes, the checks' own messages) for a draft
@@ -92,9 +94,12 @@
  * Proposed changes (T-035b2, D-140): while the approval step is on,
  * `POST /api/records/:id/proposals` (the body `PUT /api/records/:id` takes,
  * `If-Match` the version it starts from) proposes an edit of a published
- * record; `GET /api/proposals` and `/api/proposals/:changeId` read them;
+ * record; `GET /api/proposals` lists the waiting ones (without their
+ * drafts) and `/api/proposals/:changeId` reads one;
  * `POST /api/proposals/:changeId/approve`, `/reject` (`{ "reason" }`
  * optional; the publish permission) and `/withdraw` (the proposer) decide.
+ * A save the step holds is `409 review_required`; a second waiting change
+ * `409 already_pending`; a change already decided `409 not_pending`.
  * `GET`/`PUT /api/organization/approval-step` read and turn on or off the
  * approval step (`{ "required": true }`; system managers, recent sign-in;
  * T-035a): while it is on, only a record ready for review is published.
@@ -132,8 +137,8 @@ import {
 } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
-import { Transform, pipeline, type Readable } from "node:stream";
 import { fileReply } from "./file-replies.js";
+import { StreamCounter } from "./download-limits.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
@@ -589,6 +594,16 @@ export function refused(
   if (codes.has("missing_reference") || codes.has("refused_by_database")) {
     throw new Refusal(409, "conflict");
   }
+  // The approval step (T-035a, T-035b2; D-137, D-140): the request was
+  // sound but the record's or the proposal's state doesn't allow it, each
+  // with its own `error` so a screen can offer the next step (propose
+  // instead of save; read the waiting change).
+  for (const code of ["review_required", "already_pending", "not_pending"]) {
+    if (codes.has(code)) {
+      reply.status(409);
+      return { error: code, issues };
+    }
+  }
   if (codes.has("version_conflict")) {
     reply.status(412);
     return {
@@ -719,49 +734,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     minBytes: options.downloads?.minBytes ?? MIN_DOWNLOAD_BYTES,
     windowMs: options.downloads?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   };
-  const streaming = new Map<string, number>();
-
-  /**
-   * The opener, counted against the session and the person while its
-   * stream is open, and kept to the minimum rate.
-   */
-  function counted(keys: readonly string[], open: () => Readable): () => Readable {
-    return () => {
-      const source = open();
-      for (const key of keys) streaming.set(key, (streaming.get(key) ?? 0) + 1);
-      let sent = 0;
-      let checked = 0;
-      const counter = new Transform({
-        transform(chunk: Buffer, _encoding, done) {
-          sent += chunk.byteLength;
-          done(null, chunk);
-        },
-      });
-      const timer = setInterval(() => {
-        if (sent - checked < downloadLimits.minBytes) {
-          counter.destroy(new Error("the download is too slow"));
-        }
-        checked = sent;
-      }, downloadLimits.windowMs);
-      timer.unref();
-      let released = false;
-      const release = (): void => {
-        if (released) return;
-        released = true;
-        clearInterval(timer);
-        for (const key of keys) {
-          const left = (streaming.get(key) ?? 1) - 1;
-          if (left <= 0) streaming.delete(key);
-          else streaming.set(key, left);
-        }
-      };
-      // A storage error reaches the counter (the reply's 500 or cut-off);
-      // the counter destroyed (client gone, too slow) closes the source.
-      pipeline(source, counter, () => undefined);
-      counter.once("close", release);
-      return counter;
-    };
-  }
+  // Counted per session and person, kept to the minimum rate (download-limits.ts).
+  const streaming = new StreamCounter(downloadLimits);
 
   /** Download or view one file (M-003): the service checks, fileReply sends. */
   async function readFileRoute(
@@ -773,8 +747,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   ): Promise<unknown> {
     const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
     if (
-      (streaming.get(keys[0] ?? "") ?? 0) >= downloadLimits.perSession ||
-      (streaming.get(keys[1] ?? "") ?? 0) >= downloadLimits.perUser
+      streaming.count(keys[0] ?? "") >= downloadLimits.perSession ||
+      streaming.count(keys[1] ?? "") >= downloadLimits.perUser
     ) {
       throw new Refusal(429, "too_many_downloads");
     }
@@ -791,7 +765,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     }
     const { file, open } = result.value;
     return fileReply({
-      body: counted(keys, open),
+      body: streaming.wrap(keys, open),
       size: file.size,
       // The sniffed type (D-086); fileReply sends a download as
       // application/octet-stream whatever it is.
@@ -1084,18 +1058,30 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           options as never,
         );
         return answer(result, reply, (value) => {
-          reply.status(201);
+          reply.status(201).header("location", `/api/proposals/${value.id}`);
           return { change: value };
         });
       }),
     },
     {
-      // The waiting changes of records the person may see, oldest first.
+      // The waiting changes of records the person may edit or publish, oldest first.
       method: "GET",
       path: "/api/proposals",
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.listPendingChanges(context);
-        return answer(result, reply, (value) => ({ changes: value }));
+        // Without each change's request (a whole draft of the record, up to
+        // the body limit each): `GET /api/proposals/:changeId` has it.
+        return answer(result, reply, (value) => ({
+          changes: value.map((change) => ({
+            id: change.id,
+            recordId: change.recordId,
+            baseVersion: change.baseVersion,
+            reason: change.reason,
+            proposedBy: change.proposedBy,
+            proposedAt: change.proposedAt,
+            state: change.state,
+          })),
+        }));
       }),
     },
     {

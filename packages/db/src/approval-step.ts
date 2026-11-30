@@ -2,7 +2,7 @@
  * The optional approval step (T-035a, D-137): an organization setting, off
  * by default. While it is on, a record is published only from
  * `ready_for_review` (core `applyWorkflowAction`'s option, checked under the
- * record's row lock by `changeWorkflowState`, and by migration 0080's
+ * record's row lock by `changeWorkflowState`, and by migration 0120's
  * trigger). Every change goes in `approval_step_events`, written by the
  * database. Setting it is a System settings change: the service lets only
  * system managers make it (D-072).
@@ -40,7 +40,7 @@ export async function readApprovalStep(
       };
 }
 
-/** Turns the approval step on or off, in the caller's transaction (logged by 0080's trigger). */
+/** Turns the approval step on or off, in the caller's transaction (logged by 0120's trigger). */
 export async function writeApprovalStep(
   db: Queryable,
   organizationId: OrganizationId,
@@ -74,12 +74,19 @@ export async function writeApprovalStep(
   return { ok: true, value: now };
 }
 
-/** Whether the organization's approval step is on (read in the caller's transaction). */
+/**
+ * Whether the organization's approval step is on, read in the caller's
+ * transaction with the organization's row locked `FOR SHARE` until it ends:
+ * turning the step on or off (an UPDATE of that row) waits for every change
+ * of state that has read it, so no publish that read "off" commits after the
+ * step went on. Other readers and other changes of state are not held up.
+ */
 export async function approvalRequired(
   db: Queryable,
   organizationId: OrganizationId,
 ): Promise<boolean> {
   const [row] = await db.rows<{ on: boolean }>(sql`
-    SELECT approval_required AS on FROM public.organizations WHERE id = ${organizationId}::uuid`);
+    SELECT approval_required AS on FROM public.organizations
+    WHERE id = ${organizationId}::uuid FOR SHARE`);
   return row?.on === true;
 }

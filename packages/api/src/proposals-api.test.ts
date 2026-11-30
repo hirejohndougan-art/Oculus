@@ -39,6 +39,7 @@ beforeAll(async () => {
   await make("manager", w.manager, w.a);
   await make("cataloger", w.cataloger, w.a);
   await make("stranger", w.stranger, w.b);
+  await make("reader", w.reader, w.a);
   ok(
     await w.service.saveDublinCoreMapping(
       { organizationId: w.a, actor: actorOf(w.root) },
@@ -119,7 +120,11 @@ describe("proposed changes over HTTP (T-035b2)", () => {
         ifMatch: '"v2"',
       },
     );
-    expect([put.status, codes(put)]).toEqual([422, ["review_required"]]);
+    expect([put.status, put.json.error, codes(put)]).toEqual([
+      409,
+      "review_required",
+      ["review_required"],
+    ]);
     const proposed = await call(
       "POST",
       `/api/records/${id}/proposals`,
@@ -130,8 +135,24 @@ describe("proposed changes over HTTP (T-035b2)", () => {
     expect(proposed.status).toBe(201);
     const change = proposed.json.change as { id: string; state: string };
     expect(change.state).toBe("pending");
+    expect(proposed.headers.location).toBe(`/api/proposals/${change.id}`);
     const listed = await call("GET", "/api/proposals", "manager");
-    expect((listed.json.changes as { id: string }[]).map((c) => c.id)).toContain(change.id);
+    const mine = (listed.json.changes as Record<string, unknown>[]).find((c) => c.id === change.id);
+    // The list names the change; only the read of one carries the draft.
+    expect(mine).toMatchObject({ recordId: id, baseVersion: 2, reason: "Wick replaced." });
+    expect(mine).not.toHaveProperty("request");
+    expect(JSON.stringify(listed.json)).not.toContain("new wick");
+    const one = await call("GET", `/api/proposals/${change.id}`, "manager");
+    expect(JSON.stringify(one.json)).toContain("Tin and a new wick.");
+    // One change of a record waits at a time.
+    const again = await call(
+      "POST",
+      `/api/records/${id}/proposals`,
+      "manager",
+      { record: withNote(record, "Another.") },
+      { ifMatch: '"v2"' },
+    );
+    expect([again.status, again.json.error]).toEqual([409, "already_pending"]);
 
     // A cataloger can't approve; a manager can.
     const refused = await call("POST", `/api/proposals/${change.id}/approve`, "cataloger");
@@ -179,9 +200,65 @@ describe("proposed changes over HTTP (T-035b2)", () => {
     expect(rejected.json.change).toMatchObject({ state: "rejected", decisionReason: "Not so." });
     expect((await call("GET", `/api/records/${id}`, "manager")).headers.etag).toBe('"v2"');
     // Decided once.
-    expect(codes(await call("POST", `/api/proposals/${secondId}/approve`, "manager"))).toEqual([
+    const twice = await call("POST", `/api/proposals/${secondId}/approve`, "manager");
+    expect([twice.status, twice.json.error, codes(twice)]).toEqual([
+      409,
       "not_pending",
+      ["not_pending"],
     ]);
+  });
+
+  it("is as unknown as a missing one to someone who may only view the record", async () => {
+    const { id, record } = await publishedRecord();
+    const proposed = await call(
+      "POST",
+      `/api/records/${id}/proposals`,
+      "cataloger",
+      { record: withNote(record, "Not for every reader.") },
+      { ifMatch: '"v2"' },
+    );
+    const changeId = (proposed.json.change as { id: string }).id;
+    expect((await call("GET", `/api/records/${id}`, "reader")).status).toBe(200);
+    const missing = await call("GET", `/api/proposals/${randomUUID()}`, "reader");
+    const hidden = await call("GET", `/api/proposals/${changeId}`, "reader");
+    expect([hidden.status, hidden.json]).toEqual([404, missing.json]);
+    for (const move of ["approve", "reject", "withdraw"]) {
+      const asked = await call("POST", `/api/proposals/${changeId}/${move}`, "reader");
+      expect([move, asked.status]).toEqual([move, 404]);
+    }
+    const listed = await call("GET", "/api/proposals", "reader");
+    expect([listed.status, listed.json.changes]).toEqual([200, []]);
+    // Still waiting, and the record as it was.
+    const now = await call("GET", `/api/proposals/${changeId}`, "manager");
+    expect((now.json.change as { state: string }).state).toBe("pending");
+  });
+
+  it("takes a proposal's body as a save's: the version, only its keys, a real change", async () => {
+    const { id, record } = await publishedRecord();
+    const path = `/api/records/${id}/proposals`;
+    const noVersion = await call("POST", path, "cataloger", { record: withNote(record, "D.") });
+    expect(noVersion.status).toBe(428);
+    const extra = await call(
+      "POST",
+      path,
+      "cataloger",
+      { record: withNote(record, "D."), organizationId: w.b },
+      { ifMatch: '"v2"' },
+    );
+    expect(extra.status).toBe(422);
+    const stale = await call(
+      "POST",
+      path,
+      "cataloger",
+      { record: withNote(record, "D.") },
+      { ifMatch: '"v1"' },
+    );
+    expect([stale.status, stale.json.error]).toEqual([412, "version_conflict"]);
+    const same = await call("POST", path, "cataloger", { record }, { ifMatch: '"v2"' });
+    expect([same.status, codes(same)]).toEqual([422, ["no_change"]]);
+    expect((await call("GET", "/api/proposals", "manager")).json.changes).not.toContainEqual(
+      expect.objectContaining({ recordId: id }),
+    );
   });
 
   it("answers another organization's and a missing proposal alike, and needs CSRF", async () => {

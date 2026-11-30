@@ -140,6 +140,10 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     const mb = ((entry.bytes ?? 0) / (1024 * 1024)).toFixed(1);
     return `${FILE_EVENTS[entry.kind] ?? entry.kind} ${String(n)} file${n === 1 ? "" : "s"} (${mb} MB)`;
   }
+  if (entry.type === "system" && entry.kind === "second_factors_key_lost") {
+    const n = entry.factors ?? 0;
+    return `Reset two-step sign-in for everyone after the secret key was lost: ${String(n)} set-up${n === 1 ? "" : "s"} revoked`;
+  }
   if (entry.type === "system") {
     const label = Object.hasOwn(SYSTEM_EVENTS, entry.kind) ? SYSTEM_EVENTS[entry.kind] : undefined;
     const before = entry.fromVersion ?? "a development build";
@@ -308,13 +312,15 @@ export function Audit() {
                           ? "Oculus (another database used the files folder)"
                           : e.actor === "other_organization"
                             ? "Someone at the other organization"
-                            : e.actor === "automatic"
-                              ? "Oculus (automatically)"
-                              : e.type === "system"
-                                ? "A former system manager"
-                                : e.actor.startsWith("system:")
-                                  ? "Oculus"
-                                  : "Someone outside this organization")}
+                            : e.actor === "other_site"
+                              ? "Someone at the other site"
+                              : e.actor === "automatic"
+                                ? "Oculus (automatically)"
+                                : e.type === "system"
+                                  ? "A former system manager"
+                                  : e.actor.startsWith("system:")
+                                    ? "Oculus"
+                                    : "Someone outside this organization")}
                 </td>
                 <td>{what(e, sites)}</td>
                 <td className={styles.muted}>
