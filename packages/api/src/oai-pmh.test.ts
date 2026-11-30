@@ -1758,6 +1758,69 @@ describe("a database slow for every record, and a record slow on its own (S-105)
       await server.close();
     }
   }, 60_000);
+
+  it("with no other record to compare with, a record too slow twice is still stepped past, so a harvest never waits there for good", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    // The record the test above restamped: alone in its datestamp's second.
+    const target = more[5] ?? "";
+    const from = (await storedStamp(target)).replace(/\.\d+Z$/, "Z");
+    const db: Database = {
+      ...reader,
+      transaction: (work) =>
+        reader.transaction((tx) =>
+          work({
+            rows: (query) =>
+              query.text.includes("public_record_snapshot") && query.values.includes(target)
+                ? Promise.reject(
+                    Object.assign(new Error("canceling statement due to statement timeout"), {
+                      code: "57014",
+                    }),
+                  )
+                : tx.rows(query),
+            execute: (query) => tx.execute(query),
+          }),
+        ),
+    };
+    const logged: { event: string; code?: string }[] = [];
+    let now = 0;
+    const server = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      routes: oaiPmhRoutes({
+        db: w.db,
+        publicDb: db,
+        sites,
+        adminEmail: EMAIL,
+        rateLimits: { oai: 10_000 },
+        timeLimitMs: 200,
+        // Its own memory: nothing has read quickly here yet.
+        slowReads: new SlowReads({ limitMs: 1_000, clock: () => now }),
+        log: (r) => logged.push(r),
+      }),
+    });
+    try {
+      const statuses: number[] = [];
+      let last = "";
+      for (let requests = 0; requests < 6; requests++) {
+        const reply = await oai(
+          `verb=ListIdentifiers&metadataPrefix=oai_dc&from=${from}&until=${from}`,
+          "127.0.0.1",
+          server,
+        );
+        now += SLOW_READ_STRIKE_GAP_MS;
+        statuses.push(reply.statusCode);
+        last = reply.body;
+        if (reply.statusCode === 200) break;
+      }
+      // Busy at the normal limit, busy at the larger one (a strike), then stepped past.
+      expect(statuses).toEqual([503, 503, 200]);
+      expect(errorCode(last)).toBe("noRecordsMatch");
+      expect(logged.filter((r) => r.event === "oai_record_skipped").map((r) => r.code)).toEqual([
+        target,
+      ]);
+    } finally {
+      await server.close();
+    }
+  });
 });
 
 describe("a list request's last seconds (S-104)", () => {

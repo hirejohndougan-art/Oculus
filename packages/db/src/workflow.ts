@@ -994,11 +994,20 @@ function gapBounded(
 }
 
 /**
- * A wait for a pooled connection at least this long (S-104) means a read
- * that then runs out of its budget isn't held against what it read
- * (`TimeLimitError.own` is false).
+ * A wait for a connection at least this long, and at least a tenth of the
+ * read's budget (S-104), means a read that then runs out of its budget
+ * isn't held against what it read (`TimeLimitError.own` is false). The
+ * tenth is there because the wait is measured to the read's first statement,
+ * so it includes opening a new connection (a remote or TLS database can
+ * take longer than this): that must not excuse a record that uses up its
+ * whole budget by itself, or it would never be marked slow or struck.
  */
 export const POOL_WAIT_NOTICED_MS = 100;
+
+/** Whether a read's wait before its first statement was long enough to explain running out of `budgetMs`. */
+function waitNoticed(waitedMs: number, budgetMs: number | undefined): boolean {
+  return budgetMs !== undefined && waitedMs >= Math.max(POOL_WAIT_NOTICED_MS, budgetMs / 10);
+}
 
 /** A read's `budgetMs` (S-043b), checked: undefined when left out. */
 function budgetOf(options: object): number | undefined | false {
@@ -1209,7 +1218,7 @@ export async function readPublicRecord(
       timeLimitMs,
       end,
       clock,
-      budgetCut || clock() - asked >= POOL_WAIT_NOTICED_MS,
+      budgetCut || waitNoticed(clock() - asked, budgetMs),
     );
     const read = await publicRecordIn(
       timed.q,
@@ -1332,7 +1341,7 @@ export async function readSharedPublicRecord(
       timeLimitMs,
       end,
       clock,
-      budgetCut || clock() - asked >= POOL_WAIT_NOTICED_MS,
+      budgetCut || waitNoticed(clock() - asked, budgetMs),
     );
     const [found] = await timed.q.rows<{ home: Record<string, unknown> | null }>(sql`
       SELECT public.shared_record_home(${organizationId}::uuid, ${siteId}::uuid,

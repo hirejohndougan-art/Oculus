@@ -598,6 +598,37 @@ describe("items shared into a public site", () => {
     // A short wait leaves the read its budget: it answers.
     now = 0;
     expect(await read(waiting(50))).toMatchObject({ ok: true });
+    // A wait that is noticeable but small beside the budget (opening a
+    // connection to a remote database) excuses nothing: a read that then
+    // uses up its whole budget is still slow on its own (the review's finding).
+    now = 0;
+    const spent = await readPublicRecord(
+      {
+        ...reader,
+        transaction: (work) => {
+          now += 150;
+          return reader.transaction((tx) =>
+            work({
+              rows: async <R extends object>(query: Parameters<Queryable["rows"]>[0]) => {
+                const result = await tx.rows<R>(query);
+                now += 5_000;
+                return result;
+              },
+              execute: (query) => tx.execute(query),
+            }),
+          );
+        },
+      },
+      w.a,
+      w.a1,
+      item.id as never,
+      { baseUrl: `${PUBLIC}/records/`, timeLimitMs: 6_000, budgetMs: 5_000, clock: () => now },
+    ).then(
+      () => undefined,
+      (thrown: unknown) => thrown,
+    );
+    expect(spent).toBeInstanceOf(TimeLimitError);
+    expect([(spent as TimeLimitError).own, ownTimeout(spent)]).toEqual([true, true]);
   });
 
   it("running out of a budget its caller cut short isn't the read's own; a statement at its full limit still is (S-105)", async () => {

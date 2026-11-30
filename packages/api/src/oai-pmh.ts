@@ -91,8 +91,9 @@ export const OAI_PAGE_TIME_LIMIT_MS = 15_000;
 const LIST_READ_LIMIT_MS = 30_000;
 /**
  * The real time a list request's reads may take in all (S-043b): the list
- * reads and the record reads (each record read's wait for a pooled
- * connection included, S-104), so a page ends (with a token, or `503 busy`
+ * reads and the record reads (each record read's budget counts its wait
+ * for a pooled connection, S-104; the wait itself is bounded by the pool's
+ * `PUBLIC_POOL_WAIT_MS`, and the slots keep it near nothing), so a page ends (with a token, or `503 busy`
  * when nothing was read) inside the server's 30 s reply time
  * (`SERVER_TIMEOUTS.handler`), never cut off by it.
  */
@@ -511,13 +512,17 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
   }
 
   /**
-   * Whether another record of the site reads in time right now (S-105):
-   * the evidence that a record's timeout at the larger limit is its own
-   * slowness and not the whole database's. Tries the listed records after
-   * it (not ones known slow, at most `OAI_PROBE_TRIES`), then the site's
-   * last record that read quickly; each at the normal limit, inside what is
-   * left of the request, and none of it remembered against them. False when
-   * there is no time or no record to try: then nothing is concluded.
+   * Whether a record's timeout at the larger limit may count as a strike
+   * (S-105): not while another record of the site fails to read in time
+   * right now, which says the whole database is slow, not the record.
+   * Tries the listed records after it (not ones known slow, at most
+   * `OAI_PROBE_TRIES`), then the site's last record that read quickly; each
+   * at the normal limit, inside what is left of the request, and none of it
+   * remembered against them. True as soon as one that is shown reads in
+   * time; false when one runs out of time or fails, or no time is left to
+   * try. With no shown record to compare with (the list's last record and
+   * nothing read quickly yet), true: the strike counts as it did before
+   * S-105, or a harvest would wait at such a record for good.
    */
   async function othersReadInTime(
     site: PublicSite,
@@ -555,11 +560,19 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         // Only a record that is shown says the database reads records in time.
         if (read.ok) return true;
       } catch (thrown) {
-        if (!isDatabaseTimeout(thrown)) throw thrown;
+        // A probe that fails otherwise is no evidence either, and never
+        // replaces the request's own answer (busy): logged, by class only.
+        if (!isDatabaseTimeout(thrown)) {
+          log({
+            event: "service_error",
+            operation: "oaiPmhProbe",
+            name: thrown instanceof Error ? thrown.constructor.name.slice(0, 40) : "unknown",
+          });
+        }
         return false;
       }
     }
-    return false;
+    return true;
   }
 
   function header(host: string, id: string, stamp: string, deleted = false): string {
