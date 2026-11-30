@@ -218,8 +218,8 @@ export function DeedScreen() {
       </div>
       {deedHolds(accession.deedStatus) ? (
         <Note tone="amber">
-          Until the deed is signed, the records cataloged from this accession are held back from
-          the public site.
+          Until the deed is signed, the records cataloged from this accession are held back from the
+          public site.
         </Note>
       ) : null}
 

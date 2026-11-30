@@ -12,7 +12,8 @@ import styles from "../records/Records.module.css";
 import { DEED_LABELS, DEED_TONES, dayText, type AccessionView } from "./model";
 import { useAccessionPages } from "./queries";
 
-export const DONOR_ONLY = "Only people with the Donor relations role can see accessions and donors.";
+export const DONOR_ONLY =
+  "Only people with the Donor relations role can see accessions and donors.";
 
 export function DeedPill(props: { readonly status: string }) {
   const tone = DEED_TONES[props.status] ?? "gray";

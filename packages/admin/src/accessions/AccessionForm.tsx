@@ -163,9 +163,8 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
   const [issues, setIssues] = useState<readonly Issue[]>([]);
   const [status, setStatus] = useState<
     { tone: "green" | "amber" | "blue"; text: string } | undefined
-  >(
-    () =>
-      arrived.notice === undefined ? undefined : { tone: "green" as const, text: arrived.notice },
+  >(() =>
+    arrived.notice === undefined ? undefined : { tone: "green" as const, text: arrived.notice },
   );
   const [held, setHeld] = useState<{ key: number; ids: readonly string[] } | undefined>(() =>
     arrived.held !== undefined && arrived.held.length > 0
@@ -174,26 +173,38 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
   );
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
+  // What the new accession's save handed over is shown once: a reload of
+  // the page mustn't offer the withdrawals again.
+  const handedOver = arrived.notice !== undefined || arrived.held !== undefined;
+  useEffect(() => {
+    if (handedOver) {
+      void navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }
+    // Once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const summaryRef = useRef<HTMLDivElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
-  const [focusOn, setFocusOn] = useState<"summary" | "status">();
+  // Where the focus goes after a save: the problems, or what happened.
+  const [focusRequest, setFocusRequest] = useState<{ on: "summary" | "status"; n: number }>();
+  const setFocusOn = (on: "summary" | "status") => {
+    setFocusRequest((now) => ({ on, n: (now?.n ?? 0) + 1 }));
+  };
   useEffect(() => {
-    if (focusOn === "summary") summaryRef.current?.focus();
-    if (focusOn === "status") statusRef.current?.focus();
-    setFocusOn(undefined);
-  }, [focusOn]);
+    if (focusRequest?.on === "summary") summaryRef.current?.focus();
+    if (focusRequest?.on === "status") statusRef.current?.focus();
+  }, [focusRequest]);
 
-  // A new accession's number type: the organization's staff-only types,
-  // "accession_number" when it has one.
+  // The number's type: one of the organization's staff-only types. A new
+  // accession takes "accession_number" when the organization has it, or
+  // else its first staff-only type.
   const staffTypes = (types.data ?? []).filter((t) => t.public !== true);
-  useEffect(() => {
-    if (props.view !== undefined || staffTypes.length === 0) return;
-    if (staffTypes.some((t) => t.key === draft.numberType)) return;
-    const first = staffTypes[0];
-    if (first !== undefined) setDraft((d) => ({ ...d, numberType: first.key }));
-    // Only when the types arrive.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [types.data]);
+  const numberType =
+    view === undefined &&
+    staffTypes.length > 0 &&
+    !staffTypes.some((t) => t.key === draft.numberType)
+      ? (staffTypes[0]?.key ?? draft.numberType)
+      : draft.numberType;
 
   const errors = errorsByField(issues);
   const update = (change: Partial<AccessionDraft>) => {
@@ -208,7 +219,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
     setStatus(undefined);
     setIssues([]);
     setConflict(false);
-    const input = accessionInput(draft);
+    const input = accessionInput({ ...draft, numberType });
     try {
       if (view === undefined) {
         const saved = await createAccession(input);
@@ -225,9 +236,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
       await queries.invalidateQueries({ queryKey: ACCESSIONS_KEY });
       setStatus({ tone: "green", text: "Saved." });
       setHeld(
-        saved.nowHeld.length > 0
-          ? { key: (held?.key ?? 0) + 1, ids: saved.nowHeld }
-          : undefined,
+        saved.nowHeld.length > 0 ? { key: (held?.key ?? 0) + 1, ids: saved.nowHeld } : undefined,
       );
       if (saved.nowHeld.length === 0) setFocusOn("status");
     } catch (error) {
@@ -251,25 +260,33 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
 
   async function reload() {
     if (view === undefined) return;
-    const fresh = await queries.fetchQuery({
-      queryKey: accessionKey(view.accession.id),
-      queryFn: () => readAccession(view.accession.id),
-      staleTime: 0,
-    });
+    let fresh: AccessionView;
+    try {
+      fresh = await readAccession(view.accession.id);
+    } catch (error) {
+      setStatus({ tone: "amber", text: `It couldn't be reloaded. ${problemText(error)}` });
+      setFocusOn("status");
+      return;
+    }
+    queries.setQueryData<AccessionView>(accessionKey(fresh.accession.id), fresh);
     setView(fresh);
     setDraft(draftOf(fresh.accession));
     setConflict(false);
     setIssues([]);
-    setStatus({ tone: "blue", text: "Showing the latest saved version. Your changes were discarded." });
+    setStatus({
+      tone: "blue",
+      text: "Showing the latest saved version. Your changes were discarded.",
+    });
     setFocusOn("status");
   }
 
-  const title = view === undefined ? "Log an accession" : `Accession ${view.accession.number.value}`;
+  const title =
+    view === undefined ? "Log an accession" : `Accession ${view.accession.number.value}`;
   const typeOptions = [
     ...staffTypes.map((t) => ({ id: t.key, label: t.label })),
-    ...(staffTypes.some((t) => t.key === draft.numberType)
+    ...(staffTypes.some((t) => t.key === numberType)
       ? []
-      : [{ id: draft.numberType, label: draft.numberType }]),
+      : [{ id: numberType, label: numberType }]),
   ];
 
   return (
@@ -327,8 +344,8 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
               </Button>
             </div>
             <p className={styles.meta}>
-              Reloading discards your changes. To keep them, copy them first, reload, then make
-              them again.
+              Reloading discards your changes. To keep them, copy them first, reload, then make them
+              again.
             </p>
           </div>
         ) : null}
@@ -361,7 +378,8 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
               ]}
               onChange={(id) => {
                 const donor = knownDonors.find((d) => d.agentId === id);
-                if (donor !== undefined) update({ sourceId: donor.agentId, sourceLabel: donor.label });
+                if (donor !== undefined)
+                  update({ sourceId: donor.agentId, sourceLabel: donor.label });
               }}
             />
           )}
@@ -409,7 +427,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           ) : (
             <Pick
               label="Number type"
-              value={draft.numberType}
+              value={numberType}
               options={typeOptions}
               onChange={(v) => {
                 update({ numberType: v });

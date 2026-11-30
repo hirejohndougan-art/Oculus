@@ -39,7 +39,9 @@ export function Donors() {
       ) : (
         <>
           {donors.length === 0 ? (
-            <p className={styles.empty}>No donors yet: they appear here once an accession names them.</p>
+            <p className={styles.empty}>
+              No donors yet: they appear here once an accession names them.
+            </p>
           ) : (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
@@ -326,8 +328,8 @@ export function DonorScreen() {
           <ul>
             {donor.accessions.map(({ accession }) => (
               <li key={accession.id}>
-                <TextLink href={`/accessions/${accession.id}`}>{accession.number.value}</TextLink>{" "}
-                · {dayText(accession.receivedOn)} · <DeedPill status={accession.deedStatus} />
+                <TextLink href={`/accessions/${accession.id}`}>{accession.number.value}</TextLink> ·{" "}
+                {dayText(accession.receivedOn)} · <DeedPill status={accession.deedStatus} />
               </li>
             ))}
           </ul>

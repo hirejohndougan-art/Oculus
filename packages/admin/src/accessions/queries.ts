@@ -30,7 +30,9 @@ const enc = encodeURIComponent;
 /** One page of the organization's accessions, newest first (100 a page). */
 export function listAccessions(before?: string | null): Promise<AccessionPage> {
   return api<AccessionPage>(
-    before === undefined || before === null ? "/api/accessions" : `/api/accessions?before=${enc(before)}`,
+    before === undefined || before === null
+      ? "/api/accessions"
+      : `/api/accessions?before=${enc(before)}`,
   );
 }
 
