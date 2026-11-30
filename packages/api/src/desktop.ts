@@ -21,6 +21,7 @@
  *   does. Losing it loses every two-step sign-in set-up (D-077), so it must
  *   be backed up with the database backups.
  */
+import { spawn as nodeSpawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import {
   closeSync,
@@ -366,6 +367,56 @@ export function appWindowArgs(url: string, profileFolder: string): string[] {
   ];
 }
 
+/** The window's process, as much of it as the launcher uses. */
+export interface WindowProcess {
+  once(event: "exit", listener: () => void): unknown;
+  once(event: "error", listener: (error: Error) => void): unknown;
+  kill(): unknown;
+}
+
+/** Starts the app window: the browser, detached from the console's input. */
+export function defaultOpenWindow(command: string, args: readonly string[]): WindowProcess {
+  return nodeSpawn(command, args, { stdio: "ignore", windowsHide: false });
+}
+
+/** Opens `url` (always our own `http://127.0.0.1:<port>/`) in the default browser. */
+export function defaultOpenDefault(url: string): void {
+  const [command, args] =
+    process.platform === "win32"
+      ? ["explorer.exe", [url]]
+      : process.platform === "darwin"
+        ? ["open", [url]]
+        : ["xdg-open", [url]];
+  const child = nodeSpawn(command, args, { stdio: "ignore", detached: true });
+  child.on("error", () => undefined);
+  child.unref();
+}
+
+/**
+ * Opens another window on the Oculus already running at `address`: an app
+ * window when a browser for one is found, the default browser otherwise.
+ */
+export function openOnRunning(
+  address: string,
+  profile: string,
+  findBrowser: () => string | undefined,
+  openWindow: (command: string, args: readonly string[]) => WindowProcess,
+  openDefault: (url: string) => void,
+): void {
+  const browser = findBrowser();
+  if (browser === undefined) {
+    openDefault(address);
+    return;
+  }
+  try {
+    openWindow(browser, appWindowArgs(address, profile)).once("error", () => {
+      openDefault(address);
+    });
+  } catch {
+    openDefault(address);
+  }
+}
+
 /** Whether a TCP port on 127.0.0.1 can be listened on now. */
 export function portIsFree(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -653,25 +704,57 @@ export async function takeLock(
       };
     }
     const held = readLock(folder);
-    if (held?.url !== undefined) {
-      const answer = await instanceAnswers(held, timeoutMs);
-      if (answer === "yes") return { kind: "running", lock: { ...held, url: held.url } };
-      if (answer === "busy" && held.pid !== process.pid && pidAlive(held.pid)) {
-        return { kind: "busy" };
-      }
-    }
-    if (
-      held !== undefined &&
-      held.url === undefined &&
-      pidAlive(held.pid) &&
-      now() - held.started < STARTING_LOCK_MS
-    ) {
-      return { kind: "starting" };
-    }
+    const state = await heldState(held, now, timeoutMs);
+    if (state.kind !== "stale") return state;
     // Stale: its launcher is gone, or something else answers on its port.
     moveAside(file, held);
   }
   return { kind: "starting" };
+}
+
+/** What a lock someone else holds means: a launcher running, starting or busy, or none (stale). */
+async function heldState(
+  held: LockContents | undefined,
+  now: () => number,
+  timeoutMs: number,
+): Promise<
+  | { kind: "running"; lock: LockContents & { url: string } }
+  | { kind: "starting" }
+  | { kind: "busy" }
+  | { kind: "stale" }
+> {
+  if (held === undefined) return { kind: "stale" };
+  if (held.url !== undefined) {
+    const answer = await instanceAnswers(held, timeoutMs);
+    if (answer === "yes") return { kind: "running", lock: { ...held, url: held.url } };
+    if (answer === "busy" && held.pid !== process.pid && pidAlive(held.pid)) {
+      return { kind: "busy" };
+    }
+  }
+  if (held.url === undefined && pidAlive(held.pid) && now() - held.started < STARTING_LOCK_MS) {
+    return { kind: "starting" };
+  }
+  return { kind: "stale" };
+}
+
+/**
+ * Whether a launcher already runs for this settings folder, without taking
+ * the lock or moving a stale one aside (S-034e: start-oculus.cmd asks this
+ * before it installs or builds anything, so it never rebuilds under a
+ * running Oculus). `free` when no lock is held or the one there is stale.
+ */
+export async function probeLock(
+  folder: string,
+  now: () => number = Date.now,
+  timeoutMs = 5000,
+): Promise<
+  | { kind: "running"; lock: LockContents & { url: string } }
+  | { kind: "starting" }
+  | { kind: "busy" }
+  | { kind: "free" }
+> {
+  const state = await heldState(readLock(folder), now, timeoutMs);
+  return state.kind === "stale" ? { kind: "free" } : state;
 }
 
 /**
