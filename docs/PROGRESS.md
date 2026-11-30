@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:55 CT — W9 — T-088f2 Global blocks: edited and placed in the Pages tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the Pages tab gains a Global blocks section (add, name, edit, remove; removal off while placed) and "A global block" among a page's new blocks; the block editor is shared by pages and global blocks. Branch autopilot/T-088f2 (38dfd7be), base autopilot/T-088f.
+- Decisions: D-172 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin (260 passed), typecheck, lint, Prettier clean
+- Next: the next ready task
+
 ## 2026-11-30 11:48 CT — W8 — T-088j1 News and events: documents, storage, service and staff routes
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: T-088j split into j1 to j4. A site's news posts and events, each a checked document and a draft or published, with staff routes for the site's managers. Branch autopilot/T-088j1 (74b89472), base autopilot/T-088b.
