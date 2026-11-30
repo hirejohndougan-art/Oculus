@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 07:07 CT — W2 (sprint) — T-084d2 Site pages: the routes and the admin's Pages tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084d2 (b5e4778), on autopilot/T-084d1. The pages' routes, Design › Pages in the admin (pages from heading, text, image and links blocks, saved as a draft), and links to the site's own pages from the menus and from links blocks, kept pointing at a page that exists through every save and publish.
+- Decisions: D-161 note (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, service and api themes (2942), admin (256) passed; typecheck, lint, Prettier clean
+
 ## 2026-11-30 06:57 CT — W2 (sprint) — T-084d1 Site pages: the page document, storage and the service
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-084d1 (df0a0c3), on autopilot/T-084c. Core's `validateSitePages` (title, an address kept off the public site's own paths, heading, text, image and links blocks, all plain text), migration 0100's live `site_pages`, and the `pages` draft part saved, read and published with the rest of the design. T-084d split into d1 to d3; T-084d2 claimed.
