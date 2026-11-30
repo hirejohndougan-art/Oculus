@@ -2,14 +2,21 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
-
 ## 2026-11-30 14:10 CT — W19 — S-034g Desktop: a way out when the secret key is truly lost (Stage 2 review)
 - Result: done (full review, merged)
 - What changed: integrate-S-034g merged (W3's build plus the review's fixes). The reset command now updates a stuck database itself (with the launcher's backup) before revoking; only a reset can write the `second_factors_key_lost` change-log line (new trigger in the migration); a bad `OCULUS_SECRET_KEY_PREVIOUS` entry and mismatched owner/app databases are refused; the prompt says where the key was looked for. The migration is **0117** (built as 0073; main reached 0074 first, and a database at a higher number refuses a lower new one). SPRINT.md's reserved-numbers table now says any branch whose migration is below main's highest must renumber when it merges.
 - Decisions: D-129 extended (review notes; no new number)
 - Review: independent subagent (diff only) plus bug and security checks: no security hole or public leak; 1 high (stuck installs could not run the command), 1 medium and 4 low findings fixed with tests; accepted and written into D-129: nothing checks that Oculus is stopped during the reset, and the reset also ends outstanding password-reset links.
-- Gate: PASS · tests_passing 5304 (floor was 5287) at 13:40 CT; main then moved (T-077, S-014 and docs), so after re-merging and renumbering: typecheck, lint, Prettier, packages/db, the api desktop and change-log tests, admin People (715 passed), as other reviewers have done; baseline raised to 5329 (main's 5312 plus this branch's 17) · npm audit clean
+- Gate: PASS · tests_passing 5304 (floor was 5287) at 13:40 CT; main then moved (T-077, S-014 and docs), so after re-merging and renumbering: typecheck, lint, Prettier, packages/db, the api desktop and change-log tests, admin People (715 passed), as other reviewers have done; baseline raised to 5338 (main's 5321 plus this branch's 17) · npm audit clean
 - Next: the next ready built branch
+
+## 2026-11-30 14:05 CT — W11 — T-069a Deed templates: decision and the form model in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-069a (W5's autopilot/T-069a with main). Review fixes in `packages/core/src/deed-templates.ts`: one-pass merge-field and link patterns (the first took minutes on `{{` and 10,000 spaces); titles and labels follow the wording's merge-field and link rules (a label could show `{{accession.number}}` to donors); a link is only `[words](https://address)`, no merge field, parentheses or picture, listed for renderers by the new `deedLinksIn`; the consent check looks at every consent block; messages quote at most 40 characters. Notes left on T-069b, T-069c, T-069f, T-069g and T-067c1 for their reviewers.
+- Decisions: D-139 amended (the link and label rules)
+- Review: full. First independent review: not safe (a cubic pattern, labels unchecked, unrecognised links, merge fields in link addresses; all fixed). Second, after the fixes: one medium (the link pattern still quadratic, about 3 s a template) and three low items, fixed; the rest sound.
+- Gate: PASS twice on this branch with main merged in (5,307, then 5,321 passing), each time overtaken by an unrelated merge to main (T-077 and S-014, then T-058a, then S-057). After the last merges of main (T-058a and S-057: api, db, service and license-check files, nothing this change touches) W11 ran Prettier, lint and the type check on the whole tree and all of packages/core (2,891 passed) rather than a third 27-minute gate, and is running the full gate on main right after this push. Floor raised to 5321, the last measured count (was 5312; the true count is higher by T-058a's tests) · npm audit clean
+- Next: T-069b (the starter templates), then the rest of the deed templates chain
 
 ## 2026-11-30 14:00 CT — W11 second run — S-057 A libwebp decoder without CVE-2023-4863 (Stage 2)
 - Result: done (reviewed and merged)
