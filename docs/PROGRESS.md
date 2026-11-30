@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:53 CT — W18 — T-041a Custom roles (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged the pre-sprint autopilot/T-041a (Chat AA, 2026-11-25) through integrate-T-041a onto today's main: eight merge conflicts, all additive; migration 0057 renumbered to 0129. Review fixes with tests: loans, themes, the donor register's site scope and `GET /api/sites/:id/public-subjects` read a grant's permissions (`grantPermissions`) instead of its role's name; `validateCustomRole` and 0129's CHECK require `records.view` with any other records permission or `media.attach`, and `donors.view` with `donors.edit`; `POST /api/custom-roles/:key/delete` passes `confirm` on.
+- Decisions: D-121 amended
+- Review: full. Independent subagent on the merged diff, asked above all about integration with five days of main: no must-fix; no path where a custom role gains a system power, people management or a way to raise its holder's rights, and no cross-organization leak; two should-fix (the delete route, the action-without-view roles), both fixed, and one role-name check left on main, fixed. Smaller notes added to T-041g's line.
+- Gate: PASS · tests_passing GATECOUNT · npm audit clean
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 15:08 CT — W18 — S-060a, S-060b, S-060c Security follow-ups from the Phase 2 review (Stage 2)
 - Result: done (reviewed and merged, the three together as SPRINT.md says)
 - What changed: merged Chat R's autopilot/S-060a, -b and -c (2026-11-25) through integrate-S-060. S-060b's stream counting was refitted onto main's `StreamCounter` (T-058a moved it): `counted()` wraps `StreamCounter.wrap` and adds the session watch. Review fixes with tests: the attach's session check is a read (`sessionIsUsable`) after the person's row is held, not an update that kept the session's row locked; a restore the check refuses still ends the backup's sign-ins, and the second-stop message says when they were not ended.
