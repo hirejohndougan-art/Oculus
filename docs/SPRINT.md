@@ -89,7 +89,7 @@ Take built branches **one at a time**, in dependency order (a branch before anyt
 
 
 1. **Claim the review** on its ROADMAP line: `Reviewing (W3, <date time>)`. Commit "Review claim <id> (W3)" and push main; on rejection pull and pick another.
-2. Pull main and merge it into `integrate-<id>`. **Renumber** the branch's migrations and decision entries above main's highest if needed, and fix every reference.
+2. Pull main and merge it into `integrate-<id>`. **Renumber** the branch's migrations and decision entries above main's highest if needed, and fix every reference. Since S-065 merged (W17, 2026-11-30): a migration that changes an existing table (`ALTER TABLE … ADD/DROP/ALTER/RENAME`, `UPDATE`, `DELETE FROM`) must also be named in `COVERED` in `packages/db/src/migrate-upgrade.test.ts`, with rows in that test's seed for what it changes, or the gate fails there (D-122).
 3. **Independent review:** start a separate subagent that has not seen the work, give it only `git diff main...integrate-<id>`, the task line and AUTOPILOT.md step i's instruction. For branches whose notes say they had reviews before, still review what changed since.
 4. **Bug check:** read the change and its least-tested paths for wrong results, crashes, broken edge cases, data loss, concurrency problems and accessibility failures in anything a person sees. Write a test that fails for each real bug, then fix it.
 5. **Security check:** check the change against OWASP ASVS and the plan's Security risk: auth and permission checks, input handling, escaping, file paths, outbound requests, tokens, and above all private data reaching public output. Each real hole gets a test that tries the attack, then the fix.
@@ -174,11 +174,12 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0108, D-172, T-088f1 and T-088f2 | W9 | T-088f (0108 and D-172 used, on autopilot/T-088f) |
 | migration 0109, D-173, T-088h1 to T-088h3 | W10 | T-088h |
 | migration 0115, D-177, T-088g2 | W9 | T-088g (0115 and D-177 used, on autopilot/T-088g; T-088g2 filed: popups once per visitor, needs John) |
-| migration 0126 | W17 | S-065's renumbering (was 0066) |
+| migration 0126 | W17 | S-065's renumbering (was 0066; used, merged) |
 | migration 0122 | W17 | S-054d's renumbering (was 0059; used, merged) |
 | D-178, S-078 | W7 | T-088j3 (S-078: leave locked sites' events out once T-080f2 merges) |
 | S-081 | W10 | the database refuses an identifier change without a version (from S-061's review; filed on integrate-S-061) |
 | S-083 | W16 | S-059a's review: the accession list's paging and cost for someone on some sites, and `duplicate_number` across sites (S-081 is listed twice above, by W14 and by W10: whichever merges second renumbers) |
+| migration 0130 (was 0067) | build run | T-059b's review: main passed 0067 before it merged, so its migration moves above main's highest and every reservation |
 | S-093 | build run | T-074a's review: tests that decode real AC data in subsampled and progressive JPEGs |
 | S-091 | W12 | T-019d1's review: the whole site's wait after right passwords; rehashing the site's hash |
 | migration 0123, S-092 | W10 | S-061's renumbering (was 0068; main passed it); S-092 the database refusing an identifier change without a version (from S-061's review) |
@@ -195,6 +196,8 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-088 | W18 | S-034c's review: the settings check's limits and per-database pruning (filed) |
 | migration 0120 (was 0080), migration 0121 (was 0082) | W13 (second session) | T-035a's and T-035b1's reviews: main reached 0117 before T-035a merged, so both move above main's highest and every reservation (step 2); T-035b2 and T-049, built on them, follow |
 | S-094 | W18 | S-060's review: the restore's sign-out window, and the smaller notes |
+| S-098 | W13 (second session) | T-049's review: show what a proposed change changes before it is approved |
+| migration 0129 (was 0057) | W18 | T-041a's review: custom roles' migration moves above main's highest |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
