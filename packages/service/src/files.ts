@@ -1908,7 +1908,7 @@ export function fileOperations(
  * API's watch is what keeps the session in use during a transfer). No
  * session (a job, a test): nothing to check.
  */
-async function stillSignedIn(
+export async function stillSignedIn(
   tx: Queryable,
   who: { readonly actor: string },
   sessionId: string | undefined,

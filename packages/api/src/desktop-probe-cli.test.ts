@@ -2,10 +2,10 @@
 // Oculus already running here? Only a server that proves the lock's token
 // counts; a stale lock is left for the launcher; nothing is ever started.
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { privateTempFolder } from "./desktop-folder.fixtures.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   anyFreePort,
@@ -24,7 +24,7 @@ import {
 
 let folder: string;
 beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), "oculus-probe-"));
+  folder = privateTempFolder("oculus-probe-");
 });
 afterEach(() => {
   rmSync(folder, { recursive: true, force: true });

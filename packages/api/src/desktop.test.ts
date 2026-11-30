@@ -4,7 +4,6 @@ import {
   chownSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -14,8 +13,8 @@ import {
 } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { createServer, type Server } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { privateTempFolder, privateTempParent } from "./desktop-folder.fixtures.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadSecretKeyring } from "@oculus/db";
 import {
@@ -48,7 +47,7 @@ import {
 
 let folder: string;
 beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), "oculus-desktop-"));
+  folder = privateTempFolder("oculus-desktop-");
 });
 afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
@@ -683,6 +682,44 @@ describe("checkSettingsFolder (S-034c item 5)", () => {
           checkSettingsFolder(inside, "linux", me());
         }),
       ).toBeUndefined();
+    },
+  );
+
+  it.runIf(posix)(
+    "gives the tests a folder nobody else can change, whatever the temporary folder's mode (S-100)",
+    () => {
+      const open = join(folder, "open");
+      const sticky = join(folder, "sticky");
+      const fallback = join(folder, "fallback", "tmp");
+      mkdirSync(open);
+      mkdirSync(sticky);
+      chmodSync(open, 0o777);
+      chmodSync(sticky, 0o1777);
+      // A sticky temporary folder (as /tmp) or a private one is used as it is.
+      expect(privateTempParent(sticky, fallback, me())).toBe(sticky);
+      expect(privateTempParent(folder, fallback, me())).toBe(folder);
+      expect(existsSync(fallback)).toBe(false);
+      // One open to everyone without the sticky bit isn't: the fallback is
+      // made, for its owner only, and a settings folder in it passes.
+      expect(privateTempParent(open, fallback, me())).toBe(fallback);
+      expect(statSync(fallback).mode & 0o777).toBe(0o700);
+      const inside = join(fallback, "oculus");
+      mkdirSync(inside, { mode: 0o700 });
+      expect(
+        codeOf(() => {
+          checkSettingsFolder(inside, "linux", me());
+        }),
+      ).toBeUndefined();
+      // Nothing is left behind by the look.
+      expect(readdirSync(open)).toEqual([]);
+      expect(readdirSync(sticky)).toEqual([]);
+      // With no safe place at all, one plain message.
+      const alsoOpen = join(open, "fallback");
+      mkdirSync(alsoOpen);
+      chmodSync(alsoOpen, 0o777);
+      expect(() => privateTempParent(open, alsoOpen, me())).toThrow(
+        /need a folder nobody else on this computer can change.*Set TMPDIR/,
+      );
     },
   );
 
