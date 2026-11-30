@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:10 CT — W5 — T-069c Deed templates: storage and service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-069c (405e6f2; base T-069b + T-066c + T-066b): migration 0084, db and service operations for deed templates, D-145, tests.
+- Decisions: D-145
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 598, packages/core and packages/service 3,232 passed, typecheck, lint, Prettier
+- Next: T-069d (routes) and T-069f (translations) can start from autopilot/T-069c. For John: nothing.
+
 ## 2026-11-30 04:04 CT — W3 (sprint) — S-073 Theme changes in the change log
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/S-073 (on autopilot/T-079a): migration 0083 logs every theme install (`theme`, install-wide) and every change of a site's theme settings (`site_theme`, the organization's, keyed by site) in `definition_events` through 0058's trigger; the audit trail shows them to system managers and to those who see the site's records; the admin's wording for both; 3 service tests and the trigger-list test updated.
