@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:05 CT — W11 — T-069a Deed templates: decision and the form model in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-069a (W5's autopilot/T-069a with main). Review fixes in `packages/core/src/deed-templates.ts`: one-pass merge-field and link patterns (the first took minutes on `{{` and 10,000 spaces); titles and labels follow the wording's merge-field and link rules (a label could show `{{accession.number}}` to donors); a link is only `[words](https://address)`, no merge field, parentheses or picture, listed for renderers by the new `deedLinksIn`; the consent check looks at every consent block; messages quote at most 40 characters. Notes left on T-069b, T-069c, T-069f, T-069g and T-067c1 for their reviewers.
+- Decisions: D-139 amended (the link and label rules)
+- Review: full. First independent review: not safe (a cubic pattern, labels unchecked, unrecognised links, merge fields in link addresses; all fixed). Second, after the fixes: one medium (the link pattern still quadratic, about 3 s a template) and three low items, fixed; the rest sound.
+- Gate: PASS twice on this branch with main merged in (5,307, then 5,321 passing), each time overtaken by an unrelated merge to main (T-077 and S-014, then T-058a, then S-057). After the last merges of main (T-058a and S-057: api, db, service and license-check files, nothing this change touches) W11 ran Prettier, lint and the type check on the whole tree and all of packages/core (2,891 passed) rather than a third 27-minute gate, and is running the full gate on main right after this push. Floor raised to 5321, the last measured count (was 5312; the true count is higher by T-058a's tests) · npm audit clean
+- Next: T-069b (the starter templates), then the rest of the deed templates chain
+
 ## 2026-11-30 14:00 CT — W11 second run — S-057 A libwebp decoder without CVE-2023-4863 (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-S-057 (W5's autopilot/S-057 with main). Full review. Rebuilt `packages/service/vendor/libwebp/webp_dec.wasm` with `build.sh` (Zig 0.13.0, libwebp v1.6.0 at the pinned commit): the same bytes as the checked-in file, and the same license texts. Fixes: the decode step is `decodeWebpWith`, with tests that look at one instance (CVE-2023-4863's kind of stream answers status 3, not a trap; memory flat over 300 decodes; a failed allocation is transient, statuses 2 to 7 are refusals, everything freed); addresses from WebAssembly read unsigned; `build.sh` stops unless Zig is 0.13.0; two wrong comments corrected.
