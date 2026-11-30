@@ -25,6 +25,8 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 6. Repeat until no built branch is ready. Then wait for the builders' new branches, checking main every 10 minutes for up to 90 minutes. When nothing is left built and no `Building` claim is live, the train that finds this changes the Status line above to "Stage 3 (review later), started <time>" and stops.
 7. A train that stops in the middle (session ends) leaves its `Merging` marks; the other train takes them over after 60 minutes with no push to `train-<MTn>-<k>`.
 
+**Note for the trains (F5, 2026-11-30 17:50 CT): once S-080 (integrate-S-080) is in a batch or on main, every batch that adds or renumbers a migration runs `npm run db:fingerprints` after its merges and commits `packages/db/src/catalog-fingerprints.ts`** (D-190: what the catalog is after each migration, which first-time setup compares a migrated database with). Until then the gate fails in `catalog-fingerprint.test.ts`, which names the command. A conflict in that file is settled by running the command again, never by hand.
+
 **Stage 3 (review later):** one chat at a time, which is the 2-hour build run, works through docs/REVIEW-LATER.md from the top, **risky and security-sensitive items first** (logins, roles and permissions, donor data, file uploads and downloads, public pages, anything marked risky), then the rest. For each item: read its diff on main, do Stage 2's bug and security checks, fix what it finds (test, gate, merge), and tick the line in REVIEW-LATER.md with the date and what it found. Its open-ended bug and security checks follow when the list is done.
 
 **Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
@@ -244,7 +246,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-182, S-101 | F4 | S-081 (both used: D-182 on main with S-081; S-101 filed as its follow-up) |
 | D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (D-183 used, on autopilot/S-094a; migration 0134 released, unused) |
 | D-190 (was D-183, which F2 also took for S-094a), S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (D-190 used, on integrate-S-080; S-102 filed there) |
-| migration 0141, S-115 | F5 | S-092: the deferred check on the identifier tables (S-115 its follow-up task, if one is needed; D-063 amended, no new decision number) |
+| migration 0141 | F5 | S-092: the deferred check on the identifier tables (0141 used, on autopilot/S-092; S-115 released, unused; D-063 amended, no new decision number) |
 | D-184 | W25 | S-068: the validator the tests check EAD3 exports with (released if unused) |
 | migration 0137 (was 0081), S-108 | W23 | T-079c's review: main passed 0081, so the logo's migration moves above main's highest and every reservation (step 2). Used: on main as `0137_site_logos.sql`; branches built on autopilot/T-079c (T-080a, T-084a and what follows them) still name `0081_site_logos.sql`: merging main renames it. S-108 filed: its follow-ups (a description change's trail, animated WebP) |
 | migration 0140 (was 0086), S-113 | W23 | T-080a's review: main passed 0086, so `public_site_look`'s migration moves above main's highest and every reservation (step 2); S-113 its follow-up task, if one is needed |
