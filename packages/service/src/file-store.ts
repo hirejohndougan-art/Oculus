@@ -751,7 +751,13 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
   ): Promise<void> {
     const folder = await existingFolder(organizationId, "iiif", sha256.slice(0, 2), sha256);
     if (folder === undefined) return;
-    for (const entry of await readdir(folder, { withFileTypes: true })) {
+    // A late rendering may have taken itself out and removed the emptied
+    // folder since it was found: then there is nothing to move.
+    const entries = await readdir(folder, { withFileTypes: true }).catch((error: unknown) => {
+      if ((error as { code?: unknown }).code === "ENOENT") return [];
+      throw error;
+    });
+    for (const entry of entries) {
       if (!entry.isFile() || !/^[0-9a-f]{32}\.jpg$/.test(entry.name)) continue;
       try {
         await rename(join(folder, entry.name), join(bin, `iiif-${entry.name}`));
