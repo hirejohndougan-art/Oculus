@@ -787,3 +787,15 @@ export type {
   ContrastFinding,
   ContrastReport,
 } from "./themes.js";
+export {
+  EMPTY_MENUS,
+  MAX_MENU_ITEMS,
+  MAX_MENU_LABEL,
+  MAX_MENU_SEARCH,
+  MAX_MENU_URL,
+  MENU_NAMES,
+  isMenuUrl,
+  menuRecordIds,
+  validateSiteMenus,
+} from "./site-menus.js";
+export type { MenuItem, MenuLink, MenuName, SiteMenus } from "./site-menus.js";
