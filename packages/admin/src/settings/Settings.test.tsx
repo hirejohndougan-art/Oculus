@@ -540,6 +540,11 @@ describe("templates", () => {
     expect(document.activeElement).toBe(second);
     await user.click(screen.getByRole("button", { name: "Save with these changes" }));
     expect(await screen.findByText("Saved.")).toBeTruthy();
+    // The form was made anew for the new version: focus is on the note, not lost (S-103b).
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute("role")).toBe("status");
+    });
+    expect(document.activeElement?.textContent).toContain("Saved.");
     const puts = sent
       .filter((s) => s.method === "PUT")
       .map((s) => s.body as Record<string, unknown>);
