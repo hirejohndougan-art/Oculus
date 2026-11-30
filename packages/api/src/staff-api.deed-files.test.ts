@@ -440,4 +440,70 @@ describe("deed scans scoped by site (S-059b, D-148; Q-13: A)", () => {
     expect(panel.status).toBe(200);
     expect((panel.json.accession as { id: string }).id).toBe(accessionB);
   });
+
+  it("lets a manager of either site remove a two-site accession's scan, logged with who and when, the copy kept (S-095c; John, 2026-11-30)", async () => {
+    const { grant } = await import("../../service/src/people.fixtures.js");
+    // Two people, each working with donors on one of the accession's two sites.
+    const second = await w.member(w.a, "SecondSiteManager");
+    await grant(w.service, w.root, w.a, { userId: second, role: "site_manager", siteId: w.a2 });
+    tokens.second = (await fullSession(w.db, second, w.a)).token;
+    const donorsB = await w.member(w.a, "SecondSiteDonors");
+    await grant(w.service, w.root, w.a, { userId: donorsB, role: "donor_relations", siteId: w.a2 });
+    tokens.donorsB = (await fullSession(w.db, donorsB, w.a)).token;
+    const onA1 = await makeObject(w, w.a, w.a1, "An invented trunk on A1");
+    const onA2 = await makeObject(w, w.a, w.a2, "An invented trunk key on A2");
+    const both = await accession(w.db, w.a, w.root, "2026.778", [onA1.id, onA2.id]);
+    const attach = async (): Promise<{ id: string; bytes: Buffer }> => {
+      const bytes = pdf();
+      const made = await send(`/api/accessions/${both}/files`, {
+        as: "root",
+        method: "POST",
+        body: bytes,
+      });
+      expect(made.status).toBe(201);
+      return { id: (made.json.file as { id: string }).id, bytes };
+    };
+    // Each of them, holding nothing on the other site, removes a scan:
+    // the second site's manager, its Donor relations person, and the first
+    // site's Donor relations person.
+    for (const [who, userId] of [
+      ["second", second],
+      ["donorsB", donorsB],
+      ["donor", w.donor],
+    ] as const) {
+      const scan = await attach();
+      const removed = await send(`/api/accessions/${both}/files/${scan.id}`, {
+        as: who,
+        method: "DELETE",
+      });
+      expect(removed.status, who).toBe(200);
+      expect(
+        filesOf(await send(`/api/accessions/${both}/files`, { as: "root" })).map((f) => f.id),
+      ).not.toContain(scan.id);
+      // The change log says who removed it and when.
+      const events = await w.db.rows<{ kind: string; actor: string; recent: boolean }>(sql`
+        SELECT kind, actor, occurred_at > clock_timestamp() - interval '5 minutes' AS recent
+        FROM public.accession_file_events
+        WHERE organization_id = ${w.a}::uuid AND file_id = ${scan.id}::uuid
+        ORDER BY occurred_at`);
+      expect(events.map((e) => e.kind)).toEqual(["placing", "attached", "removed"]);
+      expect(events[2]?.actor).toBe(`user:${userId}`);
+      expect(events[2]?.recent).toBe(true);
+      // The copy is still in the store, for recovery, until the cleanup's own wait has passed.
+      expect(await store.copyStamp(w.a, sha(scan.bytes))).toBeDefined();
+    }
+    // Someone with no donor work on either site still can't: a cataloger is refused.
+    const kept = await attach();
+    expect(
+      (
+        await send(`/api/accessions/${both}/files/${kept.id}`, {
+          as: "cataloger",
+          method: "DELETE",
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      filesOf(await send(`/api/accessions/${both}/files`, { as: "root" })).map((f) => f.id),
+    ).toContain(kept.id);
+  });
 });
