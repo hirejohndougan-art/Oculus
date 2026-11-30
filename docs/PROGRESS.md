@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:05 CT — W25 — S-071a EAD header in core: how the file was made and the language of the description
+- Result: built, not reviewed (the trains merge autopilot/S-071a after integrate-S-068)
+- What changed: core only. The finding-aid header gains `creation` and `descriptionLanguage` (name, language code, script code); `writeEad` writes EAD 2002's `profiledesc` and EAD3's `languagedeclaration` and the words with its own "created" event; `readEad` reads them back and reports what it can't keep. S-071 split into S-071a (this), S-071b (the organization's settings and their use in exports) and S-071c (the admin screen). The agency's name needs no new field: EAD3's `agencyname` is the publisher, which S-071b sets.
+- Decisions: D-110 amended
+- Review: n/a (Stage 2b)
+- Gate: not run in full; core's, the service's and the API's EAD tests passed (258, EAD3 checked against the schema); type check, lint, Prettier clean
+- Next: S-071b
+
 ## 2026-11-30 17:29 CT — F3 — S-085b Record screens follow the approval step
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: while the approval step is on, the record editor offers Publish only for a record ready for review and says to send it for review first; a refusal because the step went on meanwhile shows the server's words and the setting is read again; who changed the setting last is answered only to system managers. Branch autopilot/S-085b (cbd26363), base main. Earlier in this session: S-082 (files of a published asset held by the approval step) built and reviewed on integrate-S-082, waiting for a train.
