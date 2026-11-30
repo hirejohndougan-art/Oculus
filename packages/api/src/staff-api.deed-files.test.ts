@@ -1,0 +1,443 @@
+// Scanned deeds of gift kept with their accession (T-066a, D-130), over real
+// HTTP against a fresh migrated database and a throwaway files folder: only
+// people who work with donors (Donor relations, site and system managers)
+// attach, list, read or remove them; a cataloger is refused; another
+// organization's accession answers exactly like a missing one; the item's
+// "Deed of gift" panel shows the producing accession's status and files to
+// someone who may read the item and work with donors; the bytes count once
+// in the organization's total and are kept from the purge while named; the
+// public reader can't read the tables. Every person, record and file here
+// is invented.
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { request as httpRequest } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
+import { grantPublicReaderRole, organizationFileBytes, sql, type Queryable } from "@oculus/db";
+import { createService, openFileStore, type FileStore } from "@oculus/service";
+import type { FastifyInstance } from "fastify";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { buildServer } from "./server.js";
+import { CSRF_HEADER, FILE_NAME_HEADER, serviceErrorLogger, staffApiRoutes } from "./staff-api.js";
+import {
+  INC,
+  fullSession,
+  makeAs,
+  makeObject,
+  makeWorld,
+  type World,
+} from "./staff-api.fixtures.js";
+
+const ORIGIN = "http://localhost";
+const DEED_NAME = "Invented Quarrington deed of gift, signed.pdf";
+
+let w: World;
+let filesDir: string;
+let store: FileStore;
+let app: FastifyInstance;
+let base: { host: string; port: number };
+const tokens: Record<string, string> = {};
+const logged: unknown[] = [];
+/** The accession in A, the one in B, the record A's produced and one it didn't. */
+const ids: Record<string, string> = {};
+
+/** An accession inserted as the owner (the service's own checks are T-018c's tests). */
+async function accession(
+  db: Queryable,
+  org: OrganizationId,
+  by: UserId,
+  number: string,
+  records: readonly string[],
+): Promise<string> {
+  const id = randomUUID();
+  const definition = {
+    id,
+    organizationId: org,
+    number: { type: "accession_number", value: number },
+    receivedOn: "2026-03-14",
+    method: "gift",
+    deedStatus: "signed",
+    deedSignedOn: "2026-03-20",
+    records: records.map((recordId) => ({ recordId, label: "Invented" })),
+  };
+  await db.execute(sql`
+    INSERT INTO public.accessions (organization_id, id, definition, number_key, created_by,
+      updated_by)
+    VALUES (${org}::uuid, ${id}::uuid, ${JSON.stringify(definition)}::jsonb, ${number},
+      ${by}::uuid, ${by}::uuid)`);
+  return id;
+}
+
+beforeAll(async () => {
+  w = await makeWorld();
+  filesDir = mkdtempSync(join(tmpdir(), "oculus-deed-files-"));
+  store = await openFileStore({ dir: filesDir, maxFileBytes: 256 * 1024 });
+  expect(await createService(w.db, { files: store }).bindFileStore()).toEqual({ ok: true });
+  const service = createService(w.db, {
+    onError: serviceErrorLogger((r) => logged.push(r)),
+    files: store,
+  });
+  app = await buildServer({
+    env: { OCULUS_ORIGINS: ORIGIN },
+    logger: false,
+    routes: staffApiRoutes({
+      db: w.db,
+      service,
+      files: store,
+      log: (r) => logged.push(r),
+      rateLimits: { write: 10_000, read: 10_000 },
+    }),
+  });
+  await app.listen({ host: "127.0.0.1", port: 0 });
+  const address = app.server.address() as AddressInfo;
+  base = { host: address.address, port: address.port };
+  for (const [name, user, org] of [
+    ["root", w.root, w.a],
+    ["manager", w.manager, w.a],
+    ["cataloger", w.cataloger, w.a],
+    ["reader", w.reader, w.a],
+    ["donor", w.donor, w.a],
+    ["stranger", w.stranger, w.b],
+  ] as const) {
+    tokens[name] = (await fullSession(w.db, user, org)).token;
+  }
+  ids.item = (await makeObject(w, w.a, w.a1, "An invented quilt")).id;
+  ids.other = (await makeObject(w, w.a, w.a1, "An invented lamp")).id;
+  ids.bItem = await makeAs(w, w.b, w.b1, {
+    kind: "digital_asset",
+    mediaType: "image/tiff",
+    title: "An invented library scan",
+    templateKey: "t-asset",
+    fields: { rights: { uri: INC } },
+  });
+  ids.a = await accession(w.db, w.a, w.root, "2026.001", [ids.item]);
+  ids.b = await accession(w.db, w.b, w.root, "2026.900", [ids.bItem]);
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await w.db.close();
+  await w.testDb.drop();
+  rmSync(filesDir, { recursive: true, force: true });
+});
+
+interface Reply {
+  status: number;
+  headers: Record<string, string | string[] | undefined>;
+  body: Buffer;
+  json: Record<string, unknown>;
+}
+
+function send(
+  path: string,
+  s: { as?: string; method?: string; body?: Buffer; csrf?: boolean; name?: string } = {},
+): Promise<Reply> {
+  const method = s.method ?? "GET";
+  const token = s.as === undefined ? undefined : tokens[s.as];
+  const headers: Record<string, string> = { origin: ORIGIN, host: "localhost" };
+  if (token !== undefined) headers.cookie = `${OCULUS_COOKIES.session}=${token}`;
+  if ((s.csrf ?? method !== "GET") && token !== undefined) {
+    headers[CSRF_HEADER] = csrfTokenFor(token) ?? "";
+  }
+  if (s.body !== undefined) {
+    headers["content-type"] = "application/pdf";
+    headers["content-length"] = String(s.body.length);
+    headers[FILE_NAME_HEADER] = encodeURIComponent(s.name ?? DEED_NAME);
+  }
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      { host: base.host, port: base.port, method, path, headers, agent: false },
+      (res) => {
+        const parts: Buffer[] = [];
+        res.on("data", (c: Buffer) => parts.push(c));
+        res.on("end", () => {
+          const body = Buffer.concat(parts);
+          let json: Record<string, unknown> = {};
+          try {
+            json = JSON.parse(body.toString("utf8")) as Record<string, unknown>;
+          } catch {
+            // Not JSON (a file's bytes).
+          }
+          resolve({ status: res.statusCode ?? 0, headers: res.headers, body, json });
+        });
+      },
+    );
+    req.on("error", reject);
+    if (s.body !== undefined) req.write(s.body);
+    req.end();
+  });
+}
+
+const pdf = (extra = randomBytes(64)): Buffer =>
+  Buffer.concat([Buffer.from("%PDF-1.7\n% invented deed\n"), extra, Buffer.from("\n%%EOF\n")]);
+const sha = (b: Buffer): string => createHash("sha256").update(b).digest("hex");
+const filesOf = (r: Reply) => r.json.files as { id: string; name: string; sha256: string }[];
+
+describe("deed scans kept with the accession (T-066a)", () => {
+  it("are attached, listed, downloaded and removed by Donor relations", async () => {
+    const bytes = pdf();
+    const made = await send(`/api/accessions/${ids.a ?? ""}/files`, {
+      as: "donor",
+      method: "POST",
+      body: bytes,
+    });
+    expect(made.status).toBe(201);
+    const file = (made.json.file ?? {}) as { id: string; name: string; mediaType: string };
+    expect(file.name).toBe(DEED_NAME);
+    expect(file.mediaType).toBe("application/pdf");
+
+    // The same content again is the same file.
+    const again = await send(`/api/accessions/${ids.a ?? ""}/files`, {
+      as: "donor",
+      method: "POST",
+      body: bytes,
+    });
+    expect(again.status).toBe(200);
+    expect((again.json.file as { id: string }).id).toBe(file.id);
+
+    const listed = await send(`/api/accessions/${ids.a ?? ""}/files`, { as: "donor" });
+    expect(listed.status).toBe(200);
+    expect(filesOf(listed).map((f) => f.id)).toEqual([file.id]);
+
+    const content = await send(`/api/accessions/${ids.a ?? ""}/files/${file.id}/content`, {
+      as: "donor",
+    });
+    expect(content.status).toBe(200);
+    expect(content.body.equals(bytes)).toBe(true);
+    expect(String(content.headers["content-disposition"])).toMatch(/^attachment/);
+    expect(content.headers["content-type"]).toBe("application/octet-stream");
+
+    // Counted once in the organization's total, and kept from the purge.
+    const [kept] = await w.db.rows<{ kept: boolean }>(
+      sql`SELECT public.stored_content_kept(${w.a}::uuid, ${sha(bytes)}) AS kept`,
+    );
+    expect(kept?.kept).toBe(true);
+    expect(await organizationFileBytes(w.db, w.a)).toBeGreaterThanOrEqual(bytes.length);
+
+    const removed = await send(`/api/accessions/${ids.a ?? ""}/files/${file.id}`, {
+      as: "donor",
+      method: "DELETE",
+    });
+    expect(removed.status).toBe(200);
+    expect(filesOf(await send(`/api/accessions/${ids.a ?? ""}/files`, { as: "donor" }))).toEqual(
+      [],
+    );
+    expect(
+      (await send(`/api/accessions/${ids.a ?? ""}/files/${file.id}/content`, { as: "donor" }))
+        .status,
+    ).toBe(404);
+    // The log has the placing, the attach and the removal (with the copy's time).
+    const events = await w.db.rows<{ kind: string; timed: boolean }>(sql`
+      SELECT kind, copy_mtime_ns IS NOT NULL AS timed FROM public.accession_file_events
+      WHERE organization_id = ${w.a}::uuid AND sha256 = ${sha(bytes)}
+      ORDER BY occurred_at, kind`);
+    expect(events.map((e) => e.kind)).toContain("attached");
+    expect(events.find((e) => e.kind === "removed")?.timed).toBe(true);
+    // Removed and named by nothing: no longer kept.
+    const [after] = await w.db.rows<{ kept: boolean }>(
+      sql`SELECT public.stored_content_kept(${w.a}::uuid, ${sha(bytes)}) AS kept`,
+    );
+    expect(after?.kept).toBe(false);
+  });
+
+  it("are read by site and system managers, never by a cataloger or a read-only person", async () => {
+    const made = await send(`/api/accessions/${ids.a ?? ""}/files`, {
+      as: "manager",
+      method: "POST",
+      body: pdf(),
+    });
+    expect(made.status).toBe(201);
+    const fileId = (made.json.file as { id: string }).id;
+    for (const who of ["root", "manager", "donor"]) {
+      expect((await send(`/api/accessions/${ids.a ?? ""}/files`, { as: who })).status).toBe(200);
+    }
+    for (const who of ["cataloger", "reader"]) {
+      expect((await send(`/api/accessions/${ids.a ?? ""}/files`, { as: who })).status).toBe(403);
+      expect(
+        (await send(`/api/accessions/${ids.a ?? ""}/files/${fileId}/content`, { as: who })).status,
+      ).toBe(403);
+      expect(
+        (
+          await send(`/api/accessions/${ids.a ?? ""}/files`, {
+            as: who,
+            method: "POST",
+            body: pdf(),
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await send(`/api/accessions/${ids.a ?? ""}/files/${fileId}`, {
+            as: who,
+            method: "DELETE",
+          })
+        ).status,
+      ).toBe(403);
+    }
+    expect((await send(`/api/accessions/${ids.a ?? ""}/files`)).status).toBe(401);
+  });
+
+  it("answer another organization's accession exactly like a missing one", async () => {
+    const missing = await send(`/api/accessions/${randomUUID()}/files`, { as: "donor" });
+    const theirs = await send(`/api/accessions/${ids.b ?? ""}/files`, { as: "donor" });
+    const malformed = await send(`/api/accessions/not-an-id/files`, { as: "donor" });
+    expect(missing.status).toBe(404);
+    expect(theirs.status).toBe(404);
+    expect(malformed.status).toBe(404);
+    expect(theirs.body.equals(missing.body)).toBe(true);
+    // From organization B, A's accession is missing too, uploads included.
+    const upload = await send(`/api/accessions/${ids.a ?? ""}/files`, {
+      as: "stranger",
+      method: "POST",
+      body: pdf(),
+    });
+    expect([403, 404]).toContain(upload.status);
+    expect(
+      (
+        await w.db.rows(
+          sql`SELECT 1 FROM public.accession_files WHERE organization_id = ${w.b}::uuid`,
+        )
+      ).length,
+    ).toBe(0);
+  });
+
+  it("refuse an upload without the CSRF token", async () => {
+    const r = await send(`/api/accessions/${ids.a ?? ""}/files`, {
+      as: "donor",
+      method: "POST",
+      body: pdf(),
+      csrf: false,
+    });
+    expect(r.status).toBe(403);
+  });
+
+  it("show on the item's deed panel to people who may read it and work with donors", async () => {
+    const made = await send(`/api/accessions/${ids.a ?? ""}/files`, {
+      as: "root",
+      method: "POST",
+      body: pdf(),
+      name: "Invented letter from the donor.pdf",
+    });
+    expect(made.status).toBe(201);
+    const panel = await send(`/api/records/${ids.item ?? ""}/deed-of-gift`, { as: "manager" });
+    expect(panel.status).toBe(200);
+    const accessionShown = panel.json.accession as {
+      id: string;
+      deedStatus: string;
+      files: { name: string }[];
+    };
+    expect(accessionShown.id).toBe(ids.a);
+    expect(accessionShown.deedStatus).toBe("signed");
+    expect(accessionShown.files.map((f) => f.name)).toContain("Invented letter from the donor.pdf");
+    // A record no accession produced: no panel content.
+    const none = await send(`/api/records/${ids.other ?? ""}/deed-of-gift`, { as: "manager" });
+    expect(none.status).toBe(200);
+    expect(none.json.accession).toBeNull();
+    // A cataloger reads the item but not the deed.
+    expect(
+      (await send(`/api/records/${ids.item ?? ""}/deed-of-gift`, { as: "cataloger" })).status,
+    ).toBe(403);
+    // Another organization's record is not found.
+    expect(
+      (await send(`/api/records/${ids.bItem ?? ""}/deed-of-gift`, { as: "manager" })).status,
+    ).toBe(404);
+  });
+
+  it("are never readable by the public reader role", async () => {
+    const role = `oculus_t066a_reader_${randomUUID().slice(0, 8)}`;
+    await w.db.execute(sql`SELECT set_config('oculus_test.role', ${role}, false)`);
+    await w.db.transaction(async (q) => {
+      await q.execute(sql`DO $$ BEGIN
+        EXECUTE format('CREATE ROLE %I NOLOGIN', current_setting('oculus_test.role'));
+      END $$`);
+    });
+    try {
+      await w.db.transaction((q) => grantPublicReaderRole(q, role));
+      const rows = await w.db.rows<{ t: string; ok: boolean }>(sql`
+        SELECT t, has_table_privilege(${role}, 'public.' || t, 'SELECT') AS ok
+        FROM unnest(ARRAY['accession_files', 'accession_file_events', 'stored_contents',
+                          'stored_content_events']) AS t`);
+      expect(rows.filter((r) => r.ok)).toEqual([]);
+    } finally {
+      await w.db.transaction(async (q) => {
+        await q.execute(sql`SELECT set_config('oculus_test.role', ${role}, true)`);
+        await q.execute(sql`DO $$ BEGIN
+          EXECUTE format('DROP OWNED BY %I', current_setting('oculus_test.role'));
+          EXECUTE format('DROP ROLE %I', current_setting('oculus_test.role'));
+        END $$`);
+      });
+    }
+  });
+});
+
+describe("deed scans scoped by site (S-059b, D-148; Q-13: A)", () => {
+  it("are reached only through an accession connected to the person's sites", async () => {
+    const { grant } = await import("../../service/src/people.fixtures.js");
+    const managerB = await w.member(w.a, "ManagerB");
+    await grant(w.service, w.root, w.a, { userId: managerB, role: "site_manager", siteId: w.a2 });
+    tokens.managerB = (await fullSession(w.db, managerB, w.a)).token;
+    const onA2 = await makeObject(w, w.a, w.a2, "An invented chair on A2");
+    const accessionB = await accession(w.db, w.a, w.root, "2026.777", [onA2.id]);
+
+    // A1's manager: A2's accession is missing; A2's manager: A1's is.
+    for (const [who, theirs] of [
+      ["manager", accessionB],
+      ["managerB", ids.a ?? ""],
+    ] as const) {
+      expect((await send(`/api/accessions/${theirs}/files`, { as: who })).status).toBe(404);
+      expect(
+        (await send(`/api/accessions/${theirs}/files`, { as: who, method: "POST", body: pdf() }))
+          .status,
+      ).toBe(404);
+    }
+    // Nor a scan's bytes, its view or its removal, even knowing its ID (Stage 2 review).
+    const made = await send(`/api/accessions/${accessionB}/files`, {
+      as: "root",
+      method: "POST",
+      body: pdf(),
+    });
+    expect(made.status).toBe(201);
+    const scan = (made.json.file as { id: string }).id;
+    for (const tail of ["/content", "/view"]) {
+      expect(
+        (await send(`/api/accessions/${accessionB}/files/${scan}${tail}`, { as: "manager" }))
+          .status,
+      ).toBe(404);
+    }
+    expect(
+      (
+        await send(`/api/accessions/${accessionB}/files/${scan}`, {
+          as: "manager",
+          method: "DELETE",
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (await send(`/api/accessions/${accessionB}/files/${scan}/content`, { as: "managerB" }))
+        .status,
+    ).toBe(200);
+    // A1's manager, though able to see A2's item, doesn't get its deed panel.
+    const { grant: give } = await import("../../service/src/people.fixtures.js");
+    await give(w.service, w.root, w.a, { userId: w.manager, role: "read_only", siteId: w.a2 });
+    expect((await send(`/api/records/${onA2.id}`, { as: "manager" })).status).toBe(200);
+    expect((await send(`/api/records/${onA2.id}/deed-of-gift`, { as: "manager" })).status).toBe(
+      403,
+    );
+    // Each reaches its own.
+    expect((await send(`/api/accessions/${accessionB}/files`, { as: "managerB" })).status).toBe(
+      200,
+    );
+    expect((await send(`/api/accessions/${ids.a ?? ""}/files`, { as: "manager" })).status).toBe(
+      200,
+    );
+    // The system manager reaches both.
+    expect((await send(`/api/accessions/${accessionB}/files`, { as: "root" })).status).toBe(200);
+    // A2's manager can read A2's item and its deed panel.
+    const panel = await send(`/api/records/${onA2.id}/deed-of-gift`, { as: "managerB" });
+    expect(panel.status).toBe(200);
+    expect((panel.json.accession as { id: string }).id).toBe(accessionB);
+  });
+});

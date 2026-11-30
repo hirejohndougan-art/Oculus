@@ -4,11 +4,12 @@
 // conflict made by "someone else" (a save through the API meanwhile) and
 // reloads, saves, publishes, reads the history and restores the first
 // version (confirming the public values it changes), then opens the
-// site's shared items. Siteimprove Alfa's
+// site's shared items, and approves a proposed change on the review page
+// (T-049). Siteimprove Alfa's
 // rules run on each new screen and state; no CSP refusal or script error
 // may happen on the way.
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, seed, signInAndSetUp } from "./helpers";
+import { accessible, collectErrors, seed, setApprovalStep, signInAndSetUp } from "./helpers";
 
 /** Presses Enter on a control after moving focus to it. */
 async function press(page: Page, name: string | RegExp, role: "button" | "link" = "button") {
@@ -138,6 +139,59 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
   ).toBeVisible();
   await expect(page.getByText("Nothing is shared with this site yet.")).toBeVisible();
   await accessible(page, "Shared with this site");
+
+  // Changes waiting for approval (T-049, D-140): with the organization's
+  // approval step on, an edit of the published record is proposed (through
+  // the API here), listed on the review page, and approved by keyboard.
+  await setApprovalStep(true);
+  try {
+    const proposed = await page.evaluate(async (id) => {
+      const me = (await (await fetch("/api/me")).json()) as { csrfToken: string };
+      const got = (await (await fetch(`/api/records/${id}`)).json()) as {
+        version: number;
+        record: { fields: Record<string, unknown> };
+      };
+      const fields = Object.fromEntries(
+        Object.entries(got.record.fields).map(([key, value]) => [
+          key,
+          value === "A tin lantern from an invented depot."
+            ? "A tin lantern from an invented depot, with its wick."
+            : value,
+        ]),
+      );
+      const asked = await fetch(`/api/records/${id}/proposals`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-oculus-csrf": me.csrfToken,
+          "if-match": `"v${String(got.version)}"`,
+        },
+        body: JSON.stringify({
+          record: { ...got.record, fields },
+          reason: "The wick was found.",
+        }),
+      });
+      return asked.status;
+    }, recordId);
+    expect(proposed).toBe(201);
+    await press(page, "Waiting for review", "link");
+    const waiting = page.getByRole("region", { name: "Changes waiting for approval" });
+    await expect(waiting.getByRole("link", { name: recordTitle })).toBeVisible();
+    await expect(waiting.getByText(/The wick was found\./)).toBeVisible();
+    await accessible(page, "Review page with a change waiting");
+    await waiting.getByLabel("Your reason (optional)").focus();
+    await page.keyboard.type("Agreed.");
+    await press(page, "Approve");
+    await expect(waiting.getByRole("status")).toContainText("Approved and published");
+    await expect(waiting.getByText("No changes are waiting for approval.")).toBeVisible();
+    // Focus stayed in the section when the row went.
+    await expect(
+      waiting.getByRole("heading", { name: "Changes waiting for approval" }),
+    ).toBeFocused();
+    await accessible(page, "Review page after approving");
+  } finally {
+    await setApprovalStep(false);
+  }
 
   expect(errors).toEqual([]);
 });
