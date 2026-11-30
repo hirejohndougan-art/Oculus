@@ -3042,10 +3042,12 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
     // The deployment lets Cathy publish, and nobody else.
     const widened = createService(s.writer, {
       now: () => NOW,
-      mayChangePublicOutput: async (_tx, request) =>
-        request.actor === cathy
-          ? undefined
-          : { ok: false, issues: [{ path: [], code: "not_permitted", message: "No." }] },
+      mayChangePublicOutput: (_tx, request) =>
+        Promise.resolve(
+          request.actor === cathy
+            ? undefined
+            : { ok: false as const, issues: [{ path: [], code: "not_permitted", message: "No." }] },
+        ),
     });
     const proposed = ok(
       await service.proposeRecordChange(ctx(org), record.id, note(record, "Widened."), {
