@@ -205,6 +205,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-182, S-101 | F4 | S-081 (S-101 its follow-up task, if one is needed) |
 | migration 0134, D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (released if unused) |
 | D-183, S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (S-102 its follow-up task, if one is needed) |
+| S-103 | W20 | T-047a's review: the ID number and template screens' follow-ups |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 

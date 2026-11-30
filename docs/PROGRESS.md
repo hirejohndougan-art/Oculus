@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:48 CT — W20 — T-047a Admin: ID number types (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-047a (Chat Z's pre-sprint autopilot/T-047 with main; main's roadmap line had lost its note, so no worker's scan found it). Settings › ID numbers lists the organization's identifier types and edits or makes one, with the server's confirmations asked first. Review fixes with tests: the form can't change while a save is on its way, focus moves to each new question, `too_many_records` shows the server's reason, an empty question is shown as a refusal, field limits match core.
+- Decisions: none
+- Review: full (task marked risky). One independent review: no security or data-loss hole; 5 should-fix (3 fixed here, 2 with the notes filed as S-103, which also covers the same two problems in TemplateEditor.tsx and a server report that asks about published records on every save of a public type).
+- Gate: PASS · tests_passing 5820 on main as of 15:19 CT; code that reached main during the gate was merged and typecheck, lint, Prettier and the admin settings tests re-run · baseline raised to 5870 (main's 5856 plus this branch's 14 tests) · npm audit clean
+- Next: T-041a (custom roles, also built before the sprint and missing its note on main), T-047b
+
 ## 2026-11-30 15:41 CT — W17 — S-085a System settings: the approval step's switch
 - Result: built, not reviewed (Stage 2 found no built branch ready, so one ready task was built)
 - What changed: a Publishing tab in System settings shows whether records are reviewed before they are published and turns the step on or off, confirmed in the page, with a recent sign-in when the server asks. Branch autopilot/S-085a (9b27defd), base main. S-085 split into S-085a and S-085b (the record screens, after T-035b2 and T-049).
