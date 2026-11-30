@@ -207,3 +207,77 @@ describe("one stored page on its own (T-084d3)", () => {
     expect(validateSitePage("no").ok).toBe(false);
   });
 });
+
+describe("the collection blocks (T-085a)", () => {
+  const one = (block: Record<string, unknown>) => ({ pages: [page({ blocks: [block] })] });
+  const blockOf = (block: Record<string, unknown>) => {
+    const result = validateSitePages(one(block));
+    return result.ok ? result.value.pages[0]?.blocks[0] : undefined;
+  };
+
+  it("accepts each kind, with its optional parts left out or given", () => {
+    const record = newRecordId();
+    expect(blockOf({ type: "search" })).toEqual({ type: "search" });
+    expect(blockOf({ type: "search", label: " Search the letters " })).toEqual({
+      type: "search",
+      label: "Search the letters",
+    });
+    expect(blockOf({ type: "facets" })).toEqual({ type: "facets" });
+    expect(blockOf({ type: "facets", heading: "Browse by decade" })).toEqual({
+      type: "facets",
+      heading: "Browse by decade",
+    });
+    expect(blockOf({ type: "items", recordId: record, count: 12 })).toEqual({
+      type: "items",
+      recordId: record,
+      count: 12,
+    });
+    expect(blockOf({ type: "tree", recordId: record })).toEqual({ type: "tree", recordId: record });
+    expect(
+      blockOf({ type: "featured", recordId: record, description: "A brass lantern", caption: "c" }),
+    ).toEqual({ type: "featured", recordId: record, description: "A brass lantern", caption: "c" });
+    expect(blockOf({ type: "recent", count: 6 })).toEqual({ type: "recent", count: 6 });
+    expect(blockOf({ type: "recent", heading: "New this month", count: 1 })).toEqual({
+      type: "recent",
+      heading: "New this month",
+      count: 1,
+    });
+  });
+
+  it("refuses bad counts, records, descriptions, labels and extra keys", () => {
+    const record = newRecordId();
+    expect(codes(one({ type: "items", recordId: record, count: 0 }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "items", recordId: record, count: 49 }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "items", recordId: record, count: 2.5 }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "items", recordId: record }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "recent", count: 13 }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "recent", count: "6" }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "tree", recordId: "not-an-id" }))).toEqual(["invalid_record"]);
+    expect(codes(one({ type: "featured", recordId: record }))).not.toEqual([]);
+    expect(codes(one({ type: "featured", recordId: record, description: "" }))).not.toEqual([]);
+    expect(codes(one({ type: "search", label: "x".repeat(61) }))).not.toEqual([]);
+    expect(codes(one({ type: "search", label: "<b>bold</b>\u0007" }))).not.toEqual([]);
+    expect(codes(one({ type: "facets", count: 3 }))).toContain("unknown_key");
+    expect(codes(one({ type: "search", recordId: record }))).toContain("unknown_key");
+    expect(codes(one({ type: "map" }))).toEqual(["unknown_block"]);
+  });
+
+  it("names its records among the pages' records", () => {
+    const [a, b, c] = [newRecordId(), newRecordId(), newRecordId()];
+    const result = validateSitePages({
+      pages: [
+        page({
+          blocks: [
+            { type: "items", recordId: a, count: 3 },
+            { type: "tree", recordId: b },
+            { type: "featured", recordId: c, description: "A kettle" },
+            { type: "recent", count: 3 },
+          ],
+        }),
+      ],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect([...pageRecordIds(result.value)].sort()).toEqual([a, b, c].sort());
+  });
+});
