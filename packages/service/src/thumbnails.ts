@@ -52,6 +52,7 @@ import {
   procMemory,
   spawnDecoder,
   type DecodeCheck,
+  type RegionJob,
   type ThumbnailAnswer,
   type ThumbnailJob,
 } from "./thumbnail-worker.js";
@@ -114,6 +115,11 @@ export type ThumbnailSource = Uint8Array | { readonly fd: number };
 export interface ThumbnailRenderer {
   /** Renders a thumbnail of the file, decoded as `format`, to fit `box`. */
   render(format: string, source: ThumbnailSource, box: number): Promise<RenderResult>;
+  /**
+   * Renders a region of the file scaled to an exact size (IIIF, T-058c2),
+   * in the same decoder processes, queue, limits and memory cap.
+   */
+  renderRegion?(format: string, source: ThumbnailSource, region: RegionJob): Promise<RenderResult>;
   /** How many decoder processes it has started (one a job, two for a job killed once). */
   processesStarted(): number;
   /** Kills the decoder process; jobs still waiting are answered `busy`. */
@@ -398,6 +404,23 @@ export function createThumbnailRenderer(options: ThumbnailRendererOptions = {}):
       }
       return new Promise<RenderResult>((resolve) => {
         queue.push({ job: { id: nextId++, format, box }, source, done: resolve });
+        next();
+      });
+    },
+    renderRegion(
+      format: string,
+      source: ThumbnailSource,
+      region: RegionJob,
+    ): Promise<RenderResult> {
+      if (closed || queue.length >= maxQueued || now() < pausedUntil) {
+        return Promise.resolve({ ok: false, code: "busy" } as const);
+      }
+      return new Promise<RenderResult>((resolve) => {
+        queue.push({
+          job: { id: nextId++, format, box: 0, region: Object.freeze({ ...region }) },
+          source,
+          done: resolve,
+        });
         next();
       });
     },
