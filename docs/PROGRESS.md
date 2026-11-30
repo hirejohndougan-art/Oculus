@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:08 CT — W18 — S-060a, S-060b, S-060c Security follow-ups from the Phase 2 review (Stage 2)
+- Result: done (reviewed and merged, the three together as SPRINT.md says)
+- What changed: merged Chat R's autopilot/S-060a, -b and -c (2026-11-25) through integrate-S-060. S-060b's stream counting was refitted onto main's `StreamCounter` (T-058a moved it): `counted()` wraps `StreamCounter.wrap` and adds the session watch. Review fixes with tests: the attach's session check is a read (`sessionIsUsable`) after the person's row is held, not an update that kept the session's row locked; a restore the check refuses still ends the backup's sign-ins, and the second-stop message says when they were not ended.
+- Decisions: D-097's S-060c amendment corrected (no "marked unusable" exists); no new entry
+- Review: full. Independent subagent on the merged diff: no must-fix; two should-fix (the attach's lock on the session row, ahead of the person's row; the restore's sign-out only after a passing check, in its own later transaction), the first fixed, the second narrowed and its remaining window filed as S-094 with five smaller notes. Checked and sound: the refit (the watch released on every ending, nothing counted for a stream never opened), no other staff transfer route, no other writer of templates, mappings or identifier types, the limiter's bound, HSTS only on the admin's https origin. S-060d (filed by Chat R) carried to main's roadmap.
+- Gate: PASS · tests_passing GATECOUNT · npm audit clean
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 16:05 CT — W13 (second session) — T-035a The approval step setting, and publishing only reviewed records while it is on (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-035a (W4's autopilot/T-035a with main). Review fix: `changeWorkflowState` read the approval step without holding it, so a publish that read "off" could commit after a system manager turned the step on; `approvalRequired` now locks the organization's row `FOR SHARE` and turning the step on or off waits for publishes in flight (an ordered two-connection test fails without it). D-137 amended with that. The migration is 0120 on main (0080 on its branch; main had reached 0117).
