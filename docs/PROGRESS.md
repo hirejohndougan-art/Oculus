@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 02:42 CT — W4 (sprint) — S-034d Desktop: pgpass read by Oculus, and leftover roles from an interrupted `desktop:database`
+- Result: built, not reviewed (branch autopilot/S-034d, 1709126)
+- What changed: `passwordFromEnvironment` (packages/db/src/password-file.ts) gives the driver PGPASSWORD or the pgpass file's first matching line (pgpass module's parser; pg's deprecated path, and its last-match quirk, no longer used); `desktop:database` recognises an unfinished earlier run's empty roles and database and, on `yes`, removes them and starts again.
+- Decisions: D-127 (new dependency: pgpass 1.0.5, MIT)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 605 passed, desktop tests 80 passed, typecheck, lint and licenses clean
+- Next: S-034e. For John: nothing.
+
 ## 2026-11-30 02:39 CT — W3 (sprint) — T-012b Require `templateKey` in core
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-012b (a8f59c3): `CatalogRecord.templateKey` and `NewRecordInput.templateKey` required (`template_key_required`); `TemplateLookup`/`TemplateSource` removed, so `effectiveRecord`, `publicOutput` and `staleLinkLabels` take only a registry; `legacyRecords` and the keyless identifier rule gone; db's publish snapshot uses `indexTemplates`; dead keyless branches removed in db and service; core fixtures name their template, new `template-registry.fixtures.ts`. Tests deleted as lookup-only: effective.attacks (shared object mutated between calls, throwing lookup, record changed inside the lookup), effective.test (template asked once per record, the lookup-call count in the linearity test), public-output.attacks (templateFor sees current records), public-output.kept.attacks (templateFor editing the list), link-label-report (another organization's template from a lookup, a throwing lookup); each replaced by a registry-refusal test where it still applied.
