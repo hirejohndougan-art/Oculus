@@ -233,6 +233,31 @@ describe("Changes waiting for approval (T-049)", () => {
     expect(post?.body).toEqual({ reason: "Checked the object." });
     expect(post?.headers["x-oculus-site"]).toBe(SITE_1);
     expect(await within(section).findByText("No changes are waiting for approval.")).toBeTruthy();
+    // The row is gone: what happened is said in a status message, and focus
+    // is on the section's heading, not lost with the button.
+    expect(within(section).getByRole("status").textContent).toContain(
+      "Approved and published: the change of An invented lantern",
+    );
+    expect(document.activeElement).toBe(
+      within(section).getByRole("heading", { name: "Changes waiting for approval" }),
+    );
+  });
+
+  it("lists a change of a record that belongs to no site, and names whose change each button decides", async () => {
+    server(
+      {
+        ...EMPTY_QUEUE,
+        "GET /api/proposals": [200, { changes: [{ ...CHANGE, siteId: null }] }],
+      },
+      true,
+    );
+    renderAt(`/sites/${SITE_1}/review`);
+    const section = await screen.findByRole("region", { name: "Changes waiting for approval" });
+    const group = await within(section).findByRole("group", {
+      name: `Decide the change of ${CHANGE.recordTitle}`,
+    });
+    expect(within(group).getByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(within(group).getByRole("button", { name: "Reject" })).toBeTruthy();
   });
 
   it("says why a decision was refused", async () => {
@@ -241,8 +266,8 @@ describe("Changes waiting for approval (T-049)", () => {
         ...EMPTY_QUEUE,
         "GET /api/proposals": [200, { changes: [CHANGE] }],
         [`POST /api/proposals/${CHANGE.id}/reject`]: [
-          422,
-          { error: "invalid", issues: [{ code: "not_pending", path: ["changeId"] }] },
+          409,
+          { error: "not_pending", issues: [{ code: "not_pending", path: ["changeId"] }] },
         ],
       },
       true,
