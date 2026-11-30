@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:02 CT — W4 (sprint) — T-066a Deed scans: storage, service and staff API
+- Result: built, not reviewed (branch autopilot/T-066a, d0751b2, on autopilot/T-018b); T-066 split into T-066a to T-066c
+- What changed: migration 0075 (`accession_files`, `accession_file_events`, the `stored_contents` and `stored_content_events` views, `stored_content_kept` keeping deed scans); db accession-files.ts; service operations to attach, list, read and remove an accession's files and the item's `deedOfGift` panel; staff API routes; quotas, virus scans and the purge count both kinds of file.
+- Decisions: D-130
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 240 tests passed in the affected suites, typecheck and lint clean
+- Next: T-066c (signing in the change log); T-066b after T-073. For John: the deed scans follow the current org-wide donor rule until Q-13 is answered.
+
 ## 2026-11-30 03:02 CT — W5 — T-077 Decision: themes are data only
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-077 (a10dfe1): D-132 and `packages/core/src/themes.ts` (the theme format, the install check with WCAG contrast, tests).
