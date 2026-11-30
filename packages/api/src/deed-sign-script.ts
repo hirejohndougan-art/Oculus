@@ -10,7 +10,9 @@
  * hidden `d.<block>` field as `{ kind: "drawn", width, height, strokes }`:
  * whole-number points in a 1000 × 300 box, within D-150's limits (64
  * strokes, 2,000 points a stroke, 10,000 in all; a tap of one point isn't a
- * stroke). It never reads or sends anything else, adds no network request
+ * stroke). While something is drawn the typed name isn't required (it is
+ * again once the drawing is cleared), and a drawing sent back with a form
+ * shown again is drawn again. It never reads or sends anything else, adds no network request
  * and runs no code from the page. The typed name stays beside it: without
  * the script, or for anyone who can't draw, the form works as before
  * (WCAG 2.1 AA).
@@ -35,6 +37,11 @@ export const SIGN_SCRIPT = `"use strict";
     box.appendChild(clear);
     var ctx = canvas.getContext("2d");
     var strokes = [], current = null, points = 0;
+    // The typed name: needed only while nothing is drawn.
+    var typed = document.getElementById("a." + block);
+    var needed = typed !== null && typed.required;
+    var hint = box.parentNode.querySelector("[data-sign-hint]");
+    if (hint) hint.textContent = "Draw your signature above, or type your full name to sign.";
     function at(event) {
       var r = canvas.getBoundingClientRect();
       var x = Math.round(((event.clientX - r.left) / r.width) * WIDTH);
@@ -59,7 +66,27 @@ export const SIGN_SCRIPT = `"use strict";
       var kept = [];
       for (var s = 0; s < strokes.length; s++) if (strokes[s].length >= 4) kept.push(strokes[s]);
       field.value = kept.length === 0 ? "" : JSON.stringify({ kind: "drawn", width: WIDTH, height: HEIGHT, strokes: kept });
+      if (needed) typed.required = kept.length === 0;
     }
+    // A drawing sent back with a form shown again (after a problem) is drawn again.
+    try {
+      var back = field.value === "" ? null : JSON.parse(field.value);
+      if (back && back.width === WIDTH && back.height === HEIGHT && Array.isArray(back.strokes)) {
+        for (var k = 0; k < back.strokes.length && k < MAX_STROKES; k++) {
+          var one = back.strokes[k];
+          if (!Array.isArray(one) || one.length < 4 || points + one.length / 2 > MAX_POINTS) continue;
+          var copy = [];
+          for (var q = 0; q + 1 < one.length && q < MAX_STROKE * 2; q += 2) {
+            if (typeof one[q] === "number" && typeof one[q + 1] === "number") copy.push(one[q], one[q + 1]);
+          }
+          if (copy.length >= 4) { strokes.push(copy); points += copy.length / 2; }
+        }
+      }
+    } catch (e) {
+      strokes = [];
+    }
+    draw();
+    save();
     canvas.addEventListener("pointerdown", function (event) {
       if (strokes.length >= MAX_STROKES || points >= MAX_POINTS) return;
       event.preventDefault();

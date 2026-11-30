@@ -268,6 +268,15 @@ describe("sending the form", () => {
       "198.51.100.31",
     );
     expect(broken.statusCode).toBe(422);
+    // A drawing sent with a form shown again comes back with it, to be drawn again.
+    const again = await post(
+      `/deed-of-gift/${templateId}`,
+      good(seal, { "d.donor-signature": drawn, "a.ownership": "" }),
+      "198.51.100.32",
+    );
+    expect(again.statusCode).toBe(422);
+    expect(again.body).toContain(`value="${drawn.replaceAll('"', "&quot;")}"`);
+    expect(broken.body).toMatch(/name="d\.donor-signature"\s+value=""/);
   });
 
   it("takes at most five forms an hour from one address", async () => {
