@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 02:24 CT — W4 (sprint) — S-034c Desktop: settings folder permissions, a restore that can't hang, old backups pruned
+- Result: built, not reviewed (branch autopilot/S-034c, f83b640)
+- What changed: split S-034 into S-034c to S-034f. `checkSettingsFolder` refuses (POSIX) a settings folder, desktop.json or key that another account owns or others can write, checking every folder above (sticky ones allowed); `writeAll` no longer hangs on a pipe destroyed while full, and both tool runners destroy the tool's input when it exits; the launcher keeps only the newest `keepUpdateBackups` (default 5) of its own before-update backups.
+- Decisions: D-126
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); desktop and backup tests 163 passed, typecheck and lint clean
+- Next: S-034d, S-034e. S-034f needs a real Windows 11 computer. For John: nothing.
+
 ## 2026-11-25 17:30 CT — manual (Chat S) — S-064 Change-log gaps
 
 - Result: done
