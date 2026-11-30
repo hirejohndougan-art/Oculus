@@ -55,6 +55,8 @@ import {
   effectiveTheme,
   isPageAddress,
   isRecordId,
+  redirectFromPath,
+  redirectTarget,
   validateSiteHeaderFooter,
   validateSiteMenus,
   validateSitePage,
@@ -72,6 +74,7 @@ import {
   readPublicRecordFiles,
   readPublicSiteLook,
   readPublicSitePage,
+  readPublicSiteRedirect,
   type Database,
   type PublicSiteLook,
   type PublicFile,
@@ -80,7 +83,14 @@ import {
 import { shownScanState, type FileStore } from "@oculus/service";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
-import { html, pageReply, wantsPage, type PageReply, type SafeHtml } from "./pages.js";
+import {
+  html,
+  pageReply,
+  redirectReply,
+  wantsPage,
+  type PageReply,
+  type SafeHtml,
+} from "./pages.js";
 import {
   clientKey,
   originOf,
@@ -808,6 +818,50 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /** Where the site's old link `path` now goes; "unavailable" when it can't be read now. */
+  const readRedirect = async (
+    site: PublicSite,
+    path: string,
+  ): Promise<{ readonly to: string } | undefined | "unavailable"> => {
+    if (!slots.take()) return "unavailable";
+    try {
+      const to = await readPublicSiteRedirect(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        path,
+        timeLimit,
+      );
+      return to === undefined ? undefined : { to };
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "readPublicSiteRedirect",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
+  /**
+   * The site's redirect for the request's path (T-088a, D-167), whatever
+   * the request accepts: a redirect reply, `undefined` when there's none,
+   * "unavailable" when it can't be read now. A stored target core no
+   * longer accepts is never sent.
+   */
+  const redirectFor = async (
+    site: PublicSite,
+    url: string | undefined,
+  ): Promise<PageReply | undefined | "unavailable"> => {
+    const path = url === undefined ? undefined : redirectFromPath(url);
+    if (path === undefined || path === "/") return undefined;
+    const found = await readRedirect(site, path);
+    if (found === undefined || found === "unavailable") return found;
+    return redirectTarget(found.to) === found.to ? redirectReply(found.to) : undefined;
+  };
+
   const siteOf = (request: OculusRequest): PublicSite => {
     const origin = originOf(request);
     const site = origin === undefined ? undefined : byOrigin.get(origin);
@@ -910,7 +964,7 @@ export function publicPages(options: PublicPageOptions): {
       },
     },
     async notFoundPage(request) {
-      if (!wantsPage(request.accept)) return undefined;
+      const wantsHtml = wantsPage(request.accept);
       let origin: string | undefined;
       try {
         const url = new URL(`${request.protocol}://${request.host}`);
@@ -922,6 +976,11 @@ export function publicPages(options: PublicPageOptions): {
       if (site === undefined) return undefined;
       // Braked like every public read; past it, the plain JSON 404.
       if (!limiter.take(clientKey(request.ip), "public")) return undefined;
+      // Data, not a page: only an old link's redirect (T-088a), else the JSON 404.
+      if (!wantsHtml) {
+        const moved = await redirectFor(site, request.url);
+        return moved === "unavailable" ? undefined : moved;
+      }
       const stored = await read(site);
       // The site's name can't be read: the plain JSON 404 rather than a half page.
       if (stored === undefined) return undefined;
@@ -941,7 +1000,10 @@ export function publicPages(options: PublicPageOptions): {
           }
         }
       }
-      return notFoundPage(look);
+      // An old link the site redirects (T-088a, D-167): after its own pages.
+      const moved = await redirectFor(site, request.url);
+      if (moved === "unavailable") return undefined;
+      return moved ?? notFoundPage(look);
     },
   };
 }

@@ -497,6 +497,7 @@ function addRoute(
         // A page (pages.ts): exactly the page headers, whatever the handler set.
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
         pageReplies.add(request);
+        if (page.location !== undefined) void reply.header("location", page.location);
         return reply.code(page.status).send(page.body);
       }
       if (file !== undefined) {
@@ -899,6 +900,9 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
             return reply.code(404).send({ error: "not_found" });
           }
           pageReplies.add(request);
+          // A site's redirect from an old link (T-088a, D-167): its target
+          // was checked again when the reply was made (`redirectReply`).
+          if (page.location !== undefined) void reply.header("location", page.location);
           return reply.code(page.status).send(page.body);
         },
         () => reply.code(404).send({ error: "not_found" }),
