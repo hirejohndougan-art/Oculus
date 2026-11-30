@@ -23,6 +23,7 @@ export function IntakeNav() {
   const links: [string, string][] = [
     ["/intake/accessions", "Accessions"],
     ["/intake/deeds", "Deeds of gift"],
+    ["/intake/donor-links", "Donor links"],
     ["/intake/donors", "Donors"],
   ];
   return (

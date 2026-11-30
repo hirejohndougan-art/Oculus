@@ -90,7 +90,7 @@ describe("the Intake links", () => {
       within(nav)
         .getAllByRole("link")
         .map((l) => l.getAttribute("href")),
-    ).toEqual(["/intake/accessions", "/intake/deeds", "/intake/donors"]);
+    ).toEqual(["/intake/accessions", "/intake/deeds", "/intake/donor-links", "/intake/donors"]);
     cleanup();
     server({ "GET /api/accessions": [403, { error: "not_permitted" }] });
     renderAt("/");

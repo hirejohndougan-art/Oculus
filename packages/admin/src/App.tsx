@@ -41,6 +41,7 @@ import {
 import { Accessions } from "./intake/Accessions";
 import { EditAccession, NewAccession } from "./intake/AccessionEditor";
 import { Deeds } from "./intake/Deeds";
+import { DonorLinks } from "./intake/DonorLinks";
 import { Donor, Donors } from "./intake/Donors";
 import { Audit } from "./people/Audit";
 import { Invite } from "./people/Invite";
@@ -163,6 +164,7 @@ export const ROUTES: RouteObject[] = [
           { path: "intake/accessions/new", element: <NewAccession /> },
           { path: "intake/accessions/:accessionId", element: <EditAccession /> },
           { path: "intake/deeds", element: <Deeds /> },
+          { path: "intake/donor-links", element: <DonorLinks /> },
           { path: "intake/donors", element: <Donors /> },
           { path: "intake/donors/:agentId", element: <Donor /> },
           // People, roles and the audit trail (T-048).
