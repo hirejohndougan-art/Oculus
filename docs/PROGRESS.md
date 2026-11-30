@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 12:02 CT — W7 — T-088h3a Public submissions: the staff routes and the screen
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088h3 split into T-088h3a and T-088h3b. Staff routes to list (by status, in pages), read and mark a site's Public submissions; Sites › Public submissions in the admin for the site's managers. Branch autopilot/T-088h3a (96007c54), base autopilot/T-088h1.
+- Decisions: D-173 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api staff-api.submissions, all of packages/admin; typecheck, lint, Prettier clean
+- Next: T-088h3b (form blocks in the Pages tab)
+
 ## 2026-11-30 12:02 CT — W6 — T-088i1 Exhibits: in the pages document, checked by core, drawn on the public host
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: T-088i split into T-088i1 and T-088i2. An exhibit is a cover page and an ordered list of the site's pages, kept in the pages document; core checks it; migration 0111 gives the public page its exhibit; the cover shows the summary, days and the exhibit's menu, each page its place with previous and next; the Pages tab keeps exhibits on save. Branch autopilot/T-088i1 (16ee11c), base autopilot/T-086a.
