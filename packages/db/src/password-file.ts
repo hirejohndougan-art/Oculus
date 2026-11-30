@@ -52,7 +52,13 @@ export interface PasswordLookup {
 async function passwordFileLines(): Promise<string[] | undefined> {
   const file = helper.getFileName(process.env);
   try {
-    if (!helper.usePgPass(await stat(file), file)) return undefined;
+    // The module's own check (usePgPass) also refuses whenever PGPASSWORD
+    // exists, even empty; this is its file rule alone, as libpq's: a plain
+    // file no one else may read (no check on Windows).
+    const stats = await stat(file);
+    if (process.platform !== "win32" && (!stats.isFile() || (stats.mode & 0o077) !== 0)) {
+      return undefined;
+    }
     return (await readFile(file, "utf8")).split(/\r?\n/);
   } catch {
     return undefined;
@@ -75,23 +81,33 @@ function firstMatch(lines: readonly string[], info: PasswordLookup): string | un
   return undefined;
 }
 
+/** The socket folders PostgreSQL builds use by default (libpq's DEFAULT_PGSOCKET_DIR). */
+const DEFAULT_SOCKET_FOLDERS: ReadonlySet<string> = new Set([
+  "/tmp",
+  "/var/run/postgresql",
+  "/run/postgresql",
+]);
+
 /**
  * The password for a connection that has none of its own, or undefined.
  * The driver calls this with its connection parameters, only once the
- * server asks for a password. For a Unix-domain socket (a host that is a
- * folder) an entry for `localhost` also matches, as in libpq.
+ * server asks for a password. A Unix-domain socket in one of the usual
+ * default folders is looked up as `localhost`, as libpq does for its own
+ * default; `PGPASSWORD` set but empty counts as not set.
  */
 export async function passwordFromEnvironment(info: PasswordLookup): Promise<string | undefined> {
   // This process's environment, as the pgpass module reads PGPASSFILE there.
+  // Empty is unset, as in libpq.
   const given = process.env.PGPASSWORD;
-  if (given !== undefined) return given;
+  if (given !== undefined && given !== "") return given;
   const lines = await passwordFileLines();
   if (lines === undefined) return undefined;
-  const found = firstMatch(lines, info);
-  if (found !== undefined) return found;
+  // One pass, first match, as libpq: a socket in one of the usual default
+  // folders is looked up as `localhost` (libpq does so for its compiled-in
+  // folder only), any other socket folder by its own path (Stage 2 review:
+  // two passes let a `*` line win over the `localhost` one, and sent a
+  // `localhost` password to any socket).
   const host = info.host;
-  if (host !== undefined && (host.startsWith("/") || host.startsWith("@"))) {
-    return firstMatch(lines, { ...info, host: "localhost" });
-  }
-  return undefined;
+  const usual = host !== undefined && DEFAULT_SOCKET_FOLDERS.has(host.replace(/\/+$/, "") || "/");
+  return firstMatch(lines, usual ? { ...info, host: "localhost" } : info);
 }

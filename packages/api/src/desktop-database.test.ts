@@ -24,7 +24,7 @@ import {
   Sql,
 } from "@oculus/db";
 import { runDesktop } from "./desktop-cli.js";
-import { runDesktopDatabase } from "./desktop-database-cli.js";
+import { SETUP_LOCK, runDesktopDatabase } from "./desktop-database-cli.js";
 import {
   addPgpassEntries,
   addressFor,
@@ -542,6 +542,61 @@ describe("npm run desktop:database, then npm run desktop", () => {
     expect(await run.done).toBe(1);
     expect(run.lines.join("\n")).toContain(`"t034d_full" isn't empty`);
     expect(await present(n)).toEqual(["database", "t034d_full_owner"]);
+  });
+
+  it("checks the leftovers again after yes, and removes nothing that changed meanwhile (Stage 2 review)", async () => {
+    const n = { database: "t034d_race", owner: "t034d_race_owner", writer: "t034d_race_app" };
+    await asAdmin([sql`CREATE ROLE t034d_race_owner LOGIN`, sql`CREATE ROLE t034d_race_app LOGIN`]);
+    await createDatabase(adminUrlFor("postgres"), n.database);
+    await asAdmin([sql`ALTER DATABASE t034d_race OWNER TO t034d_race_owner`]);
+    const lines: string[] = [];
+    const list = [ADMIN_PASSWORD];
+    const code = await runDesktopDatabase({
+      env: env(),
+      ask: async (question: string) => {
+        if (question.startsWith("Remove it and start again?")) {
+          // Another run (or a person) puts something in it while the question waits.
+          await asAdmin([sql`CREATE TABLE public.notes (body text)`], n.database);
+          return "yes";
+        }
+        return list.shift();
+      },
+      out: (l) => lines.push(l),
+      err: (l) => lines.push(`ERR ${l}`),
+      names: n,
+    });
+    expect(code).toBe(1);
+    expect(lines.join("\n")).toContain("changed while you were answering");
+    expect(await present(n)).toEqual(["database", "t034d_race_app", "t034d_race_owner"]);
+  });
+
+  it("runs once at a time: a second window waits for the first, and a dead run's lock is taken over (Stage 2 review)", async () => {
+    // A lock held by a running process (this test's parent).
+    writeFileSync(join(folder, SETUP_LOCK), String(process.ppid));
+    const first = answers([ADMIN_PASSWORD]);
+    const lines: string[] = [];
+    const code = await runDesktopDatabase({
+      env: env(),
+      ask: first.ask,
+      out: (l) => lines.push(l),
+      err: (l) => lines.push(`ERR ${l}`),
+      names: names("lock"),
+    });
+    expect(code).toBe(1);
+    expect(first.asked).toEqual([]);
+    expect(lines.join("\n")).toContain("Another window is already setting up");
+    // One left by a process that has ended: taken over, and released after.
+    writeFileSync(join(folder, SETUP_LOCK), "2147483646");
+    const second = answers([undefined]);
+    await runDesktopDatabase({
+      env: env(),
+      ask: second.ask,
+      out: () => undefined,
+      err: () => undefined,
+      names: names("lock"),
+    });
+    expect(second.asked.length).toBe(1);
+    expect(existsSync(join(folder, SETUP_LOCK))).toBe(false);
   });
 
   it("refuses when desktop.json already names a database, before asking anything", async () => {

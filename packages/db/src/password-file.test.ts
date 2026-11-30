@@ -67,17 +67,28 @@ describe("passwordFromEnvironment", () => {
     },
   );
 
-  it("matches localhost for a Unix-domain socket, as libpq does, after the folder itself", async () => {
+  it("looks a socket in a usual default folder up as localhost, first match, as libpq (Stage 2 review)", async () => {
     const socket = { ...info, host: "/run/postgresql" };
     passwordFile("localhost:5432:oculus:oculus_app:local\n");
     expect(await passwordFromEnvironment(socket)).toBe("local");
-    passwordFile(
-      "/run/postgresql:5432:oculus:oculus_app:by-folder\nlocalhost:5432:oculus:oculus_app:local\n",
-    );
-    expect(await passwordFromEnvironment(socket)).toBe("by-folder");
+    // First match wins in one pass: the localhost line, not a later `*` one.
+    passwordFile("localhost:5432:oculus:oculus_app:right\n*:*:*:*:other\n");
+    expect(await passwordFromEnvironment(socket)).toBe("right");
+    expect(await passwordFromEnvironment({ ...info, host: "/var/run/postgresql/" })).toBe("right");
+    // Another socket folder is looked up by its own path: no localhost password goes to it.
+    passwordFile("localhost:5432:oculus:oculus_app:local\n");
+    expect(await passwordFromEnvironment({ ...info, host: "/tmp/other-cluster" })).toBeUndefined();
+    passwordFile("/tmp/other-cluster:5432:oculus:oculus_app:own\n");
+    expect(await passwordFromEnvironment({ ...info, host: "/tmp/other-cluster" })).toBe("own");
     // Not for a TCP host.
     passwordFile("localhost:5432:oculus:oculus_app:local\n");
     expect(await passwordFromEnvironment(info)).toBeUndefined();
+  });
+
+  it("takes an empty PGPASSWORD as unset, as libpq does", async () => {
+    passwordFile("*:*:*:*:from-file\n");
+    process.env.PGPASSWORD = "";
+    expect(await passwordFromEnvironment(info)).toBe("from-file");
   });
 });
 
@@ -117,8 +128,12 @@ describe("a connection with its password in the password file", () => {
   });
 
   it("signs in with it, with no deprecation warning from pg", async () => {
-    // The test server listens on a socket only: libpq's localhost rule.
-    passwordFile(`localhost:*:*:postgres:${PASSWORD}\n`);
+    // The test server listens on a socket in a folder of its own, not a
+    // usual default one, so (as in libpq) its line names that folder.
+    // (This line said localhost before the Stage 2 review: only libpq's
+    // default socket folder is looked up as localhost.)
+    const socketFolder = new URL(server.url).searchParams.get("host") ?? "";
+    passwordFile(`${socketFolder.replace(/:/g, "\\:")}:*:*:postgres:${PASSWORD}\n`);
     const db = openDatabase(server.url, { max: 1 });
     try {
       const rows = await db.rows<{ one: number }>(sql`SELECT 1 AS one`);

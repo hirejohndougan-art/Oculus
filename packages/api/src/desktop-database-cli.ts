@@ -25,7 +25,9 @@
  *
  * Exit codes: 0 done, 1 refused or failed, 2 usage.
  */
+import { closeSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   createDatabase,
@@ -123,8 +125,90 @@ async function formatted(
   });
 }
 
-/** Runs the helper; returns the exit code. */
+/** The lock file that keeps two runs of the helper apart (Stage 2 review of S-034d). */
+export const SETUP_LOCK = "desktop-database.lock";
+
+/**
+ * Takes the settings folder's setup lock: a file made only if it isn't
+ * there (`wx`), holding this process's ID. One left by a process that has
+ * ended is taken over; one held by a running process isn't, so a second
+ * window (`start-oculus.cmd` double-clicked on first run) can't take the
+ * first one's fresh database for a leftover and drop it. Returns the
+ * release, or undefined when another run holds it.
+ */
+export function takeSetupLock(folder: string): (() => void) | undefined {
+  const path = join(folder, SETUP_LOCK);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fd = openSync(path, "wx", 0o600);
+      try {
+        writeSync(fd, String(process.pid));
+      } finally {
+        closeSync(fd);
+      }
+      return () => {
+        try {
+          unlinkSync(path);
+        } catch {
+          // Already gone: nothing to release.
+        }
+      };
+    } catch (error) {
+      if ((error as { code?: unknown }).code !== "EEXIST") throw error;
+      let holder = Number.NaN;
+      try {
+        holder = Number(readFileSync(path, "utf8").trim());
+      } catch {
+        // Unreadable: taken as held.
+      }
+      if (Number.isSafeInteger(holder) && holder > 0 && holder !== process.pid) {
+        try {
+          process.kill(holder, 0);
+          return undefined;
+        } catch (signal) {
+          // EPERM: running, someone else's. Anything else: ended.
+          if ((signal as { code?: unknown }).code === "EPERM") return undefined;
+        }
+      } else if (!Number.isSafeInteger(holder) || holder <= 0) {
+        return undefined;
+      }
+      try {
+        unlinkSync(path);
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Runs the helper; returns the exit code. One run at a time per settings folder. */
 export async function runDesktopDatabase(options: DesktopDatabaseOptions): Promise<number> {
+  const platform = options.platform ?? process.platform;
+  const home = options.home ?? homedir();
+  let release: (() => void) | undefined;
+  try {
+    const folder = settingsFolder(platform, options.env, home);
+    ensureSettingsFolder(folder);
+    release = takeSetupLock(folder);
+    if (release === undefined) {
+      options.err(
+        "Another window is already setting up Oculus's database. Finish or close it, then run this again. Nothing was changed.",
+      );
+      return 1;
+    }
+  } catch (error) {
+    if (!(error instanceof DesktopError)) throw error;
+    // The run itself says what's wrong with the folder.
+  }
+  try {
+    return await runUnlocked(options);
+  } finally {
+    release?.();
+  }
+}
+
+async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
   const { env, ask } = options;
   const platform = options.platform ?? process.platform;
   const home = options.home ?? homedir();
@@ -244,6 +328,15 @@ export async function runDesktopDatabase(options: DesktopDatabaseOptions): Promi
         return 1;
       }
       try {
+        // Checked again now the person has answered: what was found may
+        // have changed while the question waited.
+        const again = await leftoverProblems(admin, adminInDatabase, adminUser, names);
+        if (again.length > 0) {
+          err(
+            `${listed} changed while you were answering (${again.join("; ")}). Nothing was changed.`,
+          );
+          return 1;
+        }
         await removeLeftovers(admin, adminUrl, names);
       } catch {
         err(
@@ -406,7 +499,6 @@ async function resume(
   return firstSetup(ownerAddress, env, ask, out, err, finished);
 }
 
-/** Drops what this run made, so it can be run again. */
 /**
  * Why what PostgreSQL already has under Oculus's names isn't simply an
  * earlier, unfinished run's (S-034d, item 10), or [] when it is and can be
@@ -451,7 +543,7 @@ async function leftoverProblems(
   const elsewhere = await admin.rows<{ name: string }>(sql`
     WITH oculus AS (SELECT (SELECT oid FROM pg_database WHERE datname = ${names.database}) AS oid)
     SELECT DISTINCT a.rolname AS name
-    FROM pg_shdepend d JOIN pg_authid a ON a.oid = d.refobjid, oculus
+    FROM pg_shdepend d JOIN pg_roles a ON a.oid = d.refobjid, oculus
     WHERE d.refclassid = 'pg_authid'::regclass
       AND a.rolname IN (${names.owner}, ${names.writer})
       AND d.deptype <> 'p'
@@ -504,6 +596,7 @@ async function removeLeftovers(
   await formatted(admin, "DROP ROLE IF EXISTS %I", [names.owner]);
 }
 
+/** Drops what this run made, so it can be run again. */
 async function undo(
   admin: Database,
   adminUrl: string,
