@@ -444,7 +444,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       const known = knownKeyIds(key, env);
       if (sealedWith.some((id) => !known.has(id))) {
         err(
-          `The secret key in use (${env[SECRET_KEY_VARIABLE] ? "OCULUS_SECRET_KEY" : join(folder, "secret-key")}) isn't the one people's two-step sign-in was set up with. Put the right key back from your backup; starting with this one would lock them out.`,
+          `The secret key in use (${env[SECRET_KEY_VARIABLE] ? "OCULUS_SECRET_KEY" : join(folder, "secret-key")}) isn't the one people's two-step sign-in was set up with. Put the right key back from your backup; starting with this one would lock them out. If it's truly lost, "npm run desktop:second-step-reset" (on Windows "node packages\\api\\dist\\desktop-second-step-reset-cli.js") resets everyone's two-step sign-in; see DESKTOP.md.`,
         );
         return 1;
       }
