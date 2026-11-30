@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:33 CT — W4 (sprint) — T-058c3 IIIF Image API: the public routes
+- Result: built, not reviewed (branch autopilot/T-058c3, ea98af2; base T-058c2 + T-058a)
+- What changed: public `/records/:id/files/:fileId/iiif` (303), `/iiif/info.json` and `/iiif/:region/:size/:rotation/:quality.:format` behind the download route's checks; `iiifImageReply`/`iiifInfoReply` with CORS (only these; stored files stay same-origin); a decoder renderer of the public side's own.
+- Decisions: D-136 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck and lint clean
+- Next: T-058d (deep zoom on the item page) once T-080 exists. For John: nothing.
+
 ## 2026-11-30 03:32 CT — W2 (sprint) — T-019d2 Site passwords: API routes and the service check on every site request
 - Result: built, not reviewed (branch autopilot/T-019d2, c683652; base autopilot/T-019d1)
 - What changed: the service context takes the session's ID; the runner sets `oculus.session`; db `loadAccess` leaves locked sites out of a person's grants (system managers and jobs not limited), so every operation refuses a locked site as one with no role. Routes: `POST /api/sites/:id/unlock`, `GET /api/site-locks`, `GET`/`PUT`/`DELETE /api/sites/:id/password`.
