@@ -7,8 +7,16 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - What changed: merged integrate-S-043b (Chat V's autopilot/S-043b with main). The merge joined it with main's public file, manifest and IIIF routes: they now read a record's output with the slow-record limits too (before, a slow record would list its files and then answer busy on each of them for good). Review fixes: a timeout of the files list no longer marks a record slow; the file routes clear a mark when the record reads quickly again; a comment that said nothing a visitor sent is kept, corrected.
 - Decisions: D-100 amended (review note)
 - Review: full. Independent subagent: no must-fix; privacy checked (no reply tells a private record from an unknown one, a skipped record looks like a held-back one, its ID goes only to the staff log). Two design-level should-fix items filed as S-104 (one read's long JS step can end other reads' connections) and S-105 (lists can skip records while the whole database is slow); the other two fixed with tests.
-- Gate: PASS · tests_passing 5820 on the tree before the last merge of main (other reviews landed during that run; after merging them: the changed tests, typecheck and Prettier pass) · baseline raised to 5884 (main's 5870 plus 14) · npm audit clean
+- Gate: PASS · tests_passing 5820 on the tree before the last merge of main (other reviews landed during that run; after merging them: the changed tests, typecheck and Prettier pass) · baseline raised to 5890 (main's 5876 plus 14) · npm audit clean
 - Next: S-104 and S-105 are ready to build; then the next built branch in dependency order
+
+## 2026-11-30 15:50 CT — W19 — S-073 Theme changes in the change log (Stage 2 review)
+- Result: done (full review, merged)
+- What changed: integrate-S-073 merged: installing a theme (or a new version) and changing a site's theme settings each write a `definition_events` row, shown in the audit trail to system managers (installs) and to those who read the site's record history (its settings). The migration is **0128** (built as 0083).
+- Decisions: D-144 extended (review notes)
+- Review: independent subagent (diff only) plus bug and security checks: safe; no code fix needed. Tests added for the log's shape, the unchanged-save and no-actor cases, the screen's wording, and the upgrade of existing log rows (the rule S-065 merged during this review). For John, in D-144: a site's theme-settings lines are visible to catalogers and reviewers of that site too, not only its managers (who changed them and when, never the values).
+- Gate: PASS · tests_passing 5811 (floor was 5804) at 15:38 CT; main then moved, so after re-merging: typecheck, lint, Prettier and the db migrate, people and definition-events, service themes and admin People tests; baseline raised to 5876 (main's 5870 plus this branch's 6) · npm audit clean
+- Next: the next ready built branch
 
 ## 2026-11-30 15:48 CT — W20 — T-047a Admin: ID number types (Stage 2)
 - Result: done (reviewed and merged)

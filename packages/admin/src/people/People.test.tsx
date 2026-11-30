@@ -616,6 +616,51 @@ describe("the audit trail", () => {
               deleted: false,
               targetSiteId: null,
             },
+            // Themes (S-073): an install, a new version, a site's settings.
+            {
+              type: "definition",
+              at: "2026-11-25T02:00:00.000Z",
+              ...by,
+              eventId: id(9),
+              subject: "theme",
+              key: "invented-reading-room",
+              action: "created",
+              name: "Invented Reading Room",
+              changes: [],
+            },
+            {
+              type: "definition",
+              at: "2026-11-25T01:30:00.000Z",
+              ...by,
+              eventId: id(10),
+              subject: "theme",
+              key: "invented-reading-room",
+              action: "changed",
+              name: "Invented Reading Room",
+              changes: ["revision", "theme"],
+            },
+            {
+              type: "definition",
+              at: "2026-11-25T01:00:00.000Z",
+              ...by,
+              eventId: id(11),
+              subject: "site_theme",
+              key: SITE_1,
+              action: "created",
+              name: null,
+              changes: [],
+            },
+            {
+              type: "definition",
+              at: "2026-11-25T00:30:00.000Z",
+              ...by,
+              eventId: id(12),
+              subject: "site_theme",
+              key: SITE_1,
+              action: "changed",
+              name: null,
+              changes: ["adjustments"],
+            },
           ],
           next: null,
         },
@@ -629,6 +674,16 @@ describe("the audit trail", () => {
     expect(screen.getByText("Moved “Invented quilt” to “Shelf A”")).toBeTruthy();
     expect(screen.getByText("Saved accession 2026.014 (version 2)")).toBeTruthy();
     expect(screen.getByText("Ended the share (record deleted) of a deleted record")).toBeTruthy();
+    expect(screen.getByText("Installed the theme “Invented Reading Room”")).toBeTruthy();
+    expect(
+      screen.getByText("Installed a new version of the theme “Invented Reading Room”"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Set the theme settings of the site “Invented archive site”"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Changed the theme settings of the site “Invented archive site”"),
+    ).toBeTruthy();
     expect(screen.getByText("Oculus (automatically)")).toBeTruthy();
     expect(screen.getByText("Accepted the share of “Invented lamp”")).toBeTruthy();
     expect(screen.getByText("Someone at the other organization")).toBeTruthy();
