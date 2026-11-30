@@ -651,6 +651,21 @@ export {
   readPendingChange,
 } from "./pending-changes.js";
 export type { PendingChange, PendingChangeState } from "./pending-changes.js";
+export {
+  LOGO_DESCRIPTION_MAX,
+  LOGO_MAX_BYTES,
+  LOGO_MAX_SIDE,
+  LOGO_TYPES,
+  SITE_LOGO_TABLE_PRIVILEGES,
+  deleteSiteLogo,
+  insertSiteLogo,
+  insertSiteLogoEvent,
+  isLogoDescription,
+  nextSiteLogoVersion,
+  readSiteLogo,
+  updateSiteLogoDescription,
+} from "./site-logos.js";
+export type { SiteLogo } from "./site-logos.js";
 
 export {
   MAX_PUBLIC_FINDING_AID_UNITS,
@@ -665,5 +680,7 @@ export {
   MAX_EAD_IMPORT_BYTES,
   findEadImports,
   insertEadImport,
+  readEadImportContent,
+  readEadImportTop,
 } from "./ead-imports.js";
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
