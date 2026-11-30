@@ -1,7 +1,8 @@
 -- Files of a published asset behind the approval step (S-082, D-181).
--- Numbered 0138 (0132 on its branch; renumbered at the merge, after main's
--- 0133 and the reservations in docs/SPRINT.md). Built on 0120 (the step) and 0076 (the public
--- sites' read of a record's files).
+-- Numbered 0144 (0132 on its branch; renumbered at the merge, after main's
+-- 0142 and the reservations in docs/SPRINT.md). Built on 0120 (the step),
+-- 0076 (the public sites' read of a record's files) and 0142, which defines
+-- that read again with the released mark.
 --
 -- Since 0076 a file attached to an already published digital asset was
 -- listed and downloadable on its public site as soon as it scanned clean,
@@ -133,7 +134,7 @@ CREATE TRIGGER stored_files_hold_new AFTER INSERT ON public.stored_files
   FOR EACH ROW EXECUTE FUNCTION public.stored_files_hold_new();
 ALTER TABLE public.stored_files ENABLE ALWAYS TRIGGER stored_files_hold_new;
 
--- The public sites' read (0076), now without a file whose attach was held
+-- The public sites' read (0076, as 0142 left it), now without a file whose attach was held
 -- and isn't approved: waiting, and also rejected or withdrawn (the service
 -- takes such a file off its asset in the same transaction; if its row were
 -- ever left, it still stays out). A later migration that defines this
@@ -152,7 +153,8 @@ AS $$
            'scanState', s.state,
            'scanFailure', s.failure,
            'scanQueued', s.next_attempt_at IS NOT NULL,
-           'rescanRequested', s.rescan_requested_at IS NOT NULL)
+           'rescanRequested', s.rescan_requested_at IS NOT NULL,
+           'released', s.released_at IS NOT NULL)
          ORDER BY f.created_at, f.id), '[]'::jsonb)
   FROM public.records r
   JOIN public.stored_files f ON f.organization_id = r.organization_id AND f.record_id = r.id
