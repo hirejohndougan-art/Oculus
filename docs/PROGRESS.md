@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:06 CT — W10 — T-087a Edit bar: the decision, and the bar on the public pages
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-087 into T-087a and T-087b. Editor passes (`editor-bar.ts`): `POST /api/sites/:id/editor-pass` for the site's managers gives a single-use link to the public host; `/site/editor` there sets the bar's signed host-only cookie; every public page then shows the bar (Edit page on the site's own pages, Site design, Hide this bar) filled in at a layout marker as the page is sent. Admin: "View the site with the edit bar" on Design; the Pages tab opens `?page=<id>`. Branch autopilot/T-087a (20bd85c), base autopilot/T-081b.
+- Decisions: D-166
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); all of packages/api (1324) and packages/admin (265) passed; typecheck, lint, Prettier clean
+- For John: nothing needed. Noted in D-166: the bar can show for up to 8 hours after a sign-out (it only links into the admin, which still asks for sign-in).
+- Next: the next ready task
+
 ## 2026-11-30 11:04 CT — W7 — T-082c Field toggles: the routes and the Page templates tab
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: `GET /api/sites/:id/field-display` and `PUT /api/sites/:id/design/field-display` over T-082a's service operations; a "Fields shown" section on Design › Page templates (FieldDisplay.tsx) with a Shown checkbox per public field (rights always shown), saved as a draft and named in the draft bar. Branch autopilot/T-082c (629aeb8), base autopilot/T-082.
