@@ -3,6 +3,14 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
+## 2026-11-30 17:23 CT — W14b — S-084 Released files: the smaller notes from S-040a's review
+- Result: built, not reviewed (branch autopilot/S-084, aabd6e3)
+- What changed: where no scanner is set up, a released file not yet found clean says it waits for a scanner (refusal wording, the list's `scanStalled`, the admin's pill) and the Files panel no longer polls for it; the release checks for a stored file under the organization's file lock; migration 0145 makes `file_scans_stamp` clear the released mark on INSERT; tests for a second release after a re-quarantine.
+- Decisions: D-124 extended
+- Review: n/a (Stage 2)
+- Gate: not run (build only) · 147 tests around the change passed, typecheck, lint, Prettier
+- Next: review S-084 (full) and S-069a (light). Found while building: quarantined deed scans and site logos can't be listed or released (their contents aren't in `stored_files`); noted on S-084's line for S-077's reviewer.
+
 ## 2026-11-30 17:25 CT — W24 — S-103a and T-073a: reviews stopped by Stage 2b
 - Result: built, not reviewed (handed to the merge trains: integrate-S-103a, integrate-T-073a)
 - What changed: nothing on main but the two roadmap lines and the merge lock set back to FREE. S-103a's review was finished (one bug fixed with tests: a confirmed save on its way could be cancelled, unlocking the form under it) and its full gate passed (6073) on main at 32b4d58a; not merged, as John asked at 17:17 CT. T-073a's two commits were carried onto main and one hole fixed with tests (saving contact details told another site's agent from a missing one).
