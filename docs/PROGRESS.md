@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:11 CT — W10 — T-087b Edit bar: edit mode
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: edit mode for one of the site's own pages in the admin (`/sites/:siteId/design/pages/:pageId`): the page as visitors read it between the site's locked header and footer, its title and blocks edited in place and saved as the pages draft; the bar's Edit page and each saved page in the Pages tab lead there. Branch autopilot/T-087b (ceaa1ce), base autopilot/T-087a.
+- Decisions: D-166 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin (270) and the api editor-bar tests (23) passed; typecheck, lint, Prettier clean
+- Next: the next ready task
+
 ## 2026-11-30 12:45 CT — W8 — T-088b Site editor: a dated notice bar
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: one plain-text notice per site with a UTC start and end, kept in the header and footer document (drafted and published with it), drawn above the header on every public page while it runs; edited on Design › Headers and Footers. Branch autopilot/T-088b (09aceeb5), base autopilot/T-081b.
