@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:38 CT — W3 (sprint) — T-059c3 EAD import: staff API routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-059c3 (on autopilot/T-059c2): `POST /api/ead-imports/plan`, `POST /api/ead-imports` (409 `already_imported` unless `asCopy=1`) and `GET /api/ead-imports/:id/original` (attachment only; 404 for anyone who can't edit the top unit); service `eadImportOriginal`; db `readEadImportOriginal`; a new `import` rate bucket (6 a minute); 6 route tests.
+- Decisions: none (D-133)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api and service 1554 tests passed; typecheck, lint and Prettier clean
+- Next: T-059c4 (the admin screen). For John: nothing.
+
 ## 2026-11-30 03:37 CT — W5 — T-079b Theme settings: staff API routes
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-079b (on autopilot/T-079a; 33b5a12): the theme and site-theme routes, tests.
