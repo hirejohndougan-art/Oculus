@@ -179,6 +179,7 @@ import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
+import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes } from "./themes-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
@@ -598,6 +599,9 @@ const SERVER_FAULTS: ReadonlySet<string> = new Set([
   "unreadable_types",
   // A stored theme core no longer accepts (T-079a): the server's, never the request's.
   "unreadable_theme",
+  // Stored loans, moves or condition checks core no longer accepts (T-076a).
+  "unreadable_loans",
+  "unreadable_checks",
   "invalid_time",
 ]);
 const CONTEXT_CODES: ReadonlySet<string> = new Set([
@@ -632,6 +636,9 @@ export function refused(
         // Another organization's proposed change and a missing one alike (T-035b2).
         (i.code === "unknown_change" && onPath(i, "changeId")) ||
         (i.code === "unknown_share" && onPath(i, "shareId")) ||
+        // Another organization's loan, one naming a record out of sight and
+        // a missing one alike (T-076a).
+        (i.code === "unknown_loan" && onPath(i, "loanId")) ||
         // An EAD import that isn't there or isn't the person's to read (T-059c3).
         (i.code === "unknown_import" && onPath(i, "importId")) ||
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
@@ -1975,6 +1982,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
     // Themes and each site's theme settings (T-079b, D-135).
     ...themeApiRoutes({ service, log, signedIn }),
+    // Loans and condition checks (T-076a, D-191).
+    ...loanApiRoutes({ service, log, signedIn }),
     {
       method: "GET",
       path: "/api/templates",
