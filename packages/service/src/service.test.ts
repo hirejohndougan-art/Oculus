@@ -3,6 +3,10 @@
 // are clean issues, deletion leaves a tombstone, races between two
 // connections resolve cleanly, and no other database role can write around
 // the service.
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   newOrganizationId,
@@ -2576,5 +2580,106 @@ describe("clean errors", () => {
     expect(messages(result)).not.toContain("password");
     expect(logged).toEqual([[secret, "deleteRecord"]]);
     expect(() => createService(broken, { attempts: 0 })).toThrow(RangeError);
+  });
+});
+
+describe("identifier versions after the S-061 review", () => {
+  it("only the order across types is no change: no version is written", async () => {
+    await ready();
+    const org = await organization();
+    ok(
+      await s.owner.transaction((q) =>
+        insertIdentifierType(q, {
+          organizationId: org,
+          key: "loan_number",
+          label: "Loan number",
+          uniqueness: "all_time",
+        }),
+      ),
+    );
+    const object = { type: "object_number", value: "DHS-9", primary: true };
+    const loan = { type: "loan_number", value: "L-9", primary: false };
+    const record = await create(org, objectDraft(), {
+      identifiers: { current: [object, loan], former: [] },
+    });
+    const again = ok(
+      await service.saveIdentifiers(
+        ctx(org),
+        record.id,
+        { current: [loan, object], former: [] },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(again).toMatchObject({ version: 1, changed: false });
+    expect(await versionCount(org, record.id)).toBe(1);
+    // Within a type, order is a change.
+    const swapped = ok(
+      await service.saveIdentifiers(
+        ctx(org),
+        record.id,
+        {
+          current: [
+            { type: "object_number", value: "DHS-10", primary: true },
+            { ...object, primary: false },
+            loan,
+          ],
+          former: [],
+        },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(swapped).toMatchObject({ version: 2, changed: true });
+    const history = ok(await readVersions(s.owner, org, record.id)).versions;
+    expect(history[1]?.changedFields).toEqual(["identifiers.object_number"]);
+  });
+
+  it("0068 gives each existing record's latest version a baseline, so its next change is named", async () => {
+    await ready();
+    const org = await organization();
+    const record = await create(org, objectDraft(), { identifiers: numbers("DHS-20") });
+    // As a record from before 0068: its versions hold no snapshot.
+    await s.owner.transaction(async (q) => {
+      await q.execute(
+        sql`ALTER TABLE public.record_versions DISABLE TRIGGER zzzz_record_versions_append_only`,
+      );
+      await q.execute(sql`UPDATE public.record_versions SET identifiers = NULL
+        WHERE organization_id = ${org}::uuid AND record_id = ${record.id}::uuid`);
+      await q.execute(
+        sql`ALTER TABLE public.record_versions ENABLE TRIGGER zzzz_record_versions_append_only`,
+      );
+    });
+    // The migration's own backfill, as written in the file.
+    const file = readFileSync(
+      new URL("../../db/migrations/0068_identifier_versions.sql", import.meta.url),
+      "utf8",
+    );
+    const backfill = file.slice(file.indexOf("ALTER TABLE public.record_versions DISABLE TRIGGER"));
+    expect(backfill).toContain("UPDATE public.record_versions v");
+    // Run through the migration runner, as a later file in a copy of the folder.
+    const folder = mkdtempSync(join(tmpdir(), "oculus-s061-"));
+    try {
+      cpSync(fileURLToPath(new URL("../../db/migrations/", import.meta.url)), folder, {
+        recursive: true,
+      });
+      writeFileSync(join(folder, "9999_s061_backfill_again.sql"), backfill);
+      const ran = await migrate({ connectionString: s.testDb.url, dir: folder });
+      expect(ran.applied).toEqual(["9999_s061_backfill_again.sql"]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+    const saved = ok(
+      await service.saveIdentifiers(ctx(org), record.id, numbers("DHS-21"), {
+        expectedVersion: 1,
+        confirmDropped: [{ type: "object_number", value: "DHS-20" }],
+      }),
+    );
+    expect(saved).toMatchObject({ version: 2, changed: true });
+    const history = ok(await readVersions(s.owner, org, record.id)).versions;
+    expect(history[1]?.changedFields).toEqual(["identifiers.object_number"]);
+    // The append-only rule is back on.
+    await expect(
+      s.owner.execute(sql`UPDATE public.record_versions SET identifiers = NULL
+        WHERE organization_id = ${org}::uuid AND record_id = ${record.id}::uuid`),
+    ).rejects.toThrow();
   });
 });

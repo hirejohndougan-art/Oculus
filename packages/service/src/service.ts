@@ -1066,7 +1066,17 @@ interface IdentifierSave {
 }
 
 /** The same numbers, in the same order, with the same flags, dates and notes. */
-function sameIdentifiers(a: RecordIdentifiers, b: RecordIdentifiers): boolean {
+/**
+ * Whether two sets of identifiers are the same as a version records them:
+ * type by type, in their order within the type (S-061 review: the order
+ * across types isn't part of a version, so reordering only that is no
+ * change). `sort` is stable, so each type's own order is kept.
+ */
+function sameIdentifiers(first: RecordIdentifiers, second: RecordIdentifiers): boolean {
+  const byType = <T extends { readonly type: string }>(list: readonly T[]): T[] =>
+    [...list].sort((p, q) => (p.type < q.type ? -1 : p.type > q.type ? 1 : 0));
+  const a = { current: byType(first.current), former: byType(first.former) };
+  const b = { current: byType(second.current), former: byType(second.former) };
   return (
     a.current.length === b.current.length &&
     a.former.length === b.former.length &&

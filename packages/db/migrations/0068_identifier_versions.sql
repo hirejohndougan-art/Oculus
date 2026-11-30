@@ -169,3 +169,19 @@ BEGIN
   RETURN NEW;
 END
 $$;
+
+-- A baseline for records that existed before 0068 (S-061 review): each
+-- record's latest version gets the identifiers as they stand now, so the
+-- first identifier change after this migration names the types it changed
+-- (with no baseline it would name none). Older versions keep NULL (not
+-- known). The append-only trigger is turned off for this one statement, by
+-- the migration's owner, inside the migration's transaction, and turned on
+-- again as it was (0005 made it with the default firing).
+ALTER TABLE public.record_versions DISABLE TRIGGER zzzz_record_versions_append_only;
+UPDATE public.record_versions v
+SET identifiers = public.record_identifier_snapshot(v.organization_id, v.record_id)
+WHERE v.identifiers IS NULL
+  AND v.action <> 'delete'
+  AND v.version = (SELECT max(w.version) FROM public.record_versions w
+                   WHERE w.organization_id = v.organization_id AND w.record_id = v.record_id);
+ALTER TABLE public.record_versions ENABLE TRIGGER zzzz_record_versions_append_only;
