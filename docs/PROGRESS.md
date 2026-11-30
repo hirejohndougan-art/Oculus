@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:04 CT — W7 — T-082c Field toggles: the routes and the Page templates tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: `GET /api/sites/:id/field-display` and `PUT /api/sites/:id/design/field-display` over T-082a's service operations; a "Fields shown" section on Design › Page templates (FieldDisplay.tsx) with a Shown checkbox per public field (rights always shown), saved as a draft and named in the draft bar. Branch autopilot/T-082c (629aeb8), base autopilot/T-082.
+- Decisions: D-164 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api staff-api.themes (15), all of packages/admin (260); typecheck, lint, Prettier clean
+- Next: the next ready task
+
 ## 2026-11-30 12:10 CT — W8 — T-082b Field toggles: hidden fields left out of the site's public output
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: `publicRecordIn` drops the mapping entries of the fields the site hides (never `rights`) before the public output is built, so the page, JSON, JSON-LD, IIIF and counts leave them out on that site; OAI-PMH opts out (D-026). Branch autopilot/T-082b (8d91a96), base autopilot/T-082.
