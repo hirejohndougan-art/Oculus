@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 13:04 CT — W7 — S-014 Search rebuild and docs follow-ups (Stage 2 review)
+- Result: done (reviewed and merged)
+- What changed: W5's migration 0074 (the rebuild refuses to drop what else depends on `search_document`, and when 10 or fewer column numbers are left) and D-066 notes; review fixes: the column's own NOT NULL (a `pg_constraint` row from PostgreSQL 18 on) exempted, what the guard can't see documented, the column-number test always rolls back.
+- Decisions: D-066 notes
+- Review: independent subagent review: one blocking finding (PostgreSQL 18+), fixed; smaller findings fixed or documented. Bug and security check: lock before checks, SECURITY INVOKER and fixed search_path kept, error text names catalog objects only.
+- Gate: PASS (with main as merged at the time) · tests_passing 5264
+- For John: the PostgreSQL 18/19 fix is checked against the source, not run here (only PostgreSQL 16 in this sandbox); CI's PostgreSQL 19 job is the real test.
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 13:02 CT — W6 — T-058c2 IIIF Image API: rendering regions and sizes, cached (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-058c2 (W4's autopilot/T-058c2 with main) and three review fixes with tests: per-side block sizes in `renderRegion` (`full/1,2501` of a 10,000 × 5,000 image made a 200 MB copy), a rendering finished after its copy was trashed removes itself (it stayed forever), the emptied cache folder goes with the trash, and the trash step tolerates a folder removed meanwhile.
