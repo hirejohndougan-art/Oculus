@@ -22,6 +22,7 @@ export {
   typeParsers,
   ConnectionLostError,
   isDatabaseTimeout,
+  TimeLimitError,
   createDatabase,
   dropDatabase,
 } from "./client.js";
@@ -104,6 +105,7 @@ export {
   readSharedPublicRecord,
   PUBLIC_READ_TIME_LIMIT_MS,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
+  MAX_PUBLIC_READ_BUDGET_MS,
   publicValueSources,
   inheritedValues,
   recordDependents,
@@ -633,3 +635,11 @@ export {
   readPendingChange,
 } from "./pending-changes.js";
 export type { PendingChange, PendingChangeState } from "./pending-changes.js";
+
+export {
+  EAD_IMPORT_TABLE_PRIVILEGES,
+  MAX_EAD_IMPORT_BYTES,
+  findEadImports,
+  insertEadImport,
+} from "./ead-imports.js";
+export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
