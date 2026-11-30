@@ -219,7 +219,8 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0138 (was 0132; 0132 released, unused), D-181, S-112 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-112 its follow-up task; S-100, reserved first, and S-109 were used for other tasks meanwhile). Main reached 0133 before S-082 merged, so its migration moves above main's highest and every reservation. 0138 redefines `public_record_files` (0076) to leave out a file whose attach is held and not approved: **a migration that redefines that function and merges later (S-040a's 0135 for its released mark) must keep that `NOT EXISTS`**; packages/api's public-api.file-holds test fails if it is dropped |
 | D-182, S-101 | F4 | S-081 (S-101 its follow-up task, if one is needed) |
 | D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (D-183 used, on autopilot/S-094a; migration 0134 released, unused) |
-| D-183, S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (S-102 its follow-up task, if one is needed) |
+| D-190 (was D-183, which F2 also took for S-094a), S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (D-190 used, on integrate-S-080; S-102 filed there) |
+| migration 0141, S-115 | F5 | S-092: the deferred check on the identifier tables (S-115 its follow-up task, if one is needed; D-063 amended, no new decision number) |
 | D-184 | W25 | S-068: the validator the tests check EAD3 exports with (released if unused) |
 | migration 0137 (was 0081), S-108 | W23 | T-079c's review: main passed 0081, so the logo's migration moves above main's highest and every reservation (step 2). Used: on main as `0137_site_logos.sql`; branches built on autopilot/T-079c (T-080a, T-084a and what follows them) still name `0081_site_logos.sql`: merging main renames it. S-108 filed: its follow-ups (a description change's trail, animated WebP) |
 | migration 0140 (was 0086), S-113 | W23 | T-080a's review: main passed 0086, so `public_site_look`'s migration moves above main's highest and every reservation (step 2); S-113 its follow-up task, if one is needed |
@@ -228,6 +229,8 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-107, D-186, D-187 | P2b | S-094b (D-186) and S-083 (D-187); S-107 a follow-up task (each released if unused) |
 | S-114 (was S-108, which W23 also used) | W21 | S-091's follow-ups: the second step's address counter after right codes; right site passwords that end unrecorded (filed) |
 | D-189, S-110 | P2b | T-034g and S-109 (D-189 a decision entry, S-110 a follow-up task; each released if unused) |
+| S-116 | W18 | T-071's review: the desktop's public sites, smaller notes (filed) |
+| S-069a, S-069b | W14b | S-069 split (no migration or decision number) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
