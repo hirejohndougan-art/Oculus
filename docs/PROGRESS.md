@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:02 CT — W4 (sprint) — T-049 Admin: review queue
+- Result: built, not reviewed (branch autopilot/T-049, 43cf57c, on autopilot/T-035b2)
+- What changed: the review screen's "Changes waiting for approval" section (approve or reject with an optional reason); the proposals list carries the record's title and site.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1; e2e accessibility not run); admin, service and API suites passed, typecheck and lint clean
+- Next: whatever is ready. For John: nothing.
+
 ## 2026-11-30 03:57 CT — W4 (sprint) — T-035b2 Pending changes: staff API routes
 - Result: built, not reviewed (branch autopilot/T-035b2, bb4f5d8, on autopilot/T-035b1)
 - What changed: `POST /api/records/:id/proposals`, `GET /api/proposals[/:changeId]`, `POST /api/proposals/:changeId/approve|reject|withdraw`.
