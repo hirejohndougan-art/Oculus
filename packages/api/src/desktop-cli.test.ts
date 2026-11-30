@@ -4,21 +4,21 @@ import { spawn } from "node:child_process";
 // never prints the database password or the secret key.
 import { EventEmitter } from "node:events";
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { createServer, type Server } from "node:net";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { request } from "node:http";
+import { privateTempFolder } from "./desktop-folder.fixtures.js";
 import type { UserId } from "@oculus/core";
 import { migrate, openDatabase, setUpFirstInstall, sql } from "@oculus/db";
 import {
@@ -65,7 +65,7 @@ async function setUpDatabase(dir?: string): Promise<{ database: TestDatabase; us
 let filesFolder: string;
 
 beforeAll(async () => {
-  filesFolder = mkdtempSync(join(tmpdir(), "oculus-desktop-cli-files-"));
+  filesFolder = privateTempFolder("oculus-desktop-cli-files-");
   setUp = (await setUpDatabase()).database;
   empty = await freshDatabase();
 }, 120_000);
@@ -77,7 +77,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), "oculus-desktop-cli-"));
+  folder = privateTempFolder("oculus-desktop-cli-");
   adminDir = join(folder, "admin-build");
   mkdirSync(adminDir);
   writeFileSync(join(adminDir, "index.html"), "<!doctype html><title>Invented admin</title>");
@@ -419,6 +419,48 @@ describe("npm run desktop", () => {
     }
   });
 
+  it("keeps only the newest update backups, and never someone's own (S-034c)", async () => {
+    const all = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "db", "migrations");
+    const older = join(folder, "older-migrations");
+    mkdirSync(older);
+    const files = readdirSync(all).sort();
+    for (const file of files.slice(0, -1)) cpSync(join(all, file), join(older, file));
+    const { database } = await setUpDatabase(older);
+    const backups = join(folder, "backups");
+    mkdirSync(backups, { mode: 0o700 });
+    const oldOnes = [
+      "before-update-2026-01-01T00-00-00-000Z.oculus-backup",
+      "before-update-2026-02-01T00-00-00-000Z.oculus-backup",
+      "before-update-2026-03-01T00-00-00-000Z.oculus-backup",
+    ];
+    for (const name of [...oldOnes, "my-own.oculus-backup"]) {
+      writeFileSync(join(backups, name), "invented", { mode: 0o600 });
+    }
+    writeFileSync(join(folder, "desktop.json"), JSON.stringify({ keepUpdateBackups: 2 }), {
+      mode: 0o600,
+    });
+    try {
+      const run = start({
+        env: { OCULUS_DATABASE_URL: database.url, OCULUS_FILES_DIR: undefined },
+      });
+      await running(run);
+      expect(run.lines.join("\n")).toContain("Removed 2 older update backup(s)");
+      run.stop();
+      expect(await run.done).toBe(0);
+      const left = readdirSync(backups).sort();
+      // The update finished, so its note is gone and only backups are left.
+      expect(left).not.toContain("update-not-finished");
+      expect(left).toHaveLength(3);
+      expect(left).toContain(oldOnes[2]);
+      expect(left).toContain("my-own.oculus-backup");
+      expect(left.filter((n) => !oldOnes.includes(n) && n !== "my-own.oculus-backup")).toHaveLength(
+        1,
+      );
+    } finally {
+      await database.drop();
+    }
+  });
+
   it("opens the default browser and waits for Ctrl+C when no app-window browser is found", async () => {
     const run = start({ findBrowser: () => undefined });
     const url = await running(run);
@@ -481,6 +523,46 @@ describe("npm run desktop", () => {
     }
   });
 
+  it("names what in an unfinished install the migrations don't make (S-055)", async () => {
+    const other = await freshDatabase();
+    try {
+      await migrate({ connectionString: other.url });
+      const db = openDatabase(other.url, { max: 1 });
+      await db.execute(sql`CREATE TABLE public."theirs\u001b[2J" (id int)`);
+      await db.close();
+      const run = start({ env: { OCULUS_DATABASE_URL: other.url } });
+      expect(await run.done).toBe(1);
+      const said = run.lines.join("\n");
+      expect(said).toContain("Not made by Oculus's migrations: relation theirs?[2J.");
+      expect(said).not.toContain("isn't an Oculus database");
+      expect(run.windows).toHaveLength(0);
+    } finally {
+      await other.drop();
+    }
+  });
+
+  it("says an unfinished install's migrations don't match this release's (S-055)", async () => {
+    const other = await freshDatabase();
+    try {
+      const db = openDatabase(other.url, { max: 1 });
+      await db.execute(
+        sql`CREATE TABLE public.oculus_migrations (name text PRIMARY KEY, sha256 text NOT NULL)`,
+      );
+      await db.execute(
+        sql`INSERT INTO public.oculus_migrations VALUES ('0001_migrations_table.sql', 'not-the-hash')`,
+      );
+      await db.close();
+      const run = start({ env: { OCULUS_DATABASE_URL: other.url } });
+      expect(await run.done).toBe(1);
+      const said = run.lines.join("\n");
+      expect(said).toContain("migrations don't match this release's");
+      expect(said).not.toContain("isn't an Oculus database");
+      expect(run.windows).toHaveLength(0);
+    } finally {
+      await other.drop();
+    }
+  });
+
   it("updates nothing when the backup before an update can't be made", async () => {
     const all = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "db", "migrations");
     const older = join(folder, "older-migrations");
@@ -537,6 +619,19 @@ describe("npm run desktop", () => {
     expect(printed).not.toContain(PASSWORD);
     expect(printed).not.toContain(key);
   });
+
+  it.runIf(process.platform !== "win32")(
+    "refuses a settings folder others can change, before reading desktop.json (S-034c)",
+    async () => {
+      writeFileSync(join(folder, "desktop.json"), JSON.stringify({ port: 4781 }), { mode: 0o600 });
+      chmodSync(folder, 0o777);
+      const run = start();
+      expect(await run.done).toBe(1);
+      expect(run.lines.join("\n")).toContain("can be changed by other people");
+      expect(run.windows).toHaveLength(0);
+      expect(existsSync(join(folder, "secret-key"))).toBe(false);
+    },
+  );
 
   it("refuses an OCULUS_PORT that isn't a port", async () => {
     const run = start({ env: { OCULUS_PORT: "80" } });

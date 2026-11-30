@@ -3,6 +3,10 @@
 // are clean issues, deletion leaves a tombstone, races between two
 // connections resolve cleanly, and no other database role can write around
 // the service.
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   newOrganizationId,
@@ -1432,7 +1436,9 @@ describe("the context: organization and actor come from the session", () => {
       const update = await service.updateRecord(ctx(mine), id, objectDraft({ note: "Mine now." }), {
         expectedVersion: 1,
       });
-      const renumber = await service.saveIdentifiers(ctx(mine), id, numbers("DHS-1"));
+      const renumber = await service.saveIdentifiers(ctx(mine), id, numbers("DHS-1"), {
+        expectedVersion: 1,
+      });
       const restore = await service.restoreVersion(ctx(mine), id, 1, { expectedVersion: 1 });
       const remove = await service.deleteRecord(ctx(mine), id, { expectedVersion: 1 });
       for (const result of [update, renumber, restore, remove]) {
@@ -1509,24 +1515,40 @@ describe("the context: organization and actor come from the session", () => {
     const record = await create(mine, objectDraft());
     expect(
       codes(
-        await service.saveIdentifiers(ctx(mine), record.id, {
-          ...numbers("DHS-1"),
-          organizationId: theirs,
-        }),
+        await service.saveIdentifiers(
+          ctx(mine),
+          record.id,
+          {
+            ...numbers("DHS-1"),
+            organizationId: theirs,
+          },
+          { expectedVersion: 1 },
+        ),
       ),
     ).toEqual(["wrong_organization"]);
     expect(
       codes(
-        await service.saveIdentifiers(ctx(mine), record.id, {
-          ...numbers("DHS-1"),
-          recordId: newRecordId(),
-        }),
+        await service.saveIdentifiers(
+          ctx(mine),
+          record.id,
+          {
+            ...numbers("DHS-1"),
+            recordId: newRecordId(),
+          },
+          { expectedVersion: 1 },
+        ),
       ),
     ).toEqual(["wrong_record"]);
     // Two organizations may hold the same number under all_time.
     const their = await create(theirs, objectDraft());
-    ok(await service.saveIdentifiers(ctx(mine), record.id, numbers("DHS-1")));
-    ok(await service.saveIdentifiers(ctx(theirs), their.id, numbers("DHS-1")));
+    ok(
+      await service.saveIdentifiers(ctx(mine), record.id, numbers("DHS-1"), { expectedVersion: 1 }),
+    );
+    ok(
+      await service.saveIdentifiers(ctx(theirs), their.id, numbers("DHS-1"), {
+        expectedVersion: 1,
+      }),
+    );
   });
 });
 
@@ -1620,6 +1642,58 @@ describe("creating records", () => {
     const [versions] = await s.owner.rows<{ n: number }>(sql`
       SELECT count(*)::integer AS n FROM public.record_versions WHERE organization_id = ${org}::uuid`);
     expect(versions?.n).toBe(0);
+  });
+
+  // T-012b: every record names its template. The service's own keyless
+  // refusals were removed; core's validateRecord now answers on each path.
+  const keyless = (): Record<string, unknown> => {
+    const draft: Record<string, unknown> = { ...objectDraft() };
+    Reflect.deleteProperty(draft, "templateKey");
+    return draft;
+  };
+  const stored = async (org: OrganizationId) => {
+    const [count] = await s.owner.rows<{ n: number }>(sql`
+      SELECT count(*)::integer AS n FROM public.record_versions WHERE organization_id = ${org}::uuid`);
+    return count?.n;
+  };
+
+  it("refuses to make a record that names no template, and stores nothing", async () => {
+    await ready();
+    const org = await organization();
+    expect(codes(await service.createRecord(ctx(org), keyless()))).toEqual([
+      "template_key_required",
+    ]);
+    expect(await stored(org)).toBe(0);
+  });
+
+  it("refuses an update that takes the template's name off a record, and stores nothing", async () => {
+    await ready();
+    const org = await organization();
+    const record = await create(org, objectDraft());
+    expect(
+      codes(await service.updateRecord(ctx(org), record.id, keyless(), { expectedVersion: 1 })),
+    ).toEqual(["template_key_required"]);
+    expect(await stored(org)).toBe(1);
+    expect(ok(await readStoredRecord(s.owner, org, record.id)).record.templateKey).toBe(
+      record.templateKey,
+    );
+  });
+
+  it("the dry run of a new record that names no template says so", async () => {
+    await ready();
+    const org = await organization();
+    const check = ok(await service.checkRecord(ctx(org), keyless()));
+    expect(check.issues.map((i) => i.code)).toEqual(["template_key_required"]);
+    expect(await stored(org)).toBe(0);
+  });
+
+  it("the dry run of an update that names no template says so", async () => {
+    await ready();
+    const org = await organization();
+    const record = await create(org, objectDraft());
+    const check = ok(await service.checkRecord(ctx(org), keyless(), { recordId: record.id }));
+    expect(check.issues.map((i) => i.code)).toEqual(["template_key_required"]);
+    expect(await stored(org)).toBe(1);
   });
 
   it("a number another record holds rolls the whole save back, record and version included", async () => {
@@ -2010,10 +2084,13 @@ describe("updating records", () => {
       }),
     );
     // Dropping DHS-1 for good needs the person to confirm it.
-    const dropped = await service.saveIdentifiers(ctx(org), record.id, numbers("DHS-2"));
+    const dropped = await service.saveIdentifiers(ctx(org), record.id, numbers("DHS-2"), {
+      expectedVersion: 2,
+    });
     expect(codes(dropped)).toEqual(["numbers_dropped"]);
     ok(
       await service.saveIdentifiers(ctx(org), record.id, numbers("DHS-2"), {
+        expectedVersion: 2,
         confirmDropped: [{ type: "object_number", value: "DHS-1" }],
       }),
     );
@@ -2024,9 +2101,7 @@ describe("updating records", () => {
           ctx(org),
           record.id,
           { current: [], former: [] },
-          {
-            confirmDropped: [{ type: "object_number", value: "DHS-2" }],
-          },
+          { expectedVersion: 3, confirmDropped: [{ type: "object_number", value: "DHS-2" }] },
         ),
       ),
     ).toEqual(["identifier_not_held"]);
@@ -2037,6 +2112,127 @@ describe("updating records", () => {
 });
 
 describe("restoring through the service", () => {
+  it("changing only the numbers is the record's next version: History shows it and a stale save is refused (S-061)", async () => {
+    await ready();
+    const org = await organization();
+    const record = await create(org, objectDraft(), { identifiers: numbers("DHS-1", "DHS-2") });
+    // Version 1 holds the numbers it was made with.
+    let history = ok(await readVersions(s.owner, org, record.id)).versions;
+    expect(history[0]?.changedFields).toContain("identifiers.object_number");
+    // Alice makes DHS-2 the main number, changing nothing else.
+    const alice = ok(
+      await service.updateRecord(ctx(org), record.id, draftOf(record), {
+        expectedVersion: 1,
+        identifiers: numbers("DHS-2", "DHS-1"),
+        reason: "Main number corrected.",
+      }),
+    );
+    expect(alice).toMatchObject({ version: 2, changed: true });
+    // Bob, who also read version 1, can't put the old numbers back unseen.
+    const bob = await service.updateRecord(ctx(org, BOB), record.id, draftOf(record), {
+      expectedVersion: 1,
+      identifiers: numbers("DHS-1", "DHS-2", "DHS-3"),
+    });
+    expect(codes(bob)).toEqual(["version_conflict"]);
+    expect(bob.ok ? undefined : bob.conflict?.differences).toEqual([
+      { name: "identifiers.object_number", change: "changed" },
+    ]);
+    const stale = await service.saveIdentifiers(ctx(org, BOB), record.id, numbers("DHS-1"), {
+      expectedVersion: 1,
+      confirmDropped: [{ type: "object_number", value: "DHS-2" }],
+    });
+    expect(codes(stale)).toEqual(["version_conflict"]);
+    expect(ok(await readRecordIdentifiers(s.owner, org, record.id)).current).toEqual(
+      numbers("DHS-2", "DHS-1").current,
+    );
+    history = ok(await readVersions(s.owner, org, record.id)).versions;
+    expect(history.map((v) => [v.version, v.actor, v.changedFields, v.reason])).toEqual([
+      [1, history[0]?.actor, history[0]?.changedFields, undefined],
+      [2, history[0]?.actor, ["identifiers.object_number"], "Main number corrected."],
+    ]);
+    // The same numbers again: nothing changes, nothing is written.
+    expect(
+      ok(
+        await service.updateRecord(ctx(org), record.id, draftOf(record), {
+          expectedVersion: 2,
+          identifiers: numbers("DHS-2", "DHS-1"),
+        }),
+      ),
+    ).toMatchObject({ version: 2, changed: false });
+    expect(
+      ok(
+        await service.saveIdentifiers(ctx(org), record.id, numbers("DHS-2", "DHS-1"), {
+          expectedVersion: 2,
+        }),
+      ),
+    ).toMatchObject({ version: 2, changed: false });
+    expect(await versionCount(org, record.id)).toBe(2);
+    // Bob, from version 2, adds a former number: version 3, by him.
+    const former = ok(
+      await service.saveIdentifiers(
+        ctx(org, BOB),
+        record.id,
+        {
+          current: numbers("DHS-2", "DHS-1").current,
+          former: [{ type: "object_number", value: "OLD-7", note: "Before 1990." }],
+        },
+        { expectedVersion: 2, reason: "Old number found." },
+      ),
+    );
+    expect(former).toMatchObject({ version: 3, changed: true });
+    expect(former.identifiers.former).toEqual([
+      { type: "object_number", value: "OLD-7", note: "Before 1990." },
+    ]);
+    history = ok(await readVersions(s.owner, org, record.id)).versions;
+    expect(history[2]).toMatchObject({
+      version: 3,
+      actor: BOB,
+      reason: "Old number found.",
+      changedFields: ["identifiers.object_number"],
+    });
+    expect((history[2]?.record.updatedAt ?? "") >= record.updatedAt).toBe(true);
+    // An edit that leaves the numbers alone doesn't name them.
+    const renamed = ok(
+      await service.updateRecord(ctx(org), record.id, draftOf(record, { title: "Renamed" }), {
+        expectedVersion: 3,
+      }),
+    );
+    expect(renamed.version).toBe(4);
+    history = ok(await readVersions(s.owner, org, record.id)).versions;
+    expect(history[3]?.changedFields).toEqual(["title"]);
+    // The snapshot is the database's: what the tables hold.
+    const [row] = await s.owner.rows<{ identifiers: unknown }>(sql`
+      SELECT identifiers FROM public.record_versions
+      WHERE organization_id = ${org}::uuid AND record_id = ${record.id}::uuid AND version = 4`);
+    expect(row?.identifiers).toEqual({
+      object_number: {
+        current: [
+          { value: "DHS-2", primary: true },
+          { value: "DHS-1", primary: false },
+        ],
+        former: [{ value: "OLD-7", note: "Before 1990." }],
+      },
+    });
+    // Numbers changed and changed back: a conflict, but nothing named as
+    // changed from where the stale copy started (as for content).
+    const kept = { current: numbers("DHS-2", "DHS-1").current, former: former.identifiers.former };
+    ok(
+      await service.saveIdentifiers(ctx(org), record.id, numbers("DHS-2"), {
+        expectedVersion: 4,
+        confirmDropped: [
+          { type: "object_number", value: "DHS-1" },
+          { type: "object_number", value: "OLD-7" },
+        ],
+      }),
+    );
+    ok(await service.saveIdentifiers(ctx(org), record.id, kept, { expectedVersion: 5 }));
+    const late = await service.saveIdentifiers(ctx(org, BOB), record.id, kept, {
+      expectedVersion: 4,
+    });
+    expect(codes(late)).toEqual(["version_conflict"]);
+    expect(late.ok ? undefined : late.conflict?.differences).toEqual([]);
+  });
+
   it("restores an old version as the next one and refreshes the terms", async () => {
     await ready();
     const org = await organization();
@@ -2436,5 +2632,110 @@ describe("clean errors", () => {
     expect(messages(result)).not.toContain("password");
     expect(logged).toEqual([[secret, "deleteRecord"]]);
     expect(() => createService(broken, { attempts: 0 })).toThrow(RangeError);
+  });
+});
+
+describe("identifier versions after the S-061 review", () => {
+  it("only the order across types is no change: no version is written", async () => {
+    await ready();
+    const org = await organization();
+    ok(
+      await s.owner.transaction((q) =>
+        insertIdentifierType(q, {
+          organizationId: org,
+          key: "loan_number",
+          label: "Loan number",
+          uniqueness: "all_time",
+        }),
+      ),
+    );
+    const object = { type: "object_number", value: "DHS-9", primary: true };
+    const loan = { type: "loan_number", value: "L-9", primary: false };
+    const record = await create(org, objectDraft(), {
+      identifiers: { current: [object, loan], former: [] },
+    });
+    const again = ok(
+      await service.saveIdentifiers(
+        ctx(org),
+        record.id,
+        { current: [loan, object], former: [] },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(again).toMatchObject({ version: 1, changed: false });
+    expect(await versionCount(org, record.id)).toBe(1);
+    // Within a type, order is a change.
+    const swapped = ok(
+      await service.saveIdentifiers(
+        ctx(org),
+        record.id,
+        {
+          current: [
+            { type: "object_number", value: "DHS-10", primary: true },
+            { ...object, primary: false },
+            loan,
+          ],
+          former: [],
+        },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(swapped).toMatchObject({ version: 2, changed: true });
+    const history = ok(await readVersions(s.owner, org, record.id)).versions;
+    expect(history[1]?.changedFields).toEqual(["identifiers.object_number"]);
+  });
+
+  it("0123 gives each existing record's latest version a baseline, so its next change is named", async () => {
+    await ready();
+    const org = await organization();
+    const record = await create(org, objectDraft(), { identifiers: numbers("DHS-20") });
+    // As a record from before 0123: its versions hold no snapshot.
+    await s.owner.transaction(async (q) => {
+      await q.execute(
+        sql`ALTER TABLE public.record_versions DISABLE TRIGGER zzzz_record_versions_append_only`,
+      );
+      await q.execute(sql`UPDATE public.record_versions SET identifiers = NULL
+        WHERE organization_id = ${org}::uuid AND record_id = ${record.id}::uuid`);
+      await q.execute(
+        sql`ALTER TABLE public.record_versions ENABLE ALWAYS TRIGGER zzzz_record_versions_append_only`,
+      );
+    });
+    // The migration's own backfill, as written in the file.
+    const file = readFileSync(
+      new URL("../../db/migrations/0123_identifier_versions.sql", import.meta.url),
+      "utf8",
+    );
+    const backfill = file.slice(file.indexOf("ALTER TABLE public.record_versions DISABLE TRIGGER"));
+    expect(backfill).toContain("UPDATE public.record_versions v");
+    // Run through the migration runner, as a later file in a copy of the folder.
+    const folder = mkdtempSync(join(tmpdir(), "oculus-s061-"));
+    try {
+      cpSync(fileURLToPath(new URL("../../db/migrations/", import.meta.url)), folder, {
+        recursive: true,
+      });
+      writeFileSync(join(folder, "9999_s061_backfill_again.sql"), backfill);
+      const ran = await migrate({ connectionString: s.testDb.url, dir: folder });
+      expect(ran.applied).toEqual(["9999_s061_backfill_again.sql"]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+    const saved = ok(
+      await service.saveIdentifiers(ctx(org), record.id, numbers("DHS-21"), {
+        expectedVersion: 1,
+        confirmDropped: [{ type: "object_number", value: "DHS-20" }],
+      }),
+    );
+    expect(saved).toMatchObject({ version: 2, changed: true });
+    const history = ok(await readVersions(s.owner, org, record.id)).versions;
+    expect(history[1]?.changedFields).toEqual(["identifiers.object_number"]);
+    // The append-only rule is back on, firing always (S-015).
+    expect(
+      await s.owner.rows(sql`SELECT tgenabled::text AS mode FROM pg_catalog.pg_trigger
+        WHERE tgname = 'zzzz_record_versions_append_only'`),
+    ).toEqual([{ mode: "A" }]);
+    await expect(
+      s.owner.execute(sql`UPDATE public.record_versions SET identifiers = NULL
+        WHERE organization_id = ${org}::uuid AND record_id = ${record.id}::uuid`),
+    ).rejects.toThrow();
   });
 });

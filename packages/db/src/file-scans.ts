@@ -70,6 +70,11 @@ export interface StoredScan {
   readonly nextAttemptAt: string | null;
   /** A clean content waiting to be scanned again. */
   readonly rescanRequested: boolean;
+  /**
+   * Released from quarantine as a false positive and not found clean since
+   * (S-040a, 0142's `released_at`): never read, with or without a scanner.
+   */
+  readonly released: boolean;
 }
 
 interface ScanRow {
@@ -81,6 +86,7 @@ interface ScanRow {
   scanned_at: string | null;
   next_attempt_at: string | null;
   rescan_requested: boolean;
+  released: boolean;
 }
 
 const MS = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
@@ -88,7 +94,8 @@ const COLUMNS = sql`
   s.sha256, s.state, s.failure, s.signature, s.attempts,
   to_char(s.scanned_at AT TIME ZONE 'UTC', ${MS}) AS scanned_at,
   to_char(s.next_attempt_at AT TIME ZONE 'UTC', ${MS}) AS next_attempt_at,
-  s.rescan_requested_at IS NOT NULL AS rescan_requested`;
+  s.rescan_requested_at IS NOT NULL AS rescan_requested,
+  s.released_at IS NOT NULL AS released`;
 
 function fromRow(row: ScanRow): StoredScan {
   if (
@@ -106,6 +113,7 @@ function fromRow(row: ScanRow): StoredScan {
     scannedAt: row.scanned_at,
     nextAttemptAt: row.next_attempt_at,
     rescanRequested: row.rescan_requested,
+    released: row.released,
   });
 }
 
@@ -187,7 +195,7 @@ export async function queueUnscanned(tx: Queryable, limit: number): Promise<numb
   return tx.execute(sql`
     INSERT INTO public.file_scans (organization_id, sha256, state)
     SELECT c.organization_id, c.sha256, 'unscanned'
-    FROM (SELECT DISTINCT f.organization_id, f.sha256 FROM public.stored_files f
+    FROM (SELECT DISTINCT f.organization_id, f.sha256 FROM public.stored_contents f
           WHERE NOT EXISTS (SELECT 1 FROM public.file_scans s
                             WHERE s.organization_id = f.organization_id AND s.sha256 = f.sha256)
           LIMIT ${limit}::integer) c
@@ -232,7 +240,7 @@ export async function claimDueScan(
       SELECT s.organization_id, s.sha256 FROM public.file_scans s
       WHERE s.state <> 'infected' AND s.next_attempt_at <= clock_timestamp()
         AND (s.leased_until IS NULL OR s.leased_until <= clock_timestamp())
-        AND EXISTS (SELECT 1 FROM public.stored_files f
+        AND EXISTS (SELECT 1 FROM public.stored_contents f
                     WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256)
       ORDER BY (${after ?? null}::uuid IS NOT NULL AND s.organization_id <= ${after ?? null}::uuid),
         s.organization_id, s.next_attempt_at
@@ -244,7 +252,7 @@ export async function claimDueScan(
     FROM next
     WHERE s.organization_id = next.organization_id AND s.sha256 = next.sha256
     RETURNING s.organization_id::text AS organization_id, s.sha256, s.attempts, s.generation,
-      (SELECT f.byte_size FROM public.stored_files f
+      (SELECT f.byte_size FROM public.stored_contents f
        WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256
        LIMIT 1)::float8 AS size`);
   const row = rows[0];
@@ -409,7 +417,7 @@ export async function rescanContents(
       rescan_requested_at = CASE WHEN s.state = 'clean' THEN clock_timestamp() END,
       generation = CASE WHEN s.generation >= 2147483647 THEN 0 ELSE s.generation + 1 END
     WHERE s.organization_id = ${organizationId}::uuid AND s.state <> 'infected'
-      AND EXISTS (SELECT 1 FROM public.stored_files f
+      AND EXISTS (SELECT 1 FROM public.stored_contents f
                   WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256)`);
   await tx.execute(sql`
     INSERT INTO public.file_scan_events (organization_id, id, kind, queued, actor)
@@ -464,7 +472,7 @@ export async function scanCounts(
         WHEN s.state = 'failed' AND s.next_attempt_at IS NULL THEN 'failedTooLarge'
         ELSE s.state END AS bucket,
       count(*)::integer AS n
-    FROM (SELECT f.sha256, max(f.byte_size) AS size FROM public.stored_files f
+    FROM (SELECT f.sha256, max(f.byte_size) AS size FROM public.stored_contents f
           WHERE f.organization_id = ${organizationId}::uuid GROUP BY f.sha256) c
     LEFT JOIN public.file_scans s
       ON s.organization_id = ${organizationId}::uuid AND s.sha256 = c.sha256
@@ -473,7 +481,7 @@ export async function scanCounts(
     SELECT 'rescanning', count(*)::integer FROM public.file_scans s
     WHERE s.organization_id = ${organizationId}::uuid AND s.state = 'clean'
       AND s.rescan_requested_at IS NOT NULL
-      AND EXISTS (SELECT 1 FROM public.stored_files f
+      AND EXISTS (SELECT 1 FROM public.stored_contents f
                   WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256)`);
   const count = (bucket: string): number =>
     rows.filter((r) => r.bucket === bucket).reduce((n, r) => n + r.n, 0);
@@ -490,9 +498,9 @@ export async function scanCounts(
 }
 
 // ---------------------------------------------------------------------------
-// Releasing a false positive (S-040a, D-124; migration 0071)
+// Releasing a false positive (S-040a, D-124; migration 0142)
 
-/** The longest reason a release keeps, in code points (0071's check). */
+/** The longest reason a release keeps, in code points (0142's check). */
 export const RELEASE_REASON_MAX = 1000;
 
 /**
@@ -520,7 +528,7 @@ export type ReleasedScan =
   | "changed";
 
 /**
- * Releases one quarantined content as a false positive, through 0071's
+ * Releases one quarantined content as a false positive, through 0142's
  * `release_file_quarantine` (the only way 0048's guard lets an infected row
  * change): only while it is infected with `signature` (what the caller saw),
  * logged as a `released` event with the signature, `reason` and `actor`,
@@ -549,6 +557,25 @@ export async function releaseQuarantine(
     throw new Error("A release doesn't read as one.");
   }
   return outcome;
+}
+
+/**
+ * The size in bytes of a content some stored file of the organization
+ * names, or `undefined` when none does (one content, one size: D-086).
+ */
+export async function namedContentSize(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sha256: string,
+): Promise<number | undefined> {
+  checkOrganization(organizationId);
+  checkHash(sha256);
+  const rows = await db.rows<{ size: number }>(sql`
+    SELECT f.byte_size::float8 AS size FROM public.stored_files f
+    WHERE f.organization_id = ${organizationId}::uuid AND f.sha256 = ${sha256}
+    ORDER BY f.byte_size DESC
+    LIMIT 1`);
+  return rows[0]?.size;
 }
 
 /** A quarantined content and the files that hold it. */

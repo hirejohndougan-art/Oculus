@@ -7,6 +7,7 @@
 // release; a stale screen, a file not quarantined, another organization's
 // content and a bad reason are refused; without a scanner nothing is
 // released. No real virus sample: the fake "finds" an invented marker.
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -377,6 +378,96 @@ describe("releasing a false positive", () => {
       state: "clean",
     });
     expect([extra.status, extra.json.error]).toEqual([422, "invalid"]);
+    expect((await events(sha256)).map((e) => e.kind)).toEqual(["infected"]);
+  });
+
+  it("never serves a released file no scan has found clean, also from a server without a scanner", async () => {
+    clamd.mode = "detect";
+    const body = Buffer.concat([
+      Buffer.from("An invented fifth page. "),
+      Buffer.from(FAKE_VIRUS_MARKER),
+    ]);
+    const file = await add(body, "fifth.txt");
+    await scanned.service.scanQueuedFiles();
+    const sha256 = (await quarantined()).find((q) => q.files[0]?.fileId === file)?.sha256 ?? "";
+    expect(sha256).not.toBe("");
+    // The scanner goes down: the fresh scan fails.
+    clamd.mode = "error";
+    expect(
+      (await release({ sha256, signature: FAKE_SIGNATURE, reason: "Checked by hand." })).status,
+    ).toBe(200);
+    await scanned.service.scanQueuedFiles();
+    const state = async () =>
+      (
+        await w.db.rows<{ state: string }>(
+          sql`SELECT state FROM public.file_scans WHERE sha256 = ${sha256}`,
+        )
+      )[0]?.state;
+    expect(await state()).toBe("failed");
+    // A server with no scanner reads pending and failed files as "not
+    // scanned" and serves them (D-113): not this one, flagged and never
+    // found clean since.
+    for (const to of [plain.base, scanned.base]) {
+      const r = await send(to, content(file), { as: "cataloger" });
+      expect([r.status, r.json]).toEqual([409, { error: "scan_failed" }]);
+    }
+    // Scanned again and clean: served by both.
+    clamd.mode = "ok";
+    const again = await send(scanned.base, "/api/system/file-scans/rescan", {
+      as: "root",
+      method: "POST",
+      body: Buffer.from("{}"),
+      headers: { "content-type": "application/json" },
+    });
+    expect(again.status, again.body.toString()).toBe(200);
+    await scanned.service.scanQueuedFiles();
+    expect(await state()).toBe("clean");
+    for (const to of [plain.base, scanned.base]) {
+      expect((await send(to, content(file), { as: "cataloger" })).status).toBe(200);
+    }
+    clamd.mode = "detect";
+  });
+
+  it("releases nothing no stored file names, and nothing larger than the scanner takes", async () => {
+    // Quarantined, but its last file was removed: never scanned again.
+    const orphan = "e".repeat(64);
+    const flag = (sha256: string) =>
+      w.db.transaction(async (tx) => {
+        await queueScan(tx, w.a, sha256);
+        await recordScanResult(
+          tx,
+          w.a,
+          sha256,
+          { state: "infected", signature: FAKE_SIGNATURE },
+          "system:virus-scan",
+          0,
+        );
+      });
+    await flag(orphan);
+    const none = await release({ sha256: orphan, signature: FAKE_SIGNATURE, reason: "No file." });
+    expect([none.status, none.json]).toEqual([409, { error: "not_quarantined" }]);
+    // Stored by a server without a scanner, larger than this scanner's
+    // megabyte: a release could never end in a clean scan.
+    const big = Buffer.alloc(1024 * 1024 + 1, "An invented long page. ");
+    const stored = await send(plain.base, `/api/records/${asset}/files`, {
+      as: "cataloger",
+      method: "POST",
+      body: big,
+      headers: {
+        "content-type": "application/octet-stream",
+        "if-match": '"v1"',
+        [FILE_NAME_HEADER]: encodeURIComponent("long.txt"),
+      },
+    });
+    expect([200, 201], stored.body.toString()).toContain(stored.status);
+    const sha256 = createHash("sha256").update(big).digest("hex");
+    await flag(sha256);
+    const large = await release({ sha256, signature: FAKE_SIGNATURE, reason: "Too large." });
+    expect([large.status, large.json]).toEqual([413, { error: "too_large_to_scan" }]);
+    const states = await w.db.rows<{ state: string }>(sql`
+      SELECT state FROM public.file_scans
+      WHERE organization_id = ${w.a}::uuid AND sha256 IN (${orphan}, ${sha256})`);
+    expect(states.map((r) => r.state)).toEqual(["infected", "infected"]);
     expect((await events(sha256)).map((e) => e.kind)).toEqual(["infected"]);
   });
 

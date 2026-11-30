@@ -39,10 +39,15 @@
  *   `npm run files:purge`, unless `OCULUS_FILES_AUTO_PURGE=on` (default
  *   off), which runs one purge step every 25 hours (S-052: a day and an
  *   hour, so a second step due a day after the first is never just missed);
+ * - `OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS` (D-182: files one client address
+ *   may be downloading from the public sites at once, default 8) isn't a
+ *   whole number from 1 to 256;
  * - the virus scanner's settings (`OCULUS_CLAMD_*`, file-scanning.ts,
  *   S-040, D-113) are malformed. None set is fine: files are then
  *   `not_scanned` and served as before; in production that is logged as a
- *   `startup_warning` (`files_not_scanned`), and a scanner set up but not
+ *   `startup_warning` (`files_not_scanned`) and said in plain words on
+ *   standard error (`SCANNING_OFF_WARNING`; John, 2026-11-30, S-040b: warn
+ *   and keep running, never refuse to start), and a scanner set up but not
  *   answering as `clamd_unreachable` (it is tried again by the queue).
  *
  * It warns loudly (a `startup_warning` log record) when the database
@@ -83,9 +88,20 @@ import { isProduction } from "./environment.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
 import { trustedProxyFromEnv } from "./proxy.js";
 import { OAI_ADMIN_EMAIL_ENV, oaiAdminEmail, oaiPmhRoutes } from "./oai-pmh.js";
-import { PUBLIC_POOL_SIZE, publicApiRoutes, ReadSlots } from "./public-api.js";
+import {
+  PUBLIC_POOL_SIZE,
+  publicApiRoutes,
+  publicDownloadsFromEnv,
+  ReadSlots,
+  SlowReads,
+} from "./public-api.js";
 import { PublicSubjects, publicSubjectsRoutes } from "./public-subjects.js";
-import { PUBLIC_DATABASE_URL_ENV, checkPublicSites, publicSitesFromEnv } from "./public-sites.js";
+import {
+  PUBLIC_DATABASE_URL_ENV,
+  checkPublicSites,
+  publicOriginsBySite,
+  publicSitesFromEnv,
+} from "./public-sites.js";
 import type { OculusRoute } from "./routes.js";
 import { UPLOAD_TIMEOUTS, buildServer, type ServerOptions } from "./server.js";
 import { signInRoutes, type SignInApiOptions } from "./sign-in-api.js";
@@ -218,7 +234,24 @@ export const DEFAULT_ADMIN_DIR = join(
   "dist",
 );
 
+/** The plain-language start-up line when no virus scanner is set up (S-040b). */
+export const SCANNING_OFF_WARNING =
+  "Oculus warning: no virus scanner is set up (OCULUS_CLAMD_SOCKET or OCULUS_CLAMD_HOST), so uploaded files are served without being scanned for viruses. Oculus keeps running; install ClamAV and set one of them to turn scanning on.";
+
+function warnOnStderr(line: string): void {
+  try {
+    process.stderr.write(`${line}\n`);
+  } catch {
+    // A warning can't stop the start.
+  }
+}
+
 export interface AdminServerOptions {
+  /**
+   * Where plain-language start-up warnings for people go (S-040b); default:
+   * standard error. Fixed-shape records still go to `log`.
+   */
+  readonly warn?: (line: string) => void;
   /** The writer's pool (D-067). */
   readonly db: Database;
   /**
@@ -358,6 +391,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     publicDb === undefined ? [] : await checkPublicSites(options.db, publicDb, publicHosts);
   // One count of the public pool's connections for every public route (D-100, D-105).
   const publicSlots = new ReadSlots(PUBLIC_POOL_SIZE);
+  // Records whose public reads ran out of time, shared by both public routes (S-043b).
+  const slowReads = new SlowReads();
   const oaiEmail = oaiAdminEmail(env[OAI_ADMIN_EMAIL_ENV]);
   // OAI-PMH's lists read the datestamps the background pass stores (S-041):
   // without its pool they would stay empty, so refuse rather than serve that.
@@ -419,11 +454,20 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           oaiStamps: oaiEmail !== undefined,
         });
 
+  // Public downloads at once per client address (D-182): refused here when malformed.
+  const publicDownloads = publicDownloadsFromEnv(env);
   const files = await fileStoreFromEnv(env);
   // Virus scanning (S-040, D-113): only with clamd set up.
   const scanning = scannerFromEnv(env);
   if (scanning === undefined && production) {
+    // John (2026-11-30, S-040b): warn and keep running, never refuse to
+    // start. The record for log tools, and one plain line for people.
     log({ event: "startup_warning", code: "files_not_scanned" });
+    try {
+      (options.warn ?? warnOnStderr)(SCANNING_OFF_WARNING);
+    } catch {
+      // A warning can't stop the start, whoever writes it (review, W17).
+    }
   }
   // Uploads over the scanner's limit are refused while scanning is on
   // (S-040 review S1): the file cap is then really the scanner's.
@@ -434,6 +478,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // process at a time), stopped with the server. Turned off, none is made.
   const thumbnailsOn = options.thumbnails !== false;
   const thumbnails = thumbnailsOn ? createThumbnailRenderer() : undefined;
+  // Its own decoder process and queue (8 waiting): a viewer asks for many
+  // tiles at once, and visitors must never hold up staff thumbnails.
+  const iiifRenderer = thumbnailsOn ? createThumbnailRenderer({ maxQueued: 8 }) : undefined;
   const service = createService(options.db, {
     onError: serviceErrorLogger(log),
     files,
@@ -470,11 +517,31 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(mailer === undefined ? {} : { deliverPasswordChanged: mailer.deliverPasswordChanged }),
       log,
       warnSharedAddress: production,
+      // The "View public site" button (T-070, D-109): checked origins only.
+      publicOrigins: publicOriginsBySite(publicSites),
       ...options.signIn,
     }),
     ...(publicDb === undefined || publicSites.length === 0
       ? []
-      : publicApiRoutes({ db: publicDb, sites: publicSites, log, slots: publicSlots })),
+      : publicApiRoutes({
+          db: publicDb,
+          // The EAD export's unit list only (T-059b's review), as OAI-PMH's lists.
+          staffDb: options.oaiDb ?? options.db,
+          sites: publicSites,
+          log,
+          slots: publicSlots,
+          slowReads,
+          // Published files (T-058a, D-131), by the same scan rules as staff reads.
+          files: {
+            store: files,
+            // Downloads at once per client address (D-182).
+            ...(publicDownloads === undefined ? {} : { downloads: { perClient: publicDownloads } }),
+            ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
+            // The IIIF Image API (T-058c3, D-136): a decoder of the public
+            // side's own, with thumbnails; stopped with the server.
+            ...(iiifRenderer === undefined ? {} : { iiif: iiifRenderer }),
+          },
+        })),
     // OAI-PMH (T-050c, D-105): only with an adminEmail for Identify.
     ...(publicDb === undefined || publicSites.length === 0 || oaiEmail === undefined
       ? []
@@ -485,6 +552,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           adminEmail: oaiEmail,
           log,
           slots: publicSlots,
+          slowReads,
         })),
     ...(publicSubjects === undefined ? [] : publicSubjectsRoutes({ subjects: publicSubjects })),
     ...(options.extraRoutes ?? []),
@@ -564,6 +632,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       routes,
       ...(options.logger === undefined ? {} : { logger: options.logger }),
       ...(admin === undefined ? {} : { admin }),
+      // The public home pages until Phase 4 (D-109).
+      publicHomes: publicSites.map((site) => ({
+        origin: site.origin,
+        siteName: site.siteName ?? "",
+      })),
       // Stopped before the server's close finishes: the public counts and
       // the scans running now (S-040 review L5).
       onClose: async () => {
@@ -612,8 +685,6 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     scans = setInterval(() => void scan(), FILE_SCAN_EVERY_MS);
     scans.unref();
   }
-  // Started once the server is built, so a start that fails counts nothing.
-  publicSubjects?.start();
   app.server.once("close", () => {
     clearInterval(timer);
     clearInterval(lease);
@@ -622,6 +693,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     if (scans !== undefined) clearInterval(scans);
     claim.release();
     void thumbnails?.close();
+    void iiifRenderer?.close();
   });
   return app;
 }

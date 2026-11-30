@@ -387,6 +387,58 @@ describe("the audit trail", () => {
     });
   });
 
+  it("shows a site's password being set and a wrong one typed, naming the site (T-019d3)", async () => {
+    fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/people": [200, { people: [person()], truncated: false, rights: SYSTEM }],
+      "GET /api/audit?limit=1": [200, { entries: [], next: null }],
+      "GET /api/audit?limit=50": [
+        200,
+        {
+          entries: [
+            {
+              type: "site_password",
+              at: "2026-11-30T10:00:00.000Z",
+              actor: "user:x",
+              actorName: "Bea Invented",
+              eventId: GRANT,
+              kind: "unlock_failed",
+              siteId: SITE_1,
+              version: 1,
+            },
+            {
+              type: "site_password",
+              at: "2026-11-30T09:00:00.000Z",
+              actor: "user:y",
+              actorName: "Root Invented",
+              eventId: PERSON,
+              kind: "password_set",
+              siteId: SITE_1,
+              version: 1,
+            },
+            {
+              type: "site_password",
+              at: "2026-11-30T08:00:00.000Z",
+              actor: "user:x",
+              actorName: "Bea Invented",
+              eventId: SITE_1,
+              kind: "unlocked",
+              siteId: SITE_1,
+              version: 1,
+            },
+          ],
+          next: null,
+        },
+      ],
+    });
+    renderAt("/audit");
+    expect(
+      await screen.findByText("Typed a wrong password for Invented archive site"),
+    ).toBeTruthy();
+    expect(screen.getByText("Set the password of Invented archive site")).toBeTruthy();
+    expect(screen.getByText("Entered the password of Invented archive site")).toBeTruthy();
+  });
+
   it("shows installs and rollbacks of Oculus and purge steps, from the admin and the command line", async () => {
     fakeServer({
       "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
@@ -428,6 +480,19 @@ describe("the audit trail", () => {
               files: 3,
               bytes: 3 * 1024 * 1024,
             },
+            {
+              type: "system",
+              at: "2026-11-23T09:00:00.000Z",
+              actor: "command_line",
+              actorName: null,
+              eventId: "00000000-0000-4000-8000-0000000000f2",
+              kind: "second_factors_key_lost",
+              version: "",
+              fromVersion: null,
+              files: null,
+              bytes: null,
+              factors: 1,
+            },
           ],
           next: null,
         },
@@ -437,10 +502,17 @@ describe("the audit trail", () => {
     expect(
       await screen.findByText("Installed Oculus 1.3.0 (from a development build)"),
     ).toBeTruthy();
-    expect(screen.getByText("The server's command line")).toBeTruthy();
+    // The install and the lost-key reset below.
+    expect(screen.getAllByText("The server's command line")).toHaveLength(2);
     expect(screen.getByText("Went back to Oculus 1.1.0 (from 1.2.0)")).toBeTruthy();
     // A purge step (S-052).
     expect(screen.getByText("Moved removed files to the trash: 3 files (3.0 MB)")).toBeTruthy();
+    // A lost-key reset (S-034g).
+    expect(
+      screen.getByText(
+        "Reset two-step sign-in for everyone after the secret key was lost: 1 set-up revoked",
+      ),
+    ).toBeTruthy();
     expect(screen.getByText("Root Invented")).toBeTruthy();
     expect(screen.getByText("Oculus's daily clean-up")).toBeTruthy();
   });
@@ -532,6 +604,63 @@ describe("the audit trail", () => {
               deleted: false,
               targetSiteId: null,
             },
+            {
+              type: "share",
+              at: "2026-11-25T03:00:00.000Z",
+              actor: "other_site",
+              actorName: null,
+              shareId: id(8),
+              kind: "offered",
+              recordId: id(15),
+              title: null,
+              deleted: false,
+              targetSiteId: null,
+            },
+            // Themes (S-073): an install, a new version, a site's settings.
+            {
+              type: "definition",
+              at: "2026-11-25T02:00:00.000Z",
+              ...by,
+              eventId: id(9),
+              subject: "theme",
+              key: "invented-reading-room",
+              action: "created",
+              name: "Invented Reading Room",
+              changes: [],
+            },
+            {
+              type: "definition",
+              at: "2026-11-25T01:30:00.000Z",
+              ...by,
+              eventId: id(10),
+              subject: "theme",
+              key: "invented-reading-room",
+              action: "changed",
+              name: "Invented Reading Room",
+              changes: ["revision", "theme"],
+            },
+            {
+              type: "definition",
+              at: "2026-11-25T01:00:00.000Z",
+              ...by,
+              eventId: id(11),
+              subject: "site_theme",
+              key: SITE_1,
+              action: "created",
+              name: null,
+              changes: [],
+            },
+            {
+              type: "definition",
+              at: "2026-11-25T00:30:00.000Z",
+              ...by,
+              eventId: id(12),
+              subject: "site_theme",
+              key: SITE_1,
+              action: "changed",
+              name: null,
+              changes: ["adjustments"],
+            },
           ],
           next: null,
         },
@@ -545,9 +674,22 @@ describe("the audit trail", () => {
     expect(screen.getByText("Moved “Invented quilt” to “Shelf A”")).toBeTruthy();
     expect(screen.getByText("Saved accession 2026.014 (version 2)")).toBeTruthy();
     expect(screen.getByText("Ended the share (record deleted) of a deleted record")).toBeTruthy();
+    expect(screen.getByText("Installed the theme “Invented Reading Room”")).toBeTruthy();
+    expect(
+      screen.getByText("Installed a new version of the theme “Invented Reading Room”"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Set the theme settings of the site “Invented archive site”"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Changed the theme settings of the site “Invented archive site”"),
+    ).toBeTruthy();
     expect(screen.getByText("Oculus (automatically)")).toBeTruthy();
     expect(screen.getByText("Accepted the share of “Invented lamp”")).toBeTruthy();
     expect(screen.getByText("Someone at the other organization")).toBeTruthy();
+    // A share into the viewer's site from another site of the organization (S-070): no title, no name.
+    expect(screen.getByText(/ a shared item$/)).toBeTruthy();
+    expect(screen.getByText("Someone at the other site")).toBeTruthy();
   });
 
   it("shows virus scan events: quarantines, rescans and releases with their reasons (S-072)", async () => {

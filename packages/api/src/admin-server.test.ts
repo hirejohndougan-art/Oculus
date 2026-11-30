@@ -25,7 +25,12 @@ import { migrate } from "@oculus/db";
 import { STORE_MARKER } from "@oculus/service";
 import { ADMIN_CSP, adminFileFor, loadAdminFiles, type AdminFiles } from "./admin-files.js";
 import { runAdminCli } from "./admin-cli.js";
-import { buildAdminServer, clientAddressProblem, isProduction } from "./admin-server.js";
+import {
+  SCANNING_OFF_WARNING,
+  buildAdminServer,
+  clientAddressProblem,
+  isProduction,
+} from "./admin-server.js";
 import { SECURITY_HEADERS } from "./headers.js";
 import type { ApiLogRecord } from "./staff-api.js";
 
@@ -230,6 +235,9 @@ describe("the startup checks", () => {
       ["OCULUS_FILE_MAX_MIB", "1.5"],
       ["OCULUS_FILES_TOTAL_MAX_MIB", "99999999"],
       ["OCULUS_FILES_TOTAL_MAX_MIB", "-3"],
+      // Public downloads at once per address (D-182).
+      ["OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS", "0"],
+      ["OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS", "many"],
     ] as const) {
       await expect(
         buildAdminServer({ db, env: { ...DEV, [name]: value }, adminFiles: files }),
@@ -268,6 +276,52 @@ describe("the startup checks", () => {
       adminFiles: files,
       deliverReset: () => Promise.resolve(),
       log: () => undefined,
+    });
+    await started.close();
+  });
+
+  it("starts in production without a virus scanner, warning in a record and in plain words (S-040b)", async () => {
+    const production = { ...DEV, NODE_ENV: "production", OCULUS_CLIENT_ADDRESS: "direct" };
+    const logged: { event: string; code?: string }[] = [];
+    const warned: string[] = [];
+    const started = await buildAdminServer({
+      db,
+      env: production,
+      adminFiles: files,
+      deliverReset: () => Promise.resolve(),
+      log: (r) => logged.push(r),
+      warn: (line) => warned.push(line),
+    });
+    await started.close();
+    expect(
+      logged.some((r) => r.event === "startup_warning" && r.code === "files_not_scanned"),
+    ).toBe(true);
+    expect(warned).toEqual([SCANNING_OFF_WARNING]);
+    expect(SCANNING_OFF_WARNING).toMatch(/keeps running/);
+    // Not in development (the desktop): files_not_scanned is production's.
+    const quiet: string[] = [];
+    const dev = await buildAdminServer({
+      db,
+      env: DEV,
+      adminFiles: files,
+      log: () => undefined,
+      warn: (line) => quiet.push(line),
+    });
+    await dev.close();
+    expect(quiet).toEqual([]);
+  });
+
+  it("still starts when the plain warning can't be written (S-040b review)", async () => {
+    const production = { ...DEV, NODE_ENV: "production", OCULUS_CLIENT_ADDRESS: "direct" };
+    const started = await buildAdminServer({
+      db,
+      env: production,
+      adminFiles: files,
+      deliverReset: () => Promise.resolve(),
+      log: () => undefined,
+      warn: () => {
+        throw new Error("standard error is closed");
+      },
     });
     await started.close();
   });

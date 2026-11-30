@@ -62,6 +62,10 @@ export function FileScanSettings() {
   const queries = useQueryClient();
   const [queued, setQueued] = useState<number>();
   const [confirming, setConfirming] = useState(false);
+  // Once shown, the quarantined files stay for the visit: releasing the
+  // last one drops the count to none, and its "was released" note (or a
+  // stale screen's) must not vanish with the panel.
+  const [quarantineShown, setQuarantineShown] = useState(false);
   const read = useQuery({
     queryKey: FILE_SCANS_KEY,
     queryFn: () => api<ScanStatus>("/api/system/file-scans"),
@@ -79,6 +83,7 @@ export function FileScanSettings() {
     return read.error === null ? <p role="status">Loading…</p> : <Problems error={read.error} />;
   }
   const { scanning, counts } = read.data;
+  if (scanning && counts.infected > 0 && !quarantineShown) setQuarantineShown(true);
   return (
     <>
       <section className={records.panel} aria-labelledby="virus-scanning">
@@ -214,7 +219,7 @@ export function FileScanSettings() {
           </Note>
         )}
       </section>
-      {scanning && counts.infected > 0 ? <QuarantinedFiles /> : null}
+      {scanning && (counts.infected > 0 || quarantineShown) ? <QuarantinedFiles /> : null}
       {reauth.form}
     </>
   );
@@ -285,6 +290,11 @@ function QuarantinedFiles() {
           {failure === "scan_changed"
             ? "The scanner found something else in this file since this page was loaded. Look at it again before releasing it."
             : "This file isn't quarantined any more."}
+        </Note>
+      ) : failure === "too_large_to_scan" ? (
+        <Note tone="amber" alert>
+          This file is larger than the virus scanner takes, so it couldn&rsquo;t be scanned again.
+          It stays quarantined.
         </Note>
       ) : failure === "scanning_off" ? (
         <Note tone="amber" alert>

@@ -1,4 +1,4 @@
-// Releasing a false positive (S-040a, D-124, migration 0071): only
+// Releasing a false positive (S-040a, D-124, migration 0142): only
 // release_file_quarantine takes a content out of quarantine, only while it
 // is infected with the signature the caller saw, always with its `released`
 // event (signature, reason, who), and back to pending with a new
@@ -221,6 +221,41 @@ describe("releaseQuarantine", () => {
     }
     expect((await scanState(db, org, sha))?.state).toBe("infected");
     expect((await events(sha)).map((e) => e.kind)).toEqual(["infected"]);
+  });
+
+  it("marks a released content until a scan finds it clean, and only the guard changes the mark", async () => {
+    const sha = await infected();
+    const where = sql`WHERE organization_id = ${org}::uuid AND sha256 = ${sha}`;
+    expect((await scanState(db, org, sha))?.released).toBe(false);
+    await db.transaction((tx) =>
+      releaseQuarantine(tx, org, sha, SIGNATURE, MANAGER, "Checked by hand."),
+    );
+    expect((await scanState(db, org, sha))?.released).toBe(true);
+    // A plain update can't clear it.
+    await db.execute(sql`UPDATE public.file_scans SET released_at = NULL ${where}`);
+    expect((await scanState(db, org, sha))?.released).toBe(true);
+    // A failed fresh scan (the scanner down) leaves it marked.
+    await db.transaction((tx) =>
+      recordScanResult(
+        tx,
+        org,
+        sha,
+        { state: "failed", failure: "unavailable", retryInSeconds: 60 },
+        "system:virus-scan",
+        1,
+      ),
+    );
+    expect(await scanState(db, org, sha)).toMatchObject({ state: "failed", released: true });
+    // A clean scan clears it.
+    await db.transaction((tx) =>
+      recordScanResult(tx, org, sha, { state: "clean" }, "system:virus-scan", 1),
+    );
+    expect(await scanState(db, org, sha)).toMatchObject({ state: "clean", released: false });
+    // And a plain update can't set it on a content never released.
+    const never = await infected();
+    await db.execute(sql`UPDATE public.file_scans SET released_at = clock_timestamp()
+      WHERE organization_id = ${org}::uuid AND sha256 = ${never}`);
+    expect((await scanState(db, org, never))?.released).toBe(false);
   });
 
   it("still refuses every other way out of quarantine, a forged setting included", async () => {

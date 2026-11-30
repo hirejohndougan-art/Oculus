@@ -22,6 +22,7 @@ export {
   typeParsers,
   ConnectionLostError,
   isDatabaseTimeout,
+  TimeLimitError,
   createDatabase,
   dropDatabase,
 } from "./client.js";
@@ -104,8 +105,10 @@ export {
   readSharedPublicRecord,
   PUBLIC_READ_TIME_LIMIT_MS,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
+  MAX_PUBLIC_READ_BUDGET_MS,
   publicValueSources,
   inheritedValues,
+  effectiveEntries,
   recordDependents,
   recordClosureIds,
   lockRecordsShared,
@@ -116,6 +119,7 @@ export {
 } from "./workflow.js";
 export type {
   InheritedValue,
+  EffectiveEntry,
   PublicRecordOptions,
   SharedHome,
   SharedPublicRecord,
@@ -285,6 +289,8 @@ export {
   beginSession,
   readPendingSession,
   resolveSession,
+  keepSessionInUse,
+  sessionIsUsable,
   rotateSession,
   switchOrganization,
   listSessions,
@@ -364,6 +370,12 @@ export type {
   EnrolmentDelivery,
 } from "./second-factor.js";
 export {
+  secondFactorKeyUse,
+  revokeLostKeySecondFactors,
+  MAX_KEPT_KEYS,
+} from "./second-factor-key-loss.js";
+export type { KeyLossResult } from "./second-factor-key-loss.js";
+export {
   loadSecretKeyring,
   isSecretKeyring,
   SecretKeyError,
@@ -389,6 +401,7 @@ export {
   isReleaseReason,
   isScanSignature,
   listQuarantined,
+  namedContentSize,
   queueScan,
   queueUnscanned,
   recordScanResult,
@@ -502,11 +515,13 @@ export type {
 export {
   STARTER_TEMPLATE_FIELDS,
   STARTER_TEMPLATE_KEY,
+  checkBeforeSetup,
   databaseBeforeSetup,
+  describeFound,
   isEmptyInstall,
   setUpFirstInstall,
 } from "./first-setup.js";
-export type { FirstInstall, FirstInstallResult } from "./first-setup.js";
+export type { BeforeSetup, FirstInstall, FirstInstallResult } from "./first-setup.js";
 export {
   SHARE_STATES,
   SHARE_TABLE_PRIVILEGES,
@@ -543,9 +558,23 @@ export {
   readAccessionRecords,
   publishedBelow,
   readDonorContact,
+  recordsNamedWithSource,
   saveDonorContact,
   updateAccession,
 } from "./accessions.js";
+export {
+  ACCESSION_FILE_TABLE_PRIVILEGES,
+  MAX_ACCESSION_FILES,
+  accessionFileById,
+  accessionProducing,
+  countAccessionFiles,
+  deleteAccessionFile,
+  findAccessionFile,
+  insertAccessionFile,
+  insertAccessionFileEvent,
+  listAccessionFiles,
+} from "./accession-files.js";
+export type { AccessionFile, NewAccessionFile } from "./accession-files.js";
 export type { SaveOutcome, StoredAccession, StoredDonorContact } from "./accessions.js";
 export {
   STORAGE_TABLE_PRIVILEGES,
@@ -558,6 +587,19 @@ export {
   storageUses,
 } from "./storage.js";
 export type { StorageSaveOutcome, StoredDefinition, StoredStorage } from "./storage.js";
+export {
+  LOAN_TABLE_PRIVILEGES,
+  insertConditionCheck,
+  insertLoan,
+  loanUses,
+  onAgreedLoan,
+  readAccessionRecordsMap,
+  readConditionChecks,
+  readLoanHistory,
+  readLoans,
+  updateLoan,
+} from "./loans.js";
+export type { LoanSaveOutcome, StoredLoan, StoredLoanVersion } from "./loans.js";
 export {
   SYSTEM_EVENT_KINDS,
   SYSTEM_EVENT_TABLE_PRIVILEGES,
@@ -574,3 +616,82 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+// T-034f (D-123): candidates for the access-holds pass.
+export {
+  MAX_HOLD_CANDIDATES,
+  changedAboveSince,
+  filesChangedSince,
+  lockRecordState,
+  organizationDay,
+  organizationIds,
+  publishedPerhapsHeld,
+  withdrawnBy,
+} from "./access-holds.js";
+export { approvalRequired, readApprovalStep, writeApprovalStep } from "./approval-step.js";
+export type { ApprovalStep } from "./approval-step.js";
+export {
+  listThemes,
+  readTheme,
+  writeTheme,
+  sitesUsingTheme,
+  siteOfOrganization,
+  readSiteTheme,
+  writeSiteTheme,
+} from "./themes.js";
+export type { StoredTheme, StoredSiteTheme } from "./themes.js";
+export {
+  SITE_PASSWORD_TABLE_PRIVILEGES,
+  UNUSABLE_SITE_PASSWORD,
+  WRONG_SITE_PASSWORD,
+  lockedSites,
+  readSiteProtection,
+  removeSitePassword,
+  setSitePassword,
+  siteUnlocked,
+  unlockSite,
+} from "./site-passwords.js";
+export type { SiteProtection, UnlockResult } from "./site-passwords.js";
+export { readPublicRecordFiles } from "./public-files.js";
+export type { PublicFile } from "./public-files.js";
+export {
+  MAX_PENDING_LIST,
+  PENDING_CHANGE_TABLE_PRIVILEGES,
+  decidePendingChange,
+  insertPendingChange,
+  listPendingChanges,
+  readPendingChange,
+} from "./pending-changes.js";
+export type { PendingChange, PendingChangeState } from "./pending-changes.js";
+export {
+  LOGO_DESCRIPTION_MAX,
+  LOGO_MAX_BYTES,
+  LOGO_MAX_SIDE,
+  LOGO_TYPES,
+  SITE_LOGO_TABLE_PRIVILEGES,
+  deleteSiteLogo,
+  insertSiteLogo,
+  insertSiteLogoEvent,
+  isLogoDescription,
+  nextSiteLogoVersion,
+  readSiteLogo,
+  updateSiteLogoDescription,
+} from "./site-logos.js";
+export type { SiteLogo } from "./site-logos.js";
+
+export {
+  MAX_PUBLIC_FINDING_AID_UNITS,
+  MAX_STAFF_FINDING_AID_UNITS,
+  PUBLIC_FINDING_AID_DEADLINE_MS,
+  findingAidUnitIds,
+  readPublicFindingAid,
+} from "./finding-aids.js";
+export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.js";
+export {
+  EAD_IMPORT_TABLE_PRIVILEGES,
+  MAX_EAD_IMPORT_BYTES,
+  findEadImports,
+  insertEadImport,
+  readEadImportContent,
+  readEadImportTop,
+} from "./ead-imports.js";
+export type { EadImportEntry, NewEadImport } from "./ead-imports.js";

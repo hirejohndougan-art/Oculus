@@ -3,9 +3,13 @@
  * only system managers change, separate from each site's own settings.
  *
  * - **Sites:** every site of the install by organization; add a site to an
- *   organization; rename one (`POST /api/sites`, `PUT /api/sites/:id`).
+ *   organization; rename one (`POST /api/sites`, `PUT /api/sites/:id`);
+ *   set, change or remove the password of a site of the session's
+ *   organization (SitePassword.tsx, T-019d3).
  * - **Templates:** the session organization's templates and their fields
  *   (TemplateEditor.tsx).
+ * - **ID numbers:** the session organization's identifier types
+ *   (IdentifierTypes.tsx, T-047a).
  * - **Sign-in rules:** how long a session may sit unused and how long it
  *   lasts at most (`/api/system-settings`, with the version it started from).
  * - **Virus scanning:** whether uploads are scanned, and scanning every
@@ -13,11 +17,11 @@
  *
  * The server decides who may (system managers only) and needs a recent
  * sign-in for every change; these screens only hide themselves from anyone
- * else and say plainly what the server answered. Email, backups, updates
- * and site passwords join as their tasks build them (T-040, T-051, T-019d).
+ * else and say plainly what the server answered. Email, backups and updates
+ * join as their tasks build them (T-040, T-051).
  */
 import { useState, type SubmitEvent } from "react";
-import { NavLink, Outlet, useOutletContext } from "react-router";
+import { NavLink, Outlet, useLocation, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button as AriaButton } from "react-aria-components";
@@ -25,11 +29,13 @@ import { Button, Note } from "../components/ui";
 import ui from "../components/ui.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { ME_KEY } from "../frame/useMe";
+import { ViewPublicSite } from "../frame/ViewPublicSite";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import type { Me, SiteChoice } from "../types";
 import { useReauthenticated } from "../people/Reauth";
 import { issueLine, issuesOf } from "./templateForm";
+import { SitePassword } from "./SitePassword";
 import styles from "./Settings.module.css";
 
 /** A refusal as plain sentences: the checks' own messages for `422 invalid`. */
@@ -76,6 +82,30 @@ export interface SettingsContext {
   readonly me: Me;
 }
 
+/**
+ * Virus scanning off (S-040b, D-113): John (2026-11-30) chose to warn and
+ * keep running, never refuse to start. Every System settings page says so
+ * while no scanner is set up, except the Virus scanning tab, which says it
+ * itself (review, W17). The same query and key as that tab (FILE_SCANS_KEY
+ * in FileScans.tsx, which imports from here).
+ */
+function ScanningOffWarning() {
+  const { pathname } = useLocation();
+  const status = useQuery({
+    queryKey: ["file-scans"],
+    queryFn: () => api<{ readonly scanning: boolean }>("/api/system/file-scans"),
+  });
+  if (status.data?.scanning !== false) return null;
+  if (pathname === "/settings/files" || pathname.startsWith("/settings/files/")) return null;
+  return (
+    <Note tone="amber">
+      Virus scanning is off: uploaded files are served without being scanned. Whoever runs Oculus
+      can turn it on by installing ClamAV and setting OCULUS_CLAMD_SOCKET (or OCULUS_CLAMD_HOST).{" "}
+      <NavLink to="/settings/files">Virus scanning</NavLink>
+    </Note>
+  );
+}
+
 /** The frame of System settings: its title, its tabs and the page under them. */
 export function SettingsLayout() {
   const { me } = useOutletContext<FrameContext>();
@@ -95,10 +125,11 @@ export function SettingsLayout() {
     <>
       <div>
         <h1 className={records.pageTitle}>System settings</h1>
+        <ScanningOffWarning />
         <p className={records.lead}>
           Settings for the whole of Oculus, for every organization and site. Only system managers
-          see these. Adding or renaming a site and changing the sign-in rules ask for your password
-          again if you signed in a while ago.
+          see these. Adding or renaming a site, changing the sign-in rules and turning the review
+          step on or off ask for your password again if you signed in a while ago.
         </p>
       </div>
       <nav aria-label="System settings">
@@ -114,8 +145,18 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/identifier-types">
+              ID numbers
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/sign-in">
               Sign-in rules
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/publishing">
+              Publishing
             </NavLink>
           </li>
           <li>
@@ -171,7 +212,7 @@ export function organizationsOf(me: Me): readonly { id: string; name: string }[]
   return [...out].map(([id, name]) => ({ id, name }));
 }
 
-function SiteRow(props: { readonly site: SiteChoice }) {
+function SiteRow(props: { readonly site: SiteChoice; readonly here: string }) {
   const { site } = props;
   const queries = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -236,6 +277,21 @@ function SiteRow(props: { readonly site: SiteChoice }) {
       </td>
       <td>{site.organizationName}</td>
       <td>
+        <ViewPublicSite
+          siteId={site.siteId}
+          siteName={site.siteName}
+          publicOrigin={site.publicOrigin}
+          place="settings"
+        />
+      </td>
+      <td>
+        {site.organizationId === props.here ? (
+          <SitePassword site={site} />
+        ) : (
+          <span className={styles.muted}>Switch to {site.organizationName} to manage it</span>
+        )}
+      </td>
+      <td>
         {editing ? null : (
           <RowButton
             label={`Rename ${site.siteName}`}
@@ -299,6 +355,8 @@ export function SitesSettings() {
                 <tr>
                   <th scope="col">Site</th>
                   <th scope="col">Organization</th>
+                  <th scope="col">Public site</th>
+                  <th scope="col">Password</th>
                   <th scope="col">
                     <span className="visually-hidden">Actions</span>
                   </th>
@@ -306,7 +364,7 @@ export function SitesSettings() {
               </thead>
               <tbody>
                 {me.sites.map((site) => (
-                  <SiteRow key={site.siteId} site={site} />
+                  <SiteRow key={site.siteId} site={site} here={me.organizationId} />
                 ))}
               </tbody>
             </table>

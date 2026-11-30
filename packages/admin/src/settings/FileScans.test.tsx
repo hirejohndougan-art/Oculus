@@ -182,6 +182,54 @@ describe("quarantined files", () => {
     });
   });
 
+  it("keeps the note when the last quarantined file is released", async () => {
+    let released = false;
+    server({
+      "GET /api/system/file-scans": () => [
+        200,
+        { scanning: true, counts: { ...COUNTS, infected: released ? 0 : 1 } },
+      ],
+      "GET /api/system/file-scans/quarantined": () => [
+        200,
+        { quarantined: released ? [] : [ITEM] },
+      ],
+      "POST /api/system/file-scans/release": () => {
+        released = true;
+        return [200, { released: true }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/files");
+    await user.click(await screen.findByRole("button", { name: "Release ledger-1890.tif…" }));
+    await user.type(
+      screen.getByRole("textbox", { name: /Why is this a false positive/ }),
+      "The vendor confirmed it.",
+    );
+    await user.click(screen.getByRole("button", { name: "Release and scan again" }));
+    // The counts are read again and say none is quarantined now.
+    expect(await screen.findByText(/0 files hold a virus and are quarantined/)).toBeTruthy();
+    expect(
+      screen.getByText(/ledger-1890\.tif was released and will be scanned again/),
+    ).toBeTruthy();
+  });
+
+  it("says so when the file is too large to scan again", async () => {
+    server({
+      "GET /api/system/file-scans": [200, { scanning: true, counts: COUNTS }],
+      "GET /api/system/file-scans/quarantined": [200, { quarantined: [ITEM] }],
+      "POST /api/system/file-scans/release": [413, { error: "too_large_to_scan" }],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/files");
+    await user.click(await screen.findByRole("button", { name: "Release ledger-1890.tif…" }));
+    await user.type(
+      screen.getByRole("textbox", { name: /Why is this a false positive/ }),
+      "Checked by hand.",
+    );
+    await user.click(screen.getByRole("button", { name: "Release and scan again" }));
+    expect(await screen.findByText(/larger than the virus scanner takes/)).toBeTruthy();
+  });
+
   it("says so when the file changed since the page was loaded", async () => {
     server({
       "GET /api/system/file-scans": [200, { scanning: true, counts: COUNTS }],

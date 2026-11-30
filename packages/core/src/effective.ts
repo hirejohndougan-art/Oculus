@@ -245,21 +245,6 @@ export interface PublishCheckOptions {
   readonly accessions?: unknown;
 }
 
-/**
- * Gives the template a record uses. Called once per record on the way up,
- * with a frozen copy. Returning undefined or throwing fails the result. What
- * it returns is validated (copied) each time, so returning one object that
- * changes between calls can't make one record use another's definitions.
- * For a record with a `templateKey`, the template returned must have that
- * key (`template_mismatch`, D-029). Prefer a registry from `indexTemplates`,
- * which finds each record's template by its `templateKey`; a function is
- * the only way to work out records stored without one.
- */
-export type TemplateLookup = (record: CatalogRecord) => FieldTemplate | undefined;
-
-/** Where each record's template comes from: a registry (preferred) or a lookup function. */
-export type TemplateSource = TemplateRegistry | TemplateLookup;
-
 /** A frozen snapshot of a set of records, indexed by ID, from `indexRecords`. Opaque. */
 export interface RecordLookup {
   /** How many records were indexed. */
@@ -401,26 +386,21 @@ function fetchRecord(state: LookupState, id: RecordId): Fetched {
  * (see the module header for the rules). `records` is the set to find the
  * record and its parents in, either a list or a lookup from `indexRecords`.
  * Passing a list validates the whole list on every call; for many records
- * from one set, index it once. `templateFor` gives each record's template:
- * a registry from `indexTemplates` (each record's template is the one its
- * `templateKey` names) or a lookup function (whose answer must have the
- * record's `templateKey`, when it has one). Fails, with one issue, when the
+ * from one set, index it once. `templateFor` is the organization's template
+ * registry from `indexTemplates`: each record's template is the one its
+ * `templateKey` names (D-029; lookup functions were removed by T-012b). Fails, with one issue, when the
  * record or any ancestor can't be found, read or trusted. Never throws.
  */
 export function effectiveRecord(
   recordId: RecordId,
   records: RecordLookup | readonly CatalogRecord[],
-  templateFor: TemplateSource,
+  templateFor: TemplateRegistry,
   options: EffectiveOptions = {},
 ): Validated<EffectiveRecord> {
   try {
     if (!isRecordId(recordId)) fail([], "invalid_id", "The record ID must be a record ID.");
-    if (!isTemplateSource(templateFor)) {
-      fail(
-        [],
-        "no_template_lookup",
-        "templateFor must be a registry from indexTemplates or a function.",
-      );
+    if (!isTemplateRegistry(templateFor)) {
+      fail([], "no_template_registry", "templateFor must be a registry from indexTemplates.");
     }
     const state = lookupFor(records);
     const up = ancestry(recordId, state);
@@ -670,49 +650,19 @@ interface CheckedTemplate {
   readonly byKey: ReadonlyMap<string, FieldDefinition>;
 }
 
-/** True for a registry from `indexTemplates` or a function (not a Proxy). */
-export function isTemplateSource(value: unknown): value is TemplateSource {
-  if (isTemplateRegistry(value)) return true;
-  return typeof value === "function" && !types.isProxy(value);
-}
-
 /**
- * For this module and `public-output.ts` only (not exported from the
- * package): the validated template `record` follows, from a registry or a
- * lookup function, refusing one whose key isn't the record's `templateKey`.
- * Issues name the record by ID; messages may quote its title (staff side).
- * A lookup function's answer is validated (copied) on every call, even when
- * the same object comes back twice: the lookup may have changed it in between.
+ * For this module, `public-output.ts` and `link-label-report.ts` only (not
+ * exported from the package): the validated template `record` follows, the
+ * one its `templateKey` names in `registry`. Issues name the record by ID;
+ * messages may quote its title (staff side).
  */
-export function templateFromSource(
+export function templateFromRegistry(
   record: CatalogRecord,
-  source: TemplateSource,
+  registry: TemplateRegistry,
 ): Validated<FieldTemplate> {
-  let given: unknown = source;
-  if (!isTemplateRegistry(source)) {
-    try {
-      given = source(record);
-    } catch {
-      return failed(
-        [record.id],
-        "template_lookup_failed",
-        `Finding the template for ${shown(record.title)} failed.`,
-      );
-    }
-    if (given === undefined) {
-      return failed([record.id], "no_template", `${shown(record.title)} has no template.`);
-    }
-  }
-  const result = templateOfRecord(record, given);
+  const result = templateOfRecord(record, registry);
   if (result.ok) return result;
   const problem = result.issues[0];
-  if (problem?.code === "invalid_template") {
-    return failed(
-      [record.id],
-      "invalid_template",
-      `The template for ${shown(record.title)} is not valid. Check it with validateTemplate.`,
-    );
-  }
   return failed(
     [record.id, ...(problem?.path ?? [])],
     problem?.code ?? "unreadable",
@@ -734,10 +684,10 @@ function failed(
 /** Each record's validated template, in the same order as `up`. */
 function templatesFor(
   up: readonly CatalogRecord[],
-  templateFor: TemplateSource,
+  templateFor: TemplateRegistry,
 ): readonly CheckedTemplate[] {
   return up.map((record) => {
-    const result = templateFromSource(record, templateFor);
+    const result = templateFromRegistry(record, templateFor);
     if (!result.ok) {
       const problem = result.issues[0];
       fail(

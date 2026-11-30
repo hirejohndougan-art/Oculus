@@ -109,6 +109,8 @@ export type AuditEntry =
       /** A purge step's files and bytes (S-052); absent or null for an update. */
       readonly files?: number | null;
       readonly bytes?: number | null;
+      /** A lost-key reset's revoked two-step set-ups (S-034g); absent or null otherwise. */
+      readonly factors?: number | null;
     }
   | {
       /** A definition made or changed (S-064): a type, term, site, storage, mapping or settings. */
@@ -158,7 +160,7 @@ export type AuditEntry =
   | {
       readonly type: "share";
       readonly at: string;
-      /** `user:<id>`, `automatic` when the record's deletion or move ended it, or `other_organization`. */
+      /** `user:<id>`, `automatic` when the record's deletion or move ended it, `other_organization`, or `other_site`. */
       readonly actor: string;
       readonly actorName: string | null;
       readonly shareId: string;
@@ -185,6 +187,17 @@ export type AuditEntry =
       readonly recordId: string | null;
       readonly title: string | null;
       readonly files: number;
+    }
+  | {
+      /** A site's password set or removed, a wrong one typed, or the site unlocked (T-019d3). */
+      readonly type: "site_password";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: string;
+      readonly siteId: string;
+      readonly version: number;
     };
 
 export interface AuditPage {
