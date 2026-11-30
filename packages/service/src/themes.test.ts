@@ -19,6 +19,7 @@ import {
   grantPublicReaderRole,
   grantWriterRole,
   insertOrganization,
+  insertSiteLogo,
   insertTemplateVersion,
   migrate,
   openDatabase,
@@ -774,7 +775,12 @@ describe("a site's menus (T-084c, D-159)", () => {
         { label: "The lantern", link: { type: "record", recordId: lantern } },
         { label: "Maps", link: { type: "search", query: "maps" } },
       ],
-      footer: [{ label: "Visit us", link: { type: "url", url: "https://example.org/visit" } }],
+      footer: [
+        {
+          label: "Visit us",
+          link: { type: "url", url: "https://museum.invented-county.org/visit" },
+        },
+      ],
     };
     const draft = ok(
       await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }),
@@ -1072,6 +1078,152 @@ describe("a site's own pages (T-084d1, D-161)", () => {
         ),
       ).toEqual(["unknown_site"]);
     }
+  });
+
+  // T-083, D-027, D-162: the accessibility check at publish.
+  it("refuse to publish an image whose description says nothing, keeping the draft", async () => {
+    await ready();
+    const w = await world();
+    const lamp = await recordIn(w);
+    const bad = {
+      pages: [about([{ type: "image", recordId: lamp, description: "IMG_2041.jpg" }])],
+    };
+    ok(await service.saveSitePagesDraft(as_(w, w.manager), w.site, bad, { expectedVersion: 0 }));
+    const refused = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(refused.ok).toBe(false);
+    expect(refused.ok ? [] : refused.issues).toEqual([
+      expect.objectContaining({
+        code: "image_description_unhelpful",
+        path: ["pages", 0, "blocks", 0, "description"],
+      }),
+    ]);
+    // Confirming can't publish past a serious finding.
+    const confirm = [{ code: "image_description_unhelpful", key: `pages/${about().id}/blocks/0` }];
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm }))).toEqual([
+      "image_description_unhelpful",
+    ]);
+    // Nothing went live, and the draft is still there to fix.
+    expect(ok(await service.readSitePages(as_(w, w.manager), w.site)).version).toBe(0);
+    const draft = ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages;
+    expect(draft?.version).toBe(1);
+    const good = {
+      pages: [about([{ type: "image", recordId: lamp, description: "A brass reading lamp" }])],
+    };
+    ok(await service.saveSitePagesDraft(as_(w, w.manager), w.site, good, { expectedVersion: 1 }));
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
+      published: ["pages"],
+    });
+  });
+
+  it("refuse to publish a link with nothing to read, in the menus too", async () => {
+    await ready();
+    const w = await world();
+    const menus = { main: [{ label: "→", link: { type: "home" } }], footer: [] };
+    ok(await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }));
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
+      "link_no_name",
+    ]);
+    expect(ok(await service.readSiteMenus(as_(w, w.manager), w.site)).version).toBe(0);
+  });
+
+  it("hold back on warnings until exactly the warnings shown are confirmed", async () => {
+    await ready();
+    const w = await world();
+    const menus = {
+      main: [{ label: "Click here", link: { type: "home" } }],
+      footer: [{ label: "Our old site", link: { type: "url", url: "http://192.168.1.4/" } }],
+    };
+    ok(await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }));
+    const first = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    const issues = first.ok ? [] : first.issues;
+    expect(issues.map((i) => [i.code, ...i.path])).toEqual([
+      ["needs_confirmation", "confirm", "link_text_vague", "menus/main/0"],
+      ["needs_confirmation", "confirm", "link_may_be_broken", "menus/footer/0"],
+    ]);
+    expect(issues[0]?.message).toContain("Main menu, link 1");
+    const both = [
+      { code: "link_text_vague", key: "menus/main/0" },
+      { code: "link_may_be_broken", key: "menus/footer/0" },
+    ];
+    // Only some of them, one that isn't there, or a malformed list: not yet.
+    for (const confirm of [both.slice(0, 1), [...both, { code: "x", key: "y" }]]) {
+      expect(
+        codes(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm })),
+      ).toEqual(["needs_confirmation", "needs_confirmation"]);
+    }
+    for (const confirm of [
+      "yes",
+      [{ code: "link_text_vague" }],
+      [{ ...both[0], extra: 1 }],
+      [{ code: 1, key: "menus/main/0" }],
+    ]) {
+      expect(
+        codes(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm })),
+      ).toEqual(["invalid_option"]);
+    }
+    expect(ok(await service.readSiteMenus(as_(w, w.manager), w.site)).version).toBe(0);
+    expect(
+      ok(
+        await service.publishSiteDesign(as_(w, w.manager), w.site, {
+          confirm: [...both].reverse(),
+        }),
+      ),
+    ).toEqual({ published: ["menus"] });
+    expect(ok(await service.readSiteMenus(as_(w, w.manager), w.site)).version).toBe(1);
+  });
+
+  it("check the whole design as it will be live, not only the parts in the draft", async () => {
+    await ready();
+    const w = await world();
+    const menus = { main: [{ label: "Read more", link: { type: "home" } }], footer: [] };
+    ok(await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }));
+    const confirm = [{ code: "link_text_vague", key: "menus/main/0" }];
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm }));
+    // A later draft of the pages alone still meets the live menu's warning.
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [about([{ type: "text", paragraphs: ["An invented archive."] }])] },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
+      "needs_confirmation",
+    ]);
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm }))).toEqual({
+      published: ["pages"],
+    });
+  });
+
+  it("refuse to publish while the live logo's description says nothing", async () => {
+    await ready();
+    const w = await world();
+    await insertSiteLogo(s.owner, {
+      organizationId: w.org,
+      siteId: w.site,
+      id: newRecordId(),
+      sha256: "a".repeat(64),
+      size: 100,
+      mediaType: "image/png",
+      width: 10,
+      height: 10,
+      description: "logo.png",
+      setBy: actorOf(w.root),
+    });
+    const menus = { main: [{ label: "Home", link: { type: "home" } }], footer: [] };
+    ok(await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }));
+    const refused = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(refused.ok ? [] : refused.issues.map((i) => [i.code, ...i.path])).toEqual([
+      ["image_description_unhelpful", "logo", "description"],
+    ]);
+    await s.owner.execute(sql`
+      UPDATE public.site_logos SET description = 'Invented County Historical Society',
+        version = version + 1
+      WHERE site_id = ${w.site}::uuid`);
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
+      published: ["menus"],
+    });
   });
 });
 

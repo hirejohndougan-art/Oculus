@@ -26,6 +26,7 @@
  * adjustment core refuses answers `unreadable_theme`, never used as it is.
  */
 import {
+  checkDesignAccessibility,
   contrastReport,
   effectiveTheme,
   EMPTY_MENUS,
@@ -57,6 +58,7 @@ import {
   type Theme,
   type ThemeAdjustments,
   type UserId,
+  type Validated,
 } from "@oculus/core";
 import {
   deleteDesignDrafts,
@@ -66,6 +68,7 @@ import {
   readSiteMenus as readStoredMenus,
   readSitePages as readStoredPages,
   readSiteHeaderFooter as readStoredHeaderFooter,
+  readSiteLogo,
   readSiteTheme,
   recordsNotInOrganization,
   writeSiteMenus,
@@ -154,10 +157,19 @@ export interface ThemeOperations {
    * and copied into its live table, and the drafts go, in one transaction,
    * logged. Refused (`published_changed`) when a part's live settings were
    * changed since its draft started; `nothing_to_publish` without drafts.
+   *
+   * The accessibility check (T-083, D-027, D-162) runs on the whole design
+   * as it would be live, inside the same transaction: a serious finding
+   * refuses the publish (its own code, e.g. `image_description_unhelpful`);
+   * minor ones refuse it with one `needs_confirmation` issue each (path
+   * `["confirm", code, key]`) until `options.confirm` lists exactly those
+   * `{ code, key }` pairs, so a warning the editor never saw is never
+   * published past.
    */
   publishSiteDesign(
     context: unknown,
     siteId: unknown,
+    options?: { readonly confirm?: unknown },
   ): Promise<ServiceResult<{ readonly published: readonly string[] }>>;
   /**
    * The site's live menus (T-084c, D-159): `{ main: [], footer: [] }` and
@@ -343,6 +355,71 @@ function lowContrast(problems: readonly ContrastFinding[], path: (string | numbe
         `"${p.foreground}" on "${p.background}" has a contrast of ${p.ratio.toFixed(2)}:1; it needs at least ${String(p.minimum)}:1 to be readable (WCAG 2.2 AA).`,
       ),
     ),
+  };
+}
+
+/** `options.confirm` (T-083): the warnings the editor saw, as `{ code, key }`. */
+function readConfirm(options: unknown): ServiceResult<ReadonlySet<string>> {
+  const bad = refusal(
+    ["options", "confirm"],
+    "invalid_option",
+    "confirm lists the warnings you saw, each as { code, key }.",
+  );
+  if (options !== undefined && (typeof options !== "object" || options === null)) return bad;
+  const list = own(options, "confirm");
+  if (list === undefined) return { ok: true, value: new Set() };
+  if (!Array.isArray(list) || list.length > MAX_CONFIRMED) return bad;
+  const out = new Set<string>();
+  for (const item of list as readonly unknown[]) {
+    if (!hasOnly(item, ["code", "key"])) return bad;
+    const code = own(item, "code");
+    const key = own(item, "key");
+    if (typeof code !== "string" || typeof key !== "string") return bad;
+    if (code.length > 100 || key.length > 300) return bad;
+    out.add(`${code}\u0000${key}`);
+  }
+  return { ok: true, value: out };
+}
+
+/** More warnings than a design can have (every block and link of every page, with room). */
+const MAX_CONFIRMED = 10_000;
+
+/**
+ * The accessibility check on the design as it is now live inside the
+ * publishing transaction (T-083, D-162): serious findings refuse; minor
+ * ones refuse until `confirmed` names exactly those.
+ */
+async function checkLiveAccessibility(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  menus: Validated<SiteMenus> | undefined,
+  hf: Validated<SiteHeaderFooter> | undefined,
+  confirmed: ReadonlySet<string>,
+): Promise<ServiceResult<null>> {
+  if (menus?.ok === false) return UNREADABLE_MENUS();
+  if (hf?.ok === false) return UNREADABLE_HEADER_FOOTER();
+  const storedPages = await readStoredPages(tx, organizationId, siteId);
+  const pages = storedPages.version > 0 ? validateSitePages(storedPages.pages) : undefined;
+  if (pages?.ok === false) return UNREADABLE_PAGES();
+  const logo = await readSiteLogo(tx, organizationId, siteId);
+  const findings = checkDesignAccessibility({
+    menus: menus?.value ?? EMPTY_MENUS,
+    pages: pages?.value ?? EMPTY_PAGES,
+    headerFooter: hf?.value ?? EMPTY_HEADER_FOOTER,
+    ...(logo === undefined ? {} : { logoDescription: logo.description }),
+  });
+  const serious = findings.filter((f) => f.severity === "serious");
+  if (serious.length > 0) {
+    return { ok: false, issues: serious.map((f) => issue([...f.path], f.code, f.message)) };
+  }
+  const keys = new Set(findings.map((f) => `${f.code}\u0000${f.key}`));
+  if (keys.size === confirmed.size && [...keys].every((k) => confirmed.has(k))) {
+    return { ok: true, value: null };
+  }
+  return {
+    ok: false,
+    issues: findings.map((f) => issue(["confirm", f.code, f.key], "needs_confirmation", f.message)),
   };
 }
 
@@ -938,10 +1015,12 @@ export function themeOperations(run: Runner): ThemeOperations {
       });
     },
 
-    publishSiteDesign(context, siteId) {
+    publishSiteDesign(context, siteId, options) {
       return run("publishSiteDesign", context, async (tx, who) => {
         const may = await accessOf(tx, who);
         if (!may.ok) return may;
+        const confirmed = readConfirm(options);
+        if (!confirmed.ok) return confirmed;
         const site = await managedSite(tx, who.organizationId, may.access, siteId);
         if (!site.ok) return site;
         const drafts = await readDesignDrafts(tx, who.organizationId, site.siteId, { lock: true });
@@ -1091,6 +1170,15 @@ export function themeOperations(run: Runner): ThemeOperations {
           ];
           if (missing.length > 0) return { ok: false, issues: missing };
         }
+        const checked = await checkLiveAccessibility(
+          tx,
+          who.organizationId,
+          site.siteId,
+          menus,
+          hf,
+          confirmed.value,
+        );
+        if (!checked.ok) return checked;
         const parts = await deleteDesignDrafts(tx, who.organizationId, site.siteId);
         await insertDesignPublication(tx, {
           organizationId: who.organizationId,
