@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+
+## 2026-11-30 17:45 CT — W19 — T-084a2a Site Design: taking the logo off asks first and carries its version; contrast refusals on their fields
+- Result: built, not reviewed
+- What changed: `DELETE /api/sites/:id/logo` needs `If-Match` with the logo's version, so it never removes a logo someone else just saved; the screen asks before taking it off; each contrast refusal shows on its colour's field in the fields' words, with focus moved to the first. Branch autopilot/T-084a2a (d900a7d), on integrate-T-084a. T-084a2 split into T-084a2a and T-084a2b.
+- Decisions: D-138 note
+- Review: n/a yet
+- Gate: not run; packages/admin 302 passed, api staff-api.site-logo 10 passed; typecheck, lint, Prettier clean
+- Next: the merge trains; W19 builds the next not-started task
+
 ## 2026-11-30 17:35 CT — W8 (Stage 2b) — S-095a Deed scans: the access check holds the accession, the panel's 403 and its choice of accession.
 - Result: built, not reviewed
 - What changed: branch autopilot/S-095a, last commit 38d109c6; base: main; tests run: api staff-api.deed-files (8; the race test is new and fails without the lock; the S-059b panel assertion now expects no accession instead of 403, as item 5 asks), service accessions, api accessions and files, admin records (125 passed); typecheck, lint, Prettier. For the reviewer: the FOR SHARE in accessionAllowed for donors.edit, and the claim that accession saves never take the file lock (no deadlock); the deed panel now walks every producing accession (unbounded but rare).
