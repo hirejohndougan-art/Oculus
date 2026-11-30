@@ -717,24 +717,28 @@ describe("donor contacts through the service (T-018c)", () => {
     const input = { email: "other-site-donor@example.invalid" };
     ok(await service.saveDonorContact(ctx(w, w.root), agent.id, input, { expectedVersion: 0 }));
     // Donor relations on the first site only: saving is refused there, and so is deleting.
+    // Since T-073a's review (D-148, D-156) an agent with no connection to the person's
+    // sites is refused as one that isn't there (this test expected `not_permitted`, the
+    // rule before the register was scoped by site); connected but not theirs to change
+    // is still `not_permitted`, tested with the donor's connections below.
     expect(
       codes(
         await service.saveDonorContact(ctx(w, w.donorStaff), agent.id, input, {
           expectedVersion: 1,
         }),
       ),
-    ).toEqual(["not_permitted"]);
+    ).toEqual(["unknown_agent"]);
     expect(
       codes(
         await service.deleteDonorContact(ctx(w, w.donorStaff), agent.id, { expectedVersion: 1 }),
       ),
-    ).toEqual(["not_permitted"]);
+    ).toEqual(["unknown_contact"]);
     // A wrong version doesn't get past the check either.
     expect(
       codes(
         await service.deleteDonorContact(ctx(w, w.donorStaff), agent.id, { expectedVersion: 9 }),
       ),
-    ).toEqual(["not_permitted"]);
+    ).toEqual(["unknown_contact"]);
     // The contact is still there.
     expect(ok(await service.readDonorContact(ctx(w, w.root), agent.id)).contact.email).toBe(
       input.email,
@@ -1009,5 +1013,31 @@ describe("the donor register can't be reached by moving records (S-059a's review
     );
     expect(await recordsNamedWithSource(s.owner, w.org, bowl.id)).toEqual([]);
     ok(await service.readDonorContact(ctx(w, managerB), w.donor.id));
+    // Someone who works with donors on site B reads the donor's details through that
+    // accession, and is told plainly that they aren't theirs to change or remove
+    // (the donor's own site is A): `not_permitted`, not "missing" (T-073a's review).
+    const donorsB = await folks.member(w.org, `donors-b2-${String(count)}`);
+    await grant(service, w.root, w.org, {
+      userId: donorsB,
+      role: "donor_relations",
+      siteId: site2,
+    });
+    expect(ok(await service.readDonorContact(ctx(w, donorsB), w.donor.id)).version).toBe(1);
+    expect(
+      codes(
+        await service.saveDonorContact(
+          ctx(w, donorsB),
+          w.donor.id,
+          { email: "b@example.org" },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["not_permitted"]);
+    expect(
+      codes(await service.deleteDonorContact(ctx(w, donorsB), w.donor.id, { expectedVersion: 1 })),
+    ).toEqual(["not_permitted"]);
+    expect(ok(await service.readDonorContact(ctx(w, w.root), w.donor.id)).contact.email).toBe(
+      "a@example.org",
+    );
   });
 });
