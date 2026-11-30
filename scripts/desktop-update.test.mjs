@@ -22,6 +22,7 @@ import {
   INSTALL_STAMP,
   UPDATE_LOCK,
   UPDATE_LOCK_MAX_MS,
+  lockfileHash,
   runUpdate,
   sourceFingerprint,
   takeUpdateLock,
@@ -32,6 +33,14 @@ const roots = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
+
+/** Puts an update lock in place as a start makes it: its folder and owner.json (raw text). */
+function writeLock(root, owner) {
+  const dir = join(root, UPDATE_LOCK);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "owner.json"), owner);
+  return dir;
+}
 
 /** A small invented Oculus folder: a lockfile and a source file. */
 function tree() {
@@ -160,17 +169,14 @@ describe("start-oculus.cmd's update step (S-034e)", () => {
       stdio: "ignore",
     });
     try {
-      writeFileSync(
-        join(root, UPDATE_LOCK),
-        JSON.stringify({ pid: child.pid, token: "x", started: Date.now() }),
-      );
+      writeLock(root, JSON.stringify({ pid: child.pid, token: "x", started: Date.now() }));
       const waiting = await update(root, npm);
       expect(waiting.code).toBe(ANOTHER_UPDATE);
       expect(waiting.out.join("\n")).toMatch(/another window/);
       expect(calls).toEqual([]);
       // Older than an hour: stale even if its PID now names another process.
-      writeFileSync(
-        join(root, UPDATE_LOCK),
+      writeLock(
+        root,
         JSON.stringify({
           pid: child.pid,
           token: "x",
@@ -184,53 +190,69 @@ describe("start-oculus.cmd's update step (S-034e)", () => {
     }
     // Its process gone (the window was closed mid-build): stale.
     writeFileSync(join(root, "package-lock.json"), '{"lockfileVersion":3,"y":1}\n');
-    writeFileSync(
-      join(root, UPDATE_LOCK),
-      JSON.stringify({ pid: 2 ** 22 + 12_345, token: "x", started: Date.now() }),
-    );
+    writeLock(root, JSON.stringify({ pid: 2 ** 22 + 12_345, token: "x", started: Date.now() }));
     expect((await update(root, npm, { alive: () => false })).code).toBe(0);
     expect(existsSync(join(root, UPDATE_LOCK))).toBe(false);
     // Garbage in the lock file is stale too, once it is a minute old...
-    writeFileSync(join(root, UPDATE_LOCK), "{");
+    writeLock(root, "{");
     const old = new Date(Date.now() - 120_000);
     utimesSync(join(root, UPDATE_LOCK), old, old);
     const lock = takeUpdateLock(root);
     expect(lock).toBeDefined();
     lock.release();
-    // ...but a young one may be a lock still being written (FAT, exFAT): held.
-    writeFileSync(join(root, UPDATE_LOCK), "");
+    // ...but a young one with no owner yet may be a lock being made: held.
+    mkdirSync(join(root, UPDATE_LOCK));
     expect(takeUpdateLock(root)).toBeUndefined();
-    expect(readFileSync(join(root, UPDATE_LOCK), "utf8")).toBe("");
+    expect(existsSync(join(root, UPDATE_LOCK))).toBe(true);
   });
 
   it("never removes a lock another start took after this one found the old one stale", () => {
     const root = tree();
-    const file = join(root, UPDATE_LOCK);
-    writeFileSync(file, JSON.stringify({ pid: 2 ** 22 + 1, token: "dead", started: Date.now() }));
+    const dead = 2 ** 22 + 1;
+    const dir = writeLock(root, JSON.stringify({ pid: dead, token: "dead", started: Date.now() }));
     const theirs = JSON.stringify({ pid: process.pid, token: "theirs", started: Date.now() });
-    // While this start decides the old lock is stale, another removes it and takes its own.
-    const alive = () => {
-      rmSync(file);
-      writeFileSync(file, theirs);
+    // While this start decides the old lock is stale, another breaks it and takes its own.
+    const alive = (pid) => {
+      if (pid !== dead) return true;
+      rmSync(dir, { recursive: true });
+      writeLock(root, theirs);
       return false;
     };
     expect(takeUpdateLock(root, Date.now, alive)).toBeUndefined();
-    expect(readFileSync(file, "utf8")).toBe(theirs);
-    expect(existsSync(`${file}.stale.dead`)).toBe(false);
+    expect(readFileSync(join(dir, "owner.json"), "utf8")).toBe(theirs);
   });
 
-  it("builds again when any output a start needs is missing, or a source can't be read", () => {
+  it("waits while another start is breaking a stale lock, and clears a breaker left by a crash", () => {
+    const root = tree();
+    const dir = writeLock(root, JSON.stringify({ pid: 2 ** 22 + 1, token: "dead", started: 0 }));
+    mkdirSync(`${dir}.break`);
+    expect(takeUpdateLock(root, Date.now, () => false)).toBeUndefined();
+    expect(existsSync(dir)).toBe(true);
+    // A breaker a minute old was left by a crash: cleared, and the next start breaks the lock.
+    const old = new Date(Date.now() - 120_000);
+    utimesSync(`${dir}.break`, old, old);
+    expect(takeUpdateLock(root, Date.now, () => false)).toBeUndefined();
+    expect(existsSync(`${dir}.break`)).toBe(false);
+    const lock = takeUpdateLock(root, Date.now, () => false);
+    expect(lock).toBeDefined();
+    lock.release();
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it("builds again when any output a start needs is missing", () => {
     const root = tree();
     mkdirSync(join(root, "node_modules"));
-    writeFileSync(join(root, INSTALL_STAMP), "x");
-    expect(updateNeeds(root).build).toBe(true);
+    writeFileSync(join(root, INSTALL_STAMP), `${lockfileHash(root)}\n`);
+    expect(updateNeeds(root)).toEqual({ install: false, build: true });
     for (const output of BUILT_OUTPUTS) {
       mkdirSync(join(root, output, ".."), { recursive: true });
       writeFileSync(join(root, output), "// built\n");
     }
     writeFileSync(join(root, BUILD_STAMP), `${sourceFingerprint(root)}\n`);
+    expect(updateNeeds(root)).toEqual({ install: false, build: false });
+    // The admin's build gone (say a build stopped halfway), the stamp still there: built again.
     rmSync(join(root, BUILT_OUTPUTS[3]));
-    expect(updateNeeds(root).build).toBe(true);
+    expect(updateNeeds(root)).toEqual({ install: false, build: true });
   });
 
   it("lets only one of several simultaneous updates take the lock", () => {
@@ -239,10 +261,7 @@ describe("start-oculus.cmd's update step (S-034e)", () => {
     expect(locks.filter((lock) => lock !== undefined)).toHaveLength(1);
     // Only its owner's release removes it.
     const owner = locks.find((lock) => lock !== undefined);
-    writeFileSync(
-      join(root, UPDATE_LOCK),
-      JSON.stringify({ pid: process.pid, token: "other", started: Date.now() }),
-    );
+    writeLock(root, JSON.stringify({ pid: process.pid, token: "other", started: Date.now() }));
     owner.release();
     expect(existsSync(join(root, UPDATE_LOCK))).toBe(true);
   });

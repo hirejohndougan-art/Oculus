@@ -21,11 +21,9 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   existsSync,
-  linkSync,
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -144,105 +142,86 @@ function pidAlive(pid) {
   }
 }
 
+/** How long the stale-lock breaker may be held before it counts as left by a crash. */
+const BREAKER_MAX_MS = 60_000;
+
+function readOwner(dir) {
+  try {
+    const owner = JSON.parse(readFileSync(join(dir, "owner.json"), "utf8"));
+    return typeof owner === "object" && owner !== null && !Array.isArray(owner) ? owner : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Age in ms of a path, or undefined if it isn't there. */
+function ageOf(path, now) {
+  try {
+    return now() - statSync(path).mtimeMs;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Takes the update lock, or returns undefined when another live update
- * holds it. The lock is written whole to a private file and hard-linked
- * into place, so of two starts at once only one takes it.
+ * holds it (S-034e, reviewed). The lock is a folder, made with one `mkdir`
+ * (atomic on every file system, FAT and exFAT included), holding
+ * `owner.json` (pid, token, start time). A stale lock (its process gone, an
+ * hour old, or no owner written after a minute) is removed only while
+ * holding a second folder, the breaker, and only after reading it again
+ * under the breaker: so two starts that both found it stale can't remove
+ * one another's fresh lock, and a lock being made (folder there, owner not
+ * yet written) is never taken for stale.
  */
 export function takeUpdateLock(root, now = Date.now, alive = pidAlive) {
-  const file = join(root, UPDATE_LOCK);
+  const dir = join(root, UPDATE_LOCK);
+  const breaker = `${dir}.break`;
   const mine = { pid: process.pid, token: randomBytes(16).toString("hex"), started: now() };
+  const stale = () => {
+    const owner = readOwner(dir);
+    if (owner === undefined) {
+      const age = ageOf(dir, now);
+      return age !== undefined && age >= UNREADABLE_LOCK_GRACE_MS;
+    }
+    return !(
+      Number.isInteger(owner.pid) &&
+      owner.pid > 0 &&
+      typeof owner.started === "number" &&
+      now() - owner.started < UPDATE_LOCK_MAX_MS &&
+      alive(owner.pid)
+    );
+  };
   for (let attempt = 0; attempt < 3; attempt++) {
-    const temporary = `${file}.${mine.token}`;
-    writeFileSync(temporary, JSON.stringify(mine), { mode: 0o600 });
-    let taken = false;
     try {
-      linkSync(temporary, file);
-      taken = true;
+      mkdirSync(dir);
     } catch (error) {
-      if (error.code !== "EEXIST") {
-        // A drive without hard links (FAT, exFAT): created exclusively instead.
-        try {
-          writeFileSync(file, JSON.stringify(mine), { flag: "wx", mode: 0o600 });
-          taken = true;
-        } catch (fallback) {
-          if (fallback.code !== "EEXIST") throw fallback;
-        }
-      }
-    } finally {
-      rmSync(temporary, { force: true });
-    }
-    if (taken) {
-      return {
-        release() {
-          try {
-            if (JSON.parse(readFileSync(file, "utf8")).token === mine.token) rmSync(file);
-          } catch {
-            // Already gone.
-          }
-        },
-      };
-    }
-    let held;
-    try {
-      held = JSON.parse(readFileSync(file, "utf8"));
-    } catch {
-      held = undefined;
-    }
-    if (held === undefined) {
-      // Nothing readable: on a drive without hard links it may be a lock
-      // still being written. Young, it counts as held.
-      let age;
+      if (error.code !== "EEXIST") throw error;
+      if (!stale()) return undefined;
+      // Stale: remove it, but only under the breaker, and only if still stale.
       try {
-        age = now() - statSync(file).mtimeMs;
-      } catch {
-        continue; // Gone meanwhile: try again.
+        mkdirSync(breaker);
+      } catch (breakerError) {
+        if (breakerError.code !== "EEXIST") throw breakerError;
+        // Another start is breaking it now; a breaker left by a crash goes.
+        const age = ageOf(breaker, now);
+        if (age !== undefined && age >= BREAKER_MAX_MS)
+          rmSync(breaker, { recursive: true, force: true });
+        return undefined;
       }
-      if (age < UNREADABLE_LOCK_GRACE_MS) return undefined;
-    } else {
-      const live =
-        Number.isInteger(held.pid) &&
-        held.pid > 0 &&
-        typeof held.started === "number" &&
-        now() - held.started < UPDATE_LOCK_MAX_MS &&
-        alive(held.pid);
-      if (live) return undefined;
-    }
-    // Stale: its update was stopped (the window closed, Ctrl+C) or is long
-    // dead. Moved aside under a name of this start's own, then checked: if
-    // another start took the lock meanwhile, what was moved is its live
-    // lock, which goes back (S-034e review: never delete another's lock).
-    const aside = `${file}.stale.${mine.token}`;
-    try {
-      renameSync(file, aside);
-    } catch {
-      continue; // Someone else moved or removed it first.
-    }
-    let moved;
-    try {
-      moved = JSON.parse(readFileSync(aside, "utf8"));
-    } catch {
-      moved = undefined;
-    }
-    const same =
-      held === undefined ? moved === undefined : moved !== undefined && moved.token === held.token;
-    if (!same) {
       try {
-        linkSync(aside, file);
-      } catch (error) {
-        if (error.code !== "EEXIST") {
-          // No hard links on this drive: put it back unless a third start took the name.
-          try {
-            writeFileSync(file, readFileSync(aside), { flag: "wx", mode: 0o600 });
-          } catch {
-            // A third start holds it now; either way, this one isn't the updater.
-          }
-        }
+        if (stale()) rmSync(dir, { recursive: true, force: true });
+      } finally {
+        rmSync(breaker, { recursive: true, force: true });
       }
-      rmSync(aside, { force: true });
-      return undefined;
+      continue;
     }
-    rmSync(aside, { force: true });
+    writeFileSync(join(dir, "owner.json"), JSON.stringify(mine), { mode: 0o600 });
+    return {
+      release() {
+        if (readOwner(dir)?.token === mine.token) rmSync(dir, { recursive: true, force: true });
+      },
+    };
   }
   return undefined;
 }
@@ -306,16 +285,25 @@ export async function runUpdate({
       writeFileSync(join(root, INSTALL_STAMP), `${lockHash}\n`);
     }
     if (needs.build) {
-      // Read before building: a file changed while it builds is built next time.
-      const sources = sourceFingerprint(root);
+      // Read before building: a file changed while it builds is built next
+      // time. One that can't be read: build anyway, and leave no stamp, so
+      // the next start builds again.
+      let sources;
+      try {
+        sources = sourceFingerprint(root);
+      } catch {
+        sources = undefined;
+      }
       out("Building Oculus (a few minutes)...");
       rmSync(join(root, BUILD_STAMP), { force: true });
       if ((await npm(["run", "build"])) !== 0) {
         err("Building Oculus didn't finish. The messages above say why.");
         return 1;
       }
-      mkdirSync(dirname(join(root, BUILD_STAMP)), { recursive: true });
-      writeFileSync(join(root, BUILD_STAMP), `${sources}\n`);
+      if (sources !== undefined) {
+        mkdirSync(dirname(join(root, BUILD_STAMP)), { recursive: true });
+        writeFileSync(join(root, BUILD_STAMP), `${sources}\n`);
+      }
     }
     return 0;
   } finally {
