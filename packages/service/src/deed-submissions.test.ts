@@ -203,7 +203,7 @@ async function world(): Promise<World> {
       title: "Invented Ada Example",
       templateKey: "t-agent",
       fields: {},
-    } as never),
+    }),
   ).record;
   return { org, site, otherSite, root, donors, cataloger, templateId: made.id, agentId: agent.id };
 }
