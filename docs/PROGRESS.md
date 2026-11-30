@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 02:39 CT — W3 (sprint) — T-012b Require `templateKey` in core
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-012b (a8f59c3): `CatalogRecord.templateKey` and `NewRecordInput.templateKey` required (`template_key_required`); `TemplateLookup`/`TemplateSource` removed, so `effectiveRecord`, `publicOutput` and `staleLinkLabels` take only a registry; `legacyRecords` and the keyless identifier rule gone; db's publish snapshot uses `indexTemplates`; dead keyless branches removed in db and service; core fixtures name their template, new `template-registry.fixtures.ts`. Tests deleted as lookup-only: effective.attacks (shared object mutated between calls, throwing lookup, record changed inside the lookup), effective.test (template asked once per record, the lookup-call count in the linearity test), public-output.attacks (templateFor sees current records), public-output.kept.attacks (templateFor editing the list), link-label-report (another organization's template from a lookup, a throwing lookup); each replaced by a registry-refusal test where it still applied.
+- Decisions: D-029 amended (no new number)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); core 2839, db and service 919, api, admin and scripts 1499 tests passed; typecheck, lint and Prettier clean
+- Next: Stage 2 review of T-012b. For John: nothing.
+
 ## 2026-11-30 02:37 CT — W1 (sprint) — S-040a Release a false positive
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/S-040a (8269013, d5814f3, b89c9f4, ef63ff7): migration 0071 adds `release_file_quarantine`, the only way 0048's guard (replaced) lets an infected content change: only while infected with the signature the caller saw, back to `pending` with a new generation for a fresh scan (quarantined again if the scanner still finds something), the guard itself logging a `released` event with the reason and who. Service `listQuarantinedFiles` / `releaseQuarantinedFile` (system managers, scanner set up), staff API `GET /api/system/file-scans/quarantined` and `POST /api/system/file-scans/release` (recent sign-in), and a Quarantined files panel in Settings › Virus scanning with a required reason. Follow-up S-072 filed (scan events in the audit trail).
