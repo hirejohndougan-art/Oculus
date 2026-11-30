@@ -60,7 +60,8 @@ import {
   databaseLabel,
   checkSettingsFolder,
   DEFAULT_KEEP_UPDATE_BACKUPS,
-  pruneUpdateBackups,
+  finishUpdateBackups,
+  noteUpdateBackup,
   ensureSettingsFolder,
   findAppBrowser,
   INSTANCE_PATH,
@@ -189,17 +190,17 @@ async function sealingKeyIds(db: Database): Promise<string[]> {
  * If the code has migrations the database hasn't (an update), backs the
  * database up first into the settings folder's `backups` (S-034b, D-102),
  * so an update can be undone with `db:restore`. Returns false, having said
- * why, if the backup couldn't be made: nothing is migrated then.
+ * why, if the backup couldn't be made: nothing is migrated then. Otherwise
+ * the new backup's file name, or true when no backup was needed.
  */
 async function backupBeforeUpdate(
   db: Database,
   connectionString: string,
   folder: string,
   env: Env,
-  keep: number,
   out: Line,
   err: Line,
-): Promise<boolean> {
+): Promise<boolean | string> {
   let applied: AppliedMigration[];
   try {
     applied = await db.rows<AppliedMigration>(
@@ -251,13 +252,31 @@ async function backupBeforeUpdate(
     for (const signal of signals) process.off(signal, onSignal);
   }
   out(`Backup saved: ${file}`);
-  const removed = pruneUpdateBackups(dir, keep, basename(file));
+  // Older backups are pruned only once the update has finished
+  // (`pruneAfterUpdate`): until then every backup is kept, and the first
+  // try's is noted, since a retry's can hold a half-updated database.
+  noteUpdateBackup(dir, basename(file));
+  return basename(file);
+}
+
+/**
+ * After the database was updated: removes the launcher's oldest
+ * before-update backups (S-034c, item 13), keeping the newest `keep` and
+ * the one made before this update's first try.
+ */
+function pruneAfterUpdate(
+  folder: string,
+  keep: number,
+  justMade: string | undefined,
+  out: Line,
+): void {
+  const dir = join(folder, "backups");
+  const removed = finishUpdateBackups(dir, keep, justMade);
   if (removed.length > 0) {
     out(
       `Removed ${String(removed.length)} older update backup(s) from ${dir}, keeping the newest ${String(keep)} ("keepUpdateBackups" in desktop.json changes how many).`,
     );
   }
-  return true;
 }
 
 /** Whether two connections reach the same database on the same running server. */
@@ -475,23 +494,26 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       }
       throw error;
     }
+    let backupMade: string | undefined;
     if (backupFirst) {
       const made = await backupBeforeUpdate(
         checker,
         ownerUrl ?? url,
         folder,
         env,
-        keepBackups,
         out,
         err,
       );
-      if (!made) return 1;
+      if (made === false) return 1;
+      if (typeof made === "string") backupMade = made;
     }
     try {
       const result = await migrate({ connectionString: ownerUrl ?? url, log: out });
       if (result.applied.length > 0) {
         out(`Updated the database (${String(result.applied.length)} change(s)).`);
       }
+      // Only now that the update is in: a failed update prunes nothing.
+      if (backupFirst) pruneAfterUpdate(folder, keepBackups, backupMade, out);
       if (ownerDb !== undefined) {
         const owner = ownerDb;
         const server = db;

@@ -449,6 +449,8 @@ describe("npm run desktop", () => {
       run.stop();
       expect(await run.done).toBe(0);
       const left = readdirSync(backups).sort();
+      // The update finished, so its note is gone and only backups are left.
+      expect(left).not.toContain("update-not-finished");
       expect(left).toHaveLength(3);
       expect(left).toContain(oldOnes[2]);
       expect(left).toContain("my-own.oculus-backup");

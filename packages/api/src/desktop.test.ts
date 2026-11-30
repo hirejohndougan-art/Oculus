@@ -33,6 +33,8 @@ import {
   databaseLabel,
   instanceAnswers,
   instanceProof,
+  finishUpdateBackups,
+  noteUpdateBackup,
   pruneUpdateBackups,
   readDesktopSettings,
   readLock,
@@ -584,6 +586,37 @@ describe("checkSettingsFolder (S-034c item 5)", () => {
     ).toBe("settings_exposed");
   });
 
+  it.runIf(posix)("names the path that is the problem and the remedy that fits it", () => {
+    const messageOf = (run: () => void): string => {
+      try {
+        run();
+      } catch (error) {
+        return error instanceof DesktopError ? error.message : "";
+      }
+      return "";
+    };
+    // A folder above the settings: the remedy names that folder, not the settings.
+    const inside = join(folder, "it's shared", "oculus");
+    mkdirSync(inside, { recursive: true, mode: 0o700 });
+    chmodSync(join(folder, "it's shared"), 0o777);
+    const mode = messageOf(() => {
+      checkSettingsFolder(inside, "linux", me());
+    });
+    expect(mode).toContain(`chmod go-w '${join(folder, "it'\\''s shared")}'`);
+    expect(mode).not.toContain("chown");
+    chmodSync(join(folder, "it's shared"), 0o700);
+    // Another account's: changing the mode wouldn't help.
+    const settings = join(inside, "desktop.json");
+    writeFileSync(settings, "{}\n", { mode: 0o600 });
+    const uid = givenAway(settings);
+    const owner = messageOf(() => {
+      checkSettingsFolder(inside, "linux", uid);
+    });
+    expect(owner).toContain("belongs to another account");
+    expect(owner).toContain("chown");
+    expect(owner).not.toContain("chmod");
+  });
+
   it.runIf(posix)("refuses a folder or file that belongs to another account", () => {
     const settings = join(folder, "desktop.json");
     writeFileSync(settings, "{}\n", { mode: 0o600 });
@@ -689,6 +722,47 @@ describe("pruneUpdateBackups (S-034c item 13)", () => {
 
   it("does nothing for a missing folder", () => {
     expect(pruneUpdateBackups(join(folder, "missing"), 5)).toEqual([]);
+  });
+
+  // From S-034c's review: migrations commit one file at a time, so each
+  // retry of a failing update backed up a half-updated database and pruned;
+  // after `keep` retries the backup of the database as it was had gone.
+  it("keeps the backup made before an update's first try, however many retries it took", () => {
+    writeFileSync(join(folder, name(1)), "an earlier update");
+    // The first try: its backup is noted. Nothing is pruned while it fails.
+    writeFileSync(join(folder, name(2)), "the database as it was");
+    noteUpdateBackup(folder, name(2));
+    for (const month of [3, 4, 5, 6]) {
+      writeFileSync(join(folder, name(month)), "half updated");
+      noteUpdateBackup(folder, name(month));
+    }
+    expect(readFileSync(join(folder, "update-not-finished"), "utf8").trim()).toBe(name(2));
+    // The update goes in at last.
+    expect(finishUpdateBackups(folder, 2, name(6)).sort()).toEqual([name(1), name(3), name(4)]);
+    expect(readdirSync(folder).sort()).toEqual([name(2), name(5), name(6)]);
+    // The next update starts its own note.
+    writeFileSync(join(folder, name(7)), "x");
+    noteUpdateBackup(folder, name(7));
+    expect(readFileSync(join(folder, "update-not-finished"), "utf8").trim()).toBe(name(7));
+    expect(finishUpdateBackups(folder, 2, name(7)).sort()).toEqual([name(2), name(5)]);
+    expect(readdirSync(folder).sort()).toEqual([name(6), name(7)]);
+  });
+
+  it("an update finished by hand takes the note away, and a start with nothing to update prunes nothing", () => {
+    for (const month of [1, 2, 3]) writeFileSync(join(folder, name(month)), "x");
+    expect(finishUpdateBackups(folder, 1)).toEqual([]);
+    expect(readdirSync(folder).sort()).toEqual([name(1), name(2), name(3)]);
+    noteUpdateBackup(folder, name(1));
+    expect(finishUpdateBackups(folder, 1).sort()).toEqual([name(2)]);
+    expect(readdirSync(folder).sort()).toEqual([name(1), name(3)]);
+  });
+
+  it("a note that doesn't name one of the launcher's backups keeps nothing extra and removes nothing else", () => {
+    for (const month of [1, 2]) writeFileSync(join(folder, name(month)), "x");
+    writeFileSync(join(folder, "mine.oculus-backup"), "x");
+    writeFileSync(join(folder, "update-not-finished"), "../mine.oculus-backup\n");
+    expect(finishUpdateBackups(folder, 1)).toEqual([name(1)]);
+    expect(readdirSync(folder).sort()).toEqual([name(2), "mine.oculus-backup"].sort());
   });
 
   it("reads keepUpdateBackups from desktop.json, a whole number from 1 to 1000", () => {

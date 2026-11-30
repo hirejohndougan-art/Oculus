@@ -35,6 +35,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  writeFileSync,
   writeSync,
 } from "node:fs";
 import { createServer } from "node:net";
@@ -54,6 +55,7 @@ export class DesktopError extends Error {
       | "no_database"
       | "secret_key_exposed"
       | "settings_exposed"
+      | "settings_unchecked"
       | "secret_key_missing"
       | "secret_key_invalid",
     message: string,
@@ -130,18 +132,26 @@ function currentUid(): number | undefined {
  * its place, unless it has the sticky bit (as /tmp does), which stops that.
  */
 export function changeableByOthers(path: string, uid: number): string | undefined {
+  const found = exposure(path, uid);
+  if (found === undefined) return undefined;
+  return found.why === "owner"
+    ? `${found.path} belongs to another account on this computer`
+    : `${found.path} can be changed by other people on this computer`;
+}
+
+/** `changeableByOthers`' finding: which path, and whether its owner or its mode is the problem. */
+function exposure(
+  path: string,
+  uid: number,
+): { readonly path: string; readonly why: "owner" | "mode" } | undefined {
   let current = realpathSync(path);
   let first = true;
   for (;;) {
     const info = lstatSync(current);
-    if (info.uid !== uid && info.uid !== 0) {
-      return `${current} belongs to another account on this computer`;
-    }
+    if (info.uid !== uid && info.uid !== 0) return { path: current, why: "owner" };
     const othersWrite = (info.mode & 0o022) !== 0;
     const sticky = (info.mode & 0o1000) !== 0;
-    if (othersWrite && (first || !sticky)) {
-      return `${current} can be changed by other people on this computer`;
-    }
+    if (othersWrite && (first || !sticky)) return { path: current, why: "mode" };
     const parent = dirname(current);
     if (parent === current) return undefined;
     current = parent;
@@ -156,7 +166,10 @@ export function changeableByOthers(path: string, uid: number): string | undefine
  * either could be swapped for one of theirs. The folder may already exist,
  * or OCULUS_DESKTOP_HOME may point somewhere shared. Skipped on Windows,
  * where `windowsSettingsWarning` says what can't be checked. A missing
- * folder or file is nothing to refuse.
+ * folder or file is nothing to refuse; one that can't be looked at is
+ * refused (`settings_unchecked`), never passed. The message names the path
+ * that is the problem (it may be a folder above the settings) and the
+ * remedy that fits it.
  */
 export function checkSettingsFolder(
   folder: string,
@@ -164,15 +177,29 @@ export function checkSettingsFolder(
   uid: number | undefined = currentUid(),
 ): void {
   if (platform === "win32" || uid === undefined || !existsSync(folder)) return;
+  const elsewhere = `or set ${DESKTOP_HOME_VARIABLE} to a folder only you can change, and start Oculus again`;
   for (const path of [folder, join(folder, SETTINGS_FILE), join(folder, KEY_FILE)]) {
     if (!existsSync(path)) continue;
-    const problem = changeableByOthers(path, uid);
-    if (problem !== undefined) {
+    let problem: ReturnType<typeof exposure>;
+    try {
+      problem = exposure(path, uid);
+    } catch (error) {
+      // Gone since the look above: nothing to refuse.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      const reason = (error as NodeJS.ErrnoException).code ?? "unknown error";
       throw new DesktopError(
-        "settings_exposed",
-        `${problem}, so they could change Oculus's settings or secret key (${path}). Make the folder and its files yours and writable only by you (for example \`chmod 700\` on the folder and \`chmod 600\` on its files), or set ${DESKTOP_HOME_VARIABLE} to a folder only you can change, and start Oculus again.`,
+        "settings_unchecked",
+        `Oculus couldn't check who can change its settings (${path}: ${reason}), so it didn't start. Make sure you can open that folder and the folders above it, ${elsewhere}.`,
       );
     }
+    if (problem === undefined) continue;
+    const quoted = `'${problem.path.replaceAll("'", "'\\''")}'`;
+    throw new DesktopError(
+      "settings_exposed",
+      problem.why === "owner"
+        ? `${problem.path} belongs to another account on this computer, so they could change Oculus's settings or secret key (${path}). Make it yours (an administrator can, with \`chown\`), ${elsewhere}.`
+        : `${problem.path} can be changed by other people on this computer, so they could change Oculus's settings or secret key (${path}). Make it writable only by you (\`chmod go-w ${quoted}\`), ${elsewhere}.`,
+    );
   }
 }
 
@@ -778,10 +805,15 @@ const UPDATE_BACKUP_NAME =
  * files with exactly the launcher's names are counted or removed: a backup
  * the person made themselves, renamed, or put there by `db:backup` is never
  * touched, nor is anything that isn't a file (a symbolic link included).
- * `justMade` is always kept. Returns the names removed; a file that can't be
- * removed is left and skipped.
+ * `justMade` and the names in `alsoKeep` are always kept. Returns the names
+ * removed; a file that can't be removed is left and skipped.
  */
-export function pruneUpdateBackups(dir: string, keep: number, justMade?: string): string[] {
+export function pruneUpdateBackups(
+  dir: string,
+  keep: number,
+  justMade?: string,
+  alsoKeep: readonly string[] = [],
+): string[] {
   let names: string[];
   try {
     names = readdirSync(dir);
@@ -801,6 +833,7 @@ export function pruneUpdateBackups(dir: string, keep: number, justMade?: string)
     .sort();
   const kept = new Set(ours.slice(-Math.max(1, keep)));
   if (justMade !== undefined) kept.add(justMade);
+  for (const name of alsoKeep) kept.add(name);
   const removed: string[] = [];
   for (const name of ours) {
     if (kept.has(name)) continue;
@@ -810,6 +843,57 @@ export function pruneUpdateBackups(dir: string, keep: number, justMade?: string)
     } catch {
       // Left for next time.
     }
+  }
+  return removed;
+}
+
+/**
+ * The note, in the backups folder, of an update that hasn't finished: the
+ * name of the backup made before its first try. Not a backup's name, so
+ * pruning never counts or removes it.
+ */
+const UNFINISHED_UPDATE_FILE = "update-not-finished";
+
+/**
+ * Notes that `name` was backed up before an update that hasn't finished
+ * yet, unless an earlier try of the same update already left its note
+ * (S-034c's review): migrations commit one file at a time, so a retry's
+ * backup can hold a half-updated database, and only the first try's backup
+ * is the database as it was. Never throws: without the note, pruning falls
+ * back to keeping the newest.
+ */
+export function noteUpdateBackup(dir: string, name: string): void {
+  try {
+    writeFileSync(join(dir, UNFINISHED_UPDATE_FILE), `${name}\n`, { flag: "wx", mode: 0o600 });
+  } catch {
+    // Already noted by an earlier try (kept), or the folder can't be written.
+  }
+}
+
+/**
+ * After an update finished: prunes as `pruneUpdateBackups`, also keeping
+ * the backup made before the update's first try, however many retries it
+ * took, then removes the note. While an update keeps failing nothing is
+ * pruned at all (this isn't called), so the way back is never removed.
+ * With no note and no backup made now, nothing is pruned either.
+ */
+export function finishUpdateBackups(dir: string, keep: number, justMade?: string): string[] {
+  const note = join(dir, UNFINISHED_UPDATE_FILE);
+  let first: string[] = [];
+  try {
+    if (lstatSync(note).isFile()) {
+      const name = readFileSync(note, "utf8").trim();
+      if (UPDATE_BACKUP_NAME.test(name)) first = [name];
+    }
+  } catch {
+    // No note: no update was under way, so only a backup made now prunes.
+    if (justMade === undefined) return [];
+  }
+  const removed = pruneUpdateBackups(dir, keep, justMade, first);
+  try {
+    rmSync(note, { force: true });
+  } catch {
+    // Left; the next finished update removes it.
   }
   return removed;
 }
