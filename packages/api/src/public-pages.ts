@@ -38,11 +38,13 @@ import {
 import {
   isDatabaseTimeout,
   listShownOnSite,
+  MAX_PUBLIC_SEARCH_OFFSET,
+  MAX_PUBLIC_SEARCH_QUERY,
   readPublicRecord,
+  searchShownOnSite,
   readPublicSiteLook,
   type Database,
   type PublicSiteLook,
-  type Queryable,
   type ShownRecord,
 } from "@oculus/db";
 import { shownScanState, type FileStore } from "@oculus/service";
@@ -412,21 +414,7 @@ export function browsePage(
       ? html`<p class="muted">
           ${first ? "Nothing has been published here yet." : "There are no more records."}
         </p>`
-      : html`<ul class="browse">
-          ${entries.map(
-            (e) =>
-              html`<li>
-                <a href="/records/${e.id}">${e.title}</a>
-                ${
-                  e.type === undefined && e.date === undefined
-                    ? ""
-                    : html`<span class="muted"
-                        >${[e.type, e.date].filter((x) => x !== undefined).join(", ")}</span
-                      >`
-                }
-              </li>`,
-          )}
-        </ul>`;
+      : entryList(entries, "browse");
   return pageReply(
     200,
     layout(look, {
@@ -442,6 +430,96 @@ export function browsePage(
         ${first ? "" : html`<p><a href="/browse">Back to the start</a></p>`}`,
     }),
   );
+}
+
+/** How many hits a search page lists. */
+export const SEARCH_PAGE_SIZE = 20;
+/** The last search page there is: no further than `MAX_PUBLIC_SEARCH_OFFSET` hits in. */
+export const MAX_SEARCH_PAGE = Math.floor(MAX_PUBLIC_SEARCH_OFFSET / SEARCH_PAGE_SIZE) + 1;
+
+/** What the search page shows: nothing asked yet, a search too long to run, or hits. */
+export type SearchOutcome =
+  | { readonly kind: "form" }
+  | { readonly kind: "too_long"; readonly query: string }
+  | {
+      readonly kind: "hits";
+      readonly query: string;
+      readonly entries: readonly BrowseEntry[];
+      readonly page: number;
+      readonly more: boolean;
+    };
+
+function entryList(entries: readonly BrowseEntry[], className: string): SafeHtml {
+  return html`<ul class="${className}">
+    ${entries.map(
+      (e) =>
+        html`<li>
+          <a href="/records/${e.id}">${e.title}</a>
+          ${
+            e.type === undefined && e.date === undefined
+              ? ""
+              : html`<span class="muted"
+                  >${[e.type, e.date].filter((x) => x !== undefined).join(", ")}</span
+                >`
+          }
+        </li>`,
+    )}
+  </ul>`;
+}
+
+/**
+ * The site's search page (T-080d2): a search form (no script) and, for a
+ * search, the matching records the site shows, best match first, each
+ * linking to its page, with a link to the next page. What the visitor typed
+ * comes back only escaped, in the form and the heading.
+ */
+export function searchPage(look: Look, outcome: SearchOutcome): PageReply {
+  const query = outcome.kind === "form" ? "" : outcome.query;
+  const form = html`<form action="/search" method="get" role="search">
+    <label for="q">Search the collection</label>
+    <input id="q" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" value="${query}" />
+    <button type="submit">Search</button>
+  </form>`;
+  let results: SafeHtml | string = "";
+  if (outcome.kind === "too_long") {
+    results = html`<p role="status">
+      That search is too long. Use at most ${MAX_PUBLIC_SEARCH_QUERY} characters.
+    </p>`;
+  } else if (outcome.kind === "hits") {
+    const { entries, page, more } = outcome;
+    const at = encodeURIComponent(outcome.query);
+    results = html`<h2>Results for “${outcome.query}”${page > 1 ? html`, page ${page}` : ""}</h2>
+      ${
+        entries.length === 0
+          ? html`<p class="muted" role="status">
+              ${page === 1 ? "No records match that search." : "There are no more results."}
+            </p>`
+          : html`<nav aria-label="Results">${entryList(entries, "browse")}</nav>`
+      }
+      ${
+        more && page < MAX_SEARCH_PAGE
+          ? html`<p><a href="/search?q=${at}&page=${page + 1}" rel="next">More results</a></p>`
+          : ""
+      }
+      ${page > 1 ? html`<p><a href="/search?q=${at}">Back to the first results</a></p>` : ""}`;
+  }
+  return pageReply(
+    200,
+    layout(look, {
+      title: outcome.kind === "hits" ? `Search: ${outcome.query}` : "Search",
+      main: html`<h1>Search</h1>
+        ${form} ${results}
+        <p><a href="/browse">Browse every record</a></p>`,
+    }),
+  );
+}
+
+/** A search page number in a URL: 1 to `MAX_SEARCH_PAGE`, no leading zero. */
+export function parseSearchPage(value: string | undefined): number | "bad" {
+  if (value === undefined) return 1;
+  if (!/^[1-9][0-9]{0,2}$/.test(value)) return "bad";
+  const page = Number(value);
+  return page > MAX_SEARCH_PAGE ? "bad" : page;
 }
 
 /** A browse paging point in a URL: `<stamp>_<record ID>`, from a listed (public) record. */
@@ -470,9 +548,11 @@ export interface PublicPageOptions {
   /**
    * The staff connection, only to list which records a site shows (its
    * stored OAI datestamps, S-041) for the browse page (T-080d1); each is
-   * then read through the public reader. Left out, `/browse` is 404.
+   * then read through the public reader; and to search the public search
+   * index (T-080d2) for IDs, each read the same way. Left out, `/browse`
+   * and `/search` are 404.
    */
-  readonly listDb?: Queryable;
+  readonly listDb?: Database;
 }
 
 /**
@@ -534,6 +614,42 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /**
+   * A listed record as its own page reads it (D-080): `undefined` when it
+   * isn't public on the site now, so a record that stopped being public
+   * since the last pass is left out.
+   */
+  const entryOf = async (site: PublicSite, id: string): Promise<BrowseEntry | undefined> => {
+    if (!isRecordId(id)) return undefined;
+    const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+      baseUrl: `${site.origin}/records/`,
+      ...timeLimit,
+    });
+    if (!result.ok) return undefined;
+    const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+    const type = dc.type?.[0];
+    const date = dc.date?.[0];
+    return {
+      id,
+      title: dc.title?.[0] ?? "Untitled",
+      ...(type === undefined ? {} : { type }),
+      ...(date === undefined ? {} : { date }),
+    };
+  };
+
+  const failed = (operation: string, error: unknown): Refusal => {
+    log({
+      event: "service_error",
+      operation,
+      name: isDatabaseTimeout(error)
+        ? "timeout"
+        : error instanceof Error
+          ? error.constructor.name.slice(0, 40)
+          : "unknown",
+    });
+    return new Refusal(503, isDatabaseTimeout(error) ? "busy" : "unavailable");
+  };
+
   const siteOf = (request: OculusRequest): PublicSite => {
     const origin = originOf(request);
     const site = origin === undefined ? undefined : byOrigin.get(origin);
@@ -585,36 +701,11 @@ export function publicPages(options: PublicPageOptions): {
             more = shown.length > BROWSE_PAGE_SIZE;
             for (const candidate of shown.slice(0, BROWSE_PAGE_SIZE)) {
               last = candidate;
-              if (!isRecordId(candidate.id)) continue;
-              const result = await readPublicRecord(
-                options.db,
-                site.organizationId,
-                site.siteId,
-                candidate.id,
-                { baseUrl: `${site.origin}/records/`, ...timeLimit },
-              );
-              if (!result.ok) continue;
-              const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
-              const type = dc.type?.[0];
-              const date = dc.date?.[0];
-              entries.push({
-                id: candidate.id,
-                title: dc.title?.[0] ?? "Untitled",
-                ...(type === undefined ? {} : { type }),
-                ...(date === undefined ? {} : { date }),
-              });
+              const entry = await entryOf(site, candidate.id);
+              if (entry !== undefined) entries.push(entry);
             }
           } catch (error) {
-            log({
-              event: "service_error",
-              operation: "browse",
-              name: isDatabaseTimeout(error)
-                ? "timeout"
-                : error instanceof Error
-                  ? error.constructor.name.slice(0, 40)
-                  : "unknown",
-            });
-            throw new Refusal(503, isDatabaseTimeout(error) ? "busy" : "unavailable");
+            throw failed("browse", error);
           } finally {
             slots.give();
           }
@@ -625,6 +716,57 @@ export function publicPages(options: PublicPageOptions): {
             next,
             before === undefined,
           );
+        },
+      },
+      {
+        // Search what the site shows (T-080d2, D-153): a page only.
+        method: "GET",
+        path: "/search",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const listDb = options.listDb;
+          if (listDb === undefined || !wantsPage(request.headers.accept)) {
+            throw new Refusal(404, "not_found");
+          }
+          const rawQuery = request.query.q;
+          const rawPage = request.query.page;
+          if (Array.isArray(rawQuery) || Array.isArray(rawPage)) {
+            throw new Refusal(404, "not_found");
+          }
+          const query = typeof rawQuery === "string" ? rawQuery.trim() : "";
+          // eslint-disable-next-line no-control-regex
+          if (/[\u0000-\u001f\u007f]/.test(query)) throw new Refusal(404, "not_found");
+          const page = parseSearchPage(typeof rawPage === "string" ? rawPage : undefined);
+          if (page === "bad") throw new Refusal(404, "not_found");
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          const look = lookOf(stored, logoServed(stored));
+          if (query === "") return searchPage(look, { kind: "form" });
+          if (query.length > MAX_PUBLIC_SEARCH_QUERY) {
+            return searchPage(look, { kind: "too_long", query });
+          }
+          if (!slots.take()) throw new Refusal(503, "busy");
+          const entries: BrowseEntry[] = [];
+          let more: boolean;
+          try {
+            // IDs only from the index, a page and one more; each then read
+            // as its own page reads it.
+            const ids = await searchShownOnSite(listDb, site.organizationId, site.siteId, query, {
+              limit: SEARCH_PAGE_SIZE + 1,
+              offset: (page - 1) * SEARCH_PAGE_SIZE,
+              ...timeLimit,
+            });
+            more = ids.length > SEARCH_PAGE_SIZE;
+            for (const id of ids.slice(0, SEARCH_PAGE_SIZE)) {
+              const entry = await entryOf(site, id);
+              if (entry !== undefined) entries.push(entry);
+            }
+          } catch (error) {
+            throw failed("search", error);
+          } finally {
+            slots.give();
+          }
+          return searchPage(look, { kind: "hits", query, entries, page, more });
         },
       },
       {

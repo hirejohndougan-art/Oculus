@@ -219,7 +219,17 @@ export interface PublicTermCountsForStaff {
    * oai_dc record, for the stored OAI-PMH datestamps. Never shown.
    */
   readonly fingerprints: ReadonlyMap<string, string>;
+  /**
+   * Each counted record's public text for the public search index
+   * (T-080d2, D-153): the values of its public Dublin Core, and nothing
+   * else (never a staff-only field), at most `MAX_PUBLIC_SEARCH_TEXT`
+   * characters.
+   */
+  readonly searchTexts: ReadonlyMap<string, string>;
 }
+
+/** The most public text one record puts in the public search index. */
+export const MAX_PUBLIC_SEARCH_TEXT = 100_000;
 
 /** As `publicTermCounts`, with the staff-only count of records left out and why. */
 export async function publicTermCountsForStaff(
@@ -292,6 +302,7 @@ async function countIn(
     let counted = 0;
     let leftOutRecords = 0;
     const fingerprints = new Map<string, string>();
+    const searchTexts = new Map<string, string>();
     const leftOut = new Map<string, number>();
     for (const id of ids) {
       if (shouldStop?.() === true) return refused([], "stopped", "The count was stopped.");
@@ -308,6 +319,14 @@ async function countIn(
       counted += 1;
       const { view, template, mapping, output } = one.value;
       fingerprints.set(id, createHash("sha256").update(output.oaiDcXml, "utf8").digest("hex"));
+      // Only what the public output shows (T-080d2): its Dublin Core values.
+      searchTexts.set(
+        id,
+        Object.values(output.dublinCore)
+          .flat()
+          .join("\n")
+          .slice(0, MAX_PUBLIC_SEARCH_TEXT),
+      );
       const mapped = validateDublinCoreMapping(mapping, template);
       if (!mapped.ok) continue;
       const shownFields = new Set(
@@ -353,6 +372,7 @@ async function countIn(
         leftOut: Object.freeze(Object.fromEntries([...leftOut].sort(([a], [b]) => compare(a, b)))),
         recordsLeftOut: leftOutRecords,
         fingerprints,
+        searchTexts,
       }),
     };
   });
