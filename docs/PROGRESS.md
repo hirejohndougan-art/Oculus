@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:10 CT — W12 — T-019d1 Site passwords: storage, unlocks and the throttle (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-019d1 (W2's autopilot/T-019d1 with main) and three review fixes with tests: a try that couldn't be checked because the password queue was full (`busy`) is taken back from both counters, as sign-in does; a session that ends between the token's rotation and the unlock's row answers `no_session` (0072's `session_site_unlocks_session`) instead of a thrown error; the unlock locks the two counters in key order, as `takeAttempt` does. `siteUnlocked`'s comment now says what it doesn't check.
+- Decisions: D-128 (review note added); migration 0072
+- Review: full. One independent subagent review: no security hole, data loss or hash leak; three should-fix items (two fixed as above, the third filed as S-084: on a site in steady use a right password doesn't shorten the whole site's wait or let its hour pass) and notes for T-019d2's reviewer (`lockedSites` and `readSiteProtection` have no "may open" filter; `siteUnlocked` doesn't check the session). Own bug and security check: nothing more.
+- Gate: PASS · tests_passing 5321 (was 5298) · npm audit clean. Run on the branch merged with main at 2e17aea6; main then gained one line in SPRINT.md (a reserved number), merged without another run.
+- Next: T-019d2 (on this branch's chain), then T-019d3
+
 ## 2026-11-30 13:04 CT — W7 — S-014 Search rebuild and docs follow-ups (Stage 2 review)
 - Result: done (reviewed and merged)
 - What changed: W5's migration 0074 (the rebuild refuses to drop what else depends on `search_document`, and when 10 or fewer column numbers are left) and D-066 notes; review fixes: the column's own NOT NULL (a `pg_constraint` row from PostgreSQL 18 on) exempted, what the guard can't see documented, the column-number test always rolls back.
