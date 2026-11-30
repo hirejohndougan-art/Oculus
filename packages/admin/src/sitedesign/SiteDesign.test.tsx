@@ -679,6 +679,53 @@ describe("collection blocks on pages (T-085a)", () => {
   });
 });
 
+describe("exhibits kept by the Pages tab (T-088i1)", () => {
+  it("sends the site's exhibits back as they were read when the pages are saved", async () => {
+    const PAGE = {
+      id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+      title: "The depot",
+      address: "/depot",
+      blocks: [],
+    };
+    const PART = {
+      ...PAGE,
+      id: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      title: "Arrival",
+      address: "/depot/arrival",
+    };
+    const EXHIBIT = {
+      id: "7f8a9b0c-1d2e-4f3a-8b4c-6d7e8f9a0b1c",
+      title: "Saving the depot",
+      coverPageId: PAGE.id,
+      pageIds: [PART.id],
+      opensOn: "2026-03-01",
+    };
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [
+        200,
+        { pages: { pages: [PAGE, PART], exhibits: [EXHIBIT] }, version: 1 },
+      ],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, pages: null } }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/pages`);
+    const page = await screen.findByRole("group", { name: "Page: The depot" });
+    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [PAGE, PART],
+      exhibits: [EXHIBIT],
+    });
+  });
+});
+
 describe("headers and footers (T-084f1)", () => {
   it("edits the header and footer as blocks and saves them as a draft", async () => {
     let draft: unknown = null;

@@ -663,7 +663,7 @@ export {
 } from "./site-header-footers.js";
 export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
 export { readPublicSiteLook, readPublicSitePage } from "./public-look.js";
-export type { PublicSiteLook, PublicSitePage } from "./public-look.js";
+export type { ExhibitPart, PublicSiteLook, PublicSitePage } from "./public-look.js";
 export { readPublicRecordFiles } from "./public-files.js";
 export type { PublicFile } from "./public-files.js";
 export {

@@ -700,3 +700,96 @@ describe("theme blocks on the public host (T-086a)", () => {
     expect((body.match(/<figure class="page-postcard">/g) ?? []).length).toBe(1);
   });
 });
+
+describe("exhibits on the public host (T-088i1)", () => {
+  it("draw the cover's summary, days and menu, and each page's place with previous and next", async () => {
+    const COVER = "4c5d6e7f-8a9b-4c0d-9e1f-3a4b5c6d7e8f";
+    const ONE = "5d6e7f8a-9b0c-4d1e-8f2a-4b5c6d7e8f9a";
+    const TWO = "6e7f8a9b-0c1d-4e2f-9a3b-5c6d7e8f9a0b";
+    const text = (words: string) => [{ type: "text", paragraphs: [words] }];
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          { id: COVER, title: "Saving the <depot>", address: "/depot", blocks: text("Cover") },
+          { id: ONE, title: "Arrival", address: "/depot/arrival", blocks: text("One") },
+          { id: TWO, title: "Moving day", address: "/depot/moving-day", blocks: text("Two") },
+        ],
+        exhibits: [
+          {
+            id: "7f8a9b0c-1d2e-4f3a-8b4c-6d7e8f9a0b1c",
+            title: "Saving the <depot>",
+            coverPageId: COVER,
+            pageIds: [ONE, TWO],
+            summary: "How an invented town saved its <depot>.",
+            opensOn: "2026-03-01",
+            closesOn: "2026-12-31",
+          },
+        ],
+      },
+      undefined,
+    );
+    const cover = (await get("/depot", BROWSER)).body;
+    expect(cover).toContain(
+      '<p class="exhibit-summary">How an invented town saved its &lt;depot&gt;.</p>',
+    );
+    expect(cover).toContain("On view 1 March 2026 to 31 December 2026");
+    expect(cover).toContain(
+      '<nav class="exhibit-menu" aria-label="Exhibit: Saving the &lt;depot&gt;">',
+    );
+    const menu = cover.slice(cover.indexOf('<nav class="exhibit-menu"'));
+    expect(menu.indexOf('href="/depot/arrival"')).toBeLessThan(
+      menu.indexOf('href="/depot/moving-day"'),
+    );
+    const one = (await get("/depot/arrival", BROWSER)).body;
+    expect(one).toContain(
+      'Part of the exhibit <a href="/depot">Saving the &lt;depot&gt;</a>, page 1 of',
+    );
+    expect(one).toContain('<a href="/depot" rel="prev">Previous: Saving the &lt;depot&gt;</a>');
+    expect(one).toContain('<a href="/depot/moving-day" rel="next">Next: Moving day</a>');
+    const two = (await get("/depot/moving-day", BROWSER)).body;
+    expect(two).toContain('<a href="/depot/arrival" rel="prev">Previous: Arrival</a>');
+    expect(two).not.toContain('rel="next"');
+    // A page in no exhibit shows none of it.
+    const about = (await get("/about", BROWSER)).body;
+    expect(about).not.toContain("exhibit");
+  });
+
+  it("never draws one core refuses, and core refuses one naming a page the site doesn't have", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
+    const refused = await w.service.saveSitePagesDraft(
+      as,
+      w.a1,
+      {
+        pages: [{ id: ABOUT, title: "About", address: "/about", blocks: [] }],
+        exhibits: [
+          {
+            id: "8a9b0c1d-2e3f-4a4b-9c5d-7e8f9a0b1c2d",
+            title: "Nowhere",
+            coverPageId: ABOUT,
+            pageIds: ["9b0c1d2e-3f4a-4b5c-8d6e-8f9a0b1c2d3e"],
+          },
+        ],
+      },
+      { expectedVersion: draft.pages?.version ?? 0 },
+    );
+    expect(refused.ok ? [] : refused.issues.map((i) => i.code)).toEqual(["unknown_page"]);
+    // Stored by hand, past core: a bad exhibit isn't drawn, the page still is.
+    await w.db.execute(sql`
+      UPDATE public.site_pages
+      SET pages = jsonb_set(pages, '{exhibits}', ${JSON.stringify([
+        {
+          id: "8a9b0c1d-2e3f-4a4b-9c5d-7e8f9a0b1c2d",
+          title: "<script>",
+          coverPageId: ABOUT,
+          pageIds: [],
+        },
+      ])}::jsonb), version = version + 1, changed_at = clock_timestamp()
+      WHERE site_id = ${w.a1}::uuid`);
+    const about = await get("/about", BROWSER);
+    expect(about.statusCode).toBe(200);
+    expect(about.body).not.toContain("exhibit");
+    expect(about.body).not.toContain("<script>");
+  });
+});

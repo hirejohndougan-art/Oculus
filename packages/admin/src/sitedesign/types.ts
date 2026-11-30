@@ -260,6 +260,8 @@ export interface SitePage {
 
 export interface SitePages {
   readonly pages: readonly SitePage[];
+  /** The site's exhibits (T-088i1, core's site-pages.ts): kept as read until the Exhibits tab edits them. */
+  readonly exhibits?: readonly unknown[];
 }
 
 export const MAX_PAGES = 50;

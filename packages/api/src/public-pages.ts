@@ -60,6 +60,7 @@ import {
   isRecordId,
   validateSiteHeaderFooter,
   validateSiteMenus,
+  validateExhibit,
   validateSitePage,
   validateTheme,
   validateThemeAdjustments,
@@ -403,6 +404,9 @@ export function siteCss(look: Look): string {
     `.page-postcard{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};padding:${unit(1)};display:grid;gap:${unit(1)}}.page-postcard img{display:block;max-width:100%;height:auto}`,
     "@media (min-width:48rem){.page-postcard{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}",
     `.postcard-message{font-style:italic;white-space:pre-line}`,
+    // Exhibits (T-088i1).
+    `.exhibit-of{color:${color(c.muted)}}.exhibit-menu,.exhibit-pager{margin:${unit(1.5)} 0}`,
+    `.exhibit-pager{display:flex;flex-wrap:wrap;justify-content:space-between;gap:${unit(1)}}`,
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
     `.item-body{display:grid;gap:${unit(1.5)}}`,
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
@@ -738,14 +742,103 @@ export function sitePage(
       }
     }
   });
+  const exhibit = exhibitHtml(page, found);
   return pageReply(
     200,
     layout(look, {
       title: page.title,
       main: html`<h1>${page.title}</h1>
-        ${blocks}`,
+        ${exhibit.top} ${blocks} ${exhibit.bottom}`,
     }),
   );
+}
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** "1 March 2026" for `2026-03-01`. */
+function dayWords(day: string): string {
+  const [y, m, d] = day.split("-");
+  return `${String(Number(d))} ${MONTHS[Number(m) - 1] ?? ""} ${y ?? ""}`;
+}
+
+/**
+ * A page's exhibit (T-088i1, D-175): on its cover, the summary, the days it
+ * is on view and the exhibit's own menu; on one of its pages, where it
+ * belongs and links to the page before and after. Nothing when the page is
+ * in no exhibit or core refuses the stored one.
+ */
+function exhibitHtml(
+  page: SitePage,
+  found: PublicSitePage,
+): { top: SafeHtml | string; bottom: SafeHtml | string } {
+  const none = { top: "", bottom: "" };
+  if (found.exhibit === undefined) return none;
+  const checked = validateExhibit(found.exhibit.exhibit);
+  if (!checked.ok) return none;
+  const exhibit = checked.value;
+  // Only addresses core would accept become links (never `javascript:` and the like).
+  const parts = found.exhibit.parts.filter((p) => isPageAddress(p.address));
+  const cover = parts.find((p) => p.id === exhibit.coverPageId);
+  const pages = exhibit.pageIds.flatMap((id) => {
+    const part = parts.find((p) => p.id === id);
+    return part === undefined ? [] : [part];
+  });
+  if (cover === undefined) return none;
+  const label = `Exhibit: ${exhibit.title}`;
+  if (page.id === exhibit.coverPageId) {
+    const days =
+      exhibit.opensOn !== undefined && exhibit.closesOn !== undefined
+        ? `On view ${dayWords(exhibit.opensOn)} to ${dayWords(exhibit.closesOn)}`
+        : exhibit.opensOn !== undefined
+          ? `On view from ${dayWords(exhibit.opensOn)}`
+          : exhibit.closesOn !== undefined
+            ? `On view until ${dayWords(exhibit.closesOn)}`
+            : undefined;
+    return {
+      top: html`${exhibit.summary === undefined ? "" : html`<p class="exhibit-summary">${exhibit.summary}</p>`}
+      ${days === undefined ? "" : html`<p class="muted">${days}</p>`}`,
+      bottom:
+        pages.length === 0
+          ? ""
+          : html`<nav class="exhibit-menu" aria-label="${label}">
+              <h2>In this exhibit</h2>
+              <ol>
+                ${pages.map((p) => html`<li><a href="${p.address}">${p.title}</a></li>`)}
+              </ol>
+            </nav>`,
+    };
+  }
+  const at = pages.findIndex((p) => p.id === page.id);
+  if (at === -1) return none;
+  const before = at === 0 ? cover : pages[at - 1];
+  const after = pages[at + 1];
+  return {
+    top: html`<p class="exhibit-of">
+      Part of the exhibit <a href="${cover.address}">${exhibit.title}</a>, page ${at + 1} of
+      ${pages.length}
+    </p>`,
+    bottom: html`<nav class="exhibit-pager" aria-label="${label}">
+      ${
+        before === undefined
+          ? ""
+          : html`<a href="${before.address}" rel="prev">Previous: ${before.title}</a>`
+      }
+      ${after === undefined ? "" : html`<a href="${after.address}" rel="next">Next: ${after.title}</a>`}
+    </nav>`,
+  };
 }
 
 /**

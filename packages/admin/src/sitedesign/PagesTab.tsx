@@ -251,8 +251,10 @@ function PagesForm(props: {
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setSaved(false);
+    // The exhibits go back as they were read (T-088i1): this tab doesn't edit them.
+    const exhibits = props.start.exhibits;
     save.mutate(
-      { pages: pages.map(pageOf) },
+      { pages: pages.map(pageOf), ...(exhibits === undefined ? {} : { exhibits }) },
       {
         onSuccess: () => {
           setSaved(true);

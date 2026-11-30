@@ -393,7 +393,11 @@ describe("exhibits (T-088i1)", () => {
   });
 
   it("accepts an exhibit of the site's pages, with its optional parts, and leaves out none", () => {
-    expect(validateSitePages({ pages })).toEqual({ ok: true, value: { pages: expect.any(Array) } });
+    const keys = (input: unknown) => {
+      const result = validateSitePages(input);
+      return result.ok ? Object.keys(result.value) : [];
+    };
+    expect(keys({ pages })).toEqual(["pages"]);
     const e = exhibit({
       summary: " A depot saved. ",
       opensOn: "2026-01-01",
@@ -403,10 +407,7 @@ describe("exhibits (T-088i1)", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.exhibits).toEqual([{ ...e, summary: "A depot saved." }]);
-    expect(validateSitePages({ pages, exhibits: [] })).toEqual({
-      ok: true,
-      value: { pages: expect.any(Array) },
-    });
+    expect(keys({ pages, exhibits: [] })).toEqual(["pages"]);
   });
 
   it("refuses pages it doesn't have, a page in two exhibits, bad days and extra keys", () => {
