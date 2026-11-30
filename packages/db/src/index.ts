@@ -108,6 +108,7 @@ export {
   MAX_PUBLIC_READ_BUDGET_MS,
   publicValueSources,
   inheritedValues,
+  effectiveEntries,
   recordDependents,
   recordClosureIds,
   lockRecordsShared,
@@ -118,6 +119,7 @@ export {
 } from "./workflow.js";
 export type {
   InheritedValue,
+  EffectiveEntry,
   PublicRecordOptions,
   SharedHome,
   SharedPublicRecord,
@@ -603,6 +605,17 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+// T-034f (D-123): candidates for the access-holds pass.
+export {
+  MAX_HOLD_CANDIDATES,
+  changedAboveSince,
+  filesChangedSince,
+  lockRecordState,
+  organizationDay,
+  organizationIds,
+  publishedPerhapsHeld,
+  withdrawnBy,
+} from "./access-holds.js";
 export { approvalRequired, readApprovalStep, writeApprovalStep } from "./approval-step.js";
 export type { ApprovalStep } from "./approval-step.js";
 export {
@@ -651,9 +664,19 @@ export {
 export type { FileHold, FileHoldChange, FileHoldState, WaitingFileHold } from "./file-holds.js";
 
 export {
+  MAX_PUBLIC_FINDING_AID_UNITS,
+  MAX_STAFF_FINDING_AID_UNITS,
+  PUBLIC_FINDING_AID_DEADLINE_MS,
+  findingAidUnitIds,
+  readPublicFindingAid,
+} from "./finding-aids.js";
+export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.js";
+export {
   EAD_IMPORT_TABLE_PRIVILEGES,
   MAX_EAD_IMPORT_BYTES,
   findEadImports,
   insertEadImport,
+  readEadImportContent,
+  readEadImportTop,
 } from "./ead-imports.js";
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
