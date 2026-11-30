@@ -197,13 +197,16 @@ async function world(): Promise<World> {
     }),
   );
   const agent = ok(
-    await service.createRecord({ organizationId: org, actor: actorOf(root), siteId: site }, {
-      kind: "agent",
-      agentType: "person",
-      title: "Invented Ada Example",
-      templateKey: "t-agent",
-      fields: {},
-    }),
+    await service.createRecord(
+      { organizationId: org, actor: actorOf(root), siteId: site },
+      {
+        kind: "agent",
+        agentType: "person",
+        title: "Invented Ada Example",
+        templateKey: "t-agent",
+        fields: {},
+      },
+    ),
   ).record;
   return { org, site, otherSite, root, donors, cataloger, templateId: made.id, agentId: agent.id };
 }
@@ -327,6 +330,38 @@ describe("taking a signed form (T-067b)", () => {
       }),
     );
     expect((await service.submitDeedForm(form(w), input)).ok).toBe(true);
+  });
+});
+
+describe("the form a site offers (T-067c1, T-067c2b)", () => {
+  it("lists the languages it is offered in: the family's approved members only, on this site only", async () => {
+    await ready();
+    const w = await world();
+    const languages = async (templateId: string) => {
+      const r = await service.deedFormForSite(form(w), w.site, templateId);
+      return r.ok ? r.value.languages : r.issues.map((i) => i.code);
+    };
+    expect(await languages(w.templateId)).toEqual([{ templateId: w.templateId, language: "en" }]);
+    const spanish = ok(
+      await service.createDeedTranslation(as_(w, w.donors), w.templateId, { language: "es" }),
+    );
+    // A draft translation is neither offered nor listed.
+    expect(await languages(spanish.id)).toEqual(["unknown_deed_template"]);
+    expect(await languages(w.templateId)).toEqual([{ templateId: w.templateId, language: "en" }]);
+    ok(
+      await service.approveDeedTemplate(as_(w, w.donors), spanish.id, {
+        expectedVersion: 1,
+        ...fresh,
+      }),
+    );
+    const both = [
+      { templateId: w.templateId, language: "en" },
+      { templateId: spanish.id, language: "es" },
+    ];
+    expect(await languages(w.templateId)).toEqual(both);
+    expect(await languages(spanish.id)).toEqual(both);
+    const elsewhere = await service.deedFormForSite(form(w), w.otherSite, w.templateId);
+    expect(elsewhere.ok ? "offered" : elsewhere.issues[0]?.code).toBe("unknown_deed_template");
   });
 });
 

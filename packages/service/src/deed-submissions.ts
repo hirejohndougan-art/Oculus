@@ -37,6 +37,7 @@ import {
   accessionOfOrganization,
   deedSigningTime,
   insertDeedSubmission,
+  listDeedFormLanguages,
   listDeedSubmissions,
   readDeedFormSource,
   readDeedSubmission,
@@ -85,6 +86,11 @@ export interface DeedFormView {
   readonly template: DeedTemplate;
   readonly organizationName: string;
   readonly siteName: string;
+  /**
+   * The languages the form is offered in here (T-067c2b, D-146): the family's
+   * approved, online members, itself included, by language tag.
+   */
+  readonly languages: readonly { readonly templateId: string; readonly language: string }[];
 }
 
 export interface DeedSubmissionOperations {
@@ -235,6 +241,14 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
         const template = validateDeedTemplate(source.definition);
         // A paper-only form, or one core no longer accepts, isn't offered online.
         if (!template.ok || template.value.paperOnly === true) return NOT_OFFERED();
+        const languages = (
+          await listDeedFormLanguages(tx, who.organizationId, siteId as never, templateId)
+        ).flatMap((member) => {
+          const checked = validateDeedTemplate(member.definition);
+          return checked.ok && checked.value.paperOnly !== true
+            ? [Object.freeze({ templateId: member.templateId, language: member.language })]
+            : [];
+        });
         return {
           ok: true,
           value: Object.freeze({
@@ -243,6 +257,7 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
             template: template.value,
             organizationName: source.organizationName,
             siteName: source.siteName,
+            languages: Object.freeze(languages),
           }),
         };
       });
