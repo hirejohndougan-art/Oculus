@@ -67,11 +67,10 @@ interface RecordBase {
   /**
    * The key of the field template this record follows (D-029). The checks,
    * `effectiveRecord` and `publicOutput` find the template from it, and
-   * refuse a template with any other key. Left out only by records stored
-   * before records named their template; those can be checked only through a
-   * template lookup function, never through a registry from `indexTemplates`.
+   * refuse a template with any other key. Every record has one (T-012b):
+   * `validateRecord` refuses a record without it (`template_key_required`).
    */
-  readonly templateKey?: string;
+  readonly templateKey: string;
   /**
    * The key of the organization's record type this record is (D-037), such
    * as `oral-history` for a digital asset. A label and a starting point only:
@@ -252,7 +251,13 @@ function check(input: unknown): Validated<CatalogRecord> {
     issues.add(["siteId"], "invalid_site", "The home site must be a site ID.");
   }
   checkTitle(record.title, issues);
-  if (record.templateKey !== undefined && !isTemplateKey(record.templateKey)) {
+  if (record.templateKey === undefined) {
+    issues.add(
+      ["templateKey"],
+      "template_key_required",
+      "Every record names the template it follows (templateKey).",
+    );
+  } else if (!isTemplateKey(record.templateKey)) {
     issues.add(
       ["templateKey"],
       "invalid_template_key",
@@ -265,13 +270,6 @@ function check(input: unknown): Validated<CatalogRecord> {
         ["recordTypeKey"],
         "invalid_record_type_key",
         "The record type key is 1 to 64 lower case letters, digits, hyphens and underscores, starting with a letter.",
-      );
-    }
-    if (record.templateKey === undefined) {
-      issues.add(
-        ["templateKey"],
-        "template_key_required",
-        "A record that names a record type must also name its template (templateKey).",
       );
     }
   }
@@ -353,11 +351,13 @@ export function isRecordTypeKey(key: unknown): key is string {
 }
 
 /**
- * The fields a caller supplies when making a new record. `templateKey` is
- * optional in the type only so older callers keep working; give it for
- * every new record (D-029).
+ * The fields a caller supplies when making a new record, including the
+ * template it follows (`templateKey`, required since T-012b, D-029).
  */
-export type NewRecordInput = { readonly organizationId: OrganizationId } & (
+export type NewRecordInput = {
+  readonly organizationId: OrganizationId;
+  readonly templateKey: string;
+} & (
   | { readonly kind: "object"; readonly title: string }
   | { readonly kind: "event"; readonly title: string }
   | {
@@ -386,7 +386,6 @@ export type NewRecordInput = { readonly organizationId: OrganizationId } & (
  */
 export function createRecord(
   input: NewRecordInput & {
-    readonly templateKey?: string;
     readonly recordTypeKey?: string;
     readonly fields?: Readonly<Record<string, FieldValue>>;
   },

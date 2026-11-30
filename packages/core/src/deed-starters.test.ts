@@ -83,6 +83,53 @@ describe("the starter deed templates (T-069b)", () => {
     });
   });
 
+  // Review (W11): the officer's own name was linked as the donor, and the
+  // organization's name reached nothing.
+  it("record the organization, not the person signing, as the donor of its records", () => {
+    const blocks = blocksOf("organization-records");
+    const donor = blocks.find((b) => b.linkTo === "donor.name");
+    expect([donor?.id, donor?.type, donor?.label]).toEqual([
+      "organization-name",
+      "name",
+      "The organization's name",
+    ]);
+    const signer = blocks.find((b) => b.id === "signer-name");
+    expect([signer?.type, signer?.required, signer?.linkTo]).toEqual(["name", true, undefined]);
+  });
+
+  it("name a donor and what is given in every starter", () => {
+    for (const { key } of checked) {
+      const links = blocksOf(key).map((b) => b.linkTo);
+      expect([key, links.includes("donor.name")]).toEqual([key, true]);
+      // The narrator's release describes one interview in short answers staff fill in.
+      expect([key, links.includes("accession.materials")]).toEqual([
+        key,
+        key !== "oral-history-narrator",
+      ]);
+    }
+  });
+
+  // Review (W11): a donor sending a link was made to choose "wipe it and return it".
+  it("ask about the original device only when a device changes hands", () => {
+    const device = blocksOf("digital-files").find((b) => b.id === "original-device");
+    expect(device?.showIf).toEqual({ block: "delivery", is: ["bring", "mail"] });
+  });
+
+  // Review (W11): only the outer lists were frozen, so one caller's edit
+  // would have changed a starter or a clause for everyone.
+  it("can't be changed by a caller, at any depth", () => {
+    const frozen = (value: unknown): boolean =>
+      typeof value !== "object" ||
+      value === null ||
+      (Object.isFrozen(value) && Object.values(value).every(frozen));
+    expect(frozen(STARTER_DEED_TEMPLATES)).toBe(true);
+    expect(frozen(DEED_CLAUSE_LIBRARY)).toBe(true);
+    const first = STARTER_DEED_TEMPLATES[0]?.template as { title: string };
+    expect(() => {
+      first.title = "Changed";
+    }).toThrow(TypeError);
+  });
+
   it("mark the wording an attorney must supply", () => {
     const marked = checked
       .filter(({ template }) => JSON.stringify(template).includes("[Attorney:"))

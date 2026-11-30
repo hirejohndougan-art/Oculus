@@ -21,6 +21,7 @@
 import { SHARE_TABLE_PRIVILEGES } from "./shares.js";
 import { DEFINITION_EVENT_TABLE_PRIVILEGES } from "./definition-events.js";
 import { SYSTEM_EVENT_TABLE_PRIVILEGES } from "./system-events.js";
+import { SITE_PASSWORD_TABLE_PRIVILEGES } from "./site-passwords.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
@@ -32,6 +33,7 @@ import { SESSION_TABLE_PRIVILEGES } from "./sessions.js";
 import { STORED_FILE_TABLE_PRIVILEGES } from "./stored-files.js";
 import { FILE_SCAN_TABLE_PRIVILEGES } from "./file-scans.js";
 import { ACCESSION_TABLE_PRIVILEGES } from "./accessions.js";
+import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
 import { sql } from "./sql.js";
 
@@ -98,6 +100,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Storage (T-018d, D-115): levels and locations made and changed, never
   // deleted; moves insert only (a mistake is put right by a later move).
   ...STORAGE_TABLE_PRIVILEGES,
+  // Loans and condition checks (T-018b, D-118): loans made and changed,
+  // never deleted; checks insert only. A loan's records and history are the
+  // migration's trigger's.
+  ...LOAN_TABLE_PRIVILEGES,
   // The change log of people and roles (T-048, D-084): insert only.
   ...PEOPLE_TABLE_PRIVILEGES,
   // Two-step alert notices (D-085): one row per alert, only ever added.
@@ -107,6 +113,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SHARE_TABLE_PRIVILEGES,
   // Installs and rollbacks in the change log (T-060a): append-only.
   ...SYSTEM_EVENT_TABLE_PRIVILEGES,
+  // Site passwords (T-019d1, D-128): a row per site, changed in place
+  // (never deleted); unlocks made and removed; their change log insert only.
+  ...SITE_PASSWORD_TABLE_PRIVILEGES,
   // Definitions made or changed (S-064, D-117): append-only, written by
   // migration 0058's triggers.
   ...DEFINITION_EVENT_TABLE_PRIVILEGES,
@@ -619,7 +628,7 @@ async function checkRoleConnection(
 /**
  * The functions the public sites read through, with their argument types:
  * `public_record_snapshot` (0017) and `public_dublin_core_mapping` (0022,
- * D-096), the only ways `readPublicRecord` reads.
+ * D-096), the only ways `readPublicRecord` reads, and the others below.
  */
 export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_record_snapshot(uuid, uuid, uuid)",
@@ -629,6 +638,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.organization_local_day(uuid)",
   // T-041f (D-111): where an item shared into a public site lives.
   "public.shared_record_home(uuid, uuid, uuid)",
+  // T-058a (D-131): a published digital asset's files.
+  "public.public_record_files(uuid, uuid, uuid)",
 ]);
 
 /**

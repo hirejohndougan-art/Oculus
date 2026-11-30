@@ -61,6 +61,7 @@ import {
   nowOf,
   TPL,
 } from "./public-output.fixtures.js";
+import { registryOf } from "./template-registry.fixtures.js";
 
 const SECRETS = Object.values(SECRET);
 
@@ -69,7 +70,7 @@ function publish(view: PublicRecord | undefined, options: Record<string, unknown
   return publicOutput(view, MAPPING, {
     // The records and template the views here are made from (D-054).
     records: RECORDS,
-    templateFor: () => TPL,
+    templateFor: registryOf(TPL),
     baseUrl: BASE,
     published: [view.id],
     checkers: CHECKERS,
@@ -298,7 +299,7 @@ describe("a link to a held record shows nothing, not even its label (T-016 revie
     const records = [...RECORDS, page];
     const checkers = { ...CHECKERS, record_link: linkChecker(records) };
     const e = ok(
-      (await import("./index.js")).effectiveRecord(page.id, records, () => tpl, {
+      (await import("./index.js")).effectiveRecord(page.id, records, registryOf(tpl), {
         checkers,
         identifiers: identifiersFor(records),
       }),
@@ -358,7 +359,7 @@ describe("a link is deed-checked through its target's parents and what it shows 
     const checkers = { ...CHECKERS, record_link: linkChecker(records) };
     const view = viewOrThrow(
       ok(
-        effectiveRecord(page.id, records, () => LINKS_TPL, {
+        effectiveRecord(page.id, records, registryOf(LINKS_TPL), {
           checkers,
           identifiers: identifiersFor(records),
         }),
@@ -377,7 +378,7 @@ describe("a link is deed-checked through its target's parents and what it shows 
             published: records.map((r) => r.id),
             checkers,
             identifiers: identifiersFor(records),
-            templateFor: () => LINKS_TPL,
+            templateFor: registryOf(LINKS_TPL),
             ...(accessions === undefined ? {} : { accessions }),
             // Records are required (D-054): "none" is a set without the linked records.
             records: now ?? [page],
