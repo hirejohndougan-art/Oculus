@@ -126,7 +126,7 @@ export async function readDeedFormSource(
 }
 
 /** The database's time now, to the millisecond, in UTC (what `signed_at` stores). */
-export async function databaseNow(db: Queryable): Promise<string> {
+export async function deedSigningTime(db: Queryable): Promise<string> {
   const [row] = await db.rows<{ now: string }>(
     sql`SELECT to_char(now() AT TIME ZONE 'UTC', ${STAMP}) AS now`,
   );
