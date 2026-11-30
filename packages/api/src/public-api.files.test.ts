@@ -26,7 +26,15 @@ import { createService, openFileStore, type FileStore } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
-import { publicApiRoutes, publicFileName, slowKey, SlowReads } from "./public-api.js";
+import {
+  MAX_PUBLIC_DOWNLOADS,
+  PUBLIC_DOWNLOADS_ENV,
+  publicApiRoutes,
+  publicDownloadsFromEnv,
+  publicFileName,
+  slowKey,
+  SlowReads,
+} from "./public-api.js";
 import { checkPublicSites } from "./public-sites.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, FILE_NAME_HEADER, staffApiRoutes } from "./staff-api.js";
@@ -480,6 +488,109 @@ describe("a published asset's files on its public host", () => {
       expect((await get(capped, path)).statusCode).toBe(200);
     } finally {
       await capped.close();
+    }
+  });
+
+  // S-081 (3): a storage mount that stops answering under `openContent`
+  // left the handler waiting, and its client's count held until restart.
+  it("answers busy when the files folder doesn't answer in time, and frees the count", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    let hang = true;
+    let failing = false;
+    const hung: FileStore = {
+      ...store,
+      openContent: (...args) =>
+        failing
+          ? Promise.reject(new Error("an invented failure at /an/invented/path"))
+          : hang
+            ? new Promise(() => undefined)
+            : store.openContent(...args),
+    };
+    const log: unknown[] = [];
+    const slow = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      routes: publicApiRoutes({
+        db: reader,
+        sites,
+        log: (r) => log.push(r),
+        files: { store: hung, downloads: { perClient: 1, openMs: 50 } },
+      }),
+    });
+    const path = `/records/${ids.published ?? ""}/files/${ids.clean ?? ""}`;
+    try {
+      const r = await get(slow, path);
+      expect([r.statusCode, r.json()]).toEqual([503, { error: "busy" }]);
+      expect(log).toContainEqual({
+        event: "service_error",
+        operation: "publicFile",
+        name: "timeout",
+      });
+      // The one download this address may have is free again.
+      hang = false;
+      expect((await get(slow, path)).statusCode).toBe(200);
+      // A check that fails outright is unavailable, logged by its class
+      // only (never its message, which could hold a path), and frees the count.
+      failing = true;
+      const broken = await get(slow, path);
+      expect([broken.statusCode, broken.json()]).toEqual([503, { error: "unavailable" }]);
+      expect(log).toContainEqual({
+        event: "service_error",
+        operation: "publicFile",
+        name: "Error",
+      });
+      expect(JSON.stringify(log)).not.toContain("invented");
+      failing = false;
+      expect((await get(slow, path)).statusCode).toBe(200);
+    } finally {
+      await slow.close();
+    }
+    expect(() =>
+      publicApiRoutes({ db: reader, sites, files: { store, downloads: { openMs: 0 } } }),
+    ).toThrow(RangeError);
+  });
+
+  // S-081 (3): and whatever else a handler waits on, the handler timeout's
+  // 503 (or the client leaving) frees the count: the request's signal.
+  it("frees a client's count when the request ends while its handler still waits", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    let hang = true;
+    const hung: FileStore = {
+      ...store,
+      openContent: (...args) => (hang ? new Promise(() => undefined) : store.openContent(...args)),
+    };
+    const slow = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      timeouts: { handler: 300 },
+      // The open's own limit is far off: only the handler timeout ends the request.
+      routes: publicApiRoutes({
+        db: reader,
+        sites,
+        files: { store: hung, downloads: { perClient: 1, openMs: 600_000 } },
+      }),
+    });
+    const path = `/records/${ids.published ?? ""}/files/${ids.clean ?? ""}`;
+    try {
+      expect((await get(slow, path)).statusCode).toBe(503);
+      hang = false;
+      expect((await get(slow, path)).statusCode).toBe(200);
+    } finally {
+      await slow.close();
+    }
+  });
+
+  // D-182: eight at once by default, and a setting for hosts whose visitors share an address.
+  it("takes the downloads per address from its setting, and refuses a malformed one", () => {
+    expect(MAX_PUBLIC_DOWNLOADS).toBe(8);
+    expect(publicDownloadsFromEnv({})).toBeUndefined();
+    expect(publicDownloadsFromEnv({ [PUBLIC_DOWNLOADS_ENV]: "  " })).toBeUndefined();
+    expect(publicDownloadsFromEnv({ [PUBLIC_DOWNLOADS_ENV]: " 1 " })).toBe(1);
+    expect(publicDownloadsFromEnv({ [PUBLIC_DOWNLOADS_ENV]: "256" })).toBe(256);
+    for (const bad of ["0", "257", "1000", "-1", "4.5", "08", "eight", "1e2", "0x10"]) {
+      expect(() => publicDownloadsFromEnv({ [PUBLIC_DOWNLOADS_ENV]: bad }), bad).toThrow(
+        /OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS must be a whole number from 1 to 256/,
+      );
     }
   });
 
