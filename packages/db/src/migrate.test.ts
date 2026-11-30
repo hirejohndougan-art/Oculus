@@ -32,6 +32,8 @@ const ALL_TABLES = [
   "accession_versions",
   "accessions",
   "condition_checks",
+  "deed_form_file_events",
+  "deed_form_files",
   "deed_submissions",
   "deed_template_events",
   "deed_template_sites",
