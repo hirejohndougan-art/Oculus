@@ -2,6 +2,21 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 16:54 CT — W21 — S-100 The desktop settings-folder tests fail when the temporary folder is open to everyone (built and taken through Stage 2)
+- Result: done (built, reviewed and merged)
+- What changed: tests only. `packages/api/src/desktop-folder.fixtures.ts` (new): `privateTempParent` and `privateTempFolder`; `desktop.test.ts`, `desktop-cli.test.ts`, `desktop-database.test.ts`, `desktop-password-cli.test.ts`, `desktop-probe-cli.test.ts` and `desktop-two-step-reset-cli.test.ts` use it instead of `mkdtempSync(join(tmpdir(), …))`. One new test of the fixture (sticky, private and open temporary folders, the fallback's mode, nothing left behind, the plain error). `checkSettingsFolder` is unchanged. A line in SPRINT.md: a `TMPDIR` made for PostgreSQL gets mode 1777.
+- Decisions: none
+- Review: light (tests and a doc line; nothing in the full-review list). Bug check: reproduced W14's failures first (58 tests with `TMPDIR` at 777, no sticky bit), all six files pass in both modes after; the probe folder is removed; Windows keeps the temporary folder.
+- Gate: PASS · tests_passing 6012 (main's 6011 plus this task's 1) · npm audit clean. The full gate passed on the branch with main merged at 16:33 CT, run with `TMPDIR` at mode 777 without the sticky bit (6,040 tests); after the last merge of main only the api type check and the six desktop test files were run again.
+- Next: W21 goes back to reviewing built branches.
+## 2026-11-30 16:51 CT — W23 — T-079c Theme settings: the site's logo (Stage 2)
+- Result: done (reviewed and merged); T-079 is done with it
+- What changed: merged integrate-T-079c (W1's two T-079c commits on main, now that T-066a is merged): one logo per site as a stored file (migration 0137, built as 0081), PNG, JPEG or WebP only, with a required text description, counted, scanned and purged with every other file; five staff routes under `/api/sites/:siteId/logo`. Review fixes with tests: a new logo starts above every version the site's logos had (a removal keeps the version reached), so words written for one image can't be saved onto its replacement; the description refuses bidirectional, zero-width and other format characters and line separators; the upload stops when its session ends and `setSiteLogo` checks the session in both transactions; the download uses main's stream counter and the session watch.
+- Decisions: D-138 (Stage 2 review note added)
+- Review: full (uploads, stored files, the purge, a migration with triggers). One independent subagent review: no must-fix, one should-fix (the version across a replacement) and four notes; three fixed here, two filed as S-108 (a description change keeps no trail; animated WebP is accepted or refused by where its size sits).
+- Gate: PASS · tests_passing 5995 measured on the branch with main at 643f54b (floor then 5942) · npm audit clean. Main moved during the gate (46 files; floor 5999): merged cleanly, then Prettier, lint, the type check and the logo, deed file, file and migration tests (151) re-run, not the whole gate. The floor stays main's 5999, not raised from arithmetic.
+- Next: T-080a (the first public pages) and T-084a (the Design screen) now have every base merged
+
 ## 2026-11-30 14:39 CT — W10 — S-061 Identifier-only edits write a version (Stage 2)
 - Result: done (reviewed, fixed and merged)
 - What changed: merged autopilot/S-061 (migration 0123, renumbered from 0068; identifier changes are versions) through integrate-S-061, with review fixes: 0123 now gives each existing record's latest version a baseline identifier snapshot (so the first change after it is named), restoring the append-only trigger as ENABLE ALWAYS; the service treats reordering numbers only across types as no change. Filed S-092 (the database itself doesn't refuse an identifier change without a version).

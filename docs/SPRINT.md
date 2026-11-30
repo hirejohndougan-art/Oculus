@@ -66,7 +66,7 @@ Lines already marked "BUILT, NOT MERGED", "BUILT, NOT REVIEWED" or "BUILT, NOT P
 - **Push your branch after every meaningful step**, so nothing is lost if the session ends.
 - Before calling it built, run the tests for the packages you changed, `npm run typecheck`, and lint and Prettier on the changed files. The full gate is optional in Stage 1.
 - **Do not merge code into main. Do not run the independent review.** Don't mark `[x]`, and don't change `PROGRESS.md`'s past entries or `gate-baseline.json`.
-- Use your own `TMPDIR` and `OCULUS_E2E_PORT`; never point a test at a real `OCULUS_FILES_DIR`; stop only processes you started.
+- Use your own `TMPDIR` and `OCULUS_E2E_PORT`; never point a test at a real `OCULUS_FILES_DIR`; stop only processes you started. A `TMPDIR` made so that PostgreSQL's own account can reach it gets mode 1777 (as `/tmp`), never 777 without the sticky bit: Oculus refuses settings folders below a folder others can rename things in (S-034c). Since S-100 the desktop tests no longer depend on it (they fall back to `.gate/tmp`), but other tools may.
 
 **When it's built**, change the line on main to:
 `- [~] … BUILT, NOT REVIEWED (W2, <date time>): branch autopilot/<id>, last commit <sha>; base: <…>; tests run: <…>. For the reviewer: <what is risky and what to check>.`
@@ -94,8 +94,17 @@ Take built branches **one at a time**, in dependency order (a branch before anyt
 4. **Bug check:** read the change and its least-tested paths for wrong results, crashes, broken edge cases, data loss, concurrency problems and accessibility failures in anything a person sees. Write a test that fails for each real bug, then fix it.
 5. **Security check:** check the change against OWASP ASVS and the plan's Security risk: auth and permission checks, input handling, escaping, file paths, outbound requests, tokens, and above all private data reaching public output. Each real hole gets a test that tries the attack, then the fix.
 6. Fix every real finding. Re-run the review once if the fixes were substantial. File anything you can't fix as a roadmap task (it is built in Stage 2 like any other, then reviewed).
-7. Run `npm ci` and the **full gate**. It must pass.
-8. Mark the task `[x]` with a "Done" note, add a PROGRESS entry, raise `gate-baseline.json` (never lower it), and `git merge --ff-only` into main and push. If main moved, go back to step 2. Never force.
+7. Run `npm ci` and the **full gate** while you hold the **merge lock** (below). It must pass.
+8. Mark the task `[x]` with a "Done" note, add a PROGRESS entry, raise `gate-baseline.json` (never lower it), `git merge --ff-only` into main, push, and release the lock in the same push. Never force.
+
+**The merge lock (John, 2026-11-30 16:54 CT): one merge at a time, so a passing gate isn't thrown away.** Re-read this before every merge. Only one worker runs its final gate and merges at a time; everyone else keeps reviewing, fixing and testing their own branches meanwhile and waits only for this last step.
+
+- The lock is the file `docs/MERGE-LOCK.md` on main. Its last line is either `FREE` or `LOCKED: <name> · <task id> · <date time CT>`.
+- **Take it** when your branch is reviewed, every finding is fixed and your own tests pass: pull main; if the last line is `FREE` (or a stale lock, below), change it to `LOCKED: …`, commit "Merge lock: <id> (<name>)" and push. If the push is rejected, pull and look again. If someone else holds it, keep working on something else and check again every few minutes. Don't run the full gate while someone else holds the lock.
+- **While you hold it:** pull main, merge it into `integrate-<id>` (step 2), run `npm ci` and the full gate, then do step 8 with `FREE` as the lock file's last line in the same push. Other workers may still push claims and notes to main while you hold the lock: if the only commits on main since your gate started touch `docs/*.md` files, merge them in, run `npm run format:check`, and merge without re-running the whole gate. If anything else changed on main, merge it in and re-run the full gate.
+- **If your gate fails,** set the lock back to `FREE` (commit "Merge lock released: <id> failed (<name>)", push), fix the branch, and queue again.
+- **Stale lock:** a lock older than 45 minutes is abandoned. Take it over by replacing the line, and say so in the commit message.
+- Never hold the lock while reviewing, building or waiting on anything else; take it only for the final gate and merge.
 
 **When every built branch is merged:**
 - Run U-009 (the full gate on main).
@@ -212,7 +221,8 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (D-183 used, on autopilot/S-094a; migration 0134 released, unused) |
 | D-183, S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (S-102 its follow-up task, if one is needed) |
 | D-184 | W25 | S-068: the validator the tests check EAD3 exports with (released if unused) |
-| migration 0137 (was 0081), S-108 | W23 | T-079c's review: main passed 0081, so the logo's migration moves above main's highest and every reservation (step 2); S-108 its follow-ups (a description change's trail, animated WebP) |
+| migration 0137 (was 0081), S-108 | W23 | T-079c's review: main passed 0081, so the logo's migration moves above main's highest and every reservation (step 2). Used: on main as `0137_site_logos.sql`; branches built on autopilot/T-079c (T-080a, T-084a and what follows them) still name `0081_site_logos.sql`: merging main renames it. S-108 filed: its follow-ups (a description change's trail, animated WebP) |
+| migration 0140 (was 0086), S-113 | W23 | T-080a's review: main passed 0086, so `public_site_look`'s migration moves above main's highest and every reservation (step 2); S-113 its follow-up task, if one is needed |
 | S-103 | W20 | T-047a's review: the ID number and template screens' follow-ups |
 | S-106, D-185 | P2a | S-104 and S-105 (S-106 their follow-up task, D-185 a decision entry; each released if unused) |
 | S-107, D-186, D-187 | P2b | S-094b (D-186) and S-083 (D-187); S-107 a follow-up task (each released if unused) |
