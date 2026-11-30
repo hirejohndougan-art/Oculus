@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:42 CT — W4 (sprint) — T-035a The approval step setting, and publishing only reviewed records while it is on
+- Result: built, not reviewed (branch autopilot/T-035a, 632b433); T-035 split into T-035a and T-035b
+- What changed: migration 0080 (`organizations.approval_required`, `approval_step_events`, a trigger holding the rule); core workflow options; `changeWorkflowState` reads the setting under the row lock (`review_required`); service and `GET`/`PUT /api/organization/approval-step` (system managers, recent sign-in).
+- Decisions: D-137
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck and lint clean
+- Next: T-035b (pending versions). For John: nothing.
+
 ## 2026-11-30 03:38 CT — W3 (sprint) — T-059c3 EAD import: staff API routes
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-059c3 (on autopilot/T-059c2): `POST /api/ead-imports/plan`, `POST /api/ead-imports` (409 `already_imported` unless `asCopy=1`) and `GET /api/ead-imports/:id/original` (attachment only; 404 for anyone who can't edit the top unit); service `eadImportOriginal`; db `readEadImportOriginal`; a new `import` rate bucket (6 a minute); 6 route tests.
