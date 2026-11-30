@@ -1,6 +1,7 @@
 // The desktop's way out when the secret key is truly lost (S-034g, D-129):
 // against a real throwaway database, with invented people and fake keys.
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -51,7 +52,9 @@ afterAll(async () => {
 });
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "oculus-desktop-2sr-"));
-  writeFileSync(join(folder, "desktop.json"), JSON.stringify({ databaseUrl: database.url }));
+  writeFileSync(join(folder, "desktop.json"), JSON.stringify({ databaseUrl: database.url }), {
+    mode: 0o600,
+  });
 });
 afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
@@ -98,6 +101,23 @@ describe("npm run desktop:two-step-reset", () => {
     expect(await r.done).toBe(0);
     expect(r.lines.join("\n")).toContain("Nothing to reset");
   });
+
+  it.runIf(process.platform !== "win32")(
+    "refuses a desktop.json others can change, before asking or changing anything (S-034c)",
+    async () => {
+      const before = await liveFactors();
+      chmodSync(join(folder, "desktop.json"), 0o666);
+      try {
+        const r = run(["RESET"]);
+        expect(await r.done).toBe(1);
+        expect(r.asked).toHaveLength(0);
+        expect(r.lines.join("\n")).toContain("can be changed by other people");
+        expect(await liveFactors()).toBe(before);
+      } finally {
+        chmodSync(join(folder, "desktop.json"), 0o600);
+      }
+    },
+  );
 
   it("changes nothing without the typed confirmation", async () => {
     // No key file: the key is lost.

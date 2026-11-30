@@ -323,13 +323,15 @@ export function Audit() {
                           ? "Oculus (another database used the files folder)"
                           : e.actor === "other_organization"
                             ? "Someone at the other organization"
-                            : e.actor === "automatic"
-                              ? "Oculus (automatically)"
-                              : e.type === "system"
-                                ? "A former system manager"
-                                : e.actor.startsWith("system:")
-                                  ? "Oculus"
-                                  : "Someone outside this organization")}
+                            : e.actor === "other_site"
+                              ? "Someone at the other site"
+                              : e.actor === "automatic"
+                                ? "Oculus (automatically)"
+                                : e.type === "system"
+                                  ? "A former system manager"
+                                  : e.actor.startsWith("system:")
+                                    ? "Oculus"
+                                    : "Someone outside this organization")}
                 </td>
                 <td>{what(e, sites)}</td>
                 <td className={styles.muted}>

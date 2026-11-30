@@ -604,6 +604,18 @@ describe("the audit trail", () => {
               deleted: false,
               targetSiteId: null,
             },
+            {
+              type: "share",
+              at: "2026-11-25T03:00:00.000Z",
+              actor: "other_site",
+              actorName: null,
+              shareId: id(8),
+              kind: "offered",
+              recordId: id(15),
+              title: null,
+              deleted: false,
+              targetSiteId: null,
+            },
           ],
           next: null,
         },
@@ -620,5 +632,8 @@ describe("the audit trail", () => {
     expect(screen.getByText("Oculus (automatically)")).toBeTruthy();
     expect(screen.getByText("Accepted the share of “Invented lamp”")).toBeTruthy();
     expect(screen.getByText("Someone at the other organization")).toBeTruthy();
+    // A share into the viewer's site from another site of the organization (S-070): no title, no name.
+    expect(screen.getByText(/ a shared item$/)).toBeTruthy();
+    expect(screen.getByText("Someone at the other site")).toBeTruthy();
   });
 });
