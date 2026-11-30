@@ -1333,6 +1333,9 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
         await unmarkIfNothingRestored(session);
       } catch {
         // Not known to be empty: the mark stays.
+        log(
+          "The target database stays marked as an unfinished restore: drop it and create a new empty one before restoring again.",
+        );
       }
       throw error;
     }
@@ -1363,6 +1366,14 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
     // pg_restore committed: the check runs to the end even if a stop is
     // asked for meanwhile, since it is what says whether the restore is good.
     options.onCommitted?.();
+    // The archive's own SQL ran in this database: if it took the mark away,
+    // put it back before the long check (S-094a's review).
+    if (!(await restoreUnfinished(session))) {
+      await markUnfinished(session, "after");
+      log(
+        "The backup's SQL removed the mark of an unfinished restore; the database is marked again.",
+      );
+    }
     log("Checking the restored database against the manifest...");
     try {
       await verify(session, manifest, options.noPrivileges === true, roleBefore);
@@ -1392,13 +1403,18 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
  * Marks the still empty target as holding an unfinished restore
  * (restore-mark.ts), in its own committed statement.
  */
-async function markUnfinished(session: Session): Promise<void> {
+async function markUnfinished(
+  session: Session,
+  when: "before" | "after" = "before",
+): Promise<void> {
   try {
     await session.execute(sql`CREATE SCHEMA oculus_restore_unfinished`);
   } catch (error) {
     throw new BackupError(
       "restore_failed",
-      "The target database could not be marked as holding an unfinished restore (the role in OCULUS_DATABASE_URL must own the database); nothing was restored.",
+      when === "before"
+        ? "The target database could not be marked as holding an unfinished restore (the role in OCULUS_DATABASE_URL must own the database); nothing was restored."
+        : "The backup was restored, but its SQL removed the mark of an unfinished restore and the mark could not be made again. It is NOT checked and the sign-ins it holds are NOT ended. Do not use the database: drop it and restore again from a good backup.",
       { cause: error },
     );
   }
@@ -1473,7 +1489,11 @@ async function signEveryoneOut(session: Session, finished: boolean): Promise<Res
           FROM public.second_step_enrolment_tokens
           WHERE expires_at > pg_catalog.clock_timestamp()`)
       : [];
-    if (finished) await session.execute(sql`DROP SCHEMA oculus_restore_unfinished RESTRICT`);
+    // IF EXISTS: a person who dropped the mark by hand during the check
+    // must not undo the sign-out by it (S-094a's review).
+    if (finished) {
+      await session.execute(sql`DROP SCHEMA IF EXISTS oculus_restore_unfinished RESTRICT`);
+    }
     await session.control("COMMIT");
     return {
       accounts,
@@ -1584,7 +1604,7 @@ async function sessionEnded(db: Queryable, applicationName: string): Promise<voi
     if (Date.now() > deadline) {
       throw new BackupError(
         "restore_failed",
-        `pg_restore ended, but its session on the server is still open after ${String(SESSION_WAIT_MS / 1000)} seconds, so whether it committed is not yet known. A session whose client was killed during a long statement ends, and rolls back, only when that statement finishes; nothing is committed unless pg_restore had reached its COMMIT. Watch pg_stat_activity for application_name 'oculus-restore' and check the target database before using it.`,
+        `pg_restore ended, but its session on the server is still open after ${String(SESSION_WAIT_MS / 1000)} seconds, so whether it committed is not yet known. A session whose client was killed during a long statement ends, and rolls back, only when that statement finishes; nothing is committed unless pg_restore had reached its COMMIT. The target database stays marked as an unfinished restore, and Oculus will not start on it: once no session with application_name 'oculus-restore' is left in pg_stat_activity, drop it, create a new empty database and restore again.`,
       );
     }
     await new Promise((resolveWait) => setTimeout(resolveWait, 50));

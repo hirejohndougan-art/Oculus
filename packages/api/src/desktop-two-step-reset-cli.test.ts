@@ -93,6 +93,19 @@ describe("npm run desktop:two-step-reset", () => {
     expect(await liveFactors()).toBe(1);
   });
 
+  it("refuses a database a restore left unfinished (S-094a)", async () => {
+    const before = await liveFactors();
+    await db.execute(sql`CREATE SCHEMA oculus_restore_unfinished`);
+    try {
+      const r = run([]);
+      expect(await r.done).toBe(1);
+      expect(r.lines.join("\n")).toContain("A restore into this database did not finish");
+    } finally {
+      await db.execute(sql`DROP SCHEMA oculus_restore_unfinished`);
+    }
+    expect(await liveFactors()).toBe(before);
+  });
+
   it("keeps set-ups a previous key opens (OCULUS_SECRET_KEY_PREVIOUS)", async () => {
     const r = run([], {
       OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY_2,

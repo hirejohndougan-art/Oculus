@@ -1021,7 +1021,7 @@ describe("a restore signs everyone out (S-060c)", () => {
 });
 
 describe("a restore that doesn't finish leaves its mark (S-094a)", () => {
-  it("killed after pg_restore committed: the database is marked, and nothing starts on it", async () => {
+  it("killed after pg_restore committed: the database is marked, and the runner, a backup and a restore refuse it", async () => {
     const { file } = await sharedBackup();
     const target = await emptyTarget();
     // The run dies between pg_restore's commit and the sign-out.
@@ -1108,8 +1108,59 @@ describe("a restore that doesn't finish leaves its mark (S-094a)", () => {
       file,
       tempDir: await directory(),
     });
-    expect(result.signedOut.sessions).toBeGreaterThanOrEqual(0);
+    expect(result.manifest.tables.length).toBeGreaterThan(0);
     expect(await restoreUnfinished(pool(target.url))).toBe(false);
+  }, 120_000);
+
+  it("puts the mark back if the mark went away while pg_restore ran, and still signs everyone out", async () => {
+    const { file } = await sharedBackup();
+    const target = await emptyTarget();
+    const psql = join(await findTools(process.env, ["psql"]), "psql");
+    // As an archive whose own SQL dropped the mark would leave things: the
+    // restore committed, the mark gone.
+    const dropping = await wrappedTools(
+      (_tool, real) =>
+        `'${real}' "$@" || exit $?\n'${psql}' "service=oculus_backup" -qAtc "DROP SCHEMA oculus_restore_unfinished" >/dev/null 2>&1`,
+    );
+    const lines: string[] = [];
+    const checking = pool(target.url);
+    let markedDuringCheck: Promise<boolean> | undefined;
+    const result = await restore({
+      connectionString: target.url,
+      file,
+      tempDir: await directory(),
+      env: { ...process.env, PG_BIN: dropping },
+      log: (line) => {
+        lines.push(line);
+        if (line.startsWith("Checking the restored database")) {
+          markedDuringCheck = restoreUnfinished(checking);
+        }
+      },
+    });
+    expect(lines.join("\n")).toContain("the database is marked again");
+    expect(await markedDuringCheck).toBe(true);
+    expect(result.signedOut.accounts).toBeGreaterThanOrEqual(0);
+    expect(await restoreUnfinished(checking)).toBe(false);
+  }, 120_000);
+
+  it("a mark dropped by hand during the check doesn't undo the sign-out", async () => {
+    const { file } = await sharedBackup();
+    const target = await emptyTarget();
+    const other = pool(target.url);
+    let dropped: Promise<unknown> | undefined;
+    const result = await restore({
+      connectionString: target.url,
+      file,
+      tempDir: await directory(),
+      log: (line) => {
+        if (line.startsWith("Checking the restored database")) {
+          dropped = other.execute(sql`DROP SCHEMA oculus_restore_unfinished`);
+        }
+      },
+    });
+    await dropped;
+    expect(result.manifest.tables.length).toBeGreaterThan(0);
+    expect(await restoreUnfinished(other)).toBe(false);
   }, 120_000);
 });
 

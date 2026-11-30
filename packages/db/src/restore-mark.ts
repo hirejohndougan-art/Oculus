@@ -12,7 +12,8 @@
  * the same transaction that ends the backup's sign-ins, and at no other time
  * once anything has been restored. A database that has it was therefore
  * restored without that last step: the server, the desktop launcher, the
- * migration runner and `db:backup` refuse it. Any role can see whether it is
+ * migration runner, `db:backup`, the files commands and the desktop's
+ * password and two-step reset commands refuse it. Any role can see whether it is
  * there; making or dropping it takes the database's owner.
  */
 import type { Queryable } from "./client.js";
@@ -22,7 +23,7 @@ export const RESTORE_MARK_SCHEMA = "oculus_restore_unfinished";
 
 /** What to tell a person whose database carries the mark. */
 export const RESTORE_UNFINISHED_MESSAGE =
-  "A restore into this database did not finish: it may be incomplete or unchecked, and sign-ins and password reset links from the backup may still work in it. Do not use it: drop it, create a new empty database (CREATE DATABASE ... TEMPLATE template0) and run db:restore again.";
+  "A restore into this database did not finish: it may be incomplete or unchecked, and sign-ins and password reset links from the backup may still work in it. (If db:restore is still running on it, wait for it to end.) Otherwise do not use it: stop any Oculus server pointed at it, drop it, create a new empty database (CREATE DATABASE ... TEMPLATE template0) and run db:restore again.";
 
 /** Whether the database carries the mark of an unfinished restore. */
 export async function restoreUnfinished(db: Queryable): Promise<boolean> {
