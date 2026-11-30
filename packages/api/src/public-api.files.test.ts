@@ -257,12 +257,13 @@ afterAll(async () => {
 });
 
 describe("a slow record's files (S-043b with T-058a)", () => {
-  it("a record whose read ran out of time on a file path is read with the larger limit from then on, on every path", async () => {
+  it("a record whose read ran out of time on a file or manifest path is read with the larger limit from then on; a timeout of the files list marks nothing", async () => {
     const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
     const site = sites[0];
     if (site === undefined) throw new Error("no public site");
-    const target = ids.published ?? "";
+    let target = ids.published ?? "";
     let failing = true;
+    let filesFailing = false;
     const limits: string[] = [];
     // The reader, but the target's snapshot notes its time limit and, while
     // `failing`, ends as a statement past `statement_timeout` would.
@@ -282,6 +283,11 @@ describe("a slow record's files (S-043b with T-058a)", () => {
                     code: "57014",
                   });
                 }
+              }
+              if (filesFailing && query.text.includes("public_record_files")) {
+                throw Object.assign(new Error("canceling statement due to statement timeout"), {
+                  code: "57014",
+                });
               }
               return tx.rows(query);
             },
@@ -306,8 +312,27 @@ describe("a slow record's files (S-043b with T-058a)", () => {
       expect(second.statusCode).toBe(200);
       expect(second.rawPayload.equals(bodies.clean ?? Buffer.alloc(0))).toBe(true);
       expect(limits).toEqual(["200ms", "1s"]);
-      // A file path's own timeouts never mark another record.
-      expect(slowReads.isSlow(slowKey(site, ids.images2 ?? ""))).toBe(false);
+      // That read answered within the normal limit: no longer known slow, on any path.
+      expect(slowReads.isSlow(slowKey(site, target))).toBe(false);
+      // The files' list running out of time is not the record's slowness:
+      // busy, and the record isn't marked, on its own path or a file's.
+      filesFailing = true;
+      for (const url of [`/records/${target}`, path]) {
+        const r = await get(server, url);
+        expect([url, r.statusCode, r.json()]).toEqual([url, 503, { error: "busy" }]);
+        expect(slowReads.isSlow(slowKey(site, target))).toBe(false);
+      }
+      filesFailing = false;
+      // The manifest route marks and reads at the larger limit the same way.
+      const images = ids.images2 ?? "";
+      target = images;
+      failing = true;
+      expect((await get(server, `/iiif/${images}/manifest`)).statusCode).toBe(503);
+      expect(slowReads.isSlow(slowKey(site, images))).toBe(true);
+      failing = false;
+      expect((await get(server, `/iiif/${images}/manifest`)).statusCode).toBe(200);
+      expect(limits.slice(-2)).toEqual(["200ms", "1s"]);
+      expect(slowReads.isSlow(slowKey(site, images))).toBe(false);
     } finally {
       await server.close();
     }

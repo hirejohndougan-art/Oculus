@@ -221,8 +221,10 @@ export const SLOW_READ_STRIKE_GAP_MS = 5 * 60_000;
  * `SLOW_READ_STRIKE_GAP_MS`, so the lists step past a record that is
  * always too slow and not one caught in a short slow spell; a read at the
  * larger limit that answers clears them. Forgotten `SLOW_READ_MEMORY_MS`
- * after its last timeout, or on restart; only a record's site and ID are
- * kept, never anything a visitor sent.
+ * after its last timeout, or on restart; only a site and a record ID are
+ * kept (the ID as the request gave it, once it reads as a record ID: one
+ * that names no public record can be marked too while the database is slow
+ * for everything, and is forgotten like the rest).
  */
 export class SlowReads {
   readonly limitMs: number;
@@ -511,11 +513,20 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
    */
   const outputLimits = (site: PublicSite, id: string) => {
     const key = slowKey(site, id);
-    const limit = readLimit(options.timeLimitMs, slowReads.isSlow(key) ? slowReads : undefined);
+    const slow = slowReads.isSlow(key);
+    const limit = readLimit(options.timeLimitMs, slow ? slowReads : undefined);
+    const started = Date.now();
     return {
       limit,
-      started: Date.now(),
+      started,
+      /** The record's own output read in time: no strikes, and no longer slow if within the normal limit. */
+      answered: (): void => {
+        if (!slow) return;
+        const quickMs = readLimit(options.timeLimitMs, undefined).timeLimitMs;
+        slowReads.answered(key, Date.now() - started <= quickMs);
+      },
       timedOut: (operation: string, error: unknown): void => {
+        // The files' list has its own limit: its timeout says nothing of the record's output.
         if (operation !== "readPublicRecordFiles" && ownTimeout(error)) slowReads.timedOut(key);
       },
     };
@@ -646,6 +657,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         ...limits.limit,
       });
       if (result.ok) {
+        limits.answered();
         operation = "readPublicRecordFiles";
         file = (await servedFiles(site, id)).find((f) => f.id === fileId);
       }
@@ -783,6 +795,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         // Both reads below share one budget, so the request ends inside the server's reply time.
         const started = Date.now();
         const quickMs = readLimit(options.timeLimitMs, undefined).timeLimitMs;
+        let filesMs = 0;
         try {
           result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
             baseUrl: `${site.origin}/records/`,
@@ -791,7 +804,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           // A digital asset's files (T-058a), only once its output reads.
           if (result.ok && files !== undefined) {
             operation = "readPublicRecordFiles";
+            const listing = Date.now();
             listed = await servedFiles(site, id);
+            filesMs += Date.now() - listing;
           }
           if (!result.ok) {
             // Not the site's own: maybe an item shared into it (T-041f).
@@ -810,15 +825,21 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             // A shared item's files, as its home site serves them (T-058e).
             if (shared.ok && files !== undefined) {
               operation = "readPublicRecordFiles";
+              const listing = Date.now();
               listed = await servedFiles(shared.value.home, id);
+              filesMs += Date.now() - listing;
             }
           }
-          if (slow) slowReads.answered(key, Date.now() - started <= quickMs);
+          // The output's own time: the files' list isn't the record's slowness.
+          if (slow) slowReads.answered(key, Date.now() - started - filesMs <= quickMs);
         } catch (error) {
           if (isDatabaseTimeout(error)) {
             // A time limit ran out (S-037): busy, as when every slot is taken,
-            // and the record is read with the larger limit next time (S-043b).
-            if (ownTimeout(error)) slowReads.timedOut(key);
+            // and the record is read with the larger limit next time (S-043b);
+            // not when it was the files' list that ran out (its own limit).
+            if (operation !== "readPublicRecordFiles" && ownTimeout(error)) {
+              slowReads.timedOut(key);
+            }
             log({ event: "service_error", operation, name: "timeout" });
             throw new Refusal(503, "busy");
           }
@@ -897,6 +918,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             ...limits.limit,
           });
           if (result.ok) {
+            limits.answered();
             output = { id: result.value.id, dublinCore: result.value.dublinCore };
             operation = "readPublicRecordFiles";
             listed = await servedFiles(site, id);
@@ -989,6 +1011,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               { baseUrl: `${site.origin}/records/`, ...limits.limit },
             );
             if (result.ok) {
+              limits.answered();
               operation = "readPublicRecordFiles";
               file = (await servedFiles(site, id)).find((f) => f.id === fileId);
             } else {
