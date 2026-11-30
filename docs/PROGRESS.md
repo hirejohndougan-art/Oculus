@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:47 CT — W8 (Stage 2b) — S-086b2a Pending changes: the list paged and filtered in the query, the size cap's answer, the walk below unpublished records.
+- Result: built, not reviewed
+- What changed: branch autopilot/S-086b2a, last commit b2d32932; base: main; no migration, D-140 amended. Tests run: service workflow and permissions, api proposals, typecheck, lint, Prettier. For the reviewer: the list's visibility is still decided in TypeScript (batch of 200, one placesHolding statement, no row locks; at most five batches a page), not in SQL; the service result is now { changes, next } (the admin ignores next until S-098b); the size check runs before the proposer's try; ServiceOptions.proposalByteLimit is for tests.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 
 
 ## 2026-11-30 17:47 CT — F4 — S-101a and S-096b (built; Stage 2b)
