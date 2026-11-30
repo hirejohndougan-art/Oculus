@@ -21,6 +21,7 @@
 import { SHARE_TABLE_PRIVILEGES } from "./shares.js";
 import { DEFINITION_EVENT_TABLE_PRIVILEGES } from "./definition-events.js";
 import { SYSTEM_EVENT_TABLE_PRIVILEGES } from "./system-events.js";
+import { EAD_IMPORT_TABLE_PRIVILEGES } from "./ead-imports.js";
 import { SITE_PASSWORD_TABLE_PRIVILEGES } from "./site-passwords.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
@@ -132,6 +133,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Stored OAI-PMH datestamps (S-041, D-108): made and moved by the
   // background pass; a record that stops being shown is marked, never deleted.
   oai_datestamps: ["INSERT", "UPDATE"],
+  // EAD imports (T-059c2, D-142): one row per confirmed import, only added.
+  ...EAD_IMPORT_TABLE_PRIVILEGES,
   // Themes and each site's theme settings (T-079a, D-135): installed and
   // installed again (UPDATE also for the lock a site's save takes), chosen
   // and adjusted; never deleted by the writer.
