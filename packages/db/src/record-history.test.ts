@@ -22,11 +22,7 @@ import {
   updateRecord,
   type RecordUpdateResult,
 } from "./catalog.js";
-import {
-  insertIdentifierType,
-  readRecordIdentifiers,
-  saveRecordIdentifiers,
-} from "./identifiers.js";
+import { insertIdentifierType, readRecordIdentifiers } from "./identifiers.js";
 import { migrate } from "./migrate.js";
 import { restoreReason, restoreVersion, type RestoreOptions } from "./record-restore.js";
 import { compareVersions, readVersion, readVersions } from "./record-versions.js";
@@ -35,6 +31,7 @@ import {
   deleteRecordDirectly,
   freshDatabase,
   type TestDatabase,
+  saveIdentifiersDirectly,
 } from "./test-database.fixtures.js";
 
 const T = "2026-11-20T16:05:00.000Z";
@@ -530,9 +527,9 @@ describe("restoreVersion (T-030)", () => {
       current: [{ type: "object_number", value: current, primary: true }],
       former: former.map((value) => ({ type: "object_number", value })),
     });
-    ok(await tx((q) => saveRecordIdentifiers(q, numbers("INV-1"))));
+    ok(await tx((q) => saveIdentifiersDirectly(q, numbers("INV-1"))));
     // Renumbered: INV-1 retired, INV-2 shown.
-    ok(await tx((q) => saveRecordIdentifiers(q, numbers("INV-2", ["INV-1"]))));
+    ok(await tx((q) => saveIdentifiersDirectly(q, numbers("INV-2", ["INV-1"]))));
     ok(
       await save(
         {
@@ -540,19 +537,20 @@ describe("restoreVersion (T-030)", () => {
           fields: { note: "Oak.", number: { type: "object_number", value: "INV-2" } },
           updatedAt: LATER,
         },
-        1,
+        // Each identifier save is a version of the record too (S-061, S-092): 2 and 3.
+        3,
       ),
     );
     const before = ok(await readRecordIdentifiers(db, org, record.id));
-    const refused = await restore(org, record.id, 1, 2);
+    const refused = await restore(org, record.id, 1, 4);
     expect(refused.ok ? [] : refused.issues.map((i) => [i.path.join("."), i.code])).toEqual([
       ["fields.number", "identifier_not_held"],
     ]);
     expect(ok(await readRecordIdentifiers(db, org, record.id))).toEqual(before);
     // Once INV-1 is current again (through the identifier save), version 1 restores.
-    ok(await tx((q) => saveRecordIdentifiers(q, numbers("INV-1", ["INV-2"]))));
+    ok(await tx((q) => saveIdentifiersDirectly(q, numbers("INV-1", ["INV-2"]))));
     const after = ok(await readRecordIdentifiers(db, org, record.id));
-    ok(await restore(org, record.id, 1, 2));
+    ok(await restore(org, record.id, 1, 5));
     expect(ok(await readRecordIdentifiers(db, org, record.id))).toEqual(after);
   });
 
