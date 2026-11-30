@@ -3,7 +3,9 @@
  * only system managers change, separate from each site's own settings.
  *
  * - **Sites:** every site of the install by organization; add a site to an
- *   organization; rename one (`POST /api/sites`, `PUT /api/sites/:id`).
+ *   organization; rename one (`POST /api/sites`, `PUT /api/sites/:id`);
+ *   set, change or remove the password of a site of the session's
+ *   organization (SitePassword.tsx, T-019d3).
  * - **Templates:** the session organization's templates and their fields
  *   (TemplateEditor.tsx).
  * - **ID numbers:** the session organization's identifier types
@@ -15,8 +17,8 @@
  *
  * The server decides who may (system managers only) and needs a recent
  * sign-in for every change; these screens only hide themselves from anyone
- * else and say plainly what the server answered. Email, backups, updates
- * and site passwords join as their tasks build them (T-040, T-051, T-019d).
+ * else and say plainly what the server answered. Email, backups and updates
+ * join as their tasks build them (T-040, T-051).
  */
 import { useState, type SubmitEvent } from "react";
 import { NavLink, Outlet, useLocation, useOutletContext } from "react-router";
@@ -32,6 +34,7 @@ import records from "../records/Records.module.css";
 import type { Me, SiteChoice } from "../types";
 import { useReauthenticated } from "../people/Reauth";
 import { issueLine, issuesOf } from "./templateForm";
+import { SitePassword } from "./SitePassword";
 import styles from "./Settings.module.css";
 
 /** A refusal as plain sentences: the checks' own messages for `422 invalid`. */
@@ -203,7 +206,7 @@ export function organizationsOf(me: Me): readonly { id: string; name: string }[]
   return [...out].map(([id, name]) => ({ id, name }));
 }
 
-function SiteRow(props: { readonly site: SiteChoice }) {
+function SiteRow(props: { readonly site: SiteChoice; readonly here: string }) {
   const { site } = props;
   const queries = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -268,6 +271,13 @@ function SiteRow(props: { readonly site: SiteChoice }) {
       </td>
       <td>{site.organizationName}</td>
       <td>
+        {site.organizationId === props.here ? (
+          <SitePassword site={site} />
+        ) : (
+          <span className={styles.muted}>Switch to {site.organizationName} to manage it</span>
+        )}
+      </td>
+      <td>
         {editing ? null : (
           <RowButton
             label={`Rename ${site.siteName}`}
@@ -331,6 +341,7 @@ export function SitesSettings() {
                 <tr>
                   <th scope="col">Site</th>
                   <th scope="col">Organization</th>
+                  <th scope="col">Password</th>
                   <th scope="col">
                     <span className="visually-hidden">Actions</span>
                   </th>
@@ -338,7 +349,7 @@ export function SitesSettings() {
               </thead>
               <tbody>
                 {me.sites.map((site) => (
-                  <SiteRow key={site.siteId} site={site} />
+                  <SiteRow key={site.siteId} site={site} here={me.organizationId} />
                 ))}
               </tbody>
             </table>

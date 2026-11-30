@@ -1,6 +1,7 @@
 // System settings (T-048a) in a real browser against the built admin and a
 // throwaway database, by keyboard: the system manager signs in, opens System
-// settings from the sidebar, adds a site, opens the templates and one
+// settings from the sidebar, adds a site, sets and removes its password
+// (T-019d3), opens the templates and one
 // template's fields and its Dublin Core mapping (T-050e), the ID number
 // types and a new one (T-047a), and the sign-in rules. Siteimprove Alfa's rules run on
 // each screen; no CSP refusal or script error may happen on the way.
@@ -35,6 +36,21 @@ test("a system manager adds a site and reads the templates and the sign-in rules
     page.getByRole("cell", { name: "Invented reading room", exact: true }),
   ).toBeVisible();
   await accessible(page, "System settings: a site added");
+
+  // A site's password (T-019d3): set, then removed again, by keyboard.
+  await press(page, "Set password of Invented reading room");
+  await expect(page.getByLabel("New password for Invented reading room")).toBeFocused();
+  await accessible(page, "System settings: a site's password form");
+  await page.keyboard.type("harbor kettle orchard 1909");
+  await page.getByLabel("The same password again").focus();
+  await page.keyboard.type("harbor kettle orchard 1909");
+  await press(page, "Save password");
+  await expect(page.getByText(/Password saved/)).toBeVisible();
+  await accessible(page, "System settings: a site's password saved");
+  await press(page, "Remove the password of Invented reading room");
+  await accessible(page, "System settings: removing a site's password");
+  await press(page, "Remove password");
+  await expect(page.getByText(/Password removed/)).toBeVisible();
 
   // Templates, and one template's fields.
   await press(page, "Templates", "link");
