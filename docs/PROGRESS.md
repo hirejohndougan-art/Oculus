@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:03 CT — W14 — T-058e Files of shared items on the public sites (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058e (W1's autopilot/T-058e with main). The merge put the shared-item read inside T-058a's review fix in public-api.ts (the client counted from the cap check, released by `ended` or on refusal). No other code change.
+- Decisions: none (D-131's shared-items note unchanged)
+- Review: full. Independent subagent review of the diff: safe, no real finding; five low notes, recorded on the roadmap line and in S-082. Own bug and security check (ASVS V8; the shared read applies the home site's holds through `publicRecordIn`, 0076 re-checks publication for the home organization only): nothing further.
+- Gate: PASS · tests_passing 5314 (was 5312) · npm audit clean
+- Next: T-058b (IIIF manifests, on T-058a), then T-058f
+
 ## 2026-11-30 13:41 CT — W14 — T-058a Public file reads (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-058a (W1's autopilot/T-058a with main; migration 0076, D-131). Review fix: the per-address download cap is counted from the check until the reply is over (`StreamCounter.hold`, `fileReply`'s new `ended`, which server.ts calls once however a reply ends), not from when the reply opens the stream; a test with three requests at once and a cap of 1 gave three 200s before.
