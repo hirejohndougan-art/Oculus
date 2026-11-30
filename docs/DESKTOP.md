@@ -53,7 +53,7 @@ In a Command Prompt in the Oculus folder, run `node packages\api\dist\desktop-pa
 
 First look everywhere for a copy of `%APPDATA%\Oculus\secret-key`: your backup drive, another computer, an old copy of the folder. Putting it back is always better.
 
-If no copy exists, Oculus refuses to start once anyone has set up two-step sign-in, because nobody's phone code can be checked without it. Close Oculus, then in a Command Prompt in the Oculus folder run `node packages\api\dist\desktop-second-step-reset-cli.js` (`npm run desktop:second-step-reset` on a Mac or Linux). It says how many people's two-step sign-in can't be opened and asks you to type `reset two-step sign-in`. It then:
+If no copy exists, Oculus refuses to start once anyone has set up two-step sign-in, because nobody's phone code can be checked without it. Close Oculus, then in a Command Prompt in the Oculus folder run `node packages\api\dist\desktop-two-step-reset-cli.js` (`npm run desktop:two-step-reset` on a Mac or Linux). It says how many people's two-step sign-in can't be opened and asks you to type `reset two-step sign-in`. It then:
 
 - turns off every two-step sign-in set-up the key in use can't open, with its recovery codes (set-ups the key in use opens are kept);
 - signs everyone out;

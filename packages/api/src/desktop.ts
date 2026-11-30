@@ -255,7 +255,7 @@ export function loadOrCreateSecretKey(
   if (!existsSync(file) && !mayCreate) {
     throw new DesktopError(
       "secret_key_missing",
-      `${file} is missing, but people have already set up two-step sign-in with this database's key. Put the key back from your backup (or set OCULUS_SECRET_KEY). A new key would lock everyone out of two-step sign-in. If it's truly lost, "npm run desktop:second-step-reset" (on Windows "node packages\\api\\dist\\desktop-second-step-reset-cli.js") resets everyone's two-step sign-in; see DESKTOP.md.`,
+      `${file} is missing, but people have already set up two-step sign-in with this database's key. Put the key back from your backup (or set OCULUS_SECRET_KEY). A new key would lock everyone out of two-step sign-in. If it's truly lost, "npm run desktop:two-step-reset" (on Windows "node packages\\api\\dist\\desktop-two-step-reset-cli.js") resets everyone's two-step sign-in; see DESKTOP.md.`,
     );
   }
   if (!existsSync(file)) {
@@ -284,7 +284,7 @@ export function loadOrCreateSecretKey(
   } catch {
     throw new DesktopError(
       "secret_key_invalid",
-      `${file} doesn't hold a usable key. Restore it from your backup; making a new one means everyone sets up two-step sign-in again. If it's truly lost, "npm run desktop:second-step-reset" (on Windows "node packages\\api\\dist\\desktop-second-step-reset-cli.js") resets everyone's two-step sign-in; see DESKTOP.md.`,
+      `${file} doesn't hold a usable key. Restore it from your backup; making a new one means everyone sets up two-step sign-in again. If it's truly lost, "npm run desktop:two-step-reset" (on Windows "node packages\\api\\dist\\desktop-two-step-reset-cli.js") resets everyone's two-step sign-in; see DESKTOP.md.`,
     );
   }
   return { key, created };

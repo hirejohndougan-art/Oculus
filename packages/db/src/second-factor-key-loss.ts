@@ -16,7 +16,7 @@
  * It must run as the database's **owner**: the factor guard lets a live
  * set-up be revoked without an admin's pass only in a transaction that
  * wrote a `second_factor_key_losses` row, and the writer can't write one
- * (roles.ts gives it SELECT only). Run by `npm run desktop:second-step-reset`.
+ * (roles.ts gives it SELECT only). Run by `npm run desktop:two-step-reset`.
  */
 import { randomUUID } from "node:crypto";
 import type { Database, Queryable } from "./client.js";

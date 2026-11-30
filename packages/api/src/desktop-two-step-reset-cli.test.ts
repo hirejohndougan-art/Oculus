@@ -15,7 +15,7 @@ import {
 import { loadSecretKeyring } from "../../db/src/secret-key.js";
 import { sql } from "../../db/src/sql.js";
 import { freshDatabase, type TestDatabase } from "../../db/src/test-database.fixtures.js";
-import { CONFIRMATION, runSecondStepReset } from "./desktop-second-step-reset-cli.js";
+import { CONFIRMATION, runTwoStepReset } from "./desktop-two-step-reset-cli.js";
 
 let database: TestDatabase;
 let db: Database;
@@ -51,7 +51,7 @@ afterEach(() => {
 function run(answers: (string | undefined)[], env: Record<string, string> = {}) {
   const lines: string[] = [];
   const asked: string[] = [];
-  const done = runSecondStepReset({
+  const done = runTwoStepReset({
     env: { OCULUS_DESKTOP_HOME: folder, ...env },
     ask: (question) => {
       asked.push(question);
@@ -70,7 +70,7 @@ async function liveFactors(): Promise<number> {
   return row?.n ?? -1;
 }
 
-describe("npm run desktop:second-step-reset", () => {
+describe("npm run desktop:two-step-reset", () => {
   it("has nothing to do when every set-up opens with the key file's key", async () => {
     await giveTestFactor(db, testKeyring(), rootId, 1, 10);
     writeFileSync(join(folder, "secret-key"), `${FAKE_TEST_SECRET_KEY}\n`, { mode: 0o600 });

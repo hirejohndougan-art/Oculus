@@ -1,6 +1,6 @@
 /**
- * `npm run desktop:second-step-reset` (S-034g, D-129; on Windows
- * `node packages\api\dist\desktop-second-step-reset-cli.js`): the way out
+ * `npm run desktop:two-step-reset` (S-034g, D-129; on Windows
+ * `node packages\api\dist\desktop-two-step-reset-cli.js`): the way out
  * when this computer's secret key is truly lost.
  *
  * Two-step sign-in set-ups are sealed with the secret key (D-077). Once
@@ -43,7 +43,7 @@ import { DesktopError, readDesktopSettings, settingsFolder, type Env } from "./d
 
 type Line = (line: string) => void;
 
-export interface SecondStepResetOptions {
+export interface TwoStepResetOptions {
   env: Env;
   ask: Ask;
   out: Line;
@@ -105,7 +105,7 @@ function plural(n: number, one: string, many: string): string {
 }
 
 /** Runs the command; returns the exit code. */
-export async function runSecondStepReset(options: SecondStepResetOptions): Promise<number> {
+export async function runTwoStepReset(options: TwoStepResetOptions): Promise<number> {
   const { ask, out, err, env } = options;
   const platform = options.platform ?? process.platform;
   let folder: string;
@@ -140,7 +140,7 @@ export async function runSecondStepReset(options: SecondStepResetOptions): Promi
 
   let db: Database;
   try {
-    db = openDatabase(url, { applicationName: "oculus-desktop-second-step-reset", max: 1 });
+    db = openDatabase(url, { applicationName: "oculus-desktop-two-step-reset", max: 1 });
   } catch {
     err("The database address in desktop.json is not a usable postgresql:// address.");
     return 1;
@@ -223,7 +223,7 @@ export async function runSecondStepReset(options: SecondStepResetOptions): Promi
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const terminal = terminalAsk();
   try {
-    process.exitCode = await runSecondStepReset({
+    process.exitCode = await runTwoStepReset({
       env: process.env,
       ask: terminal.ask,
       out: (line) => {

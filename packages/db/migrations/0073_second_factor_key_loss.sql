@@ -6,7 +6,7 @@
 -- gone (no backup), nobody's authenticator code can be checked again and
 -- the desktop launcher refuses to start (it would lock everyone out). An
 -- admin reset needs a system admin's own second step, which may be just as
--- impossible. The way out is `npm run desktop:second-step-reset`, run by the
+-- impossible. The way out is `npm run desktop:two-step-reset`, run by the
 -- database's owner: it revokes every set-up sealed with a key it doesn't
 -- have, and everyone sets up two-step sign-in again at their next sign-in.
 --
