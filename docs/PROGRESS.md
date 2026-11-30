@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 10:57 CT — W9 — T-073c3a Accessions and donors: a thank-you letter and the printed accession register
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-073c3 split into T-073c3a and T-073c3b. Admin screens `/accessions/register` (every accession oldest first, optional range of days, print, CSV with formula cells made inert) and `/accessions/:id/thank-you` (a letter from the accession and the donor's saved address, changed on screen, printed; nothing stored); links from Accessions, the accession and the donor's page; `@media print` drops the admin's frame. Branch autopilot/T-073c3a (b060693), base autopilot/T-073c1.
+- Decisions: D-165
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin (265 passed), typecheck, lint, Prettier clean
+- Next: T-073c3b (Generate deed and Mark as signed)
+
 ## 2026-11-30 11:55 CT — W8 — T-082a Field toggles: core's document, storage and the service
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: T-082 split into T-082a to c. Core's `validateSiteFieldDisplay` (hidden field keys per template; staff fields and `rights` refused), migration 0103 (`site_field_displays`, `public_site_hidden_fields`), the service's read, draft (`page_templates` part) and publish. Branch autopilot/T-082 (b595829), base autopilot/T-081b merged with autopilot/T-080e.
