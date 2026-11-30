@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 12:10 CT — W8 — T-082b Field toggles: hidden fields left out of the site's public output
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: `publicRecordIn` drops the mapping entries of the fields the site hides (never `rights`) before the public output is built, so the page, JSON, JSON-LD, IIIF and counts leave them out on that site; OAI-PMH opts out (D-026). Branch autopilot/T-082b (8d91a96), base autopilot/T-082.
+- Decisions: D-164 extended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 251 tests across api public pages, OAI-PMH, subjects, service workflow and shares, core; typecheck, lint, Prettier clean
+- Next: T-082c (W8, building)
+
 ## 2026-11-30 10:58 CT — W7 — T-058d Deep zoom on the public item page
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: the item page shows each image with an IIIF image service (first 12) as a listed size with the title as its description, and `/site/zoom.js` (a viewer of Oculus's own, zoom-script.ts) turns it into a deep-zoom view from the Image API's tiles (buttons, keys, drag, pinch, double click, Ctrl+wheel). Branch autopilot/T-058d (c3b1c3d), base autopilot/T-080b merged with T-058c3 and T-067c2a.
