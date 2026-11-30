@@ -51,10 +51,10 @@ interface Row {
   page_id: string;
   kind: string;
   answers: unknown;
-  received_at: Date;
+  received_at: string;
   status: string;
   status_changed_by: string | null;
-  status_changed_at: Date | null;
+  status_changed_at: string | null;
 }
 
 function stored(row: Row): StoredSubmission {
@@ -64,10 +64,10 @@ function stored(row: Row): StoredSubmission {
     pageId: row.page_id,
     kind: row.kind,
     answers: row.answers,
-    receivedAt: row.received_at.toISOString(),
+    receivedAt: row.received_at,
     status: row.status,
     statusChangedBy: row.status_changed_by,
-    statusChangedAt: row.status_changed_at?.toISOString() ?? null,
+    statusChangedAt: row.status_changed_at,
   });
 }
 
@@ -111,17 +111,21 @@ export async function insertSubmission(
     readonly answers: FormAnswers;
   },
 ): Promise<{ readonly receivedAt: string }> {
-  const [row] = await db.rows<{ received_at: Date }>(sql`
+  const [row] = await db.rows<{ received_at: string }>(sql`
     INSERT INTO public.public_submissions (id, organization_id, site_id, page_id, kind, answers)
     VALUES (${submission.id}::uuid, ${submission.organizationId}::uuid,
             ${submission.siteId}::uuid, ${submission.pageId}::uuid, ${submission.kind},
             ${JSON.stringify(submission.answers)}::jsonb)
-    RETURNING received_at`);
+    RETURNING to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_at`);
   if (row === undefined) throw new Error("the submission was not stored");
-  return Object.freeze({ receivedAt: row.received_at.toISOString() });
+  return Object.freeze({ receivedAt: row.received_at });
 }
 
-/** Where a listing goes on from: the last one listed. */
+/**
+ * Where a listing goes on from: the last one listed. Times are UTC with
+ * microseconds (`2026-11-30T17:00:00.123456Z`), as stored, so paging never
+ * skips or repeats a row.
+ */
 export interface SubmissionCursor {
   readonly receivedAt: string;
   readonly id: string;
@@ -143,8 +147,10 @@ export async function listSubmissions(
   const beforeAt = options.before?.receivedAt ?? null;
   const beforeId = options.before?.id ?? null;
   const rows = await db.rows<Row>(sql`
-    SELECT id, site_id, page_id, kind, answers, received_at, status,
-           status_changed_by, status_changed_at
+    SELECT id, site_id, page_id, kind, answers,
+           to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_at, status,
+           status_changed_by::text AS status_changed_by,
+           to_char(status_changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS status_changed_at
     FROM public.public_submissions
     WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
       AND (${status}::text IS NULL OR status = ${status}::text)
@@ -166,14 +172,18 @@ export async function readSubmission(
   if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(id)) return undefined;
   const [row] = await db.rows<Row>(
     options.lock === true
-      ? sql`SELECT id, site_id, page_id, kind, answers, received_at, status,
-                   status_changed_by, status_changed_at
+      ? sql`SELECT id, site_id, page_id, kind, answers,
+                   to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_at, status,
+                   status_changed_by::text AS status_changed_by,
+                   to_char(status_changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS status_changed_at
             FROM public.public_submissions
             WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
               AND id = ${id}::uuid
             FOR UPDATE`
-      : sql`SELECT id, site_id, page_id, kind, answers, received_at, status,
-                   status_changed_by, status_changed_at
+      : sql`SELECT id, site_id, page_id, kind, answers,
+                   to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_at, status,
+                   status_changed_by::text AS status_changed_by,
+                   to_char(status_changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS status_changed_at
             FROM public.public_submissions
             WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
               AND id = ${id}::uuid`,
@@ -196,7 +206,9 @@ export async function setSubmissionStatus(
         status_changed_at = clock_timestamp()
     WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
       AND id = ${id}::uuid
-    RETURNING id, site_id, page_id, kind, answers, received_at, status,
-              status_changed_by, status_changed_at`);
+    RETURNING id, site_id, page_id, kind, answers,
+              to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS received_at, status,
+              status_changed_by::text AS status_changed_by,
+              to_char(status_changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS status_changed_at`);
   return row === undefined ? undefined : stored(row);
 }

@@ -135,10 +135,12 @@ function view(row: StoredSubmission): SubmissionView | undefined {
   });
 }
 
-function isoDate(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length > 40) return undefined;
-  const time = Date.parse(value);
-  return Number.isFinite(time) ? new Date(time).toISOString() : undefined;
+/** A listing's time as the store gives it (UTC, microseconds), or `undefined`. */
+function cursorTime(value: unknown): string | undefined {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(value)) {
+    return undefined;
+  }
+  return Number.isFinite(Date.parse(value)) ? value : undefined;
 }
 
 export function submissionOperations(run: Runner, clock: () => Date): SubmissionOperations {
@@ -231,7 +233,7 @@ export function submissionOperations(run: Runner, clock: () => Date): Submission
         const before = own(options, "before");
         let cursor: { receivedAt: string; id: string } | undefined;
         if (before !== undefined) {
-          const at = isoDate(own(before, "receivedAt"));
+          const at = cursorTime(own(before, "receivedAt"));
           const id = own(before, "id");
           if (at === undefined || !isRecordId(id)) {
             return refusal(["before"], "invalid_cursor", "This isn't where a list goes on from.");
