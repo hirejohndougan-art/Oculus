@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 02:27 CT — W2 (sprint) — S-055 Setup: objects of someone else's in a migrated, empty database
+- Result: built, not reviewed (branch autopilot/S-055, 9a1e403)
+- What changed: a migrated database with no people counts as `empty` only if everything in `public` is something the applied migrations make, as they make it (new `migration-objects.ts`: names read from the migration files; function bodies compared per name; triggers by table, name and function, and only when enabled). `checkBeforeSetup` returns the reason; setup names what it found, and setup, `npm run desktop` and `desktop:database` say the migrations don't match this release's instead of "isn't an Oculus database".
+- Decisions: none (the check reads the migration files' text rather than keeping a schema snapshot, so it works for a partly migrated database; noted in the module header)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db and packages/api tests 1825 passed, typecheck, lint and Prettier clean
+- Next: Stage 2 review of S-055. For John: nothing.
+
 ## 2026-11-30 02:24 CT — W4 (sprint) — S-034c Desktop: settings folder permissions, a restore that can't hang, old backups pruned
 - Result: built, not reviewed (branch autopilot/S-034c, f83b640)
 - What changed: split S-034 into S-034c to S-034f. `checkSettingsFolder` refuses (POSIX) a settings folder, desktop.json or key that another account owns or others can write, checking every folder above (sticky ones allowed); `writeAll` no longer hangs on a pipe destroyed while full, and both tool runners destroy the tool's input when it exits; the launcher keeps only the newest `keepUpdateBackups` (default 5) of its own before-update backups.
