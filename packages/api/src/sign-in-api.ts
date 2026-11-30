@@ -15,8 +15,10 @@
  *    CSRF;
  * 2. the client address must be readable (`client_address_unknown`, 503,
  *    logged loudly, otherwise): every throttle counts per address (D-068);
- * 3. a cheap per-address limit (`credentials`, 60 a minute) on posts made
- *    without a full session, and the D-079 per-session limit on the others;
+ * 3. a cheap per-address limit (`credentials`, 60 a minute; an IPv6 /64
+ *    counts as one address, and its /48 has 600 a minute between all its
+ *    /64s, S-060d) on posts made without a full session, and the D-079
+ *    per-session limit on the others;
  * 4. where a session exists, its cookie (`__Host-oculus_session`) and on
  *    every post `X-Oculus-CSRF`, the CSRF token of that very session
  *    (`csrfTokenFor`, D-069), checked in constant time before the database
@@ -52,6 +54,7 @@ import {
   csrfTokenFor,
   isOrganizationId,
   isSiteId,
+  throttleNetworkKey,
   throttleSourceKey,
   type Issue,
   type OrganizationId,
@@ -388,10 +391,23 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
 
   /**
    * The per-address limit: on every request made without a full session,
-   * and before the session lookup on the others.
+   * and before the session lookup on the others. An IPv6 address is counted
+   * by its /64 and, beside it, by its /48 (`credentialsNetwork`, S-060d).
+   * The /48 is asked first without counting, so once it is used up its
+   * other /64s are refused without a window being kept for each; it is
+   * counted only for requests the /64's own limit let through, so one busy
+   * /64 can't use up more of its network's minute than its own 60.
    */
   function limitAddress(source: string): void {
+    const network = throttleNetworkKey(source);
+    const networkKey = network === undefined ? undefined : `network:${network}`;
+    if (networkKey !== undefined && limiter.atLimit(networkKey, "credentialsNetwork")) {
+      throw new RateLimited();
+    }
     if (!limiter.take(`address:${throttleSourceKey(source)}`, "credentials")) {
+      throw new RateLimited();
+    }
+    if (networkKey !== undefined && !limiter.take(networkKey, "credentialsNetwork")) {
       throw new RateLimited();
     }
   }
