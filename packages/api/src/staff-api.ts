@@ -1182,6 +1182,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/donors/:agentId/contact",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const expectedVersion = ifMatchVersion(request);
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
         const result = await service.deleteDonorContact(context, request.params.agentId ?? "", {
           expectedVersion,
         });

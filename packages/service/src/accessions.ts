@@ -142,6 +142,8 @@ function refusal(path: (string | number)[], code: string, message: string): Refu
 const NOT_PERMITTED = (): Refusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
 const UNKNOWN_ACCESSION = (): Refusal =>
   refusal(["accessionId"], "unknown_accession", "There is no such accession here.");
+const UNKNOWN_AGENT = (): Refusal =>
+  refusal(["agentId"], "unknown_agent", "Contact details belong to an agent record.");
 const UNKNOWN_CONTACT = (): Refusal =>
   refusal(["agentId"], "unknown_contact", "There are no contact details for that agent here.");
 
@@ -622,9 +624,10 @@ export function accessionOperations(run: Runner): AccessionOperations {
         if (!may.ok) return may;
         const expected = expectedOf(own(options, "expectedVersion"), true);
         if (expected === undefined) return BAD_VERSION();
-        if (!isRecordId(agentId)) {
-          return refusal(["agentId"], "invalid_id", "The agent is a record ID.");
-        }
+        // An agent that isn't there, another organization's, a malformed ID
+        // and one out of the person's sites are refused alike (T-073a's
+        // review), as loans and storage answer for their agents.
+        if (typeof agentId !== "string" || !isRecordId(agentId)) return UNKNOWN_AGENT();
         if (!hasOnly(input, CONTACT_KEYS)) {
           return refusal(
             ["contact"],
@@ -643,7 +646,19 @@ export function accessionOperations(run: Runner): AccessionOperations {
         const checked = validateDonorContact(candidate);
         if (!checked.ok) return { ok: false, issues: checked.issues };
         const naming = await mayName(tx, who.organizationId, may.access, [agentId]);
-        if (naming) return naming;
+        if (naming) {
+          // Someone who can read these details (connected through an
+          // accession) is told they may not change them; to anyone else the
+          // agent isn't there.
+          return (await contactConnected(
+            tx,
+            who.organizationId,
+            donorSites(may.access, "donors.view"),
+            agentId,
+          ))
+            ? naming
+            : UNKNOWN_AGENT();
+        }
         // The agent must be one of the organization's agents (core's register check).
         const types = await readIdentifierTypes(tx, who.organizationId);
         const records = await readAccessionRecords(tx, who.organizationId, [agentId]);
@@ -655,16 +670,12 @@ export function accessionOperations(run: Runner): AccessionOperations {
           today: (await today(tx, who.organizationId)) || "1970-01-01",
         });
         if (!register.ok) {
-          return refusal(
-            ["agentId"],
-            "unknown_agent",
-            "Contact details belong to an agent record.",
-          );
+          return UNKNOWN_AGENT();
         }
         const saved = await saveDonorContact(tx, checked.value, may.userId, expected);
         if (!saved.ok) {
           return saved.code === "missing_record"
-            ? refusal(["agentId"], "unknown_agent", "Contact details belong to an agent record.")
+            ? UNKNOWN_AGENT()
             : refusal(
                 ["options", "expectedVersion"],
                 "version_conflict",

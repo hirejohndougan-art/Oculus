@@ -342,6 +342,62 @@ describe("donors' contact details over the staff API (T-073a)", () => {
     expect((await send(path(), { as: "cataloger" })).status).toBe(403);
   });
 
+  it("refuse every agent that isn't the person's alike, on each route (Stage 2 review)", async () => {
+    // Saved by the test before; "elsewhere" works with donors on the second site only.
+    expect((await send(path(), { as: "donor" })).status).toBe(200);
+    const missing = "018f0000-0000-7000-8000-00000000abcd";
+    const others = [ids.agent ?? "", missing, ids.bAgent ?? "", "not-an-id"];
+    // Saving: the agent of another site answers as one that isn't there (it was 403).
+    const saves = [];
+    for (const id of others) {
+      saves.push(
+        await send(`/api/donors/${id}/contact`, {
+          as: "elsewhere",
+          method: "PUT",
+          headers: { "if-none-match": "*" },
+          body: { contact: { email: "invented@example.invalid" } },
+        }),
+      );
+    }
+    for (const r of saves) {
+      expect(r.status).toBe(422);
+      expect(r.json).toEqual(saves[1]?.json);
+    }
+    // Reading and removing: one 404, whatever the reason.
+    const reads = [];
+    const removals = [];
+    for (const id of others) {
+      reads.push(await send(`/api/donors/${id}/contact`, { as: "elsewhere" }));
+      removals.push(
+        await send(`/api/donors/${id}/contact`, {
+          as: "elsewhere",
+          method: "DELETE",
+          headers: { "if-match": '"v2"' },
+        }),
+      );
+    }
+    for (const r of [...reads, ...removals]) {
+      expect(r.status).toBe(404);
+      expect(r.json).toEqual(reads[1]?.json);
+      expect(r.headers.etag).toBeUndefined();
+    }
+    // Nothing was changed or removed.
+    const still = await send(path(), { as: "donor" });
+    expect(still.status).toBe(200);
+    expect(still.headers.etag).toBe('"v2"');
+    // A removal takes no body, as the other removals.
+    expect(
+      (
+        await send(path(), {
+          as: "donor",
+          method: "DELETE",
+          headers: { "if-match": '"v2"' },
+          body: { contact: {} },
+        })
+      ).status,
+    ).toBe(400);
+  });
+
   it("answer out of sight, another organization's and none saved alike, and remove with If-Match", async () => {
     const none = await send(`/api/donors/${ids.other ?? ""}/contact`, { as: "donor" });
     const elsewhere = await send(path(), { as: "elsewhere" });
