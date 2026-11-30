@@ -21,8 +21,7 @@
  *   another template here; moving one is a record edit, compared with
  *   `templateMoveChanges`. Needs confirmation when the template has a public
  *   field and records weren't given, or some given records are of that kind
- *   (keyless ones a lookup might put here, or this template's own that the
- *   old `appliesTo` refused).
+ *   (this template's own that the old `appliesTo` refused).
  * - `key_removed`: a field is gone; records keep its values as left-overs.
  * - `kind_changed`: stored values may no longer fit the field.
  * - `repeatable_changed`: stored lists or single values no longer fit; when
@@ -73,9 +72,8 @@
  * describe another organization's records. Messages name neither.
  *
  * Every record given must name this template in its `templateKey`
- * (`record_not_for_template` refuses the whole comparison otherwise, D-029).
- * Records with no `templateKey` are allowed, since older records have none,
- * but are counted in `legacyRecords`: nothing confirms they use this template.
+ * (`record_not_for_template` refuses the whole comparison otherwise, D-029);
+ * every record names one (T-012b).
  *
  * Messages name keys and give counts only: they never quote a stored value,
  * since a staff value is exactly what this guards. Everything is validated
@@ -176,12 +174,6 @@ export interface TemplateChanges {
   readonly needsConfirmation: boolean;
   /** False when no records were given, so left-over keys and affected records weren't checked. */
   readonly recordsChecked: boolean;
-  /**
-   * How many of the records given name no template (stored before records
-   * did, D-029). Their template can't be confirmed, so a caller should treat
-   * them as possibly belonging to another template. 0 with no records.
-   */
-  readonly legacyRecords: number;
 }
 
 /**
@@ -269,14 +261,10 @@ function compare(
   }
   // Only records that follow this template may be counted for it (D-029):
   // another template's record would be listed in this one's confirmation.
-  let legacyRecords = 0;
   for (const [i, record] of (records ?? []).entries()) {
     // An own data property only: a `templateKey` inherited from a polluted
     // `Object.prototype` (or a getter there) must not decide whose record it is.
-    const templateKey = own(record, "templateKey");
-    if (templateKey === undefined) {
-      legacyRecords += 1;
-    } else if (templateKey !== after.value.key) {
+    if (own(record, "templateKey") !== after.value.key) {
       return {
         ok: false,
         issues: [
@@ -350,7 +338,6 @@ function compare(
       changes: Object.freeze(changes),
       needsConfirmation: changes.some((c) => c.needsConfirmation),
       recordsChecked: records !== undefined,
-      legacyRecords,
     }),
   };
 }
@@ -842,8 +829,8 @@ export interface TemplateMoveChanges {
 /**
  * What changes for a record's values when it moves from `fromTemplate` to
  * `toTemplate` (its `templateKey` changes), as `templateChanges` does for a
- * template edit. `before` is the record as stored (following `fromTemplate`,
- * or keyless), `after` the record about to be saved (naming `toTemplate`).
+ * template edit. `before` is the record as stored (following `fromTemplate`),
+ * `after` the record about to be saved (naming `toTemplate`).
  * Only keys both copies hold a value for are compared: a value typed in
  * during the move was never stored under the old template. For each:
  *
@@ -930,7 +917,7 @@ function compareMove(
     };
   }
   const beforeKey = own(before.value, "templateKey");
-  if (beforeKey !== undefined && beforeKey !== from.value.key) {
+  if (beforeKey !== from.value.key) {
     return {
       ok: false,
       issues: [
