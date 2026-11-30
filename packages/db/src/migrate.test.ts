@@ -80,6 +80,7 @@ const ALL_TABLES = [
   "site_logos",
   "site_menus",
   "site_pages",
+  "site_search_settings",
   "site_themes",
   "sites",
   "storage_levels",

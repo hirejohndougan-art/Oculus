@@ -845,3 +845,10 @@ export {
   validateSiteFieldDisplay,
 } from "./site-field-display.js";
 export type { SiteFieldDisplay } from "./site-field-display.js";
+export {
+  validateSiteSearchSettings,
+  DEFAULT_SITE_SEARCH,
+  MAX_SITE_DESCRIPTION,
+  SITE_INDEXING,
+} from "./site-search.js";
+export type { SiteIndexing, SiteSearchSettings } from "./site-search.js";

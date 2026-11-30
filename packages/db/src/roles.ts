@@ -26,6 +26,7 @@ import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
 import { SITE_PAGE_TABLE_PRIVILEGES } from "./site-pages.js";
 import { SITE_HEADER_FOOTER_TABLE_PRIVILEGES } from "./site-header-footers.js";
 import { SITE_FIELD_DISPLAY_TABLE_PRIVILEGES } from "./site-field-displays.js";
+import { SITE_SEARCH_TABLE_PRIVILEGES } from "./site-search-settings.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
@@ -142,6 +143,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
   // A site's field toggles (T-082a, D-164): made and changed, never deleted.
   ...SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
+  // A site's search and sharing settings (T-088c1, D-169): made and changed, never deleted.
+  ...SITE_SEARCH_TABLE_PRIVILEGES,
   // A site's logo (T-079c, D-138): set, described, replaced or taken off; its log append-only.
   ...SITE_LOGO_TABLE_PRIVILEGES,
 });
@@ -672,6 +675,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_record_files(uuid, uuid, uuid)",
   // T-082a (D-164): the fields a site hides for one template's records.
   "public.public_site_hidden_fields(uuid, uuid, text)",
+  // T-088c1 (D-169): a site's search and sharing settings, for its public host.
+  "public.public_site_search(uuid, uuid)",
 ]);
 
 /**

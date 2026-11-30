@@ -139,6 +139,7 @@ import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
+import { siteSearchOperations, type SiteSearchOperations } from "./site-search.js";
 import {
   changeWorkflowState,
   checkWriterConnection,
@@ -508,6 +509,7 @@ export interface RecordService
     StorageOperations,
     ThemeOperations,
     SiteLogoOperations,
+    SiteSearchOperations,
     LoanOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
@@ -3073,6 +3075,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...accessionOperations(run),
     ...storageOperations(run),
     ...themeOperations(run),
+    // A site's search and sharing settings (T-088c1, D-169).
+    ...siteSearchOperations(run),
     ...loanOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),

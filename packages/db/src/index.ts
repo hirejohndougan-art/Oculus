@@ -653,3 +653,10 @@ export {
   writeSiteFieldDisplay,
 } from "./site-field-displays.js";
 export type { StoredSiteFieldDisplay } from "./site-field-displays.js";
+export {
+  SITE_SEARCH_TABLE_PRIVILEGES,
+  readPublicSiteSearch,
+  readSiteSearch,
+  writeSiteSearch,
+} from "./site-search-settings.js";
+export type { StoredSiteSearch } from "./site-search-settings.js";
