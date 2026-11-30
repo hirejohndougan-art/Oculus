@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 08:09 CT — W2 (sprint) — T-084f2 Headers and Footers: drawn on every public page
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084f2 (44b3100), on autopilot/T-084f1. The live header's blocks under the site's name and the footer's above its menu on every public page, as text, with only the links that may be shown.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api (1292) passed; typecheck, lint, Prettier clean
+
 ## 2026-11-30 07:58 CT — W2 (sprint) — T-084f1 Headers and Footers: the document, storage, service, routes and tab
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-084f1 (94566fc), on autopilot/T-084d4. Each site's one header and one footer as blocks (headings, text, links), checked by core, drafted and published with the rest of the design (migration 0102), with routes and Design › Headers and Footers in the admin. T-084f split into f1 and f2; T-084f2 claimed.
