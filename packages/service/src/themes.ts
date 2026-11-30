@@ -515,12 +515,26 @@ export function themeOperations(run: Runner): ThemeOperations {
             (block.type === "image" ||
               block.type === "featured" ||
               block.type === "items" ||
-              block.type === "tree") &&
+              block.type === "tree" ||
+              block.type === "postcard") &&
             missing.has(block.recordId)
           ) {
             issues.push(
               issue([...at, "recordId"], "unknown_record", "There is no such record here."),
             );
+          }
+          if (block.type === "filmstrip") {
+            block.frames.forEach((frame, i) => {
+              if (missing.has(frame.recordId)) {
+                issues.push(
+                  issue(
+                    [...at, "frames", i, "recordId"],
+                    "unknown_record",
+                    "There is no such record here.",
+                  ),
+                );
+              }
+            });
           }
           if (block.type === "links") {
             block.items.forEach((item, i) => {

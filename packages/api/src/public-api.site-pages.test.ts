@@ -16,6 +16,7 @@ import {
   openDatabase,
   sql,
   writeOaiStamps,
+  writePublicSearchDocuments,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -487,5 +488,215 @@ describe("collection blocks on the public host (T-085a)", () => {
     expect(recent).toContain('<a href="/browse">Browse the whole collection</a>');
     // Not drawn before T-085b: nothing, not a broken block.
     expect(page.body).not.toContain("undefined");
+  });
+});
+
+describe("item grids, finding-aid trees and browse facets on the public host (T-085b)", () => {
+  it("draw a unit's public parts and the site's public facets, nothing unpublished", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-unit",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const unit = (title: string, level: string, parentId?: string) =>
+      makeAs(w, w.a, w.a1, {
+        kind: "archival_unit",
+        level,
+        ...(parentId === undefined ? {} : { parentId }),
+        title,
+        templateKey: "t-unit",
+        fields: { rights: { uri: INC } },
+      });
+    const fonds = await unit("An invented <harbour> fonds", "fonds");
+    await publishAs(w, w.a, fonds);
+    const series = await unit("An invented series of letters", "series", fonds);
+    await publishAs(w, w.a, series);
+    const secret = await unit("An invented secret series", "series", fonds);
+    const file1 = await unit("An invented file of 1909", "file", series);
+    await publishAs(w, w.a, file1);
+    const file2 = await unit("An invented file of 1910", "file", series);
+    await publishAs(w, w.a, file2);
+    const file3 = await unit("An invented file of 1911", "file", series);
+    await publishAs(w, w.a, file3);
+    const hidden = await unit("An invented unpublished fonds", "fonds");
+    // The public search index, as the background pass writes it.
+    await writePublicSearchDocuments(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [
+          file1,
+          { text: "letters", types: ["Text"], subjects: ["Harbours & <ships>"], decades: [1900] },
+        ],
+        [file2, { text: "letters", types: ["Text"], subjects: [], decades: [1910] }],
+      ]),
+    );
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "Finding aids",
+            address: "/finding-aids",
+            blocks: [
+              { type: "tree", recordId: fonds },
+              { type: "items", recordId: series, count: 2 },
+              { type: "facets", heading: "Browse by <kind>" },
+              { type: "items", recordId: hidden, count: 4 },
+              { type: "tree", recordId: hidden },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/finding-aids", BROWSER);
+    expect(page.statusCode).toBe(200);
+    const body = page.body;
+    // The tree: the fonds' public parts under it, its title escaped.
+    const tree = body.slice(body.indexOf('<section class="page-tree">'));
+    expect(tree).toContain(`<a href="/records/${fonds}">An invented &lt;harbour&gt; fonds</a>`);
+    expect(tree).toContain(`href="/records/${series}"`);
+    expect(tree).toContain(`href="/records/${file1}"`);
+    // The grid: two of the series' parts, and a link to see the rest.
+    const grid = body.slice(body.indexOf('<section class="page-items">'));
+    expect(grid).toMatch(/<ul class="contents grid">/);
+    expect((grid.slice(0, grid.indexOf("</ul>")).match(/<li>/g) ?? []).length).toBe(2);
+    expect(grid).toContain(`<a href="/records/${series}">See everything in`);
+    // The facets: public values only, as links to searches.
+    expect(body).toContain('<nav aria-label="Browse by &lt;kind&gt;" class="facets page-facets">');
+    expect(body).toContain(
+      `<a href="/search?subject=${encodeURIComponent("Harbours & <ships>").replace(/&/g, "&amp;")}">`,
+    );
+    expect(body).toContain("Harbours &amp; &lt;ships&gt;");
+    expect(body).toContain('href="/search?decade=1910"');
+    // Nothing unpublished is named or drawn.
+    for (const id of [secret, hidden]) expect(body).not.toContain(id);
+    expect(body).not.toContain("secret series");
+    expect(body).not.toContain("unpublished fonds");
+    expect((body.match(/<section class="page-items">/g) ?? []).length).toBe(1);
+    expect((body.match(/<section class="page-tree">/g) ?? []).length).toBe(1);
+  });
+});
+
+describe("theme blocks on the public host (T-086a)", () => {
+  it("draw a decade bar, a film strip, a departure board and a postcard from public output only", async () => {
+    const token = (await fullSession(w.db, w.root, w.a)).token;
+    const asset = (title: string) => ({
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title,
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const upload = async (record: string, body: Buffer, name: string) => {
+      const r = await app.inject({
+        method: "POST",
+        url: `/api/records/${record}/files`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+          "content-type": "application/octet-stream",
+          "if-match": '"v1"',
+          [FILE_NAME_HEADER]: encodeURIComponent(name),
+        },
+        payload: body,
+      });
+      expect([200, 201], r.body).toContain(r.statusCode);
+      return r.json<{ file: { id: string } }>().file.id;
+    };
+    const depot = await makeAs(w, w.a, w.a1, asset("The invented <depot>, 1909"));
+    const depotPng = await upload(depot, pngOf(40, 30, new Uint8Array([2])), "depot-secret.png");
+    await publishAs(w, w.a, depot);
+    const bridge = await makeAs(w, w.a, w.a1, asset("An invented bridge, no picture"));
+    await upload(bridge, Buffer.from("An invented note."), "note.txt");
+    await publishAs(w, w.a, bridge);
+    const draft = await makeAs(w, w.a, w.a1, asset("An invented draft cupola"));
+    const draftPng = await upload(draft, pngOf(16, 16, new Uint8Array([3])), "cupola.png");
+    await writePublicSearchDocuments(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [depot, { text: "depot", types: ["StillImage"], subjects: [], decades: [1900] }],
+        [bridge, { text: "bridge", types: ["Text"], subjects: [], decades: [1920] }],
+      ]),
+    );
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [depot, "a".padStart(64, "0")],
+        [bridge, "b".padStart(64, "0")],
+        [draft, "c".padStart(64, "0")],
+      ]),
+    );
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "The depot",
+            address: "/depot",
+            blocks: [
+              { type: "decades", heading: "Through the <years>" },
+              {
+                type: "filmstrip",
+                heading: "Contact sheet",
+                frames: [{ recordId: depot }, { recordId: bridge }, { recordId: draft }],
+              },
+              { type: "departures", count: 5 },
+              {
+                type: "postcard",
+                recordId: depot,
+                description: "The depot with passengers",
+                message: "Wish you were <here>",
+              },
+              { type: "postcard", recordId: draft, description: "Not yet public" },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/depot", BROWSER);
+    expect(page.statusCode).toBe(200);
+    const body = page.body;
+    // The decade bar: earliest first, each a link to its search.
+    expect(body).toContain('<nav aria-label="Through the &lt;years&gt;" class="page-decades">');
+    const bar = body.slice(body.indexOf('<ol class="decade-bar">'));
+    expect(bar.indexOf('href="/search?decade=1900"')).toBeGreaterThan(-1);
+    expect(bar.indexOf('href="/search?decade=1920"')).toBeGreaterThan(
+      bar.indexOf('href="/search?decade=1900"'),
+    );
+    // The film strip: only the public record with an image.
+    const strip = body.slice(body.indexOf('<section class="page-filmstrip">'));
+    const stripEnd = strip.indexOf("</section>");
+    expect(strip.slice(0, stripEnd)).toContain(`src="/site/images/${depot}/${depotPng}"`);
+    expect(strip.slice(0, stripEnd)).not.toContain(bridge);
+    // The departure board: a table of the public records, with their pages.
+    const board = body.slice(body.indexOf('<section class="page-departures">'));
+    expect(board).toContain('<th scope="col">Date</th>');
+    expect(board.slice(0, board.indexOf("</table>"))).toContain(`href="/records/${depot}"`);
+    expect(board.slice(0, board.indexOf("</table>"))).toContain(`href="/records/${bridge}"`);
+    // The postcard: the image with its description, the title and the message, as text.
+    expect(body).toContain('alt="The depot with passengers"');
+    expect(body).toContain("The invented &lt;depot&gt;, 1909");
+    expect(body).toContain('<p class="postcard-message">Wish you were &lt;here&gt;</p>');
+    // The unpublished record is never named, nor its words; no private file name.
+    for (const text of [draft, draftPng, "draft cupola", "Not yet public", "depot-secret"]) {
+      expect([text, body.includes(text)]).toEqual([text, false]);
+    }
+    expect((body.match(/<figure class="page-postcard">/g) ?? []).length).toBe(1);
   });
 });

@@ -29,7 +29,9 @@ import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { LinkFields, linkItemOf, linkRowOf, newKey, reasonsAt, type LinkRow } from "./links";
 import {
+  MAX_FILMSTRIP_ITEMS,
   MAX_GRID_ITEMS,
+  MAX_POSTCARD_MESSAGE,
   MAX_MENU_LABEL,
   MAX_RECENT_ITEMS,
   MAX_SEARCH_LABEL,
@@ -60,6 +62,8 @@ export interface BlockRow {
   readonly links: readonly LinkRow[];
   /** An item grid's or recent additions' number of records, as typed. */
   readonly count: string;
+  /** A film strip's record IDs, as typed (T-086c). */
+  readonly frames: readonly string[];
 }
 
 interface PageRow {
@@ -86,7 +90,15 @@ export const COLLECTION_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "recent", label: "Recent additions" },
 ];
 
-const PAGE_CHOICES = [...BLOCK_CHOICES, ...COLLECTION_CHOICES];
+/** The theme blocks (T-086): pages only, never headers and footers. */
+export const THEME_CHOICES: readonly { id: BlockType; label: string }[] = [
+  { id: "decades", label: "Decade bar" },
+  { id: "filmstrip", label: "Film strip" },
+  { id: "departures", label: "Departure board" },
+  { id: "postcard", label: "Postcard" },
+];
+
+const PAGE_CHOICES = [...BLOCK_CHOICES, ...COLLECTION_CHOICES, ...THEME_CHOICES];
 
 export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   heading: "Heading",
@@ -99,6 +111,10 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   tree: "Finding-aid tree",
   featured: "Featured item",
   recent: "Recent additions",
+  decades: "Decade bar",
+  filmstrip: "Film strip",
+  departures: "Departure board",
+  postcard: "Postcard",
 };
 
 export function sitePagesKey(siteId: string) {
@@ -128,7 +144,8 @@ export function emptyBlock(type: BlockType): BlockRow {
     description: "",
     caption: "",
     links: type === "links" ? [linkRowOf({ label: "", link: { type: "home" } })] : [],
-    count: type === "items" ? "12" : type === "recent" ? "6" : "",
+    count: type === "items" ? "12" : type === "recent" || type === "departures" ? "6" : "",
+    frames: type === "filmstrip" ? [""] : [],
   };
 }
 
@@ -173,6 +190,20 @@ export function blockRowOf(block: PageBlock): BlockRow {
         description: block.description,
         caption: textOf(block.caption),
       };
+    case "decades":
+      return { ...row, text: textOf(block.heading) };
+    case "departures":
+      return { ...row, text: textOf(block.heading), count: String(block.count) };
+    case "filmstrip":
+      return { ...row, text: textOf(block.heading), frames: block.frames.map((f) => f.recordId) };
+    case "postcard":
+      // The message is edited in the caption's place.
+      return {
+        ...row,
+        recordId: block.recordId,
+        description: block.description,
+        caption: textOf(block.message),
+      };
   }
 }
 
@@ -216,6 +247,23 @@ export function blockOf(row: BlockRow): PageBlock {
         recordId: row.recordId.trim(),
         description: row.description,
         ...optional("caption", row.caption),
+      };
+    case "decades":
+      return { type: "decades", ...optional("heading", row.text) };
+    case "departures":
+      return { type: "departures", ...optional("heading", row.text), count: countOf(row.count) };
+    case "filmstrip":
+      return {
+        type: "filmstrip",
+        ...optional("heading", row.text),
+        frames: row.frames.map((id) => ({ recordId: id.trim() })),
+      };
+    case "postcard":
+      return {
+        type: "postcard",
+        recordId: row.recordId.trim(),
+        description: row.description,
+        ...optional("message", row.caption),
       };
   }
 }
@@ -795,6 +843,124 @@ export function BlockFields(props: {
             label="Caption (optional)"
             value={block.caption}
             maxLength={500}
+            onChange={(caption) => {
+              onChange({ ...block, caption });
+            }}
+          />
+        </>
+      );
+    case "decades":
+    case "departures":
+      return (
+        <>
+          <TextInput
+            label="Heading (optional)"
+            help={
+              block.type === "decades"
+                ? "Left empty: Browse by decade."
+                : "Left empty: Latest arrivals."
+            }
+            value={block.text}
+            maxLength={200}
+            onChange={(text) => {
+              onChange({ ...block, text });
+            }}
+          />
+          {block.type === "departures" ? (
+            <TextInput
+              label="How many records"
+              help={`1 to ${String(MAX_RECENT_ITEMS)}: the newest public records, as a departure board.`}
+              value={block.count}
+              isRequired
+              onChange={(count) => {
+                onChange({ ...block, count });
+              }}
+            />
+          ) : (
+            <p className={records.meta}>
+              Every decade the site&apos;s public records cover, as links to searches.
+            </p>
+          )}
+        </>
+      );
+    case "filmstrip":
+      return (
+        <>
+          <TextInput
+            label="Heading (optional)"
+            value={block.text}
+            maxLength={200}
+            onChange={(text) => {
+              onChange({ ...block, text });
+            }}
+          />
+          <p className={records.meta}>
+            Each record shows by its first image while it is public on this site.
+          </p>
+          {block.frames.map((recordId, i) => (
+            <div
+              key={i}
+              className={settings.row}
+              role="group"
+              aria-label={`Frame ${String(i + 1)}`}
+            >
+              <RecordChoice
+                label={`Frame ${String(i + 1)}: record ID`}
+                help="A digital asset with an image, or any public record with one."
+                siteId={props.siteId}
+                value={recordId}
+                onChange={(id) => {
+                  onChange({ ...block, frames: block.frames.map((x, n) => (n === i ? id : x)) });
+                }}
+              />
+              <Button
+                variant="secondary"
+                isDisabled={block.frames.length === 1}
+                onPress={() => {
+                  onChange({ ...block, frames: block.frames.filter((_, n) => n !== i) });
+                }}
+              >
+                Remove frame {String(i + 1)}
+              </Button>
+            </div>
+          ))}
+          <Button
+            variant="secondary"
+            isDisabled={block.frames.length >= MAX_FILMSTRIP_ITEMS}
+            onPress={() => {
+              onChange({ ...block, frames: [...block.frames, ""] });
+            }}
+          >
+            Add a frame
+          </Button>
+        </>
+      );
+    case "postcard":
+      return (
+        <>
+          <RecordChoice
+            label="The postcard's record ID"
+            help="Shown with its image, its title and your message while it is public on this site."
+            siteId={props.siteId}
+            value={block.recordId}
+            onChange={(recordId) => {
+              onChange({ ...block, recordId });
+            }}
+          />
+          <TextInput
+            label="What the image shows, in words"
+            value={block.description}
+            maxLength={250}
+            isRequired
+            onChange={(description) => {
+              onChange({ ...block, description });
+            }}
+          />
+          <TextInput
+            label="Message (optional)"
+            multiline
+            value={block.caption}
+            maxLength={MAX_POSTCARD_MESSAGE}
             onChange={(caption) => {
               onChange({ ...block, caption });
             }}

@@ -836,6 +836,98 @@ describe("collection blocks edited on pages (T-085c)", () => {
   });
 });
 
+describe("theme blocks edited on pages (T-086c)", () => {
+  const A = "2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6d";
+  const B = "3b4c5d6e-7f8a-4b9c-8d0e-2f3a4b5c6d7e";
+  const PAGE = {
+    id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+    title: "The depot",
+    address: "/depot",
+    blocks: [
+      { type: "postcard", recordId: A, description: "The depot", message: "Wish you were here" },
+    ],
+  };
+  const pagesServer = () =>
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [PAGE] }, version: 1 }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, pages: null } }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+    });
+  async function add(name: string) {
+    await userEvent.click(screen.getByRole("button", { name: /A new block/ }));
+    await userEvent.click(await screen.findByRole("option", { name }));
+    await userEvent.click(screen.getByRole("button", { name: "Add the block" }));
+  }
+  const block = (n: number, name: string) =>
+    screen.getByRole("group", { name: `Block ${String(n)}: ${name}` });
+
+  it("reads a stored one into its fields, adds the four, and sends them as core reads them", async () => {
+    const sent = pagesServer();
+    renderAt(`${DESIGN}/pages`);
+    const page = await screen.findByRole("group", { name: "Page: The depot" });
+    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    const postcard = block(1, "Postcard");
+    expect(
+      within(postcard).getByRole<HTMLTextAreaElement>("textbox", { name: /Message/ }).value,
+    ).toBe("Wish you were here");
+    for (const name of ["Decade bar", "Film strip", "Departure board"]) await add(name);
+    await userEvent.type(
+      within(block(2, "Decade bar")).getByRole("textbox", { name: /Heading/ }),
+      "Through the years",
+    );
+    const strip = block(3, "Film strip");
+    expect(within(strip).getByRole("button", { name: "Remove frame 1" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await userEvent.type(within(strip).getByRole("textbox", { name: /Frame 1: record ID/ }), A);
+    await userEvent.click(within(strip).getByRole("button", { name: "Add a frame" }));
+    await userEvent.type(within(strip).getByRole("textbox", { name: /Frame 2: record ID/ }), B);
+    const count = within(block(4, "Departure board")).getByRole("textbox", {
+      name: /How many records/,
+    });
+    await userEvent.clear(count);
+    await userEvent.type(count, "8");
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [
+        {
+          ...PAGE,
+          blocks: [
+            PAGE.blocks[0],
+            { type: "decades", heading: "Through the years" },
+            { type: "filmstrip", frames: [{ recordId: A }, { recordId: B }] },
+            { type: "departures", count: 8 },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("aren't offered in headers and footers", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [] }, version: 0 }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+    });
+    renderAt(`${DESIGN}/headers-footers`);
+    await userEvent.click(await screen.findByRole("button", { name: /A new header block/ }));
+    expect(await screen.findByRole("option", { name: "Heading" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Postcard" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Decade bar" })).toBeNull();
+  });
+});
+
 describe("headers and footers (T-084f1)", () => {
   it("edits the header and footer as blocks and saves them as a draft", async () => {
     let draft: unknown = null;
