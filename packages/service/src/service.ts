@@ -138,6 +138,15 @@ import type { FileStore } from "./file-store.js";
 import { fileScanQueue, type FileScanner, type FileScanQueueOptions } from "./file-scans.js";
 import type { ThumbnailRenderer } from "./thumbnails.js";
 import { fileOperations, type FileOperations } from "./files.js";
+import {
+  blockedIssues,
+  dryRunOf,
+  storedFileId,
+  findEadImports,
+  planFromInput,
+  readImportInput,
+  type EadImportOperations,
+} from "./ead-import.js";
 import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
@@ -157,6 +166,7 @@ import {
   fixedMessages,
   insertRecord,
   isActorId,
+  insertEadImport,
   lockArrangement,
   lockDefinition,
   linkedIds,
@@ -528,7 +538,8 @@ export interface RecordService
     AccessionOperations,
     StorageOperations,
     ThemeOperations,
-    LoanOperations {
+    LoanOperations,
+    EadImportOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -2401,6 +2412,102 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     });
   }
 
+  /** Whether the actor may make a top-level archival unit at the working site (an import's top). */
+  async function mayImportHere(access: RecordAccess, who: Who): Promise<Refusal | undefined> {
+    if (who.siteId !== null && !(await access.worksOn(who.siteId))) {
+      return unknownSite(["context", "siteId"]);
+    }
+    return access.intoPlace(
+      positionOf({ kind: "archival_unit", parentId: null, siteId: who.siteId }),
+      createPermissions("archival_unit"),
+      false,
+    );
+  }
+
+  /**
+   * `createRecord`'s work in the caller's transaction: makes the record from
+   * `draftInput` with its identifiers, under every check `createRecord`
+   * makes (T-059c2's import makes each unit this way). `allowed` is the
+   * actor's access when the caller already read it in this transaction.
+   */
+  async function createOne(
+    tx: Queryable,
+    who: Who,
+    draftInput: unknown,
+    identifiers: unknown,
+    reason: string | undefined,
+    access?: RecordAccess,
+  ): Promise<ServiceResult<SavedRecord>> {
+    const draft = readDraft(draftInput, who.organizationId, "create");
+    if (!draft.ok) return draft;
+    // A new record joins the site the person is working in (D-074); a
+    // draft may name that site, never another.
+    const namedSite = own(draft.value, "siteId");
+    if (namedSite !== undefined && namedSite !== who.siteId) {
+      return refusal(["siteId"], "wrong_site", "A new record joins the site you are working in.");
+    }
+    const stamp = now();
+    if (!stamp.ok) return stamp;
+    const valid = validateRecord({
+      fields: {},
+      ...contentOf(draft.value),
+      ...(who.siteId === null ? {} : { siteId: who.siteId }),
+      id: newRecordId(),
+      organizationId: who.organizationId,
+      createdAt: stamp.value,
+      updatedAt: stamp.value,
+    });
+    if (!valid.ok) return valid;
+    const record = valid.value;
+    // Who may make it, where it goes (T-041), before any record is locked.
+    const allowed: ServiceResult<RecordAccess> =
+      access === undefined ? await accessFor(tx, who) : { ok: true, value: access };
+    if (!allowed.ok) return allowed;
+    // The working site must be one they have a role on (D-074): any
+    // other is answered as a site that doesn't exist.
+    if (who.siteId !== null && !(await allowed.value.worksOn(who.siteId))) {
+      return unknownSite(["context", "siteId"]);
+    }
+    // The arrangement lock before the parent is locked and checked (D-065).
+    if (record.kind === "archival_unit" && record.parentId !== undefined) {
+      await lockArrangement(tx, who.organizationId);
+    }
+    const denied = await allowed.value.intoPlace(
+      positionOf(record),
+      createPermissions(record.kind),
+      false,
+    );
+    if (denied) return denied;
+    // Links to records the actor can't view: as links to none (D-072).
+    const hiddenLinks = await allowed.value.hiddenAmong(addedLinks(record));
+    const problems = await recordCheckIssues(tx, record, undefined, {
+      messages: "own",
+      identifierFields: false,
+      hiddenLinks,
+    });
+    if (problems.length > 0) return { ok: false, issues: problems };
+    const inserted = await insertRecord(tx, record, {
+      actor: who.actor,
+      ...(reason === undefined ? {} : { reason }),
+    });
+    if (!inserted.ok) return inserted;
+    if (identifiers !== undefined) {
+      const saved = await saveIdentifierSet(
+        tx,
+        who.organizationId,
+        record.id,
+        identifiers,
+        new Set(),
+      );
+      if (!saved.ok) return saved;
+    }
+    const fieldProblems = await identifierFieldProblems(tx, record);
+    if (fieldProblems.length > 0) return { ok: false, issues: fieldProblems };
+    const terms = await refreshTerms(tx, who.organizationId, record.id);
+    if (terms) return terms;
+    return { ok: true, value: Object.freeze({ record, version: 1, changed: true }) };
+  }
+
   return Object.freeze({
     async createRecord(context, draftInput, createOptions) {
       return run("createRecord", context, async (tx, who) => {
@@ -2408,78 +2515,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (!opts.ok) return opts;
         const reason = readReason(opts.value);
         if (!reason.ok) return reason;
-        const draft = readDraft(draftInput, who.organizationId, "create");
-        if (!draft.ok) return draft;
-        // A new record joins the site the person is working in (D-074); a
-        // draft may name that site, never another.
-        const namedSite = own(draft.value, "siteId");
-        if (namedSite !== undefined && namedSite !== who.siteId) {
-          return refusal(
-            ["siteId"],
-            "wrong_site",
-            "A new record joins the site you are working in.",
-          );
-        }
-        const stamp = now();
-        if (!stamp.ok) return stamp;
-        const valid = validateRecord({
-          fields: {},
-          ...contentOf(draft.value),
-          ...(who.siteId === null ? {} : { siteId: who.siteId }),
-          id: newRecordId(),
-          organizationId: who.organizationId,
-          createdAt: stamp.value,
-          updatedAt: stamp.value,
-        });
-        if (!valid.ok) return valid;
-        const record = valid.value;
-        // Who may make it, where it goes (T-041), before any record is locked.
-        const allowed = await accessFor(tx, who);
-        if (!allowed.ok) return allowed;
-        // The working site must be one they have a role on (D-074): any
-        // other is answered as a site that doesn't exist.
-        if (who.siteId !== null && !(await allowed.value.worksOn(who.siteId))) {
-          return unknownSite(["context", "siteId"]);
-        }
-        // The arrangement lock before the parent is locked and checked (D-065).
-        if (record.kind === "archival_unit" && record.parentId !== undefined) {
-          await lockArrangement(tx, who.organizationId);
-        }
-        const denied = await allowed.value.intoPlace(
-          positionOf(record),
-          createPermissions(record.kind),
-          false,
-        );
-        if (denied) return denied;
-        // Links to records the actor can't view: as links to none (D-072).
-        const hiddenLinks = await allowed.value.hiddenAmong(addedLinks(record));
-        const problems = await recordCheckIssues(tx, record, undefined, {
-          messages: "own",
-          identifierFields: false,
-          hiddenLinks,
-        });
-        if (problems.length > 0) return { ok: false, issues: problems };
-        const inserted = await insertRecord(tx, record, {
-          actor: who.actor,
-          ...(reason.value === undefined ? {} : { reason: reason.value }),
-        });
-        if (!inserted.ok) return inserted;
-        const identifiers = own(opts.value, "identifiers");
-        if (identifiers !== undefined) {
-          const saved = await saveIdentifierSet(
-            tx,
-            who.organizationId,
-            record.id,
-            identifiers,
-            new Set(),
-          );
-          if (!saved.ok) return saved;
-        }
-        const fieldProblems = await identifierFieldProblems(tx, record);
-        if (fieldProblems.length > 0) return { ok: false, issues: fieldProblems };
-        const terms = await refreshTerms(tx, who.organizationId, record.id);
-        if (terms) return terms;
-        return { ok: true, value: Object.freeze({ record, version: 1, changed: true }) };
+        return createOne(tx, who, draftInput, own(opts.value, "identifiers"), reason.value);
       });
     },
 
@@ -3550,6 +3586,110 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),
     withdraw: workflowAction("withdraw"),
+
+    async planEadImport(context, input) {
+      const checked = readImportInput(input);
+      if (!checked.ok) return checked;
+      return run("planEadImport", context, async (tx, who) => {
+        const allowed = await accessFor(tx, who, "read");
+        if (!allowed.ok) return allowed;
+        const denied = await mayImportHere(allowed.value, who);
+        if (denied) return denied;
+        const planned = await planFromInput(tx, who.organizationId, checked.value);
+        if (!planned.ok) return planned;
+        const earlier = await findEadImports(tx, who.organizationId, checked.value.sha256);
+        // An earlier import at a site this person can't see is told (the
+        // import itself would be refused), without its record or who made it.
+        const tops = earlier.flatMap((e) => (e.topRecordId === null ? [] : [e.topRecordId]));
+        const hidden = await allowed.value.hiddenAmong(tops);
+        return { ok: true, value: dryRunOf(planned.value.plan, earlier, hidden) };
+      });
+    },
+
+    async importEad(context, input) {
+      const checked = readImportInput(input);
+      if (!checked.ok) return checked;
+      return run("importEad", context, async (tx, who) => {
+        const allowed = await accessFor(tx, who);
+        if (!allowed.ok) return allowed;
+        const denied = await mayImportHere(allowed.value, who);
+        if (denied) return denied;
+        // Read and planned before the lock is taken: it costs a second or two
+        // for a large file, and everyone else's arrangement work waits on the lock.
+        const planned = await planFromInput(tx, who.organizationId, checked.value);
+        if (!planned.ok) return planned;
+        // One import at a time per organization, so "imported before?" holds
+        // until COMMIT; units are made under it anyway (D-065).
+        await lockArrangement(tx, who.organizationId);
+        const earlier = await findEadImports(tx, who.organizationId, checked.value.sha256);
+        if (earlier.length > 0 && checked.value.asCopy !== true) {
+          return refusal(
+            ["content"],
+            "already_imported",
+            "This file was imported before. Import it as a new copy to make its units again.",
+          );
+        }
+        const plan = planned.value.plan;
+        if (plan.report.blocked) return { ok: false, issues: blockedIssues(plan) };
+        const ids: RecordId[] = [];
+        const staffOnlyRecordIds: RecordId[] = [];
+        for (const [index, unit] of plan.units.entries()) {
+          const parentId = unit.parent === null ? undefined : ids[unit.parent];
+          if (unit.parent !== null && parentId === undefined) {
+            return refusal(["units", index], "unreadable", "The file's arrangement can't be read.");
+          }
+          const draft = {
+            kind: "archival_unit",
+            templateKey: planned.value.template.key,
+            level: unit.level,
+            title: unit.title,
+            fields: unit.fields,
+            ...(parentId === undefined ? {} : { parentId }),
+          };
+          const identifiers =
+            unit.identifiers.length === 0
+              ? undefined
+              : {
+                  current: unit.identifiers.map((id, i) => ({ ...id, primary: i === 0 })),
+                  former: [],
+                };
+          const made = await createOne(tx, who, draft, identifiers, "EAD import", allowed.value);
+          if (!made.ok) {
+            return {
+              ok: false,
+              issues: made.issues.map((i) => issue(["units", index, ...i.path], i.code, i.message)),
+            };
+          }
+          ids.push(made.value.record.id);
+          if (unit.staffOnly) staffOnlyRecordIds.push(made.value.record.id);
+        }
+        const [topRecordId] = ids;
+        if (topRecordId === undefined) {
+          return refusal(["content"], "unreadable", "The file holds no units.");
+        }
+        const importId = await insertEadImport(tx, {
+          organizationId: who.organizationId,
+          fileId: storedFileId(plan.report.fileId),
+          sha256: checked.value.sha256,
+          content: checked.value.content,
+          originalName: checked.value.fileName,
+          unitCount: ids.length,
+          topRecordId,
+          staffOnlyRecordIds,
+          asCopy: checked.value.asCopy === true,
+          createdBy: who.actor,
+        });
+        return {
+          ok: true,
+          value: Object.freeze({
+            importId,
+            topRecordId,
+            created: ids.length,
+            staffOnly: staffOnlyRecordIds.length,
+          }),
+        };
+      });
+    },
 
     async checkConnection() {
       return Object.freeze(await checkWriterConnection(db));
