@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 05:48 CT — W3 (sprint) — T-067f4b The donor's copy: sent after the form is taken
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067f4b (b2f4358), on autopilot/T-067f4a merged with W1's autopilot/T-067c: when mail is set up and the donor gave an email address, the signed PDF is emailed to them right after the online form is taken, in the background (the thank-you page never waits). Merge conflicts resolved keeping both sides.
+- Decisions: D-157 amended (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 103 related api and service tests passed; typecheck, lint, Prettier clean
+- Next: the deed form chain (T-067c1, T-067e, T-067f1 to f4b) needs review in order.
+
 ## 2026-11-30 05:27 CT — W1 (sprint) — T-067c2a Online deed form: a drawn signature
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-067c2a (c82be88), on autopilot/T-067c. The form page loads one script of Oculus's own (`/deed-of-gift/sign.js`, `script-src 'self'` on that page only): a drawing pad for each signature and initials block, with a Clear button, writing the drawing into a hidden field the server sends in place of the typed name. The typed name still works without script.
