@@ -804,6 +804,10 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
         : fileReplies.has(request)
           ? FILE_SECURITY_HEADERS
           : SECURITY_HEADERS;
+    // Whatever this reply was before (a failure after an earlier pass
+    // through here), CORS comes only from the two places below: the IIIF
+    // Image API's own header set (T-058c3) and a marked route's success.
+    void reply.removeHeader("access-control-allow-origin");
     for (const [name, value] of Object.entries(headers)) void reply.header(name, value);
     // A public read any page may fetch (T-058f, D-131): its successful
     // replies only, never an error or another route's.
@@ -813,10 +817,6 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       reply.statusCode < 300
     ) {
       void reply.header("access-control-allow-origin", "*");
-    } else {
-      // Whatever this reply became since (a failure after an earlier pass
-      // through here), anything but a marked route's success carries none.
-      void reply.removeHeader("access-control-allow-origin");
     }
     // Any body not read to its end (refused before or while it arrived, on
     // any route): the connection closes after the reply, so the rest never
