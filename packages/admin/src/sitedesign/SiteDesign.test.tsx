@@ -333,6 +333,11 @@ describe("review fixes (T-084a, Stage 2)", () => {
     });
     // Focus is on the message: the form began again from the new version.
     expect(status.closest('[role="status"]')).toBe(document.activeElement);
+    // A later try that is refused doesn't leave "saved" standing beside the refusal.
+    await user.type(screen.getByRole("textbox", { name: "Headings" }), "nope");
+    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    expect(await screen.findByText(/Write it as # and six digits/)).toBeTruthy();
+    expect(screen.queryByText("Colours and fonts saved.")).toBeNull();
   });
 
   it("shows the theme's own value beside a colour the site changed, and marks nothing before Save", async () => {
@@ -449,6 +454,12 @@ describe("review fixes (T-084a, Stage 2)", () => {
     expect(uploads).toEqual([`/api/sites/${SITE_1}/logo?description=Invented%20logo`]);
     view.unmount();
     // One that failed its check is never "being checked".
+    // A scan that couldn't be done yet is waiting, not failed.
+    logo = { ...LOGO, scan: "failed" };
+    const waiting = renderAt(`${DESIGN}/theme-settings`);
+    expect(await screen.findByText(/waiting to be checked for viruses/)).toBeTruthy();
+    expect(screen.queryByText(/didn.t pass the virus check/)).toBeNull();
+    waiting.unmount();
     logo = { ...LOGO, scan: "infected" };
     renderAt(`${DESIGN}/theme-settings`);
     expect(await screen.findByText(/didn.t pass the virus check/)).toBeTruthy();

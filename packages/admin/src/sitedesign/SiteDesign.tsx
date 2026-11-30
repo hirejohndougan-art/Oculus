@@ -380,13 +380,13 @@ function ThemeSettingsTab(props: {
       <ColoursAndFonts
         // From each version afresh: fields never keep values an older
         // version had while the save carries the newer version's number.
-        key={current.version}
+        key={`form-${String(current.version)}`}
         siteId={props.siteId}
         current={current}
         onSaved={setSavedVersion}
       />
       {savedVersion === current.version ? (
-        <Status key={savedVersion}>
+        <Status key={`saved-${String(savedVersion)}`}>
           <Note tone="green">Colours and fonts saved.</Note>
         </Status>
       ) : null}
@@ -399,7 +399,8 @@ function ThemeSettingsTab(props: {
 function ColoursAndFonts(props: {
   readonly siteId: string;
   readonly current: SiteThemeView;
-  readonly onSaved: (version: number) => void;
+  /** The version a save made; `undefined` when a new try starts (its message goes). */
+  readonly onSaved: (version: number | undefined) => void;
 }) {
   const { current } = props;
   const queries = useQueryClient();
@@ -428,7 +429,10 @@ function ColoursAndFonts(props: {
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
+    // A new try: the last one's "saved" message and refusal don't stay beside it.
+    props.onSaved(undefined);
     if (badColors.length > 0) {
+      save.reset();
       setTried((n) => n + 1);
       return;
     }
@@ -625,6 +629,9 @@ function Logo(props: { readonly siteId: string }) {
     onSuccess: () => refresh("Logo taken off. The site's name shows in its place."),
   });
 
+  // One thing at a time: nothing here starts while another is on its way
+  // (a reply arriving later would undo what the person is doing by then).
+  const busy = upload.isPending || describe.isPending || remove.isPending;
   /** A new try starts clean: no earlier refusal or success stays beside it. */
   const start = () => {
     setDone(undefined);
@@ -669,9 +676,10 @@ function Logo(props: { readonly siteId: string }) {
               width={current.width}
               height={current.height}
             />
-          ) : current.scan === "pending" ? (
+          ) : current.scan !== "infected" ? (
+            // Waiting for its scan, or one that couldn't be done yet and is tried again.
             <p className={records.meta}>
-              The logo is being checked for viruses. Reload the page in a minute to see it.
+              The logo is waiting to be checked for viruses. Reload the page in a minute to see it.
             </p>
           ) : (
             <p className={records.meta}>
@@ -684,6 +692,7 @@ function Logo(props: { readonly siteId: string }) {
               <p className={records.meta}>Description: {current.description}</p>
               <Button
                 variant="secondary"
+                isDisabled={busy}
                 onPress={() => {
                   start();
                   setNewDescription(current.description);
@@ -693,7 +702,7 @@ function Logo(props: { readonly siteId: string }) {
               </Button>
               <Button
                 variant="secondary"
-                isDisabled={remove.isPending}
+                isDisabled={busy}
                 onPress={() => {
                   start();
                   remove.mutate();
@@ -720,7 +729,7 @@ function Logo(props: { readonly siteId: string }) {
                 isRequired
                 autoFocus
               />
-              <Button type="submit" variant="primary" isDisabled={describe.isPending}>
+              <Button type="submit" variant="primary" isDisabled={busy}>
                 Save description
               </Button>
               <Button
@@ -758,7 +767,7 @@ function Logo(props: { readonly siteId: string }) {
           <Button
             type="submit"
             variant="primary"
-            isDisabled={upload.isPending || file === undefined || description.trim() === ""}
+            isDisabled={busy || file === undefined || description.trim() === ""}
           >
             Save logo
           </Button>
