@@ -34,6 +34,7 @@ import { STORED_FILE_TABLE_PRIVILEGES } from "./stored-files.js";
 import { FILE_SCAN_TABLE_PRIVILEGES } from "./file-scans.js";
 import { ACCESSION_TABLE_PRIVILEGES } from "./accessions.js";
 import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
+import { PENDING_CHANGE_TABLE_PRIVILEGES } from "./pending-changes.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
 import { sql } from "./sql.js";
 
@@ -98,6 +99,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // changed, never deleted; a contact may be deleted. Their produced-records
   // list and history are the migration's trigger's.
   ...ACCESSION_TABLE_PRIVILEGES,
+  // Proposed changes while the approval step is on (T-035b1, D-140):
+  // proposed, then decided once; never deleted (0121's guard).
+  ...PENDING_CHANGE_TABLE_PRIVILEGES,
   // Storage (T-018d, D-115): levels and locations made and changed, never
   // deleted; moves insert only (a mistake is put right by a later move).
   ...STORAGE_TABLE_PRIVILEGES,
@@ -124,6 +128,11 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Stored OAI-PMH datestamps (S-041, D-108): made and moved by the
   // background pass; a record that stops being shown is marked, never deleted.
   oai_datestamps: ["INSERT", "UPDATE"],
+  // Themes and each site's theme settings (T-079a, D-135): installed and
+  // installed again (UPDATE also for the lock a site's save takes), chosen
+  // and adjusted; never deleted by the writer.
+  themes: ["INSERT", "UPDATE"],
+  site_themes: ["INSERT", "UPDATE"],
 });
 
 /**

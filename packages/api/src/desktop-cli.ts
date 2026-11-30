@@ -36,7 +36,8 @@ import {
   pendingMigrations,
   readMigrations,
   type AppliedMigration,
-  databaseBeforeSetup,
+  checkBeforeSetup,
+  describeFound,
   grantWriterRole,
   identityGrantHint,
   migrate,
@@ -416,6 +417,8 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     // The owner (when there is one) checks and migrates; the server connects as the writer.
     const checker = ownerDb ?? db;
     let state: "empty" | "set_up" | "other";
+    let reason: string | undefined;
+    let found: string[] = [];
     let sealedWith: string[] = [];
     try {
       if (ownerDb !== undefined && !(await sameDatabase(ownerDb, db))) {
@@ -424,7 +427,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
         );
         return 1;
       }
-      state = await databaseBeforeSetup(checker);
+      ({ state, reason, found = [] } = await checkBeforeSetup(checker));
       if (state === "set_up") sealedWith = await sealingKeyIds(checker);
     } catch {
       err(
@@ -446,7 +449,13 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       return 1;
     }
     if (state === "other") {
-      err("This database isn't an Oculus database. Point Oculus at its own database.");
+      err(
+        reason === "migrations_mismatch"
+          ? "This database has Oculus's migration table, but its migrations don't match this release's (an unfinished install from another release, or changed migration files). Point Oculus at a new, empty database, or use the release that made this one."
+          : found.length > 0
+            ? `This database has Oculus's migrations, but also things those migrations don't make, or one of Oculus's own was changed. Point Oculus at a new, empty database. ${describeFound(found)}`
+            : "This database isn't an Oculus database. Point Oculus at its own database.",
+      );
       return 1;
     }
     let key: string;

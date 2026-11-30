@@ -44,7 +44,7 @@ Double-click `scripts\start-oculus.cmd` in the Oculus folder. To make a desktop 
 
 Close Oculus first. Then, in the Oculus folder, `git pull` (or replace the folder's contents with a new download, keeping nothing of the old one), and double-click `start-oculus.cmd` as usual. It sees what changed by itself (it doesn't need git for that) and builds Oculus again; it needs the internet for a minute only when the update changed what Oculus needs, and says so. If you forget to close Oculus first, the double-click just opens another window on the running one; close it and start again to use the update. If the update changes the database, Oculus backs it up first and says where the backup is. If it can't make the backup, it changes nothing and says why. (It finds PostgreSQL's backup tools in `C:\Program Files\PostgreSQL`; if you installed PostgreSQL somewhere else, set `PG_BIN` to its `bin` folder.)
 
-To undo an update with one of those backups, ask for help: it means making a new, empty database in pgAdmin owned by `oculus_owner`, restoring into it with `npm run db:restore`, and pointing `desktop.json` at it. It rebuilds Oculus and updates the database by itself.
+To undo an update with one of those backups, ask for help: it means making a new, empty database in pgAdmin owned by `oculus_owner`, restoring into it with `npm run db:restore`, and pointing `desktop.json` at it. It rebuilds Oculus and updates the database by itself. After a restore everyone signs in again, and anything changed since that backup (a password, a two-step set-up, a role) is back as it was then.
 
 ## If you forget your password
 
