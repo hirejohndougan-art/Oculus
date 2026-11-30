@@ -15,6 +15,7 @@ declare const styles: {
   readonly menuList: string;
   readonly menuRow: string;
   readonly pageRow: string;
+  readonly redirectForm: string;
   readonly swatch: string;
   readonly swatches: string;
   readonly themeCard: string;

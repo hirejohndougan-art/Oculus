@@ -18,6 +18,8 @@
  * - **Page templates** (T-084e): each kind of page's layout.
  * - **Headers and Footers** (T-084f1, D-161): the site's one header and
  *   one footer as blocks, saved as a draft; HeadersFootersTab.tsx.
+ * - **Redirects** (T-088a, D-167): old links sent on to new addresses on
+ *   the site, live as soon as saved (not drafted); RedirectsTab.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
  *   the live settings; a bar above the tabs says what isn't published yet
@@ -42,6 +44,7 @@ import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
+import { RedirectsTab } from "./RedirectsTab";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -71,6 +74,7 @@ export const TABS = [
   { path: "theme-settings", label: "Theme settings" },
   { path: "page-templates", label: "Page templates" },
   { path: "headers-footers", label: "Headers and Footers" },
+  { path: "redirects", label: "Redirects" },
 ] as const;
 
 export function siteThemeKey(siteId: string) {
@@ -170,6 +174,8 @@ export function SiteDesign() {
           current={drafts.data.draft.theme?.settings ?? theme.data.settings}
           draft={drafts.data.draft.theme?.settings ?? null}
         />
+      ) : known.path === "redirects" ? (
+        <RedirectsTab siteId={siteId} />
       ) : (
         <HeadersFootersTab
           siteId={siteId}
