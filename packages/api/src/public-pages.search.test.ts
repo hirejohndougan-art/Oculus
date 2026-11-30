@@ -5,10 +5,12 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_LOOK,
+  MAX_SITEMAP_URLS,
   descriptionText,
   itemPage,
   notFoundPage,
   robotsTxt,
+  sitemapText,
 } from "./public-pages.js";
 
 const look = (search?: { indexing: "allow" | "ask_not"; description: string }) => ({
@@ -94,5 +96,36 @@ describe("robots.txt (T-088c2)", () => {
     expect(text).toContain("Disallow: /records/*/files/\n");
     expect(text).toContain("Disallow: /iiif/\n");
     expect(text).not.toMatch(/^Disallow: \/$/m);
+  });
+});
+
+describe("the sitemap (T-088c4a)", () => {
+  const ORIGIN = "https://archive.invented.example";
+  const RECORD = "0b0e0c4a-1111-4222-8333-444455556666";
+
+  it("lists the home page, the site's pages and its public records, and nothing malformed", () => {
+    const text = sitemapText(
+      ORIGIN,
+      ["/visit", "/about", "/about", "not-an-address", "/a<b"],
+      [RECORD, "not-a-record"],
+    );
+    expect(text).toBe(
+      `${ORIGIN}/\n${ORIGIN}/about\n${ORIGIN}/visit\n${ORIGIN}/records/${RECORD}\n`,
+    );
+  });
+
+  it("holds at most 50,000 addresses", () => {
+    const many = Array.from(
+      { length: MAX_SITEMAP_URLS + 10 },
+      (_, n) => `0b0e0c4a-1111-4222-8333-${n.toString(16).padStart(12, "0")}`,
+    );
+    expect(sitemapText(ORIGIN, [], many).trimEnd().split("\n")).toHaveLength(MAX_SITEMAP_URLS);
+  });
+
+  it("is named in robots.txt only while the site may be indexed", () => {
+    expect(robotsTxt({ indexing: "allow", description: "" }, ORIGIN)).toBe(
+      `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.txt\n`,
+    );
+    expect(robotsTxt({ indexing: "ask_not", description: "" }, ORIGIN)).not.toContain("Sitemap");
   });
 });

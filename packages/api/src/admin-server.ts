@@ -461,6 +461,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             store: files,
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
           },
+          // The sitemap's records (T-088c4a): the background count's, under its freshness rules.
+          ...(publicSubjects === undefined
+            ? {}
+            : { shownRecords: (origin: string) => publicSubjects.shownFor(origin) }),
         });
   const routes = [
     ...staffApiRoutes({

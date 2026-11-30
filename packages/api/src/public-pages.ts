@@ -309,7 +309,7 @@ function searchOf(stored: PublicSiteLook): SiteSearchSettings {
 }
 
 /** A site's `robots.txt` (RFC 9309) for its search settings. */
-export function robotsTxt(search: SiteSearchSettings): string {
+export function robotsTxt(search: SiteSearchSettings, origin?: string): string {
   return search.indexing === "ask_not"
     ? [
         "# This site asks search engines not to index it: its pages say noindex.",
@@ -319,7 +319,38 @@ export function robotsTxt(search: SiteSearchSettings): string {
         "Disallow: /site/images/",
         "",
       ].join("\n")
-    : ["User-agent: *", "Allow: /", ""].join("\n");
+    : [
+        "User-agent: *",
+        "Allow: /",
+        ...(origin === undefined ? [] : ["", `Sitemap: ${origin}/sitemap.txt`]),
+        "",
+      ].join("\n");
+}
+
+/** The most addresses one sitemap holds (sitemaps.org: 50,000 a file). */
+export const MAX_SITEMAP_URLS = 50_000;
+
+/**
+ * A site's sitemap (T-088c4a, D-169), in the sitemaps.org text format: one
+ * address a line, UTF-8; its home page, its own pages and the records public
+ * on it, at most `MAX_SITEMAP_URLS`, pages first. Only addresses: no title,
+ * no date. Plain text rather than XML, which the server sends only through
+ * checked makers (D-058).
+ */
+export function sitemapText(
+  origin: string,
+  pageAddresses: readonly string[],
+  recordIds: readonly string[],
+): string {
+  const urls = [
+    `${origin}/`,
+    ...[...new Set(pageAddresses)]
+      .filter((a) => isPageAddress(a))
+      .sort()
+      .map((a) => `${origin}${a}`),
+    ...recordIds.filter((id) => isRecordId(id)).map((id) => `${origin}/records/${id}`),
+  ].slice(0, MAX_SITEMAP_URLS);
+  return `${urls.join("\n")}\n`;
 }
 
 /** The longest description a page gives (D-169's limit for the site's own). */
@@ -837,6 +868,13 @@ export interface PublicPageOptions {
   readonly slots?: ReadSlots;
   /** The bundled font files (T-081b); read from `packages/api/fonts` when not given. */
   readonly fonts?: PublicFonts;
+  /**
+   * The records public on a site's host as of the background count
+   * (`PublicSubjects.shownFor`, T-088c4a): its sitemap lists them. Left out,
+   * or null for a site not counted yet, the sitemap lists the site's pages
+   * only.
+   */
+  readonly shownRecords?: (origin: string) => readonly string[] | null | undefined;
 }
 
 /**
@@ -1167,7 +1205,21 @@ export function publicPages(options: PublicPageOptions): {
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           reply.type("text/plain; charset=utf-8");
-          return robotsTxt(searchOf(stored));
+          return robotsTxt(searchOf(stored), site.origin);
+        },
+      },
+      {
+        // The site's sitemap (T-088c4a, D-169): none while it asks not to be indexed.
+        method: "GET",
+        path: "/sitemap.txt",
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (searchOf(stored).indexing === "ask_not") throw new Refusal(404, "not_found");
+          const records = options.shownRecords?.(site.origin) ?? [];
+          reply.type("text/plain; charset=utf-8");
+          return sitemapText(site.origin, Object.values(stored.pageAddresses ?? {}), records);
         },
       },
       {

@@ -105,6 +105,8 @@ interface Good extends PublicSubjectsResult {
   readonly marker: string;
   readonly leftOut: Readonly<Record<string, number>>;
   readonly recordsLeftOut: number;
+  /** The IDs of the records counted: those public on the site (T-088c4a's sitemap), sorted. */
+  readonly shown: readonly string[];
 }
 
 interface SiteState {
@@ -313,6 +315,7 @@ export class PublicSubjects {
         marker,
         leftOut: result.value.leftOut,
         recordsLeftOut: result.value.recordsLeftOut,
+        shown: Object.freeze([...result.value.fingerprints.keys()].sort()),
       });
       state.problem = undefined;
       state.refusedAt = undefined;
@@ -339,6 +342,20 @@ export class PublicSubjects {
     if (state.changedSince !== undefined && now - state.changedSince > this.staleMs) return null;
     if (now - good.at > MAX_SERVED_MS) return null;
     return { counts: good.counts, recordsCounted: good.recordsCounted, asOf: good.asOf };
+  }
+
+  /**
+   * The records public on a site as of its last good count (T-088c4a,
+   * D-169), for its sitemap, under exactly the rules `forOrigin` follows
+   * (null when out of step with a change for longer than `staleMs`, or a
+   * day old, or none yet), so a withdrawn record leaves the sitemap no later
+   * than its subjects leave the Subjects page. Undefined for a host that
+   * isn't a public site's.
+   */
+  shownFor(origin: string): readonly string[] | null | undefined {
+    const counts = this.forOrigin(origin);
+    if (counts === undefined || counts === null) return counts;
+    return this.byOrigin.get(origin)?.good?.shown ?? null;
   }
 
   /** What staff see of a site's counts; undefined unless it is one of the organization's public sites. */

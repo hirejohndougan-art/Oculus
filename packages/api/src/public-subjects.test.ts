@@ -146,6 +146,9 @@ async function status(as: string, siteId: string) {
 
 describe("GET /subjects on a public host", () => {
   it("is not ready before the first count, then shows the public records' subjects only", async () => {
+    // No records for the sitemap before the first count either (T-088c4a).
+    expect(subjects.shownFor(PUBLIC)).toBeNull();
+    expect(subjects.shownFor("http://unlisted.example.org")).toBeUndefined();
     const before = await get();
     expect([before.statusCode, before.headers["retry-after"], before.json()]).toEqual([
       503,
@@ -214,9 +217,15 @@ describe("GET /subjects on a public host", () => {
         expectedVersion: 2,
       }),
     );
+    // The sitemap's records (T-088c4a) follow the same counts.
+    expect(subjects.shownFor(PUBLIC)).toContain(buoy);
     now += 60_000;
     await subjects.check();
     expect(JSON.stringify((await get()).json())).not.toContain("Buoys");
+    const shown = subjects.shownFor(PUBLIC) ?? [];
+    expect(shown).not.toContain(buoy);
+    expect(shown.length).toBeGreaterThan(0);
+    expect([...shown].sort()).toEqual(shown);
   });
 
   it("waits minGapMs between counts after a change, and counts old results again only when due", async () => {
@@ -260,8 +269,10 @@ describe("GET /subjects on a public host", () => {
     expect(own.statusFor(w.a, w.a1)?.lastProblem?.code).toBe("unavailable");
     expect(logged).toContain("service_error");
     // ...but not once they may be out of date for longer than staleMs.
+    expect(own.shownFor(PUBLIC)?.length).toBeGreaterThan(0);
     now += 1_800_001;
     expect(own.forOrigin(PUBLIC)).toBeNull();
+    expect(own.shownFor(PUBLIC)).toBeNull();
     expect(own.statusFor(w.a, w.a1)?.shown).toBe(false);
     await own.stop();
   });
