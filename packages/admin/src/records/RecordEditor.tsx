@@ -15,6 +15,9 @@
  * - The workflow moves (D-075) and Delete show only where the server says
  *   the person may (`can`), and the server decides again on every request.
  *   The history panel shows only for people who may read history.
+ *   While the organization's approval step is on (read from
+ *   `/api/organization/approval-step`, S-085b), Publish is offered only for
+ *   a record that is ready for review, and a line says why it is missing.
  * - Leaving with unsaved changes asks first (in the app and on reload).
  *
  * Record text is shown as text only. The page's address holds nothing but
@@ -37,6 +40,7 @@ import {
   KIND_LABELS,
   LEVELS,
   MOVE_LABELS,
+  REVIEW_FIRST,
   draftOf,
   issuesByTarget,
   issuesIn,
@@ -53,8 +57,10 @@ import {
   type WorkflowMove,
 } from "./model";
 import {
+  approvalStepKey,
   mappingFits,
   recordKey,
+  useApprovalStep,
   useDublinCoreMapping,
   useRecord,
   useRecordTypes,
@@ -283,6 +289,7 @@ function Editor(props: EditorProps) {
   const creating = reply === undefined;
   const navigate = useNavigate();
   const queries = useQueryClient();
+  const approval = useApprovalStep();
   const initial = props.initial;
   const start = useMemo(
     () =>
@@ -486,6 +493,12 @@ function Editor(props: EditorProps) {
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
         setConflict({ changed: [] });
+      } else if (error instanceof ApiError && error.code === "review_required") {
+        // The approval step was turned on since this page read it: say so
+        // in the server's words and read the setting again, so Publish goes.
+        const said = issuesIn(error.body).find((i) => i.code === "review_required");
+        setStatus({ tone: "amber", text: said?.message ?? REVIEW_FIRST });
+        void queries.invalidateQueries({ queryKey: approvalStepKey });
       } else {
         const found = error instanceof ApiError ? issuesIn(error.body) : [];
         if (found.length > 0) {
@@ -534,7 +547,14 @@ function Editor(props: EditorProps) {
 
   const inheritedFor = (key: string) => reply?.inherited.find((v) => v.key === key);
   const typeOptions = props.recordTypes.filter((t) => t.kind === draft.kind);
-  const moves = reply === undefined ? [] : offeredMoves(state, can);
+  const approvalRequired = approval.data?.required === true;
+  const moves = reply === undefined ? [] : offeredMoves(state, can, { approvalRequired });
+  // Publish left out by the approval step, for someone who could publish.
+  const reviewFirst =
+    reply !== undefined &&
+    approvalRequired &&
+    can.publish &&
+    (state === "draft" || state === "withdrawn");
   const title = reply?.record.title ?? "New record";
 
   return (
@@ -568,6 +588,7 @@ function Editor(props: EditorProps) {
       {moves.length > 0 && dirty ? (
         <p className={styles.meta}>Save or discard your changes before changing the status.</p>
       ) : null}
+      {reviewFirst ? <p className={styles.meta}>{REVIEW_FIRST}</p> : null}
       {unmapped && (state === "published" || can.publish) ? (
         <Note tone="amber">
           {state === "published"

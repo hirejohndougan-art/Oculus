@@ -561,3 +561,75 @@ describe("leaving and creating", () => {
     });
   });
 });
+
+describe("the approval step (S-085b)", () => {
+  const STEP = "GET /api/organization/approval-step";
+  const ON = { required: true, changedBy: null, changedAt: null };
+
+  it("offers Publish only for a record ready for review while the step is on, and says why", async () => {
+    server([200, recordReply({ can: ALL })], { [STEP]: [200, ON] });
+    const first = renderAt(PATH);
+    await opened();
+    expect(
+      await screen.findByText(
+        "This organization reviews records before they are published: send it for review first.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Send for review" })).toBeTruthy();
+    first.unmount();
+    cleanup();
+
+    server([200, recordReply({ state: "ready_for_review", can: ALL })], { [STEP]: [200, ON] });
+    renderAt(PATH);
+    await opened();
+    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
+    expect(screen.queryByText(/send it for review first/)).toBeNull();
+  });
+
+  it("says nothing to someone who couldn't publish anyway, and offers Publish with the step off", async () => {
+    server([200, recordReply({ can: CATALOGER })], { [STEP]: [200, ON] });
+    const first = renderAt(PATH);
+    await opened();
+    expect(await screen.findByRole("button", { name: "Send for review" })).toBeTruthy();
+    expect(screen.queryByText(/send it for review first/)).toBeNull();
+    first.unmount();
+    cleanup();
+
+    server([200, recordReply({ can: ALL })], { [STEP]: [200, { ...ON, required: false }] });
+    renderAt(PATH);
+    await opened();
+    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
+  });
+
+  it("shows the server's words and drops Publish when the step went on meanwhile", async () => {
+    let on = false;
+    server([200, recordReply({ can: ALL })], {
+      [STEP]: () => [200, { ...ON, required: on }],
+      [`POST ${API}/publish`]: () => {
+        on = true;
+        return [
+          409,
+          {
+            error: "review_required",
+            issues: [
+              {
+                path: ["action"],
+                code: "review_required",
+                message:
+                  "This organization reviews records before they are published: submit it for review first.",
+              },
+            ],
+          },
+        ];
+      },
+    });
+    renderAt(PATH);
+    await opened();
+    await userEvent.click(await screen.findByRole("button", { name: "Publish" }));
+    expect(await screen.findByText(/submit it for review first/)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+    });
+  });
+});

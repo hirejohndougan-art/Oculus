@@ -600,7 +600,16 @@ export function adminOperations(run: Runner): AdminOperations {
         if (!access.ok) return access;
         const found = await readApprovalStep(tx, who.organizationId);
         if (found === undefined) return notPermitted();
-        return { ok: true, value: found };
+        // Everyone in the organization reads whether the step is on (the
+        // record screens offer Publish by it, S-085b); who changed it last
+        // and when are for system managers, as the audit trail's lines of
+        // settings are (the time zone's read names nobody either).
+        return {
+          ok: true,
+          value: access.value.systemManager
+            ? found
+            : { required: found.required, changedBy: null, changedAt: null },
+        };
       });
     },
 

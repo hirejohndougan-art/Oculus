@@ -213,3 +213,23 @@ export function decideProposal(
     body: trimmed === "" ? {} : { reason: trimmed },
   });
 }
+
+/**
+ * The same key as System settings' Publishing tab (`APPROVAL_STEP_KEY`), so
+ * a change made there is what the record screens show next.
+ */
+export const approvalStepKey = ["approval-step"] as const;
+
+/**
+ * Whether the organization reviews records before they are published
+ * (T-035a, D-137): anyone signed in may read it. The record screens offer
+ * Publish by it (S-085b); until it is read, and if it can't be, Publish is
+ * offered as before and the server decides.
+ */
+export function useApprovalStep() {
+  return useQuery({
+    queryKey: approvalStepKey,
+    queryFn: () => api<{ required: boolean }>("/api/organization/approval-step"),
+    staleTime: 60_000,
+  });
+}
