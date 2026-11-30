@@ -617,3 +617,5 @@ export { readPublicSiteLook } from "./public-look.js";
 export type { PublicSiteLook } from "./public-look.js";
 export { readPublicRecordFiles } from "./public-files.js";
 export type { PublicFile } from "./public-files.js";
+export { MAX_CONTENTS_PAGE, readPublicRecordContents } from "./public-contents.js";
+export type { PublicContents } from "./public-contents.js";

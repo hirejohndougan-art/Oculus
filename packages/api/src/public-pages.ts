@@ -26,6 +26,8 @@
  *   page, byte for byte; a request for data gets the JSON 404 as before.
  */
 import {
+  isRecordId,
+  type RecordId,
   contrastReport,
   effectiveTheme,
   validateTheme,
@@ -34,7 +36,13 @@ import {
   type ThemeColorRole,
   type ThemeFont,
 } from "@oculus/core";
-import { readPublicSiteLook, type Database, type PublicSiteLook } from "@oculus/db";
+import {
+  readPublicRecord,
+  readPublicRecordContents,
+  readPublicSiteLook,
+  type Database,
+  type PublicSiteLook,
+} from "@oculus/db";
 import { shownScanState, type FileStore } from "@oculus/service";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
@@ -74,6 +82,12 @@ export interface Look {
       }
     | undefined;
 }
+
+/** Parts listed on one page of an archival unit's contents (T-080c). */
+export const CONTENTS_PAGE = 25;
+/** A finding aid's tree: at most this many parts, this many levels deep. */
+export const TREE_PARTS = 100;
+export const TREE_DEPTH = 3;
 
 /**
  * The look of a site that has chosen no theme, or whose theme core no
@@ -214,6 +228,11 @@ export function siteCss(look: Look): string {
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
     `dl.fields{margin:0}dl.fields dt{font-weight:700;margin-top:${unit(0.75)}}dl.fields dd{margin:0}`,
     `.files{padding-left:${unit(1.25)}}`,
+    // Contents of an archival unit (T-080c): a list, a grid or a tree.
+    `.contents.grid{list-style:none;padding:0;display:grid;gap:${unit(0.75)};grid-template-columns:repeat(auto-fill,minmax(14rem,1fr))}`,
+    `.contents.grid li{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.75)}}`,
+    `.tree{padding-left:${unit(1.25)}}`,
+    `.pager{display:flex;gap:${unit(1)};margin-top:${unit(1)}}`,
     "",
   ].join("\n");
 }
@@ -303,7 +322,78 @@ function kindText(mediaType: string): string {
  * has images), and where a shared item comes from. Only `publicOutput`'s
  * public forms reach it (never `staffWarnings`); every value is escaped.
  */
-export function itemPage(look: Look, view: PublicItemView): PageReply {
+/** A part of an archival unit as its page lists it: only parts whose public output read. */
+export interface ContentsPart {
+  readonly id: string;
+  readonly title: string;
+  readonly parts?: readonly ContentsPart[];
+}
+
+/** An archival unit's contents (T-080c): one page of its parts, or a tree of them. */
+export interface UnitContents {
+  readonly kind: "list" | "tree";
+  readonly parts: readonly ContentsPart[];
+  /** The list's page (from 1), and whether pages come before and after it. */
+  readonly page: number;
+  readonly previous: boolean;
+  readonly next: boolean;
+  /** The tree stopped at its limit: not every part is shown. */
+  readonly cut: boolean;
+}
+
+function treeHtml(parts: readonly ContentsPart[]): SafeHtml {
+  return html`<ul class="tree">
+    ${parts.map(
+      (p) =>
+        html`<li>
+          <a href="/records/${p.id}">${p.title}</a>${
+            p.parts === undefined || p.parts.length === 0 ? "" : treeHtml(p.parts)
+          }
+        </li>`,
+    )}
+  </ul>`;
+}
+
+/** The contents section of an archival unit's page. */
+function contentsHtml(look: Look, recordId: string, contents: UnitContents): SafeHtml {
+  if (contents.parts.length === 0 && !contents.previous) return html``;
+  const listClass = look.layouts.collection === "grid" ? "contents grid" : "contents";
+  const body =
+    contents.kind === "tree"
+      ? html`${treeHtml(contents.parts)}
+        ${contents.cut ? html`<p class="muted">Not every part is shown here.</p>` : ""}`
+      : html`<ul class="${listClass}">
+            ${contents.parts.map((p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`)}
+          </ul>
+          ${contents.parts.length === 0 ? html`<p class="muted">No more parts.</p>` : ""}
+          ${
+            contents.previous || contents.next
+              ? html`<nav aria-label="Pages of the contents" class="pager">
+                  ${
+                    contents.previous
+                      ? html`<a href="/records/${recordId}?page=${contents.page - 1}" rel="prev"
+                          >Previous page</a
+                        >`
+                      : ""
+                  }
+                  <span>Page ${contents.page}</span>
+                  ${
+                    contents.next
+                      ? html`<a href="/records/${recordId}?page=${contents.page + 1}" rel="next"
+                          >Next page</a
+                        >`
+                      : ""
+                  }
+                </nav>`
+              : ""
+          }`;
+  return html`<section class="panel" aria-labelledby="item-contents">
+    <h2 id="item-contents">${contents.kind === "tree" ? "Finding aid" : "Contents"}</h2>
+    ${body}
+  </section>`;
+}
+
+export function itemPage(look: Look, view: PublicItemView, contents?: UnitContents): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
   const terms = Object.entries(view.dublinCore).filter(
@@ -368,6 +458,7 @@ export function itemPage(look: Look, view: PublicItemView): PageReply {
           </section>
           ${files}
         </div>
+        ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents)}
       </article>`,
     }),
   );
@@ -446,6 +537,102 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /** A part's title from its public output; `undefined` when its output doesn't read (D-114's holds, a missing mapping …). */
+  const partTitle = async (site: PublicSite, id: string): Promise<string | undefined> => {
+    if (!isRecordId(id)) return undefined;
+    const out = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+      baseUrl: `${site.origin}/records/`,
+      ...timeLimit,
+    });
+    return out.ok ? (out.value.dublinCore.title?.[0] ?? "Untitled") : undefined;
+  };
+
+  /**
+   * An archival unit's contents (T-080c): a tree (fonds and collections,
+   * when the theme's finding-aid layout is a tree) of at most
+   * `TREE_PARTS` parts `TREE_DEPTH` levels deep, or one page of
+   * `CONTENTS_PAGE` parts. Only parts whose own public output reads are
+   * shown. `undefined` for a record that isn't a published archival unit
+   * here, or when the reads can't be made now.
+   */
+  const unitContents = async (
+    site: PublicSite,
+    recordId: string,
+    look: Look,
+    page: number,
+  ): Promise<UnitContents | undefined> => {
+    if (!isRecordId(recordId)) return undefined;
+    if (!slots.take()) return undefined;
+    try {
+      const first = await readPublicRecordContents(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        recordId,
+        { offset: 0, limit: 1, ...timeLimit },
+      );
+      if (first === undefined) return undefined;
+      const tree =
+        look.layouts.findingAid === "tree" &&
+        (first.level === "fonds" || first.level === "collection");
+      if (!tree) {
+        const contents = await readPublicRecordContents(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          recordId,
+          { offset: (page - 1) * CONTENTS_PAGE, limit: CONTENTS_PAGE, ...timeLimit },
+        );
+        if (contents === undefined) return undefined;
+        const parts: ContentsPart[] = [];
+        for (const child of contents.children) {
+          const title = await partTitle(site, child.id);
+          if (title !== undefined) parts.push({ id: child.id, title });
+        }
+        return { kind: "list", parts, page, previous: page > 1, next: contents.more, cut: false };
+      }
+      let budget = TREE_PARTS;
+      let cut = false;
+      const level = async (id: RecordId, depth: number): Promise<ContentsPart[]> => {
+        const contents = await readPublicRecordContents(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          id,
+          { offset: 0, limit: Math.max(1, Math.min(budget, 200)), ...timeLimit },
+        );
+        if (contents === undefined) return [];
+        if (contents.more) cut = true;
+        const parts: ContentsPart[] = [];
+        for (const child of contents.children) {
+          if (budget <= 0) {
+            cut = true;
+            break;
+          }
+          const title = await partTitle(site, child.id);
+          if (title === undefined) continue;
+          budget -= 1;
+          const below =
+            child.hasChildren && depth < TREE_DEPTH ? await level(child.id, depth + 1) : [];
+          if (child.hasChildren && depth >= TREE_DEPTH) cut = true;
+          parts.push({ id: child.id, title, ...(below.length > 0 ? { parts: below } : {}) });
+        }
+        return parts;
+      };
+      const parts = await level(recordId, 1);
+      return { kind: "tree", parts, page: 1, previous: false, next: false, cut };
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicContents",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return undefined;
+    } finally {
+      slots.give();
+    }
+  };
+
   const siteOf = (request: OculusRequest): PublicSite => {
     const origin = originOf(request);
     const site = origin === undefined ? undefined : byOrigin.get(origin);
@@ -496,9 +683,14 @@ export function publicPages(options: PublicPageOptions): {
     hooks: {
       async item(site, view) {
         const stored = await read(site);
-        return stored === undefined
-          ? undefined
-          : itemPage(lookOf(stored, logoServed(stored)), view);
+        if (stored === undefined) return undefined;
+        const look = lookOf(stored, logoServed(stored));
+        // A shared item's parts stay with its home site.
+        const contents =
+          view.sharedFrom === undefined
+            ? await unitContents(site, view.recordId, look, view.contentsPage ?? 1)
+            : undefined;
+        return itemPage(look, view, contents);
       },
       async notFound(site) {
         const stored = await read(site);
