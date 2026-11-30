@@ -222,8 +222,13 @@ const LANGUAGE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
 // brackets can match in two ways (review, W11: "{{" and 10,000 spaces once
 // took minutes).
 const MERGE = /\{\{([^{}]*)\}\}/g;
-const LINK = /(!?)\[([^[\]\n]*)\]\(([^)\s]*)\)/g;
-/** A link's address as written: https, and no character a renderer would have to escape. */
+// (A link's address stops at any bracket or parenthesis, so "[](" repeated is
+// one pass too; an address that needs one writes it as %28, %29, %5B or %5D.)
+const LINK = /(!?)\[([^[\]\n]*)\]\(([^()[\]\s]*)\)/g;
+/**
+ * A link's address as written: https, without the characters most likely to
+ * break out of an attribute. Renderers still escape it like any other text.
+ */
 const LINK_ADDRESS = /^https:\/\/[^\s"'<>\\`{}|^]+$/;
 
 const BLOCK_KEYS: Readonly<Record<DeedBlockType, readonly string[]>> = {
@@ -272,16 +277,20 @@ function linkAddressAllowed(address: string): boolean {
 
 /**
  * The links in a wording, in order: `[words](https://address)` and nothing
- * else. Renderers (T-067, T-069e, T-069g) take links from here and show
- * every other character as text, so the check and the page can't disagree
- * about what a link is.
+ * else. Renderers (T-067, T-069e, T-069g) take links from here, from the
+ * template's own text **before** any merge field is filled in (so no
+ * answer can write a link), and show every other character as text,
+ * escaped: then the check and the page can't disagree about what a link
+ * is. Other markdown link forms (`<https://…>`, reference links) are not
+ * links here, and a renderer must not hand wording to a markdown library.
  */
 export function deedLinksIn(text: string): DeedLink[] {
   const links: DeedLink[] = [];
   for (const m of text.matchAll(LINK)) {
     const url = m[3] ?? "";
-    if (m[1] === "" && linkAddressAllowed(url))
-      links.push({ index: m.index, length: m[0].length, text: m[2] ?? "", url });
+    const words = m[2] ?? "";
+    if (m[1] === "" && words.trim() !== "" && linkAddressAllowed(url))
+      links.push({ index: m.index, length: m[0].length, text: words, url });
   }
   return links;
 }
@@ -289,10 +298,11 @@ export function deedLinksIn(text: string): DeedLink[] {
 /** True if a wording has something link-shaped that `deedLinksIn` would not take. */
 function hasRefusedLink(text: string): boolean {
   for (const m of text.matchAll(LINK)) {
-    if (m[1] !== "" || !linkAddressAllowed(m[3] ?? "")) return true;
+    if (m[1] !== "" || (m[2] ?? "").trim() === "" || !linkAddressAllowed(m[3] ?? "")) return true;
   }
   // "](" outside a whole link: a link to some other reader of markdown
-  // (nested or escaped brackets, a line break, a space before the address).
+  // (nested or escaped brackets, a line break, a space before the address,
+  // a parenthesis in the address).
   return text.replace(LINK, "").includes("](");
 }
 
@@ -708,7 +718,7 @@ function wordingRules(
     issues.add(
       path,
       "invalid_link_url",
-      "A link is written [words](https://address): an https:// address with no merge field, and no picture.",
+      "A link is written [words](https://address): an https:// address with no merge field or parentheses (write %28 and %29), and no picture. Anywhere else, put a space between ] and (.",
     );
   }
 }

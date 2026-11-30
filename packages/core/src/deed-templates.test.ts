@@ -283,6 +283,13 @@ describe("validateDeedTemplate (T-069a, D-139)", () => {
       "See [x](HTTPS://example.org/).",
       'See [x](https://example.org/"onmouseover="alert(1)).',
       "See [x](https://example.org/<b>).",
+      // Cut short at the first ")" before; now refused, to be written with %28 and %29.
+      "See [wiki](https://en.wikipedia.org/wiki/Deed_(law)) now.",
+      // A link with no words has no name for a screen reader.
+      "See [](https://example.org/).",
+      "See [ ](https://example.org/).",
+      // Not a link, but too close to one: a space keeps it text.
+      "Section 170[f](8) of the Code.",
     ]) {
       const t = deed();
       at(t, 1, 4).text = text;
@@ -290,7 +297,7 @@ describe("validateDeedTemplate (T-069a, D-139)", () => {
     }
     const fine = deed();
     at(fine, 1, 4).text =
-      "See [the IRS](https://www.irs.gov/pub/irs-pdf/i8283.pdf) and [Form 8283](https://www.irs.gov/forms-pubs/about-form-8283?x=1#top). [Attorney: check this] (really).";
+      "See [the IRS](https://www.irs.gov/pub/irs-pdf/i8283.pdf) and [Form 8283](https://www.irs.gov/forms-pubs/about-form-8283?x=1#top). [Attorney: check this] (really). Section 170[f] (8); [wiki](https://en.wikipedia.org/wiki/Deed_%28law%29).";
     expect(codes(validateDeedTemplate(fine))).toEqual([]);
   });
 
@@ -326,11 +333,14 @@ describe("validateDeedTemplate (T-069a, D-139)", () => {
       blocks.push({ id: `spaces-${String(i)}`, type: "text", text: `{{${" ".repeat(9_998)}` });
       blocks.push({ id: `brackets-${String(i)}`, type: "text", text: "[".repeat(10_000) });
     }
+    // (This one took about 70 ms a text while an address could run to the end of the text.)
+    for (let i = 0; i < 9; i += 1)
+      blocks.push({ id: `openings-${String(i)}`, type: "text", text: "![](".repeat(2_500) });
     const started = performance.now();
     const result = validateDeedTemplate(t);
     const took = performance.now() - started;
-    expect(new Set(codes(result))).toEqual(new Set(["unknown_merge_field"]));
-    expect(took).toBeLessThan(2_000);
+    expect(new Set(codes(result))).toEqual(new Set(["unknown_merge_field", "invalid_link_url"]));
+    expect(took).toBeLessThan(500);
     const again = performance.now();
     expect(mergeFieldsIn(`{{${" ".repeat(9_998)}`)).toEqual([]);
     expect(performance.now() - again).toBeLessThan(500);
