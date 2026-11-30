@@ -132,6 +132,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0091 | W1 | T-080c (used, on autopilot/T-080c) |
 | migration 0093 | W1 | T-080e (used, on autopilot/T-080e) |
 | migration 0092, D-152, T-080f1 to T-080f4 | build run | T-080f (D-152 used, on autopilot/T-080f1; migration 0092 kept for T-080f2) |
+| T-073c1 to T-073c3 | W6 | T-073c |
 | T-081a to T-081c | build run | T-081 (no migration or decision number needed: a T-081a note under D-132) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
