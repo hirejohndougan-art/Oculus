@@ -37,7 +37,9 @@
 import { type OrganizationId, type RecordId } from "@oculus/core";
 import {
   changeWorkflowState,
+  approvalRequired,
   changedAboveSince,
+  filesChangedSince,
   lockRecordState,
   organizationDay,
   organizationIds,
@@ -45,6 +47,7 @@ import {
   publishedPerhapsHeld,
   withdrawnBy,
   MAX_HOLD_CANDIDATES,
+  sql,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -71,8 +74,20 @@ export interface AccessHoldsOptions {
   readonly attempts?: number;
   /** Candidates read per page (tests; 1 to `MAX_HOLD_CANDIDATES`); every page is read. */
   readonly pageSize?: number;
-  /** Told of an unexpected error (never thrown); the record counts as `failed`. */
+  /**
+   * Told of an unexpected error (never thrown); the record counts as
+   * `failed`, or the organization as `organizationsFailed`.
+   */
   readonly onError?: (error: unknown) => void;
+  /**
+   * How long one record's check may wait for a lock (default 5 seconds): a
+   * record someone holds locked counts as `failed` (55P03) and is looked at
+   * by the next pass, so a stuck session never keeps the pass, or the
+   * desktop's start, waiting.
+   */
+  readonly lockTimeoutMs?: number;
+  /** How long any one statement of the pass may run (default 60 seconds). */
+  readonly statementTimeoutMs?: number;
 }
 
 export interface AccessHoldsReport {
@@ -85,8 +100,9 @@ export interface AccessHoldsReport {
   readonly stillHeld: number;
   /**
    * Records this pass had withdrawn, no longer held, left withdrawn for a
-   * person: the publish check refuses them for another reason, or a person
-   * changed a record above them since.
+   * person: the publish check refuses them for another reason, a person
+   * changed a record above them or their files since, or the organization's
+   * approval step is on (D-137: publishing there is a reviewer's decision).
    */
   readonly blocked: number;
   /** Records that couldn't be checked or changed (told to `onError`). */
@@ -97,6 +113,12 @@ export interface AccessHoldsReport {
    * until a system manager picks a current zone.
    */
   readonly unknownDay: number;
+  /**
+   * Organizations whose records couldn't be listed (an error, told to
+   * `onError`): what was already changed for them stays, the rest waits for
+   * the next pass, and the other organizations are still checked.
+   */
+  readonly organizationsFailed: number;
 }
 
 type Outcome = "withdrawn" | "published" | "still_held" | "blocked" | "skipped" | "failed";
@@ -150,6 +172,14 @@ const publishIfFree: Step = async (tx, org, id) => {
   if (await changedAboveSince(tx, org, id, state.version, ACCESS_HOLDS_ACTOR)) {
     return { outcome: "blocked", keep: false };
   }
+  // A file attached or removed since writes no version of the record, and a
+  // published asset's files are public (D-131): a person's to publish.
+  if (await filesChangedSince(tx, org, id, state.version)) {
+    return { outcome: "blocked", keep: false };
+  }
+  // With the approval step on, a withdrawn record is published only through
+  // review (D-137): the pass never stands in for the reviewer.
+  if (await approvalRequired(tx, org)) return { outcome: "blocked", keep: false };
   const changed = await changeWorkflowState(tx, org, id, "publish", {
     expectedVersion: state.version,
     actor: ACCESS_HOLDS_ACTOR,
@@ -169,8 +199,9 @@ const publishIfFree: Step = async (tx, org, id) => {
 /**
  * One pass over every organization (or one): withdraws published records an
  * accession now holds back and publishes again those it withdrew that are
- * free. Never throws for a record; a failure to list an organization's
- * candidates is thrown (nothing has been changed for it).
+ * free. Never throws for a record or for an organization whose candidates
+ * can't be listed (counted, told to `onError`, and the rest go on); only a
+ * failure to list the organizations themselves is thrown.
  */
 export async function applyAccessHolds(
   db: Database,
@@ -191,11 +222,30 @@ export async function applyAccessHolds(
     failed: 0,
   };
   let unknownDay = 0;
+  let organizationsFailed = 0;
+  const milliseconds = (value: number | undefined, fallback: number): string =>
+    String(Math.max(1, Math.trunc(Number.isFinite(value) ? (value as number) : fallback)));
+  const lockTimeout = milliseconds(options.lockTimeoutMs, 5_000);
+  const statementTimeout = milliseconds(options.statementTimeoutMs, 60_000);
+  /** The pass's own time limits, for this transaction only. */
+  const limited = async (tx: Queryable): Promise<void> => {
+    await tx.rows(sql`
+      SELECT pg_catalog.set_config('lock_timeout', ${lockTimeout}, true),
+             pg_catalog.set_config('statement_timeout', ${statementTimeout}, true)`);
+  };
+  const told = (error: unknown): void => {
+    try {
+      options.onError?.(error);
+    } catch {
+      // The log's own failure changes nothing.
+    }
+  };
 
   const one = async (org: OrganizationId, id: RecordId, step: Step): Promise<Outcome> => {
     for (let attempt = 1; ; attempt++) {
       try {
         return await db.transaction(async (tx) => {
+          await limited(tx);
           const done = await step(tx, org, id);
           if (!apply || !done.keep) throw new RollBack(done.outcome);
           return done.outcome;
@@ -204,11 +254,7 @@ export async function applyAccessHolds(
         if (error instanceof RollBack) return error.outcome;
         const state = sqlState(error);
         if (state !== undefined && RETRYABLE.has(state) && attempt < attempts) continue;
-        try {
-          options.onError?.(error);
-        } catch {
-          // The log's own failure changes nothing.
-        }
+        told(error);
         return "failed";
       }
     }
@@ -216,34 +262,53 @@ export async function applyAccessHolds(
 
   const orgs =
     options.organizationId === undefined ? await organizationIds(db) : [options.organizationId];
-  for (const org of orgs) {
-    const today = await organizationDay(db, org);
+  /** A read of candidates, in a transaction of its own with the time limits. */
+  const listed = <T>(read: (q: Queryable) => Promise<T>): Promise<T> =>
+    db.transaction(async (tx) => {
+      await limited(tx);
+      return read(tx);
+    });
+  const organization = async (org: OrganizationId): Promise<void> => {
+    const today = await listed((q) => organizationDay(q, org));
     // An unknown day holds every closed_until restriction (D-103): acting on
     // it would withdraw records whose restriction ended long ago.
     if (today === undefined) {
       unknownDay += 1;
-      continue;
+      return;
     }
     // Publish again first: a record withdrawn now isn't looked at again in
     // the same pass. Every page is read (by ID, after the last), so no
     // record waits behind others that never change.
     for (let after: RecordId | undefined; ;) {
-      const page = await withdrawnBy(db, org, ACCESS_HOLDS_ACTOR, {
-        limit: pageSize,
-        ...(after === undefined ? {} : { after }),
-      });
+      const page = await listed((q) =>
+        withdrawnBy(q, org, ACCESS_HOLDS_ACTOR, {
+          limit: pageSize,
+          ...(after === undefined ? {} : { after }),
+        }),
+      );
       for (const id of page) counts[await one(org, id, publishIfFree)] += 1;
       if (page.length < pageSize) break;
       after = page.at(-1);
     }
     for (let after: RecordId | undefined; ;) {
-      const page = await publishedPerhapsHeld(db, org, today, {
-        limit: pageSize,
-        ...(after === undefined ? {} : { after }),
-      });
+      const page = await listed((q) =>
+        publishedPerhapsHeld(q, org, today, {
+          limit: pageSize,
+          ...(after === undefined ? {} : { after }),
+        }),
+      );
       for (const id of page) counts[await one(org, id, withdrawIfHeld)] += 1;
       if (page.length < pageSize) break;
       after = page.at(-1);
+    }
+  };
+  for (const org of orgs) {
+    try {
+      await organization(org);
+    } catch (error) {
+      // One organization's failure never keeps the others from being checked.
+      told(error);
+      organizationsFailed += 1;
     }
   }
   return Object.freeze({
@@ -254,5 +319,6 @@ export async function applyAccessHolds(
     blocked: counts.blocked,
     failed: counts.failed,
     unknownDay,
+    organizationsFailed,
   });
 }

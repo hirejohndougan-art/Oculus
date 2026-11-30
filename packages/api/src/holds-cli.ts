@@ -15,6 +15,7 @@
 import { pathToFileURL } from "node:url";
 import { openDatabase } from "@oculus/db";
 import { applyAccessHolds, type AccessHoldsReport } from "@oculus/service";
+import { writerConnectionRefusal } from "./admin-cli.js";
 
 const DATABASE_URL_VARIABLE = "OCULUS_DATABASE_URL";
 
@@ -38,12 +39,17 @@ export function holdsLines(report: AccessHoldsReport): string[] {
   }
   if (report.blocked > 0) {
     lines.push(
-      `No longer held back, but left withdrawn for staff to publish (the publish check refuses them for another reason, or a record above them was changed since): ${n(report.blocked, "record", "records")}.`,
+      `No longer held back, but left withdrawn for staff to publish (the publish check refuses them for another reason, a record above them or their files were changed since, or publishing needs a reviewer's approval): ${n(report.blocked, "record", "records")}.`,
     );
   }
   if (report.failed > 0) {
     lines.push(
       `Couldn't be checked or changed (an error, above): ${n(report.failed, "record", "records")}.`,
+    );
+  }
+  if (report.organizationsFailed > 0) {
+    lines.push(
+      `Couldn't be read (an error, above); what is left of theirs is checked next time: ${n(report.organizationsFailed, "organization", "organizations")}.`,
     );
   }
   if (report.unknownDay > 0) {
@@ -78,6 +84,12 @@ export async function runHoldsCli(
     return 2;
   }
   try {
+    // As the server: the plain writer role only (S-062, D-067).
+    const refusal = await writerConnectionRefusal(db);
+    if (refusal !== undefined) {
+      io.err(refusal);
+      return 1;
+    }
     let errors = 0;
     const report = await applyAccessHolds(db, {
       apply: !dryRun,
@@ -88,11 +100,13 @@ export async function runHoldsCli(
           typeof error === "object" && error !== null && "code" in error
             ? String(error.code)
             : "unknown";
-        io.err(`A record couldn't be checked or changed (${code}); it was left as it was.`);
+        io.err(
+          `A record or an organization's list couldn't be checked or changed (${code}); it was left as it was.`,
+        );
       },
     });
     for (const line of holdsLines(report)) io.out(line);
-    return report.failed > 0 || errors > 0 ? 1 : 0;
+    return report.failed > 0 || report.organizationsFailed > 0 || errors > 0 ? 1 : 0;
   } catch {
     io.err("The access holds couldn't be checked: the database couldn't be read.");
     return 1;

@@ -44,6 +44,7 @@ describe("npm run holds (T-034f)", () => {
       blocked: 0,
       failed: 0,
       unknownDay: 0,
+      organizationsFailed: 0,
     };
     expect(holdsLines(report)).toEqual([
       "Access holds checked.",
@@ -57,12 +58,17 @@ describe("npm run holds (T-034f)", () => {
       blocked: 1,
       failed: 1,
       unknownDay: 1,
+      organizationsFailed: 2,
     });
     expect(dry[0]).toBe("Dry run: nothing was changed.");
     expect(dry[1]).toContain("Would withdraw");
     expect(dry.join("\n")).toContain("Still held back, left withdrawn: 3 records.");
     expect(dry.join("\n")).toContain("another reason");
     expect(dry.join("\n")).toContain("Couldn't be checked or changed");
+    expect(dry.join("\n")).toContain(
+      "what is left of theirs is checked next time: 2 organizations.",
+    );
+    expect(dry.join("\n")).toContain("needs a reviewer's approval");
     expect(dry.at(-1)).toContain("time zone is no longer known");
   });
 });

@@ -25,6 +25,7 @@ import {
   migrate,
   openDatabase,
   readPublicRecord,
+  writeApprovalStep,
   sql,
   type Database,
   type Queryable,
@@ -581,5 +582,159 @@ describe("the access-holds pass (T-034f)", () => {
     });
     expect(await pass(w)).toMatchObject({ withdrawn: 0, unknownDay: 1 });
     expect(await stateOf(w, w.fonds.id)).toBe("published");
+  });
+
+  it("leaves a record for a person when a file was attached or removed since the pass withdrew it", async () => {
+    await ready();
+    const w = await world();
+    const made = ok(
+      await service.createAccession(
+        donors(w),
+        accessionInput(w, { records: [{ recordId: w.vase.id, label: "Vase" }] }),
+      ),
+    );
+    expect((await pass(w)).withdrawn).toBe(1);
+    // A scan attached while it is off the site (the file log's row, as the
+    // file store writes it): it writes no version of the record.
+    await s.owner.execute(sql`
+      INSERT INTO public.stored_file_events
+        (organization_id, id, kind, file_id, record_id, sha256, byte_size, actor)
+      VALUES (${w.org}::uuid, ${crypto.randomUUID()}::uuid, 'attached', ${crypto.randomUUID()}::uuid,
+              ${w.vase.id}::uuid, ${"ab".repeat(32)}, 10, ${actorOf(w.root)})`);
+    ok(
+      await service.updateAccession(
+        donors(w),
+        made.accession.id,
+        {
+          ...accessionInput(w, { records: [{ recordId: w.vase.id, label: "Vase" }] }),
+          deedStatus: "signed",
+        },
+        { expectedVersion: 1 },
+      ),
+    );
+    const report = await pass(w);
+    expect([report.published, report.blocked, report.failed]).toEqual([0, 1, 0]);
+    expect(await stateOf(w, w.vase.id)).toBe("withdrawn");
+    expect(await isPublic(w, w.vase.id)).toBe(false);
+  });
+
+  it("leaves publishing to the reviewer when the approval step is on (blocked, not failed)", async () => {
+    await ready();
+    const w = await world();
+    const input = accessionInput(w, { records: [{ recordId: w.vase.id, label: "Vase" }] });
+    const made = ok(await service.createAccession(donors(w), input));
+    expect((await pass(w)).withdrawn).toBe(1);
+    ok(await writeApprovalStep(s.owner, w.org, true, w.root));
+    ok(
+      await service.updateAccession(
+        donors(w),
+        made.accession.id,
+        { ...input, deedStatus: "signed" },
+        { expectedVersion: 1 },
+      ),
+    );
+    const errors: unknown[] = [];
+    const report = await applyAccessHolds(s.writer, {
+      apply: true,
+      organizationId: w.org,
+      onError: (e) => errors.push(e),
+    });
+    expect([report.published, report.blocked, report.failed]).toEqual([0, 1, 0]);
+    expect(errors).toEqual([]);
+    expect(await stateOf(w, w.vase.id)).toBe("withdrawn");
+  });
+
+  it("doesn't wait behind a locked record: it counts as failed and the rest go on", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await service.createAccession(
+        donors(w),
+        accessionInput(w, {
+          records: [
+            { recordId: w.vase.id, label: "Vase" },
+            { recordId: w.fonds.id, label: "Fonds" },
+          ],
+        }),
+      ),
+    );
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const isLocked = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const holder = s.owner.transaction(async (q) => {
+      await q.rows(sql`
+        SELECT 1 FROM public.records
+        WHERE organization_id = ${w.org}::uuid AND id = ${w.vase.id}::uuid FOR UPDATE`);
+      locked();
+      await held;
+    });
+    await isLocked;
+    const codes: string[] = [];
+    try {
+      const started = Date.now();
+      const report = await applyAccessHolds(s.writer, {
+        apply: true,
+        organizationId: w.org,
+        lockTimeoutMs: 200,
+        onError: (e) => codes.push(String((e as { code?: unknown }).code)),
+      });
+      expect(Date.now() - started).toBeLessThan(20_000);
+      expect(report.failed).toBe(1);
+      expect(codes).toEqual(["55P03"]);
+      // The fonds and the item below it were still withdrawn.
+      expect(report.withdrawn).toBe(2);
+    } finally {
+      release();
+      await holder;
+    }
+    expect(await stateOf(w, w.vase.id)).toBe("published");
+    expect((await pass(w)).withdrawn).toBe(1);
+  });
+
+  it("goes on to the other organizations when one's records can't be listed", async () => {
+    await ready();
+    const first = await world();
+    const second = await world();
+    for (const w of [first, second]) {
+      ok(
+        await service.createAccession(
+          donors(w),
+          accessionInput(w, { records: [{ recordId: w.vase.id, label: "Vase" }] }),
+        ),
+      );
+    }
+    // The first transaction after the list of organizations fails (the
+    // first organization's day): every other organization is still checked.
+    let calls = 0;
+    const flaky: Database = {
+      rows: (query) => s.writer.rows(query),
+      execute: (query) => s.writer.execute(query),
+      close: () => s.writer.close(),
+      transaction: (work) => {
+        calls += 1;
+        if (calls === 1) return Promise.reject(Object.assign(new Error("gone"), { code: "57P01" }));
+        return s.writer.transaction(work);
+      },
+    };
+    const codes: string[] = [];
+    const report = await applyAccessHolds(flaky, {
+      apply: true,
+      onError: (e) => codes.push(String((e as { code?: unknown }).code)),
+    });
+    expect(report.organizationsFailed).toBe(1);
+    expect(codes).toEqual(["57P01"]);
+    const states = [await stateOf(first, first.vase.id), await stateOf(second, second.vase.id)];
+    // Whichever of the two came first in ID order may be the one skipped;
+    // the other was withdrawn, and so is the first by the next pass.
+    expect(states.filter((x) => x === "withdrawn").length).toBeGreaterThanOrEqual(1);
+    const again = await applyAccessHolds(s.writer, { apply: true });
+    expect(again.organizationsFailed).toBe(0);
+    expect(await stateOf(first, first.vase.id)).toBe("withdrawn");
+    expect(await stateOf(second, second.vase.id)).toBe("withdrawn");
   });
 });

@@ -539,14 +539,16 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
           `Access restrictions: ${String(holds.published)} record(s) published again, ${String(holds.withdrawn)} withdrawn (see each record's history).`,
         );
       }
-      if (holds.failed > 0) {
+      if (holds.failed > 0 || holds.organizationsFailed > 0) {
         out(
-          `${String(holds.failed)} record(s) couldn't be checked for access restrictions; they'll be checked at the next start.`,
+          holds.failed > 0
+            ? `${String(holds.failed)} record(s) couldn't be checked for access restrictions; they'll be checked at the next start.`
+            : "Some records couldn't be checked for access restrictions; they'll be checked at the next start.",
         );
       }
       if (holds.unknownDay > 0) {
         out(
-          "Access restrictions weren't checked: your organization's time zone is no longer known. Pick it again in System settings.",
+          "Access restrictions weren't checked: your organization's time zone is no longer known to the database. Ask whoever looks after Oculus to set it again (the time zone setting isn't on a screen yet).",
         );
       }
     } catch {

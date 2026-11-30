@@ -182,3 +182,33 @@ export async function changedAboveSince(
         ) AS changed`);
   return row?.changed !== false;
 }
+
+/**
+ * Whether a file was attached to or removed from `recordId` since its
+ * version `version` was written (T-034f's review). A file change writes no
+ * record version, so the newest version alone can't show it; the public
+ * sites serve a published asset's files (D-131), and nobody decided to
+ * publish these. True also when that version can't be found. A file event
+ * is stamped by the clock and a version by its transaction's start, so an
+ * event of the withdrawal's own moment counts as after it.
+ */
+export async function filesChangedSince(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+  version: number,
+): Promise<boolean> {
+  const [row] = await db.rows<{ changed: boolean }>(sql`
+    WITH since AS (
+      SELECT recorded_at FROM public.record_versions
+      WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+        AND version = ${version}::integer
+    )
+    SELECT NOT EXISTS (SELECT 1 FROM since)
+        OR EXISTS (
+          SELECT 1 FROM public.stored_file_events e, since
+          WHERE e.organization_id = ${organizationId}::uuid AND e.record_id = ${recordId}::uuid
+            AND e.kind IN ('attached', 'removed') AND e.occurred_at >= since.recorded_at
+        ) AS changed`);
+  return row?.changed !== false;
+}
