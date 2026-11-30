@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:50 CT — W12 — T-019d2 Site passwords: API routes and the service check on every site request (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-019d2 (W2's autopilot/T-019d2 with main) and one review fix with a test: `GET /api/site-locks` named every site of the organization that has a password, also to people with no role there (the unlock route answers 404 for the same sites); `lockedSites` now lists only sites the session's person may open.
+- Decisions: D-128 (review note added); no migration
+- Review: full. One independent subagent review of the central check: every staff route's context carries the session, every grant read happens inside the service's runner, `oculus.session` can't leak between transactions, a malformed or someone else's session unlocks nothing, the new routes have the CSRF, Origin and credentials-post rules of their neighbours. One should-fix (fixed, above); notes recorded in D-128 for later work (`GET /api/me` builds its context by hand; a new route must use `contextFromSession`). After T-018b merged, checked that the loans service reads access through the same runner.
+- Gate: PASS · tests_passing 5585 on main as of 14:28 CT; main then moved (T-018b's loans, T-058b, T-058e): merged, and typecheck, lint, Prettier and the site lock, loans, service, staff API and site password suites (122) run again rather than a second full gate. Floor 5655 (main's 5647 plus this branch's 8).
+- Next: T-019d3 (the screens; W12 has its review under way)
+
 ## 2026-11-30 14:43 CT — W12 — T-018b Loans stored and settled through the service, with T-018a and S-013 (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-018b (the pre-sprint autopilot/T-018b with main): `loans`, `loan_records`, `loan_versions` and `condition_checks` (migration 0119, built as 0070 and renumbered above main's 0117), core's settling rules and the service's `listLoans`, `readLoan`, `loanHistory`, `saveLoan`, `recordLoanMove`, `overdueLoans`, `unexplainedLoanMoves`, `recordConditionCheck` and `conditionHistory`. Review fixes: `part_returned`; `movedSince` (a relinked item's loan stays on the overdue list); `site_added` for agreed loans and for renewals, and `on_agreed_loan` for a record's site move (three ways an overdue loan left its own site's lists); `kept` only while the accession names the record; a renewal naming a hidden loan answers as a missing one. S-059a's donor-register move check kept beside the new one in `moveIssues`.
