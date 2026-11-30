@@ -364,6 +364,12 @@ export type {
   EnrolmentDelivery,
 } from "./second-factor.js";
 export {
+  secondFactorKeyUse,
+  revokeLostKeySecondFactors,
+  MAX_KEPT_KEYS,
+} from "./second-factor-key-loss.js";
+export type { KeyLossResult } from "./second-factor-key-loss.js";
+export {
   loadSecretKeyring,
   isSecretKeyring,
   SecretKeyError,
@@ -533,6 +539,7 @@ export {
   readAccessionRecords,
   publishedBelow,
   readDonorContact,
+  recordsNamedWithSource,
   saveDonorContact,
   updateAccession,
 } from "./accessions.js";
@@ -564,3 +571,16 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+export {
+  SITE_PASSWORD_TABLE_PRIVILEGES,
+  WRONG_SITE_PASSWORD,
+  lockedSites,
+  readSiteProtection,
+  removeSitePassword,
+  setSitePassword,
+  siteUnlocked,
+  unlockSite,
+} from "./site-passwords.js";
+export type { SiteProtection, UnlockResult } from "./site-passwords.js";
+export { readPublicRecordFiles } from "./public-files.js";
+export type { PublicFile } from "./public-files.js";

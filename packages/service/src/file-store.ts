@@ -338,6 +338,25 @@ export interface FileStore {
     size: string,
     jpeg: Uint8Array | "none" | "timeout",
   ): Promise<void>;
+  /**
+   * A cached IIIF rendering (T-058c2): the JPEG of one listed tile or size
+   * of a content, by `key` (32 hex digits, made by the caller from the
+   * request's canonical form), or `undefined`. Kept per organization beside
+   * the copies (`iiif/<2 hex>/<sha256>/<key>.jpg`), checked as thumbnails
+   * are, and moved to the trash with the content.
+   */
+  readIiifImage(
+    organizationId: OrganizationId,
+    sha256: string,
+    key: string,
+  ): Promise<Uint8Array | undefined>;
+  /** Caches a IIIF rendering: written to a temporary file, then renamed into place. */
+  writeIiifImage(
+    organizationId: OrganizationId,
+    sha256: string,
+    key: string,
+    jpeg: Uint8Array,
+  ): Promise<void>;
   /** The organizations with a folder here. */
   organizations(): Promise<readonly OrganizationId[]>;
   /** The contents stored for an organization (their hashes). */
@@ -612,6 +631,17 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
 
   /** The largest cached thumbnail read back (a sanity bound; they are far smaller). */
   const MAX_THUMBNAIL_BYTES = 4 * MIB;
+  /** The largest cached IIIF rendering read back (3,000 × 3,000 at most: far smaller as JPEG). */
+  const MAX_IIIF_BYTES = 16 * MIB;
+  /** A IIIF cache key: 32 hex digits, never a client's text. */
+  const IIIF_KEY = /^[0-9a-f]{32}$/;
+
+  function iiifParts(organizationId: OrganizationId, sha256: string, key: string): string[] {
+    organizationDir(organizationId);
+    if (!isSha256Hex(sha256)) throw new TypeError("Not a SHA-256.");
+    if (!IIIF_KEY.test(key)) throw new TypeError("Not a IIIF cache key.");
+    return [organizationId, "iiif", sha256.slice(0, 2), sha256];
+  }
 
   /**
    * Makes (if needed) and checks each folder from the root down: a real
@@ -718,6 +748,35 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       mtimeMs: Number(info.mtimeNs / 1000n) / 1000,
       size: Number(info.size),
     });
+  }
+
+  /** Moves a content's cached IIIF renderings (T-058c2) into its trash folder. */
+  async function moveIiifImages(
+    organizationId: OrganizationId,
+    sha256: string,
+    bin: string,
+  ): Promise<void> {
+    const folder = await existingFolder(organizationId, "iiif", sha256.slice(0, 2), sha256);
+    if (folder === undefined) return;
+    // A late rendering may have taken itself out and removed the emptied
+    // folder since it was found: then there is nothing to move.
+    const entries = await readdir(folder, { withFileTypes: true }).catch((error: unknown) => {
+      if ((error as { code?: unknown }).code === "ENOENT") return [];
+      throw error;
+    });
+    for (const entry of entries) {
+      if (!entry.isFile() || !/^[0-9a-f]{32}\.jpg$/.test(entry.name)) continue;
+      try {
+        await rename(join(folder, entry.name), join(bin, `iiif-${entry.name}`));
+      } catch (error) {
+        // A rendering placed after its copy left takes itself back out
+        // (writeIiifImage): gone already is fine.
+        if ((error as { code?: unknown }).code !== "ENOENT") throw error;
+      }
+    }
+    // The emptied folder goes too, so a purged file's hash isn't left as a
+    // folder name (Stage 2 review). One that isn't empty stays.
+    await rmdir(folder).catch(() => undefined);
   }
 
   /** Moves a content's cached thumbnails (every size and version) into its trash folder. */
@@ -1038,6 +1097,60 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
         return { timedOutAt: info.mtimeMs };
       }
       return undefined;
+    },
+
+    async readIiifImage(organizationId, sha256, key) {
+      const parts = iiifParts(organizationId, sha256, key);
+      const folder = await existingFolder(...parts);
+      if (folder === undefined) return undefined;
+      const file = join(folder, `${key}.jpg`);
+      if (!(await plainFile(file))) return undefined;
+      const bytes = await readStart(file, MAX_IIIF_BYTES + 1).catch(() => undefined);
+      if (
+        bytes !== undefined &&
+        bytes.length >= 4 &&
+        bytes.length <= MAX_IIIF_BYTES &&
+        bytes[0] === 0xff &&
+        bytes[1] === 0xd8
+      ) {
+        return bytes;
+      }
+      return undefined;
+    },
+
+    async writeIiifImage(organizationId, sha256, key, jpeg) {
+      const parts = iiifParts(organizationId, sha256, key);
+      if (jpeg.length < 4 || jpeg.length > MAX_IIIF_BYTES) throw new RangeError("Not a rendering.");
+      const incoming = await safeFolder(organizationId, "incoming");
+      const folder = await safeFolder(...parts);
+      const temporaryPath = join(incoming, `${randomBytes(16).toString("hex")}.part`);
+      const handle = await open(
+        temporaryPath,
+        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+        0o600,
+      );
+      let placed = false;
+      try {
+        try {
+          await writeAll(handle, jpeg);
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
+        await rename(temporaryPath, join(folder, `${key}.jpg`));
+        placed = true;
+      } finally {
+        if (!placed) await rm(temporaryPath, { force: true });
+      }
+      // A rendering finished after its copy was trashed (a purge ran while
+      // it was made) mustn't stay behind with nothing to remove it: if the
+      // copy is gone now, it takes itself out (Stage 2 review). The trash
+      // moves the copy before the renderings, so a rendering placed before
+      // that check is moved with them.
+      if ((await lstat(pathFor(organizationId, sha256)).catch(() => undefined)) === undefined) {
+        await rm(join(folder, `${key}.jpg`), { force: true });
+        await rmdir(folder).catch(() => undefined);
+      }
     },
 
     async writeThumbnail(organizationId, sha256, size, jpeg) {
@@ -1388,6 +1501,7 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
         throw error;
       }
       await moveThumbnails(organizationId, sha256, bin);
+      await moveIiifImages(organizationId, sha256, bin);
       await syncDirectory(bin);
       await syncDirectory(folder);
       return "trashed";

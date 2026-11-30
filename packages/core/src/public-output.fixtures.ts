@@ -22,7 +22,9 @@ import {
   type RecordKind,
   type AccessionRegister,
   type OrganizationId,
+  type TemplateRegistry,
 } from "./index.js";
+import { registryOf } from "./template-registry.fixtures.js";
 
 export const T = "2026-11-20T16:05:00.000Z";
 /** The one organization every fixture belongs to. */
@@ -106,7 +108,16 @@ export function record(
   extra: Readonly<Record<string, unknown>> = {},
   id: RecordId = newRecordId(),
 ): CatalogRecord {
-  const base = { id, title, organizationId: ORG, createdAt: T, updatedAt: T, fields };
+  // Every record names its template (T-012b); the fixtures' is TPL ("out").
+  const base = {
+    id,
+    title,
+    organizationId: ORG,
+    templateKey: "out",
+    createdAt: T,
+    updatedAt: T,
+    fields,
+  };
   const byKind: Record<RecordKind, Record<string, unknown>> = {
     object: {},
     archival_unit: { level: "item" satisfies ArchivalLevel },
@@ -192,7 +203,7 @@ export function effectiveOf(
 ): EffectiveRecord {
   // With the identifier checker, so public-type numbers reach the view
   // (D-022), and the records' identifiers, which hold them (D-038).
-  const result = effectiveRecord(id, records, () => tpl, {
+  const result = effectiveRecord(id, records, registryOf(tpl), {
     checkers: checkers,
     identifiers: identifiersFor(records),
   });
@@ -283,16 +294,17 @@ export function accessionsFor(viewOrEffective: unknown): AccessionRegister {
  */
 export function nowOf(viewOrEffective: unknown): {
   readonly records: readonly CatalogRecord[];
-  readonly templateFor: (record: CatalogRecord) => FieldTemplate | undefined;
+  readonly templateFor: TemplateRegistry;
 } {
   const view = isEffectiveRecord(viewOrEffective)
     ? publicView(viewOrEffective as EffectiveRecord)
     : viewOrEffective;
   const origin = publicViewOrigin(view);
-  if (origin === undefined) return { records: [], templateFor: () => undefined };
-  const templates = new Map(origin.chain.map((step) => [step.record.id, step.template]));
+  if (origin === undefined) return { records: [], templateFor: registryOf() };
+  // One template per key (the chain's records name them, D-029).
+  const templates = new Map(origin.chain.map((step) => [step.template.key, step.template]));
   return {
     records: origin.chain.map((step) => step.record),
-    templateFor: (r) => templates.get(r.id),
+    templateFor: registryOf(...templates.values()),
   };
 }
