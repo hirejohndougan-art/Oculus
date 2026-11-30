@@ -29,7 +29,10 @@
  * count (S-060d): a site's 65,536 /64s share it. `public` counts a public
  * site's record reads per client address (T-050d, D-100). `import` counts
  * EAD dry runs and imports per session (T-059c3, D-142): each reads and
- * plans a whole file of up to 50 MiB.
+ * plans a whole file of up to 50 MiB. `iiif` counts a public site's IIIF
+ * Image API requests per client address (S-089b1): a deep-zoom viewer asks
+ * for a screenful of tiles at every move, which must not use up the record
+ * pages' limit, nor they its.
  */
 export type RateBucket =
   | "read"
@@ -41,7 +44,8 @@ export type RateBucket =
   | "public"
   | "oai"
   | "ead"
-  | "import";
+  | "import"
+  | "iiif";
 
 export type RateLimits = Readonly<Record<RateBucket, number>>;
 
@@ -62,6 +66,11 @@ export const DEFAULT_RATE_LIMITS: RateLimits = Object.freeze({
   ead: 6,
   // EAD dry runs and imports (T-059c3): each holds a whole file in memory.
   import: 6,
+  // IIIF image requests (S-089b1): about 20 tiles a view, a move every
+  // second or two; each reads the record's public output and the files'
+  // list and, at most, queues a decode (the decoder's own share per
+  // address is public-api.ts's).
+  iiif: 900,
 });
 
 const WINDOW_MS = 60_000;

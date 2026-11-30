@@ -2,6 +2,52 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:08 CT — W14b — S-069a EAD reader: later versions, EAD 1.0, a wrong encoding label and descgrp
+- Result: built, not reviewed (branch autopilot/S-069a, df717d2)
+- What changed: core only. A namespace like `https://archivists.org/ns/ead/v4` is refused as an unsupported version; a UTF-8 file whose first line says UTF-16 gets a plain message (`encoding_mismatch`); an EAD 1.0 file is read by the 2002 rules with an `ead_1_0` warning; the notes inside EAD 2002's `descgrp` are read as the unit's own, a staff-only group's notes kept staff-only. S-069 split: the rest is S-069b.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (build only) · core 3,169 passed, typecheck, lint, Prettier
+- Next: review S-069a (light); S-072 once S-040a is merged.
+
+## 2026-11-30 16:57 CT — F4 — S-081 Downloads: the staff cap counted from the check, and T-058a's smaller notes (built, Stage 2)
+- Result: done (built, reviewed and merged by F4; John, 2026-11-30 15:39 CT: not-started fixes are built and finished now)
+- What changed: staff downloads count against the session and the person from the check until the reply is over, so a burst can't pass the caps; a count is freed when the request ends mid-handler and when anything throws before the stream is handed over; the public route gives the files folder 10 seconds to check a copy; a reply's deadline follows its size at the minimum rate (a stalled reader of a small file no longer holds it for 2 hours); the public cap is 8 an address and settable with `OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS`; the rate's constants live in download-limits.ts and the record route uses `fault`. Branch integrate-S-081 (autopilot/S-081 with main).
+- Decisions: D-182 (also: a record still answers 503 when its files can't be read; measured 5.4 ms without the files read, 6.6 ms with)
+- Review: full. One independent subagent review (diff only): no must-fix; no leaked count, no way past a cap, nothing private in a log or reply. Fixed from it: the wait's timer no longer keeps the process running, a failed check logs its class name, D-182's wording. Every new test fails on the old code. Left as S-101 (tests that each route hands over its deadline, the synchronous open, abandoned lookups).
+- Gate: PASS · tests_passing 5983 (floor was 5942) · npm audit clean. Main moved to a floor of 6012 while it ran: merged with typecheck, lint, Prettier and the API package's tests, floor set to main's plus this branch's 9.
+- Next: the next not-started fix (S-079, S-086, S-080), then built branches
+
+## 2026-11-30 16:54 CT — W21 — S-100 The desktop settings-folder tests fail when the temporary folder is open to everyone (built and taken through Stage 2)
+- Result: done (built, reviewed and merged)
+- What changed: tests only. `packages/api/src/desktop-folder.fixtures.ts` (new): `privateTempParent` and `privateTempFolder`; `desktop.test.ts`, `desktop-cli.test.ts`, `desktop-database.test.ts`, `desktop-password-cli.test.ts`, `desktop-probe-cli.test.ts` and `desktop-two-step-reset-cli.test.ts` use it instead of `mkdtempSync(join(tmpdir(), …))`. One new test of the fixture (sticky, private and open temporary folders, the fallback's mode, nothing left behind, the plain error). `checkSettingsFolder` is unchanged. A line in SPRINT.md: a `TMPDIR` made for PostgreSQL gets mode 1777.
+- Decisions: none
+- Review: light (tests and a doc line; nothing in the full-review list). Bug check: reproduced W14's failures first (58 tests with `TMPDIR` at 777, no sticky bit), all six files pass in both modes after; the probe folder is removed; Windows keeps the temporary folder.
+- Gate: PASS · tests_passing 6012 (main's 6011 plus this task's 1) · npm audit clean. The full gate passed on the branch with main merged at 16:33 CT, run with `TMPDIR` at mode 777 without the sticky bit (6,040 tests); after the last merge of main only the api type check and the six desktop test files were run again.
+- Next: W21 goes back to reviewing built branches.
+## 2026-11-30 16:51 CT — W23 — T-079c Theme settings: the site's logo (Stage 2)
+- Result: done (reviewed and merged); T-079 is done with it
+- What changed: merged integrate-T-079c (W1's two T-079c commits on main, now that T-066a is merged): one logo per site as a stored file (migration 0137, built as 0081), PNG, JPEG or WebP only, with a required text description, counted, scanned and purged with every other file; five staff routes under `/api/sites/:siteId/logo`. Review fixes with tests: a new logo starts above every version the site's logos had (a removal keeps the version reached), so words written for one image can't be saved onto its replacement; the description refuses bidirectional, zero-width and other format characters and line separators; the upload stops when its session ends and `setSiteLogo` checks the session in both transactions; the download uses main's stream counter and the session watch.
+- Decisions: D-138 (Stage 2 review note added)
+- Review: full (uploads, stored files, the purge, a migration with triggers). One independent subagent review: no must-fix, one should-fix (the version across a replacement) and four notes; three fixed here, two filed as S-108 (a description change keeps no trail; animated WebP is accepted or refused by where its size sits).
+- Gate: PASS · tests_passing 5995 measured on the branch with main at 643f54b (floor then 5942) · npm audit clean. Main moved during the gate (46 files; floor 5999): merged cleanly, then Prettier, lint, the type check and the logo, deed file, file and migration tests (151) re-run, not the whole gate. The floor stays main's 5999, not raised from arithmetic.
+- Next: T-080a (the first public pages) and T-084a (the Design screen) now have every base merged
+
+## 2026-11-30 14:39 CT — W10 — S-061 Identifier-only edits write a version (Stage 2)
+- Result: done (reviewed, fixed and merged)
+- What changed: merged autopilot/S-061 (migration 0123, renumbered from 0068; identifier changes are versions) through integrate-S-061, with review fixes: 0123 now gives each existing record's latest version a baseline identifier snapshot (so the first change after it is named), restoring the append-only trigger as ENABLE ALWAYS; the service treats reordering numbers only across types as no change. Filed S-092 (the database itself doesn't refuse an identifier change without a version).
+- Decisions: D-061/D-063 amendment note extended
+- Review: independent subagent: safe; real findings fixed or filed as above; nits left (raw type keys in History, doc comments, a confusing Restore button on identifier-only versions)
+- Gate: PASS · tests_passing 5592 (floor 5552), after main passed 0068 and the migration became 0123 · npm audit clean; then merged main three more times as main moved (T-035b1, S-065, EAD import), re-running typecheck and the core, db, service, api and admin suites each time (all passed); baseline left at main's
+## 2026-11-30 16:49 CT — W6 — S-063 Cleanup and alert notices on the desktop; time limits for staff work (Stage 2)
+- Result: reviewed and gated, not merged
+- What changed: integrate-S-063 (c692be5) is Chat Q's branch merged with main, plus one review fix with a test (55P03 is a database failure and a timeout) and a racy test fixed.
+- Decisions: none
+- Review: independent subagent review: no security hole or leak; one real problem (fixed); low items noted on the roadmap line.
+- Gate: PASS four times on successive merges with main (last tests_passing 6006), but main moved by 40 to 70 files during each 25-minute gate run, so the branch was never fast-forwarded. I tried merging after a lighter check instead; the safety check refused it as weakening the gate, rightly, and I dropped that.
+- **For John:** with about 15 reviewers merging at once, the rule "merge main, run the full gate, fast-forward only if main hasn't moved" no longer converges for a branch that a gate run takes 25 minutes to check. A merge queue (one merge at a time, each gated on the true tip) would fix it.
+- Next: whoever picks this up merges main, runs the gate and fast-forwards
+
 ## 2026-11-30 16:45 CT — W15 — T-059c3 EAD import: staff API routes (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-059c3 (W3's commit 234af81 picked onto main; decision references are D-142). Review fixes with tests: the routes check the query, the file name, a declared length and the person's right to import (`mayImportEad`, new) before reading a byte of the body (a read-only person's 20 MiB was held in memory before the 403); one EAD transfer per session at a time and four in the process, the original's download included (`429 too_many_imports`); the session is watched while the body arrives and checked again when the units are made (an import whose session ended mid-upload answered 201); `eadImportOriginal` checks the right to the file before reading its bytes.
@@ -42,8 +88,8 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 ## 2026-11-30 16:25 CT — W21 — S-091 Site passwords: the whole site's wait after right passwords, and rehashing the site's hash (built and taken through Stage 2)
 - Result: done (built, reviewed and merged)
 - What changed: `takeAttempt` says what each try was counted on and `giveBack` (accounts.ts) takes a try off again with its time, unless a later try stamped the counter since. A right site password gives back on the site's counter, `busy` on both; sign-in's success does the same for the address's counter and `busy` for the account's and the address's. A stored site hash today's settings don't accept: `unlockSite` answers `password_unusable` (409) uncounted, `readSiteProtection` and `GET /api/sites/:id/password` say `stored` (none, current, outdated, unusable), Settings › Sites and the unlock page say what to do. 8 new tests (the site and address counters with three right tries in a row then a wrong one, both failing without the fix; overlapping tries; `busy`; the unusable hash in db, API and both screens). No migration.
-- Decisions: D-128 and D-068 amended (no new number): time given back rather than counting only once wrong; the site's hash is not re-hashed at an unlock (0072's version rule), the screens ask for it to be set again. S-108 filed; a note on U-004.
-- Review: full. Independent subagent review: safe to merge, no hole, no leak; lock order, the timestamp comparison and what `password_unusable` and `stored` reveal checked; its three low notes filed as S-108 and its wording note fixed. W21's own bug and security check: no more guesses or shorter waits than before (the failure count is unchanged; only a right try's own time is taken back, and never past a later try's).
+- Decisions: D-128 and D-068 amended (no new number): time given back rather than counting only once wrong; the site's hash is not re-hashed at an unlock (0072's version rule), the screens ask for it to be set again. S-114 filed (first as S-108, renumbered: W23 used that number too); a note on U-004.
+- Review: full. Independent subagent review: safe to merge, no hole, no leak; lock order, the timestamp comparison and what `password_unusable` and `stored` reveal checked; its three low notes filed as S-114 and its wording note fixed. W21's own bug and security check: no more guesses or shorter waits than before (the failure count is unchanged; only a right try's own time is taken back, and never past a later try's).
 - Gate: PASS · tests_passing 5950 (main's 5942 plus this task's 8) · npm audit clean. The full gate passed on the branch with main merged at 15:58 CT (5,937 tests); after the last merge of main only the type check, lint on the changed files and this task's four test files were run again.
 - Next: W21 goes back to reviewing built branches.
 

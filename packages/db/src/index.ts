@@ -662,6 +662,21 @@ export {
   waitingFileHoldsOf,
 } from "./file-holds.js";
 export type { FileHold, FileHoldChange, FileHoldState, WaitingFileHold } from "./file-holds.js";
+export {
+  LOGO_DESCRIPTION_MAX,
+  LOGO_MAX_BYTES,
+  LOGO_MAX_SIDE,
+  LOGO_TYPES,
+  SITE_LOGO_TABLE_PRIVILEGES,
+  deleteSiteLogo,
+  insertSiteLogo,
+  insertSiteLogoEvent,
+  isLogoDescription,
+  nextSiteLogoVersion,
+  readSiteLogo,
+  updateSiteLogoDescription,
+} from "./site-logos.js";
+export type { SiteLogo } from "./site-logos.js";
 
 export {
   MAX_PUBLIC_FINDING_AID_UNITS,
