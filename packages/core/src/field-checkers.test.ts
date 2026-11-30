@@ -78,6 +78,7 @@ function record(fields: Record<string, unknown>): CatalogRecord {
     id: ID,
     title: "Dickinson Station and Park",
     organizationId: ORG,
+    templateKey: "sample",
     createdAt: T,
     updatedAt: T,
     fields,
@@ -339,6 +340,7 @@ describe("a record that passes its template can be published (rights)", () => {
     const t = template([field({ key: "rights", label: "Rights", kind: "rights", required: true })]);
     const made = createRecord({
       organizationId: ORG,
+      templateKey: "sample",
       kind: "object",
       title: "Invented lantern",
       fields: { rights: { uri: INC, note: "Rights holder unknown." } },
