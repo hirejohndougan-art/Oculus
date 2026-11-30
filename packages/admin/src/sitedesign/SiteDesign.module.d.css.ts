@@ -11,6 +11,10 @@ declare const styles: {
   readonly logoForm: string;
   readonly logoImage: string;
   readonly logoNow: string;
+  readonly mediaDetails: string;
+  readonly mediaImage: string;
+  readonly mediaItem: string;
+  readonly mediaList: string;
   readonly menu: string;
   readonly menuList: string;
   readonly menuRow: string;

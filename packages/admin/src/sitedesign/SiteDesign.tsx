@@ -1,5 +1,5 @@
 /**
- * A site's Design (T-084a, D-025, D-132, D-135, D-138): one page with six
+ * A site's Design (T-084a, D-025, D-132, D-135, D-138): one page with seven
  * tabs, for the site's managers and system managers (the server decides:
  * anyone else's `GET /api/sites/:id/theme` is 404, and the page says so).
  *
@@ -18,6 +18,8 @@
  * - **Page templates** (T-084e): each kind of page's layout.
  * - **Headers and Footers** (T-084f1, D-161): the site's one header and
  *   one footer as blocks, saved as a draft; HeadersFootersTab.tsx.
+ * - **Media** (T-088e3, D-171): the site's own images, added, described and
+ *   removed at once (files, like the logo, aren't drafted); MediaTab.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
  *   the live settings; a bar above the tabs says what isn't published yet
@@ -43,6 +45,7 @@ import { MenusTab, siteMenusKey } from "./MenusTab";
 import { StarterThemes } from "./StarterThemes";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
+import { MediaTab } from "./MediaTab";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -72,6 +75,7 @@ export const TABS = [
   { path: "theme-settings", label: "Theme settings" },
   { path: "page-templates", label: "Page templates" },
   { path: "headers-footers", label: "Headers and Footers" },
+  { path: "media", label: "Media" },
 ] as const;
 
 export function siteThemeKey(siteId: string) {
@@ -172,6 +176,8 @@ export function SiteDesign() {
           current={drafts.data.draft.theme?.settings ?? theme.data.settings}
           draft={drafts.data.draft.theme?.settings ?? null}
         />
+      ) : known.path === "media" ? (
+        <MediaTab siteId={siteId} />
       ) : (
         <HeadersFootersTab
           siteId={siteId}

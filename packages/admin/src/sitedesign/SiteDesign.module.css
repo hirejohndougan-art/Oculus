@@ -75,6 +75,40 @@
   gap: 12px;
   max-width: 520px;
 }
+.mediaList {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mediaItem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.mediaItem:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.mediaImage {
+  max-width: min(240px, 100%);
+  max-height: 180px;
+  width: auto;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-soft);
+}
+.mediaDetails {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .fileLabel {
   display: flex;
   flex-direction: column;
