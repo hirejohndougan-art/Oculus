@@ -361,6 +361,16 @@ describe("a published asset's files on its public host", () => {
     const r = await get(plain, `/iiif/${ids.images ?? ""}/manifest`);
     expect(r.statusCode, r.body).toBe(200);
     expect(r.headers["content-type"]).toBe("application/ld+json; charset=utf-8");
+    // Any page may fetch it (T-058f); the record and its files stay same-origin.
+    expect(r.headers["access-control-allow-origin"]).toBe("*");
+    expect(
+      (await get(plain, `/records/${ids.images ?? ""}`)).headers["access-control-allow-origin"],
+    ).toBeUndefined();
+    expect(
+      (await get(plain, `/records/${ids.images ?? ""}/files/${ids.png1 ?? ""}`)).headers[
+        "access-control-allow-origin"
+      ],
+    ).toBeUndefined();
     const manifest = r.json<Record<string, unknown>>();
     const base = `${PUBLIC}/iiif/${ids.images ?? ""}`;
     expect(manifest).toMatchObject({
@@ -406,6 +416,7 @@ describe("a published asset's files on its public host", () => {
     ] as const) {
       const r = await get(server, url);
       expect([url, r.statusCode, r.body]).toEqual([url, 404, unknown.body]);
+      expect(r.headers["access-control-allow-origin"]).toBeUndefined();
     }
     expect((await get(plain, `/iiif/${ids.images ?? ""}/manifest`, "localhost")).statusCode).toBe(
       404,
