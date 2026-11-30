@@ -25,7 +25,6 @@
  * database `npm run desktop:database` made still needs its setup questions,
  * 4 another start is still starting or busy (nothing done; a message to read).
  */
-import { spawn as nodeSpawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -55,6 +54,10 @@ import { buildAdminServer } from "./admin-server.js";
 import {
   appWindowArgs,
   chooseDatabaseUrl,
+  defaultOpenDefault,
+  defaultOpenWindow,
+  openOnRunning,
+  type WindowProcess,
   choosePort,
   DEFAULT_DESKTOP_PORT,
   DesktopError,
@@ -76,12 +79,7 @@ import { ORIGINS_ENV } from "./origin.js";
 
 type Line = (line: string) => void;
 
-/** The window's process, as much of it as the launcher uses. */
-export interface WindowProcess {
-  once(event: "exit", listener: () => void): unknown;
-  once(event: "error", listener: (error: Error) => void): unknown;
-  kill(): unknown;
-}
+export type { WindowProcess } from "./desktop.js";
 
 export interface DesktopOptions {
   env: Env;
@@ -101,23 +99,6 @@ export interface DesktopOptions {
   adminDir?: string;
   /** A window that exits sooner than this (ms) was handed to another browser (default 3000). */
   handOffMs?: number;
-}
-
-function defaultOpenWindow(command: string, args: readonly string[]): WindowProcess {
-  return nodeSpawn(command, args, { stdio: "ignore", windowsHide: false });
-}
-
-/** Opens `url` (always our own `http://127.0.0.1:<port>/`) in the default browser. */
-function defaultOpenDefault(url: string): void {
-  const [command, args] =
-    process.platform === "win32"
-      ? ["explorer.exe", [url]]
-      : process.platform === "darwin"
-        ? ["open", [url]]
-        : ["xdg-open", [url]];
-  const child = nodeSpawn(command, args, { stdio: "ignore", detached: true });
-  child.on("error", () => undefined);
-  child.unref();
 }
 
 function defaultStopRequested(): Promise<void> {
@@ -187,7 +168,7 @@ async function sealingKeyIds(db: Database): Promise<string[]> {
  * so an update can be undone with `db:restore`. Returns false, having said
  * why, if the backup couldn't be made: nothing is migrated then.
  */
-async function backupBeforeUpdate(
+export async function backupBeforeUpdate(
   db: Database,
   connectionString: string,
   folder: string,
@@ -250,7 +231,7 @@ async function backupBeforeUpdate(
 }
 
 /** Whether two connections reach the same database on the same running server. */
-async function sameDatabase(a: Database, b: Database): Promise<boolean> {
+export async function sameDatabase(a: Database, b: Database): Promise<boolean> {
   const where = sql`SELECT current_database() AS d, pg_postmaster_start_time()::text AS t,
                            current_setting('port') AS p`;
   const [x] = await a.rows<{ d: string; t: string; p: string }>(where);
@@ -366,18 +347,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       return 1;
     }
     out(`Oculus is already running at ${lock.lock.url}. Opening another window on it.`);
-    const browser = findBrowser();
-    const address = lock.lock.url;
-    if (browser === undefined) openDefault(address);
-    else {
-      try {
-        openWindow(browser, appWindowArgs(address, profile)).once("error", () => {
-          openDefault(address);
-        });
-      } catch {
-        openDefault(address);
-      }
-    }
+    openOnRunning(lock.lock.url, profile, findBrowser, openWindow, openDefault);
     return 0;
   }
   const { setUrl, release } = lock;
@@ -453,7 +423,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       const known = knownKeyIds(key, env);
       if (sealedWith.some((id) => !known.has(id))) {
         err(
-          `The secret key in use (${env[SECRET_KEY_VARIABLE] ? "OCULUS_SECRET_KEY" : join(folder, "secret-key")}) isn't the one people's two-step sign-in was set up with. Put the right key back from your backup; starting with this one would lock them out.`,
+          `The secret key in use (${env[SECRET_KEY_VARIABLE] ? "OCULUS_SECRET_KEY" : join(folder, "secret-key")}) isn't the one people's two-step sign-in was set up with. Put the right key back from your backup; starting with this one would lock them out. If it's truly lost, "npm run desktop:two-step-reset" (on Windows "node packages\\api\\dist\\desktop-two-step-reset-cli.js") resets everyone's two-step sign-in; see DESKTOP.md.`,
         );
         return 1;
       }

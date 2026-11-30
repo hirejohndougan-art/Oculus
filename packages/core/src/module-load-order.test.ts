@@ -33,6 +33,7 @@ describe("module load order", () => {
       id: "3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c",
       title: "Postcard",
       organizationId: ORG,
+      templateKey: "t",
       createdAt: "2026-11-20T16:05:00.000Z",
       updatedAt: "2026-11-20T16:05:00.000Z",
       fields: { genre: { label: "Postcards", vocabulary: "local", uri: "https://example.org/x" } },

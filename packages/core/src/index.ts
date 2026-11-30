@@ -318,8 +318,6 @@ export type {
   EffectiveOptions,
   PublicField,
   PublicRecord,
-  TemplateLookup,
-  TemplateSource,
   RecordLookup,
 } from "./effective.js";
 
@@ -782,3 +780,34 @@ export type {
   IiifRendering,
   ImageSize,
 } from "./iiif-image.js";
+export {
+  validateDeedTemplate,
+  deedApprovalProblems,
+  mergeFieldsIn,
+  deedLinksIn,
+  DEED_TEMPLATE_FORMAT,
+  DEED_TEMPLATE_FORMAT_VERSION,
+  DEED_MERGE_FIELDS,
+  STAFF_ONLY_MERGE_FIELDS,
+  DEED_SIGNERS,
+  GIVING_SIGNERS,
+  DEED_BLOCK_TYPES,
+  DEED_ITEM_COLUMNS,
+  DEED_CLAUSES,
+  DEED_LINK_TARGETS,
+  MAX_DEED_SECTIONS,
+  MAX_DEED_BLOCKS,
+  MAX_DEED_TEXT_LENGTH,
+  MAX_DEED_OPTIONS,
+} from "./deed-templates.js";
+export type {
+  DeedTemplate,
+  DeedSection,
+  DeedBlock,
+  DeedBlockType,
+  DeedCondition,
+  DeedLink,
+  DeedOption,
+  DeedSigner,
+  DeedMergeField,
+} from "./deed-templates.js";
