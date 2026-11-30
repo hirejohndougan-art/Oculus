@@ -34,6 +34,7 @@ import { FILE_SCAN_TABLE_PRIVILEGES } from "./file-scans.js";
 import { ACCESSION_TABLE_PRIVILEGES } from "./accessions.js";
 import { ACCESSION_FILE_TABLE_PRIVILEGES } from "./accession-files.js";
 import { SITE_LOGO_TABLE_PRIVILEGES } from "./site-logos.js";
+import { DEED_FORM_LINK_TABLE_PRIVILEGES } from "./deed-form-links.js";
 import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
 import { sql } from "./sql.js";
@@ -139,6 +140,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // log append-only.
   deed_form_files: ["INSERT", "UPDATE", "DELETE"],
   deed_form_file_events: ["INSERT"],
+  // Links that open the deed form for one donor (T-067d1, D-160): made,
+  // then used or revoked once (0099's trigger); never deleted.
+  ...DEED_FORM_LINK_TABLE_PRIVILEGES,
   // Themes and each site's theme settings (T-079a, D-135): installed and
   // installed again (UPDATE also for the lock a site's save takes), chosen
   // and adjusted; never deleted by the writer.

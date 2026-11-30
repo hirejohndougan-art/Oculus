@@ -658,3 +658,14 @@ export {
   submissionFileById,
 } from "./deed-form-files.js";
 export type { DeedFormFile, NewDeedFormFile } from "./deed-form-files.js";
+export {
+  DEED_FORM_LINK_TABLE_PRIVILEGES,
+  MAX_LISTED_DEED_FORM_LINKS,
+  insertDeedFormLink,
+  listDeedFormLinks,
+  readDeedFormLink,
+  readLinkedDeedFormSource,
+  revokeDeedFormLink,
+  useDeedFormLink,
+} from "./deed-form-links.js";
+export type { DeedFormLink, LinkedDeedFormSource } from "./deed-form-links.js";
