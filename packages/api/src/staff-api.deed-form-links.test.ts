@@ -99,11 +99,6 @@ async function call(method: string, url: string, c: Call = {}) {
   return { status: res.statusCode, json: json as Record<string, unknown>, res };
 }
 
-function shape(r: Awaited<ReturnType<typeof call>>) {
-  const headers = { ...r.res.headers };
-  delete headers.date;
-  return { status: r.status, body: r.res.body, headers };
-}
 
 const linkCount = async () =>
   ((await call("GET", "/api/deed-form-links", { as: "donor" })).json.links as unknown[]).length;
