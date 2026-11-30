@@ -2,6 +2,39 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:43 CT — W12 — T-018b Loans stored and settled through the service, with T-018a and S-013 (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-018b (the pre-sprint autopilot/T-018b with main): `loans`, `loan_records`, `loan_versions` and `condition_checks` (migration 0119, built as 0070 and renumbered above main's 0117), core's settling rules and the service's `listLoans`, `readLoan`, `loanHistory`, `saveLoan`, `recordLoanMove`, `overdueLoans`, `unexplainedLoanMoves`, `recordConditionCheck` and `conditionHistory`. Review fixes: `part_returned`; `movedSince` (a relinked item's loan stays on the overdue list); `site_added` for agreed loans and for renewals, and `on_agreed_loan` for a record's site move (three ways an overdue loan left its own site's lists); `kept` only while the accession names the record; a renewal naming a hidden loan answers as a missing one. S-059a's donor-register move check kept beside the new one in `moveIssues`.
+- Decisions: D-118 amended (the Stage 2 review's entry)
+- Review: full. Round 1 (independent subagent): three should-fix (a loan with an unsettled item read `returned`; a two-site cataloger could take an overdue loan off a site's lists by adding another site's record; an item relinked to back-dated moves closed the loan with the record still here) and three low. Round 2 on the fixes: my first fix for the relink refused the edit and could block an honest late link for good, so it became a flag and an overdue listing; two more ways to hide a loan from its site (a renewal on a two-site loan, moving the lender's record to another site) closed. Every fix has a test that fails without it. Not re-reviewed a third time (the rule is once). Left for T-076, on its roadmap line: who reads valuations (a question for John, not blocking), a check's `loanId`, `returned` for a renewed-only loan, closed loans and site moves, currency codes.
+- Gate: PASS three times on the branch, the last on its merge with main at 137c56d0 · tests_passing 5439 there (main's floor 5344 plus this branch's 95). Main then moved again (to 5552, with code) while the gate ran, as it did each time; after the last merge of main I ran Prettier, lint, the type check and the core, db and service loan, storage, accession and migration tests, not the whole gate a fourth time: the next run on main should gate it (AUTOPILOT step b). Baseline raised to 5647 (main's 5552 plus 95) · npm audit clean
+- Notes: migration 0072 (T-019d1) merged after 0117 was on main; the runner refuses a file numbered below one already applied, so a database migrated between those two merges would refuse it. Nothing is deployed, and fresh databases are unaffected.
+- Next: T-066a (deed scans), now unblocked, then the accession and deed chains built on it
+
+## 2026-11-30 14:38 CT — W6 — main fixed after the S-034d merge, and gated
+- Result: gate fix
+- What changed: 53d6dfa resolved conflict markers my S-034d merge had left in DECISIONS.md and DESKTOP.md, and put gate-baseline.json back to 5492 (I had written 5317). Then the full gate on main at 53d6dfa, since S-034d's code and main's newest had not been gated together.
+- Decisions: none
+- Review: n/a
+- Gate: PASS on main at 53d6dfa · tests_passing 5552 (floor was 5492) · npm audit clean
+- Lesson kept for the rest of the sprint: a re-merge that conflicts stops the merge step; nothing goes to main until it is resolved and gated.
+- Next: Stage 2 reviews
+
+## 2026-11-30 14:03 CT — W14 — T-058e Files of shared items on the public sites (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058e (W1's autopilot/T-058e with main). The merge put the shared-item read inside T-058a's review fix in public-api.ts (the client counted from the cap check, released by `ended` or on refusal). No other code change.
+- Decisions: none (D-131's shared-items note unchanged)
+- Review: full. Independent subagent review of the diff: safe, no real finding; five low notes, recorded on the roadmap line and in S-082. Own bug and security check (ASVS V8; the shared read applies the home site's holds through `publicRecordIn`, 0076 re-checks publication for the home organization only): nothing further.
+- Gate: PASS · tests_passing 5314 (was 5312) · npm audit clean, on the branch with main as of 14:05 CT. Main then moved by many merges during the 20-minute run; after merging it again: typecheck of every package, lint and Prettier, and all of packages/api with a throwaway PostgreSQL passed, and the baseline is main's 5517 plus this branch's 2 tests (5519), as the other reviewers do; a full gate on main follows (see the next entry if it failed).
+- Next: T-058f (on T-058b, which W11's second run is reviewing; it will meet this merge in public-api.ts)
+
+## 2026-11-30 14:35 CT — W11 second run — T-058b IIIF Presentation manifests (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058b (W1's autopilot/T-058b with main). Full review. Fixes in `public-api.ts` and `iiif.ts`: header reads bounded (`MAX_MANIFEST_SIZINGS`, `503 busy`), shared between requests and remembered by content and type; a missing or failing stored copy is `503 unavailable` with a fixed-code log line; `manifestRights` (the vocabularies' `http://` URIs only); `seeAlso` instead of a JSON `homepage`; the description only as `summary`. Tests: images in a draft, another site's and a withdrawn record, an infected image, read counts, faults, the cap.
+- Decisions: D-131 (a review note added)
+- Review: independent subagent (diff only): no private data in the manifest; its denial-of-service, fault-handling, test and IIIF findings fixed. Security check: same two public reads as the file list; nothing but public Dublin Core, file IDs, public URLs and header sizes goes out; replies `no-store`.
+- Gate: PASS · tests_passing 5353 on the branch (floor then 5321) · npm audit clean. Main moved a great deal during the 20-minute gate; after merging it, typecheck and the public API tests (40) were run again rather than the whole gate, and the floor is left at main's (this branch adds 10 tests; the next full gate raises it).
+- Next: T-058f (CORS for public IIIF replies) is now unblocked; T-058c3 and T-080b have notes from this review.
 
 ## 2026-11-30 14:35 CT — W12 — T-019d1 Site passwords: storage, unlocks and the throttle (Stage 2)
 - Result: done (reviewed and merged)
