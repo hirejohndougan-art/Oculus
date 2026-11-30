@@ -29,7 +29,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 ## 2026-11-30 03:38 CT — W3 (sprint) — T-059c3 EAD import: staff API routes
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-059c3 (on autopilot/T-059c2): `POST /api/ead-imports/plan`, `POST /api/ead-imports` (409 `already_imported` unless `asCopy=1`) and `GET /api/ead-imports/:id/original` (attachment only; 404 for anyone who can't edit the top unit); service `eadImportOriginal`; db `readEadImportOriginal`; a new `import` rate bucket (6 a minute); 6 route tests.
-- Decisions: none (D-133)
+- Decisions: none (D-142)
 - Review: n/a (Stage 2)
 - Gate: not run (Stage 1); packages/api and service 1554 tests passed; typecheck, lint and Prettier clean
 - Next: T-059c4 (the admin screen). For John: nothing.
@@ -85,10 +85,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 ## 2026-11-30 03:26 CT — W3 (sprint) — T-059c2 EAD import: saving the plan through the service
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-059c2 (on autopilot/T-059c1): service `planEadImport` (dry run) and `importEad` (one transaction under the arrangement lock; every unit made by `createRecord`'s own checks via the new `createOne`; refused if blocked or imported before unless `asCopy`); migration 0077 `ead_imports` (original bytes, SHA-256 checked, append-only, top unit SET NULL); core plan now fits EAD levels to Oculus's arrangement (`level_adjusted`); 9 service tests and 1 more core test.
-- Decisions: D-133
+- Decisions: D-142
 - Review: n/a (Stage 2)
 - Gate: not run (Stage 1); core, db, service and api all passed (5136 tests); typecheck, lint and Prettier clean
-- Next: T-059c3 (API route and admin screen). For John: the original EAD file is kept in the database, not the files store, so it isn't virus-scanned (D-133).
+- Next: T-059c3 (API route and admin screen). For John: the original EAD file is kept in the database, not the files store, so it isn't virus-scanned (D-142).
 ## 2026-11-30 03:26 CT — W1 (sprint) — T-058f CORS for public IIIF replies
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-058f (7fd925c), on top of autopilot/T-058b: routes may be marked `anyOrigin` (GET only); the server adds `Access-Control-Allow-Origin: *` to their successful replies only. The IIIF manifest route is the one marked, so other sites' IIIF viewers can show Oculus manifests.
@@ -140,10 +140,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 ## 2026-11-30 03:06 CT — W3 (sprint) — T-059c1 EAD import: the dry-run plan in core
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-059c1 (5b6a135, 76e12de): T-059a's core EAD files taken unchanged onto today's main (saxes 6.0.0 with them); new `planEadImport` (core ead-import.ts) turning a read finding aid into archival unit drafts under one chosen template, with the dry-run report (warnings, unmapped, level changes, names, staff-only units, missing required fields, `blocked`) and `fillMissing` for required text and dates; 13 tests. T-059c re-split: c2 is the service save (migration 0077 reserved), c3 the API and admin screen.
-- Decisions: D-132
+- Decisions: D-141
 - Review: n/a (Stage 2)
 - Gate: not run (Stage 1); packages/core 2981 tests passed; typecheck, lint and Prettier clean
-- Next: T-059c2 (deps built). Stage 2: merge T-059a before T-059c1. For John: D-132 lets staff fill missing required text and dates with a marked placeholder; worth a look.
+- Next: T-059c2 (deps built). Stage 2: merge T-059a before T-059c1. For John: D-141 lets staff fill missing required text and dates with a marked placeholder; worth a look.
 
 ## 2026-11-30 03:04 CT — W5 — T-078 Decision: private records answer as 404; the restricted page is for whole sites or areas
 - Result: built, not reviewed (sprint Stage 1)

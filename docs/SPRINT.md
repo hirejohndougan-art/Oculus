@@ -85,10 +85,10 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0074 | W5 | S-014 (used, on autopilot/S-014) |
 | migration 0075, D-130, T-066a to T-066c | W4 | T-066 |
 | migration 0076, D-131, T-058a to T-058f | W1 | T-058 (0076 and D-131 used, on autopilot/T-058a) |
-| migration 0077, D-132, D-133, T-059c1 to T-059c4 | W3 | T-059c (D-132 used, on autopilot/T-059c1; 0077 for T-059c2) |
+| migration 0077, D-141, D-142, T-059c1 to T-059c4 | W3 | T-059c (all used, on autopilot/T-059c1 to c4. W3 first used D-132 and D-133, which W5 had reserved; renumbered to D-141 and D-142 on those branches, 2026-11-30) |
 | migration 0078, D-134 | W4 | T-066c |
 | D-136, T-058c1 to T-058c3 | W4 | T-058c |
-| D-132 | W5 | T-077 (used, on autopilot/T-077; reserved first, in 75fe5f5. W3's row above reserved D-132 again in f543e36: whichever of T-077 and T-059c merges second renumbers its entry in Stage 2) |
+| D-132 | W5 | T-077 (used, on autopilot/T-077; reserved first, in 75fe5f5. W3's T-059c used it too by mistake and has been renumbered to D-141) |
 | D-133 | W5 | T-078 (used, on autopilot/T-078) |
 | migration 0079, D-135, T-079a to T-079c, S-073 | W5 | T-079 (0079 and D-135 used, on autopilot/T-079a; S-073 its follow-up task) |
 | migration 0080, D-137, T-035a and T-035b | W4 | T-035 |
