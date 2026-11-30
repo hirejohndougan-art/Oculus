@@ -1,5 +1,7 @@
--- Releasing a false positive (S-040a, D-124). Numbered 0071, reserved in
--- docs/SPRINT.md above main's 0058 and every reservation listed there.
+-- Releasing a false positive (S-040a, D-124). Numbered 0118, reserved in
+-- docs/SPRINT.md above main's highest (0076) and every reservation listed
+-- there (built as 0071; renumbered in the Stage 2 review, when main had
+-- passed it).
 --
 -- Until now an infected content was quarantined for good: 0048's guard
 -- refuses any change of an infected row, and an operator clearing a scanner's
@@ -161,4 +163,31 @@ BEGIN
     set_config('oculus.file_scan_release_reason', '', true);
   RETURN 'released';
 END
+$$;
+
+-- The public sites' file list (0076, T-058a) carries the released mark, so
+-- the public host refuses a released content not yet found clean exactly
+-- as the staff side does, also where no scanner is set up. Otherwise 0076's
+-- function unchanged: CREATE OR REPLACE keeps its owner and its grants.
+CREATE OR REPLACE FUNCTION public.public_record_files(p_org uuid, p_site uuid, p_record uuid)
+RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+           'id', f.id::text,
+           'sha256', f.sha256,
+           'size', f.byte_size,
+           'mediaType', f.media_type,
+           'scanState', s.state,
+           'scanFailure', s.failure,
+           'scanQueued', s.next_attempt_at IS NOT NULL,
+           'rescanRequested', s.rescan_requested_at IS NOT NULL,
+           'released', s.released_at IS NOT NULL)
+         ORDER BY f.created_at, f.id), '[]'::jsonb)
+  FROM public.records r
+  JOIN public.stored_files f ON f.organization_id = r.organization_id AND f.record_id = r.id
+  LEFT JOIN public.file_scans s ON s.organization_id = f.organization_id AND s.sha256 = f.sha256
+  WHERE r.organization_id = p_org AND r.id = p_record AND r.kind = 'digital_asset'
+    AND public.record_public_on_site(r, p_site)
 $$;
