@@ -522,6 +522,7 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
       theme: null,
       menus: null,
       pages: null,
+      headerFooter: null,
     });
     const first = ok(
       await service.saveSiteThemeDraft(
@@ -567,6 +568,7 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
       theme: null,
       menus: null,
       pages: null,
+      headerFooter: null,
     });
     expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
       "nothing_to_publish",
@@ -1069,6 +1071,110 @@ describe("a site's own pages (T-084d1, D-161)", () => {
           ),
         ),
       ).toEqual(["unknown_site"]);
+    }
+  });
+});
+
+describe("a site's header and footer (T-084f1, D-161)", () => {
+  const PAGE = "0b6e4a8e-6f1d-4c3a-9b2e-1d5f7a9c3e21";
+
+  it("are a draft until published, then live; their page links must find a page", async () => {
+    await ready();
+    const w = await world();
+    expect(ok(await service.readSiteHeaderFooter(as_(w, w.manager), w.site))).toEqual({
+      headerFooter: { header: { blocks: [] }, footer: { blocks: [] } },
+      version: 0,
+    });
+    const document = {
+      header: { blocks: [{ type: "text", paragraphs: ["Since 1909"] }] },
+      footer: {
+        blocks: [
+          {
+            type: "links",
+            items: [{ label: "About", link: { type: "page", pageId: PAGE } }],
+          },
+        ],
+      },
+    };
+    expect(
+      codes(
+        await service.saveSiteHeaderFooterDraft(as_(w, w.manager), w.site, document, {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["unknown_page"]);
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [{ id: PAGE, title: "About", address: "/about", blocks: [] }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const draft = ok(
+      await service.saveSiteHeaderFooterDraft(as_(w, w.manager), w.site, document, {
+        expectedVersion: 0,
+      }),
+    );
+    expect([draft.version, draft.basedOn]).toEqual([1, 0]);
+    expect(
+      ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).headerFooter?.headerFooter,
+    ).toEqual(draft.headerFooter);
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site)).published).toEqual([
+      "header_footer",
+      "pages",
+    ]);
+    const live = ok(await service.readSiteHeaderFooter(as_(w, w.manager), w.site));
+    expect([live.version, live.headerFooter]).toEqual([1, draft.headerFooter]);
+    // Taking the page off while the footer links to it is refused at publish.
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [] },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
+      "unknown_page",
+    ]);
+  });
+
+  it("refuse images, other organizations' records, and anyone but the site's managers", async () => {
+    await ready();
+    const w = await world();
+    const save = (user: UserId, site: SiteId, document: unknown) =>
+      service.saveSiteHeaderFooterDraft(as_(w, user), site, document, { expectedVersion: 0 });
+    expect(
+      codes(
+        await save(w.manager, w.site, {
+          header: { blocks: [{ type: "image", recordId: newRecordId(), description: "x" }] },
+        }),
+      ),
+    ).toEqual(["not_here"]);
+    expect(
+      codes(
+        await save(w.manager, w.site, {
+          footer: {
+            blocks: [
+              {
+                type: "links",
+                items: [{ label: "x", link: { type: "record", recordId: newRecordId() } }],
+              },
+            ],
+          },
+        }),
+      ),
+    ).toEqual(["unknown_record"]);
+    for (const [user, site] of [
+      [w.cataloger, w.site],
+      [w.manager, w.otherSite],
+      [w.manager, newSiteId()],
+    ] as const) {
+      expect(codes(await service.readSiteHeaderFooter(as_(w, user), site))).toEqual([
+        "unknown_site",
+      ]);
+      expect(codes(await save(user, site, {}))).toEqual(["unknown_site"]);
     }
   });
 });
