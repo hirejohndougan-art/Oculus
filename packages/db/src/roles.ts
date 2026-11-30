@@ -23,6 +23,7 @@ import { DEFINITION_EVENT_TABLE_PRIVILEGES } from "./definition-events.js";
 import { SYSTEM_EVENT_TABLE_PRIVILEGES } from "./system-events.js";
 import { EAD_IMPORT_TABLE_PRIVILEGES } from "./ead-imports.js";
 import { SITE_PASSWORD_TABLE_PRIVILEGES } from "./site-passwords.js";
+import { SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES } from "./site-public-access.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
@@ -128,6 +129,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Site passwords (T-019d1, D-128): a row per site, changed in place
   // (never deleted); unlocks made and removed; their change log insert only.
   ...SITE_PASSWORD_TABLE_PRIVILEGES,
+  // A site's public access and visitors' unlocks (T-080f2, D-152): the
+  // setting made and changed, its log insert only, unlocks made and deleted.
+  ...SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES,
   // Definitions made or changed (S-064, D-117): append-only, written by
   // migration 0058's triggers.
   ...DEFINITION_EVENT_TABLE_PRIVILEGES,

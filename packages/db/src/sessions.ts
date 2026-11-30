@@ -1280,6 +1280,8 @@ export interface CleanupResult {
   readonly secondStepThrottles: number;
   /** Alerts written for unexplained wrong codes an hour old (S-045), and for codes whose count never came (S-054d). */
   readonly secondStepAlerts: number;
+  /** Visitors' site unlocks that have ended (T-080f2): past 7 days, or the password changed. */
+  readonly visitorUnlocks: number;
 }
 
 /**
@@ -1379,7 +1381,16 @@ export async function runCleanup(db: Queryable): Promise<CleanupResult> {
     )
     DELETE FROM public.second_step_throttles t USING gone WHERE t.key = gone.key`);
   const passwordResets = await deleteOldPasswordResets(db);
+  // Visitors' site unlocks that have ended (T-080f2, D-152); lookups refuse them anyway.
+  const visitorUnlocks = await db.execute(sql`
+    DELETE FROM public.site_visitor_unlocks u
+    WHERE u.expires_at <= clock_timestamp()
+       OR NOT EXISTS (
+         SELECT 1 FROM public.site_passwords p
+         WHERE p.organization_id = u.organization_id AND p.site_id = u.site_id
+           AND p.password_hash IS NOT NULL AND p.version = u.password_version)`);
   return Object.freeze({
+    visitorUnlocks,
     sessions,
     signInThrottles,
     secondStepThrottles,
