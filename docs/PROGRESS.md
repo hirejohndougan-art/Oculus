@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:13 CT — W5 — T-069d Deed templates: staff API routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-069d (on autopilot/T-069c; ffa667b): the deed template routes and their tests.
+- Decisions: none (D-145 over HTTP, D-079's rules)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api tests 78 passed across the deed-template, staff-api, shares, idle-sign-out and system-api files; typecheck, lint, Prettier
+- Next: T-069e (builder screen) and T-069f (translations). For John: nothing.
+
 ## 2026-11-30 04:10 CT — W5 — T-069c Deed templates: storage and service
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-069c (405e6f2; base T-069b + T-066c + T-066b): migration 0084, db and service operations for deed templates, D-145, tests.
