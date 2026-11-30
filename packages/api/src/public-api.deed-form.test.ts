@@ -183,6 +183,10 @@ describe("the deed of gift form page", () => {
     expect(js.headers["x-content-type-options"]).toBe("nosniff");
     expect(String(js.headers["content-security-policy"])).toContain("default-src 'none'");
     expect(js.body).toContain("pointerdown");
+    // The pad is never wider than a phone's screen.
+    expect((await page("/site.css")).body).toMatch(
+      /\.sign-pad\{display:block;width:100%;max-width:40rem/,
+    );
   });
 
   it("answers anything not offered with the page-not-found page", async () => {
