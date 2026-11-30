@@ -539,6 +539,7 @@ export {
   readAccessionRecords,
   publishedBelow,
   readDonorContact,
+  recordsNamedWithSource,
   saveDonorContact,
   updateAccession,
 } from "./accessions.js";
