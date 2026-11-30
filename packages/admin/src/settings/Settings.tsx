@@ -128,8 +128,9 @@ export function SettingsLayout() {
         <ScanningOffWarning />
         <p className={records.lead}>
           Settings for the whole of Oculus, for every organization and site. Only system managers
-          see these. Adding or renaming a site, changing the sign-in rules and turning the review
-          step on or off ask for your password again if you signed in a while ago.
+          see these. Adding or renaming a site, changing the sign-in rules or the time zone and
+          turning the review step on or off ask for your password again if you signed in a while
+          ago.
         </p>
       </div>
       <nav aria-label="System settings">
@@ -157,6 +158,11 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/publishing">
               Publishing
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/time-zone">
+              Time zone
             </NavLink>
           </li>
           <li>
