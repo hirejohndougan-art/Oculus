@@ -79,7 +79,6 @@ import {
   insertIdentifierType,
   readIdentifierTypes,
   readRecordIdentifiers,
-  saveRecordIdentifiers,
 } from "./identifiers.js";
 import {
   defaultMigrationsDir,
@@ -90,7 +89,12 @@ import {
 } from "./migrate.js";
 import { RESTORE_MARK_SCHEMA, restoreUnfinished } from "./restore-mark.js";
 import { sql } from "./sql.js";
-import { freshDatabase, testServerUrl, type TestDatabase } from "./test-database.fixtures.js";
+import {
+  freshDatabase,
+  testServerUrl,
+  type TestDatabase,
+  saveIdentifiersDirectly,
+} from "./test-database.fixtures.js";
 import { readTerms, refreshRecordTerms, saveTerm } from "./vocabularies.js";
 
 const T = "2026-11-20T16:05:00.000Z";
@@ -324,7 +328,7 @@ async function populated(): Promise<{ testDb: TestDatabase; sample: Sample }> {
       const number = ok(await db.transaction((q) => allocateIdentifier(q, org, "object_number")));
       ok(
         await db.transaction((q) =>
-          saveRecordIdentifiers(q, {
+          saveIdentifiersDirectly(q, {
             recordId: made.id,
             organizationId: org,
             current: [
