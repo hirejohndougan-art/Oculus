@@ -130,7 +130,8 @@ import {
   MIN_DOWNLOAD_WINDOW_MS,
   StreamCounter,
   WaitTimeout,
-  releaseWhenAborted,
+  HungChecks,
+  releaseWhenAbandoned,
   within,
 } from "./download-limits.js";
 import { Refusal } from "./errors.js";
@@ -221,6 +222,14 @@ export interface PublicApiOptions {
     readonly downloads?: {
       readonly openMs?: number;
       readonly perClient?: number;
+      /**
+       * Downloads for every address together (default
+       * `MAX_PUBLIC_DOWNLOADS_TOTAL`; the admin's server takes it from
+       * `OCULUS_PUBLIC_DOWNLOADS_TOTAL`): past it a download is `503 busy`.
+       */
+      readonly total?: number;
+      /** Given-up checks of the files folder still running before no new one starts (default 2). */
+      readonly hungChecks?: number;
       /** IIIF renderings one client address may be waiting for at once (default 4); tests change it. */
       readonly iiifPerClient?: number;
       readonly minBytes?: number;
@@ -377,6 +386,45 @@ export function publicDownloadsFromEnv(
   }
   return count;
 }
+
+/**
+ * Files being downloaded from the public sites at once, whatever their
+ * address (S-101b, D-182): the per-address cap bounds one client, and
+ * nothing bounded many addresses together, each within its own cap. Past it
+ * a download is `503 busy` (not the visitor's doing, so not a 429) and is
+ * tried again. A setting, as the per-address cap is.
+ */
+export const MAX_PUBLIC_DOWNLOADS_TOTAL = 64;
+export const PUBLIC_DOWNLOADS_TOTAL_ENV = "OCULUS_PUBLIC_DOWNLOADS_TOTAL";
+export const MAX_PUBLIC_DOWNLOADS_TOTAL_SETTING = 4096;
+
+/**
+ * `OCULUS_PUBLIC_DOWNLOADS_TOTAL` (S-101b): `undefined` when unset or empty
+ * (the default applies); anything but a whole number from 1 to 4096 throws,
+ * so the server refuses to start.
+ */
+export function publicDownloadsTotalFromEnv(
+  env: Readonly<Record<string, string | undefined>>,
+): number | undefined {
+  const value = env[PUBLIC_DOWNLOADS_TOTAL_ENV]?.trim() ?? "";
+  if (value === "") return undefined;
+  const count = /^[1-9][0-9]{0,3}$/.test(value) ? Number(value) : 0;
+  if (count < 1 || count > MAX_PUBLIC_DOWNLOADS_TOTAL_SETTING) {
+    throw new Error(
+      `refusing to start: ${PUBLIC_DOWNLOADS_TOTAL_ENV} must be a whole number from 1 to ${String(MAX_PUBLIC_DOWNLOADS_TOTAL_SETTING)}.`,
+    );
+  }
+  return count;
+}
+
+/**
+ * Given-up checks of the files folder that may still be running before no
+ * new one is started (S-101b): half of Node's four file threads.
+ */
+export const MAX_HUNG_FILE_CHECKS = 2;
+
+/** The key every public download is counted under, beside its address's. */
+const ALL_DOWNLOADS = "all";
 
 /**
  * The longest the files folder may take to check a stored copy before a
@@ -572,6 +620,11 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       ?.origin;
   const files = options.files;
   const perClient = files?.downloads?.perClient ?? MAX_PUBLIC_DOWNLOADS;
+  const allClients = files?.downloads?.total ?? MAX_PUBLIC_DOWNLOADS_TOTAL;
+  if (!Number.isSafeInteger(allClients) || allClients < 1) {
+    throw new RangeError("the total of public downloads must be a whole number, at least 1");
+  }
+  const hungChecks = new HungChecks(files?.downloads?.hungChecks ?? MAX_HUNG_FILE_CHECKS);
   const openMs = files?.downloads?.openMs ?? PUBLIC_FILE_OPEN_MS;
   if (!Number.isSafeInteger(openMs) || openMs < 1) {
     throw new RangeError("openMs must be a whole number of milliseconds");
@@ -1201,22 +1254,53 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         if (files === undefined) throw NOT_FOUND();
         const client = `client:${clientKey(request.ip)}`;
         if (streams.count(client) >= perClient) throw new Refusal(429, "too_many_downloads");
+        // Every address together (S-101b): busy, and tried again.
+        if (streams.count(ALL_DOWNLOADS) >= allClients) throw new Refusal(503, "busy");
         // Counted from here, before any waiting, until the reply is over
         // (the server calls `ended`), so requests arriving together can't
-        // all pass the check above, and a small file a slow client leaves
+        // all pass the checks above, and a small file a slow client leaves
         // in the server's buffers still counts while its connection is open.
-        const release = streams.hold([client]);
-        // Freed too if the request ends while this handler still waits (S-081).
-        releaseWhenAborted(request.signal, release);
+        const release = streams.hold([client, ALL_DOWNLOADS]);
+        // Freed too if the request ends while this handler still waits
+        // (S-081), but only once what it was waiting for has settled
+        // (S-101b): a client that leaves and comes back can't have more
+        // lookups running than its cap.
+        const lookedUp = releaseWhenAbandoned(request.signal, release);
+        let stillChecking: Promise<unknown> | undefined;
         try {
-          const { file, owner } = await publicFile(site, id, fileId);
+          let found: Awaited<ReturnType<typeof publicFile>>;
           let open: Awaited<ReturnType<FileStore["openContent"]>>;
+          try {
+            found = await publicFile(site, id, fileId);
+            // The client has gone meanwhile: nothing more is started for it
+            // (the answer goes nowhere).
+            if (request.signal.aborted) throw new Refusal(503, "busy");
+            // While earlier checks hang, no new one starts (S-101b): each
+            // would hold another of Node's few file threads.
+            if (!hungChecks.free) {
+              log({ event: "service_error", operation: "publicFile", name: "checks_hung" });
+              throw new Refusal(503, "busy");
+            }
+          } catch (error) {
+            lookedUp();
+            throw error;
+          }
+          const { file, owner } = found;
+          const checking = files.store.openContent(owner, file.sha256, file.size);
+          // Settled when the check itself is, not when the wait is given up.
+          checking.then(lookedUp, lookedUp);
           try {
             // Within a time limit (S-081): a storage mount that has stopped
             // answering is busy, not a handler left waiting.
-            open = await within(files.store.openContent(owner, file.sha256, file.size), openMs);
+            open = await within(checking, openMs);
           } catch (error) {
             const late = error instanceof WaitTimeout;
+            if (late) {
+              hungChecks.gaveUp(checking);
+              // Its count is kept until the check comes back, as its file
+              // thread is (S-101b).
+              stillChecking = checking;
+            }
             log({
               event: "service_error",
               operation: "publicFile",
@@ -1247,7 +1331,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             ...(deadlineMs === undefined ? {} : { deadlineMs }),
           });
         } catch (error) {
-          release();
+          if (stillChecking === undefined) release();
+          else stillChecking.then(release, release);
           throw error;
         }
       },

@@ -32,6 +32,9 @@ import {
   PUBLIC_DOWNLOADS_ENV,
   publicApiRoutes,
   publicDownloadsFromEnv,
+  publicDownloadsTotalFromEnv,
+  MAX_PUBLIC_DOWNLOADS_TOTAL,
+  PUBLIC_DOWNLOADS_TOTAL_ENV,
   publicFileName,
   slowKey,
   SlowReads,
@@ -534,21 +537,39 @@ describe("a published asset's files on its public host", () => {
     }
   });
 
-  // S-081 (3): a storage mount that stops answering under `openContent`
-  // left the handler waiting, and its client's count held until restart.
-  it("answers busy when the files folder doesn't answer in time, and frees the count", async () => {
-    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
-    let hang = true;
-    let failing = false;
+  /** A files folder whose checks hang until `comeBack()`; `checks` counts those started. */
+  function hangingStore() {
+    const waiting: (() => void)[] = [];
+    const state = { hang: true, failing: false, checks: 0 };
     const hung: FileStore = {
       ...store,
-      openContent: (...args) =>
-        failing
-          ? Promise.reject(new Error("an invented failure at /an/invented/path"))
-          : hang
-            ? new Promise(() => undefined)
-            : store.openContent(...args),
+      openContent: (...args) => {
+        state.checks += 1;
+        if (state.failing) {
+          return Promise.reject(new Error("an invented failure at /an/invented/path"));
+        }
+        if (!state.hang) return store.openContent(...args);
+        return new Promise((resolve, reject) => {
+          waiting.push(() => {
+            store.openContent(...args).then(resolve, reject);
+          });
+        });
+      },
     };
+    const comeBack = async (): Promise<void> => {
+      for (const go of waiting.splice(0)) go();
+      await new Promise((r) => setTimeout(r, 50));
+    };
+    return { hung, state, comeBack };
+  }
+
+  // S-081 (3): a storage mount that stops answering under `openContent`
+  // left the handler waiting, and its client's count held until restart.
+  // S-101b: the count is kept while the given-up check still runs (it still
+  // holds a file thread), and freed when the check comes back.
+  it("answers busy when the files folder doesn't answer in time, and frees the count when the check comes back", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const { hung, state, comeBack } = hangingStore();
     const log: unknown[] = [];
     const slow = await buildServer({
       env: { OCULUS_ORIGINS: PUBLIC },
@@ -569,12 +590,15 @@ describe("a published asset's files on its public host", () => {
         operation: "publicFile",
         name: "timeout",
       });
-      // The one download this address may have is free again.
-      hang = false;
+      // The check is still out: the address's one download is still counted.
+      state.hang = false;
+      expect((await get(slow, path)).statusCode).toBe(429);
+      // It comes back: free again.
+      await comeBack();
       expect((await get(slow, path)).statusCode).toBe(200);
       // A check that fails outright is unavailable, logged by its class
       // only (never its message, which could hold a path), and frees the count.
-      failing = true;
+      state.failing = true;
       const broken = await get(slow, path);
       expect([broken.statusCode, broken.json()]).toEqual([503, { error: "unavailable" }]);
       expect(log).toContainEqual({
@@ -583,7 +607,7 @@ describe("a published asset's files on its public host", () => {
         name: "Error",
       });
       expect(JSON.stringify(log)).not.toContain("invented");
-      failing = false;
+      state.failing = false;
       expect((await get(slow, path)).statusCode).toBe(200);
     } finally {
       await slow.close();
@@ -593,15 +617,13 @@ describe("a published asset's files on its public host", () => {
     ).toThrow(RangeError);
   });
 
-  // S-081 (3): and whatever else a handler waits on, the handler timeout's
-  // 503 (or the client leaving) frees the count: the request's signal.
-  it("frees a client's count when the request ends while its handler still waits", async () => {
+  // S-081 (3): whatever else a handler waits on, the handler timeout's 503
+  // (or the client leaving) frees the count: the request's signal. S-101b:
+  // but not before what the handler was waiting for has settled, so a
+  // client that leaves and comes back can't run more lookups than its cap.
+  it("keeps the count of a request that ended until its lookup settles, then frees it", async () => {
     const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
-    let hang = true;
-    const hung: FileStore = {
-      ...store,
-      openContent: (...args) => (hang ? new Promise(() => undefined) : store.openContent(...args)),
-    };
+    const { hung, state, comeBack } = hangingStore();
     const slow = await buildServer({
       env: { OCULUS_ORIGINS: PUBLIC },
       logger: false,
@@ -616,10 +638,109 @@ describe("a published asset's files on its public host", () => {
     const path = `/records/${ids.published ?? ""}/files/${ids.clean ?? ""}`;
     try {
       expect((await get(slow, path)).statusCode).toBe(503);
-      hang = false;
+      // The request is over; its lookup isn't. Coming back doesn't start another.
+      state.hang = false;
+      const before = state.checks;
+      expect((await get(slow, path)).statusCode).toBe(429);
+      expect(state.checks).toBe(before);
+      await comeBack();
       expect((await get(slow, path)).statusCode).toBe(200);
     } finally {
       await slow.close();
+    }
+  });
+
+  // S-101b (4): a check given up after its time limit still holds one of
+  // Node's four file threads until the mount answers; after four, every
+  // file call of the server waited.
+  it("starts no new check of the files folder while given-up checks are still out", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const { hung, state, comeBack } = hangingStore();
+    const log: unknown[] = [];
+    const slow = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      routes: publicApiRoutes({
+        db: reader,
+        sites,
+        log: (r) => log.push(r),
+        files: { store: hung, downloads: { perClient: 8, openMs: 50, hungChecks: 1 } },
+      }),
+    });
+    const path = `/records/${ids.published ?? ""}/files/${ids.clean ?? ""}`;
+    try {
+      expect((await get(slow, path)).statusCode).toBe(503);
+      expect(state.checks).toBe(1);
+      // The next download is busy at once, and asks the files folder nothing.
+      const next = await get(slow, path);
+      expect([next.statusCode, next.json()]).toEqual([503, { error: "busy" }]);
+      expect(state.checks).toBe(1);
+      expect(log).toContainEqual({
+        event: "service_error",
+        operation: "publicFile",
+        name: "checks_hung",
+      });
+      // The record itself still answers: only downloads wait for the mount.
+      expect((await get(slow, `/records/${ids.published ?? ""}`)).statusCode).toBe(200);
+      state.hang = false;
+      await comeBack();
+      expect((await get(slow, path)).statusCode).toBe(200);
+    } finally {
+      await slow.close();
+    }
+    expect(() =>
+      publicApiRoutes({ db: reader, sites, files: { store, downloads: { hungChecks: 0 } } }),
+    ).toThrow(RangeError);
+  });
+
+  // S-101b (6): each address was held to its own cap, and nothing held all
+  // of them together.
+  it("holds every address together to a total, answering busy past it", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const { hung, state, comeBack } = hangingStore();
+    const capped = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      routes: publicApiRoutes({
+        db: reader,
+        sites,
+        files: { store: hung, downloads: { perClient: 8, total: 1, openMs: 600_000 } },
+      }),
+    });
+    const path = `/records/${ids.published ?? ""}/files/${ids.clean ?? ""}`;
+    const from = (remoteAddress: string) =>
+      capped.inject({ method: "GET", url: path, headers: { host: "127.0.0.1" }, remoteAddress });
+    try {
+      // One address's download is under way (its copy is being checked)…
+      const first = from("203.0.113.5");
+      await vi.waitFor(() => {
+        expect(state.checks).toBe(1);
+      });
+      // …so another address is busy, not refused as if it had too many.
+      const other = await from("203.0.113.77");
+      expect([other.statusCode, other.json()]).toEqual([503, { error: "busy" }]);
+      state.hang = false;
+      await comeBack();
+      expect((await first).statusCode).toBe(200);
+      expect((await from("203.0.113.77")).statusCode).toBe(200);
+    } finally {
+      await capped.close();
+    }
+    expect(() =>
+      publicApiRoutes({ db: reader, sites, files: { store, downloads: { total: 0 } } }),
+    ).toThrow(RangeError);
+  });
+
+  it("takes the total of public downloads from its setting, and refuses a malformed one", () => {
+    expect(MAX_PUBLIC_DOWNLOADS_TOTAL).toBe(64);
+    expect(publicDownloadsTotalFromEnv({})).toBeUndefined();
+    expect(publicDownloadsTotalFromEnv({ [PUBLIC_DOWNLOADS_TOTAL_ENV]: " " })).toBeUndefined();
+    expect(publicDownloadsTotalFromEnv({ [PUBLIC_DOWNLOADS_TOTAL_ENV]: " 1 " })).toBe(1);
+    expect(publicDownloadsTotalFromEnv({ [PUBLIC_DOWNLOADS_TOTAL_ENV]: "4096" })).toBe(4096);
+    for (const bad of ["0", "4097", "10000", "-1", "4.5", "08", "many", "1e2", "0x10"]) {
+      expect(() => publicDownloadsTotalFromEnv({ [PUBLIC_DOWNLOADS_TOTAL_ENV]: bad }), bad).toThrow(
+        /OCULUS_PUBLIC_DOWNLOADS_TOTAL must be a whole number from 1 to 4096/,
+      );
     }
   });
 

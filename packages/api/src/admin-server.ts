@@ -42,6 +42,9 @@
  * - `OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS` (D-182: files one client address
  *   may be downloading from the public sites at once, default 8) isn't a
  *   whole number from 1 to 256;
+ * - `OCULUS_PUBLIC_DOWNLOADS_TOTAL` (S-101b: files being downloaded from the
+ *   public sites at once, whatever their address, default 64) isn't a whole
+ *   number from 1 to 4096;
  * - the virus scanner's settings (`OCULUS_CLAMD_*`, file-scanning.ts,
  *   S-040, D-113) are malformed. None set is fine: files are then
  *   `not_scanned` and served as before; in production that is logged as a
@@ -92,6 +95,7 @@ import {
   PUBLIC_POOL_SIZE,
   publicApiRoutes,
   publicDownloadsFromEnv,
+  publicDownloadsTotalFromEnv,
   ReadSlots,
   SlowReads,
 } from "./public-api.js";
@@ -456,6 +460,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
 
   // Public downloads at once per client address (D-182): refused here when malformed.
   const publicDownloads = publicDownloadsFromEnv(env);
+  // And for every address together (S-101b).
+  const publicDownloadsTotal = publicDownloadsTotalFromEnv(env);
   const files = await fileStoreFromEnv(env);
   // Virus scanning (S-040, D-113): only with clamd set up.
   const scanning = scannerFromEnv(env);
@@ -535,7 +541,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           files: {
             store: files,
             // Downloads at once per client address (D-182).
-            ...(publicDownloads === undefined ? {} : { downloads: { perClient: publicDownloads } }),
+            ...(publicDownloads === undefined && publicDownloadsTotal === undefined
+              ? {}
+              : {
+                  downloads: {
+                    ...(publicDownloads === undefined ? {} : { perClient: publicDownloads }),
+                    ...(publicDownloadsTotal === undefined ? {} : { total: publicDownloadsTotal }),
+                  },
+                }),
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
             // The IIIF Image API (T-058c3, D-136): a decoder of the public
             // side's own, with thumbnails; stopped with the server.
