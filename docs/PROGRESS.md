@@ -7,7 +7,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - What changed: merged Chat R's autopilot/S-060a, -b and -c (2026-11-25) through integrate-S-060. S-060b's stream counting was refitted onto main's `StreamCounter` (T-058a moved it): `counted()` wraps `StreamCounter.wrap` and adds the session watch. Review fixes with tests: the attach's session check is a read (`sessionIsUsable`) after the person's row is held, not an update that kept the session's row locked; a restore the check refuses still ends the backup's sign-ins, and the second-stop message says when they were not ended.
 - Decisions: D-097's S-060c amendment corrected (no "marked unusable" exists); no new entry
 - Review: full. Independent subagent on the merged diff: no must-fix; two should-fix (the attach's lock on the session row, ahead of the person's row; the restore's sign-out only after a passing check, in its own later transaction), the first fixed, the second narrowed and its remaining window filed as S-094 with five smaller notes. Checked and sound: the refit (the watch released on every ending, nothing counted for a stream never opened), no other staff transfer route, no other writer of templates, mappings or identifier types, the limiter's bound, HSTS only on the admin's https origin. S-060d (filed by Chat R) carried to main's roadmap.
-- Gate: PASS · tests_passing GATECOUNT · npm audit clean
+- Gate: PASS · tests_passing 5788 (floor was 5774) · npm audit clean. Where main moved during the gate: re-merged, with Prettier and typecheck re-run; the baseline is main's plus this change's 14 tests
 - Next: the next built branch in dependency order
 
 ## 2026-11-30 15:15 CT — W15 — T-059c1 EAD import: the dry-run plan in core (Stage 2)
