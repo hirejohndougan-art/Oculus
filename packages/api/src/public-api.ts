@@ -51,8 +51,10 @@
  * infected. A file that isn't served is left out of the list and answers
  * the same 404 as an unknown record. Each client address may have
  * `MAX_PUBLIC_DOWNLOADS` streams open at once (`429 too_many_downloads`),
- * and each must keep up the staff side's minimum rate (S-035). Items shared
- * in from another site list no files yet (T-058e).
+ * and each must keep up the staff side's minimum rate (S-035). An item
+ * shared in from another site (T-041f) lists and sends its files as its
+ * home site does (T-058e): read for its home organization and site, under
+ * its home site's URL when that is one of this server's public hosts.
  */
 import { isRecordId } from "@oculus/core";
 import {
@@ -299,12 +301,18 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   };
 
   /** The files the public may have of a record public on the site (its output already read). */
-  const servedFiles = async (site: PublicSite, id: string): Promise<readonly PublicFile[]> => {
+  const servedFiles = async (
+    where: {
+      readonly organizationId: PublicSite["organizationId"];
+      readonly siteId: PublicSite["siteId"];
+    },
+    id: string,
+  ): Promise<readonly PublicFile[]> => {
     if (files === undefined || !isRecordId(id)) return [];
     const listed = await readPublicRecordFiles(
       options.db,
-      site.organizationId,
-      site.siteId,
+      where.organizationId,
+      where.siteId,
       id,
       timeLimit,
     );
@@ -348,6 +356,11 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 ...(options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs }),
               },
             );
+            // A shared item's files, as its home site serves them (T-058e).
+            if (shared.ok && files !== undefined) {
+              operation = "readPublicRecordFiles";
+              listed = await servedFiles(shared.value.home, id);
+            }
           }
         } catch (error) {
           if (isDatabaseTimeout(error)) {
@@ -387,11 +400,23 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         if (shared?.ok === true) {
           const out = shared.value.output;
           const home = shared.value.home;
+          // Its files' URLs are its home site's when that is one of ours (one identity, D-111).
+          const base = homeOrigin(home) ?? site.origin;
           return {
             id: out.id,
             dublinCore: out.dublinCore,
             jsonLd: out.jsonLd,
             sharedFrom: { site: home.siteName, organization: home.organizationName },
+            ...(listed === undefined || listed.length === 0
+              ? {}
+              : {
+                  files: listed.map((f) => ({
+                    id: f.id,
+                    url: `${base}/records/${id}/files/${f.id}`,
+                    size: f.size,
+                    mediaType: f.mediaType,
+                  })),
+                }),
           };
         }
         // Staff-only reasons (D-016, S-007) never leave; the public sees "not found".
@@ -418,6 +443,8 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         try {
           if (!slots.take()) throw new Refusal(503, "busy");
           let file: PublicFile | undefined;
+          /** Whose file it is: the site's own, or a shared item's home organization's (T-058e). */
+          let owner = site.organizationId;
           let operation = "readPublicRecord";
           try {
             const result = await readPublicRecord(
@@ -430,6 +457,24 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             if (result.ok) {
               operation = "readPublicRecordFiles";
               file = (await servedFiles(site, id)).find((f) => f.id === fileId);
+            } else {
+              // An item shared into the site: its home site's files, by its rules.
+              operation = "readSharedPublicRecord";
+              const shared = await readSharedPublicRecord(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                id,
+                {
+                  baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
+                  ...timeLimit,
+                },
+              );
+              if (shared.ok) {
+                operation = "readPublicRecordFiles";
+                owner = shared.value.home.organizationId;
+                file = (await servedFiles(shared.value.home, id)).find((f) => f.id === fileId);
+              }
             }
           } catch (error) {
             throw fault(operation, error);
@@ -437,7 +482,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             slots.give();
           }
           if (file === undefined) throw NOT_FOUND();
-          const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
+          const open = await files.store.openContent(owner, file.sha256, file.size);
           if (open === undefined) {
             // The stored copy is missing or isn't right: a fault, not the visitor's.
             log({ event: "service_error", operation: "publicFile", name: "missing_copy" });

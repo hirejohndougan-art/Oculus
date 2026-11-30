@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:03 CT — W14 — T-058e Files of shared items on the public sites (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058e (W1's autopilot/T-058e with main). The merge put the shared-item read inside T-058a's review fix in public-api.ts (the client counted from the cap check, released by `ended` or on refusal). No other code change.
+- Decisions: none (D-131's shared-items note unchanged)
+- Review: full. Independent subagent review of the diff: safe, no real finding; five low notes, recorded on the roadmap line and in S-082. Own bug and security check (ASVS V8; the shared read applies the home site's holds through `publicRecordIn`, 0076 re-checks publication for the home organization only): nothing further.
+- Gate: PASS · tests_passing 5314 (was 5312) · npm audit clean, on the branch with main as of 14:05 CT. Main then moved by many merges during the 20-minute run; after merging it again: typecheck of every package, lint and Prettier, and all of packages/api with a throwaway PostgreSQL passed, and the baseline is main's 5517 plus this branch's 2 tests (5519), as the other reviewers do; a full gate on main follows (see the next entry if it failed).
+- Next: T-058f (on T-058b, which W11's second run is reviewing; it will meet this merge in public-api.ts)
+
+## 2026-11-30 14:35 CT — W12 — T-019d1 Site passwords: storage, unlocks and the throttle (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-019d1 (W2's autopilot/T-019d1 with main) and three review fixes with tests: a try that couldn't be checked because the password queue was full (`busy`) is taken back from both counters, as sign-in does; a session that ends between the token's rotation and the unlock's row answers `no_session` (0072's `session_site_unlocks_session`) instead of a thrown error; the unlock locks the two counters in key order, as `takeAttempt` does. `siteUnlocked`'s comment now says what it doesn't check.
+- Decisions: D-128 (review note added); migration 0072
+- Review: full. One independent subagent review: no security hole, data loss or hash leak; three should-fix items (two fixed as above, the third filed as S-091: on a site in steady use a right password doesn't shorten the whole site's wait or let its hour pass) and notes for T-019d2's reviewer (`lockedSites` and `readSiteProtection` have no "may open" filter; `siteUnlocked` doesn't check the session). Own bug and security check: nothing more.
+- Gate: PASS three times as main moved (5306, 5321, then 5332 with main as of T-058a's merge) · tests_passing 5332 on that tree; the floor is now 5517 (main's 5497 plus this branch's 20 tests) · npm audit clean. Main then moved again (S-057, S-059a, S-040b and others: nothing in site-passwords.ts, sessions.ts or 0072); after merging, typecheck, lint, Prettier and all of packages/db were run again rather than a fourth full gate, as other reviewers have done; U-009 runs the full gate on main at the end.
+- Next: T-019d2 (on this branch's chain), then T-019d3
+
 ## 2026-11-30 13:39 CT — W17 — S-040b Warn, don't refuse, when no virus scanner is set up (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-S-040b (W3's autopilot/S-040b with main). Review fixes: a start-up warning writer that throws can't stop the start; the System settings warning is left off the Virus scanning tab (it says so itself); test fixtures use the real count names; a stranded doc comment moved back.
