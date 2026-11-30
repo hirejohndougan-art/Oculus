@@ -22,6 +22,7 @@ import {
   worksOnSite,
   type Access,
   type OrganizationId,
+  type SessionId,
   type Permission,
   type PermissionTarget,
   type RecordId,
@@ -70,23 +71,30 @@ export function actorUser(actor: string): UserId | undefined {
 
 /**
  * A resolved session, as T-037's `resolveSession` gives it (D-069): only
- * the person and the organization are used. Its `systemAdmin` flag is
- * deliberately not read: whether someone is a system manager is read again
- * in each operation's transaction.
+ * the person, the organization and the session's ID are used. Its
+ * `systemAdmin` flag is deliberately not read: whether someone is a system
+ * manager is read again in each operation's transaction.
  */
 export interface SessionLike {
   readonly userId: string;
   readonly organizationId: string;
+  /** Its ID, so the person's grants follow its site unlocks (T-019d2). */
+  readonly sessionId?: string;
 }
 
-/** The service context for a resolved session: the organization and `user:<id>`. */
+/**
+ * The service context for a resolved session: the organization,
+ * `user:<id>` and, when given, the session's ID (site unlocks, T-019d2).
+ */
 export function contextFromSession(session: SessionLike): {
   readonly organizationId: OrganizationId;
   readonly actor: string;
+  readonly sessionId?: SessionId;
 } {
   return Object.freeze({
     organizationId: session.organizationId as OrganizationId,
     actor: `user:${session.userId}`,
+    ...(session.sessionId === undefined ? {} : { sessionId: session.sessionId as SessionId }),
   });
 }
 
