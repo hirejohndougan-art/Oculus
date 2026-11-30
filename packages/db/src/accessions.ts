@@ -118,27 +118,15 @@ export async function readAccession(
 }
 
 /**
- * Whether accession `a` (an alias of `public.accessions`) is connected to
- * one of `sites` (S-059a, D-148), as SQL: its source agent, or a record it
- * names, or one filed below them, has its home there. The same reach as
- * `sitesBelow` over the same records (`source_agent_id` and
- * `accession_records` are kept from the definition by the database), so a
- * whole page is decided in the statement that reads it (S-083).
+ * Whether accession `a` (an alias of `public.accessions`) names a record in
+ * `reach` (below), as SQL: its source agent or a record it produced
+ * (`source_agent_id` and `accession_records` are kept from the definition
+ * by the database).
  */
-function connectedTo(a: Sql, sites: readonly string[]): Sql {
-  return sql`EXISTS (
-    WITH RECURSIVE down(id) AS (
-      (SELECT ${a}.source_agent_id WHERE ${a}.source_agent_id IS NOT NULL
-       UNION
-       SELECT ar.record_id FROM public.accession_records ar
-       WHERE ar.organization_id = ${a}.organization_id AND ar.accession_id = ${a}.id)
-      UNION
-      SELECT r.id FROM public.records r JOIN down
-        ON r.organization_id = ${a}.organization_id
-       AND (r.parent_id = down.id OR r.represents_id = down.id)
-    )
-    SELECT 1 FROM public.records r JOIN down ON r.id = down.id
-    WHERE r.organization_id = ${a}.organization_id AND r.site_id = ANY(${sites}::uuid[]))`;
+function namesReached(a: Sql): Sql {
+  return sql`(${a}.source_agent_id IN (SELECT id FROM reach)
+    OR EXISTS (SELECT 1 FROM public.accession_records ar JOIN reach ON reach.id = ar.record_id
+               WHERE ar.organization_id = ${a}.organization_id AND ar.accession_id = ${a}.id))`;
 }
 
 /**
@@ -149,8 +137,17 @@ function connectedTo(a: Sql, sites: readonly string[]): Sql {
  * (D-148), chosen in this one statement (S-083): a page is full unless it
  * is the last, and `before` counts only if it is itself connected, so the
  * ID of another site's accession answers exactly like one that doesn't
- * exist (no rows). The statement reads the records below each accession it
- * passes over, so callers give it a `statement_timeout`.
+ * exist (no rows).
+ *
+ * Connected means the source agent, or a record the accession names, or one
+ * filed below them, has its home on one of the sites (`sitesBelow` asks the
+ * same of one accession, from the named records down). Here it is asked
+ * once for the whole statement, from the sites up: `reach` is every record
+ * of those sites and everything they are filed under or represent, and an
+ * accession is connected when it names one of them. Its cost follows the
+ * size of the person's own sites, not the organization's accessions or what
+ * other sites' accessions name (S-083's review). Callers still give the
+ * statement a `statement_timeout`.
  */
 export async function listAccessions(
   db: Queryable,
@@ -167,7 +164,21 @@ export async function listAccessions(
   if (sites?.length === 0) return [];
   const before = options.before;
   if (before !== undefined && !isRecordId(before)) return [];
-  const shown = (a: Sql): Sql => (sites === undefined ? sql`true` : connectedTo(a, sites));
+  const reach =
+    sites === undefined
+      ? sql``
+      : sql`WITH RECURSIVE reach(id) AS (
+          SELECT r.id FROM public.records r
+          WHERE r.organization_id = ${organizationId}::uuid AND r.site_id = ANY(${sites}::uuid[])
+          UNION
+          SELECT up.id
+          FROM reach
+          JOIN public.records r
+            ON r.organization_id = ${organizationId}::uuid AND r.id = reach.id
+          CROSS JOIN LATERAL (VALUES (r.parent_id), (r.represents_id)) AS up(id)
+          WHERE up.id IS NOT NULL
+        )`;
+  const shown = (a: Sql): Sql => (sites === undefined ? sql`true` : namesReached(a));
   const after =
     before === undefined
       ? sql``
@@ -175,6 +186,7 @@ export async function listAccessions(
                                          WHERE b.organization_id = ${organizationId}::uuid
                                            AND b.id = ${before}::uuid AND ${shown(sql`b`)})`;
   const rows = await db.rows<AccessionRow>(sql`
+    ${reach}
     SELECT ${COLUMNS} FROM public.accessions a
     WHERE a.organization_id = ${organizationId}::uuid ${after} AND ${shown(sql`a`)}
     ORDER BY a.created_at DESC, a.id DESC
