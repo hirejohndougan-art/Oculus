@@ -239,7 +239,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-098 | W13 (second session) | T-049's review: show what a proposed change changes before it is approved |
 | migration 0143 (was 0057, then 0129: main reached 0137 before T-041a merged; 0129 released, unused) | W18 | T-041a: custom roles |
 | D-180 | F1 | S-077 (D-180 used, on autopilot/S-077; migration 0131 released, unused) |
-| migration 0139, D-188 | F1 | S-096a: imported staff-only units refused at publish until confirmed |
+| migration 0139, D-188 | F1 | S-096a (both used, on autopilot/S-096a) |
 | migration 0144 (was 0138, was 0132; both released, unused), D-181, S-112 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-112 its follow-up task). S-040a's 0142 merged first and redefines `public_record_files`, so S-082's migration moves above it and defines the function again with 0142's released mark **and** its own condition (a file whose attach is held and not approved is left out). **A later migration that redefines that function must keep both**; packages/api's public-api.file-holds test fails if the condition is dropped |
 | D-182, S-101 | F4 | S-081 (both used: D-182 on main with S-081; S-101 filed as its follow-up) |
 | D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (D-183 used, on autopilot/S-094a; migration 0134 released, unused) |
