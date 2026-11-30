@@ -34,14 +34,20 @@ export const LOGO_MAX_SIDE = 4000;
 export const LOGO_DESCRIPTION_MAX = 250;
 export const LOGO_TYPES: ReadonlySet<string> = new Set(["image/png", "image/jpeg", "image/webp"]);
 
-/** A description as 0135 keeps it: 1 to 250 code points, no control characters, not only spaces. */
+/**
+ * Controls, format characters (the bidirectional and zero-width ones, soft
+ * hyphen, BOM), lone surrogates and the line and paragraph separators: as
+ * core's file names refuse (the description becomes public alternative text).
+ */
+const UNSAFE_DESCRIPTION_CHARACTER = /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
+
+/** A description as 0135 keeps it: 1 to 250 code points on one line, none of them unsafe, not only spaces. */
 export function isLogoDescription(value: unknown): value is string {
   return (
     typeof value === "string" &&
     value.trim() !== "" &&
-    value.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "_").length <= LOGO_DESCRIPTION_MAX &&
-    // eslint-disable-next-line no-control-regex
-    !/[\u0000-\u001f\u007f-\u009f]/u.test(value)
+    Array.from(value).length <= LOGO_DESCRIPTION_MAX &&
+    !UNSAFE_DESCRIPTION_CHARACTER.test(value)
   );
 }
 
@@ -116,7 +122,27 @@ export async function readSiteLogo(
   return row === undefined ? undefined : fromRow(row);
 }
 
-/** Sets the site's logo (the site has none: the caller deleted the old one first). */
+/**
+ * The version a new logo of the site starts at: above every version its
+ * removed logos reached (0135's `site_logos_first_version`), so a version
+ * read from one image never matches another's. Call it after the old
+ * logo's removal is logged.
+ */
+export async function nextSiteLogoVersion(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+): Promise<number> {
+  check(organizationId, siteId);
+  const rows = await tx.rows<{ next: number }>(sql`
+    SELECT COALESCE(max(e.logo_version), 0) + 1 AS next
+    FROM public.site_logo_events e
+    WHERE e.organization_id = ${organizationId}::uuid AND e.site_id = ${siteId}::uuid
+      AND e.kind = 'removed'`);
+  return rows[0]?.next ?? 1;
+}
+
+/** Sets the site's logo (the site has none: the caller deleted the old one first, and logged it). */
 export async function insertSiteLogo(
   tx: Queryable,
   logo: {
@@ -130,6 +156,8 @@ export async function insertSiteLogo(
     readonly height: number;
     readonly description: string;
     readonly setBy: string;
+    /** From `nextSiteLogoVersion`. */
+    readonly version: number;
   },
 ): Promise<SiteLogo> {
   check(logo.organizationId, logo.siteId);
@@ -138,12 +166,15 @@ export async function insertSiteLogo(
     throw new TypeError("Not a person.");
   }
   if (!isLogoDescription(logo.description)) throw new TypeError("Not a logo description.");
+  if (!Number.isSafeInteger(logo.version) || logo.version < 1) {
+    throw new TypeError("Not a logo version.");
+  }
   await tx.execute(sql`
     INSERT INTO public.site_logos (organization_id, site_id, id, sha256, byte_size, media_type,
-      width, height, description, set_by)
+      width, height, description, set_by, version)
     VALUES (${logo.organizationId}::uuid, ${logo.siteId}::uuid, ${logo.id}::uuid, ${logo.sha256},
       ${logo.size}::bigint, ${logo.mediaType}, ${logo.width}::integer, ${logo.height}::integer,
-      ${logo.description}, ${logo.setBy})`);
+      ${logo.description}, ${logo.setBy}, ${logo.version}::integer)`);
   const stored = await readSiteLogo(tx, logo.organizationId, logo.siteId);
   if (stored === undefined) throw new Error("The logo wasn't stored.");
   return stored;
@@ -190,6 +221,8 @@ export async function insertSiteLogoEvent(
     readonly siteId: SiteId;
     readonly sha256: string;
     readonly size: number;
+    /** A removal keeps the version the logo had reached. */
+    readonly version?: number;
   },
   actor: string,
   copyMtimeNs?: bigint,
@@ -203,10 +236,14 @@ export async function insertSiteLogoEvent(
     throw new TypeError("Only a removal keeps the copy's time.");
   }
   const mtime = copyMtimeNs === undefined ? null : copyMtimeNs.toString();
+  if (kind === "removed" && (logo.version === undefined || logo.version < 1)) {
+    throw new TypeError("A removal keeps the logo's version.");
+  }
+  const version = kind === "removed" ? (logo.version ?? null) : null;
   await tx.execute(sql`
     INSERT INTO public.site_logo_events (organization_id, id, kind, logo_id, site_id, sha256,
-      byte_size, actor, copy_mtime_ns, touch_failed)
+      byte_size, actor, copy_mtime_ns, touch_failed, logo_version)
     VALUES (${organizationId}::uuid, gen_random_uuid(), ${kind}, ${logo.id}::uuid,
       ${logo.siteId}::uuid, ${logo.sha256}, ${logo.size}::bigint, ${actor}, ${mtime}::bigint,
-      ${touchFailed}::boolean)`);
+      ${touchFailed}::boolean, ${version}::integer)`);
 }

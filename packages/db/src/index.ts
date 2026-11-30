@@ -645,6 +645,7 @@ export {
   insertSiteLogo,
   insertSiteLogoEvent,
   isLogoDescription,
+  nextSiteLogoVersion,
   readSiteLogo,
   updateSiteLogoDescription,
 } from "./site-logos.js";

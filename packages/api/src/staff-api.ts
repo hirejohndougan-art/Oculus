@@ -1141,7 +1141,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       method: "POST",
       path: "/api/sites/:siteId/logo",
       upload: { maxBytes: LOGO_MAX_BYTES },
-      handler: signedIn("write", true, async (request, reply, { context }) => {
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const upload = request.upload;
         if (upload === undefined) throw new Refusal(400, "bad_body");
         if (files === undefined) throw new Refusal(503, "files_unavailable");
@@ -1158,11 +1158,24 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           if (fixed !== undefined) throw fixed;
           return refused(check, reply, log);
         }
-        const received = await files.receive(context.organizationId, upload.chunks(), {
-          signal: request.signal,
-          usedBytes: check.value.usedBytes,
-          maxBytes: check.value.maxFileBytes,
+        // Stopped if the session ends while the bytes arrive (S-060b), as an asset's upload.
+        const sessionEnded = new AbortController();
+        const unwatch = watchSession(session, () => {
+          sessionEnded.abort();
         });
+        let received: Awaited<ReturnType<typeof files.receive>>;
+        try {
+          received = await files.receive(context.organizationId, upload.chunks(), {
+            signal: AbortSignal.any([request.signal, sessionEnded.signal]),
+            usedBytes: check.value.usedBytes,
+            maxBytes: check.value.maxFileBytes,
+          });
+        } catch (error) {
+          if (sessionEnded.signal.aborted) throw new Refusal(401, "unauthenticated");
+          throw error;
+        } finally {
+          unwatch();
+        }
         if (!received.ok) {
           switch (received.code) {
             case "empty_file":
@@ -1175,7 +1188,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
               throw new Refusal(413, "payload_too_large");
           }
         }
-        const result = await service.setSiteLogo(context, siteId, received.file, { description });
+        const result = await service.setSiteLogo(context, siteId, received.file, {
+          description,
+          // Still live and this person's when the logo is set (S-060b).
+          sessionId: session.sessionId,
+        });
         if (!result.ok) {
           const fixed = fileRefusal(result);
           if (fixed !== undefined) throw fixed;

@@ -31,11 +31,17 @@ CREATE TABLE public.site_logos (
   height integer NOT NULL CONSTRAINT site_logos_height CHECK (height BETWEEN 1 AND 4000),
   description text NOT NULL CONSTRAINT site_logos_description
     CHECK (char_length(description) BETWEEN 1 AND 250
-      AND description !~ '[\x01-\x1f\x7f-\x9f]' AND btrim(description) <> ''),
+      -- No controls, line or paragraph separators, or bidirectional and
+      -- zero-width format characters (it becomes public alternative text).
+      AND description !~ '[\x01-\x1f\x7f-\x9f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]'
+      AND btrim(description) <> ''),
   set_by text NOT NULL CONSTRAINT site_logos_set_by_format
     CHECK (set_by ~ '^user:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
   set_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  -- Goes up by one each time the description changes (the bytes can't).
+  -- Goes up by one each time the description changes (the bytes can't). A
+  -- new logo starts above every version a logo of this site ever had (the
+  -- removals in site_logo_events keep them), so a version read from one
+  -- image never matches another's (Stage 2 review).
   version integer NOT NULL DEFAULT 1 CONSTRAINT site_logos_version CHECK (version >= 1),
   PRIMARY KEY (organization_id, site_id),
   CONSTRAINT site_logos_id_unique UNIQUE (organization_id, id),
@@ -72,8 +78,10 @@ SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    IF NEW.version <> 1 THEN
-      RAISE EXCEPTION 'A new logo starts at version 1.'
+    IF NEW.version <= COALESCE((SELECT max(e.logo_version) FROM public.site_logo_events e
+                                WHERE e.organization_id = NEW.organization_id
+                                  AND e.site_id = NEW.site_id AND e.kind = 'removed'), 0) THEN
+      RAISE EXCEPTION 'A new logo starts above every version the site''s logos have had.'
         USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'site_logos_first_version';
     END IF;
     IF NOT public.stored_content_same_size(NEW.organization_id, NEW.sha256, NEW.byte_size) THEN
@@ -127,6 +135,10 @@ CREATE TABLE public.site_logo_events (
   copy_mtime_ns bigint CONSTRAINT site_logo_events_copy_mtime
     CHECK (copy_mtime_ns IS NULL OR (kind = 'removed' AND copy_mtime_ns >= 0)),
   touch_failed boolean NOT NULL DEFAULT false,
+  -- A removal keeps the version the logo had reached: the next logo starts above it.
+  logo_version integer CONSTRAINT site_logo_events_logo_version
+    CHECK ((kind = 'removed' AND logo_version IS NOT NULL AND logo_version >= 1)
+      OR (kind <> 'removed' AND logo_version IS NULL)),
   PRIMARY KEY (organization_id, id)
 );
 
