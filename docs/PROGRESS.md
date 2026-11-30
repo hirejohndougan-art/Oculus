@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:38 CT — W6 — main fixed after the S-034d merge, and gated
+- Result: gate fix
+- What changed: 53d6dfa resolved conflict markers my S-034d merge had left in DECISIONS.md and DESKTOP.md, and put gate-baseline.json back to 5492 (I had written 5317). Then the full gate on main at 53d6dfa, since S-034d's code and main's newest had not been gated together.
+- Decisions: none
+- Review: n/a
+- Gate: PASS on main at 53d6dfa · tests_passing 5552 (floor was 5492) · npm audit clean
+- Lesson kept for the rest of the sprint: a re-merge that conflicts stops the merge step; nothing goes to main until it is resolved and gated.
+- Next: Stage 2 reviews
+
 ## 2026-11-30 14:03 CT — W14 — T-058e Files of shared items on the public sites (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-058e (W1's autopilot/T-058e with main). The merge put the shared-item read inside T-058a's review fix in public-api.ts (the client counted from the cap check, released by `ended` or on refusal). No other code change.
