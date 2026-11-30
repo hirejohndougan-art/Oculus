@@ -25,14 +25,19 @@ if (!url) {
 }
 let status;
 try {
+  // npx is npx.cmd on Windows, which Node starts only through the shell;
+  // the arguments are fixed words.
+  const windows = process.platform === "win32";
   const run = spawnSync(
-    process.platform === "win32" ? "npx.cmd" : "npx",
+    windows ? "npx.cmd" : "npx",
     ["vitest", "run", "packages/db/src/catalog-fingerprint.test.ts"],
     {
       stdio: "inherit",
+      shell: windows,
       env: { ...process.env, OCULUS_TEST_DATABASE_URL: url, OCULUS_WRITE_FINGERPRINTS: "1" },
     },
   );
+  if (run.error) console.error(`Could not run vitest: ${run.error.message}`);
   status = run.status ?? 1;
 } finally {
   server?.stop();

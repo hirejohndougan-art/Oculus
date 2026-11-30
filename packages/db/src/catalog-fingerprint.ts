@@ -19,7 +19,7 @@
  *
  * - `tables`: every table, view, sequence and composite type: its kind,
  *   persistence, row security (on, forced), replica identity, partitioning,
- *   storage options (a view's `security_barrier` and `security_invoker`
+ *   being in another tablespace, storage options (a view's `security_barrier` and `security_invoker`
  *   among them) and parents;
  * - `columns`: every column in order: name, type, NOT NULL, identity,
  *   generated, collation and its default or generation expression;
@@ -101,7 +101,7 @@ const QUERIES: Readonly<Record<FingerprintPart, Sql>> = {
              coalesce(pg_catalog.pg_get_partkeydef(c.oid), ''),
              coalesce(pg_catalog.pg_get_expr(c.relpartbound, c.oid), ''),
              coalesce(to_jsonb(c.reloptions), '[]'::jsonb),
-             c.reloftype <> 0,
+             c.reloftype <> 0, c.reltablespace <> 0,
              (SELECT coalesce(jsonb_agg(p.relname ORDER BY i.inhseqno), '[]'::jsonb)
                 FROM pg_catalog.pg_inherits i
                 JOIN pg_catalog.pg_class p ON p.oid = i.inhparent
@@ -137,7 +137,8 @@ const QUERIES: Readonly<Record<FingerprintPart, Sql>> = {
   indexes: sql`
     SELECT jsonb_build_array(
              t.relname, i.relname, pg_catalog.pg_get_indexdef(x.indexrelid),
-             x.indisvalid, x.indisready, x.indislive, x.indisreplident)::text AS line
+             x.indisvalid, x.indisready, x.indislive, x.indisreplident,
+             i.reltablespace <> 0)::text AS line
       FROM pg_catalog.pg_index x
       JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
       JOIN pg_catalog.pg_class t ON t.oid = x.indrelid
@@ -186,7 +187,8 @@ const QUERIES: Readonly<Record<FingerprintPart, Sql>> = {
              c.relname, pg_catalog.format_type(s.seqtypid, NULL),
              s.seqstart::text, s.seqincrement::text, s.seqmax::text, s.seqmin::text,
              s.seqcache::text, s.seqcycle,
-             (SELECT coalesce(jsonb_agg(jsonb_build_array(o.relname, a.attname, d.deptype)), '[]'::jsonb)
+             (SELECT coalesce(jsonb_agg(jsonb_build_array(o.relname, a.attname, d.deptype)
+                                         ORDER BY o.relname, a.attname, d.deptype), '[]'::jsonb)
                 FROM pg_catalog.pg_depend d
                 JOIN pg_catalog.pg_class o ON o.oid = d.refobjid
                 JOIN pg_catalog.pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
@@ -204,13 +206,13 @@ export async function catalogLines(db: Database): Promise<Record<FingerprintPart
     // Everything PostgreSQL writes back (expressions, definitions, types)
     // must read the same from any session.
     await tx.rows(sql`
-      SELECT set_config('search_path', 'pg_catalog', true),
-             set_config('quote_all_identifiers', 'off', true),
-             set_config('TimeZone', 'UTC', true),
-             set_config('DateStyle', 'ISO, YMD', true),
-             set_config('IntervalStyle', 'postgres', true),
-             set_config('extra_float_digits', '1', true),
-             set_config('bytea_output', 'hex', true)`);
+      SELECT pg_catalog.set_config('search_path', 'pg_catalog', true),
+             pg_catalog.set_config('quote_all_identifiers', 'off', true),
+             pg_catalog.set_config('TimeZone', 'UTC', true),
+             pg_catalog.set_config('DateStyle', 'ISO, YMD', true),
+             pg_catalog.set_config('IntervalStyle', 'postgres', true),
+             pg_catalog.set_config('extra_float_digits', '1', true),
+             pg_catalog.set_config('bytea_output', 'hex', true)`);
     const lines = {} as Record<FingerprintPart, string[]>;
     for (const part of FINGERPRINT_PARTS) {
       const rows = await tx.rows<{ line: string }>(QUERIES[part]);
@@ -245,7 +247,12 @@ export function catalogDifferences(is: CatalogFingerprint, expected: CatalogFing
  * The tables in `public`, other than the migrations' own, that already hold
  * a row (`rows in sites`). The migrations put rows nowhere else, so a
  * migrated database with no people yet has none: setup would otherwise adopt
- * settings or sites someone else wrote. Reads one row at most from each
+ * settings or sites someone else wrote. Two tables are left out, because a
+ * server started before setup writes them with nobody signed in: the
+ * sign-in counters (`sign_in_throttles`: a visitor's wrong guess, keyed by a
+ * hash or an address, deleted by the cleanup) and the file store's binding
+ * (`file_store_binding`: the one row that ties the database to its files
+ * folder). Refusing those would let any visitor block setup. Reads one row at most from each
  * table. Call it only on a database whose tables are known to be the
  * migrations' (no rules, no foreign tables).
  */
@@ -263,7 +270,9 @@ export async function tablesWithRows(db: Database): Promise<string[]> {
         FOR t IN SELECT c.relname FROM pg_catalog.pg_class c
                   WHERE c.relnamespace = (SELECT oid FROM pg_catalog.pg_namespace
                                            WHERE nspname = 'public')
-                    AND c.relkind IN ('r', 'p') AND c.relname <> 'oculus_migrations'
+                    AND c.relkind IN ('r', 'p')
+                    AND c.relname NOT IN ('oculus_migrations', 'sign_in_throttles',
+                                          'file_store_binding')
         LOOP
           EXECUTE pg_catalog.format(
             'SELECT pg_catalog.count(*)::int FROM (SELECT 1 FROM public.%I LIMIT 1) one',
@@ -288,8 +297,12 @@ export async function tablesWithRows(db: Database): Promise<string[]> {
 
 /**
  * What in `public` belongs to another role than the migrations' own table
- * does (`owner of users`), and what every role has been let into
- * (`granted to PUBLIC: users`, `PUBLIC may create in public`). The
+ * does (`owner of users`), whether that one owner is neither the role
+ * asking nor the database's owner (`owner of oculus_migrations`: someone
+ * else ran the migrations, and owns every table setup would write to),
+ * whether the schema itself is someone else's, and what every role has been let into
+ * (`granted to PUBLIC: users`, `PUBLIC may create in public`), and whether
+ * the database has settings of its own for every role. The
  * migrations run as one role and grant nothing to PUBLIC on a table, a
  * column or a sequence (roles.ts): a table's owner can read and change it
  * whatever else is checked, and a grant to PUBLIC opens it to every login on
@@ -307,6 +320,26 @@ export async function otherOwnersAndOpenGrants(db: Queryable): Promise<string[]>
       FROM pg_catalog.pg_class c
      WHERE c.relnamespace = (SELECT oid FROM pub)
        AND c.relowner IS DISTINCT FROM (SELECT owner FROM own)
+    UNION ALL
+    -- The one owner is the role asking or the database's owner, never a third.
+    SELECT 'owner of oculus_migrations'
+      FROM own
+     WHERE owner NOT IN (
+             (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = current_user),
+             (SELECT d.datdba FROM pg_catalog.pg_database d
+               WHERE d.datname = pg_catalog.current_database()))
+    UNION ALL
+    -- The schema's owner can drop or replace anything in it: PostgreSQL's
+    -- own (pg_database_owner, or the first superuser in a database made
+    -- before PostgreSQL 15), the database's owner or the role asking.
+    SELECT 'owner of schema public'
+      FROM pg_catalog.pg_namespace n
+     WHERE n.nspname = 'public'
+       AND n.nspowner NOT IN (
+             10, 'pg_database_owner'::pg_catalog.regrole,
+             (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = current_user),
+             (SELECT d.datdba FROM pg_catalog.pg_database d
+               WHERE d.datname = pg_catalog.current_database()))
     UNION ALL
     SELECT 'owner of function ' || p.proname
       FROM pg_catalog.pg_proc p
@@ -328,6 +361,15 @@ export async function otherOwnersAndOpenGrants(db: Queryable): Promise<string[]>
       JOIN pg_catalog.pg_class c ON c.oid = at.attrelid
      CROSS JOIN LATERAL pg_catalog.aclexplode(at.attacl) a
      WHERE c.relnamespace = (SELECT oid FROM pub) AND a.grantee = 0
+    UNION ALL
+    -- For every role at once (a search path, a role, a replication role):
+    -- it would shape every later migration and all the app stores. One
+    -- role's own settings in this database are a deployment's to give (S-102).
+    SELECT DISTINCT 'settings on the database (ALTER DATABASE SET)'
+      FROM pg_catalog.pg_db_role_setting s
+     WHERE s.setrole = 0
+       AND s.setdatabase = (SELECT d.oid FROM pg_catalog.pg_database d
+                             WHERE d.datname = pg_catalog.current_database())
     UNION ALL
     SELECT DISTINCT 'PUBLIC may create in public'
       FROM pg_catalog.pg_namespace n

@@ -5,6 +5,7 @@
 // runs race; bad answers save nothing; the command never prints the
 // password or the URL's password. Every name, address and password is
 // invented (example.org is reserved for examples, RFC 2606).
+import { randomBytes } from "node:crypto";
 import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,7 +36,7 @@ import { migrate } from "./migrate.js";
 import { readSite } from "./permissions.js";
 import { runSetupCli, type Ask } from "./setup-cli.js";
 import { sql, type Sql } from "./sql.js";
-import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
+import { freshDatabase, testServerUrl, type TestDatabase } from "./test-database.fixtures.js";
 
 const PASSWORD = "Invented harbor lantern bridge 1909";
 const INPUT: FirstInstall = {
@@ -801,6 +802,7 @@ describe("npm run setup", () => {
   it("doesn't finish a migrated database whose catalog differs from the migrations', or that has rows (S-080)", async () => {
     const testDb = await freshDatabase();
     const db = openDatabase(testDb.url, { max: 1 });
+    const other = `s080_${randomBytes(6).toString("hex")}`;
     try {
       await migrate({ connectionString: testDb.url });
       expect(await checkBeforeSetup(db)).toEqual({ state: "empty" });
@@ -817,6 +819,28 @@ describe("npm run setup", () => {
              WHERE conrelid = 'public.sessions'::regclass AND conname = 'sessions_user_id_fkey'`,
       );
       if (key === undefined) throw new Error("sessions_user_id_fkey is gone");
+      // A role of this test's own (roles are the whole server's), dropped at the end.
+      await db.execute(sql`SELECT pg_temp.run_text(${`CREATE ROLE ${other}`})`);
+      // Hands every table (with its indexes and sequences) and function in public to a role.
+      await db.execute(sql`CREATE FUNCTION pg_temp.all_owned_by(owner text) RETURNS void
+        LANGUAGE plpgsql AS $$
+        DECLARE r record;
+        BEGIN
+          FOR r IN SELECT c.oid::regclass::text AS name FROM pg_class c
+                    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' LOOP
+            EXECUTE format('ALTER TABLE %s OWNER TO %I', r.name, owner);
+          END LOOP;
+          FOR r IN SELECT c.oid::regclass::text AS name FROM pg_class c
+                    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'S'
+                      AND NOT EXISTS (SELECT 1 FROM pg_depend d
+                                       WHERE d.objid = c.oid AND d.deptype IN ('a', 'i')) LOOP
+            EXECUTE format('ALTER SEQUENCE %s OWNER TO %I', r.name, owner);
+          END LOOP;
+          FOR r IN SELECT p.oid::regprocedure::text AS name FROM pg_proc p
+                    WHERE p.pronamespace = 'public'::regnamespace LOOP
+            EXECUTE format('ALTER ROUTINE %s OWNER TO %I', r.name, owner);
+          END LOOP;
+        END $$`);
       const cases: [Sql[], Sql[], unknown][] = [
         // The reviewer's attack: a constraint that sends each new person's row,
         // password hash included, to anyone listening. Setup must write nobody.
@@ -915,14 +939,12 @@ describe("npm run setup", () => {
         // A table, its index and a function that belong to someone else.
         [
           [
-            sql`CREATE ROLE s080_other`,
-            sql`ALTER TABLE public.users OWNER TO s080_other`,
-            sql`ALTER FUNCTION public.arrangement_lock(uuid) OWNER TO s080_other`,
+            sql`SELECT pg_temp.run_text(${`ALTER TABLE public.users OWNER TO ${other}`})`,
+            sql`SELECT pg_temp.run_text(${`ALTER FUNCTION public.arrangement_lock(uuid) OWNER TO ${other}`})`,
           ],
           [
             sql`ALTER TABLE public.users OWNER TO CURRENT_USER`,
             sql`ALTER FUNCTION public.arrangement_lock(uuid) OWNER TO CURRENT_USER`,
-            sql`DROP ROLE s080_other`,
           ],
           expect.arrayContaining([
             "owner of function arrangement_lock",
@@ -930,13 +952,44 @@ describe("npm run setup", () => {
             "owner of users_pkey",
           ]),
         ],
-        // Rows setup would adopt: a throttle counter here, settings in another install.
+        // Everything made by, or handed to, a role that is neither the one
+        // asking nor the database's owner: one owner, but someone else.
         [
-          [sql`INSERT INTO public.sign_in_throttles (key) VALUES ('source:other')`],
-          [sql`DELETE FROM public.sign_in_throttles`],
-          ["rows in sign_in_throttles"],
+          [sql`SELECT pg_temp.all_owned_by(${other})`],
+          [sql`SELECT pg_temp.all_owned_by(current_user::text)`],
+          ["owner of oculus_migrations"],
+        ],
+        // The schema itself someone else's.
+        [
+          [sql`SELECT pg_temp.run_text(${`ALTER SCHEMA public OWNER TO ${other}`})`],
+          [sql`ALTER SCHEMA public OWNER TO pg_database_owner`],
+          ["owner of schema public"],
+        ],
+        // A search path for every role that connects.
+        [
+          [
+            sql`SELECT pg_temp.run_text(format('ALTER DATABASE %I SET search_path = pg_temp, public',
+                                               current_database()))`,
+          ],
+          [
+            sql`SELECT pg_temp.run_text(format('ALTER DATABASE %I RESET search_path',
+                                               current_database()))`,
+          ],
+          ["settings on the database (ALTER DATABASE SET)"],
+        ],
+        // Rows setup would adopt: a counter here, settings or sites in another install.
+        [
+          [sql`INSERT INTO public.second_step_throttles (key) VALUES ('source:other')`],
+          [sql`DELETE FROM public.second_step_throttles`],
+          ["rows in second_step_throttles"],
         ],
       ];
+      // What a server started before setup writes with nobody signed in doesn't
+      // block setup: a visitor's wrong guess, and the file store's binding.
+      await db.execute(sql`INSERT INTO public.sign_in_throttles (key) VALUES ('source:other')`);
+      await db.execute(sql`INSERT INTO public.file_store_binding (singleton, store_id)
+                           VALUES (true, '00000000-0000-4000-8000-000000000001')`);
+      expect(await checkBeforeSetup(db)).toEqual({ state: "empty" });
       for (const [make, undo, found] of cases) {
         for (const statement of make) await db.execute(statement);
         expect(await checkBeforeSetup(db)).toEqual({
@@ -959,6 +1012,20 @@ describe("npm run setup", () => {
     } finally {
       await db.close();
       await testDb.drop();
+      // After the database (the role may still own things in it); the name is this test's own.
+      const server = openDatabase(testServerUrl(), { max: 1 });
+      try {
+        await server.transaction(async (tx) => {
+          await tx.rows(sql`SELECT set_config('oculus.test_role', ${other}, true)`);
+          await tx.execute(sql`DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles
+                        WHERE rolname = current_setting('oculus.test_role')) THEN
+              EXECUTE format('DROP ROLE %I', current_setting('oculus.test_role'));
+            END IF; END $$`);
+        });
+      } finally {
+        await server.close();
+      }
     }
   });
 

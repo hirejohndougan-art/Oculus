@@ -88,15 +88,55 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run gate
 
+  # The catalog fingerprints (S-080, D-183) on the versions between the two
+  # the whole gate runs on: first-time setup compares a migrated database
+  # with hashes of what PostgreSQL writes for constraints, defaults, indexes
+  # and triggers, so a version that writes one differently must fail here,
+  # not at someone's setup. Only that one test file: a few seconds each.
+  catalog-fingerprints:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["16", "17", "18"]
+    name: catalog-fingerprints (PostgreSQL ${{ matrix.postgres }})
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    env:
+      OCULUS_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run packages/db/src/catalog-fingerprint.test.ts
+
   # The one check to require: passes only if every PostgreSQL version passed.
   gate:
-    needs: gate-postgres
+    needs: [gate-postgres, catalog-fingerprints]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Every PostgreSQL version passed
         env:
           RESULT: ${{ needs.gate-postgres.result }}
+          FINGERPRINTS: ${{ needs.catalog-fingerprints.result }}
         run: |
           echo "gate-postgres: $RESULT"
+          echo "catalog-fingerprints: $FINGERPRINTS"
           test "$RESULT" = "success"
+          test "$FINGERPRINTS" = "success"

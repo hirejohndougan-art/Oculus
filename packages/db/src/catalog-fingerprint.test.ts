@@ -28,7 +28,6 @@ import {
   tablesWithRows,
   type StoredFingerprint,
 } from "./catalog-fingerprint.js";
-import { CATALOG_FINGERPRINTS } from "./catalog-fingerprints.js";
 import { openDatabase } from "./client.js";
 import { migrate, readMigrations } from "./migrate.js";
 import { sql } from "./sql.js";
@@ -82,9 +81,13 @@ describe("the checked-in catalog fingerprints", () => {
       await testDb.drop();
     }
     if (process.env.OCULUS_WRITE_FINGERPRINTS === "1") {
+      // Never in CI or the gate: there the file is only ever compared.
+      expect(process.env.CI ?? "").toBe("");
       writeFileSync(STORED, fileText(made));
       return;
     }
+    // Read only now, so a file with merge conflict marks in it can still be written again.
+    const { CATALOG_FINGERPRINTS } = await import("./catalog-fingerprints.js");
     const wrong = files
       .map((file) => file.name)
       .filter((name) => {
