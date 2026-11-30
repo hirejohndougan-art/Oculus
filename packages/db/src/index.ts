@@ -108,6 +108,7 @@ export {
   MAX_PUBLIC_READ_BUDGET_MS,
   publicValueSources,
   inheritedValues,
+  effectiveEntries,
   recordDependents,
   recordClosureIds,
   lockRecordsShared,
@@ -118,6 +119,7 @@ export {
 } from "./workflow.js";
 export type {
   InheritedValue,
+  EffectiveEntry,
   PublicRecordOptions,
   SharedHome,
   SharedPublicRecord,
@@ -549,6 +551,19 @@ export {
   saveDonorContact,
   updateAccession,
 } from "./accessions.js";
+export {
+  ACCESSION_FILE_TABLE_PRIVILEGES,
+  MAX_ACCESSION_FILES,
+  accessionFileById,
+  accessionProducing,
+  countAccessionFiles,
+  deleteAccessionFile,
+  findAccessionFile,
+  insertAccessionFile,
+  insertAccessionFileEvent,
+  listAccessionFiles,
+} from "./accession-files.js";
+export type { AccessionFile, NewAccessionFile } from "./accession-files.js";
 export type { SaveOutcome, StoredAccession, StoredDonorContact } from "./accessions.js";
 export {
   STORAGE_TABLE_PRIVILEGES,
@@ -615,6 +630,7 @@ export {
 export type { StoredTheme, StoredSiteTheme } from "./themes.js";
 export {
   SITE_PASSWORD_TABLE_PRIVILEGES,
+  UNUSABLE_SITE_PASSWORD,
   WRONG_SITE_PASSWORD,
   lockedSites,
   readSiteProtection,
@@ -636,6 +652,14 @@ export {
 } from "./pending-changes.js";
 export type { PendingChange, PendingChangeState } from "./pending-changes.js";
 
+export {
+  MAX_PUBLIC_FINDING_AID_UNITS,
+  MAX_STAFF_FINDING_AID_UNITS,
+  PUBLIC_FINDING_AID_DEADLINE_MS,
+  findingAidUnitIds,
+  readPublicFindingAid,
+} from "./finding-aids.js";
+export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.js";
 export {
   EAD_IMPORT_TABLE_PRIVILEGES,
   MAX_EAD_IMPORT_BYTES,
