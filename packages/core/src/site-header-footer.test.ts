@@ -4,6 +4,9 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_HEADER_FOOTER,
   headerFooterLinks,
+  MAX_NOTICE_TEXT,
+  noticeInstant,
+  noticeRunning,
   validateSiteHeaderFooter,
 } from "./site-header-footer.js";
 
@@ -65,5 +68,96 @@ describe("a site's header and footer", () => {
       }),
     ).toEqual(["footer.blocks.0.items.0.link.url:invalid_url"]);
     expect(codes("no")).toEqual([":not_an_object"]);
+  });
+});
+
+describe("a site's dated notice (T-088b, D-168)", () => {
+  const notice = (over: Record<string, unknown> = {}) => ({
+    text: " The reading room closes early on 24 December. ",
+    startsAt: "2026-12-20T06:00Z",
+    endsAt: "2026-12-25T06:00:00.000Z",
+    ...over,
+  });
+
+  it("is kept with the header and footer, trimmed, its times as toISOString writes them", () => {
+    const r = validateSiteHeaderFooter({ header: { blocks: [] }, notice: notice() });
+    if (!r.ok) throw new Error(JSON.stringify(r.issues));
+    expect(r.value.notice).toEqual({
+      text: "The reading room closes early on 24 December.",
+      startsAt: "2026-12-20T06:00:00.000Z",
+      endsAt: "2026-12-25T06:00:00.000Z",
+    });
+    expect(Object.isFrozen(r.value.notice)).toBe(true);
+  });
+
+  it("is none when left out or null", () => {
+    for (const input of [{}, { notice: null }]) {
+      const r = validateSiteHeaderFooter(input);
+      expect(r.ok && r.value.notice === undefined && !("notice" in r.value)).toBe(true);
+    }
+    expect("notice" in EMPTY_HEADER_FOOTER).toBe(false);
+  });
+
+  it("refuses what isn't plain text, real times, or an end after the start", () => {
+    expect(codes({ notice: "Closed" })).toEqual(["notice:not_an_object"]);
+    expect(codes({ notice: notice({ text: "" }) })).toEqual(["notice.text:empty"]);
+    expect(codes({ notice: notice({ text: "x".repeat(MAX_NOTICE_TEXT + 1) }) })).toEqual([
+      "notice.text:too_long",
+    ]);
+    expect(codes({ notice: notice({ text: "Closed\u202eworld" }) })).toEqual([
+      "notice.text:bad_characters",
+    ]);
+    expect(codes({ notice: notice({ link: "https://example.org" }) })).toEqual([
+      "notice.link:unknown_key",
+    ]);
+    expect(codes({ notice: notice({ startsAt: "2026-12-20" }) })).toEqual([
+      "notice.startsAt:invalid_time",
+    ]);
+    expect(codes({ notice: notice({ endsAt: "2026-12-20T06:00:00+01:00" }) })).toEqual([
+      "notice.endsAt:invalid_time",
+    ]);
+    expect(codes({ notice: notice({ endsAt: "2026-12-20T06:00Z" }) })).toEqual([
+      "notice.endsAt:ends_before_start",
+    ]);
+    expect(codes({ notice: notice({ endsAt: "2026-12-19T06:00Z" }) })).toEqual([
+      "notice.endsAt:ends_before_start",
+    ]);
+    const missing = validateSiteHeaderFooter({ notice: { text: "Closed" } });
+    expect(missing.ok ? [] : missing.issues.map((i) => i.code)).toEqual([
+      "invalid_time",
+      "invalid_time",
+    ]);
+  });
+
+  it("reads only real UTC instants", () => {
+    expect(noticeInstant("2026-12-20T06:00Z")).toBe("2026-12-20T06:00:00.000Z");
+    expect(noticeInstant("2026-12-20T06:00:05.5Z")).toBe("2026-12-20T06:00:05.500Z");
+    for (const bad of [
+      "2026-02-30T06:00Z",
+      "2026-12-20T24:00Z",
+      "2026-12-20T06:60Z",
+      "2026-12-20T06:00:60Z",
+      "1999-12-31T23:59Z",
+      "2026-12-20 06:00Z",
+      "2026-12-20T06:00",
+      "Dec 20 2026",
+      "",
+      1766210400000,
+      null,
+    ]) {
+      expect([bad, noticeInstant(bad)]).toEqual([bad, undefined]);
+    }
+  });
+
+  it("runs from its start up to, not including, its end", () => {
+    const r = validateSiteHeaderFooter({ notice: notice() });
+    if (!r.ok) throw new Error("bad fixture");
+    const start = Date.parse("2026-12-20T06:00:00.000Z");
+    const end = Date.parse("2026-12-25T06:00:00.000Z");
+    expect(noticeRunning(r.value.notice, start - 1)).toBe(false);
+    expect(noticeRunning(r.value.notice, start)).toBe(true);
+    expect(noticeRunning(r.value.notice, end - 1)).toBe(true);
+    expect(noticeRunning(r.value.notice, end)).toBe(false);
+    expect(noticeRunning(undefined, start)).toBe(false);
   });
 });

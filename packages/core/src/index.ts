@@ -821,12 +821,16 @@ export {
   HEADER_FOOTER_PARTS,
   MAX_HEADER_FOOTER_BLOCKS,
   headerFooterLinks,
+  MAX_NOTICE_TEXT,
+  noticeInstant,
+  noticeRunning,
   validateSiteHeaderFooter,
 } from "./site-header-footer.js";
 export type {
   HeaderFooterBlock,
   HeaderFooterPart,
   SiteHeaderFooter,
+  SiteNotice,
 } from "./site-header-footer.js";
 export {
   STARTER_THEMES,
