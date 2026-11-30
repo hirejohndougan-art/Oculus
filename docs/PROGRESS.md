@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:50 CT — build run (sprint) — T-080f1 Locked and restricted sites: the decision and the two pages
+- Result: built, not reviewed (branch autopilot/T-080f1, a801b4a, on autopilot/T-080a merged with autopilot/T-019d3); T-080f split into T-080f1 to T-080f4 (f2 to f4 filed)
+- What changed: `passwordPage` and `restrictedPage` (403, site's name only, the same for every path), `safeReturnPath` (no open redirect, including `/.//x`), the form rules in the site's stylesheet; D-152 sets the public access model (open, password, restricted) the gate builds on.
+- Decisions: D-152
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); all of packages/api against a throwaway PostgreSQL (1276 passed), typecheck, lint, Prettier clean
+- Next: T-080f2 (storage and service, migration 0092). For John: D-152's first point: a site password alone doesn't close the public site (a per-site setting does), and visitors share the staff site password rather than having one of their own. The leftover branch autopilot/T-080f (the merge base, 626971f) couldn't be deleted from here; it can go.
+
 ## 2026-11-30 04:49 CT — W4 (sprint) — T-080d1 Public pages: browse
 - Result: built, not reviewed (branch autopilot/T-080d, 5219be6, on autopilot/T-080b); T-080d split into T-080d1 and T-080d2 (search, filed)
 - What changed: `GET /browse` on a public host: the site's shown records from the stored OAI datestamps, each read again through the public reader, 20 a page.
