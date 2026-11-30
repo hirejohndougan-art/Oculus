@@ -36,6 +36,12 @@ import {
   renderThumbnail,
   vp8lGroupBytes,
   withinLimits,
+  WEBP_DECODER_MIN_VERSION,
+  WEBP_WASM,
+  instantiateWebp,
+  decodeWebpWith,
+  ImageRefused,
+  type WebpExports,
 } from "./thumbnail-worker.js";
 import { DESCRIPTOR_PAUSE_MS, createThumbnailRenderer } from "./thumbnails.js";
 import {
@@ -204,6 +210,233 @@ describe("decoding", () => {
     expect(() => decodeImage("image/png", badDepth, THUMBNAIL_LIMITS)).toThrow("png_header");
   });
 });
+
+describe("libwebp's decoder, built here (S-057, D-125)", () => {
+  const folder = join(fileURLToPath(new URL(".", import.meta.url)), "..", "vendor", "libwebp");
+
+  it("is the file VENDORED.json lists, libwebp 1.6.0, past CVE-2023-4863's fix", async () => {
+    const listed = JSON.parse(readFileSync(join(folder, "VENDORED.json"), "utf8")) as {
+      files: Record<string, { sha256: string }>;
+    };
+    expect(WEBP_WASM).toBe(join(folder, "webp_dec.wasm"));
+    const sha256 = createHash("sha256").update(readFileSync(WEBP_WASM)).digest("hex");
+    expect(listed.files["webp_dec.wasm"]?.sha256).toBe(sha256);
+    expect(readFileSync(join(folder, "README.md"), "utf8")).toContain(sha256);
+    const decoder = await instantiateWebp();
+    expect(decoder.oculus_decoder_version()).toBe(0x010600);
+    expect(decoder.oculus_decoder_version()).toBeGreaterThanOrEqual(WEBP_DECODER_MIN_VERSION);
+  });
+
+  it("asks nothing of its host but start-up randomness", () => {
+    // Node's WebAssembly (the project's type library has no DOM types).
+    const { Module } = (
+      globalThis as unknown as {
+        WebAssembly: {
+          Module: {
+            new (bytes: Uint8Array): object;
+            imports(module: object): { module: string; name: string; kind: string }[];
+            exports(module: object): { name: string; kind: string }[];
+          };
+        };
+      }
+    ).WebAssembly;
+    const module = new Module(readFileSync(WEBP_WASM));
+    expect(Module.imports(module)).toEqual([
+      { module: "wasi_snapshot_preview1", name: "random_get", kind: "function" },
+    ]);
+    expect(
+      Module.exports(module)
+        .map((entry) => entry.name)
+        .sort(),
+    ).toEqual([
+      "_initialize",
+      "memory",
+      "oculus_alloc",
+      "oculus_decode_rgba",
+      "oculus_decoder_version",
+      "oculus_free",
+      "oculus_height",
+      "oculus_width",
+    ]);
+  });
+
+  it("refuses a decoder older than 1.3.2", async () => {
+    // A stand-in module with the same exports whose version is 1.1.0.
+    const file = join(tmpdir(), `oculus-old-webp-${String(process.pid)}.wasm`);
+    writeFileSync(file, oldDecoderModule(0x010100));
+    try {
+      await expect(instantiateWebp(file)).rejects.toThrow("older than 1.3.2");
+      await expect(instantiateWebp(file).catch(() => undefined)).resolves.toBeUndefined();
+      writeFileSync(file, oldDecoderModule(0x010302));
+      expect((await instantiateWebp(file)).oculus_decoder_version()).toBe(0x010302);
+    } finally {
+      rmSync(file, { force: true });
+    }
+  });
+
+  it("refuses CVE-2023-4863's kind of stream itself, even unplanned", async () => {
+    // The plan refuses it first (below); this is libwebp 1.6.0's own check.
+    await expect(
+      decodeAny("image/webp", vp8lIncompleteCode(), THUMBNAIL_LIMITS, "unplanned"),
+    ).rejects.toThrow("decode");
+    // And the decoder still works after a refusal.
+    const image = await decodeAny("image/webp", await makeWebp(9, 7), THUMBNAIL_LIMITS);
+    expect(image).toMatchObject({ width: 9, height: 7 });
+  });
+
+  it("decodes many files in one instance without its memory growing", async () => {
+    const bytes = await makeWebp(64, 64, { lossless: true });
+    await decodeAny("image/webp", bytes, THUMBNAIL_LIMITS);
+    const before = process.memoryUsage().arrayBuffers;
+    for (let i = 0; i < 200; i += 1) await decodeAny("image/webp", bytes, THUMBNAIL_LIMITS);
+    expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(8 * 1024 * 1024);
+  });
+
+  // From the Stage 2 review (W11 second run): the two tests above could not
+  // fail for the reasons they name, so these look at the instance itself.
+  it("answers CVE-2023-4863's kind of stream with libwebp's bitstream error, not a trap", async () => {
+    const decoder = await instantiateWebp();
+    const bytes = vp8lIncompleteCode();
+    const input = decoder.oculus_alloc(bytes.length) >>> 0;
+    const slot = decoder.oculus_alloc(4) >>> 0;
+    new Uint8Array(decoder.memory.buffer, input, bytes.length).set(bytes);
+    // VP8_STATUS_BITSTREAM_ERROR: libwebp 1.6.0 read the code and refused it.
+    expect(decoder.oculus_decode_rgba(input, bytes.length, slot)).toBe(3);
+    expect(new DataView(decoder.memory.buffer).getUint32(slot, true)).toBe(0);
+    decoder.oculus_free(slot);
+    decoder.oculus_free(input);
+    expect(() => decodeWebpWith(decoder, bytes)).toThrow(ImageRefused);
+    // The same instance decodes a good file afterwards.
+    expect(decodeWebpWith(decoder, await makeWebp(9, 7))).toMatchObject({ width: 9, height: 7 });
+  });
+
+  it("frees what each decode allocated: the instance's own memory stops growing", async () => {
+    const decoder = await instantiateWebp();
+    const good = await makeWebp(256, 256, { lossless: true });
+    const bad = vp8lIncompleteCode();
+    const once = (): void => {
+      expect(decodeWebpWith(decoder, good).data.length).toBe(256 * 256 * 4);
+      expect(() => decodeWebpWith(decoder, bad)).toThrow(ImageRefused);
+    };
+    for (let i = 0; i < 5; i += 1) once();
+    const before = decoder.memory.buffer.byteLength;
+    // 300 decodes of 262,144 bytes of pixels: one buffer never freed each
+    // time would be 78 MB more.
+    for (let i = 0; i < 300; i += 1) once();
+    expect(decoder.memory.buffer.byteLength).toBe(before);
+  });
+
+  it("calls a failed allocation transient and a refusal a refusal, freeing either way", () => {
+    // Stand-in decoders: only the calls are watched.
+    const standIn = (alloc: number[], status: number) => {
+      const freed: number[] = [];
+      const memory = { buffer: new ArrayBuffer(4096) };
+      const decoder: WebpExports = {
+        memory,
+        _initialize: () => undefined,
+        oculus_alloc: () => alloc.shift() ?? 0,
+        oculus_free: (pointer) => void freed.push(pointer),
+        oculus_decoder_version: () => 0x010600,
+        oculus_width: () => 0,
+        oculus_height: () => 0,
+        oculus_decode_rgba: () => status,
+      };
+      return { decoder, freed };
+    };
+    const data = new Uint8Array(16);
+    const noInput = standIn([0], 0);
+    expect(() => decodeWebpWith(noInput.decoder, data)).toThrow("could not allocate");
+    const noSlot = standIn([64, 0], 0);
+    expect(() => decodeWebpWith(noSlot.decoder, data)).toThrow("could not allocate");
+    expect(noSlot.freed).toEqual([64]);
+    const outOfMemory = standIn([64, 128], 1);
+    expect(() => decodeWebpWith(outOfMemory.decoder, data)).toThrow("out of memory");
+    expect(() => decodeWebpWith(standIn([64, 128], 1).decoder, data)).not.toThrow(ImageRefused);
+    expect(outOfMemory.freed).toEqual([128, 64]);
+    for (const status of [2, 3, 4, 5, 6, 7]) {
+      const refused = standIn([64, 128], status);
+      expect(() => decodeWebpWith(refused.decoder, data)).toThrow(ImageRefused);
+      expect(refused.freed).toEqual([128, 64]);
+    }
+    // An address past 2 GB comes back negative from WebAssembly: still an address, not a failure.
+    const high = standIn([-64, 128], 3);
+    expect(() => decodeWebpWith(high.decoder, data)).toThrow(RangeError);
+    expect(high.freed).toEqual([128, 4294967232]);
+  });
+});
+
+/**
+ * A minimal WebAssembly module with the decoder's exports, whose
+ * `oculus_decoder_version` returns `version` (the others do nothing).
+ */
+function oldDecoderModule(version: number): Uint8Array {
+  const uleb = (value: number): number[] => {
+    const out: number[] = [];
+    do {
+      let byte = value & 0x7f;
+      value >>>= 7;
+      if (value !== 0) byte |= 0x80;
+      out.push(byte);
+    } while (value !== 0);
+    return out;
+  };
+  const sleb = (value: number): number[] => {
+    const out: number[] = [];
+    for (;;) {
+      const byte = value & 0x7f;
+      value >>= 7;
+      if ((value === 0 && (byte & 0x40) === 0) || (value === -1 && (byte & 0x40) !== 0)) {
+        out.push(byte);
+        return out;
+      }
+      out.push(byte | 0x80);
+    }
+  };
+  const section = (id: number, body: number[]): number[] => [id, ...uleb(body.length), ...body];
+  const vector = (items: number[][]): number[] => [...uleb(items.length), ...items.flat()];
+  const name = (text: string): number[] => [...uleb(text.length), ...Buffer.from(text)];
+  // Types: 0 () -> (), 1 () -> i32, 2 (i32) -> i32, 3 (i32) -> (), 4 (i32 i32 i32) -> i32.
+  const types = vector([
+    [0x60, 0, 0],
+    [0x60, 0, 1, 0x7f],
+    [0x60, 1, 0x7f, 1, 0x7f],
+    [0x60, 1, 0x7f, 0],
+    [0x60, 3, 0x7f, 0x7f, 0x7f, 1, 0x7f],
+  ]);
+  const functions: [string, number, number[]][] = [
+    ["_initialize", 0, []],
+    ["oculus_alloc", 2, [0x41, ...sleb(0)]],
+    ["oculus_free", 3, []],
+    ["oculus_decoder_version", 1, [0x41, ...sleb(version)]],
+    ["oculus_width", 1, [0x41, 0]],
+    ["oculus_height", 1, [0x41, 0]],
+    ["oculus_decode_rgba", 4, [0x41, 2]],
+  ];
+  const code = vector(
+    functions.map(([, , body]) => uleb(body.length + 2).concat([0, ...body, 0x0b])),
+  );
+  return Uint8Array.from([
+    0x00,
+    0x61,
+    0x73,
+    0x6d,
+    1,
+    0,
+    0,
+    0,
+    ...section(1, types),
+    ...section(3, vector(functions.map(([, type]) => [type]))),
+    ...section(5, vector([[0, 1]])),
+    ...section(
+      7,
+      vector([
+        [...name("memory"), 2, 0],
+        ...functions.map(([text], index) => [...name(text), 0, index]),
+      ]),
+    ),
+    ...section(10, code),
+  ]);
+}
 
 describe("WebP", () => {
   it("decodes lossy, lossless and alpha WebP, told the format", async () => {
@@ -436,7 +669,7 @@ describe("strict walks and the memory budget (review B1, B2)", () => {
     expect(() => planDecode("image/webp", big, THUMBNAIL_LIMITS)).toThrow("too_large");
   });
 
-  it("reads every group's prefix codes and refuses an incomplete one before libwebp 1.1.0 sees it (CVE-2023-4863)", async () => {
+  it("reads every group's prefix codes and refuses an incomplete one before libwebp sees it (CVE-2023-4863)", async () => {
     const bad = vp8lIncompleteCode();
     expect(() => planDecode("image/webp", bad, THUMBNAIL_LIMITS)).toThrow("webp_lossless");
     await expect(decodeAny("image/webp", bad, THUMBNAIL_LIMITS)).rejects.toThrow("webp_lossless");

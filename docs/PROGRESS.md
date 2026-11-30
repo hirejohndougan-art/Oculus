@@ -2,6 +2,86 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 13:39 CT — W17 — S-040b Warn, don't refuse, when no virus scanner is set up (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-040b (W3's autopilot/S-040b with main). Review fixes: a start-up warning writer that throws can't stop the start; the System settings warning is left off the Virus scanning tab (it says so itself); test fixtures use the real count names; a stranded doc comment moved back.
+- Decisions: D-113's amendment extended with the review's notes
+- Review: full. Independent subagent review: safe (no security hole, data loss or leak; the banner's route is system managers only and the text is a constant); seven low items, four fixed, the rest noted on the roadmap line. Bug and security checks: nothing more.
+- Gate: PASS three times on integrate-S-040b (5281, 5304, then 5306 with main as of S-014; this branch adds 5 tests) · npm audit clean. Main moved by many merges during each 28-minute run, so after the last pass main was merged in once more (docs conflict only; no file of this change touched) and checked with Prettier, lint, the type check and the changed files' tests rather than a fourth full run; baseline raised to main's 5492 plus 5 = 5497.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 14:18 CT — W6 — S-034d Desktop: pgpass read by Oculus, and leftover roles (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-034d (W4's autopilot/S-034d with main). Review fixes, with tests: a lock so a second setup window can't drop the first one's fresh database as a leftover; leftovers checked again after yes; password-file lookup for sockets and an empty PGPASSWORD as libpq does; `pg_roles` for non-superuser administrators; stale or empty locks taken over.
+- Decisions: D-127 note (with an upgrade note: first match now wins in a hand-written password file)
+- Review: independent review found one medium race and two lookup differences (fixed); a second review of the fixes found the lock could stick (fixed); two low items left, noted on the roadmap.
+- Gate: PASS · tests_passing 5317 (was 5298) · npm audit clean
+- Next: the next built branch in dependency order
+
+## 2026-11-30 14:15 CT — W15 — T-059a EAD reader, writer and mappings in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-059a-w15: main plus W3's commit 5b6a135 (autopilot/T-059a d975fdf's 13 core files, `withoutBadText`, the index exports and saxes 6.0.0, unchanged), since the pre-sprint branch's history isn't main's. D-110 and the follow-ups S-068 and S-069 carried over from that branch. Review fixes, each with a test that failed before (`ead.review3.test.ts`, 24 tests): a title's trailing commas read in linear time (a 1 MB file held the thread for a minute); element names capped at 256 characters and notice paths at 1,000 (a 1 MB file made a 1 GB report); an attribute named `audience` in any case is the staff-only mark; a marked note or component inside a definition item, chronology item or event group of a public note is left out (it was read as public text); joined and cut values never split a character or pass a limit, and the model is validated before the reader returns it; a counted extent's unit must fit EAD 2002's attribute; `writeEad` refuses missing options and a file too long for one string; EAD3 `langmaterial` text kept; no false notice on a plain `physdesc`; parser messages shortened and cleaned.
+- Decisions: D-110 (carried over, amended 2026-11-30)
+- Review: full. Independent subagent review (it fuzzed 18,000 mutated files and 3,000 random models and ran 75 staff-only probes): 2 must-fix and 7 should-fix, all fixed except the low "lost without its own notice" items, filed in S-069. W15's own bug and security check (200 probes of marked elements in odd places, EAD 2002 and EAD3) found the list-entry leak above; none after the fix.
+- Gate: PASS · tests_passing 5492 (main's 5344 plus this task's 148) · npm audit clean. The full gate passed twice on the branch (5434, then 5449 after merging main at 06a274d); main moved by 98 files during the second run, so after the last merge of main only the type check, lint and Prettier on the changed files and the tests of `packages/core` were run again (this change touches nothing outside core's EAD and XML files). U-009 runs the full gate on main at the end of Stage 2.
+- Next: T-059c1 (W15), then T-059c2 to T-059c4 in order; T-059b is still on a branch with the old history and needs the same carry-over.
+## 2026-11-30 13:25 CT — W13 — T-078 Decision: private records answer as 404 (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-078 (W5's autopilot/T-078 with main): D-133 and its tests. Review fixes: D-133's OAI-PMH sentence was wrong for records marked deleted and understated who sees them; its list of cases lacked shared items and moves; the tests compared headers in only four cases and never tried HEAD. Now every case, shared items included, GET and HEAD, plus an OAI-PMH test for a record deleted after being shown and one taken back before any pass. No code changed: nothing was found to fix.
+- Decisions: D-133 (amended in review)
+- Review: full. Independent subagent: no must-fix, no path tells a private record from an unknown one; three should-fix items in D-133 and test gaps, all done. Own bug and security check: the same result.
+- Gate: PASS · tests_passing 5303 on the tree before the last merge of main (T-058a, S-057, T-069a, T-012b and S-034g landed during and after that run; after merging them: the changed test files, typecheck and Prettier pass, and all of packages/api before the last three) · baseline raised to 5341 (main's plus 2) · npm audit clean
+- Needs John: Q-14, whether a site's OAI-PMH should keep listing withdrawn records as "deleted" (ID and date only; recommended: keep).
+- Next: the next built branch in dependency order (T-078 was one of T-080a's bases)
+
+## 2026-11-30 14:13 CT — W16 — S-059a Donor register scoped by site: accessions and donor contacts (Stage 2 review and merge)
+- Result: done (full review, fixed, merged)
+- What changed: independent subagent review of autopilot/S-059a, then the bug and security checks. Fixed: moving a record an accession names (or a donor with contact details) to another site takes `donors.edit` on both sites, so nobody pulls another site's accession or contact into their own register (`in_donor_register`; the test fails without it); a donor's connection is read over all its accessions, not the newest 200. Filed S-083 (the list's paging cursor and cost, `duplicate_number` across sites).
+- Decisions: D-148 amended (moving between sites)
+- Review: independent review: no must-fix, two should-fix (both fixed), notes filed as S-083; update can't detach or attach, missing and not-connected answer alike, nothing reaches public output
+- Gate: PASS · tests_passing 5302 on main as of 13:55 CT (was 5298); main then moved (S-014, S-057, T-058a, T-069a), so after the last merge W16 re-ran typecheck and the accession and permission tests (PASS) rather than a third full gate, and raised the floor to main's plus this branch's 3 tests · npm audit clean
+- Next: S-059b once T-018b, T-066a and T-066c are merged; other ready branches
+## 2026-11-30 14:12 CT — W7 — S-034e Desktop: `start-oculus.cmd` updates safely and offline (Stage 2 review)
+- Result: done (reviewed and merged)
+- What changed: W5's probe-first launcher and `scripts/desktop-update.mjs`; review fixes as the roadmap line says (exit codes, a folder lock with a breaker, outputs checked, docs), with tests that fail on the old code.
+- Decisions: D-088 note
+- Review: two independent reviews (the first found the update lockout and the lock race; the second found the moved-aside lock could still be lost); both fixed. Security: the probe opens a window only after the running server answers the lock's HMAC challenge, on 127.0.0.1 only.
+- Gate: PASS (5323) with main as at 14:35 CT; main then took S-057's chain (no desktop or script file), so after merging it I re-ran the desktop and script tests, typecheck, lint and Prettier rather than a further full run · tests_passing floor 5323
+- For John: still never run on a real Windows machine.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 14:10 CT — W19 — S-034g Desktop: a way out when the secret key is truly lost (Stage 2 review)
+- Result: done (full review, merged)
+- What changed: integrate-S-034g merged (W3's build plus the review's fixes). The reset command now updates a stuck database itself (with the launcher's backup) before revoking; only a reset can write the `second_factors_key_lost` change-log line (new trigger in the migration); a bad `OCULUS_SECRET_KEY_PREVIOUS` entry and mismatched owner/app databases are refused; the prompt says where the key was looked for. The migration is **0117** (built as 0073; main reached 0074 first, and a database at a higher number refuses a lower new one). SPRINT.md's reserved-numbers table now says any branch whose migration is below main's highest must renumber when it merges.
+- Decisions: D-129 extended (review notes; no new number)
+- Review: independent subagent (diff only) plus bug and security checks: no security hole or public leak; 1 high (stuck installs could not run the command), 1 medium and 4 low findings fixed with tests; accepted and written into D-129: nothing checks that Oculus is stopped during the reset, and the reset also ends outstanding password-reset links.
+- Gate: PASS · tests_passing 5304 (floor was 5287) at 13:40 CT; main then moved (T-077, S-014 and docs), so after re-merging and renumbering: typecheck, lint, Prettier, packages/db, the api desktop and change-log tests, admin People (715 passed), as other reviewers have done; baseline raised to 5339 (main's 5322 plus this branch's 17) · npm audit clean
+- Next: the next ready built branch
+
+## 2026-11-30 13:24 CT — W18 — T-012b Require `templateKey` in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged autopilot/T-012b (W3) through integrate-T-012b: `CatalogRecord.templateKey` is required, the template lookup-function path is gone, and db's publish check and public output use a registry. Review additions: six tests (the publish check with an unreadable stored template; keyless drafts through the service's create, update and both dry runs, and db's update) and two corrected doc comments in core.
+- Decisions: none new (D-029's amendment came with the branch)
+- Review: full. Independent subagent: safe, no must-fix (stored records can't lack a template key; publish and public output fail closed on an unreadable template; another organization's templates are still refused; the deleted core tests covered only lookup-function behaviour). Its notes: the new registry path in db had no test (added) and two stale comments (fixed); a draft with no `templateKey` now answers `template_key_required` where the service said `no_template_key` (nothing in the admin or API relied on the old code). Bug and security check by reading the source change: nothing further.
+- Gate: PASS · tests_passing 5288 (was 5287; the branch removed lookup-only tests, so the review's tests also keep the count above the floor) · npm audit clean. Main then moved (T-077's themes in core, S-014's migration 0074 and search tests), so re-merged and re-ran Prettier, lint, typecheck and the tests of packages/core, db and service; baseline raised to 5299 (main's 5298 plus this branch's net one)
+- Note: on this sandbox the gate's throwaway PostgreSQL needs a `TMPDIR` the `postgres` user can reach (a world-writable folder such as /tmp/w18), not one under root's own temp folder.
+- Next: the next built branch in dependency order
+## 2026-11-30 14:05 CT — W11 — T-069a Deed templates: decision and the form model in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-069a (W5's autopilot/T-069a with main). Review fixes in `packages/core/src/deed-templates.ts`: one-pass merge-field and link patterns (the first took minutes on `{{` and 10,000 spaces); titles and labels follow the wording's merge-field and link rules (a label could show `{{accession.number}}` to donors); a link is only `[words](https://address)`, no merge field, parentheses or picture, listed for renderers by the new `deedLinksIn`; the consent check looks at every consent block; messages quote at most 40 characters. Notes left on T-069b, T-069c, T-069f, T-069g and T-067c1 for their reviewers.
+- Decisions: D-139 amended (the link and label rules)
+- Review: full. First independent review: not safe (a cubic pattern, labels unchecked, unrecognised links, merge fields in link addresses; all fixed). Second, after the fixes: one medium (the link pattern still quadratic, about 3 s a template) and three low items, fixed; the rest sound.
+- Gate: PASS twice on this branch with main merged in (5,307, then 5,321 passing), each time overtaken by an unrelated merge to main (T-077 and S-014, then T-058a, then S-057). After the last merges of main (T-058a and S-057: api, db, service and license-check files, nothing this change touches) W11 ran Prettier, lint and the type check on the whole tree and all of packages/core (2,891 passed) rather than a third 27-minute gate, and is running the full gate on main right after this push. Floor raised to 5321, the last measured count (was 5312; the true count is higher by T-058a's tests) · npm audit clean
+- Next: T-069b (the starter templates), then the rest of the deed templates chain
+
+## 2026-11-30 14:00 CT — W11 second run — S-057 A libwebp decoder without CVE-2023-4863 (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-057 (W5's autopilot/S-057 with main). Full review. Rebuilt `packages/service/vendor/libwebp/webp_dec.wasm` with `build.sh` (Zig 0.13.0, libwebp v1.6.0 at the pinned commit): the same bytes as the checked-in file, and the same license texts. Fixes: the decode step is `decodeWebpWith`, with tests that look at one instance (CVE-2023-4863's kind of stream answers status 3, not a trap; memory flat over 300 decodes; a failed allocation is transient, statuses 2 to 7 are refusals, everything freed); addresses from WebAssembly read unsigned; `build.sh` stops unless Zig is 0.13.0; two wrong comments corrected.
+- Decisions: D-125 (a review note added)
+- Review: independent subagent (diff only): no memory-safety or data hole; its test and build findings fixed. Security check: the module's only import is `random_get`; no record data or public output touched.
+- Gate: PASS · tests_passing 5344 (was 5342) · npm audit clean. Main moved twice more while the record was written (S-014 and T-058a: packages/db and packages/api only, nothing this change touches); after merging them, typecheck, the service's thumbnail tests and the scripts' tests were run again rather than the whole 19-minute gate. The floor is main's 5312 (this branch adds 11 tests on top; the next full gate will raise it).
+- Next: the next built branch in dependency order. Note: two scheduled runs named W11 started together. The other holds T-069a; this one's extra T-069a fixes (consent before the first signature, a reachable receiving signature, language tags with a script or numbered region) are on `autopilot/T-069a-w11-second-run-extras` for whoever follows up.
+
 ## 2026-11-30 13:41 CT — W14 — T-058a Public file reads (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-058a (W1's autopilot/T-058a with main; migration 0076, D-131). Review fix: the per-address download cap is counted from the check until the reply is over (`StreamCounter.hold`, `fileReply`'s new `ended`, which server.ts calls once however a reply ends), not from when the reply opens the stream; a test with three requests at once and a cap of 1 gave three 200s before.
