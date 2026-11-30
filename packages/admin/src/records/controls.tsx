@@ -37,6 +37,8 @@ export interface TextInputProps {
   readonly maxLength?: number | undefined;
   readonly name?: string;
   readonly className?: string | undefined;
+  /** Focus it when it appears (a field a button just opened). */
+  readonly autoFocus?: boolean;
 }
 
 export function TextInput(props: TextInputProps) {
@@ -53,6 +55,7 @@ export function TextInput(props: TextInputProps) {
       validationBehavior="aria"
       {...(props.name === undefined ? {} : { name: props.name })}
       {...(props.maxLength === undefined ? {} : { maxLength: props.maxLength })}
+      {...(props.autoFocus === true ? { autoFocus: true } : {})}
     >
       <Label className={ui.label}>{props.label}</Label>
       {props.multiline === true ? (

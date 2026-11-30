@@ -1,0 +1,18 @@
+// The class names of SiteDesign.module.css (checked by styles.test.ts).
+declare const styles: {
+  readonly colorGrid: string;
+  readonly colorInput: string;
+  readonly colorRow: string;
+  readonly current: string;
+  readonly fileLabel: string;
+  readonly logoForm: string;
+  readonly logoImage: string;
+  readonly logoNow: string;
+  readonly status: string;
+  readonly swatch: string;
+  readonly swatches: string;
+  readonly themeCard: string;
+  readonly themeList: string;
+  readonly themeName: string;
+};
+export default styles;
