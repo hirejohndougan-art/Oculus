@@ -228,6 +228,23 @@ export interface BeforeSetup {
 }
 
 /**
+ * One line naming what `checkBeforeSetup` found in `public` that the
+ * migrations don't make, for a person at a terminal: the first ten, each
+ * with control and formatting characters replaced (the names come from the
+ * database, where a quoted name may hold a line break or a terminal escape)
+ * and cut to 80 characters. Empty when nothing was found.
+ */
+export function describeFound(found: readonly string[] = []): string {
+  if (found.length === 0) return "";
+  const shown = found.slice(0, 10).map((name) => {
+    const safe = name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "?");
+    return safe.length > 80 ? `${safe.slice(0, 80)}…` : safe;
+  });
+  const more = found.length > 10 ? ` and ${String(found.length - 10)} more` : "";
+  return `Not made by Oculus's migrations: ${shown.join(", ")}${more}.`;
+}
+
+/**
  * What a database is before setup migrates it: `"empty"`, `"set_up"` (Oculus's,
  * with people or organizations) or `"other"` (anything else). Setup migrates
  * only an `"empty"` one, so it never changes a database it then refuses.

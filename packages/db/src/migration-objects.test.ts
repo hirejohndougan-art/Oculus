@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { bodyAfter, madeByMigrations, withoutComments } from "./migration-objects.js";
+import { madeByMigrations, normalConfig, normalWhen, scanSql } from "./migration-objects.js";
 
 describe("madeByMigrations", () => {
   it("lists the tables, views, sequences, types, functions and triggers created", () => {
@@ -28,10 +28,13 @@ describe("madeByMigrations", () => {
     expect([...made.views]).toEqual(["things_view", "things_mat"]);
     expect([...made.sequences]).toEqual(["things_seq"]);
     expect([...made.types]).toEqual(["shade", "year"]);
-    expect([...made.functions]).toEqual(["things_guard", "tidy"]);
+    expect([...made.functions.keys()]).toEqual(["things_guard", "tidy"]);
     expect([...made.triggers]).toEqual([
-      ["things/zzzz_things_guard", "things_guard"],
-      ["things/things_later", "tidy"],
+      [
+        "things/zzzz_things_guard",
+        { fn: "things_guard", type: 1 | 2 | 4 | 8 | 16, when: "", columns: 0, args: [] },
+      ],
+      ["things/things_later", { fn: "tidy", type: 1 | 4, when: "", columns: 0, args: [] }],
     ]);
   });
 
@@ -40,38 +43,106 @@ describe("madeByMigrations", () => {
     const drop = `DROP TRIGGER t ON public.a;`;
     expect(madeByMigrations([create, drop]).triggers.size).toBe(0);
     expect(madeByMigrations([create + drop]).triggers.size).toBe(0);
-    expect(madeByMigrations([create, drop, create]).triggers.get("a/t")).toBe("f");
+    expect(madeByMigrations([create, drop, create]).triggers.get("a/t")?.fn).toBe("f");
     // A drop on another table leaves it.
     expect(madeByMigrations([create, `DROP TRIGGER IF EXISTS t ON public.b;`]).triggers.size).toBe(
       1,
     );
   });
 
-  it("keeps each function's bodies under its own name, as PostgreSQL stores them", () => {
+  it("keeps each function as the last file leaves it: body, SECURITY DEFINER and SET options", () => {
     const made = madeByMigrations([
       `CREATE FUNCTION public.a() RETURNS int LANGUAGE plpgsql AS $body$ BEGIN RETURN 1; END $body$;
        CREATE FUNCTION public.b(t text DEFAULT 'x') RETURNS text LANGUAGE sql AS 'SELECT ''it''''s''';
-       CREATE OR REPLACE FUNCTION public.a() RETURNS int LANGUAGE plpgsql AS $$ BEGIN RETURN 2; END $$;`,
+       CREATE FUNCTION public.gone() RETURNS int LANGUAGE sql AS 'SELECT 1';`,
+      `CREATE OR REPLACE FUNCTION public.a() RETURNS int LANGUAGE plpgsql
+         SECURITY DEFINER
+         SET search_path = pg_catalog, pg_temp
+         SET lock_timeout TO '2s'
+       AS $$ BEGIN RETURN 2; -- a comment; with $1 and 'quotes'
+       END $$;
+       DROP FUNCTION IF EXISTS public.gone();`,
     ]);
-    expect([...(made.bodies.get("a") ?? [])]).toEqual([
-      " BEGIN RETURN 1; END ",
-      " BEGIN RETURN 2; END ",
-    ]);
+    // Only the later body: an earlier one a migration replaced isn't Oculus's any more.
+    expect(made.functions.get("a")).toEqual({
+      body: " BEGIN RETURN 2; -- a comment; with $1 and 'quotes'\n       END ",
+      definer: true,
+      config: ["lock_timeout=2s", "search_path=pg_catalog,pg_temp"],
+    });
     // The default's string comes before AS, so isn't the body.
-    expect([...(made.bodies.get("b") ?? [])]).toEqual(["SELECT 'it''s'"]);
-    expect(bodyAfter("CREATE FUNCTION f() AS $x$ unterminated", 0)).toBeUndefined();
-    expect(bodyAfter("CREATE FUNCTION f() LANGUAGE sql", 0)).toBeUndefined();
+    expect(made.functions.get("b")).toEqual({ body: "SELECT 'it''s'", definer: false, config: [] });
+    expect(made.functions.has("gone")).toBe(false);
+    // No body that can be read: listed, but nothing in a database matches it.
+    expect(
+      madeByMigrations(["CREATE FUNCTION f() RETURNS int LANGUAGE sql RETURN 1;"]).functions.get(
+        "f",
+      )?.body,
+    ).toBeUndefined();
+    expect(normalConfig("search_path=pg_catalog, pg_temp")).toBe("search_path=pg_catalog,pg_temp");
+    expect(normalConfig(`TimeZone TO 'UTC'`)).toBe("timezone=utc");
+    // As written, and as pg_get_triggerdef writes it back.
+    expect(normalWhen("OLD.state = 'active' AND NEW.state = 'revoked'")).toBe(
+      normalWhen("(((old.state = 'active'::text) AND (new.state = 'revoked'::text)))"),
+    );
   });
 
-  it("ignores names in comments", () => {
+  it("reads a trigger's timing, events, level, WHEN, UPDATE OF columns and arguments", () => {
+    const made = madeByMigrations([
+      `CREATE TRIGGER one AFTER UPDATE OF a, b OR TRUNCATE ON public.t
+         FOR EACH STATEMENT EXECUTE FUNCTION public.f('x, y', 'it''s', 7);
+       CREATE TRIGGER two BEFORE UPDATE ON public.t FOR EACH ROW
+         WHEN (NEW.a IS DISTINCT FROM OLD.a) EXECUTE FUNCTION public.f();
+       CREATE TRIGGER three INSTEAD OF DELETE ON public.v FOR EACH ROW EXECUTE FUNCTION public.f();`,
+    ]);
+    expect(made.triggers.get("t/one")).toEqual({
+      fn: "f",
+      type: 16 | 32,
+      when: "",
+      columns: 2,
+      args: ["x, y", "it's", "7"],
+    });
+    expect(made.triggers.get("t/two")).toEqual({
+      fn: "f",
+      type: 1 | 2 | 16,
+      when: "new.aisdistinctfromold.a",
+      columns: 0,
+      args: [],
+    });
+    expect(made.triggers.get("v/three")?.type).toBe(1 | 8 | 64);
+  });
+
+  it("takes a dropped table, view, sequence or type off the list", () => {
+    const made = madeByMigrations([
+      `CREATE TABLE public.a (id int); CREATE TABLE public.b (id int);
+       CREATE VIEW public.v AS SELECT 1; CREATE SEQUENCE public.s; CREATE TYPE public.ty AS ENUM ('a');`,
+      `DROP TABLE public.a; DROP VIEW IF EXISTS public.v; DROP SEQUENCE public.s; DROP TYPE public.ty;
+       DROP TABLE public.b; CREATE TABLE public.b (id int);`,
+    ]);
+    expect([...made.tables]).toEqual(["b"]);
+    expect(made.views.size + made.sequences.size + made.types.size).toBe(0);
+  });
+
+  it("ignores names in comments, strings and function bodies, but reads a DO block", () => {
     const made = madeByMigrations([
       `-- CREATE TABLE public.commented (id int);
-       /* CREATE FUNCTION public.hidden() */
-       SELECT '-- CREATE TABLE in a string is not a comment';`,
+       /* CREATE FUNCTION public.hidden() /* nested */ CREATE TABLE public.nested (id int); */
+       SELECT '-- CREATE TABLE in a string is not a comment'; CREATE TABLE public.after_string (id int);
+       SELECT 'CREATE TABLE public.in_string (id int)', E'it\\'s CREATE TABLE public.in_escape (id int)';
+       -- CREATE FUNCTION public.real() in a comment must not take the next body
+       CREATE FUNCTION public.real() RETURNS int LANGUAGE plpgsql
+         -- AS 'not this' nor $$ this $$
+         AS $fn$ BEGIN CREATE TABLE public.in_body (id int); RETURN 1; END $fn$;
+       DO $$ BEGIN CREATE TABLE public.in_do (id int); -- CREATE TABLE public.do_comment (id int);
+       END $$;`,
     ]);
-    expect(made.tables.has("commented")).toBe(false);
-    expect(made.functions.has("hidden")).toBe(false);
-    expect(withoutComments("a -- b\nc /* d */ e 'f -- g'")).toBe("a \nc   e 'f -- g'");
+    expect([...made.tables]).toEqual(["after_string", "in_do"]);
+    expect([...made.functions.keys()]).toEqual(["real"]);
+    expect(made.functions.get("real")?.body).toBe(
+      " BEGIN CREATE TABLE public.in_body (id int); RETURN 1; END ",
+    );
+    const scanned = scanSql(`a -- b\nc /* d */ e 'f -- g' "h -- i" $x$ j $x$ k`);
+    expect(scanned.code).toBe(`a     \nc         e          "h -- i"           k`);
+    expect(scanned.strings.map((s) => s.value)).toEqual(["f -- g", " j "]);
   });
 
   it("reads this release's migrations: users' triggers and functions are on the list", () => {
@@ -84,11 +155,15 @@ describe("madeByMigrations", () => {
     expect(made.tables.has("oculus_migrations")).toBe(true);
     expect(made.functions.has("catalog_keep_identity")).toBe(true);
     expect(made.triggers.get("users/users_end_sessions")).toBeDefined();
+    // Every function has a body that could be read.
+    expect([...made.functions].filter(([, fn]) => fn.body === undefined)).toEqual([]);
     // 0005 drops the trigger 0002 made and makes it again, with its own function.
     expect(made.triggers.has("records/zzzz_records_keep_identity")).toBe(true);
     // Only the first three files: no users table, no trigger on it.
     const early = madeByMigrations(texts.slice(0, 3));
     expect(early.tables.has("users")).toBe(false);
-    expect(early.triggers.get("records/zzzz_records_keep_identity")).toBe("catalog_keep_identity");
+    expect(early.triggers.get("records/zzzz_records_keep_identity")?.fn).toBe(
+      "catalog_keep_identity",
+    );
   });
 });

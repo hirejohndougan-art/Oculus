@@ -5,7 +5,7 @@
 // runs race; bad answers save nothing; the command never prints the
 // password or the URL's password. Every name, address and password is
 // invented (example.org is reserved for examples, RFC 2606).
-import { copyFileSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -25,6 +25,7 @@ import {
   STARTER_TEMPLATE_KEY,
   checkBeforeSetup,
   databaseBeforeSetup,
+  describeFound,
   isEmptyInstall,
   setUpFirstInstall,
   type FirstInstall,
@@ -550,6 +551,24 @@ describe("npm run setup", () => {
       // Puts the original back (a temporary function: not in public, and gone with the session).
       await db.execute(sql`CREATE FUNCTION pg_temp.run_text(t text) RETURNS void
                            LANGUAGE plpgsql AS $$ BEGIN EXECUTE t; END $$`);
+      const [sessionsCheck] = await db.rows<{ def: string }>(
+        sql`SELECT pg_get_functiondef('public.sessions_check_new()'::regprocedure) AS def`,
+      );
+      const [endSessions] = await db.rows<{ def: string }>(
+        sql`SELECT pg_get_triggerdef(oid) AS def FROM pg_trigger
+             WHERE tgrelid = 'public.users'::regclass AND tgname = 'users_end_sessions'`,
+      );
+      if (sessionsCheck === undefined || endSessions === undefined) throw new Error("no def");
+      // 0010's CREATE FUNCTION statement for sessions_check_new, as the file has it.
+      const file0010 = readFileSync(
+        join(import.meta.dirname, "..", "migrations", "0010_sessions.sql"),
+        "utf8",
+      );
+      const earlier =
+        /CREATE (?:OR REPLACE )?FUNCTION public\.sessions_check_new\(\)[^]*?\$\$[^]*?\$\$;/.exec(
+          file0010,
+        )?.[0];
+      if (earlier === undefined) throw new Error("0010 no longer makes sessions_check_new");
       const cases: [Sql[], Sql[], string[]][] = [
         // A trigger that copies each new person's row somewhere else.
         [
@@ -625,6 +644,60 @@ describe("npm run setup", () => {
           [sql`DROP FUNCTION public.catalog_keep_identity(int)`],
           ["function catalog_keep_identity"],
         ],
+        // An Oculus function with the body an earlier migration gave it (0010's
+        // sessions_check_new, before 0014 added the second-step rule).
+        [
+          [
+            sql`SELECT pg_temp.run_text(${earlier.replace(/^CREATE (?:OR REPLACE )?/, "CREATE OR REPLACE ")})`,
+          ],
+          [sql`SELECT pg_temp.run_text(${sessionsCheck.def})`],
+          ["function sessions_check_new"],
+        ],
+        // An Oculus function made to run as its owner, or with another search path.
+        [
+          [sql`ALTER FUNCTION public.catalog_keep_identity() SECURITY DEFINER`],
+          [sql`ALTER FUNCTION public.catalog_keep_identity() SECURITY INVOKER`],
+          ["function catalog_keep_identity"],
+        ],
+        [
+          [sql`ALTER FUNCTION public.catalog_keep_identity() SET search_path = public, pg_temp`],
+          [
+            sql`ALTER FUNCTION public.catalog_keep_identity() SET search_path = pg_catalog, pg_temp`,
+          ],
+          ["function catalog_keep_identity"],
+        ],
+        [
+          [sql`ALTER FUNCTION public.catalog_keep_identity() SET lock_timeout = '1s'`],
+          [sql`ALTER FUNCTION public.catalog_keep_identity() RESET lock_timeout`],
+          ["function catalog_keep_identity"],
+        ],
+        // One of Oculus's guard triggers made again so that it never fires: another
+        // event, a WHEN that is never true, statement level, or other arguments.
+        ...[
+          sql`CREATE TRIGGER users_end_sessions AFTER DELETE ON public.users
+              FOR EACH ROW EXECUTE FUNCTION public.users_end_sessions()`,
+          sql`CREATE TRIGGER users_end_sessions AFTER UPDATE ON public.users
+              FOR EACH ROW WHEN (false) EXECUTE FUNCTION public.users_end_sessions()`,
+          sql`CREATE TRIGGER users_end_sessions AFTER UPDATE ON public.users
+              FOR EACH ROW WHEN (NEW.sessions_valid_after < OLD.sessions_valid_after)
+              EXECUTE FUNCTION public.users_end_sessions()`,
+          sql`CREATE TRIGGER users_end_sessions BEFORE UPDATE ON public.users
+              FOR EACH ROW WHEN (NEW.sessions_valid_after > OLD.sessions_valid_after)
+              EXECUTE FUNCTION public.users_end_sessions()`,
+          sql`CREATE TRIGGER users_end_sessions AFTER UPDATE OF display_name ON public.users
+              FOR EACH ROW WHEN (NEW.sessions_valid_after > OLD.sessions_valid_after)
+              EXECUTE FUNCTION public.users_end_sessions()`,
+          sql`CREATE TRIGGER users_end_sessions AFTER UPDATE ON public.users
+              FOR EACH ROW WHEN (NEW.sessions_valid_after > OLD.sessions_valid_after)
+              EXECUTE FUNCTION public.users_end_sessions('x')`,
+        ].map((again): [Sql[], Sql[], string[]] => [
+          [sql`DROP TRIGGER users_end_sessions ON public.users`, again],
+          [
+            sql`DROP TRIGGER users_end_sessions ON public.users`,
+            sql`SELECT pg_temp.run_text(${endSessions.def})`,
+          ],
+          ["trigger users/users_end_sessions"],
+        ]),
       ];
       for (const [make, undo, found] of cases) {
         for (const statement of make) await db.execute(statement);
@@ -644,6 +717,53 @@ describe("npm run setup", () => {
       expect(run.asked).toEqual([]);
       expect(run.out).toContain("trigger users/extra");
       expect((await counts(db)).users).toBe(0);
+    } finally {
+      await db.close();
+      await testDb.drop();
+    }
+  });
+
+  it("finds nothing of someone else's after each migration in turn (S-055)", async () => {
+    // What the reader in migration-objects.ts can't follow in a new migration
+    // (a rename, say) fails here, not at someone's first setup.
+    const testDb = await freshDatabase();
+    const db = openDatabase(testDb.url, { max: 1 });
+    const partial = mkdtempSync(join(tmpdir(), "oculus-setup-"));
+    try {
+      const all = join(import.meta.dirname, "..", "migrations");
+      const names = readdirSync(all).sort();
+      expect(names.length).toBeGreaterThan(30);
+      for (const name of names) {
+        copyFileSync(join(all, name), join(partial, name));
+        await migrate({ connectionString: testDb.url, dir: partial });
+        expect([name, await checkBeforeSetup(db, partial)]).toEqual([name, { state: "empty" }]);
+      }
+    } finally {
+      rmSync(partial, { recursive: true, force: true });
+      await db.close();
+      await testDb.drop();
+    }
+  }, 120_000);
+
+  it("names what it found without the name's control characters (S-055)", async () => {
+    expect(describeFound([])).toBe("");
+    expect(describeFound(["relation a\nSetup finished.\u001b[2J\u202e", "x".repeat(200)])).toBe(
+      `Not made by Oculus's migrations: relation a?Setup finished.?[2J?, ${"x".repeat(80)}….`,
+    );
+    expect(describeFound(Array.from({ length: 12 }, (_, i) => `type t${String(i)}`))).toMatch(
+      /type t9 and 2 more\.$/,
+    );
+    const testDb = await freshDatabase();
+    const db = openDatabase(testDb.url, { max: 1 });
+    try {
+      await migrate({ connectionString: testDb.url });
+      await db.execute(sql`CREATE TABLE public."a
+Setup finished." (id int)`);
+      const run = await runCli({ OCULUS_DATABASE_URL: testDb.url }, typed);
+      expect(run.code).toBe(1);
+      expect(run.out).toContain("relation a?Setup finished.");
+      expect(run.out).toContain("that those migrations don't make");
+      expect(run.out).not.toContain("isn't an Oculus database");
     } finally {
       await db.close();
       await testDb.drop();

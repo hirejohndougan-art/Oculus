@@ -494,6 +494,7 @@ export {
   STARTER_TEMPLATE_KEY,
   checkBeforeSetup,
   databaseBeforeSetup,
+  describeFound,
   isEmptyInstall,
   setUpFirstInstall,
 } from "./first-setup.js";

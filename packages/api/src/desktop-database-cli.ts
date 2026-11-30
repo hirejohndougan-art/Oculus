@@ -28,6 +28,7 @@ import { pathToFileURL } from "node:url";
 import {
   createDatabase,
   checkBeforeSetup,
+  describeFound,
   dropDatabase,
   grantIdentityRead,
   grantWriterRole,
@@ -356,8 +357,9 @@ async function resume(
   }
   let state: "empty" | "set_up" | "other";
   let reason: string | undefined;
+  let found: string[] = [];
   try {
-    ({ state, reason } = await checkBeforeSetup(owner));
+    ({ state, reason, found = [] } = await checkBeforeSetup(owner));
   } catch {
     err(
       "Can't reach Oculus's database. Check that PostgreSQL is running and that your pgpass file still has the oculus_owner line.",
@@ -374,7 +376,9 @@ async function resume(
     err(
       reason === "migrations_mismatch"
         ? "The database desktop.json names has Oculus's migration table, but its migrations don't match this release's (an unfinished install from another release, or changed migration files). Nothing was changed. Make a new database for Oculus, or use the release that made this one."
-        : "The database desktop.json names isn't an Oculus database. Nothing was changed.",
+        : found.length > 0
+          ? `The database desktop.json names has Oculus's migrations, but also things those migrations don't make, or one of Oculus's own was changed. Nothing was changed. Make a new database for Oculus. ${describeFound(found)}`
+          : "The database desktop.json names isn't an Oculus database. Nothing was changed.",
     );
     return 1;
   }

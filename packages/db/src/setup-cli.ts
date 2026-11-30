@@ -28,6 +28,7 @@ import { openDatabase, type Database } from "./client.js";
 import { redact, secretsOf } from "./backup-connection.js";
 import {
   checkBeforeSetup,
+  describeFound,
   isEmptyInstall,
   onlyExtensionsBeforeSetup,
   setUpFirstInstall,
@@ -117,16 +118,14 @@ export async function runSetupCli(
       err(
         reason === "migrations_mismatch"
           ? "Setup refused: this database has Oculus's migration table, but its migrations don't match this release's (an unfinished install from another release, or changed migration files). Make a new, empty database for Oculus (`createdb oculus`) and point OCULUS_DATABASE_URL at it, or use the release that made this one."
-          : extensions
-            ? "Setup refused: this new database already has extensions in it, so it isn't empty. A new database copies everything in `template1`, so an extension installed there is in every new database. Make Oculus's database from `template0` instead (`createdb -T template0 oculus`), or remove the extension from `template1`, and run setup again."
-            : "Setup refused: this database isn't empty and isn't an Oculus database (it has tables, functions, extensions or settings of its own, or its migrations don't match this release's). Make a new, empty database for Oculus (`createdb oculus`) and point OCULUS_DATABASE_URL at it.",
+          : found.length > 0
+            ? "Setup refused: this database has Oculus's migrations, but also tables, functions, triggers or other things in `public` that those migrations don't make, or one of Oculus's own was changed. Setup won't put the first system manager into it. Make a new, empty database for Oculus (`createdb oculus`) and point OCULUS_DATABASE_URL at it."
+            : extensions
+              ? "Setup refused: this new database already has extensions in it, so it isn't empty. A new database copies everything in `template1`, so an extension installed there is in every new database. Make Oculus's database from `template0` instead (`createdb -T template0 oculus`), or remove the extension from `template1`, and run setup again."
+              : "Setup refused: this database isn't empty and isn't an Oculus database (it has tables, functions, extensions or settings of its own, or its migrations don't match this release's). Make a new, empty database for Oculus (`createdb oculus`) and point OCULUS_DATABASE_URL at it.",
       );
-      if (found.length > 0) {
-        // Names only (S-055): what in `public` this release's migrations don't make.
-        err(
-          `Not made by Oculus's migrations: ${found.slice(0, 10).join(", ")}${found.length > 10 ? ` and ${String(found.length - 10)} more` : ""}.`,
-        );
-      }
+      // Names only (S-055): what in `public` this release's migrations don't make.
+      if (found.length > 0) err(describeFound(found));
       return 1;
     }
     try {
