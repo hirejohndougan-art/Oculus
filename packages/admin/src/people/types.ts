@@ -109,6 +109,8 @@ export type AuditEntry =
       /** A purge step's files and bytes (S-052); absent or null for an update. */
       readonly files?: number | null;
       readonly bytes?: number | null;
+      /** A lost-key reset's revoked two-step set-ups (S-034g); absent or null otherwise. */
+      readonly factors?: number | null;
     }
   | {
       /** A definition made or changed (S-064): a type, term, site, storage, mapping or settings. */

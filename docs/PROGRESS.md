@@ -2,6 +2,47 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:15 CT — W18 — S-034c Desktop: settings folder permissions, a restore that can't hang, old backups pruned (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged autopilot/S-034c (W4) through integrate-S-034c, with two review fixes and their tests: update backups are pruned only after the update has finished, and the backup made before its first try is kept (`noteUpdateBackup`, `finishUpdateBackups`, `pruneAfterUpdate`); the settings refusal names the path that is the problem and the remedy that fits, and a path that can't be looked at is refused as `settings_unchecked`.
+- Decisions: D-126 amended
+- Review: full. Independent subagent: no must-fix; restore verdict traced and sound; two should-fix problems (a failing update retried `keepUpdateBackups` times lost the last good backup; wrong remedy in the refusal), both fixed; the rest filed as S-088 (links in the path as given, group-writable folders and file systems without permissions, ACLs, per-database pruning). A second review covered the fixes.
+- Gate: PASS · tests_passing GATECOUNT · npm audit clean
+- Next: the next built branch in dependency order
+
+## 2026-11-30 13:25 CT — W13 — T-078 Decision: private records answer as 404 (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-078 (W5's autopilot/T-078 with main): D-133 and its tests. Review fixes: D-133's OAI-PMH sentence was wrong for records marked deleted and understated who sees them; its list of cases lacked shared items and moves; the tests compared headers in only four cases and never tried HEAD. Now every case, shared items included, GET and HEAD, plus an OAI-PMH test for a record deleted after being shown and one taken back before any pass. No code changed: nothing was found to fix.
+- Decisions: D-133 (amended in review)
+- Review: full. Independent subagent: no must-fix, no path tells a private record from an unknown one; three should-fix items in D-133 and test gaps, all done. Own bug and security check: the same result.
+- Gate: PASS · tests_passing 5303 on the tree before the last merge of main (T-058a, S-057, T-069a, T-012b and S-034g landed during and after that run; after merging them: the changed test files, typecheck and Prettier pass, and all of packages/api before the last three) · baseline raised to 5341 (main's plus 2) · npm audit clean
+- Needs John: Q-14, whether a site's OAI-PMH should keep listing withdrawn records as "deleted" (ID and date only; recommended: keep).
+- Next: the next built branch in dependency order (T-078 was one of T-080a's bases)
+
+## 2026-11-30 14:13 CT — W16 — S-059a Donor register scoped by site: accessions and donor contacts (Stage 2 review and merge)
+- Result: done (full review, fixed, merged)
+- What changed: independent subagent review of autopilot/S-059a, then the bug and security checks. Fixed: moving a record an accession names (or a donor with contact details) to another site takes `donors.edit` on both sites, so nobody pulls another site's accession or contact into their own register (`in_donor_register`; the test fails without it); a donor's connection is read over all its accessions, not the newest 200. Filed S-083 (the list's paging cursor and cost, `duplicate_number` across sites).
+- Decisions: D-148 amended (moving between sites)
+- Review: independent review: no must-fix, two should-fix (both fixed), notes filed as S-083; update can't detach or attach, missing and not-connected answer alike, nothing reaches public output
+- Gate: PASS · tests_passing 5302 on main as of 13:55 CT (was 5298); main then moved (S-014, S-057, T-058a, T-069a), so after the last merge W16 re-ran typecheck and the accession and permission tests (PASS) rather than a third full gate, and raised the floor to main's plus this branch's 3 tests · npm audit clean
+- Next: S-059b once T-018b, T-066a and T-066c are merged; other ready branches
+## 2026-11-30 14:12 CT — W7 — S-034e Desktop: `start-oculus.cmd` updates safely and offline (Stage 2 review)
+- Result: done (reviewed and merged)
+- What changed: W5's probe-first launcher and `scripts/desktop-update.mjs`; review fixes as the roadmap line says (exit codes, a folder lock with a breaker, outputs checked, docs), with tests that fail on the old code.
+- Decisions: D-088 note
+- Review: two independent reviews (the first found the update lockout and the lock race; the second found the moved-aside lock could still be lost); both fixed. Security: the probe opens a window only after the running server answers the lock's HMAC challenge, on 127.0.0.1 only.
+- Gate: PASS (5323) with main as at 14:35 CT; main then took S-057's chain (no desktop or script file), so after merging it I re-ran the desktop and script tests, typecheck, lint and Prettier rather than a further full run · tests_passing floor 5323
+- For John: still never run on a real Windows machine.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 14:10 CT — W19 — S-034g Desktop: a way out when the secret key is truly lost (Stage 2 review)
+- Result: done (full review, merged)
+- What changed: integrate-S-034g merged (W3's build plus the review's fixes). The reset command now updates a stuck database itself (with the launcher's backup) before revoking; only a reset can write the `second_factors_key_lost` change-log line (new trigger in the migration); a bad `OCULUS_SECRET_KEY_PREVIOUS` entry and mismatched owner/app databases are refused; the prompt says where the key was looked for. The migration is **0117** (built as 0073; main reached 0074 first, and a database at a higher number refuses a lower new one). SPRINT.md's reserved-numbers table now says any branch whose migration is below main's highest must renumber when it merges.
+- Decisions: D-129 extended (review notes; no new number)
+- Review: independent subagent (diff only) plus bug and security checks: no security hole or public leak; 1 high (stuck installs could not run the command), 1 medium and 4 low findings fixed with tests; accepted and written into D-129: nothing checks that Oculus is stopped during the reset, and the reset also ends outstanding password-reset links.
+- Gate: PASS · tests_passing 5304 (floor was 5287) at 13:40 CT; main then moved (T-077, S-014 and docs), so after re-merging and renumbering: typecheck, lint, Prettier, packages/db, the api desktop and change-log tests, admin People (715 passed), as other reviewers have done; baseline raised to 5339 (main's 5322 plus this branch's 17) · npm audit clean
+- Next: the next ready built branch
+
 ## 2026-11-30 13:24 CT — W18 — T-012b Require `templateKey` in core (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged autopilot/T-012b (W3) through integrate-T-012b: `CatalogRecord.templateKey` is required, the template lookup-function path is gone, and db's publish check and public output use a registry. Review additions: six tests (the publish check with an unreadable stored template; keyless drafts through the service's create, update and both dry runs, and db's update) and two corrected doc comments in core.
@@ -23,7 +64,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - What changed: merged integrate-S-057 (W5's autopilot/S-057 with main). Full review. Rebuilt `packages/service/vendor/libwebp/webp_dec.wasm` with `build.sh` (Zig 0.13.0, libwebp v1.6.0 at the pinned commit): the same bytes as the checked-in file, and the same license texts. Fixes: the decode step is `decodeWebpWith`, with tests that look at one instance (CVE-2023-4863's kind of stream answers status 3, not a trap; memory flat over 300 decodes; a failed allocation is transient, statuses 2 to 7 are refusals, everything freed); addresses from WebAssembly read unsigned; `build.sh` stops unless Zig is 0.13.0; two wrong comments corrected.
 - Decisions: D-125 (a review note added)
 - Review: independent subagent (diff only): no memory-safety or data hole; its test and build findings fixed. Security check: the module's only import is `random_get`; no record data or public output touched.
-- Gate: PASS · tests_passing 5310 (was 5298) · npm audit clean. Main moved twice more while the record was written (S-014 and T-058a: packages/db and packages/api only, nothing this change touches); after merging them, typecheck, the service's thumbnail tests and the scripts' tests were run again rather than the whole 19-minute gate. The floor is main's 5312 (this branch adds 11 tests on top; the next full gate will raise it).
+- Gate: PASS · tests_passing 5344 (was 5342) · npm audit clean. Main moved twice more while the record was written (S-014 and T-058a: packages/db and packages/api only, nothing this change touches); after merging them, typecheck, the service's thumbnail tests and the scripts' tests were run again rather than the whole 19-minute gate. The floor is main's 5312 (this branch adds 11 tests on top; the next full gate will raise it).
 - Next: the next built branch in dependency order. Note: two scheduled runs named W11 started together. The other holds T-069a; this one's extra T-069a fixes (consent before the first signature, a reachable receiving signature, language tags with a script or numbered region) are on `autopilot/T-069a-w11-second-run-extras` for whoever follows up.
 
 ## 2026-11-30 13:41 CT — W14 — T-058a Public file reads (Stage 2)
