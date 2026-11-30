@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:30 CT — W21 — T-047b2 Record types: the Settings screen
+- Result: built, not reviewed (Stage 2b: for the merge trains)
+- What changed: on autopilot/T-047b2 (e2f7253, on top of autopilot/T-047b1): Settings › Record types (the list; one type's form with name, description, kind and the template new records start from; the server's issues by field; the change-of-kind confirmation; the stale-copy note), its routes and tab, and the screens in the end-to-end settings run.
+- Decisions: none (D-037's amendment is T-047b1's)
+- Review: n/a (Stage 2b)
+- Gate: not run · packages/admin (302) and the end-to-end settings spec with Alfa pass; typecheck, lint, Prettier
+- Next: W21 takes another not-started task if the session allows
 ## 2026-11-30 17:52 CT — W24 — S-095c Removing a two-site accession's deed scan: a manager of either site may
 - Result: built, not reviewed (the merge trains merge it)
 - What changed: branch autopilot/S-095c (f83ec48e): a test of John's rule (17:43 CT) and its note in D-130. The rule is what the code already did, so nothing else changed.
