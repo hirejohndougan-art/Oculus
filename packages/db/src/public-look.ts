@@ -1,6 +1,6 @@
 /**
  * What a public site looks like, read through the public reader only
- * (T-080a, D-147; migration 0140): its name, its theme and adjustments as
+ * (T-080a, D-147; migration 0150): its name, its theme and adjustments as
  * stored (the caller checks them with core before drawing anything), and its
  * logo with its public text and its content's scan result. Nothing
  * staff-only.
@@ -40,7 +40,7 @@ function logoOf(value: unknown): PublicSiteLook["logo"] {
   if (value === null || value === undefined) return null;
   const v = value as Record<string, unknown>;
   const { sha256, size, mediaType, width, height, description, version } = v;
-  const { scanState, scanFailure, scanQueued, rescanRequested } = v;
+  const { scanState, scanFailure, scanQueued, rescanRequested, released } = v;
   if (
     !isSha256Hex(sha256) ||
     typeof size !== "number" ||
@@ -74,6 +74,10 @@ function logoOf(value: unknown): PublicSiteLook["logo"] {
             scannedAt: null,
             nextAttemptAt: scanQueued === true ? "queued" : null,
             rescanRequested: rescanRequested === true,
+            // Released from quarantine and not found clean since (S-040a,
+            // 0142): anything but a plain "no" reads as released, so the
+            // logo isn't sent or shown.
+            released: released !== false,
           }),
   });
 }

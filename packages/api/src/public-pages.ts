@@ -5,7 +5,7 @@
  * password pages on the same layout.
  *
  * - **The look** is read through the public reader only
- *   (`readPublicSiteLook`, 0140): the site's name, its theme and adjustments
+ *   (`readPublicSiteLook`, 0150): the site's name, its theme and adjustments
  *   (checked by core again, `validateTheme`, `validateThemeAdjustments`,
  *   and the contrast check on the colours it will draw with) and its logo.
  *   A theme or adjustment core refuses, or a site that has chosen none,

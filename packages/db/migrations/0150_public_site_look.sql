@@ -1,6 +1,7 @@
 -- What a public site looks like, for its server-built pages (T-080a,
--- D-147). Numbered 0140 (built as 0086; renumbered at its Stage 2 review); after T-079c's
--- logos (0137) and T-079a's themes (0079).
+-- D-147). Numbered 0150 (built as 0086, 0140 at its Stage 2 review; moved
+-- above 0142 by the merge train, as the logo's scan carries 0142's released
+-- mark); after T-079c's logos (0137) and T-079a's themes (0079).
 --
 -- The public reader can read no table (D-080). Its pages need the site's
 -- name, the theme it chose with its own adjustments (0079), and its logo
@@ -40,7 +41,8 @@ AS $$
       'scanState', fs.state,
       'scanFailure', fs.failure,
       'scanQueued', fs.next_attempt_at IS NOT NULL,
-      'rescanRequested', fs.rescan_requested_at IS NOT NULL) END)
+      'rescanRequested', fs.rescan_requested_at IS NOT NULL,
+      'released', fs.released_at IS NOT NULL) END)
   FROM public.sites s
   LEFT JOIN public.site_themes st ON st.organization_id = s.organization_id AND st.site_id = s.id
   LEFT JOIN public.themes t ON t.key = st.theme_key

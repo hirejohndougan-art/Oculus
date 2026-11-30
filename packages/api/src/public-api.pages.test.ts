@@ -1,4 +1,4 @@
-// The public sites' server-built pages (T-080a, D-147, migration 0140)
+// The public sites' server-built pages (T-080a, D-147, migration 0150)
 // through the real admin server: on a public host, a request for a page at
 // any path nothing answers gets the site's page-not-found page, the same
 // bytes every time, with the page policy (no script); a request for data
@@ -14,6 +14,9 @@ import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
   openDatabase,
+  queueScan,
+  recordScanResult,
+  releaseQuarantine,
   sql,
   type Database,
   type Queryable,
@@ -230,6 +233,43 @@ describe("the site's stylesheet and logo", () => {
     expect(logo.statusCode).toBe(200);
     expect(logo.headers["content-type"]).toBe("image/png");
     expect(logo.rawPayload.equals(png)).toBe(true);
+  });
+
+  it("neither shows nor sends a logo released from quarantine until a scan finds it clean", async () => {
+    // As the public file route (S-040a, 0142): with no scanner a logo is
+    // "not scanned" and shown; not one flagged, released and never found clean.
+    const [logo] = await w.db.rows<{ sha256: string }>(
+      sql`SELECT sha256 FROM public.site_logos WHERE site_id = ${w.a1}::uuid`,
+    );
+    const sha = logo?.sha256 ?? "";
+    await w.db.transaction(async (tx) => {
+      await queueScan(tx, w.a, sha);
+      await recordScanResult(
+        tx,
+        w.a,
+        sha,
+        { state: "infected", signature: "Oculus.Invented.Marker" },
+        "system:virus-scan",
+        0,
+      );
+      expect(
+        await releaseQuarantine(
+          tx,
+          w.a,
+          sha,
+          "Oculus.Invented.Marker",
+          "user:0f6b8a52-3c1e-4d7a-9b2f-5e8c1a7d3b90",
+          "Checked by hand.",
+        ),
+      ).toBe("released");
+    });
+    expect((await get("/site/logo?v=1")).statusCode).toBe(404);
+    expect((await get("/no-such-page", BROWSER)).body).not.toContain("/site/logo");
+    await w.db.transaction((tx) =>
+      recordScanResult(tx, w.a, sha, { state: "clean" }, "system:virus-scan", 1),
+    );
+    expect((await get("/site/logo?v=1")).statusCode).toBe(200);
+    expect((await get("/no-such-page", BROWSER)).body).toContain('src="/site/logo?v=1"');
   });
 
   it("caps the logo streams one client address may have open", async () => {
