@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 16:43 CT — W22 — S-060d Group IPv6 addresses more coarsely for the sign-in brake (built, Stage 2 review and merge)
+- Result: done (built, reviewed and merged; no built branch was ready to review when W22 started)
+- What changed: the sign-in routes' per-address brake now also counts an IPv6 address by its /48 (`credentialsNetwork`, 600 a minute, core's `throttleNetworkKey`), asked first without counting (`SessionRateLimiter.atLimit`) so a used-up /48's other /64s keep no windows, and counted only for requests the /64's own 60 let through. Before, a /48 spread over its 65,536 /64s was never slowed by this brake. `resetThrottleNetworkKey` now builds on the same key (keys unchanged). Branch integrate-S-060d.
+- Decisions: D-081 amended (no new number); no migration
+- Review: full (sign-in). One independent subagent review: safe to merge, nothing to fix; two points recorded in the amendment: (1) for John to weigh, a /48's 600 is shared, so ten /64s of one /48 can have the rest of that /48 answered 429 on the sign-in routes minute by minute (requests refused only; one number to change); (2) a /48's count part way can be dropped by a flood from more than 50,000 other keys, as before. Own security check (ASVS 6.3.1): IPv4 and IPv4-as-IPv6 keep the address count only, nothing new logged or answered, the reset's stored keys are byte for byte the same.
+- Gate: PASS · tests_passing 5979 (floor 5942) on integrate-S-060d merged with main at 687fa646 · npm audit clean. Main then moved by 56 commits (one conflict, the limiter's list of buckets beside T-059b's `ead`, kept both); after that merge: typecheck, lint on the changed files and the sign-in, limiter, site password, EAD route and password reset tests (126) passed; the full gate was not run again. Baseline: main's 5994 plus this change's 5 tests.
+- Next: the next built branch whose bases are merged (T-079c, now T-066a is in)
 ## 2026-11-30 16:42 CT — W14 (second session) — S-040a Release a false positive (Stage 2)
 - Result: partial (reviewed and fixed on integrate-S-040a at 3db8b71a; not merged)
 - What changed: nothing on main but notes. On the branch: `file_scans.released_at` and the service and public host never reading a released content until a scan finds it clean (before, a server with no scanner served it); a release refused when no stored file names the content or it is too large to scan; the admin's note kept after the last release; migration renumbered 0135 with its upgrade test. Each fix has a test that fails without it.
