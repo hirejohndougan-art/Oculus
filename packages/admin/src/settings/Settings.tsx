@@ -119,6 +119,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/maps">
+              Maps
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/files">
               Virus scanning
             </NavLink>
@@ -365,7 +370,7 @@ export function SitesSettings() {
   );
 }
 
-interface StoredSettings {
+export interface StoredSettings {
   readonly settings: {
     sessionIdleMinutes: number;
     sessionAbsoluteMinutes: number;
@@ -380,7 +385,7 @@ function kept(stored: StoredSettings): { mapTiles?: unknown } {
   return "mapTiles" in stored.settings ? { mapTiles: stored.settings.mapTiles } : {};
 }
 
-const SETTINGS_KEY = ["system-settings"] as const;
+export const SETTINGS_KEY = ["system-settings"] as const;
 
 /** Settings › Sign-in rules. */
 export function SignInSettings() {

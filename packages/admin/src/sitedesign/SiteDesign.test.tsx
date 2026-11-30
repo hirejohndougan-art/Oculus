@@ -911,6 +911,33 @@ describe("theme blocks edited on pages (T-086c)", () => {
     });
   });
 
+  it("adds a map of places and sends it as core reads it (T-086b2)", async () => {
+    const sent = pagesServer();
+    renderAt(`${DESIGN}/pages`);
+    const page = await screen.findByRole("group", { name: "Page: The depot" });
+    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    await add("Map");
+    const map = block(2, "Map");
+    expect(within(map).getByText(/sees each visitor's address/)).toBeTruthy();
+    await userEvent.type(within(map).getByRole("textbox", { name: /Heading/ }), "Around town");
+    await userEvent.type(within(map).getByRole("textbox", { name: /Place 1: record ID/ }), A);
+    await userEvent.click(within(map).getByRole("button", { name: "Add a place" }));
+    await userEvent.type(within(map).getByRole("textbox", { name: /Place 2: record ID/ }), B);
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [
+        {
+          ...PAGE,
+          blocks: [
+            PAGE.blocks[0],
+            { type: "map", heading: "Around town", places: [{ recordId: A }, { recordId: B }] },
+          ],
+        },
+      ],
+    });
+  });
+
   it("aren't offered in headers and footers", async () => {
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
@@ -924,6 +951,7 @@ describe("theme blocks edited on pages (T-086c)", () => {
     await userEvent.click(await screen.findByRole("button", { name: /A new header block/ }));
     expect(await screen.findByRole("option", { name: "Heading" })).toBeTruthy();
     expect(screen.queryByRole("option", { name: "Postcard" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Map" })).toBeNull();
     expect(screen.queryByRole("option", { name: "Decade bar" })).toBeNull();
   });
 });

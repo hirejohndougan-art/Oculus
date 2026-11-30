@@ -47,6 +47,7 @@ import { Roles } from "./people/Roles";
 import { Updates } from "./settings/Updates";
 import { FileCleanup } from "./settings/FileCleanup";
 import { Code } from "./screens/Code";
+import { MapSettings } from "./settings/MapSettings";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { DublinCoreScreen } from "./settings/DublinCoreEditor";
@@ -174,6 +175,7 @@ export const ROUTES: RouteObject[] = [
               { path: "templates/:key/dublin-core", element: <DublinCoreScreen /> },
               { path: "new-template", element: <TemplateScreen isNew /> },
               { path: "sign-in", element: <SignInSettings /> },
+              { path: "maps", element: <MapSettings /> },
               // Virus scanning (S-040).
               { path: "files", element: <FileScanSettings /> },
               // Software updates (T-060).

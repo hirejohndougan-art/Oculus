@@ -30,6 +30,7 @@ import styles from "./SiteDesign.module.css";
 import { LinkFields, linkItemOf, linkRowOf, newKey, reasonsAt, type LinkRow } from "./links";
 import {
   MAX_FILMSTRIP_ITEMS,
+  MAX_MAP_PLACES,
   MAX_GRID_ITEMS,
   MAX_POSTCARD_MESSAGE,
   MAX_MENU_LABEL,
@@ -96,6 +97,7 @@ export const THEME_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "filmstrip", label: "Film strip" },
   { id: "departures", label: "Departure board" },
   { id: "postcard", label: "Postcard" },
+  { id: "map", label: "Map" },
 ];
 
 const PAGE_CHOICES = [...BLOCK_CHOICES, ...COLLECTION_CHOICES, ...THEME_CHOICES];
@@ -146,7 +148,7 @@ export function emptyBlock(type: BlockType): BlockRow {
     caption: "",
     links: type === "links" ? [linkRowOf({ label: "", link: { type: "home" } })] : [],
     count: type === "items" ? "12" : type === "recent" || type === "departures" ? "6" : "",
-    frames: type === "filmstrip" ? [""] : [],
+    frames: type === "filmstrip" || type === "map" ? [""] : [],
   };
 }
 
@@ -197,6 +199,9 @@ export function blockRowOf(block: PageBlock): BlockRow {
       return { ...row, text: textOf(block.heading), count: String(block.count) };
     case "filmstrip":
       return { ...row, text: textOf(block.heading), frames: block.frames.map((f) => f.recordId) };
+    case "map":
+      // A map's places are edited in the frames' list.
+      return { ...row, text: textOf(block.heading), frames: block.places.map((p) => p.recordId) };
     case "postcard":
       // The message is edited in the caption's place.
       return {
@@ -258,6 +263,12 @@ export function blockOf(row: BlockRow): PageBlock {
         type: "filmstrip",
         ...optional("heading", row.text),
         frames: row.frames.map((id) => ({ recordId: id.trim() })),
+      };
+    case "map":
+      return {
+        type: "map",
+        ...optional("heading", row.text),
+        places: row.frames.map((id) => ({ recordId: id.trim() })),
       };
     case "postcard":
       return {
@@ -885,6 +896,10 @@ export function BlockFields(props: {
         </>
       );
     case "filmstrip":
+    case "map": {
+      const isMap = block.type === "map";
+      const item = isMap ? "Place" : "Frame";
+      const max = isMap ? MAX_MAP_PLACES : MAX_FILMSTRIP_ITEMS;
       return (
         <>
           <TextInput
@@ -896,18 +911,24 @@ export function BlockFields(props: {
             }}
           />
           <p className={records.meta}>
-            Each record shows by its first image while it is public on this site.
+            {isMap
+              ? "Each place shows as a pin where it has a position, and in a list, while it is public on this site. Its position becomes public only here. The map's tiles come from the provider in System settings, which sees each visitor's address: say so in the site's privacy notice."
+              : "Each record shows by its first image while it is public on this site."}
           </p>
           {block.frames.map((recordId, i) => (
             <div
               key={i}
               className={settings.row}
               role="group"
-              aria-label={`Frame ${String(i + 1)}`}
+              aria-label={`${item} ${String(i + 1)}`}
             >
               <RecordChoice
-                label={`Frame ${String(i + 1)}: record ID`}
-                help="A digital asset with an image, or any public record with one."
+                label={`${item} ${String(i + 1)}: record ID`}
+                help={
+                  isMap
+                    ? "A place record, with its latitude and longitude for a pin."
+                    : "A digital asset with an image, or any public record with one."
+                }
                 siteId={props.siteId}
                 value={recordId}
                 onChange={(id) => {
@@ -921,21 +942,22 @@ export function BlockFields(props: {
                   onChange({ ...block, frames: block.frames.filter((_, n) => n !== i) });
                 }}
               >
-                Remove frame {String(i + 1)}
+                {`Remove ${item.toLowerCase()} ${String(i + 1)}`}
               </Button>
             </div>
           ))}
           <Button
             variant="secondary"
-            isDisabled={block.frames.length >= MAX_FILMSTRIP_ITEMS}
+            isDisabled={block.frames.length >= max}
             onPress={() => {
               onChange({ ...block, frames: [...block.frames, ""] });
             }}
           >
-            Add a frame
+            {isMap ? "Add a place" : "Add a frame"}
           </Button>
         </>
       );
+    }
     case "postcard":
       return (
         <>
