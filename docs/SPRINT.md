@@ -155,6 +155,8 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | T-086a to T-086c | W6 | T-086 |
 | migration 0116, D-179, T-086b1, T-086b2 | W6 | T-086b (the map with pins) |
 | S-079 | W6 | T-058c2's review: the rendered-image cache's follow-ups |
+| S-080 | W20 | S-055's review: what the migrated-and-empty check doesn't compare (constraints, defaults, grants, owners) |
+| S-081, S-082 | W14 | T-058a's review: the staff downloads' cap counted from the check (S-081); files added to a published asset under D-140's approval step (S-082) |
 | migration 0111, D-175, T-088i1, T-088i2 | W6 | T-088i (0111 redefines `public_site_page` for exhibits, as 0108 does for global blocks: whichever merges later must keep both) |
 | S-076, T-085a to T-085c | W6 | the two accession screen sets (S-076); T-085 |
 | T-081a to T-081c | build run | T-081 (no migration or decision number needed: a T-081a note under D-132) |
@@ -171,6 +173,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0109, D-173, T-088h1 to T-088h3 | W10 | T-088h |
 | migration 0115, D-177, T-088g2 | W9 | T-088g (0115 and D-177 used, on autopilot/T-088g; T-088g2 filed: popups once per visitor, needs John) |
 | D-178, S-078 | W7 | T-088j3 (S-078: leave locked sites' events out once T-080f2 merges) |
+| S-081 | W10 | the database refuses an identifier change without a version (from S-061's review; filed on integrate-S-061) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
