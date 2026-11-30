@@ -21,21 +21,26 @@
  *   does. Losing it loses every two-step sign-in set-up (D-077), so it must
  *   be backed up with the database backups.
  */
+import { spawn as nodeSpawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import {
   closeSync,
   existsSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
+  writeFileSync,
   writeSync,
 } from "node:fs";
 import { createServer } from "node:net";
-import { join, win32 } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import { loadSecretKeyring, SECRET_KEY_VARIABLE } from "@oculus/db";
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -50,6 +55,8 @@ export class DesktopError extends Error {
       | "password_in_settings"
       | "no_database"
       | "secret_key_exposed"
+      | "settings_exposed"
+      | "settings_unchecked"
       | "secret_key_missing"
       | "secret_key_invalid",
     message: string,
@@ -113,6 +120,91 @@ export function ensureSettingsFolder(folder: string): void {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
 }
 
+/** This process's user id, or undefined where there is none (Windows). */
+function currentUid(): number | undefined {
+  return typeof process.getuid === "function" ? process.getuid() : undefined;
+}
+
+/**
+ * Why someone other than this person (or root) could change `path`, or
+ * undefined when nobody else can. The path's real location is checked (a
+ * symbolic link is followed), and so is every folder above it: a folder
+ * others can write to lets them rename what's inside and put their own in
+ * its place, unless it has the sticky bit (as /tmp does), which stops that.
+ */
+export function changeableByOthers(path: string, uid: number): string | undefined {
+  const found = exposure(path, uid);
+  if (found === undefined) return undefined;
+  return found.why === "owner"
+    ? `${found.path} belongs to another account on this computer`
+    : `${found.path} can be changed by other people on this computer`;
+}
+
+/** `changeableByOthers`' finding: which path, and whether its owner or its mode is the problem. */
+function exposure(
+  path: string,
+  uid: number,
+): { readonly path: string; readonly why: "owner" | "mode" } | undefined {
+  let current = realpathSync(path);
+  let first = true;
+  for (;;) {
+    const info = lstatSync(current);
+    if (info.uid !== uid && info.uid !== 0) return { path: current, why: "owner" };
+    const othersWrite = (info.mode & 0o022) !== 0;
+    const sticky = (info.mode & 0o1000) !== 0;
+    if (othersWrite && (first || !sticky)) return { path: current, why: "mode" };
+    const parent = dirname(current);
+    if (parent === current) return undefined;
+    current = parent;
+    first = false;
+  }
+}
+
+/**
+ * Refuses a settings folder, `desktop.json` or secret key that someone else
+ * on this computer could change (S-034c, item 5): `desktop.json` names the
+ * database the launcher signs in to and the key seals two-step sign-in, so
+ * either could be swapped for one of theirs. The folder may already exist,
+ * or OCULUS_DESKTOP_HOME may point somewhere shared. Skipped on Windows,
+ * where `windowsSettingsWarning` says what can't be checked. A missing
+ * folder or file is nothing to refuse (nothing is read from it either); one
+ * that stops being readable during the check is refused
+ * (`settings_unchecked`), not passed with an unexplained error. The message names the path
+ * that is the problem (it may be a folder above the settings) and the
+ * remedy that fits it.
+ */
+export function checkSettingsFolder(
+  folder: string,
+  platform: NodeJS.Platform,
+  uid: number | undefined = currentUid(),
+): void {
+  if (platform === "win32" || uid === undefined || !existsSync(folder)) return;
+  const elsewhere = `or set ${DESKTOP_HOME_VARIABLE} to a folder only you can change, and start Oculus again`;
+  for (const path of [folder, join(folder, SETTINGS_FILE), join(folder, KEY_FILE)]) {
+    if (!existsSync(path)) continue;
+    let problem: ReturnType<typeof exposure>;
+    try {
+      problem = exposure(path, uid);
+    } catch (error) {
+      // Gone since the look above: nothing to refuse.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      const reason = (error as NodeJS.ErrnoException).code ?? "unknown error";
+      throw new DesktopError(
+        "settings_unchecked",
+        `Oculus couldn't check who can change its settings (${path}: ${reason}), so it didn't start. Make sure you can open that folder and the folders above it, ${elsewhere}.`,
+      );
+    }
+    if (problem === undefined) continue;
+    const quoted = `'${problem.path.replaceAll("'", "'\\''")}'`;
+    throw new DesktopError(
+      "settings_exposed",
+      problem.why === "owner"
+        ? `${problem.path} belongs to another account on this computer, so they could change Oculus's settings or secret key (${path}). Make it yours (an administrator can, with \`chown\`), ${elsewhere}.`
+        : `${problem.path} can be changed by other people on this computer, so they could change Oculus's settings or secret key (${path}). Make it writable only by its owner (\`chmod go-w ${quoted}\`; if it isn't yours, an administrator must), ${elsewhere}.`,
+    );
+  }
+}
+
 export interface DesktopSettings {
   /** The writer's address: the server connects with it (D-067). */
   databaseUrl?: string;
@@ -120,6 +212,8 @@ export interface DesktopSettings {
   ownerDatabaseUrl?: string;
   /** Back up before applying new migrations (default true; S-034b). */
   backupBeforeUpdate?: boolean;
+  /** How many `before-update-*` backups to keep (default 5; S-034c). */
+  keepUpdateBackups?: number;
   port?: number;
 }
 
@@ -175,6 +269,14 @@ export function readDesktopSettings(folder: string): DesktopSettings {
         );
       }
       settings.backupBeforeUpdate = entry;
+    } else if (key === "keepUpdateBackups") {
+      if (typeof entry !== "number" || !Number.isInteger(entry) || entry < 1 || entry > 1000) {
+        throw new DesktopError(
+          "settings_invalid",
+          `"keepUpdateBackups" in ${file} must be a whole number from 1 to 1000.`,
+        );
+      }
+      settings.keepUpdateBackups = entry;
     } else if (key === "port") {
       if (typeof entry !== "number" || !Number.isInteger(entry) || entry < 1024 || entry > 65_535) {
         throw new DesktopError(
@@ -255,7 +357,7 @@ export function loadOrCreateSecretKey(
   if (!existsSync(file) && !mayCreate) {
     throw new DesktopError(
       "secret_key_missing",
-      `${file} is missing, but people have already set up two-step sign-in with this database's key. Put the key back from your backup (or set OCULUS_SECRET_KEY). A new key would lock everyone out of two-step sign-in.`,
+      `${file} is missing, but people have already set up two-step sign-in with this database's key. Put the key back from your backup (or set OCULUS_SECRET_KEY). A new key would lock everyone out of two-step sign-in. If it's truly lost, "npm run desktop:two-step-reset" (on Windows "node packages\\api\\dist\\desktop-two-step-reset-cli.js") resets everyone's two-step sign-in; see DESKTOP.md.`,
     );
   }
   if (!existsSync(file)) {
@@ -284,7 +386,7 @@ export function loadOrCreateSecretKey(
   } catch {
     throw new DesktopError(
       "secret_key_invalid",
-      `${file} doesn't hold a usable key. Restore it from your backup; making a new one means everyone sets up two-step sign-in again.`,
+      `${file} doesn't hold a usable key. Restore it from your backup; making a new one means everyone sets up two-step sign-in again. If it's truly lost, "npm run desktop:two-step-reset" (on Windows "node packages\\api\\dist\\desktop-two-step-reset-cli.js") resets everyone's two-step sign-in; see DESKTOP.md.`,
     );
   }
   return { key, created };
@@ -364,6 +466,56 @@ export function appWindowArgs(url: string, profileFolder: string): string[] {
     "--disable-sync",
     "--window-size=1280,860",
   ];
+}
+
+/** The window's process, as much of it as the launcher uses. */
+export interface WindowProcess {
+  once(event: "exit", listener: () => void): unknown;
+  once(event: "error", listener: (error: Error) => void): unknown;
+  kill(): unknown;
+}
+
+/** Starts the app window: the browser, detached from the console's input. */
+export function defaultOpenWindow(command: string, args: readonly string[]): WindowProcess {
+  return nodeSpawn(command, args, { stdio: "ignore", windowsHide: false });
+}
+
+/** Opens `url` (always our own `http://127.0.0.1:<port>/`) in the default browser. */
+export function defaultOpenDefault(url: string): void {
+  const [command, args] =
+    process.platform === "win32"
+      ? ["explorer.exe", [url]]
+      : process.platform === "darwin"
+        ? ["open", [url]]
+        : ["xdg-open", [url]];
+  const child = nodeSpawn(command, args, { stdio: "ignore", detached: true });
+  child.on("error", () => undefined);
+  child.unref();
+}
+
+/**
+ * Opens another window on the Oculus already running at `address`: an app
+ * window when a browser for one is found, the default browser otherwise.
+ */
+export function openOnRunning(
+  address: string,
+  profile: string,
+  findBrowser: () => string | undefined,
+  openWindow: (command: string, args: readonly string[]) => WindowProcess,
+  openDefault: (url: string) => void,
+): void {
+  const browser = findBrowser();
+  if (browser === undefined) {
+    openDefault(address);
+    return;
+  }
+  try {
+    openWindow(browser, appWindowArgs(address, profile)).once("error", () => {
+      openDefault(address);
+    });
+  } catch {
+    openDefault(address);
+  }
 }
 
 /** Whether a TCP port on 127.0.0.1 can be listened on now. */
@@ -653,25 +805,57 @@ export async function takeLock(
       };
     }
     const held = readLock(folder);
-    if (held?.url !== undefined) {
-      const answer = await instanceAnswers(held, timeoutMs);
-      if (answer === "yes") return { kind: "running", lock: { ...held, url: held.url } };
-      if (answer === "busy" && held.pid !== process.pid && pidAlive(held.pid)) {
-        return { kind: "busy" };
-      }
-    }
-    if (
-      held !== undefined &&
-      held.url === undefined &&
-      pidAlive(held.pid) &&
-      now() - held.started < STARTING_LOCK_MS
-    ) {
-      return { kind: "starting" };
-    }
+    const state = await heldState(held, now, timeoutMs);
+    if (state.kind !== "stale") return state;
     // Stale: its launcher is gone, or something else answers on its port.
     moveAside(file, held);
   }
   return { kind: "starting" };
+}
+
+/** What a lock someone else holds means: a launcher running, starting or busy, or none (stale). */
+async function heldState(
+  held: LockContents | undefined,
+  now: () => number,
+  timeoutMs: number,
+): Promise<
+  | { kind: "running"; lock: LockContents & { url: string } }
+  | { kind: "starting" }
+  | { kind: "busy" }
+  | { kind: "stale" }
+> {
+  if (held === undefined) return { kind: "stale" };
+  if (held.url !== undefined) {
+    const answer = await instanceAnswers(held, timeoutMs);
+    if (answer === "yes") return { kind: "running", lock: { ...held, url: held.url } };
+    if (answer === "busy" && held.pid !== process.pid && pidAlive(held.pid)) {
+      return { kind: "busy" };
+    }
+  }
+  if (held.url === undefined && pidAlive(held.pid) && now() - held.started < STARTING_LOCK_MS) {
+    return { kind: "starting" };
+  }
+  return { kind: "stale" };
+}
+
+/**
+ * Whether a launcher already runs for this settings folder, without taking
+ * the lock or moving a stale one aside (S-034e: start-oculus.cmd asks this
+ * before it installs or builds anything, so it never rebuilds under a
+ * running Oculus). `free` when no lock is held or the one there is stale.
+ */
+export async function probeLock(
+  folder: string,
+  now: () => number = Date.now,
+  timeoutMs = 5000,
+): Promise<
+  | { kind: "running"; lock: LockContents & { url: string } }
+  | { kind: "starting" }
+  | { kind: "busy" }
+  | { kind: "free" }
+> {
+  const state = await heldState(readLock(folder), now, timeoutMs);
+  return state.kind === "stale" ? { kind: "free" } : state;
 }
 
 /**
@@ -690,5 +874,174 @@ export function databaseLabel(url: string): string {
     return `${name} as ${user} on ${host}${port === "" ? "" : `:${port}`}`;
   } catch {
     return "(unreadable address)";
+  }
+}
+
+/** How many backups made before desktop updates are kept by default (S-034c). */
+export const DEFAULT_KEEP_UPDATE_BACKUPS = 5;
+/** The name the launcher gives a backup before an update: `before-update-<ISO time, : and . as ->`. */
+const UPDATE_BACKUP_NAME =
+  /^before-update-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.oculus-backup$/;
+
+/**
+ * Removes the oldest of the launcher's `before-update-*` backups in `dir`
+ * so that only the newest `keep` are left (S-034c, item 13). Only plain
+ * files with exactly the launcher's names are counted or removed: a backup
+ * the person made themselves, renamed, or put there by `db:backup` is never
+ * touched, nor is anything that isn't a file (a symbolic link included).
+ * `justMade` and the names in `alsoKeep` are always kept. Returns the names
+ * removed; a file that can't be removed is left and skipped.
+ */
+export function pruneUpdateBackups(
+  dir: string,
+  keep: number,
+  justMade?: string,
+  alsoKeep: readonly string[] = [],
+): string[] {
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const ours = names
+    .filter((name) => UPDATE_BACKUP_NAME.test(name))
+    .filter((name) => {
+      try {
+        return lstatSync(join(dir, name)).isFile();
+      } catch {
+        return false;
+      }
+    })
+    // The ISO time in the name sorts oldest first.
+    .sort();
+  const kept = new Set(ours.slice(-Math.max(1, keep)));
+  if (justMade !== undefined) kept.add(justMade);
+  for (const name of alsoKeep) kept.add(name);
+  const removed: string[] = [];
+  for (const name of ours) {
+    if (kept.has(name)) continue;
+    try {
+      rmSync(join(dir, name));
+      removed.push(name);
+    } catch {
+      // Left for next time.
+    }
+  }
+  return removed;
+}
+
+/**
+ * The note, in the backups folder, of an update that hasn't finished: the
+ * name of the backup made before its first try and, on a second line, which
+ * database it was (`databaseLabel`, no password). Not a backup's name, so
+ * pruning never counts or removes it.
+ */
+const UNFINISHED_UPDATE_FILE = "update-not-finished";
+
+type UpdateNote =
+  | { readonly state: "none" }
+  | { readonly state: "unusable" }
+  | { readonly state: "ok"; readonly name: string; readonly database: string };
+
+/**
+ * Reads the note. Usable only as a small plain file naming one of the
+ * launcher's own backups that is still there as a plain file; anything else
+ * (empty, cut short, a link, a folder, unreadable) is `unusable`, never
+ * taken for "no update under way".
+ */
+function readUpdateNote(dir: string): UpdateNote {
+  const note = join(dir, UNFINISHED_UPDATE_FILE);
+  let info;
+  try {
+    info = lstatSync(note);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT"
+      ? { state: "none" }
+      : { state: "unusable" };
+  }
+  try {
+    if (!info.isFile() || info.size > 4096) return { state: "unusable" };
+    const [name = "", database = ""] = readFileSync(note, "utf8").split("\n");
+    if (!UPDATE_BACKUP_NAME.test(name) || !lstatSync(join(dir, name)).isFile()) {
+      return { state: "unusable" };
+    }
+    return { state: "ok", name, database };
+  } catch {
+    return { state: "unusable" };
+  }
+}
+
+/**
+ * Notes that `name` was backed up before an update of `database` that
+ * hasn't finished yet, unless an earlier try already left a usable note
+ * (S-034c's review): migrations commit one file at a time, so a retry's
+ * backup can hold a half-updated database, and only the first try's backup
+ * is the database as it was. An unusable note is replaced. Written whole
+ * (a temporary file, then renamed). Never throws: if the note can't be
+ * written, the next finished update prunes nothing rather than guess.
+ */
+export function noteUpdateBackup(dir: string, name: string, database: string): void {
+  if (readUpdateNote(dir).state === "ok") return;
+  const note = join(dir, UNFINISHED_UPDATE_FILE);
+  const partial = join(dir, `.${UNFINISHED_UPDATE_FILE}.${String(process.pid)}.partial`);
+  try {
+    rmSync(partial, { force: true });
+    writeFileSync(partial, `${name}\n${database}\n`, { flag: "wx", mode: 0o600 });
+    renameSync(partial, note);
+  } catch {
+    try {
+      rmSync(partial, { force: true });
+    } catch {
+      // Left; it is not a backup's name.
+    }
+  }
+}
+
+/**
+ * After an update of `database` finished: prunes as `pruneUpdateBackups`,
+ * also keeping the backup made before the update's first try, however many
+ * retries it took, then removes the note. While an update keeps failing
+ * nothing is pruned at all (this isn't called), so the way back is never
+ * removed. Fails toward keeping:
+ * - no note and no backup made now: nothing is pruned;
+ * - an unusable note: it is removed and nothing is pruned this time, since
+ *   which backup came first isn't known;
+ * - a note of another database's unfinished update (one settings folder
+ *   used with two databases): that note and its backup are left alone.
+ */
+export function finishUpdateBackups(
+  dir: string,
+  keep: number,
+  database: string,
+  justMade?: string,
+): string[] {
+  const note = join(dir, UNFINISHED_UPDATE_FILE);
+  const found = readUpdateNote(dir);
+  if (found.state === "none") {
+    return justMade === undefined ? [] : pruneUpdateBackups(dir, keep, justMade);
+  }
+  if (found.state === "unusable") {
+    clearUpdateNote(note);
+    return [];
+  }
+  if (found.database !== database) {
+    return justMade === undefined ? [] : pruneUpdateBackups(dir, keep, justMade, [found.name]);
+  }
+  const removed = pruneUpdateBackups(dir, keep, justMade, [found.name]);
+  clearUpdateNote(note);
+  return removed;
+}
+
+/** Removes the note; one that can't be removed is emptied, so it is never taken for a later update's. */
+function clearUpdateNote(note: string): void {
+  try {
+    rmSync(note, { force: true });
+  } catch {
+    try {
+      writeFileSync(note, "", { mode: 0o600 });
+    } catch {
+      // A folder or a file that can't be changed: unusable, so nothing is pruned.
+    }
   }
 }

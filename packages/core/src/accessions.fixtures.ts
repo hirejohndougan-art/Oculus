@@ -15,6 +15,7 @@ import {
   type Validated,
 } from "./index.js";
 import { CHECKERS, ORG, TODAY, TPL, identifiersFor, record } from "./public-output.fixtures.js";
+import { registryOf } from "./template-registry.fixtures.js";
 
 export { ORG, TODAY };
 export const OTHER: OrganizationId = newOrganizationId();
@@ -119,7 +120,7 @@ export function effectiveOf(
   records: readonly CatalogRecord[] = RECORDS,
 ): EffectiveRecord {
   return ok(
-    effectiveRecord(target.id, records, () => TPL, {
+    effectiveRecord(target.id, records, registryOf(TPL), {
       checkers: CHECKERS,
       identifiers: identifiersFor(records),
     }),

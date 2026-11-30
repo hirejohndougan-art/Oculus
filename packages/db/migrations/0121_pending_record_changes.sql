@@ -1,7 +1,7 @@
 -- The optional approval step, part two (T-035b1, D-140): while the step is
--- on (0080), an edit of a published record is proposed instead of saved,
--- and a reviewer approves or rejects it. Numbered 0082 (reserved in
--- docs/SPRINT.md); built on T-035a's 0080.
+-- on (0120), an edit of a published record is proposed instead of saved,
+-- and a reviewer approves or rejects it. Numbered 0121 (0082 on its branch;
+-- renumbered at the merge, see docs/SPRINT.md); built on T-035a's 0120.
 --
 -- One row per proposed change: the update request as it was asked
 -- (`request`: the draft and the update's options, never the expected
@@ -28,7 +28,9 @@ CREATE TABLE public.pending_record_changes (
   decided_by uuid REFERENCES public.users (id),
   decided_at timestamptz,
   decision_reason text CHECK (decision_reason IS NULL OR char_length(decision_reason) BETWEEN 1 AND 2000),
-  applied_version integer CHECK (applied_version IS NULL OR applied_version > base_version),
+  -- The version the approval made, or the base version itself when the
+  -- change was of the record's numbers only (identifiers make no version).
+  applied_version integer CHECK (applied_version IS NULL OR applied_version >= base_version),
   PRIMARY KEY (organization_id, id),
   CONSTRAINT pending_record_changes_decided CHECK (
     CASE state

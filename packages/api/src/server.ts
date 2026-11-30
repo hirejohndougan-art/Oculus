@@ -114,6 +114,8 @@ import {
   FILE_SECURITY_HEADERS,
   MAX_DOWNLOAD_MS,
   isFileReply,
+  isIiifReply,
+  IIIF_SECURITY_HEADERS,
   sendFileStream,
   type FileReply,
 } from "./file-replies.js";
@@ -330,6 +332,8 @@ function logLateFailure(request: FastifyRequest, fresh: Refusal, thrown: unknown
 
 /** Requests answered with a file (M-001, D-089): they get `FILE_SECURITY_HEADERS` in onSend. */
 const fileReplies = new WeakSet<FastifyRequest>();
+/** Replies made by `iiifImageReply`/`iiifInfoReply` (T-058c3): `IIIF_SECURITY_HEADERS`. */
+const iiifReplies = new WeakSet<FastifyRequest>();
 
 /**
  * The upload view of an upload route's body (routes.ts `OculusUpload`): the
@@ -474,17 +478,24 @@ function addRoute(
         response.removeListener("close", stop);
       }
       // Timed out (the 503 is already sent) or the client has gone.
-      if (ended()) return undefined;
+      if (ended()) {
+        file?.ended?.();
+        return undefined;
+      }
       if (file !== undefined) {
         // A file (file-replies.ts): exactly its own headers, whatever the
         // handler set, always a 200, with the file headers.
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
         if (file.body instanceof Uint8Array) {
-          fileReplies.add(request);
+          if (isIiifReply(file)) iiifReplies.add(request);
+          else fileReplies.add(request);
+          // Bytes in hand: nothing is held open for them.
+          file.ended?.();
           return reply.code(200).headers(file.headers).send(file.body);
         }
         // Closing: no new download starts (one already running is stopped).
         if (downloadsClosed.value) {
+          file.ended?.();
           return reply.code(503).header("connection", "close").send({ error: "unavailable" });
         }
         // A stream: sent on the raw response, outside the handler timeout,
@@ -500,6 +511,7 @@ function addRoute(
           downloadMs,
           (why) => {
             entry.over = true;
+            file.ended?.();
             if (entry.sending !== undefined) downloads.delete(entry.sending);
             // A client going away is ordinary (seeking, leaving the page).
             if (why !== "done" && why !== "client") {
@@ -787,9 +799,11 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     }
     const headers = adminReplies.has(request)
       ? ADMIN_SECURITY_HEADERS
-      : fileReplies.has(request)
-        ? FILE_SECURITY_HEADERS
-        : SECURITY_HEADERS;
+      : iiifReplies.has(request)
+        ? IIIF_SECURITY_HEADERS
+        : fileReplies.has(request)
+          ? FILE_SECURITY_HEADERS
+          : SECURITY_HEADERS;
     for (const [name, value] of Object.entries(headers)) void reply.header(name, value);
     // Any body not read to its end (refused before or while it arrived, on
     // any route): the connection closes after the reply, so the rest never
@@ -818,6 +832,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       // Nothing the handler set (headers, cookies, Location) goes out with an error.
       for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
       fileReplies.delete(request);
+      iiifReplies.delete(request);
       return reply.code(statusCode).type("application/json; charset=utf-8").send(body);
     } catch {
       sendFallback(reply);

@@ -1,6 +1,6 @@
 /**
  * Proposed changes of published records while the approval step is on
- * (T-035b1, D-140, migration 0082). STAFF ONLY. The service decides who may
+ * (T-035b1, D-140, migration 0121). STAFF ONLY. The service decides who may
  * propose, see, approve or reject; this module only stores and reads.
  */
 import { isOrganizationId, isRecordId, isUserId, type OrganizationId } from "@oculus/core";
@@ -85,7 +85,7 @@ function checkOrganization(organizationId: unknown): void {
 
 /**
  * Stores a proposed change, pending. `undefined` when another change of the
- * record is already waiting (0082's one-waiting index).
+ * record is already waiting (0121's one-waiting index).
  */
 export async function insertPendingChange(
   tx: Queryable,

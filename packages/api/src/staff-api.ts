@@ -132,8 +132,8 @@ import {
 } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
-import { Transform, pipeline, type Readable } from "node:stream";
 import { fileReply } from "./file-replies.js";
+import { StreamCounter } from "./download-limits.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
@@ -719,49 +719,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     minBytes: options.downloads?.minBytes ?? MIN_DOWNLOAD_BYTES,
     windowMs: options.downloads?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   };
-  const streaming = new Map<string, number>();
-
-  /**
-   * The opener, counted against the session and the person while its
-   * stream is open, and kept to the minimum rate.
-   */
-  function counted(keys: readonly string[], open: () => Readable): () => Readable {
-    return () => {
-      const source = open();
-      for (const key of keys) streaming.set(key, (streaming.get(key) ?? 0) + 1);
-      let sent = 0;
-      let checked = 0;
-      const counter = new Transform({
-        transform(chunk: Buffer, _encoding, done) {
-          sent += chunk.byteLength;
-          done(null, chunk);
-        },
-      });
-      const timer = setInterval(() => {
-        if (sent - checked < downloadLimits.minBytes) {
-          counter.destroy(new Error("the download is too slow"));
-        }
-        checked = sent;
-      }, downloadLimits.windowMs);
-      timer.unref();
-      let released = false;
-      const release = (): void => {
-        if (released) return;
-        released = true;
-        clearInterval(timer);
-        for (const key of keys) {
-          const left = (streaming.get(key) ?? 1) - 1;
-          if (left <= 0) streaming.delete(key);
-          else streaming.set(key, left);
-        }
-      };
-      // A storage error reaches the counter (the reply's 500 or cut-off);
-      // the counter destroyed (client gone, too slow) closes the source.
-      pipeline(source, counter, () => undefined);
-      counter.once("close", release);
-      return counter;
-    };
-  }
+  // Counted per session and person, kept to the minimum rate (download-limits.ts).
+  const streaming = new StreamCounter(downloadLimits);
 
   /** Download or view one file (M-003): the service checks, fileReply sends. */
   async function readFileRoute(
@@ -773,8 +732,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   ): Promise<unknown> {
     const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
     if (
-      (streaming.get(keys[0] ?? "") ?? 0) >= downloadLimits.perSession ||
-      (streaming.get(keys[1] ?? "") ?? 0) >= downloadLimits.perUser
+      streaming.count(keys[0] ?? "") >= downloadLimits.perSession ||
+      streaming.count(keys[1] ?? "") >= downloadLimits.perUser
     ) {
       throw new Refusal(429, "too_many_downloads");
     }
@@ -791,7 +750,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     }
     const { file, open } = result.value;
     return fileReply({
-      body: counted(keys, open),
+      body: streaming.wrap(keys, open),
       size: file.size,
       // The sniffed type (D-086); fileReply sends a download as
       // application/octet-stream whatever it is.
