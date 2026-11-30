@@ -14,8 +14,9 @@
  * - a table, view, sequence (other than one a column owns) or type whose
  *   name no applied migration creates; any foreign table;
  * - a function or procedure whose name no applied migration creates, whose
- *   language isn't plpgsql or sql, or whose body isn't text from an applied
- *   migration (so a replaced body counts); any aggregate or window function;
+ *   language isn't plpgsql or sql, or whose body isn't one an applied
+ *   migration gives a function of that name (so a replaced body counts);
+ *   any aggregate or window function;
  * - a trigger no applied migration creates on that table with that function
  *   (a `DROP TRIGGER` in a later file takes it off the list), or one that is
  *   disabled or set to fire only for replication;
@@ -38,8 +39,8 @@ export interface MigrationObjects {
   functions: Set<string>;
   /** `table/trigger` → the trigger's function. */
   triggers: Map<string, string>;
-  /** Every applied file's text, as written (function bodies are checked against it). */
-  texts: readonly string[];
+  /** Function name → every body an applied migration gives it, as stored (`prosrc`). */
+  bodies: Map<string, Set<string>>;
 }
 
 const NAME = String.raw`(?:public\.)?(?:"([a-z_][a-z0-9_$]*)"|([a-z_][a-z0-9_$]*))`;
@@ -50,7 +51,9 @@ function pattern(body: string): RegExp {
 
 const CREATE = {
   tables: pattern(String.raw`\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?NAME`),
-  views: pattern(String.raw`\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:MATERIALIZED\s+)?VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?NAME`),
+  views: pattern(
+    String.raw`\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:MATERIALIZED\s+)?VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?NAME`,
+  ),
   sequences: pattern(String.raw`\bCREATE\s+SEQUENCE\s+(?:IF\s+NOT\s+EXISTS\s+)?NAME`),
   types: pattern(String.raw`\bCREATE\s+(?:TYPE|DOMAIN)\s+NAME`),
   functions: pattern(String.raw`\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+NAME`),
@@ -59,6 +62,43 @@ const CREATE = {
 const TRIGGER = pattern(
   String.raw`\b(?:(CREATE)\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\s+NAME[^;]*?\bON\s+NAME[^;]*?\bEXECUTE\s+(?:FUNCTION|PROCEDURE)\s+NAME|(DROP)\s+TRIGGER\s+(?:IF\s+EXISTS\s+)?NAME\s+ON\s+NAME)`,
 );
+
+const FUNCTION_START = pattern(
+  String.raw`\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+NAME`,
+);
+const DOLLAR = /\$([A-Za-z_][A-Za-z0-9_]*)?\$/g;
+const QUOTED_AS = /\bAS\s+'/gi;
+
+/**
+ * The body of the function whose CREATE statement starts at `from`: the
+ * first dollar-quoted string after it, or a single-quoted one after `AS`
+ * (with `''` read as `'`), whichever comes first.
+ */
+export function bodyAfter(text: string, from: number): string | undefined {
+  DOLLAR.lastIndex = from;
+  QUOTED_AS.lastIndex = from;
+  const dollar = DOLLAR.exec(text);
+  const quoted = QUOTED_AS.exec(text);
+  if (dollar !== null && (quoted === null || dollar.index < quoted.index)) {
+    const start = dollar.index + dollar[0].length;
+    const end = text.indexOf(dollar[0], start);
+    return end < 0 ? undefined : text.slice(start, end);
+  }
+  if (quoted === null) return undefined;
+  let body = "";
+  let i = quoted.index + quoted[0].length;
+  while (i < text.length) {
+    if (text[i] === "'") {
+      if (text[i + 1] !== "'") return body;
+      body += "'";
+      i += 2;
+    } else {
+      body += text[i];
+      i += 1;
+    }
+  }
+  return undefined;
+}
 
 /** The text with `--` and block comments taken out (strings are left alone). */
 export function withoutComments(text: string): string {
@@ -100,12 +140,20 @@ export function madeByMigrations(texts: readonly string[]): MigrationObjects {
     types: new Set(),
     functions: new Set(),
     triggers: new Map(),
-    texts,
+    bodies: new Map(),
   };
   for (const text of texts) {
     const plain = withoutComments(text);
     for (const kind of Object.keys(CREATE) as (keyof typeof CREATE)[]) {
       for (const m of plain.matchAll(CREATE[kind])) made[kind].add(nameOf(m[1], m[2]));
+    }
+    for (const m of text.matchAll(FUNCTION_START)) {
+      const body = bodyAfter(text, m.index + m[0].length);
+      if (body === undefined) continue;
+      const name = nameOf(m[1], m[2]);
+      const known = made.bodies.get(name) ?? new Set<string>();
+      known.add(body);
+      made.bodies.set(name, known);
     }
     for (const m of plain.matchAll(TRIGGER)) {
       if (m[1] !== undefined) {
@@ -217,7 +265,7 @@ function accounted(row: PublicObject, made: MigrationObjects): boolean {
         (row.extra === "f" || row.extra === "p") &&
         (row.detail === "plpgsql" || row.detail === "sql") &&
         row.body.trim() !== "" &&
-        made.texts.some((text) => text.includes(row.body))
+        made.bodies.get(row.name)?.has(row.body) === true
       );
     case "trigger":
       return (

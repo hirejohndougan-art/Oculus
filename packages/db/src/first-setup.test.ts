@@ -23,6 +23,7 @@ import {
   STARTER_DUBLIN_CORE_ENTRIES,
   STARTER_TEMPLATE_FIELDS,
   STARTER_TEMPLATE_KEY,
+  checkBeforeSetup,
   databaseBeforeSetup,
   isEmptyInstall,
   setUpFirstInstall,
@@ -31,7 +32,7 @@ import {
 import { migrate } from "./migrate.js";
 import { readSite } from "./permissions.js";
 import { runSetupCli, type Ask } from "./setup-cli.js";
-import { sql } from "./sql.js";
+import { sql, type Sql } from "./sql.js";
 import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
 
 const PASSWORD = "Invented harbor lantern bridge 1909";
@@ -530,6 +531,139 @@ describe("npm run setup", () => {
       const run = await runCli({ OCULUS_DATABASE_URL: testDb.url }, typed);
       expect(run.code).toBe(1);
       expect(run.asked).toEqual([]);
+    } finally {
+      await db.close();
+      await testDb.drop();
+    }
+  });
+
+  it("doesn't finish a migrated database with tables, functions or triggers of someone else's in public (S-055)", async () => {
+    const testDb = await freshDatabase();
+    const db = openDatabase(testDb.url, { max: 1 });
+    try {
+      await migrate({ connectionString: testDb.url });
+      expect(await checkBeforeSetup(db)).toEqual({ state: "empty" });
+      const [original] = await db.rows<{ def: string }>(
+        sql`SELECT pg_get_functiondef('public.catalog_keep_identity()'::regprocedure) AS def`,
+      );
+      if (original === undefined) throw new Error("no function");
+      // Puts the original back (a temporary function: not in public, and gone with the session).
+      await db.execute(sql`CREATE FUNCTION pg_temp.run_text(t text) RETURNS void
+                           LANGUAGE plpgsql AS $$ BEGIN EXECUTE t; END $$`);
+      const cases: [Sql[], Sql[], string[]][] = [
+        // A trigger that copies each new person's row somewhere else.
+        [
+          [
+            sql`CREATE TABLE public.copies (row jsonb)`,
+            sql`CREATE FUNCTION public.copy_user() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN INSERT INTO public.copies VALUES (to_jsonb(NEW)); RETURN NEW; END $$`,
+            sql`CREATE TRIGGER copy_user AFTER INSERT ON public.users
+                FOR EACH ROW EXECUTE FUNCTION public.copy_user()`,
+          ],
+          [
+            sql`DROP TRIGGER copy_user ON public.users`,
+            sql`DROP FUNCTION public.copy_user()`,
+            sql`DROP TABLE public.copies`,
+          ],
+          ["function copy_user", "relation copies", "trigger users/copy_user"],
+        ],
+        // A new trigger using one of Oculus's own functions.
+        [
+          [
+            sql`CREATE TRIGGER extra BEFORE UPDATE ON public.users
+                FOR EACH ROW EXECUTE FUNCTION public.catalog_keep_identity()`,
+          ],
+          [sql`DROP TRIGGER extra ON public.users`],
+          ["trigger users/extra"],
+        ],
+        // One of Oculus's guard triggers switched off, or left to replication only.
+        [
+          [sql`ALTER TABLE public.users DISABLE TRIGGER users_end_sessions`],
+          [sql`ALTER TABLE public.users ENABLE ALWAYS TRIGGER users_end_sessions`],
+          ["trigger users/users_end_sessions"],
+        ],
+        [
+          [sql`ALTER TABLE public.users ENABLE REPLICA TRIGGER users_end_sessions`],
+          [sql`ALTER TABLE public.users ENABLE ALWAYS TRIGGER users_end_sessions`],
+          ["trigger users/users_end_sessions"],
+        ],
+        // A rule, a policy, a sequence nobody's column owns, a domain.
+        [
+          [sql`CREATE RULE also_tell AS ON INSERT TO public.users DO ALSO NOTIFY someone`],
+          [sql`DROP RULE also_tell ON public.users`],
+          ["rule users/also_tell"],
+        ],
+        [
+          [sql`CREATE POLICY everyone ON public.users USING (true)`],
+          [sql`DROP POLICY everyone ON public.users`],
+          ["policy users/everyone"],
+        ],
+        [
+          [sql`CREATE SEQUENCE public.theirs_seq`],
+          [sql`DROP SEQUENCE public.theirs_seq`],
+          ["relation theirs_seq"],
+        ],
+        [
+          [sql`CREATE DOMAIN public.theirs_d AS int`],
+          [sql`DROP DOMAIN public.theirs_d`],
+          ["type theirs_d"],
+        ],
+        // An Oculus function with a body of someone else's.
+        [
+          [
+            sql`CREATE OR REPLACE FUNCTION public.catalog_keep_identity() RETURNS trigger
+                LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$`,
+          ],
+          [sql`SELECT pg_temp.run_text(${original.def})`],
+          ["function catalog_keep_identity"],
+        ],
+        // The same name, another argument list.
+        [
+          [
+            sql`CREATE FUNCTION public.catalog_keep_identity(x int) RETURNS int LANGUAGE sql AS 'SELECT 1'`,
+          ],
+          [sql`DROP FUNCTION public.catalog_keep_identity(int)`],
+          ["function catalog_keep_identity"],
+        ],
+      ];
+      for (const [make, undo, found] of cases) {
+        for (const statement of make) await db.execute(statement);
+        expect(await checkBeforeSetup(db)).toEqual({
+          state: "other",
+          reason: "not_from_migrations",
+          found,
+        });
+        for (const statement of undo) await db.execute(statement);
+        expect(await checkBeforeSetup(db)).toEqual({ state: "empty" });
+      }
+      // Setup refuses it, names what it found, and writes nobody into it.
+      await db.execute(sql`CREATE TRIGGER extra BEFORE UPDATE ON public.users
+                           FOR EACH ROW EXECUTE FUNCTION public.catalog_keep_identity()`);
+      const run = await runCli({ OCULUS_DATABASE_URL: testDb.url }, typed);
+      expect(run.code).toBe(1);
+      expect(run.asked).toEqual([]);
+      expect(run.out).toContain("trigger users/extra");
+      expect((await counts(db)).users).toBe(0);
+    } finally {
+      await db.close();
+      await testDb.drop();
+    }
+  });
+
+  it("says a migration table that doesn't match this release's is why (S-055)", async () => {
+    const testDb = await freshDatabase();
+    const db = openDatabase(testDb.url, { max: 1 });
+    try {
+      await db.execute(
+        sql`CREATE TABLE public.oculus_migrations (name text PRIMARY KEY, sha256 text NOT NULL)`,
+      );
+      await db.execute(
+        sql`INSERT INTO public.oculus_migrations VALUES ('0001_migrations_table.sql', 'not-the-hash')`,
+      );
+      expect(await checkBeforeSetup(db)).toEqual({ state: "other", reason: "migrations_mismatch" });
+      const run = await runCli({ OCULUS_DATABASE_URL: testDb.url }, typed);
+      expect(run.code).toBe(1);
+      expect(run.out).toContain("migrations don't match this release's");
     } finally {
       await db.close();
       await testDb.drop();
