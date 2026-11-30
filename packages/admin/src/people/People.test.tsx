@@ -549,4 +549,85 @@ describe("the audit trail", () => {
     expect(screen.getByText("Accepted the share of “Invented lamp”")).toBeTruthy();
     expect(screen.getByText("Someone at the other organization")).toBeTruthy();
   });
+
+  it("shows virus scan events: quarantines, rescans and releases with their reasons (S-072)", async () => {
+    const id = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/people": [200, { people: [person()], truncated: false, rights: SYSTEM }],
+      "GET /api/audit?limit=1": [200, { entries: [], next: null }],
+      "GET /api/audit?limit=50": [
+        200,
+        {
+          entries: [
+            {
+              type: "scan",
+              at: "2026-11-30T10:00:00.000Z",
+              actor: "user:x",
+              actorName: "Root Invented",
+              eventId: id(1),
+              kind: "released",
+              sha256: "ab".repeat(32),
+              signature: "Oculus.Invented.Marker",
+              reason: "The vendor confirmed a false positive.",
+              queued: null,
+              fileName: "ledger.tif",
+              recordId: id(10),
+              title: "Invented ledger",
+              files: 3,
+            },
+            {
+              type: "scan",
+              at: "2026-11-30T09:00:00.000Z",
+              actor: "system:virus-scan",
+              actorName: null,
+              eventId: id(2),
+              kind: "infected",
+              sha256: "cd".repeat(32),
+              signature: "Oculus.Invented.Marker",
+              reason: null,
+              queued: null,
+              fileName: null,
+              recordId: null,
+              title: null,
+              files: 0,
+            },
+            {
+              type: "scan",
+              at: "2026-11-30T08:00:00.000Z",
+              actor: "user:x",
+              actorName: "Root Invented",
+              eventId: id(3),
+              kind: "rescan",
+              sha256: null,
+              signature: null,
+              reason: null,
+              queued: 1207,
+              fileName: null,
+              recordId: null,
+              title: null,
+              files: 0,
+            },
+          ],
+          next: null,
+        },
+      ],
+    });
+    renderAt("/audit");
+    expect(
+      await screen.findByText(
+        "Released “ledger.tif” on “Invented ledger” and 2 others with the same contents from quarantine, to be scanned again",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Reason: The vendor confirmed a false positive.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Quarantined a file since removed: the virus scanner found Oculus.Invented.Marker",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Oculus's virus scanner")).toBeTruthy();
+    expect(
+      screen.getByText("Asked for every file to be scanned for viruses again (1,207 files)"),
+    ).toBeTruthy();
+  });
 });
