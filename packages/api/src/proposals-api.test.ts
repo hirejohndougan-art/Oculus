@@ -223,8 +223,14 @@ describe("proposed changes over HTTP (T-035b2)", () => {
     );
     const changeId = (proposed.json.change as { id: string }).id;
     const root = { organizationId: w.a, actor: actorOf(w.root) };
-    const held = await w.db.rows<{ id: string; role: string; site_id: string | null }>(sql`
-      SELECT id::text AS id, role, site_id::text AS site_id FROM public.role_assignments
+    const held = await w.db.rows<{
+      id: string;
+      role: string;
+      site_id: string | null;
+      scope: string | null;
+    }>(sql`
+      SELECT id::text AS id, role, site_id::text AS site_id, scope_record_id::text AS scope
+      FROM public.role_assignments
       WHERE organization_id = ${w.a}::uuid AND user_id = ${w.cataloger}::uuid`);
     for (const assignment of held) ok(await w.service.revokeRole(root, assignment.id));
     try {
@@ -244,7 +250,7 @@ describe("proposed changes over HTTP (T-035b2)", () => {
             userId: w.cataloger,
             role: assignment.role,
             siteId: assignment.site_id as SiteId | null,
-            scope: null,
+            scope: assignment.scope,
           }),
         );
       }

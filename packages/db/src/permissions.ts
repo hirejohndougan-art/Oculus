@@ -224,6 +224,20 @@ export async function lockPeopleForRoleChange(
   return all;
 }
 
+/**
+ * Locks several people's user rows `FOR SHARE`, one statement per row in ID
+ * order, for an operation that reads more than one person's rights
+ * (`loadAccess` then finds each already held). The same order as
+ * `lockPeopleForRoleChange`, so the two wait for each other instead of
+ * deadlocking (S-086a). People who don't exist are passed over.
+ */
+export async function lockPeopleForRead(db: Queryable, userIds: readonly string[]): Promise<void> {
+  const ordered = [...new Set(userIds.filter((id) => isUserId(id)))].sort();
+  for (const id of ordered) {
+    await db.rows(sql`SELECT 1 FROM public.users WHERE id = ${id}::uuid FOR SHARE`);
+  }
+}
+
 /** Where a record sits, as far as permissions go. */
 export interface RecordPosition {
   readonly kind: string;

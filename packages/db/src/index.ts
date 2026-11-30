@@ -255,6 +255,7 @@ export {
   PERMISSION_TABLE_PRIVILEGES,
   loadAccess,
   lockPersonForRoleChange,
+  lockPeopleForRead,
   lockPeopleForRoleChange,
   unitsHolding,
   placesHolding,

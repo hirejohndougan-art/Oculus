@@ -2899,6 +2899,64 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
     expect((await publicText(org, record.id)).text).toContain("Dana's note.");
   });
 
+  it("isn't approved for a proposer who kept a role but not the right to edit, or who lost the place a move leaves (S-086a)", async () => {
+    const { org, record } = await publishedRecord();
+    const cataloger = await folks?.member(org, "Erin");
+    if (cataloger === undefined || folks === undefined) throw new Error("no people");
+    const root = ctx(org, actorOf(folks.root));
+    const other = await makeSite(service, folks.root, org);
+    const here = await grant(service, folks.root, org, {
+      userId: cataloger,
+      role: "cataloger",
+      siteId: siteFor(org),
+    });
+    await grant(service, folks.root, org, { userId: cataloger, role: "cataloger", siteId: other });
+    const erin = actorOf(cataloger);
+    // She proposes moving the record to the other site, where she also works.
+    const move = ok(
+      await service.proposeRecordChange(
+        ctx(org, erin),
+        record.id,
+        { ...record, siteId: other },
+        { expectedVersion: 2 },
+      ),
+    );
+    // Her role on the site it leaves is taken away; she keeps the other,
+    // and may still see the record here.
+    ok(await service.revokeRole(root, here));
+    await grant(service, folks.root, org, {
+      userId: cataloger,
+      role: "read_only",
+      siteId: siteFor(org),
+    });
+    expect(codes(await service.approveRecordChange(root, move.id))).toEqual([
+      "proposer_not_permitted",
+    ]);
+    // The update the approval tried was undone with it.
+    expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(2);
+    expect(ok(await service.readRecord(root, record.id)).record.siteId).toBe(siteFor(org));
+    expect(ok(await service.readPendingChange(root, move.id)).state).toBe("pending");
+    ok(await service.rejectRecordChange(root, move.id));
+    // A disabled proposer's change isn't approved either.
+    await grant(service, folks.root, org, {
+      userId: cataloger,
+      role: "cataloger",
+      siteId: siteFor(org),
+    });
+    const edit = ok(
+      await service.proposeRecordChange(ctx(org, erin), record.id, note(record, "Erin's note."), {
+        expectedVersion: 2,
+      }),
+    );
+    await s.owner.execute(
+      sql`UPDATE public.users SET disabled_at = clock_timestamp() WHERE id = ${cataloger}::uuid`,
+    );
+    expect(codes(await service.approveRecordChange(root, edit.id))).toEqual([
+      "proposer_not_permitted",
+    ]);
+    expect((await publicText(org, record.id)).text).not.toContain("Erin's note.");
+  });
+
   it("is only for published records while the step is on, and another organization's is unknown", async () => {
     await ready();
     const org = await organization();

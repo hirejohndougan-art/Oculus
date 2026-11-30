@@ -266,36 +266,39 @@ describe("a site with a password, in the service", () => {
     const shown = made.record.id;
     const published = ok(await service.publish(root, shown, { expectedVersion: made.version }));
     ok(await service.changeApprovalStep(root, true));
-    // The cataloger proposes in her own session, the site unlocked.
-    const hers = await unlockSite(db, (await signIn(person)).token, {
-      siteId: locked,
-      password: SITE_PASSWORD,
-    });
-    if (!hers.ok) throw new Error(JSON.stringify(hers));
-    const proposed = ok(
-      await service.proposeRecordChange(
-        contextFromSession(hers.session),
-        shown,
-        { ...draft, fields: { ...draft.fields, note: "Proposed behind the site's password." } },
-        { expectedVersion: published.version },
-      ),
-    );
-    // A site manager approves in his session, which unlocked the site for him only.
-    const manager = await folks.member(org, "Manager");
-    await grant(service, folks.root, org, {
-      userId: manager,
-      role: "site_manager",
-      siteId: locked,
-    });
-    const his = await unlockSite(db, (await signIn(manager)).token, {
-      siteId: locked,
-      password: SITE_PASSWORD,
-    });
-    if (!his.ok) throw new Error(JSON.stringify(his));
-    const approved = ok(
-      await service.approveRecordChange(contextFromSession(his.session), proposed.id),
-    );
-    expect(approved.change.state).toBe("approved");
-    ok(await service.changeApprovalStep(root, false));
+    try {
+      // The cataloger proposes in her own session, the site unlocked.
+      const hers = await unlockSite(db, (await signIn(person)).token, {
+        siteId: locked,
+        password: SITE_PASSWORD,
+      });
+      if (!hers.ok) throw new Error(JSON.stringify(hers));
+      const proposed = ok(
+        await service.proposeRecordChange(
+          contextFromSession(hers.session),
+          shown,
+          { ...draft, fields: { ...draft.fields, note: "Proposed behind the site's password." } },
+          { expectedVersion: published.version },
+        ),
+      );
+      // A site manager approves in his session, which unlocked the site for him only.
+      const manager = await folks.member(org, "Manager");
+      await grant(service, folks.root, org, {
+        userId: manager,
+        role: "site_manager",
+        siteId: locked,
+      });
+      const his = await unlockSite(db, (await signIn(manager)).token, {
+        siteId: locked,
+        password: SITE_PASSWORD,
+      });
+      if (!his.ok) throw new Error(JSON.stringify(his));
+      const approved = ok(
+        await service.approveRecordChange(contextFromSession(his.session), proposed.id),
+      );
+      expect(approved.change.state).toBe("approved");
+    } finally {
+      ok(await service.changeApprovalStep(root, false));
+    }
   }, 60_000);
 });
