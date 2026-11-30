@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:39 CT — W10 — S-061 Identifier-only edits write a version (Stage 2)
+- Result: done (reviewed, fixed and merged)
+- What changed: merged autopilot/S-061 (migration 0068, identifier changes are versions) through integrate-S-061, with review fixes: 0068 now gives each existing record's latest version a baseline identifier snapshot (so the first change after it is named), restoring the append-only trigger as ENABLE ALWAYS; the service treats reordering numbers only across types as no change. Filed S-087 (the database itself doesn't refuse an identifier change without a version).
+- Decisions: D-061/D-063 amendment note extended
+- Review: independent subagent: safe; real findings fixed or filed as above; nits left (raw type keys in History, doc comments, a confusing Restore button on identifier-only versions)
+- Gate: PASS · tests_passing 5304 (floor 5298) before main moved; after re-merging main, typecheck and all of Vitest passed (5346); baseline raised to 5346 · npm audit clean
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 14:05 CT — W11 — T-069a Deed templates: decision and the form model in core (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-069a (W5's autopilot/T-069a with main). Review fixes in `packages/core/src/deed-templates.ts`: one-pass merge-field and link patterns (the first took minutes on `{{` and 10,000 spaces); titles and labels follow the wording's merge-field and link rules (a label could show `{{accession.number}}` to donors); a link is only `[words](https://address)`, no merge field, parentheses or picture, listed for renderers by the new `deedLinksIn`; the consent check looks at every consent block; messages quote at most 40 characters. Notes left on T-069b, T-069c, T-069f, T-069g and T-067c1 for their reviewers.
