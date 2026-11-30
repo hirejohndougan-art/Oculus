@@ -269,6 +269,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-116 | W18 | T-071's review: the desktop's public sites, smaller notes (filed) |
 | S-069a, S-069b | W14b | S-069 split (no migration or decision number) |
 | migration 0145 | W14b | S-084 (`file_scans_stamp` clears the released mark on INSERT) |
+| D-193 | W8 | S-086b2c: which other writes the approval step holds (John to confirm) |
 | migration 0148 | W18 | S-086b2b: a closed state for proposals, and the trigger that closes one when its record changes |
 
 ## Branches already built before the sprint (waiting for Stage 2)
