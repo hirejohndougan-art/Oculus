@@ -481,6 +481,28 @@ describe("npm run desktop", () => {
     }
   });
 
+  it("says an unfinished install's migrations don't match this release's (S-055)", async () => {
+    const other = await freshDatabase();
+    try {
+      const db = openDatabase(other.url, { max: 1 });
+      await db.execute(
+        sql`CREATE TABLE public.oculus_migrations (name text PRIMARY KEY, sha256 text NOT NULL)`,
+      );
+      await db.execute(
+        sql`INSERT INTO public.oculus_migrations VALUES ('0001_migrations_table.sql', 'not-the-hash')`,
+      );
+      await db.close();
+      const run = start({ env: { OCULUS_DATABASE_URL: other.url } });
+      expect(await run.done).toBe(1);
+      const said = run.lines.join("\n");
+      expect(said).toContain("migrations don't match this release's");
+      expect(said).not.toContain("isn't an Oculus database");
+      expect(run.windows).toHaveLength(0);
+    } finally {
+      await other.drop();
+    }
+  });
+
   it("updates nothing when the backup before an update can't be made", async () => {
     const all = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "db", "migrations");
     const older = join(folder, "older-migrations");
