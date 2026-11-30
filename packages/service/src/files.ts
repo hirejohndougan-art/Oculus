@@ -48,7 +48,7 @@ import {
 } from "@oculus/core";
 import {
   deleteStoredFile,
-  keepSessionInUse,
+  sessionIsUsable,
   existingOrganizations,
   findStoredFile,
   findStoredFileById,
@@ -842,10 +842,11 @@ export function fileOperations(
                 "The file was received for another organization.",
               );
             }
-            const ended = await stillSignedIn(tx, who, options.sessionId);
-            if (ended) return ended;
             const refused = await attachable(tx, who, recordId, options.expectedVersion);
             if (refused) return refused;
+            // After `attachable`, which holds the person's row (S-060's review).
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             // A copy already there shows its last use in its own times (by
             // the file system's clock): the purge relies on it (S-052).
             const touched = await store.touch(who.organizationId, received.sha256);
@@ -891,10 +892,11 @@ export function fileOperations(
             if (claimed !== null && !isClaimedMediaType(claimed)) {
               return refusal(["claimedType"], "invalid_media_type", "Not a media type.");
             }
-            const ended = await stillSignedIn(tx, who, options.sessionId);
-            if (ended) return ended;
             const refused = await attachable(tx, who, recordId, options.expectedVersion);
             if (refused) return refused;
+            // After `attachable`, which holds the person's row (S-060's review).
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             await lockOrganizationFiles(tx, who.organizationId);
             // A copy the purge moved to the trash comes back first (S-052),
             // in the change log.
@@ -1421,7 +1423,10 @@ export function fileOperations(
 
 /**
  * `no_session` unless `sessionId` is a usable full session of the actor
- * (S-060b), which it keeps in use. No session (a job, a test): nothing to check.
+ * (S-060b). Read only, and called once the transaction holds the person's
+ * row, so the session's own row is never locked here (S-060's review; the
+ * API's watch is what keeps the session in use during a transfer). No
+ * session (a job, a test): nothing to check.
  */
 async function stillSignedIn(
   tx: Queryable,
@@ -1430,7 +1435,7 @@ async function stillSignedIn(
 ): Promise<ServiceRefusal | undefined> {
   if (sessionId === undefined) return undefined;
   const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
-  if (user === undefined || (await keepSessionInUse(tx, sessionId, user)) !== "live") {
+  if (user === undefined || !(await sessionIsUsable(tx, sessionId, user))) {
     return refusal([], "no_session", "Sign in again.");
   }
   return undefined;

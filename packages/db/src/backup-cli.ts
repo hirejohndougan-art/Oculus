@@ -233,7 +233,7 @@ if (command !== undefined && import.meta.url === pathToFileURL(command).href) {
         if (committed) {
           if (stopAsked) {
             console.error(
-              `Stopping at once (${name}): the backup was restored but NOT checked. Do not use the database until it is checked: drop it and restore again.`,
+              `Stopping at once (${name}): the backup was restored but NOT checked, and the sign-ins and password reset links it holds were NOT ended. Do not use the database: drop it and restore again.`,
             );
             process.exit(3);
           }

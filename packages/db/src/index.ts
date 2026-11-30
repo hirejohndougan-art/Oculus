@@ -286,6 +286,7 @@ export {
   readPendingSession,
   resolveSession,
   keepSessionInUse,
+  sessionIsUsable,
   rotateSession,
   switchOrganization,
   listSessions,

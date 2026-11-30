@@ -851,6 +851,28 @@ export async function keepSessionInUse(
 }
 
 /**
+ * Whether the session `sessionId` of `userId` is a usable full session now,
+ * read without locking or changing the session's row (S-060's review): for
+ * a transaction that already holds the user's row (`loadAccess`'s
+ * `FOR SHARE`), which is what ending the person's sessions, disabling them
+ * or removing their membership takes first, so the answer stands until the
+ * transaction ends. `keepSessionInUse` instead updates the row, which would
+ * hold it locked for the rest of a long transaction (every other request of
+ * the session waits on it) and lock it before the user's row.
+ */
+export async function sessionIsUsable(
+  db: Queryable,
+  sessionId: unknown,
+  userId: unknown,
+): Promise<boolean> {
+  if (!isSessionId(sessionId) || typeof userId !== "string") return false;
+  const rows = await db.rows<{ live: boolean }>(sql`
+    SELECT true AS live FROM public.sessions s, public.users u
+    WHERE s.id = ${sessionId}::uuid AND s.user_id::text = ${userId} AND ${LIVE_FULL}`);
+  return rows.length > 0;
+}
+
+/**
  * Gives a full session a new token (ASVS 5.0 7.2.4) when the session itself
  * gains something (T-019d's site unlocks). The old token stops working at
  * once. Role changes don't call it (D-069's S-060a amendment): roles are

@@ -1332,7 +1332,16 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
     // asked for meanwhile, since it is what says whether the restore is good.
     options.onCommitted?.();
     log("Checking the restored database against the manifest...");
-    await verify(session, manifest, options.noPrivileges === true, roleBefore);
+    try {
+      await verify(session, manifest, options.noPrivileges === true, roleBefore);
+    } catch (error) {
+      // The check refused the database, which already holds the backup's
+      // sign-ins and reset links: end them anyway (S-060's review), so a
+      // database someone goes on to use against this advice doesn't also
+      // take sign-ins from before the restore. The check's own error stands.
+      await signEveryoneOut(session).catch(() => undefined);
+      throw error;
+    }
     log("Signing everyone out of the restored database...");
     const signedOut = await signEveryoneOut(session);
     return { manifest, pending, stoppedAfterCommit, signedOut };

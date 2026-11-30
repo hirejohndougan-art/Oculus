@@ -973,7 +973,28 @@ describe("a restore signs everyone out (S-060c)", () => {
       sql`SELECT id FROM public.invitations WHERE accepted_at IS NULL AND revoked_at IS NULL`,
     );
     expect(pendingInvitations).toHaveLength(1);
-  }, 60_000);
+
+    // From S-060's Stage 2 review: the sign-out ran only after a check that
+    // passed, so a restore the check refused kept the backup's session and
+    // pending reset link. The check's own refusal still stands.
+    const edited = await copyOf(file, dir, "refused");
+    await rewriteManifest(edited, (m) => {
+      const t = m.tables.find((x) => x.name === "public.users");
+      if (t) t.rows = "999";
+    });
+    const refusedTarget = await emptyTarget();
+    const refused = await refusal(
+      restore({ connectionString: refusedTarget.url, file: edited, tempDir: await directory() }),
+    );
+    expect(refused.code).toBe("verify_failed");
+    const unchecked = pool(refusedTarget.url);
+    expect(await unchecked.rows(sql`SELECT id FROM public.sessions`)).toEqual([]);
+    expect(
+      await unchecked.rows(
+        sql`SELECT id FROM public.password_resets WHERE used_at IS NULL AND revoked_at IS NULL`,
+      ),
+    ).toEqual([]);
+  }, 120_000);
 
   it("the command says everyone is signed out and what to check", async () => {
     const { file } = await sharedBackup();
