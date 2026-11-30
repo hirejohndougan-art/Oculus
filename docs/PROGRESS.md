@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:55 CT — W11 — T-069b Deed templates: the clause library and the nine starter templates (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-069b (W5's autopilot/T-069b with main). Review fixes in `packages/core/src/deed-starters.ts`: the organization, not the officer signing, is the donor of an organization's records; the "original device" question is asked only when a device is brought or mailed; starters and clauses frozen at every depth. The branch's label check dropped in favour of T-069a's. S-087 filed (needs John): seven places where the starter wording may contradict itself, for the attorney. Notes added for T-067c1's reviewer.
+- Decisions: none
+- Review: full. Independent review: no security hole; one wrong link (fixed), shallow freezing (fixed), the device question (fixed), and wording contradictions that come from the brief (S-087). Wording compared with the brief by script: verbatim but for three sentences split or reworded to fit blocks.
+- Gate: PASS on this branch with main merged in (5,587 passing, floor then 5,517); main then gained 77 commits from other reviews (floor 5,688), none in the deed template files, so after merging them W11 ran Prettier, lint and the type check on the whole tree and all of packages/core (3,089 passed) rather than start another 27-minute gate that main would overtake again; the floor is main's at the merge (5,704) plus this change's 10 tests: 5,714 · npm audit clean. The gate W11 ran on main after T-069a's merge (7e027fe) passed 5,342 of 5,343: `IdleGuard.test.tsx` "sends focus to the main region" failed once while other test runs shared the machine and passed 3 of 3 alone; a timing flake to watch, not a failure of main.
+- Next: T-069g (the blank PDF), then T-069c once the T-066 chain is merged
 
 ## 2026-11-30 15:12 CT — W19 — S-089a IIIF routes: one check shared with the download route, and shared items' images
 - Result: built, not reviewed
