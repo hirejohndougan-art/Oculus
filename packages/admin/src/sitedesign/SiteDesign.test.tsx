@@ -299,7 +299,11 @@ describe("review fixes (T-084a, Stage 2)", () => {
           stored = { ...VIEW, version: 2, adjustments: { colors: { link: "#112233" } } };
           return [412, { error: "version_conflict" }];
         }
-        stored = { ...stored, version: 3, adjustments: s.body.adjustments as object };
+        stored = {
+          ...stored,
+          version: 3,
+          adjustments: (s.body as { adjustments: object }).adjustments,
+        };
         return [200, { settings: stored }];
       },
     });
