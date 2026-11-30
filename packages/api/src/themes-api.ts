@@ -49,7 +49,7 @@
  *   site's pages as a draft, checked whole by core.
  * - `GET /api/sites/:id/header-footer`: the site's live header and footer
  *   (T-084f1, D-161), `{ headerFooter: { header, footer }, version }`.
- * - `PUT /api/sites/:id/design/header-footer` `{ header, footer }` (with
+ * - `PUT /api/sites/:id/design/header-footer` `{ header, footer, notice? }` (with
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves them as a draft, checked whole by core.
  *
@@ -299,7 +299,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["header", "footer"], reply);
+        const extra = onlyKeys(body, ["header", "footer", "notice"], reply);
         if (extra) return extra;
         const result = await service.saveSiteHeaderFooterDraft(
           context,

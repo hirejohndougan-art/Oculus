@@ -74,6 +74,48 @@ const stored = (extra: Partial<PublicSiteLook> = {}): PublicSiteLook => ({
   ...extra,
 });
 
+describe("the dated notice (T-088b, D-168)", () => {
+  const withNotice = stored({
+    headerFooter: {
+      header: { blocks: [] },
+      footer: { blocks: [] },
+      notice: {
+        text: "Closed <early>",
+        startsAt: "2026-12-24T06:00:00.000Z",
+        endsAt: "2026-12-25T06:00:00.000Z",
+      },
+    },
+  });
+  const start = Date.parse("2026-12-24T06:00:00.000Z");
+  const end = Date.parse("2026-12-25T06:00:00.000Z");
+
+  it("is in the look only while it runs, by the clock given", () => {
+    expect(lookOf(withNotice, false, start - 1).notice).toBeUndefined();
+    expect(lookOf(withNotice, false, start).notice).toBe("Closed <early>");
+    expect(lookOf(withNotice, false, end - 1).notice).toBe("Closed <early>");
+    expect(lookOf(withNotice, false, end).notice).toBeUndefined();
+  });
+
+  it("is drawn as text above the banner, and not at all when there is none", () => {
+    const page = String(
+      layout(lookOf(withNotice, false, start), { title: "Home", main: html`<p>Hi</p>` }),
+    );
+    expect(page).toContain("<p>Closed &lt;early&gt;</p>");
+    expect(page.indexOf("site-notice")).toBeLessThan(page.indexOf('role="banner"'));
+    const none = String(layout(lookOf(stored(), false, start), { title: "Home", main: html`` }));
+    expect(none).not.toContain("site-notice");
+  });
+
+  it("is never drawn from a stored document core refuses", () => {
+    const bad = stored({
+      headerFooter: {
+        notice: { text: "Closed", startsAt: "2026-12-24T06:00Z", endsAt: "soon" },
+      },
+    });
+    expect(lookOf(bad, false, start).notice).toBeUndefined();
+  });
+});
+
 describe("the look", () => {
   it("defaults to Reading Room, which passes the contrast check (T-081c)", () => {
     expect(DEFAULT_LOOK.colors).toEqual(starterTheme("reading-room")?.colors);

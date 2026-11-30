@@ -57,6 +57,7 @@ import {
   starterTheme,
   isPageAddress,
   isRecordId,
+  noticeRunning,
   validateSiteHeaderFooter,
   validateSiteMenus,
   validateSitePage,
@@ -137,6 +138,8 @@ export interface Look {
     readonly header: readonly DrawnBlock[];
     readonly footer: readonly DrawnBlock[];
   };
+  /** The site's dated notice, only while it runs (T-088b, D-168): plain text. */
+  readonly notice?: string;
 }
 
 /** A header, footer or page block ready to draw: its links already those that may be shown. */
@@ -175,6 +178,14 @@ function blockHtml(block: DrawnBlock): SafeHtml | string {
 function blocksHtml(blocks: readonly DrawnBlock[] | undefined): SafeHtml | string {
   if (blocks === undefined || blocks.length === 0) return "";
   return html`<div class="site-blocks">${blocks.map(blockHtml)}</div>`;
+}
+
+/** The notice's text while it runs at `now`; none when core refuses the document. */
+function noticeOf(stored: PublicSiteLook, now: number): string | undefined {
+  if (stored.headerFooter === null || stored.headerFooter === undefined) return undefined;
+  const checked = validateSiteHeaderFooter(stored.headerFooter);
+  if (!checked.ok || !noticeRunning(checked.value.notice, now)) return undefined;
+  return checked.value.notice?.text;
 }
 
 /** The site's stored header and footer as drawn; none when core refuses them. */
@@ -281,7 +292,7 @@ const RULES: Readonly<Record<string, string>> = {
 };
 
 /** The look a site draws with: its checked theme and adjustments, or the default. */
-export function lookOf(stored: PublicSiteLook, logoShown: boolean): Look {
+export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.now()): Look {
   const logo =
     stored.logo !== null && logoShown
       ? {
@@ -293,11 +304,13 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean): Look {
       : undefined;
   const menus = menusOf(stored);
   const headerFooter = headerFooterOf(stored);
+  const notice = noticeOf(stored, now);
   const base = {
     siteName: stored.siteName,
     logo,
     ...(menus === undefined ? {} : { menus }),
     ...(headerFooter === undefined ? {} : { headerFooter }),
+    ...(notice === undefined ? {} : { notice }),
   };
   if (stored.theme === null) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const theme = validateTheme(stored.theme);
@@ -362,6 +375,9 @@ export function siteCss(look: Look): string {
     `.page-links{padding-left:1.25rem}`,
     ".site-header{flex-wrap:wrap}.site-header .site-blocks{flex-basis:100%}",
     `.site-blocks p{margin:${unit(0.25)} 0}`,
+    // The dated notice (T-088b): the text colour on the surface, a pair the contrast check holds at 4.5:1.
+    `.site-notice{background:${color(c.surface)};color:${color(c.text)};border-bottom:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.highlight)};padding:${unit(0.5)} ${unit(1.25)};font-weight:600}`,
+    ".site-notice p{margin:0;max-width:62rem}",
     `.site-header .site-blocks a{font-family:inherit;font-size:1rem;font-weight:400;text-decoration:underline}`,
     `.site-header .site-blocks h2,.site-header .site-blocks h3{color:${color(c.headerTitle)};font-size:1.1rem;margin:${unit(0.25)} 0}`,
     `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(c.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
@@ -411,6 +427,13 @@ export function layout(
       </head>
       <body>
         <a class="skip" href="#main">Skip to the main content</a>
+        ${
+          look.notice === undefined
+            ? ""
+            : html`<aside class="site-notice" aria-label="Notice">
+                <p>${look.notice}</p>
+              </aside>`
+        }
         <header class="site-header" role="banner">
           ${logo}<a href="/">${look.siteName}</a>${nav("Main", look.menus?.main)}
           ${blocksHtml(look.headerFooter?.header)}
@@ -654,6 +677,8 @@ export function publicPages(options: PublicPageOptions): {
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
   const slots = options.slots ?? new ReadSlots(PUBLIC_POOL_SIZE);
   const fonts = options.fonts ?? loadPublicFonts();
+  /** The clock the notice is shown by (T-088b); the rate limiter's too. */
+  const now = (): number => (options.clock ?? Date.now)();
 
   /** Whether the logo may be sent and shown: as staff may open a file (D-113). */
   const logoServed = (stored: PublicSiteLook): boolean => {
@@ -804,7 +829,7 @@ export function publicPages(options: PublicPageOptions): {
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           reply.type("text/css; charset=utf-8");
-          return siteCss(lookOf(stored, logoServed(stored)));
+          return siteCss(lookOf(stored, logoServed(stored), now()));
         },
       },
       {
@@ -898,11 +923,13 @@ export function publicPages(options: PublicPageOptions): {
         const stored = await read(site);
         return stored === undefined
           ? undefined
-          : itemPage(lookOf(stored, logoServed(stored)), view);
+          : itemPage(lookOf(stored, logoServed(stored), now()), view);
       },
       async notFound(site) {
         const stored = await read(site);
-        return stored === undefined ? undefined : notFoundPage(lookOf(stored, logoServed(stored)));
+        return stored === undefined
+          ? undefined
+          : notFoundPage(lookOf(stored, logoServed(stored), now()));
       },
     },
     async notFoundPage(request) {
@@ -921,7 +948,7 @@ export function publicPages(options: PublicPageOptions): {
       const stored = await read(site);
       // The site's name can't be read: the plain JSON 404 rather than a half page.
       if (stored === undefined) return undefined;
-      const look = lookOf(stored, logoServed(stored));
+      const look = lookOf(stored, logoServed(stored), now());
       // One of the site's own pages (T-084d3, D-161)?
       const address = addressOf(request.url);
       if (address !== undefined) {

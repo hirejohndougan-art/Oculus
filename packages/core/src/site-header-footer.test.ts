@@ -111,10 +111,10 @@ describe("a site's dated notice (T-088b, D-168)", () => {
       "notice.link:unknown_key",
     ]);
     expect(codes({ notice: notice({ startsAt: "2026-12-20" }) })).toEqual([
-      "notice.startsAt:invalid_time",
+      "notice.startsAt:invalid_notice_time",
     ]);
     expect(codes({ notice: notice({ endsAt: "2026-12-20T06:00:00+01:00" }) })).toEqual([
-      "notice.endsAt:invalid_time",
+      "notice.endsAt:invalid_notice_time",
     ]);
     expect(codes({ notice: notice({ endsAt: "2026-12-20T06:00Z" }) })).toEqual([
       "notice.endsAt:ends_before_start",
@@ -124,8 +124,8 @@ describe("a site's dated notice (T-088b, D-168)", () => {
     ]);
     const missing = validateSiteHeaderFooter({ notice: { text: "Closed" } });
     expect(missing.ok ? [] : missing.issues.map((i) => i.code)).toEqual([
-      "invalid_time",
-      "invalid_time",
+      "invalid_notice_time",
+      "invalid_notice_time",
     ]);
   });
 

@@ -113,7 +113,7 @@ function checkNotice(value: unknown, issues: Issue[]): SiteNotice | undefined {
       issues.push(
         issue(
           ["notice", key],
-          "invalid_time",
+          "invalid_notice_time",
           "A notice's start and end are dates and times, such as 2026-12-24T14:00:00.000Z.",
         ),
       );
