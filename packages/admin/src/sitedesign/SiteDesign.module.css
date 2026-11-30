@@ -97,3 +97,27 @@
   margin: 0;
   font-weight: 600;
 }
+/* Design › Menus (T-084c). */
+.menu {
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.menuList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.menuRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  align-items: end;
+  padding: 12px;
+  border: 1px solid #d7dce2;
+  border-radius: 6px;
+}

@@ -10,8 +10,12 @@
  *   colours too low in contrast are refused with the server's reasons,
  *   ones close to the line are saved and listed; and the site's logo with
  *   its required text description (T-079c).
- * - **Menus, Pages, Page templates, Headers and Footers** come with
- *   T-084c to T-084f; their tabs say so.
+ * - **Menus** (T-084c, D-159): the main and footer menus, each an ordered
+ *   list of labelled links (home, a record, a search or a web address),
+ *   saved as a draft (`PUT /api/sites/:id/design/menus`); MenusTab.tsx.
+ * - **Page templates** (T-084e): each kind of page's layout.
+ * - **Pages, Headers and Footers** come with T-084d and T-084f; their tabs
+ *   say so.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
  *   the live settings; a bar above the tabs says what isn't published yet
@@ -33,6 +37,7 @@ import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
+import { MenusTab, siteMenusKey } from "./MenusTab";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -65,8 +70,6 @@ export const TABS = [
 ] as const;
 
 const LATER: Readonly<Record<string, string>> = {
-  menus:
-    "The site's menus will be edited here: links to its pages, collections, items and searches.",
   pages: "The site's own pages will be made and edited here, from blocks.",
   "headers-footers": "The site's one header and one footer will be edited here.",
 };
@@ -100,9 +103,9 @@ export function SiteDesign() {
     <div>
       <h1 className={records.pageTitle}>Design{site === undefined ? "" : `: ${site.siteName}`}</h1>
       <p className={records.lead}>
-        How this site&apos;s public pages look: its theme, colours, fonts and logo, and soon its
-        menus, pages, header and footer. Your changes are kept as a draft: the public site shows
-        them once you publish them.
+        How this site&apos;s public pages look: its menus, theme, colours, fonts and logo, and soon
+        its pages, header and footer. Your changes are kept as a draft: the public site shows them
+        once you publish them.
       </p>
     </div>
   );
@@ -153,6 +156,8 @@ export function SiteDesign() {
           current={drafts.data.draft.theme?.settings ?? theme.data.settings}
           draft={drafts.data.draft.theme?.settings ?? null}
         />
+      ) : known.path === "menus" ? (
+        <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} />
       ) : known.path === "page-templates" ? (
         <PageTemplatesTab
           siteId={siteId}
@@ -202,7 +207,9 @@ function useSaveTheme(siteId: string, draft: SiteThemeView | null) {
           ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
         },
       );
-      queries.setQueryData(designDraftKey(siteId), { draft: { theme: reply.theme } });
+      queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
+        draft: { ...old?.draft, theme: reply.theme },
+      }));
       return { settings: reply.theme.settings };
     },
   });
@@ -210,6 +217,7 @@ function useSaveTheme(siteId: string, draft: SiteThemeView | null) {
 
 const PART_NAMES: Readonly<Record<string, string>> = {
   theme: "the theme, colours and fonts",
+  menus: "the menus",
 };
 
 /** Says what is waiting to be published, and publishes or discards it. */
@@ -220,6 +228,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
   const refresh = async () => {
     await queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
+    await queries.invalidateQueries({ queryKey: siteMenusKey(props.siteId) });
   };
   const publish = useMutation({
     mutationFn: () =>
@@ -243,7 +252,10 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
       await refresh();
     },
   });
-  const parts = props.draft.theme === null ? [] : ["theme"];
+  const parts = [
+    ...(props.draft.theme === null ? [] : ["theme"]),
+    ...((props.draft.menus ?? null) === null ? [] : ["menus"]),
+  ];
   return (
     <div aria-live="polite">
       {parts.length === 0 ? (
