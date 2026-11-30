@@ -220,7 +220,7 @@ describe("a site with a password, in the frame", () => {
       },
     });
     const user = userEvent.setup();
-    renderAt(`/sites/${SITE_1}/records/${RECORD_ID}`);
+    const { router } = renderAt(`/sites/${SITE_1}/records/${RECORD_ID}`);
     await screen.findByRole("heading", { level: 1, name: "An invented lantern" });
     await user.type(screen.getByLabelText(/^Shelf/), "Typed before the lock");
     // A system manager sets a password; the person's save is refused.
@@ -247,6 +247,14 @@ describe("a site with a password, in the frame", () => {
     const kept = document.querySelector('[data-screens="kept"]');
     expect(kept?.hasAttribute("hidden")).toBe(true);
     expect(kept?.hasAttribute("inert")).toBe(true);
+
+    // Going elsewhere instead still asks about what was typed, in sight
+    // above the password page (the editor that asks is hidden).
+    await act(() => router.navigate(`/sites/${SITE_2}`));
+    const leave = await screen.findByRole("region", { name: "Leave without saving?" });
+    expect(kept?.contains(leave)).toBe(false);
+    await user.click(within(leave).getByRole("button", { name: "Stay on this record" }));
+    expect(router.state.location.pathname).toBe(`/sites/${SITE_1}/records/${RECORD_ID}`);
 
     await user.type(screen.getByLabelText("Site password"), PASSWORD);
     await user.click(screen.getByRole("button", { name: "Open site" }));

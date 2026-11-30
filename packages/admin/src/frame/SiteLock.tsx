@@ -190,7 +190,8 @@ export function UnlockSite(props: {
         You stay unlocked until you sign out or the password changes.
       </p>
       {props.workKept === true ? (
-        <Note tone="blue">
+        // Read out as it arrives: the page changed under the person's hands.
+        <Note tone="blue" alert>
           The password was set or changed while you were working here. What you had open is kept,
           with anything you typed, and comes back when you enter the password.
         </Note>

@@ -25,6 +25,7 @@ import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
+import { KeptPromptPlace } from "./kept";
 import { useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { IdleGuard } from "../idle/IdleGuard";
@@ -93,6 +94,8 @@ export function Frame() {
   // Adjusted while rendering (not in an effect), so no frame shows the wrong one.
   if (screensOf !== screensNow) setScreensOf(screensNow);
   const kept = here !== undefined && locked === true && screensNow === here.siteId;
+  // Where a kept screen's own question shows while the screen is hidden.
+  const [promptPlace, setPromptPlace] = useState<HTMLElement | null>(null);
   const abilities = useSiteAbilities(locked === false ? here?.siteId : undefined);
   const [status, setStatus] = useState<{
     tone: "green" | "amber";
@@ -308,6 +311,7 @@ export function Frame() {
               </Button>
             )}
           </div>
+          {kept ? <div ref={setPromptPlace} className={styles.screens} /> : null}
           {here !== undefined && locked === true ? (
             <UnlockSite
               key={here.siteId}
@@ -325,7 +329,9 @@ export function Frame() {
               {...(kept ? { hidden: true, inert: true } : { className: styles.screens })}
               data-screens={kept ? "kept" : "shown"}
             >
-              <Outlet context={context} />
+              <KeptPromptPlace value={kept ? promptPlace : null}>
+                <Outlet context={context} />
+              </KeptPromptPlace>
             </div>
           ) : null}
         </main>
