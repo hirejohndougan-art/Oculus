@@ -27,7 +27,9 @@
  * client address (T-045, D-081), before the database's own throttles.
  * `credentialsNetwork` counts the same posts per IPv6 /48 beside the /64's
  * count (S-060d): a site's 65,536 /64s share it. `public` counts a public
- * site's record reads per client address (T-050d, D-100).
+ * site's record reads per client address (T-050d, D-100). `import` counts
+ * EAD dry runs and imports per session (T-059c3, D-142): each reads and
+ * plans a whole file of up to 50 MiB.
  */
 export type RateBucket =
   | "read"
@@ -38,7 +40,8 @@ export type RateBucket =
   | "credentialsNetwork"
   | "public"
   | "oai"
-  | "ead";
+  | "ead"
+  | "import";
 
 export type RateLimits = Readonly<Record<RateBucket, number>>;
 
@@ -57,6 +60,8 @@ export const DEFAULT_RATE_LIMITS: RateLimits = Object.freeze({
   oai: 12,
   // EAD exports (T-059b, D-120): each reads up to a whole finding aid.
   ead: 6,
+  // EAD dry runs and imports (T-059c3): each holds a whole file in memory.
+  import: 6,
 });
 
 const WINDOW_MS = 60_000;

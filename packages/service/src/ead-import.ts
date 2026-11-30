@@ -58,6 +58,12 @@ export interface EadImportInput {
   readonly identifierType?: string;
   readonly fillMissing?: boolean;
   readonly asCopy?: boolean;
+  /**
+   * The session the upload came in on: the import is refused
+   * (`session_ended`) unless it is still that person's live session when
+   * the units are made (S-060b, as `attachFile`).
+   */
+  readonly sessionId?: string;
 }
 
 /** One unit in the dry run, without its values (they are in the file). */
@@ -123,11 +129,29 @@ export interface EadImportDone {
  */
 export const MAX_EAD_IMPORT_UNITS = 5000;
 
+/** An import's original file, as uploaded. */
+export interface EadImportOriginal {
+  readonly name: string;
+  readonly content: Uint8Array;
+}
+
 export interface EadImportOperations {
+  /**
+   * Whether the person may import at the working site at all (what the dry
+   * run and the import both need), asked before a file is read (T-059c3).
+   */
+  mayImportEad(context: unknown): Promise<ServiceResult<true>>;
   /** The dry run (see the module header). Writes nothing. */
   planEadImport(context: unknown, input: unknown): Promise<ServiceResult<EadImportDryRun>>;
   /** The import, all or nothing (see the module header). */
   importEad(context: unknown, input: unknown): Promise<ServiceResult<EadImportDone>>;
+  /**
+   * The original file of an import (T-059c3), for someone who may edit its
+   * top unit (`records.edit` there): it holds what EAD marked staff-only.
+   * An import whose top unit was deleted, another organization's, a missing
+   * one and one the person may not have are all `unknown_import`.
+   */
+  eadImportOriginal(context: unknown, importId: string): Promise<ServiceResult<EadImportOriginal>>;
 }
 
 export interface CheckedImportInput extends EadImportInput {
@@ -155,6 +179,7 @@ export function readImportInput(input: unknown): ServiceResult<CheckedImportInpu
     "identifierType",
     "fillMissing",
     "asCopy",
+    "sessionId",
   ]);
   for (const key of Reflect.ownKeys(input)) {
     if (typeof key !== "string" || !allowed.has(key)) {
@@ -192,6 +217,10 @@ export function readImportInput(input: unknown): ServiceResult<CheckedImportInpu
     }
     if (value === true) flags[key] = true;
   }
+  const sessionId = ownValue(input, "sessionId");
+  if (sessionId !== undefined && typeof sessionId !== "string") {
+    return refusal(["sessionId"], "invalid_request", "That isn't a session.");
+  }
   const bytes = new Uint8Array(content);
   return {
     ok: true,
@@ -202,6 +231,7 @@ export function readImportInput(input: unknown): ServiceResult<CheckedImportInpu
       ...(identifierType === undefined ? {} : { identifierType }),
       ...(flags.fillMissing === true ? { fillMissing: true } : {}),
       ...(flags.asCopy === true ? { asCopy: true } : {}),
+      ...(sessionId === undefined ? {} : { sessionId }),
       sha256: createHash("sha256").update(bytes).digest("hex"),
     }),
   };
