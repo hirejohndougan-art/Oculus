@@ -16,7 +16,12 @@
  *   email. The keys are the sign-in keys with `reset:` in front.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { throttleAccountKey, throttleSourceKey, type ThrottleRule } from "./sign-in-throttle.js";
+import {
+  throttleAccountKey,
+  throttleNetworkKey,
+  throttleSourceKey,
+  type ThrottleRule,
+} from "./sign-in-throttle.js";
 
 const TOKEN_BYTES = 32;
 /** base64url without padding: 32 bytes are 43 characters. */
@@ -101,9 +106,8 @@ export const RESET_NETWORK_THROTTLE: ThrottleRule = Object.freeze({
  * unreadable addresses have only the address counter).
  */
 export function resetThrottleNetworkKey(address: unknown): string | undefined {
-  const key = throttleSourceKey(address);
-  const m = /^source:v6:([0-9a-f]+):([0-9a-f]+):([0-9a-f]+):[0-9a-f]+::\/64$/.exec(key);
-  return m === null ? undefined : `reset:source:v6:${m[1] ?? ""}:${m[2] ?? ""}:${m[3] ?? ""}::/48`;
+  const key = throttleNetworkKey(address);
+  return key === undefined ? undefined : `reset:${key}`;
 }
 
 /** The reset counter's key for an address typed: `reset:` and the sign-in key. */

@@ -69,6 +69,28 @@ describe("SessionRateLimiter", () => {
     expect(limiter.take("a", "credentials")).toBe(false);
   });
 
+  it("says whether a key is at its limit without counting or keeping anything (S-060d)", () => {
+    let now = 0;
+    const limiter = new SessionRateLimiter(
+      { ...DEFAULT_RATE_LIMITS, credentialsNetwork: 2 },
+      () => now,
+    );
+    expect(limiter.atLimit("n", "credentialsNetwork")).toBe(false);
+    expect(limiter.size).toBe(0);
+    expect(limiter.take("n", "credentialsNetwork")).toBe(true);
+    for (let i = 0; i < 10; i++) expect(limiter.atLimit("n", "credentialsNetwork")).toBe(false);
+    expect(limiter.take("n", "credentialsNetwork")).toBe(true);
+    expect(limiter.atLimit("n", "credentialsNetwork")).toBe(true);
+    expect(limiter.atLimit("n", "credentials")).toBe(false);
+    expect(limiter.atLimit("m", "credentialsNetwork")).toBe(false);
+    expect(limiter.size).toBe(1);
+    now = 59_999;
+    expect(limiter.atLimit("n", "credentialsNetwork")).toBe(true);
+    now = 60_000;
+    expect(limiter.atLimit("n", "credentialsNetwork")).toBe(false);
+    expect(limiter.take("n", "credentialsNetwork")).toBe(true);
+  });
+
   it("drops ended windows as new ones start, without waiting to be full (S-060a)", () => {
     let now = 0;
     const limiter = new SessionRateLimiter({ ...DEFAULT_RATE_LIMITS, oai: 2 }, () => now);
