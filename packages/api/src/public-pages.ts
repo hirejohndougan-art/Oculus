@@ -49,6 +49,11 @@ import {
   deedReceivedPage,
   type DeedFormState,
 } from "./deed-form-page.js";
+import { SIGN_SCRIPT } from "./deed-sign-script.js";
+import { scriptAsset } from "./pages.js";
+
+/** The drawing pad's script, made once. */
+const SIGN_ASSET = scriptAsset(SIGN_SCRIPT);
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
 import { html, pageReply, wantsPage, type PageReply, type SafeHtml } from "./pages.js";
@@ -411,6 +416,16 @@ export function publicPages(options: PublicPageOptions): {
             fileName: "logo",
             disposition: "inline",
           });
+        },
+      },
+      // The drawing pad's script (T-067c2a): the only script a public page loads.
+      {
+        method: "GET",
+        path: "/deed-of-gift/sign.js",
+        handler: (request) => {
+          siteOf(request);
+          if (options.deedForms === undefined) throw new Refusal(404, "not_found");
+          return SIGN_ASSET;
         },
       },
       // The online deed of gift form (T-067c1, D-150): shown, then taken.
