@@ -150,6 +150,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/record-types">
+              Record types
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/sign-in">
               Sign-in rules
             </NavLink>
