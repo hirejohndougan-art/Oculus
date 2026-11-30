@@ -38,6 +38,11 @@
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves the menus as a draft, checked whole by core; a link to a record
  *   that isn't the organization's is `unknown_record`, as a missing one.
+ * - `GET /api/sites/:id/pages`: the site's live pages (T-084d2, D-161),
+ *   `{ pages: { pages }, version }` (version 0 before any).
+ * - `PUT /api/sites/:id/design/pages` `{ pages }` (with `If-None-Match: *`
+ *   for a new draft, else `If-Match: "v<draft version>"`): saves all the
+ *   site's pages as a draft, checked whole by core.
  *
  * A theme is data only (D-132): nothing in a request or a reply here is
  * ever run, fetched or written into a page as markup.
@@ -214,6 +219,31 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.version)}"`);
         return { menus: result.value };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/pages",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readSitePages(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/design/pages",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["pages"], reply);
+        if (extra) return extra;
+        const result = await service.saveSitePagesDraft(context, request.params.id ?? "", body, {
+          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return { pages: result.value };
       }),
     },
     {
