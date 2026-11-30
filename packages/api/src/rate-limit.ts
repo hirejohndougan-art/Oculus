@@ -26,9 +26,11 @@
  * `credentials` counts sign-in, code, set-up and password-reset posts per
  * client address (T-045, D-081), before the database's own throttles.
  * `public` counts a public site's record reads per client address (T-050d,
- * D-100).
+ * D-100). `import` counts EAD dry runs and imports per session (T-059c3,
+ * D-133): each reads and plans a whole file of up to 50 MiB.
  */
-export type RateBucket = "read" | "write" | "check" | "search" | "credentials" | "public" | "oai";
+export type RateBucket =
+  "read" | "write" | "check" | "search" | "credentials" | "public" | "oai" | "import";
 
 export type RateLimits = Readonly<Record<RateBucket, number>>;
 
@@ -42,6 +44,8 @@ export const DEFAULT_RATE_LIMITS: RateLimits = Object.freeze({
   public: 300,
   // OAI-PMH requests (T-050c, D-105): each reads up to a page of records.
   oai: 12,
+  // EAD dry runs and imports (T-059c3): each holds a whole file in memory.
+  import: 6,
 });
 
 const WINDOW_MS = 60_000;

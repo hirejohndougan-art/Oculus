@@ -107,3 +107,30 @@ export async function insertEadImport(tx: Queryable, entry: NewEadImport): Promi
             ${entry.asCopy}, ${entry.createdBy})`);
   return id;
 }
+
+/** One import's original file, for staff (T-059c3); undefined when there is no such import. */
+export async function readEadImportOriginal(
+  db: Queryable,
+  organizationId: OrganizationId,
+  importId: string,
+): Promise<
+  | { readonly topRecordId: RecordId | null; readonly name: string; readonly content: Buffer }
+  | undefined
+> {
+  if (
+    !isOrganizationId(organizationId) ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(importId)
+  ) {
+    return undefined;
+  }
+  const [row] = await db.rows<{ top: string | null; name: string; content: Buffer }>(sql`
+    SELECT top_record_id::text AS top, original_name AS name, content
+    FROM public.ead_imports
+    WHERE organization_id = ${organizationId}::uuid AND id = ${importId}::uuid`);
+  if (row === undefined) return undefined;
+  return Object.freeze({
+    topRecordId: row.top as RecordId | null,
+    name: row.name,
+    content: row.content,
+  });
+}

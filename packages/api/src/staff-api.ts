@@ -113,6 +113,16 @@
  * type also needs a recent sign-in (`403 reauthentication_required`, S-060a):
  * each can show staff-only values on every published record.
  *
+ * EAD import (T-059c3, D-107, D-133): `POST /api/ead-imports/plan` (the
+ * dry run) and `POST /api/ead-imports` (the import) take the file as a raw
+ * upload (at most `MAX_EAD_IMPORT_BYTES`, counted as it streams; its name in
+ * `X-Oculus-File-Name`) with `?template=`, `?identifierType=`,
+ * `?fillMissing=1` and `?asCopy=1`, in their own rate bucket (`import`).
+ * The same file again is `409 already_imported` unless `asCopy=1`.
+ * `GET /api/ead-imports/:id/original` downloads the original file, always
+ * as an attachment, for those who may edit its top unit; anyone else, and
+ * an import that doesn't exist, get the same `404 not_found`.
+ *
  * Not here: signing in, the second step, password reset and signing out
  * (T-045 adds those routes beside these, with `credentials: true` for the
  * 8 KiB limit, and writes the cookie through the reply's cookie writer).
@@ -129,7 +139,13 @@ import {
   type Issue,
   type RecordId,
 } from "@oculus/core";
-import { keepSessionInUse, resolveSession, type FullSession, type Queryable } from "@oculus/db";
+import {
+  MAX_EAD_IMPORT_BYTES,
+  keepSessionInUse,
+  resolveSession,
+  type FullSession,
+  type Queryable,
+} from "@oculus/db";
 import {
   contextFromSession,
   type FileStore,
@@ -590,6 +606,8 @@ export function refused(
         // Another organization's proposed change and a missing one alike (T-035b2).
         (i.code === "unknown_change" && onPath(i, "changeId")) ||
         (i.code === "unknown_share" && onPath(i, "shareId")) ||
+        // An EAD import that isn't there or isn't the person's to read (T-059c3).
+        (i.code === "unknown_import" && onPath(i, "importId")) ||
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
         // A share offered to a site that doesn't exist (or to its own home
         // site): the same 404 as any other unknown site (S-050).
@@ -875,7 +893,94 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   // The route's own streaming cap is the store's per-file cap (D-086).
   const uploadLimit = files?.maxFileBytes ?? 1;
 
+  /**
+   * An EAD upload's input for the service (T-059c3): the whole body (at
+   * most `MAX_EAD_IMPORT_BYTES`, the route's cap while it streams), its
+   * name from `X-Oculus-File-Name`, and `?template=`, `?identifierType=`,
+   * `?fillMissing=1` and `?asCopy=1`. The service checks every value.
+   */
+  async function eadInput(request: OculusRequest): Promise<Record<string, unknown>> {
+    const upload = request.upload;
+    if (upload === undefined) throw new Refusal(400, "bad_body");
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of upload.chunks()) {
+      size += chunk.byteLength;
+      if (size > MAX_EAD_IMPORT_BYTES) throw new Refusal(413, "payload_too_large");
+      parts.push(chunk);
+    }
+    if (size === 0) throw new Refusal(400, "empty_file");
+    const flag = (name: string): boolean | undefined => {
+      const value = queryText(request, name);
+      if (value === undefined) return undefined;
+      if (value !== "1" && value !== "0") throw new Refusal(400, "bad_query");
+      return value === "1";
+    };
+    const template = queryText(request, "template");
+    if (template === undefined) throw new Refusal(400, "bad_query");
+    const identifierType = queryText(request, "identifierType");
+    const fillMissing = flag("fillMissing");
+    const asCopy = flag("asCopy");
+    return {
+      content: Buffer.concat(parts, size),
+      fileName: uploadName(request),
+      templateKey: template,
+      ...(identifierType === undefined ? {} : { identifierType }),
+      ...(fillMissing === undefined ? {} : { fillMissing }),
+      ...(asCopy === undefined ? {} : { asCopy }),
+    };
+  }
+
   return [
+    {
+      // An EAD import's dry run (T-059c3, D-107, D-133): the file is read
+      // and planned, nothing is written.
+      method: "POST",
+      path: "/api/ead-imports/plan",
+      upload: { maxBytes: MAX_EAD_IMPORT_BYTES },
+      handler: signedIn("import", true, async (request, reply, { context }) => {
+        const input = await eadInput(request);
+        const result = await service.planEadImport(context, input);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // The import itself: every unit as a draft, all or nothing. A file
+      // imported before is 409 already_imported unless ?asCopy=1.
+      method: "POST",
+      path: "/api/ead-imports",
+      upload: { maxBytes: MAX_EAD_IMPORT_BYTES },
+      handler: signedIn("import", true, async (request, reply, { context }) => {
+        const input = await eadInput(request);
+        const result = await service.importEad(context, input);
+        if (!result.ok && result.issues.some((i) => i.code === "already_imported")) {
+          reply.status(409);
+          return { error: "already_imported", issues: result.issues };
+        }
+        return answer(result, reply, (value) => {
+          reply.status(201).header("location", `/api/records/${value.topRecordId}`);
+          return value;
+        });
+      }),
+    },
+    {
+      // The original file (D-133), for those who may edit its top unit:
+      // always a download, never shown inline (it is XML and holds what the
+      // file marked staff-only).
+      method: "GET",
+      path: "/api/ead-imports/:id/original",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.eadImportOriginal(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return fileReply({
+          body: result.value.content,
+          size: result.value.content.byteLength,
+          mediaType: "application/xml",
+          fileName: result.value.name,
+          disposition: "attachment",
+        });
+      }),
+    },
     {
       // Attach a file to a digital asset (M-002, D-086): the body is the
       // file's bytes, streamed to disk, never buffered. Everything about the
