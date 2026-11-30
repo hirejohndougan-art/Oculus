@@ -281,7 +281,56 @@ describe("Changes waiting for approval (T-049)", () => {
     ).toBeTruthy();
   });
 
-  it("shows nothing to someone the server won't show the changes to", async () => {
+  it("shows what is waiting, without the buttons, to someone who may edit but not publish here", async () => {
+    // The server lists a record's changes to its editors too; `review` is
+    // false for someone who may not publish on the site.
+    server({ ...EMPTY_QUEUE, "GET /api/proposals": [200, { changes: [CHANGE] }] }, false);
+    renderAt(`/sites/${SITE_1}/review`);
+    const section = await screen.findByRole("region", { name: "Changes waiting for approval" });
+    expect(await within(section).findByRole("link", { name: CHANGE.recordTitle })).toBeTruthy();
+    expect(
+      within(section).getByText("Someone who may publish on this site approves or rejects it."),
+    ).toBeTruthy();
+    expect(within(section).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(section).queryByRole("button", { name: "Reject" })).toBeNull();
+    expect(within(section).queryByLabelText("Your reason (optional)")).toBeNull();
+  });
+
+  it("tells a page out of date from a missing permission, and reads the list again after a refusal", async () => {
+    let asked = 0;
+    let gone = false;
+    server(
+      {
+        ...EMPTY_QUEUE,
+        "GET /api/proposals": () => {
+          asked += 1;
+          return [200, { changes: gone ? [] : [CHANGE] }];
+        },
+        [`POST /api/proposals/${CHANGE.id}/approve`]: [403, { error: "csrf_failed" }],
+        [`POST /api/proposals/${CHANGE.id}/reject`]: () => {
+          gone = true;
+          return [404, { error: "not_found" }];
+        },
+      },
+      true,
+    );
+    renderAt(`/sites/${SITE_1}/review`);
+    const section = await screen.findByRole("region", { name: "Changes waiting for approval" });
+    const user = userEvent.setup();
+    await user.click(await within(section).findByRole("button", { name: "Approve" }));
+    expect(
+      await within(section).findByText("This page is out of date. Reload it and try again."),
+    ).toBeTruthy();
+    expect(within(section).queryByText(/You don't have permission/)).toBeNull();
+    const before = asked;
+    await user.click(await within(section).findByRole("button", { name: "Reject" }));
+    // The change was decided or removed meanwhile: the list is read again
+    // and the row, with its buttons, goes.
+    expect(await within(section).findByText("No changes are waiting for approval.")).toBeTruthy();
+    expect(asked).toBeGreaterThan(before);
+  });
+
+  it("shows nothing when the server refuses the list", async () => {
     server({ ...EMPTY_QUEUE, "GET /api/proposals": [403, { error: "not_permitted" }] }, true);
     renderAt(`/sites/${SITE_1}/review`);
     expect(await screen.findByText("Nothing is waiting for review.")).toBeTruthy();

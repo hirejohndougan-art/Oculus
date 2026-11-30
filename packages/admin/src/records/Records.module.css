@@ -478,3 +478,8 @@
   font-size: var(--size-card-title);
   font-weight: 600;
 }
+.proposalDecision {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

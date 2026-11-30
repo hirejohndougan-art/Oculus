@@ -33,6 +33,7 @@ declare const styles: {
   readonly popover: string;
   readonly progress: string;
   readonly proposal: string;
+  readonly proposalDecision: string;
   readonly proposalTitle: string;
   readonly proposals: string;
   readonly red: string;
