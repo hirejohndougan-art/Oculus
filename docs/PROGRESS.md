@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+
+## 2026-11-30 15:50 CT — W19 — S-073 Theme changes in the change log (Stage 2 review)
+- Result: done (full review, merged)
+- What changed: integrate-S-073 merged: installing a theme (or a new version) and changing a site's theme settings each write a `definition_events` row, shown in the audit trail to system managers (installs) and to those who read the site's record history (its settings). The migration is **0128** (built as 0083).
+- Decisions: D-144 extended (review notes)
+- Review: independent subagent (diff only) plus bug and security checks: safe; no code fix needed. Tests added for the log's shape, the unchanged-save and no-actor cases, the screen's wording, and the upgrade of existing log rows (the rule S-065 merged during this review). For John, in D-144: a site's theme-settings lines are visible to catalogers and reviewers of that site too, not only its managers (who changed them and when, never the values).
+- Gate: PASS · tests_passing 5811 (floor was 5804) at 15:38 CT; main then moved, so after re-merging: typecheck, lint, Prettier and the db migrate, people and definition-events, service themes and admin People tests; baseline raised to 0 (main's 0 plus this branch's 6) · npm audit clean
+- Next: the next ready built branch
+
 ## 2026-11-30 15:38 CT — W11 second run — T-058f CORS for public IIIF replies (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-058f (W1's one T-058f commit, applied on top of main because T-058b's review had changed the same lines). Review fixes in `server.ts` and `routes.ts`: `Access-Control-Allow-Origin` is cleared from every reply before the fixed header sets, then added only by the Image API's own set (T-058c3) or a marked route's success; `anyOrigin` refused on upload routes. Tests: the marked set of the public and staff route tables, refusals and the admin host without the header, a preflight.
