@@ -25,6 +25,7 @@ import { SITE_DESIGN_TABLE_PRIVILEGES } from "./site-designs.js";
 import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
 import { SITE_PAGE_TABLE_PRIVILEGES } from "./site-pages.js";
 import { SITE_HEADER_FOOTER_TABLE_PRIVILEGES } from "./site-header-footers.js";
+import { SITE_NEWS_TABLE_PRIVILEGES } from "./site-news.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
@@ -139,6 +140,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_MENU_TABLE_PRIVILEGES,
   ...SITE_PAGE_TABLE_PRIVILEGES,
   ...SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
+  // A site's news posts and events (T-088j1, D-176): written and deleted.
+  ...SITE_NEWS_TABLE_PRIVILEGES,
   // A site's logo (T-079c, D-138): set, described, replaced or taken off; its log append-only.
   ...SITE_LOGO_TABLE_PRIVILEGES,
 });

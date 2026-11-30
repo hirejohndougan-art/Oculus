@@ -130,6 +130,7 @@ import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { themeApiRoutes } from "./themes-api.js";
+import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 
@@ -563,6 +564,9 @@ export function refused(
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
         // A site with no logo (T-079c): as any missing thing.
         (i.code === "no_logo" && onPath(i, "siteId")) ||
+        // Another site's news post or event and a missing one alike (T-088j1).
+        (i.code === "unknown_post" && onPath(i, "postId")) ||
+        (i.code === "unknown_event" && onPath(i, "eventId")) ||
         // A share offered to a site that doesn't exist (or to its own home
         // site): the same 404 as any other unknown site (S-050).
         (i.code === "unknown_site" && onPath(i, "targetSiteId")),
@@ -1464,6 +1468,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
     // Themes and each site's theme settings (T-079b, D-135).
     ...themeApiRoutes({ service, log, signedIn }),
+    ...newsApiRoutes({ service, log, signedIn }),
     {
       method: "GET",
       path: "/api/templates",
