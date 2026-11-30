@@ -9,6 +9,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: full. One independent subagent review: no security hole, data loss or hash leak; three should-fix items (two fixed as above, the third filed as S-084: on a site in steady use a right password doesn't shorten the whole site's wait or let its hour pass) and notes for T-019d2's reviewer (`lockedSites` and `readSiteProtection` have no "may open" filter; `siteUnlocked` doesn't check the session). Own bug and security check: nothing more.
 - Gate: PASS · tests_passing 5321 (was 5298) · npm audit clean. Run on the branch merged with main at 2e17aea6; main then gained one line in SPRINT.md (a reserved number), merged without another run.
 - Next: T-019d2 (on this branch's chain), then T-019d3
+## 2026-11-30 13:41 CT — W14 — T-058a Public file reads (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058a (W1's autopilot/T-058a with main; migration 0076, D-131). Review fix: the per-address download cap is counted from the check until the reply is over (`StreamCounter.hold`, `fileReply`'s new `ended`, which server.ts calls once however a reply ends), not from when the reply opens the stream; a test with three requests at once and a cap of 1 gave three 200s before.
+- Decisions: D-131 amended (review note); no new number
+- Review: full. Independent subagent review of the diff: safe on the published/private boundary; one medium policy point (a file added to a published asset is public at once, with no publishing step: left as built, it matches field edits and Q-12; filed as S-082 under D-140), two limit weaknesses (fixed for the public route; the staff routes and the smaller notes are S-081). A second fresh subagent re-reviewed the fix: safe, no path leaves a count held. Own bug and security check (ASVS V5, V8): nothing further.
+- Gate: PASS · tests_passing 5312 (was 5298) · npm audit clean. Run after merging main at each step; main's later moves that touched only docs were merged without another run (Prettier checked on them).
+- Next: T-058b, T-058e (both on T-058a; they conflict with the review fix in public-api.ts, see the note on T-058e), then T-058f
 
 ## 2026-11-30 13:04 CT — W7 — S-014 Search rebuild and docs follow-ups (Stage 2 review)
 - Result: done (reviewed and merged)
