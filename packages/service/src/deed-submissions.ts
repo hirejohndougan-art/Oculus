@@ -385,10 +385,10 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
         let kept: string | null = null;
         if (note !== undefined && note !== null) {
           const text = typeof note === "string" ? note.trim() : "";
-          // eslint-disable-next-line no-control-regex
           if (
             text === "" ||
             (text.match(/[\s\S]/gu)?.length ?? 0) > 200 ||
+            // eslint-disable-next-line no-control-regex
             /[\u0000-\u001f\u007f-\u009f]/.test(text)
           ) {
             return refusal(["note"], "invalid_note", "A note is 1 to 200 characters on one line.");
