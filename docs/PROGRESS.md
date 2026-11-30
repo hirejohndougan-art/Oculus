@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:41 CT — W7 — T-088e3 Site media: the Media tab on Design
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: a Media tab on Design (MediaTab.tsx): add an image with its description, list the site's images (shown only once scanned), change a description, remove one after asking. Branch autopilot/T-088e3 (2edd33d1), base autopilot/T-088e1.
+- Decisions: D-171 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); all of packages/admin (261); typecheck, lint, Prettier clean
+- Next: the next ready task
+
 ## 2026-11-30 11:39 CT — W8 — T-088e2 Site media: served on the public host and used by page blocks
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: migration 0110 (`public_site_media`), `GET /site/media/:id` on the site's own host under the logo's scan rules, a `media` page block checked to be the site's own image; the admin's Pages tab edits it by ID. Branch autopilot/T-088e2 (1b354e5e), base autopilot/T-088e1.
