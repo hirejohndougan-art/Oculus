@@ -19,10 +19,12 @@
  *    (`checkCsrfToken`); otherwise `403 csrf_failed`, before the session is
  *    looked up;
  * 4. a per-session limit (rate-limit.ts): `429 rate_limited`;
- * 5. the service context is built from the session only: its organization
- *    and `user:<id>`, plus the working site from `X-Oculus-Site` (checked as
- *    a site ID here; whether the person works there is the service's,
- *    answered as for a site that doesn't exist).
+ * 5. the service context is built from the session only: its organization,
+ *    `user:<id>` and the session's ID (so the person's grants leave out the
+ *    sites with a password the session hasn't unlocked, T-019d2), plus the
+ *    working site from `X-Oculus-Site` (checked as a site ID here; whether
+ *    the person works there is the service's, answered as for a site that
+ *    doesn't exist, a locked one included).
  *
  * Replies: data as JSON. Refusals are fixed codes: `{ "error": code }`,
  * with core's `issues` (fixed codes, the checks' own messages) for a draft
@@ -89,6 +91,9 @@
  * the changes also need a recent sign-in (`403 reauthentication_required`).
  * `GET`/`PUT /api/organization/time-zone` read the organization's time
  * zone and local day, and set it (system managers, recent sign-in; T-034e).
+ * `GET`/`PUT /api/organization/approval-step` read and turn on or off the
+ * approval step (`{ "required": true }`; system managers, recent sign-in;
+ * T-035a): while it is on, only a record ready for review is published.
  * An unknown site is `404 not_found`.
  *
  * Dublin Core mappings (T-050b, D-096): `GET`/`PUT
@@ -1553,6 +1558,27 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         if (extra) return extra;
         recentSignIn(session);
         const result = await service.changeOrganizationTimeZone(context, body.timeZone);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // T-035a (D-137): whether records are reviewed before they are published.
+      method: "GET",
+      path: "/api/organization/approval-step",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.readApprovalStep(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/organization/approval-step",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["required"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        const result = await service.changeApprovalStep(context, body.required);
         return answer(result, reply, (value) => value);
       }),
     },

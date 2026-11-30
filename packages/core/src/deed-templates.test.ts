@@ -224,6 +224,10 @@ describe("validateDeedTemplate (T-069a, D-139)", () => {
     const leak = deed();
     at(leak, 1, 1).text = "Your accession number is {{accession.number}}.";
     expect(codes(validateDeedTemplate(leak))).toEqual(["staff_merge_field"]);
+    // In labels and option labels too.
+    const label = deed();
+    at(label, 2, 3).label = "Accepted for {{organization.nickname}}";
+    expect(codes(validateDeedTemplate(label))).toEqual(["unknown_merge_field"]);
     // In option labels too.
     const option = deed();
     item(at(option, 1, 2).options, 0).label = "None, {{accession.number}}";

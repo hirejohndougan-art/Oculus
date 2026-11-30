@@ -27,7 +27,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   backup,
@@ -36,7 +36,8 @@ import {
   pendingMigrations,
   readMigrations,
   type AppliedMigration,
-  databaseBeforeSetup,
+  checkBeforeSetup,
+  describeFound,
   grantWriterRole,
   identityGrantHint,
   migrate,
@@ -61,6 +62,10 @@ import {
   DEFAULT_DESKTOP_PORT,
   DesktopError,
   databaseLabel,
+  checkSettingsFolder,
+  DEFAULT_KEEP_UPDATE_BACKUPS,
+  finishUpdateBackups,
+  noteUpdateBackup,
   ensureSettingsFolder,
   findAppBrowser,
   INSTANCE_PATH,
@@ -83,6 +88,8 @@ export type { WindowProcess } from "./desktop.js";
 export interface DesktopOptions {
   env: Env;
   platform?: NodeJS.Platform;
+  /** The user id the settings folder must belong to (tests; default this process's). */
+  uid?: number;
   home?: string;
   out: Line;
   err: Line;
@@ -165,7 +172,8 @@ async function sealingKeyIds(db: Database): Promise<string[]> {
  * If the code has migrations the database hasn't (an update), backs the
  * database up first into the settings folder's `backups` (S-034b, D-102),
  * so an update can be undone with `db:restore`. Returns false, having said
- * why, if the backup couldn't be made: nothing is migrated then.
+ * why, if the backup couldn't be made: nothing is migrated then. Otherwise
+ * the new backup's file name, or true when no backup was needed.
  */
 export async function backupBeforeUpdate(
   db: Database,
@@ -174,7 +182,7 @@ export async function backupBeforeUpdate(
   env: Env,
   out: Line,
   err: Line,
-): Promise<boolean> {
+): Promise<boolean | string> {
   let applied: AppliedMigration[];
   try {
     applied = await db.rows<AppliedMigration>(
@@ -226,7 +234,40 @@ export async function backupBeforeUpdate(
     for (const signal of signals) process.off(signal, onSignal);
   }
   out(`Backup saved: ${file}`);
-  return true;
+  // Older backups are pruned only once the update has finished
+  // (`pruneAfterUpdate`): until then every backup is kept, and the first
+  // try's is noted, since a retry's can hold a half-updated database.
+  noteUpdateBackup(dir, basename(file), databaseLabel(connectionString));
+  return basename(file);
+}
+
+/**
+ * After the database was updated: removes the launcher's oldest
+ * before-update backups (S-034c, item 13), keeping the newest `keep` and
+ * the one made before this update's first try, and takes the unfinished
+ * update's note away. `keep` undefined (backups before updates turned off)
+ * removes no backup, only the note, so a later update's first backup isn't
+ * mistaken for a retry's.
+ */
+function pruneAfterUpdate(
+  folder: string,
+  keep: number | undefined,
+  connectionString: string,
+  justMade: string | undefined,
+  out: Line,
+): void {
+  const dir = join(folder, "backups");
+  const removed = finishUpdateBackups(
+    dir,
+    keep ?? Number.MAX_SAFE_INTEGER,
+    databaseLabel(connectionString),
+    justMade,
+  );
+  if (removed.length > 0) {
+    out(
+      `Removed ${String(removed.length)} older update backup(s) from ${dir}. Oculus keeps the newest ${String(keep)} and the one made before this update ("keepUpdateBackups" in desktop.json changes how many).`,
+    );
+  }
 }
 
 /** Whether two connections reach the same database on the same running server. */
@@ -280,12 +321,14 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
   let ownerUrl: string | undefined;
   let ownerFromSettings: boolean;
   let backupFirst: boolean;
+  let keepBackups: number;
   let wantedPort: number;
   try {
     folder = settingsFolder(platform, env, options.home ?? homedir());
     const warning = windowsSettingsWarning(platform, env);
     if (warning !== undefined) err(warning);
     ensureSettingsFolder(folder);
+    checkSettingsFolder(folder, platform, options.uid);
     const settings = readDesktopSettings(folder);
     url = chooseDatabaseUrl(env, settings, folder);
     // The owner's address goes with the settings' writer address only: an
@@ -301,6 +344,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     secrets.push(...passwordOf(url), ...(ownerUrl === undefined ? [] : passwordOf(ownerUrl)));
     wantedPort = settings.port ?? DEFAULT_DESKTOP_PORT;
     backupFirst = settings.backupBeforeUpdate !== false;
+    keepBackups = settings.keepUpdateBackups ?? DEFAULT_KEEP_UPDATE_BACKUPS;
     const fromEnv = env.OCULUS_PORT;
     if (fromEnv !== undefined && fromEnv !== "") {
       const port = Number(fromEnv);
@@ -373,6 +417,8 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     // The owner (when there is one) checks and migrates; the server connects as the writer.
     const checker = ownerDb ?? db;
     let state: "empty" | "set_up" | "other";
+    let reason: string | undefined;
+    let found: string[] = [];
     let sealedWith: string[] = [];
     try {
       if (ownerDb !== undefined && !(await sameDatabase(ownerDb, db))) {
@@ -381,7 +427,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
         );
         return 1;
       }
-      state = await databaseBeforeSetup(checker);
+      ({ state, reason, found = [] } = await checkBeforeSetup(checker));
       if (state === "set_up") sealedWith = await sealingKeyIds(checker);
     } catch {
       err(
@@ -403,7 +449,13 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       return 1;
     }
     if (state === "other") {
-      err("This database isn't an Oculus database. Point Oculus at its own database.");
+      err(
+        reason === "migrations_mismatch"
+          ? "This database has Oculus's migration table, but its migrations don't match this release's (an unfinished install from another release, or changed migration files). Point Oculus at a new, empty database, or use the release that made this one."
+          : found.length > 0
+            ? `This database has Oculus's migrations, but also things those migrations don't make, or one of Oculus's own was changed. Point Oculus at a new, empty database. ${describeFound(found)}`
+            : "This database isn't an Oculus database. Point Oculus at its own database.",
+      );
       return 1;
     }
     let key: string;
@@ -430,15 +482,25 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       }
       throw error;
     }
+    let backupMade: string | undefined;
     if (backupFirst) {
       const made = await backupBeforeUpdate(checker, ownerUrl ?? url, folder, env, out, err);
-      if (!made) return 1;
+      if (made === false) return 1;
+      if (typeof made === "string") backupMade = made;
     }
     try {
       const result = await migrate({ connectionString: ownerUrl ?? url, log: out });
       if (result.applied.length > 0) {
         out(`Updated the database (${String(result.applied.length)} change(s)).`);
       }
+      // Only now that the update is in: a failed update prunes nothing.
+      pruneAfterUpdate(
+        folder,
+        backupFirst ? keepBackups : undefined,
+        ownerUrl ?? url,
+        backupMade,
+        out,
+      );
       if (ownerDb !== undefined) {
         const owner = ownerDb;
         const server = db;

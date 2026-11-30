@@ -173,9 +173,43 @@ export function changesPublicOutput(action: WorkflowAction): boolean {
   return action === "publish" || action === "withdraw";
 }
 
+/**
+ * The organization's workflow rules (T-035a, D-137). With the approval step
+ * on, `publish` is allowed only from `ready_for_review`: a draft, and a
+ * withdrawn record (edited since or not), must be submitted for review
+ * first. Off (the default), D-075's moves stand.
+ */
+export interface WorkflowOptions {
+  readonly approvalRequired?: boolean;
+}
+
+/** The moves from a state under the options. */
+function movesFrom(from: WorkflowState, options: WorkflowOptions): readonly WorkflowMove[] {
+  const all = MOVES[from];
+  if (options.approvalRequired !== true || from === "ready_for_review") return all;
+  return all.filter((m) => m.action !== "publish");
+}
+
 /** The moves allowed from a state, for showing the right buttons. Empty for anything that isn't a state. */
-export function workflowMoves(from: unknown): readonly WorkflowMove[] {
-  return isWorkflowState(from) ? MOVES[from] : [];
+export function workflowMoves(
+  from: unknown,
+  options: WorkflowOptions = {},
+): readonly WorkflowMove[] {
+  return isWorkflowState(from) ? movesFrom(from, options) : [];
+}
+
+/** The refusal of a publish the approval step holds back. */
+function reviewRequired(path: string): Validated<WorkflowTransition> {
+  return {
+    ok: false,
+    issues: [
+      issue(
+        [path],
+        "review_required",
+        "This organization reviews records before they are published: submit it for review first.",
+      ),
+    ],
+  };
 }
 
 /**
@@ -183,7 +217,11 @@ export function workflowMoves(from: unknown): readonly WorkflowMove[] {
  * must differ, and the move must be one of the allowed ones. Returns the
  * action that makes it, or every problem found.
  */
-export function workflowTransition(from: unknown, to: unknown): Validated<WorkflowTransition> {
+export function workflowTransition(
+  from: unknown,
+  to: unknown,
+  options: WorkflowOptions = {},
+): Validated<WorkflowTransition> {
   const issues: Issue[] = [];
   if (!isWorkflowState(from)) {
     issues.push(issue(["from"], "invalid_state", "The current state is not a workflow state."));
@@ -198,7 +236,14 @@ export function workflowTransition(from: unknown, to: unknown): Validated<Workfl
       issues: [issue(["to"], "no_change", "The record is already in this state.")],
     };
   }
-  const found = MOVES[from].find((m) => m.to === to);
+  if (
+    to === "published" &&
+    MOVES[from].some((m) => m.to === to) &&
+    !movesFrom(from, options).some((m) => m.to === to)
+  ) {
+    return reviewRequired("to");
+  }
+  const found = movesFrom(from, options).find((m) => m.to === to);
   if (found === undefined) {
     return {
       ok: false,
@@ -223,7 +268,11 @@ export function workflowTransition(from: unknown, to: unknown): Validated<Workfl
  * state (`action_not_allowed`), for example publishing a record that is
  * already published.
  */
-export function applyWorkflowAction(from: unknown, action: unknown): Validated<WorkflowTransition> {
+export function applyWorkflowAction(
+  from: unknown,
+  action: unknown,
+  options: WorkflowOptions = {},
+): Validated<WorkflowTransition> {
   const issues: Issue[] = [];
   if (!isWorkflowState(from)) {
     issues.push(issue(["from"], "invalid_state", "The current state is not a workflow state."));
@@ -232,7 +281,14 @@ export function applyWorkflowAction(from: unknown, action: unknown): Validated<W
     issues.push(issue(["action"], "invalid_action", "This is not a workflow action."));
   }
   if (!isWorkflowState(from) || !isWorkflowAction(action)) return { ok: false, issues };
-  const found = MOVES[from].find((m) => m.action === action);
+  if (
+    action === "publish" &&
+    MOVES[from].some((m) => m.action === action) &&
+    !movesFrom(from, options).some((m) => m.action === action)
+  ) {
+    return reviewRequired("action");
+  }
+  const found = movesFrom(from, options).find((m) => m.action === action);
   if (found === undefined) {
     return {
       ok: false,

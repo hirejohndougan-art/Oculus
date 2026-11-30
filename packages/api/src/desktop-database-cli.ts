@@ -31,7 +31,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   createDatabase,
+  checkBeforeSetup,
   databaseBeforeSetup,
+  describeFound,
   dropDatabase,
   grantIdentityRead,
   grantWriterRole,
@@ -45,6 +47,7 @@ import {
   type Database,
 } from "@oculus/db";
 import {
+  checkSettingsFolder,
   ensureSettingsFolder,
   readDesktopSettings,
   settingsFolder,
@@ -72,6 +75,8 @@ export const ADMIN_URL_VARIABLE = "OCULUS_DESKTOP_ADMIN_URL";
 const DEFAULT_ADMIN_URL = "postgresql://postgres@localhost:5432/postgres";
 
 export interface DesktopDatabaseOptions {
+  /** The user id the settings folder must belong to (tests; default this process's). */
+  uid?: number;
   env: Env;
   ask: Ask;
   out: Line;
@@ -239,6 +244,7 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
   try {
     folder = settingsFolder(platform, env, home);
     ensureSettingsFolder(folder);
+    checkSettingsFolder(folder, platform, options.uid);
     const settings = readDesktopSettings(folder);
     if (settings.ownerDatabaseUrl !== undefined) {
       // Made by an earlier run: finish its setup questions if they weren't.
@@ -487,8 +493,10 @@ async function resume(
     return 1;
   }
   let state: "empty" | "set_up" | "other";
+  let reason: string | undefined;
+  let found: string[];
   try {
-    state = await databaseBeforeSetup(owner);
+    ({ state, reason, found = [] } = await checkBeforeSetup(owner));
   } catch {
     err(
       "Can't reach Oculus's database. Check that PostgreSQL is running and that your pgpass file still has the oculus_owner line.",
@@ -502,7 +510,13 @@ async function resume(
     return 0;
   }
   if (state === "other") {
-    err("The database desktop.json names isn't an Oculus database. Nothing was changed.");
+    err(
+      reason === "migrations_mismatch"
+        ? "The database desktop.json names has Oculus's migration table, but its migrations don't match this release's (an unfinished install from another release, or changed migration files). Nothing was changed. Make a new database for Oculus, or use the release that made this one."
+        : found.length > 0
+          ? `The database desktop.json names has Oculus's migrations, but also things those migrations don't make, or one of Oculus's own was changed. Nothing was changed. Make a new database for Oculus. ${describeFound(found)}`
+          : "The database desktop.json names isn't an Oculus database. Nothing was changed.",
+    );
     return 1;
   }
   out("Oculus's database is made, but the first-time setup wasn't finished.");
