@@ -41,8 +41,13 @@ ALTER TABLE public.pending_record_changes ADD CONSTRAINT pending_record_changes_
     ELSE decided_by IS NOT NULL AND decided_at IS NOT NULL AND applied_version IS NULL
   END);
 
+-- SECURITY DEFINER: a role that may write records, under whatever grants,
+-- closes the changes its write made stale without holding any right on the
+-- changes' table (an import or maintenance role has none). It reads and
+-- writes that one table, by the row being written, and nothing else.
 CREATE FUNCTION public.records_close_stale_changes() RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
@@ -72,3 +77,5 @@ CREATE TRIGGER records_close_stale_changes_on_delete
   FOR EACH ROW EXECUTE FUNCTION public.records_close_stale_changes();
 ALTER TABLE public.records ENABLE ALWAYS TRIGGER records_close_stale_changes_on_version;
 ALTER TABLE public.records ENABLE ALWAYS TRIGGER records_close_stale_changes_on_delete;
+-- Called only as a trigger; nobody runs it by hand.
+REVOKE ALL ON FUNCTION public.records_close_stale_changes() FROM PUBLIC;
