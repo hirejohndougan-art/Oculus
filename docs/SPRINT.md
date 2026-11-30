@@ -4,7 +4,34 @@ John's instructions (2026-11-25 18:01 CT): from Monday 2026-11-30, 2:00 AM Centr
 
 While this file says the sprint is in force, its rules **override** AUTOPILOT.md where they differ (one task per run, deps all `[x]`, merging after each task). All of AUTOPILOT.md's "Rules that never change" still apply: never force-push or rewrite `main`, never weaken the gate, no secrets or private data (the repo is public), no copyleft code, no code from John's private repos, never touch a live site or server, never deploy, never decide a `(needs John)` item.
 
-**Status: IN FORCE. Stage 1 (build).** The first run that finds Stage 1 finished changes this line to "Stage 2 (review), started <date time>" and pushes.
+**Status: IN FORCE. Stage 2 (review), started 2026-11-30 12:12 CT (W6: no task left `[ ]` and ready, no live `Building` claim).** The first run that finds Stage 1 finished changes this line to "Stage 2 (review), started <date time>" and pushes.
+
+## John's answers (2026-11-30 04:14 CT)
+
+John said "go with your recommendations". Build and review with these:
+
+1. **Q-13 donor register:** A. Site managers see only donors connected to their own site; deed scans (T-066) follow the same rule. S-059 is now a normal task.
+2. **Site passwords (D-128):** keep it: system managers aren't stopped by site passwords.
+3. **Published file names (D-131):** keep it: public files are named by ID, not their uploaded names.
+4. **No virus scanner (S-040b):** warn and keep running; never refuse to start. S-040b is now a normal task.
+5. **EAD original file (D-142):** it must be virus-scanned like other uploads: new task S-074.
+6. **Approval step (D-140):** keep it: only changes to published records are held; drafts are not.
+7. **EAD import placeholders (D-141):** keep it.
+8. **pdf-lib (MIT):** approved for the deed PDFs.
+9. **Visitors and the site password (D-152, asked by T-080f1; answered 2026-11-30 10:37 CT in W2's chat, "go with your recommendations"):** keep it as built: on a site whose public access is `password`, visitors enter the same site password as staff (D-128's one password per site); no separate visitor password. The reviewer of T-080f1 drops D-152's "*For John*" note and records the answer there.
+
+9. **Deed form wording in Spanish (W1, 2026-11-30):** filed as T-089, **on hold until John says** (marked needs John, so no worker builds it).
+
+Still for John, not the workers: the attorney's review of the starter deed wording and the Texas unclaimed-property wording for the temporary receipt (no deed template goes public until he approves one), T-051 (deploy), and T-088g2 (W9: may the public sites set a small functional cookie so a popup shows once per visitor?).
+
+## John's answers (2026-11-30 12:40 CT)
+
+1. **Map with pins (T-086b):** use an outside map service (details on the roadmap line). Now a normal task.
+2. **Popups shown once (T-088g2):** a small functional cookie is allowed, with a short notice to visitors. Now a normal task.
+3. **Legal pages (T-088d2):** draft the starter wording now, marked as needing an attorney's review; nothing ships until John approves. Now a normal task.
+4. **Deed form in other languages (T-089):** build it now; translations need John's approval before use. Now a normal task.
+
+These four are built during Stage 2 like any filed task, then reviewed.
 
 ## Who works
 
@@ -55,6 +82,12 @@ Add a short PROGRESS.md entry at the top (session = your name, Result: built, no
 
 Take built branches **one at a time**, in dependency order (a branch before anything built on top of it). For each:
 
+**Two levels of review (John, 2026-11-30 12:29 CT, to save usage).** Re-read this section before each review claim. Decide the level from the branch's diff and task line, and write it in the claim ("Reviewing (W3, …, full)" or "…, light"):
+
+- **Full review: steps 1–8 below, unchanged,** if the task is marked `(risky)` or the diff touches any of: sign-in, sessions, roles, permissions or invitations; passwords, tokens, keys or crypto; anything that decides what reaches public output, the public host or OAI/IIIF/EAD exports (the published/private boundary); uploads, stored files, file paths, virus scanning or the purge; outbound requests; database migrations, triggers, grants or SECURITY DEFINER functions; deleting, moving or overwriting records; concurrency, locks or time limits; the update and restore tools. **When in doubt, full.**
+- **Light review for everything else** (admin screens that only call existing checked routes, themes and theme data, docs, tests, starter content, layout and styling): do steps 1, 2, 4, 6, 7 and 8, and skip steps 3 and 5 (no independent subagent, no separate security pass). The bug check in step 4 still covers wrong results, crashes, edge cases and accessibility. If the bug check turns up anything in the full-review list, switch to a full review.
+
+
 1. **Claim the review** on its ROADMAP line: `Reviewing (W3, <date time>)`. Commit "Review claim <id> (W3)" and push main; on rejection pull and pick another.
 2. Pull main and merge it into `integrate-<id>`. **Renumber** the branch's migrations and decision entries above main's highest if needed, and fix every reference.
 3. **Independent review:** start a separate subagent that has not seen the work, give it only `git diff main...integrate-<id>`, the task line and AUTOPILOT.md step i's instruction. For branches whose notes say they had reviews before, still review what changed since.
@@ -76,15 +109,72 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
+| T-089 | John's answers (2026-11-30, W1) | Deed form's own wording in the template's language |
+| migration 0097, D-158, T-067c2c1 and T-067c2c2 | W1 | T-067c2c |
+| migration 0099, D-160, T-067d1 and T-067d2 | W1 | T-067d |
 | migration 0071, D-124, S-072 | W1 | S-040a (0071 and D-124 used, on autopilot/S-040a; S-072 its follow-up task) |
 | D-125 | W5 | S-057 (used, on autopilot/S-057) |
 | D-126 | W4 | S-034c |
 | D-127 | W4 | S-034d |
-| migration 0072, D-128 | W2 | T-019d |
-| migration 0073, D-129 | W3 | S-034g |
-| migration 0074 | W5 | S-014 |
+| migration 0072, D-128 | W2 | T-019d1 |
+| migration 0117 (was 0073), D-129 | W3; W19 for the review | S-034g: main reached 0074 (S-014) before S-034g merged, so its migration moves above main's highest and every reservation (step 2). **Any branch whose migration number is below main's highest when it merges must do the same**: a database already at a higher number refuses a lower new one (`out_of_order`, migrate.ts) |
+| migration 0074 | W5 | S-014 (used, on autopilot/S-014) |
 | migration 0075, D-130, T-066a to T-066c | W4 | T-066 |
-| migration 0076, D-131, T-058a to T-058d | W1 | T-058 |
+| migration 0076, D-131, T-058a to T-058f | W1 | T-058 (0076 and D-131 used, on autopilot/T-058a) |
+| migration 0077, D-141, D-142, T-059c1 to T-059c4 | W3 | T-059c (all used, on autopilot/T-059c1 to c4. W3 first used D-132 and D-133, which W5 had reserved; renumbered to D-141 and D-142 on those branches, 2026-11-30) |
+| migration 0078, D-134 | W4 | T-066c |
+| D-136, T-058c1 to T-058c3 | W4 | T-058c |
+| D-132 | W5 | T-077 (used, on autopilot/T-077; reserved first, in 75fe5f5. W3's T-059c used it too by mistake and has been renumbered to D-141) |
+| D-133 | W5 | T-078 (used, on autopilot/T-078) |
+| migration 0095, D-154 | W5 | T-067e (D-154 used; migration 0095 released, unused) |
+| migration 0094, D-153 | W4 | T-080d2 |
+| migration 0096, D-155 | W4 | T-080d3 |
+| D-156, T-073a to T-073c | W4 | T-073 (T-073c filed as follow-up) |
+| migration 0089, D-151 | W5 | T-067b (used, on autopilot/T-067b) |
+| D-150, T-067a to T-067e | W5 | T-067 (D-150 used, on autopilot/T-067a) |
+| D-148, S-059a and S-059b | W4 | S-059 |
+| migration 0085, D-146 | W5 | T-069f (used, on autopilot/T-069f) |
+| migration 0084, D-145 | W5 | T-069c (used, on autopilot/T-069c) |
+| migration 0079, D-135, T-079a to T-079c, S-073 | W5 | T-079 (0079 and D-135 used, on autopilot/T-079a; S-073 its follow-up task) |
+| migration 0080, D-137, T-035a and T-035b | W4 | T-035 |
+| migration 0081, D-138 | W1 | T-079c (both used, on autopilot/T-079c) |
+| D-139, T-069a to T-069g | W5 | T-069 (D-139 used, on autopilot/T-069a) |
+| migration 0082, D-140, T-035b1 and T-035b2 | W4 | T-035b |
+| D-143 | W3 | T-069g (used, on autopilot/T-069g) |
+| migration 0083, D-144 | W3 | S-073 (used, on autopilot/S-073) |
+| migration 0088, S-075 | W3 | S-074 (0088 used, on autopilot/S-074; S-075 its follow-up task) |
+| migration 0090 | W3 | S-075 (used, on autopilot/S-075) |
+| D-157, T-067f4 | W3 | T-067f1 (D-157); T-067f4 the donor's emailed copy, split off |
+| migration 0086, D-147, T-080a to T-080f | W1 | T-080 (0086 and D-147 used, on autopilot/T-080a) |
+| migration 0087, D-149 | W2 | T-084b |
+| migration 0091 | W1 | T-080c (used, on autopilot/T-080c) |
+| migration 0093 | W1 | T-080e (used, on autopilot/T-080e) |
+| migration 0092, D-152, T-080f1 to T-080f4 | build run | T-080f (D-152 used, on autopilot/T-080f1; migration 0092 kept for T-080f2) |
+| T-073c1 to T-073c3 | W6 | T-073c |
+| T-086a to T-086c | W6 | T-086 |
+| migration 0116, D-179, T-086b1, T-086b2 | W6 | T-086b (the map with pins) |
+| S-079 | W6 | T-058c2's review: the rendered-image cache's follow-ups |
+| S-080 | W20 | S-055's review: what the migrated-and-empty check doesn't compare (constraints, defaults, grants, owners) |
+| S-081, S-082 | W14 | T-058a's review: the staff downloads' cap counted from the check (S-081); files added to a published asset under D-140's approval step (S-082) |
+| migration 0111, D-175, T-088i1, T-088i2 | W6 | T-088i (0111 redefines `public_site_page` for exhibits, as 0108 does for global blocks: whichever merges later must keep both) |
+| S-076, T-085a to T-085c | W6 | the two accession screen sets (S-076); T-085 |
+| T-081a to T-081c | build run | T-081 (no migration or decision number needed: a T-081a note under D-132) |
+| D-162 | build run | T-083 |
+| D-163 | W7 | T-058d |
+| migration 0103, D-164, T-082a to T-082c | W8 | T-082 (0103 and D-164 used, on autopilot/T-082) |
+| D-165, T-073c3a and T-073c3b | W9 | T-073c3 (D-165 used, on autopilot/T-073c3a) |
+| D-166, T-087a and T-087b | W10 | T-087 |
+| migration 0104, D-167, T-088a to T-088j | W9 | T-088 (0104 and D-167 used, on autopilot/T-088a) |
+| D-168 | W8 | T-088b (used, on autopilot/T-088b; migration 0105 released, unused) |
+| migration 0106, D-169, T-088c1 to T-088c4, T-088c4a and T-088c4b | W7 | T-088c (0106 and D-169 used, on autopilot/T-088c1; T-088c4 filed from T-088c2) |
+| D-170, T-088d2 | W10 | T-088d (T-088d2 the starter wording, needs John) |
+| migration 0108, D-172, T-088f1 and T-088f2 | W9 | T-088f (0108 and D-172 used, on autopilot/T-088f) |
+| migration 0109, D-173, T-088h1 to T-088h3 | W10 | T-088h |
+| migration 0115, D-177, T-088g2 | W9 | T-088g (0115 and D-177 used, on autopilot/T-088g; T-088g2 filed: popups once per visitor, needs John) |
+| D-178, S-078 | W7 | T-088j3 (S-078: leave locked sites' events out once T-080f2 merges) |
+| S-081 | W10 | the database refuses an identifier change without a version (from S-061's review; filed on integrate-S-061) |
+| S-083 | W16 | S-059a's review: the accession list's paging and cost for someone on some sites, and `duplicate_number` across sites (S-081 is listed twice above, by W14 and by W10: whichever merges second renumbers) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
@@ -111,3 +201,13 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | T-018b + T-018a + S-013 | autopilot/T-018b | 394a71a | last must-fix not reviewed again |
 | T-074a | autopilot/T-074 | aa7d49e | two reviews before the rule |
 | T-073 | autopilot/T-073 | (Chat AC; pushed only if it was told to) | in progress on 2026-11-25 |
+| D-132 | W5 | T-077 (used, on autopilot/T-077) |
+| D-133 | W5 | T-078 (used, on autopilot/T-078) |
+| migration 0098, D-159 | W2 | T-084c |
+| migration 0100, D-161, T-084d1 to T-084d3 | W2 | T-084d |
+| migration 0101 | W2 | T-084d3 (the public reads of a site's pages and menus) |
+| migration 0102, T-084f1 and T-084f2 | W2 | T-084f |
+| migration 0107, D-171, T-088e1 to T-088e3, S-077 | W8 | T-088e (0107 and D-171 used, on autopilot/T-088e1; S-077 the file views' follow-up) |
+| migration 0110 | W8 | T-088e2 (0110 used, on autopilot/T-088e2; D-174 released, D-171 extended instead) |
+| migration 0112, D-176, T-088j1 to T-088j4 | W8 | T-088j (0112 and D-176 used, on autopilot/T-088j1) |
+| migration 0114 | W8 | T-088j2 (used, on autopilot/T-088j2) |

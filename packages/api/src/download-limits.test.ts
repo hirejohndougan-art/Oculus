@@ -43,6 +43,18 @@ describe("StreamCounter", () => {
     expect(counter.count("client:slow")).toBe(0);
   });
 
+  it("holds a count from the check until it is released, once", () => {
+    const counter = new StreamCounter({ minBytes: 0, windowMs: 60_000 });
+    const release = counter.hold(["client:a", "client:b"]);
+    const other = counter.hold(["client:a"]);
+    expect([counter.count("client:a"), counter.count("client:b")]).toEqual([2, 1]);
+    release();
+    release();
+    expect([counter.count("client:a"), counter.count("client:b")]).toEqual([1, 0]);
+    other();
+    expect(counter.count("client:a")).toBe(0);
+  });
+
   it("refuses a rate it can't keep", () => {
     expect(() => new StreamCounter({ minBytes: -1, windowMs: 10 })).toThrow(RangeError);
     expect(() => new StreamCounter({ minBytes: 1, windowMs: 0 })).toThrow(RangeError);

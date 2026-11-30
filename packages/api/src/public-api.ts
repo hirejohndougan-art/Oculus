@@ -435,57 +435,72 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         if (!isRecordId(id) || !FILE_ID.test(fileId)) throw NOT_FOUND();
         const client = `client:${clientKey(request.ip)}`;
         if (streams.count(client) >= perClient) throw new Refusal(429, "too_many_downloads");
-        if (!slots.take()) throw new Refusal(503, "busy");
-        let file: PublicFile | undefined;
-        /** Whose file it is: the site's own, or a shared item's home organization's (T-058e). */
-        let owner = site.organizationId;
-        let operation = "readPublicRecord";
+        // Counted from here, before any waiting, until the reply is over
+        // (the server calls `ended`), so requests arriving together can't
+        // all pass the check above, and a small file a slow client leaves
+        // in the server's buffers still counts while its connection is open.
+        const release = streams.hold([client]);
         try {
-          const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
-            baseUrl: `${site.origin}/records/`,
-            ...timeLimit,
-          });
-          if (result.ok) {
-            operation = "readPublicRecordFiles";
-            file = (await servedFiles(site, id)).find((f) => f.id === fileId);
-          } else {
-            // An item shared into the site: its home site's files, by its rules.
-            operation = "readSharedPublicRecord";
-            const shared = await readSharedPublicRecord(
+          if (!slots.take()) throw new Refusal(503, "busy");
+          let file: PublicFile | undefined;
+          /** Whose file it is: the site's own, or a shared item's home organization's (T-058e). */
+          let owner = site.organizationId;
+          let operation = "readPublicRecord";
+          try {
+            const result = await readPublicRecord(
               options.db,
               site.organizationId,
               site.siteId,
               id,
-              {
-                baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
-                ...timeLimit,
-              },
+              { baseUrl: `${site.origin}/records/`, ...timeLimit },
             );
-            if (shared.ok) {
+            if (result.ok) {
               operation = "readPublicRecordFiles";
-              owner = shared.value.home.organizationId;
-              file = (await servedFiles(shared.value.home, id)).find((f) => f.id === fileId);
+              file = (await servedFiles(site, id)).find((f) => f.id === fileId);
+            } else {
+              // An item shared into the site: its home site's files, by its rules.
+              operation = "readSharedPublicRecord";
+              const shared = await readSharedPublicRecord(
+                options.db,
+                site.organizationId,
+                site.siteId,
+                id,
+                {
+                  baseUrlFor: (home) => `${homeOrigin(home) ?? site.origin}/records/`,
+                  ...timeLimit,
+                },
+              );
+              if (shared.ok) {
+                operation = "readPublicRecordFiles";
+                owner = shared.value.home.organizationId;
+                file = (await servedFiles(shared.value.home, id)).find((f) => f.id === fileId);
+              }
             }
+          } catch (error) {
+            throw fault(operation, error);
+          } finally {
+            slots.give();
           }
+          if (file === undefined) throw NOT_FOUND();
+          const open = await files.store.openContent(owner, file.sha256, file.size);
+          if (open === undefined) {
+            // The stored copy is missing or isn't right: a fault, not the visitor's.
+            log({ event: "service_error", operation: "publicFile", name: "missing_copy" });
+            throw new Refusal(503, "unavailable");
+          }
+          return fileReply({
+            // Kept to the minimum rate; the count is `release`'s.
+            body: streams.wrap([], open),
+            size: file.size,
+            mediaType: file.mediaType,
+            fileName: publicFileName(file),
+            disposition: "attachment",
+            ended: release,
+          });
         } catch (error) {
-          throw fault(operation, error);
-        } finally {
-          slots.give();
+          release();
+          throw error;
         }
-        if (file === undefined) throw NOT_FOUND();
-        const open = await files.store.openContent(owner, file.sha256, file.size);
-        if (open === undefined) {
-          // The stored copy is missing or isn't right: a fault, not the visitor's.
-          log({ event: "service_error", operation: "publicFile", name: "missing_copy" });
-          throw new Refusal(503, "unavailable");
-        }
-        return fileReply({
-          body: streams.wrap([client], open),
-          size: file.size,
-          mediaType: file.mediaType,
-          fileName: publicFileName(file),
-          disposition: "attachment",
-        });
       },
     },
   ];
