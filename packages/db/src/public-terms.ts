@@ -322,10 +322,7 @@ async function countIn(
       // Only what the public output shows (T-080d2): its Dublin Core values.
       searchTexts.set(
         id,
-        Object.values(output.dublinCore)
-          .flat()
-          .join("\n")
-          .slice(0, MAX_PUBLIC_SEARCH_TEXT),
+        Object.values(output.dublinCore).flat().join("\n").slice(0, MAX_PUBLIC_SEARCH_TEXT),
       );
       const mapped = validateDublinCoreMapping(mapping, template);
       if (!mapped.ok) continue;

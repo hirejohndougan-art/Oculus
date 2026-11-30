@@ -184,9 +184,9 @@ describe("the search page (T-080d2)", () => {
     expect(secret.statusCode).toBe(200);
     expect(links(secret.body)).toEqual([]);
     expect(secret.body).toContain("No records match that search.");
-    expect(await searchShownOnSite(w.db, w.a, w.a1, "quokkavault", { limit: 10, offset: 0 })).toEqual(
-      [],
-    );
+    expect(
+      await searchShownOnSite(w.db, w.a, w.a1, "quokkavault", { limit: 10, offset: 0 }),
+    ).toEqual([]);
     // The draft never got a row; the withdrawn one is there until the next pass.
     const rows = await w.db.rows<{ id: string }>(sql`
       SELECT record_id::text AS id FROM public.public_search_documents
@@ -242,7 +242,15 @@ describe("the search page (T-080d2)", () => {
     expect((await get("/search?q=brass")).statusCode).toBe(404);
     expect((await get("/search?q=brass", "application/json")).statusCode).toBe(404);
     expect((await get("/search?q=brass", BROWSER, "localhost")).statusCode).toBe(404);
-    for (const bad of ["page=0", "page=01", "page=x", "page=52", "page=1&page=2", "q=a&q=b", "q=a%00b"]) {
+    for (const bad of [
+      "page=0",
+      "page=01",
+      "page=x",
+      "page=52",
+      "page=1&page=2",
+      "q=a&q=b",
+      "q=a%00b",
+    ]) {
       expect((await get(`/search?${bad}`, BROWSER)).statusCode, bad).toBe(404);
     }
     expect((await get("/search?q=brass&page=51", BROWSER)).statusCode).toBe(200);
@@ -251,19 +259,23 @@ describe("the search page (T-080d2)", () => {
 
 describe("the public search index's functions (T-080d2)", () => {
   it("refuse malformed arguments", async () => {
-    await expect(searchShownOnSite(w.db, w.a, w.a1, "a".repeat(201), { limit: 1, offset: 0 })).rejects.toThrow(
+    await expect(
+      searchShownOnSite(w.db, w.a, w.a1, "a".repeat(201), { limit: 1, offset: 0 }),
+    ).rejects.toThrow(TypeError);
+    await expect(searchShownOnSite(w.db, w.a, w.a1, "a", { limit: 0, offset: 0 })).rejects.toThrow(
       TypeError,
     );
-    await expect(searchShownOnSite(w.db, w.a, w.a1, "a", { limit: 0, offset: 0 })).rejects.toThrow(TypeError);
-    await expect(searchShownOnSite(w.db, w.a, w.a1, "a", { limit: 1, offset: 1001 })).rejects.toThrow(
-      TypeError,
-    );
+    await expect(
+      searchShownOnSite(w.db, w.a, w.a1, "a", { limit: 1, offset: 1001 }),
+    ).rejects.toThrow(TypeError);
     await expect(
       writePublicSearchDocuments(w.db, w.a, w.a1, new Map([["not-an-id", "x"]])),
     ).rejects.toThrow(TypeError);
   });
 
   it("match nothing for a query with no words in it", async () => {
-    expect(await searchShownOnSite(w.db, w.a, w.a1, '"" - ;', { limit: 10, offset: 0 })).toEqual([]);
+    expect(await searchShownOnSite(w.db, w.a, w.a1, '"" - ;', { limit: 10, offset: 0 })).toEqual(
+      [],
+    );
   });
 });
