@@ -311,7 +311,10 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           )}
         </div>
         {view === undefined ? null : (
-          <TextLink href={`/accessions/${view.accession.id}/deed`}>Deed of gift and files</TextLink>
+          <div className={styles.actions}>
+            <TextLink href={`/accessions/${view.accession.id}/deed`}>Deed of gift and files</TextLink>
+            <TextLink href={`/accessions/${view.accession.id}/thank-you`}>Thank-you letter</TextLink>
+          </div>
         )}
       </div>
 

@@ -279,3 +279,19 @@
 .navGroup > .selectorLabel {
   padding: 0 10px;
 }
+
+/* Printing (T-073c3a): only the page itself, without the sidebar and top bar. */
+@media print {
+  .skip,
+  .sidebar,
+  .topbar {
+    display: none;
+  }
+  .frame {
+    display: block;
+    min-height: 0;
+  }
+  .content {
+    padding: 0;
+  }
+}
