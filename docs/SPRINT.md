@@ -108,6 +108,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-133 | W5 | T-078 (used, on autopilot/T-078) |
 | migration 0095, D-154 | W5 | T-067e (D-154 used; migration 0095 released, unused) |
 | migration 0094, D-153 | W4 | T-080d2 |
+| migration 0096, D-155 | W4 | T-080d3 |
 | migration 0089, D-151 | W5 | T-067b (used, on autopilot/T-067b) |
 | D-150, T-067a to T-067e | W5 | T-067 (D-150 used, on autopilot/T-067a) |
 | D-148, S-059a and S-059b | W4 | S-059 |
