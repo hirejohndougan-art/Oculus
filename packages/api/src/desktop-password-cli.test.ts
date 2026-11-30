@@ -1,8 +1,8 @@
 // The desktop's local password reset (S-034a): the ordinary reset with this
 // console as the mailbox, against a real throwaway database.
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { privateTempFolder } from "./desktop-folder.fixtures.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate, openDatabase, setUpFirstInstall, signIn, sql, type Database } from "@oculus/db";
 import type { UserId } from "@oculus/core";
@@ -37,7 +37,7 @@ afterAll(async () => {
   await database.drop();
 });
 beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), "oculus-desktop-pw-"));
+  folder = privateTempFolder("oculus-desktop-pw-");
   writeFileSync(join(folder, "desktop.json"), JSON.stringify({ databaseUrl: database.url }));
 });
 afterEach(() => {

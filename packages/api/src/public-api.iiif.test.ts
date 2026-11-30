@@ -517,6 +517,68 @@ describe("a shared item's images (S-089a)", () => {
   });
 });
 
+// S-089b1: the IIIF routes count against a limit of their own.
+describe("the IIIF routes' own rate limit (S-089b1)", () => {
+  it("keeps tiles and record pages from using up each other's limit", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const limited = await buildServer({
+      env: { OCULUS_ORIGINS: `${ADMIN},${PUBLIC}` },
+      logger: false,
+      routes: publicApiRoutes({
+        db: reader,
+        sites,
+        files: { store, iiif: renderer },
+        rateLimits: { iiif: 3, public: 2 },
+      }),
+    });
+    try {
+      const ask = (url: string, remoteAddress = "127.0.0.1") =>
+        limited.inject({ method: "GET", url, headers: { host: "127.0.0.1" }, remoteAddress });
+      const at = base(ids.published ?? "", ids.image ?? "");
+      // Three IIIF requests of any kind (the redirect, the information, an image).
+      expect((await ask(at)).statusCode).toBe(303);
+      expect((await ask(`${at}/info.json`)).statusCode).toBe(200);
+      expect((await ask(`${at}/full/max/90/default.jpg`)).statusCode).toBe(400);
+      const fourth = await ask(`${at}/info.json`);
+      expect([fourth.statusCode, fourth.json()]).toEqual([429, { error: "rate_limited" }]);
+      expect(fourth.headers["access-control-allow-origin"]).toBeUndefined();
+      // The same for a path nothing is at: the limit is counted before any read.
+      expect(
+        (await ask(`${base(ids.draft ?? "", ids.draftImage ?? "")}/info.json`)).statusCode,
+      ).toBe(429);
+      // The address's record pages and downloads still have their own two.
+      expect((await ask(`/records/${ids.published ?? ""}`)).statusCode).toBe(200);
+      expect(
+        (await ask(`/records/${ids.published ?? ""}/files/${ids.image ?? ""}`)).statusCode,
+      ).toBe(200);
+      expect((await ask(`/records/${ids.published ?? ""}`)).statusCode).toBe(429);
+      // And those used up don't stop another address's tiles.
+      expect((await ask(`${at}/info.json`, "127.0.0.9")).statusCode).toBe(200);
+      // From the review (W16). A path nothing is at is itself counted: one
+      // such request and two real ones use up a fresh address's three.
+      const nothing = `${base(ids.draft ?? "", ids.draftImage ?? "")}/info.json`;
+      expect((await ask(nothing, "127.0.0.20")).statusCode).toBe(404);
+      expect((await ask(`${at}/info.json`, "127.0.0.20")).statusCode).toBe(200);
+      expect((await ask(`${at}/info.json`, "127.0.0.20")).statusCode).toBe(200);
+      expect((await ask(`${at}/info.json`, "127.0.0.20")).statusCode).toBe(429);
+      // The other way round: an address whose record pages are used up
+      // (a page and a download, which counts as `public`) still gets tiles.
+      expect((await ask(`/records/${ids.published ?? ""}`, "127.0.0.21")).statusCode).toBe(200);
+      expect(
+        (await ask(`/records/${ids.published ?? ""}/files/${ids.image ?? ""}`, "127.0.0.21"))
+          .statusCode,
+      ).toBe(200);
+      expect((await ask(`/records/${ids.published ?? ""}`, "127.0.0.21")).statusCode).toBe(429);
+      for (let i = 0; i < 3; i += 1) {
+        expect((await ask(`${at}/info.json`, "127.0.0.21")).statusCode).toBe(200);
+      }
+      expect((await ask(`${at}/info.json`, "127.0.0.21")).statusCode).toBe(429);
+    } finally {
+      await limited.close();
+    }
+  });
+});
+
 describe("the IIIF reply makers (T-058c3)", () => {
   it("send only a JPEG Oculus rendered, or an ImageService3 document", () => {
     const svg = Buffer.from(

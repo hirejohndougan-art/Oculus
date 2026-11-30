@@ -5,13 +5,12 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { privateTempFolder } from "./desktop-folder.fixtures.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate, openDatabase, setUpFirstInstall, type Database } from "@oculus/db";
 import type { UserId } from "@oculus/core";
@@ -51,7 +50,7 @@ afterAll(async () => {
   await database.drop();
 });
 beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), "oculus-desktop-2sr-"));
+  folder = privateTempFolder("oculus-desktop-2sr-");
   writeFileSync(join(folder, "desktop.json"), JSON.stringify({ databaseUrl: database.url }), {
     mode: 0o600,
   });
@@ -244,7 +243,7 @@ describe("npm run desktop:two-step-reset", () => {
     // A stuck install: the launcher refuses (key lost) before it migrates,
     // so the database stops just short of 0117.
     const old = await freshDatabase();
-    const dir = mkdtempSync(join(tmpdir(), "oculus-2sr-migrations-"));
+    const dir = privateTempFolder("oculus-2sr-migrations-");
     const oldDb = openDatabase(old.url, { max: 2 });
     try {
       for (const name of readdirSync(defaultMigrationsDir())) {
