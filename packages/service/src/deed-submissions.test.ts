@@ -5,6 +5,10 @@
 // lists and a digest that matches; staff with donor access read them and
 // review each once; what was signed can't change, and the public reader
 // reads none of it. Every name here is invented.
+import { createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   newOrganizationId,
@@ -33,6 +37,8 @@ import {
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
 import { DEED_FORM_ACTOR } from "./deed-submissions.js";
+import { openFileStore, type FileStore } from "./file-store.js";
+import { DEED_FORM_FILE_HOLD_MS, DEED_FORM_FILES_PER_FORM } from "./files.js";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 
@@ -447,5 +453,175 @@ describe("reviewing signed forms (T-067b)", () => {
         sql`UPDATE public.deed_submissions SET state = 'waiting_review', reviewed_by = NULL, reviewed_at = NULL WHERE id = ${taken.id}::uuid`,
       ),
     ).rejects.toMatchObject({ code: "23000" });
+  });
+});
+
+describe("photos and files sent with the form (T-067c2c1, D-158)", () => {
+  let dir: string | undefined;
+  let store: FileStore;
+  let withFiles: RecordService;
+  let later: RecordService;
+
+  beforeAll(async () => {
+    await ready();
+    const folder = mkdtempSync(join(tmpdir(), "oculus-deed-form-files-"));
+    dir = folder;
+    store = await openFileStore({ dir: folder, maxFileBytes: 30 * 1024 * 1024 });
+    withFiles = createService(s.writer, { files: store });
+    expect(await withFiles.bindFileStore()).toEqual({ ok: true });
+    later = createService(s.writer, {
+      files: store,
+      now: () => new Date(Date.now() + DEED_FORM_FILE_HOLD_MS + 60_000),
+    });
+  });
+
+  afterAll(() => {
+    if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
+  });
+
+  const formKey = () => createHash("sha256").update(randomBytes(16)).digest("hex");
+  const jpeg = (size = 2048) =>
+    Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(size)]);
+
+  async function send(
+    w: World,
+    key: string,
+    bytes: Buffer,
+    over: Partial<{ blockId: string; name: string; templateId: string }> = {},
+  ) {
+    const received = await store.receive(
+      w.org,
+      (async function* () {
+        yield await Promise.resolve(bytes);
+      })(),
+    );
+    if (!received.ok) throw new Error(received.code);
+    return withFiles.addDeedFormFile(
+      form(w),
+      {
+        siteId: w.site,
+        templateId: over.templateId ?? w.templateId,
+        formKey: key,
+        blockId: over.blockId ?? "photos",
+      },
+      received.file,
+      { name: over.name ?? "Invented photo.jpg", clientAddress: "198.51.100.7" },
+    );
+  }
+
+  it("holds a photo for its form, once per content, and only photos, PDFs and text", async () => {
+    const w = await world();
+    const key = formKey();
+    const photo = jpeg();
+    const first = ok(await send(w, key, photo));
+    expect(first.created).toBe(true);
+    expect(first.file).toMatchObject({ blockId: "photos", mediaType: "image/jpeg" });
+    expect(ok(await send(w, key, photo)).created).toBe(false);
+    expect(ok(await withFiles.heldDeedFormFiles(form(w), key)).map((f) => f.id)).toEqual([
+      first.file.id,
+    ]);
+    // Another opening of the form holds its own files.
+    expect(ok(await withFiles.heldDeedFormFiles(form(w), formKey()))).toEqual([]);
+    expect(codes(await send(w, key, Buffer.from("MZ\x90\x00not a photo")))).toEqual([
+      "file_type_not_accepted",
+    ]);
+    expect(codes(await send(w, key, jpeg(), { blockId: "donor-name" }))).toEqual(["unknown_block"]);
+    expect(codes(await send(w, key, jpeg(), { blockId: "nope" }))).toEqual(["unknown_block"]);
+    const staffSend = await withFiles.mayAddDeedFormFile(
+      as_(w, w.donors),
+      { siteId: w.site, templateId: w.templateId, formKey: key, blockId: "photos" },
+      {},
+    );
+    expect(codes(staffSend)).toEqual(["not_permitted"]);
+    const elsewhere = await withFiles.mayAddDeedFormFile(
+      form(w),
+      { siteId: w.otherSite, templateId: w.templateId, formKey: key, blockId: "photos" },
+      {},
+    );
+    expect(codes(elsewhere)).toEqual(["unknown_deed_template"]);
+    const tooBig = await withFiles.mayAddDeedFormFile(
+      form(w),
+      { siteId: w.site, templateId: w.templateId, formKey: key, blockId: "photos" },
+      { declaredBytes: 26 * 1024 * 1024 },
+    );
+    expect(codes(tooBig)).toEqual(["file_too_large"]);
+  });
+
+  it("takes at most the per-form number of files", async () => {
+    const w = await world();
+    const key = formKey();
+    for (let i = 0; i < DEED_FORM_FILES_PER_FORM; i++) ok(await send(w, key, jpeg(64)));
+    expect(codes(await send(w, key, jpeg(64)))).toEqual(["too_many_files"]);
+  });
+
+  it("joins the form's files to the signed form, for donor staff only, and refuses another form's", async () => {
+    const w = await world();
+    const key = formKey();
+    const photo = ok(await send(w, key, jpeg())).file;
+    const otherKey = formKey();
+    const stray = ok(await send(w, otherKey, jpeg())).file;
+    const input = (ids: string[], k = key) => ({
+      siteId: w.site,
+      templateId: w.templateId,
+      formKey: k,
+      answers: answers({ photos: ids }),
+    });
+    const before = await s.owner.rows<{ n: number }>(
+      sql`SELECT count(*)::integer AS n FROM public.deed_submissions`,
+    );
+    expect(codes(await withFiles.submitDeedForm(form(w), input([stray.id])))).toEqual([
+      "unknown_file",
+    ]);
+    expect(codes(await withFiles.submitDeedForm(form(w), input([photo.id], otherKey)))).toEqual([
+      "unknown_file",
+    ]);
+    const after = await s.owner.rows<{ n: number }>(
+      sql`SELECT count(*)::integer AS n FROM public.deed_submissions`,
+    );
+    expect(after).toEqual(before);
+    const taken = ok(await withFiles.submitDeedForm(form(w), input([photo.id])));
+    expect(ok(await withFiles.heldDeedFormFiles(form(w), key))).toEqual([]);
+    const listed = ok(await withFiles.listDeedSubmissionFiles(as_(w, w.donors), taken.id));
+    expect(listed.map((f) => [f.id, f.name, f.submissionId, f.scan])).toEqual([
+      [photo.id, "Invented photo.jpg", taken.id, "not_scanned"],
+    ]);
+    expect(codes(await withFiles.listDeedSubmissionFiles(as_(w, w.cataloger), taken.id))).toEqual([
+      "not_permitted",
+    ]);
+    const content = ok(
+      await withFiles.deedSubmissionFileContent(as_(w, w.donors), taken.id, photo.id, "download"),
+    );
+    expect(content.file.size).toBe(photo.size);
+    // A joined file stays with the signed form: not taken off, not expired.
+    expect(codes(await withFiles.removeDeedFormFile(form(w), key, photo.id))).toEqual([
+      "unknown_file",
+    ]);
+    await expect(
+      s.writer.execute(sql`DELETE FROM public.deed_form_files WHERE id = ${photo.id}::uuid`),
+    ).rejects.toThrow(/kept with it/);
+  });
+
+  it("takes a held file off, and expires files whose form ran out", async () => {
+    const w = await world();
+    const key = formKey();
+    const off = ok(await send(w, key, jpeg())).file;
+    const stays = ok(await send(w, key, jpeg())).file;
+    ok(await withFiles.removeDeedFormFile(form(w), key, off.id));
+    expect(ok(await withFiles.heldDeedFormFiles(form(w), key)).map((f) => f.id)).toEqual([
+      stays.id,
+    ]);
+    expect(await withFiles.expireDeedFormFiles()).toBe(0);
+    expect(await later.expireDeedFormFiles()).toBeGreaterThanOrEqual(1);
+    expect(ok(await withFiles.heldDeedFormFiles(form(w), key))).toEqual([]);
+    const removed = await s.owner.rows<{ kind: string }>(sql`
+      SELECT kind FROM public.deed_form_file_events WHERE file_id = ${stays.id}::uuid
+      ORDER BY occurred_at`);
+    expect(removed.map((r) => r.kind)).toEqual(["placing", "attached", "removed"]);
+  });
+
+  it("is read by no public reader", async () => {
+    await expect(s.reader.rows(sql`SELECT count(*) FROM public.deed_form_files`)).rejects.toThrow(
+      /permission denied/,
+    );
   });
 });

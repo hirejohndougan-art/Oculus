@@ -37,8 +37,12 @@ import {
   accessionOfOrganization,
   deedSigningTime,
   insertDeedSubmission,
+  isFormKey,
+  joinDeedFormFiles,
   listDeedFormLanguages,
   listDeedSubmissions,
+  listHeldDeedFormFiles,
+  lockOrganizationFiles,
   readDeedFormSource,
   readDeedSubmission,
   readDeedTemplateVersion,
@@ -266,7 +270,16 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
     submitDeedForm(context, input) {
       return run("submitDeedForm", context, async (tx, who) => {
         if (who.actor !== DEED_FORM_ACTOR) return NOT_PERMITTED();
-        if (!hasOnly(input, ["siteId", "templateId", "answers", "clientAddress", "userAgent"])) {
+        if (
+          !hasOnly(input, [
+            "siteId",
+            "templateId",
+            "answers",
+            "clientAddress",
+            "userAgent",
+            "formKey",
+          ])
+        ) {
           return refusal([], "invalid_request", "A form is { siteId, templateId, answers }.");
         }
         const siteId = own(input, "siteId");
@@ -290,6 +303,37 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
             ok: false,
             issues: answers.issues.map((i) => issue(["answers", ...i.path], i.code, i.message)),
           };
+        }
+        // Files answered (T-067c2c1, D-158): each one held for this opening of
+        // the form (its seal's key), this site, template and file block.
+        const formKey = own(input, "formKey");
+        const fileIds: string[] = [];
+        // Under the file lock, so a held file can't expire or be taken off meanwhile.
+        if (isFormKey(formKey)) await lockOrganizationFiles(tx, who.organizationId);
+        const held = isFormKey(formKey)
+          ? await listHeldDeedFormFiles(tx, who.organizationId, formKey)
+          : [];
+        for (const block of template.value.sections.flatMap((s) => s.blocks)) {
+          if (block.type !== "file") continue;
+          const ids = answers.value[block.id];
+          if (!Array.isArray(ids)) continue;
+          for (const fileId of ids as unknown[]) {
+            const found = held.find(
+              (f) =>
+                f.id === fileId &&
+                f.blockId === block.id &&
+                f.siteId === siteId &&
+                f.templateId === templateId,
+            );
+            if (found === undefined) {
+              return refusal(
+                ["answers", block.id],
+                "unknown_file",
+                "A file sent with this form has expired or was taken off. Send it again.",
+              );
+            }
+            fileIds.push(found.id);
+          }
         }
         const signedAt = await deedSigningTime(tx);
         const linked = linkedAnswers(template.value, answers.value);
@@ -341,6 +385,17 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
           userAgent: typeof agent === "string" ? agent.slice(0, 500) : null,
           digest,
         });
+        if (fileIds.length > 0 && isFormKey(formKey)) {
+          const joined = await joinDeedFormFiles(tx, who.organizationId, {
+            formKey,
+            siteId,
+            templateId,
+            submissionId: id,
+            fileIds,
+          });
+          // Checked above under the file lock: a mismatch is a bug, not a race.
+          if (joined !== fileIds.length) throw new Error("A donor's file couldn't be joined.");
+        }
         return { ok: true, value: Object.freeze({ id, digest, signedAt }) };
       });
     },
