@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:04 CT — W5 — T-078 Decision: private records answer as 404; the restricted page is for whole sites or areas
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-078 (ccd6fd0): D-133; a public-api test for records withdrawn or deleted after being public (body and headers equal to the unknown path's 404). No code change needed: the public record route and OAI-PMH already behave this way.
+- Decisions: D-133 (John's decision 1 of the design notes)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); public-api tests 12 passed, lint, typecheck
+- Next: Stage 2 review of T-078; T-019d2 (W2) should follow D-133's password-page rule. For John: nothing new.
+
 ## 2026-11-30 03:02 CT — W4 (sprint) — T-066a Deed scans: storage, service and staff API
 - Result: built, not reviewed (branch autopilot/T-066a, d0751b2, on autopilot/T-018b); T-066 split into T-066a to T-066c
 - What changed: migration 0075 (`accession_files`, `accession_file_events`, the `stored_contents` and `stored_content_events` views, `stored_content_kept` keeping deed scans); db accession-files.ts; service operations to attach, list, read and remove an accession's files and the item's `deedOfGift` panel; staff API routes; quotas, virus scans and the purge count both kinds of file.
