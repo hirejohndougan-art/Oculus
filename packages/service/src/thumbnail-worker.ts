@@ -6,8 +6,8 @@
  * - **The format is told, never guessed.** Each decoder is called only for
  *   the type Oculus sniffed when the file was stored (D-086), and only for
  *   JPEG (jpeg-js, BSD-3-Clause), PNG (pngjs, MIT), GIF (omggif, MIT) and
- *   WebP (@jsquash/webp, Apache-2.0: libwebp's decoder, BSD-3-Clause,
- *   built to WebAssembly; loaded from its own file, never fetched). The
+ *   WebP (libwebp 1.6.0's decoder, BSD-3-Clause, built to WebAssembly
+ *   here: vendor/libwebp, S-057; loaded from its own file, never fetched). The
  *   bytes must start with that format's signature; nothing is
  *   auto-detected. Every other type gets no thumbnail.
  * - **Every decode is planned first** (`planDecode`): the file walked
@@ -1230,10 +1230,10 @@ export function planDecode(format: string, bytes: Uint8Array, limits: ImageLimit
       extra += width * height * (alpha.compression === 1 ? 5 : 1);
     }
     const { body } = layout;
-    // libwebp here is 1.1.0, before 1.3.2's fix for CVE-2023-4863 (a
-    // crafted prefix code overflowing its tables): every code of every
-    // group is read and must be complete (or one symbol) before libwebp
-    // sees the stream, so the tables never pass kTableSize.
+    // libwebp here is 1.6.0 (S-057), past 1.3.2's fix for CVE-2023-4863 (a
+    // crafted prefix code overflowing its tables); every code of every
+    // group is still read and must be complete (or one symbol) before
+    // libwebp sees the stream, so the tables never pass kTableSize.
     const stream = layout.lossless
       ? { start: layout.frameStart + 5, end: layout.frameEnd }
       : alpha?.compression === 1
@@ -1378,28 +1378,103 @@ export function viewDimensions(
   return imageDimensions(format, bytes);
 }
 
-/** libwebp's decoder (@jsquash/webp), loaded once per worker from its own files. */
-type WebpDecode = (data: ArrayBuffer) => Promise<{
+/** libwebp's decoder (vendor/libwebp, S-057), loaded once per worker from its own file. */
+type WebpDecode = (data: Uint8Array) => {
   readonly width: number;
   readonly height: number;
-  readonly data: Uint8ClampedArray;
-}>;
+  readonly data: Uint8Array;
+};
 let webpDecoder: Promise<WebpDecode> | undefined;
+
+/**
+ * Oculus's own WebAssembly build of libwebp 1.6.0's decoder (S-057, D-125;
+ * `vendor/libwebp/build.sh`, its SHA-256 pinned in README.md and checked by
+ * a test). The same path from the source and the build.
+ */
+export const WEBP_WASM = fileURLToPath(new URL("../vendor/libwebp/webp_dec.wasm", import.meta.url));
+
+/** The oldest libwebp decoder allowed: 1.3.2 fixed CVE-2023-4863. */
+export const WEBP_DECODER_MIN_VERSION = 0x010302;
+
+/** What vendor/libwebp/oculus_webp.c exports. */
+interface WebpExports {
+  readonly memory: { readonly buffer: ArrayBuffer };
+  _initialize(): void;
+  oculus_alloc(size: number): number;
+  oculus_free(pointer: number): void;
+  oculus_decoder_version(): number;
+  oculus_width(): number;
+  oculus_height(): number;
+  oculus_decode_rgba(data: number, size: number, out: number): number;
+}
+
 /** Node's WebAssembly (the project's type library has no DOM types). */
 const wasm = (
-  globalThis as unknown as { WebAssembly: { compile(bytes: Uint8Array): Promise<object> } }
+  globalThis as unknown as {
+    WebAssembly: {
+      compile(bytes: Uint8Array): Promise<object>;
+      instantiate(module: object, imports: object): Promise<{ exports: unknown }>;
+    };
+  }
 ).WebAssembly;
+
+/** libwebp's VP8_STATUS_OUT_OF_MEMORY. */
+const WEBP_OUT_OF_MEMORY = 1;
+
+/** A new instance of the decoder, its version checked. */
+export async function instantiateWebp(file: string = WEBP_WASM): Promise<WebpExports> {
+  const { randomFillSync } = await import("node:crypto");
+  let memory: { readonly buffer: ArrayBuffer } | undefined;
+  const { exports } = await wasm.instantiate(await wasm.compile(readFileSync(file)), {
+    // Its only import: wasi-libc seeds its allocator's check value once.
+    wasi_snapshot_preview1: {
+      random_get(pointer: number, length: number): number {
+        if (memory === undefined) return 8; // EBADF: nothing to fill yet
+        randomFillSync(new Uint8Array(memory.buffer, pointer, length));
+        return 0;
+      },
+    },
+  });
+  const decoder = exports as WebpExports;
+  memory = decoder.memory;
+  decoder._initialize();
+  if (decoder.oculus_decoder_version() < WEBP_DECODER_MIN_VERSION) {
+    throw new Error("libwebp decoder older than 1.3.2");
+  }
+  return decoder;
+}
 
 function loadWebp(): Promise<WebpDecode> {
   webpDecoder ??= (async () => {
-    const folder = dirname(load.resolve("@jsquash/webp/package.json"));
-    const module = (await import(pathToFileURL(join(folder, "decode.js")).href)) as {
-      init(wasm: object): Promise<void>;
-      default: WebpDecode;
+    // The WebAssembly is compiled from Oculus's own file: nothing is fetched.
+    const decoder = await instantiateWebp();
+    return (data: Uint8Array) => {
+      const input = decoder.oculus_alloc(data.length);
+      const slot = input === 0 ? 0 : decoder.oculus_alloc(4);
+      if (slot === 0) {
+        decoder.oculus_free(input);
+        throw new Error("could not allocate the WebP's input");
+      }
+      try {
+        new Uint8Array(decoder.memory.buffer, input, data.length).set(data);
+        const status = decoder.oculus_decode_rgba(input, data.length, slot);
+        if (status === WEBP_OUT_OF_MEMORY) throw new Error("out of memory");
+        if (status !== 0) throw new ImageRefused("decode");
+        const pixels = new DataView(decoder.memory.buffer).getUint32(slot, true);
+        const width = decoder.oculus_width();
+        const height = decoder.oculus_height();
+        try {
+          // A copy out of WebAssembly memory, which the next decode reuses.
+          const rgba = new Uint8Array(decoder.memory.buffer, pixels, width * height * 4).slice();
+          return { width, height, data: rgba };
+        } finally {
+          decoder.oculus_free(pixels);
+        }
+      } finally {
+        decoder.oculus_free(slot);
+        decoder.oculus_free(input);
+      }
     };
-    // The WebAssembly is compiled from the package's own file: nothing is fetched.
-    await module.init(await wasm.compile(readFileSync(join(folder, "codec/dec/webp_dec.wasm"))));
-    return module.default;
   })();
   return webpDecoder;
 }
@@ -1452,15 +1527,16 @@ export async function decodeAny(
   if (format !== "image/webp") return decodeImage(format, bytes, limits, check);
   const plan = check === "planned" ? planDecode(format, bytes, limits) : undefined;
   const body = check === "planned" ? walkWebp(bytes).body : bytes;
-  let image: Awaited<ReturnType<WebpDecode>>;
+  let image: ReturnType<WebpDecode>;
   // The decoder failing to load says nothing about the file.
   const decode = await loadWebp().catch((error: unknown) => {
     throw new Unavailable(error);
   });
   try {
-    // A copy of its own (a Buffer's slice would share its pool): never the caller's buffer.
-    image = await decode(Uint8Array.from(body).buffer);
+    image = decode(body);
   } catch (error) {
+    // A trap may leave the decoder's heap half-changed: the next decode gets a new one.
+    if (!(error instanceof ImageRefused)) webpDecoder = undefined;
     if (transient(error)) throw error;
     throw new ImageRefused("decode");
   }
