@@ -110,6 +110,8 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | Number | Reserved by | For |
 |---|---|---|
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
+| migration 0127 | W15 | T-059c2's review: its migration 0077 renumbered above main's highest and every reservation |
+| S-096, S-097 | W15 | T-059c2's review: S-096 the staff-only mark of imported units shown in the admin and checked at publish; S-097 large EAD imports as a background job |
 | T-089 | John's answers (2026-11-30, W1) | Deed form's own wording in the template's language |
 | migration 0097, D-158, T-067c2c1 and T-067c2c2 | W1 | T-067c2c |
 | migration 0099, D-160, T-067d1 and T-067d2 | W1 | T-067d |
@@ -140,7 +142,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0080, D-137, T-035a and T-035b | W4 | T-035 (D-137 merged to main with T-035a, 2026-11-30; its migration is **0120** on main, renumbered at the merge, see below) |
 | migration 0081, D-138 | W1 | T-079c (both used, on autopilot/T-079c) |
 | D-139, T-069a to T-069g | W5 | T-069 (D-139 used, on autopilot/T-069a) |
-| migration 0082, D-140, T-035b1 and T-035b2 | W4 | T-035b |
+| migration 0082, D-140, T-035b1 and T-035b2 | W4 | T-035b (D-140 merged to main with T-035b1, 2026-11-30; its migration is **0121** on main, renumbered at the merge, see below) |
 | D-143 | W3 | T-069g (used, on autopilot/T-069g) |
 | migration 0083, D-144 | W3 | S-073 (used, on autopilot/S-073) |
 | migration 0088, S-075 | W3 | S-074 (0088 used, on autopilot/S-074; S-075 its follow-up task) |
@@ -172,7 +174,8 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0108, D-172, T-088f1 and T-088f2 | W9 | T-088f (0108 and D-172 used, on autopilot/T-088f) |
 | migration 0109, D-173, T-088h1 to T-088h3 | W10 | T-088h |
 | migration 0115, D-177, T-088g2 | W9 | T-088g (0115 and D-177 used, on autopilot/T-088g; T-088g2 filed: popups once per visitor, needs John) |
-| migration 0122 | W17 | S-054d's renumbering (was 0059) |
+| migration 0126 | W17 | S-065's renumbering (was 0066) |
+| migration 0122 | W17 | S-054d's renumbering (was 0059; used, merged) |
 | D-178, S-078 | W7 | T-088j3 (S-078: leave locked sites' events out once T-080f2 merges) |
 | S-081 | W10 | the database refuses an identifier change without a version (from S-061's review; filed on integrate-S-061) |
 | S-083 | W16 | S-059a's review: the accession list's paging and cost for someone on some sites, and `duplicate_number` across sites (S-081 is listed twice above, by W14 and by W10: whichever merges second renumbers) |
@@ -180,16 +183,20 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-091 | W12 | T-019d1's review: the whole site's wait after right passwords; rehashing the site's hash |
 | migration 0123, S-092 | W10 | S-061's renumbering (was 0068; main passed it); S-092 the database refusing an identifier change without a version (from S-061's review) |
 | migration 0125 (was 0118, was 0071; 0118 released, unused), S-084 | W14 (second session) | S-040a's review (renumbered again when main reached 0120 first): main reached 0076 before S-040a merged, so its migration moves above main's highest and every reservation (step 2), and it now also redefines `public_record_files` (0076) to carry the released mark; S-084: follow-ups for released files |
+| S-095 | W12 | T-066a and S-059b's review: deed scans' follow-ups |
 | migration 0124 (was 0075) | W12 | T-066a's review: main passed 0075, so its deed-scan migration moves above main's highest and every reservation |
 | migration 0119 (was 0070) | W12 | T-018b's review: main reached 0117 before T-018b merged, so its loans migration moves above main's highest and every reservation. Used: on main as `0119_loans.sql`. Branches built on autopilot/T-018b (T-066a and what follows it) still name `0070_loans.sql`: merging main renames it |
 | S-085, S-086 | W13 (second session) | T-035a's review: the approval step in the admin (S-085, filed on integrate-T-035a); T-035b1's review's follow-ups (S-086) |
 | S-089 | W19 | T-058c3's review: the IIIF routes' follow-ups (cancelling decodes, remembering failures, tiles' own rate bucket and caching) |
+| migration 0128 (was 0083) | W19 | S-073's review: main has passed 0083, so its migration moves above main's highest and every reservation |
 | S-090 | W16 | T-069g's review: the paper deed form's follow-ups (the organization's signature on paper, a tagged PDF, fonts for other scripts) |
 | S-087 | W11 | T-069b's review: points in the starter deed wording for the attorney's review (needs John) |
 | Q-14 | W13 | T-078's review: OAI-PMH's deleted headers and D-133 (for John) |
 | S-094, S-095 | W13 | S-043b's review: one read's long JS ending other reads' connections; OAI-PMH skips while the whole database is slow |
 | S-088 | W18 | S-034c's review: the settings check's limits and per-database pruning (filed) |
 | migration 0120 (was 0080), migration 0121 (was 0082) | W13 (second session) | T-035a's and T-035b1's reviews: main reached 0117 before T-035a merged, so both move above main's highest and every reservation (step 2); T-035b2 and T-049, built on them, follow |
+| S-094 | W18 | S-060's review: the restore's sign-out window, and the smaller notes |
+| S-098 | W13 (second session) | T-049's review: show what a proposed change changes before it is approved |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
