@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 02:43 CT — W4 (sprint) — S-034f Desktop: check the Edge app window on a real Windows 11
+- Result: built, not reviewed (checklist only; branch autopilot/S-034f, 0555278)
+- What changed: DESKTOP.md gains a six-step checklist for a real Windows 11 computer (first-run profile, closing promptly with Startup boost and background apps on, beside an everyday Edge, Alt+F4 and taskbar close, a restart).
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); docs only, Prettier clean
+- Next: whatever is ready. **For John:** someone needs to run the checklist on a Windows 11 PC; a sandbox can't.
+
 ## 2026-11-30 02:42 CT — W4 (sprint) — S-034d Desktop: pgpass read by Oculus, and leftover roles from an interrupted `desktop:database`
 - Result: built, not reviewed (branch autopilot/S-034d, 1709126)
 - What changed: `passwordFromEnvironment` (packages/db/src/password-file.ts) gives the driver PGPASSWORD or the pgpass file's first matching line (pgpass module's parser; pg's deprecated path, and its last-match quirk, no longer used); `desktop:database` recognises an unfinished earlier run's empty roles and database and, on `yes`, removes them and starts again.
