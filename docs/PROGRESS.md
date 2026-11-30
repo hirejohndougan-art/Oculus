@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:08 CT — W14b — S-069a EAD reader: later versions, EAD 1.0, a wrong encoding label and descgrp
+- Result: built, not reviewed (branch autopilot/S-069a, df717d2)
+- What changed: core only. A namespace like `https://archivists.org/ns/ead/v4` is refused as an unsupported version; a UTF-8 file whose first line says UTF-16 gets a plain message (`encoding_mismatch`); an EAD 1.0 file is read by the 2002 rules with an `ead_1_0` warning; the notes inside EAD 2002's `descgrp` are read as the unit's own, a staff-only group's notes kept staff-only. S-069 split: the rest is S-069b.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (build only) · core 3,169 passed, typecheck, lint, Prettier
+- Next: review S-069a (light); S-072 once S-040a is merged.
+
 ## 2026-11-30 16:57 CT — F4 — S-081 Downloads: the staff cap counted from the check, and T-058a's smaller notes (built, Stage 2)
 - Result: done (built, reviewed and merged by F4; John, 2026-11-30 15:39 CT: not-started fixes are built and finished now)
 - What changed: staff downloads count against the session and the person from the check until the reply is over, so a burst can't pass the caps; a count is freed when the request ends mid-handler and when anything throws before the stream is handed over; the public route gives the files folder 10 seconds to check a copy; a reply's deadline follows its size at the minimum rate (a stalled reader of a small file no longer holds it for 2 hours); the public cap is 8 an address and settable with `OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS`; the rate's constants live in download-limits.ts and the record route uses `fault`. Branch integrate-S-081 (autopilot/S-081 with main).
