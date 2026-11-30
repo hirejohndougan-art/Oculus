@@ -6,7 +6,7 @@
 // check: 0040 widens second_step_throttles' key check and 0050 adds its counts, 0043 rebuilds
 // record_shares' states and foreign keys and adds the records triggers, 0049
 // adds columns and checks to system_events, 0055 adds a column to
-// second_step_alerts, and 0066 adds append-only guards.
+// second_step_alerts, and 0126 adds append-only guards.
 //
 // The last test lists every later file that changes an existing table
 // (ALTER TABLE … ADD, DROP, ALTER or RENAME; UPDATE; DELETE FROM): a new one

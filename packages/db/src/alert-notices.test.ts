@@ -234,7 +234,7 @@ describe("sendSecondStepAlertNotices", () => {
         ENABLE ALWAYS TRIGGER second_step_alert_notices_check_new`);
       await q.execute(sql`ALTER TABLE public.second_step_alert_notices
         ENABLE ALWAYS TRIGGER second_step_alert_notices_no_change`);
-      // 0066's guards (S-065), put back as the migration left them.
+      // 0126's guards (S-065), put back as the migration left them.
       await q.execute(sql`ALTER TABLE public.second_step_alert_notices
         ENABLE ALWAYS TRIGGER second_step_alert_notices_append_only`);
       await q.execute(sql`ALTER TABLE public.second_step_alert_notices

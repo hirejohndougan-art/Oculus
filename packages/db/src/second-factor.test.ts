@@ -1226,7 +1226,7 @@ describe("after a reset, only the emailed token lets anyone set up again (second
           SELECT public.second_step_token_required(${person.userId}::uuid) AS r`)
       )[0]?.r;
     expect(await required()).toBe(true);
-    // As the owner (the writer has no DELETE), with 0066's guard off just
+    // As the owner (the writer has no DELETE), with 0126's guard off just
     // for that (S-065): the pass goes, the token stays.
     await db.transaction(async (q) => {
       await q.execute(

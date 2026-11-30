@@ -15,8 +15,9 @@
 -- The last two reference users (and alerts or factors) ON DELETE CASCADE.
 -- Nothing in Oculus deletes a user, an alert or a factor, and a cascade now
 -- stops at these rows, as it already did at people_events: a person's sign-in
--- history is kept. Numbered 0066, above main's 0058 and every number
--- reserved on the work board.
+-- history is kept. Written as 0052, then 0066; renumbered 0126 at its
+-- review (W17, 2026-11-30), above main's migrations and the sprint's
+-- reservations.
 
 CREATE FUNCTION public.append_only_guard() RETURNS trigger
 LANGUAGE plpgsql
