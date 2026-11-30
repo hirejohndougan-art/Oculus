@@ -347,4 +347,27 @@ describe("EAD import through the service", () => {
       code: "42501",
     });
   });
+
+  it("keeps the recorded import as it was: no change, no removal, its hash its content's", async () => {
+    await ready();
+    const w = await world();
+    const done = ok(await service.importEad(at(w, w.cataloger), input()));
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_imports SET original_name = 'other.xml'
+                          WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    await expect(
+      s.owner.execute(sql`DELETE FROM public.ead_imports WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    await expect(
+      s.writer.execute(sql`DELETE FROM public.ead_imports WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ code: "42501" });
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.ead_imports (organization_id, id, sha256, byte_size, content,
+          original_name, unit_count, top_record_id, as_copy, created_by)
+        VALUES (${w.org}::uuid, gen_random_uuid(), ${"0".repeat(64)}, 3, '\x616263'::bytea,
+          'x.xml', 1, ${done.topRecordId}::uuid, false, 'system:test')`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_sha256_content" });
+  });
 });

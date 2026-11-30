@@ -174,7 +174,7 @@ export async function planFromInput(
   input: CheckedImportInput,
 ): Promise<ServiceResult<{ plan: EadImportPlan; template: FieldTemplate }>> {
   const stored = await readTemplate(tx, organizationId, input.templateKey);
-  if (stored === undefined || !stored.ok) {
+  if (!stored?.ok) {
     return refusal(["templateKey"], "unknown_template", "The organization has no such template.");
   }
   const read = readEad(input.content);
