@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:28 CT — W8 (Stage 2b) — S-111 Quarantined deed scans: list and release them too.
+- Result: built, not reviewed
+- What changed: branch autopilot/S-111, last commit 7bbd8bc1; base: main; tests run: api staff-api.file-scans.release (9, 1 new; it fails without the fix), file-scanning, file-scans, deed-files, db file-scans (40 passed), admin FileScans (11, 1 new); typecheck, lint, Prettier. Quarantined contents are found and sized through stored_contents (every stored kind), deed scans listed by accession and number, other holders counted; system managers only. For the reviewer: the listing's deed-scan names are private (donor files) but the panel is system managers only (D-148 lets them see every site).
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 
 
 ## 2026-11-30 17:28 CT — W19 — T-084a Site Design: the screen, and its Themes and Theme settings tabs (review stopped by Stage 2b)
