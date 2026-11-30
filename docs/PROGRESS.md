@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:28 CT — build run — S-093 Tests that decode real AC data in subsampled and progressive JPEGs at 1/8
+- Result: built, not reviewed (handed to the merge trains: light review and full gate done, but Stage 2b began before the merge)
+- What changed: autopilot/S-093 (3922ca8d), integrate-S-093 (2caf953e, with main): seven invented JPEGs with real AC data and libjpeg-turbo's own 1/8 decodes, checked in as base64 (packages/service/src/jpeg-dc.fixtures.ts; the Pillow script that made them beside it), and a test that `decodeJpegDc` matches every pixel within 1 level. It catches two mutations of the sequential AC skip that every earlier T-074a test let through.
+- Decisions: none (tests only)
+- Review: light (tests only): own bug check by mutation; no independent subagent (light review)
+- Gate: PASS on integrate-S-093 · tests_passing 6056 (main's floor 6039) · npm audit clean. Not merged: SPRINT.md moved to Stage 2b at 17:16 CT, so the trains merge it from integrate-S-093; baseline not raised here
+- Next: the trains merge integrate-S-093; the build run takes the next not-started task (Stage 2b, step 3) or, once Stage 3 starts, docs/REVIEW-LATER.md from the top
+
 ## 2026-11-30 17:28 CT — W8 (Stage 2b) — S-111 Quarantined deed scans: list and release them too.
 - Result: built, not reviewed
 - What changed: branch autopilot/S-111, last commit 7bbd8bc1; base: main; tests run: api staff-api.file-scans.release (9, 1 new; it fails without the fix), file-scanning, file-scans, deed-files, db file-scans (40 passed), admin FileScans (11, 1 new); typecheck, lint, Prettier. Quarantined contents are found and sized through stored_contents (every stored kind), deed scans listed by accession and number, other holders counted; system managers only. For the reviewer: the listing's deed-scan names are private (donor files) but the panel is system managers only (D-148 lets them see every site).
