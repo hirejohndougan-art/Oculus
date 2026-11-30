@@ -111,6 +111,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 |---|---|---|
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
 | migration 0127 | W15 | T-059c2's review: its migration 0077 renumbered above main's highest and every reservation |
+| S-096, S-097 | W15 | T-059c2's review: S-096 the staff-only mark of imported units shown in the admin and checked at publish; S-097 large EAD imports as a background job |
 | T-089 | John's answers (2026-11-30, W1) | Deed form's own wording in the template's language |
 | migration 0097, D-158, T-067c2c1 and T-067c2c2 | W1 | T-067c2c |
 | migration 0099, D-160, T-067d1 and T-067d2 | W1 | T-067d |
