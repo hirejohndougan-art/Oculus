@@ -748,6 +748,7 @@ export {
 export {
   iiifImageRequest,
   iiifImageInformation,
+  iiifListed,
   IIIF_OUTPUT_LIMITS,
   IIIF_TILE_WIDTH,
 } from "./iiif-image.js";
