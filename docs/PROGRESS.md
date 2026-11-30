@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:55 CT — W7 — T-088j3 Events: importing another site's published events (D-028)
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: `GET /api/sites/:id/events/importable` (other sites' published, coming events, any organization: content plus site and organization names only) and `POST /api/sites/:id/events/import` (a draft copy noting where it came from). S-078 filed: leave locked sites' events out once T-080f2 merges. Branch autopilot/T-088j3 (8245f6e8), base autopilot/T-088j1.
+- Decisions: D-178
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api staff-api.news, staff-api, db migrate, service; typecheck, lint, Prettier clean
+- For John: D-178 chose two things D-028 left open: ended events aren't offered, and an import arrives as a draft. Easy to change if you'd rather.
+- Next: the next ready task
+
 ## 2026-11-30 11:52 CT — W10 — T-088h1 Forms: the decision, form blocks and submissions in core, storage and the service
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: split T-088h into h1 to h3. A `form` page block (contact, research request, donation offer, each with fixed fields) and core's check of visitors' answers; migration 0109 `public_submissions` (staff-only, what was sent never changes); the service takes a submission for a live page's form as `system:public-form` within a per-site daily cap, and lists, reads and marks them for the site's managers. Branch autopilot/T-088h1 (63bb0449), base autopilot/T-081b.
