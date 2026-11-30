@@ -17,9 +17,10 @@ import {
   type FieldTemplate,
   type FieldValue,
   type RecordId,
-  type TemplateLookup,
+  type TemplateRegistry,
   newOrganizationId,
 } from "./index.js";
+import { registryOf } from "./template-registry.fixtures.js";
 import { accessionsFor } from "./public-output.fixtures.js";
 import { cpuClock, hangGuard } from "./cpu-time.fixtures.js";
 
@@ -42,6 +43,7 @@ function unit(
     title,
     level,
     organizationId: ORG,
+    templateKey: "archive",
     createdAt: T,
     updatedAt: T,
     fields,
@@ -92,10 +94,35 @@ const ARCHIVE = template([
   field({ key: "donor_note", label: "Donor note", visibility: "staff" }),
 ]);
 
-const all =
-  (t: FieldTemplate): TemplateLookup =>
-  () =>
-    t;
+/** The registry of one template, for records that name it (all of them, by default). */
+const all = (t: FieldTemplate): TemplateRegistry => registryOf(t);
+
+/**
+ * Has each of `records` name the template `pick` gives it (a template object
+ * whose key another one already uses gets its own key), and gives their
+ * registry: how tests give different units different templates (T-012b).
+ */
+function keyed(
+  records: readonly CatalogRecord[],
+  pick: (r: CatalogRecord) => FieldTemplate,
+): TemplateRegistry {
+  const keys = new Map<FieldTemplate, string>();
+  const used = new Set<string>();
+  const list: FieldTemplate[] = [];
+  for (const r of records) {
+    const t = pick(r);
+    let key = keys.get(t);
+    if (key === undefined) {
+      key = t.key;
+      for (let n = 2; used.has(key); n += 1) key = `${t.key}-${String(n)}`;
+      keys.set(t, key);
+      used.add(key);
+      list.push({ ...t, key, label: key });
+    }
+    (r as { templateKey: string }).templateKey = key;
+  }
+  return registryOf(...list);
+}
 
 function ok(result: ReturnType<typeof effectiveRecord>): EffectiveRecord {
   if (!result.ok) throw new Error(JSON.stringify(result.issues));
@@ -292,8 +319,9 @@ describe("which fields inherit", () => {
     const childT = template([field({ key: "creator", inherited: false })], "child");
     const fonds = unit("F", "fonds", undefined, { creator: "A" });
     const item = unit("I", "item", fonds);
-    const lookup: TemplateLookup = (r) => (r.id === item.id ? childT : parentT);
-    const e = ok(effectiveRecord(item.id, [item, fonds], lookup));
+    const lookup = (list: CatalogRecord[]) =>
+      keyed(list, (r) => (r.id === item.id ? childT : parentT));
+    const e = ok(effectiveRecord(item.id, [item, fonds], lookup([item, fonds])));
     expect(e.fields).toEqual({});
   });
 
@@ -301,8 +329,9 @@ describe("which fields inherit", () => {
     const parentT = template([field({ key: "creator", inherited: false })], "parent");
     const fonds = unit("F", "fonds", undefined, { creator: "A" });
     const item = unit("I", "item", fonds);
-    const lookup: TemplateLookup = (r) => (r.id === item.id ? ARCHIVE : parentT);
-    const e = ok(effectiveRecord(item.id, [item, fonds], lookup));
+    const lookup = (list: CatalogRecord[]) =>
+      keyed(list, (r) => (r.id === item.id ? ARCHIVE : parentT));
+    const e = ok(effectiveRecord(item.id, [item, fonds], lookup([item, fonds])));
     expect(e.fields).toEqual({});
   });
 
@@ -311,8 +340,9 @@ describe("which fields inherit", () => {
     const fonds = unit("F", "fonds", undefined, { creator: "A" });
     const series = unit("S", "series", fonds, { creator: "left over" });
     const item = unit("I", "item", series);
-    const lookup: TemplateLookup = (r) => (r.id === series.id ? bare : ARCHIVE);
-    const e = ok(effectiveRecord(item.id, [item, series, fonds], lookup));
+    const lookup = (list: CatalogRecord[]) =>
+      keyed(list, (r) => (r.id === series.id ? bare : ARCHIVE));
+    const e = ok(effectiveRecord(item.id, [item, series, fonds], lookup([item, series, fonds])));
     // The series' left-over value doesn't count; the fonds' value comes through.
     expect(e.fields.creator).toBe("A");
     expect(entry(e, "creator")?.from.id).toBe(fonds.id);
@@ -323,8 +353,9 @@ describe("which fields inherit", () => {
     const fonds = unit("F", "fonds", undefined, { creator: "A" });
     const series = unit("S", "series", fonds);
     const item = unit("I", "item", series);
-    const lookup: TemplateLookup = (r) => (r.id === series.id ? stop : ARCHIVE);
-    const e = ok(effectiveRecord(item.id, [item, series, fonds], lookup));
+    const lookup = (list: CatalogRecord[]) =>
+      keyed(list, (r) => (r.id === series.id ? stop : ARCHIVE));
+    const e = ok(effectiveRecord(item.id, [item, series, fonds], lookup([item, series, fonds])));
     expect(e.fields).toEqual({});
   });
 
@@ -332,16 +363,18 @@ describe("which fields inherit", () => {
     const bare = template([field({ key: "type" })], "bare");
     const fonds = unit("F", "fonds", undefined, { creator: "left over" });
     const item = unit("I", "item", fonds);
-    const lookup: TemplateLookup = (r) => (r.id === fonds.id ? bare : ARCHIVE);
-    expect(ok(effectiveRecord(item.id, [item, fonds], lookup)).fields).toEqual({});
+    const lookup = (list: CatalogRecord[]) =>
+      keyed(list, (r) => (r.id === fonds.id ? bare : ARCHIVE));
+    expect(ok(effectiveRecord(item.id, [item, fonds], lookup([item, fonds]))).fields).toEqual({});
   });
 
   it("not between fields of a different kind, with a note", () => {
     const parentT = template([field({ key: "creator", kind: "long_text" })], "parent");
     const fonds = unit("F", "fonds", undefined, { creator: "A" });
     const item = unit("I", "item", fonds);
-    const lookup: TemplateLookup = (r) => (r.id === item.id ? ARCHIVE : parentT);
-    const e = ok(effectiveRecord(item.id, [item, fonds], lookup));
+    const lookup = (list: CatalogRecord[]) =>
+      keyed(list, (r) => (r.id === item.id ? ARCHIVE : parentT));
+    const e = ok(effectiveRecord(item.id, [item, fonds], lookup([item, fonds])));
     expect(e.fields).toEqual({});
     expect(e.notes[0]?.code).toBe("incompatible_field");
     expect(e.notes[0]?.message).toBe(
@@ -354,8 +387,9 @@ describe("which fields inherit", () => {
     const fonds = unit("F", "fonds", undefined, { creator: "A" });
     const series = unit("S", "series", fonds);
     const item = unit("I", "item", series);
-    const lookup: TemplateLookup = (r) => (r.id === series.id ? middleT : ARCHIVE);
-    const e = ok(effectiveRecord(item.id, [item, series, fonds], lookup));
+    const lookup = (list: CatalogRecord[]) =>
+      keyed(list, (r) => (r.id === series.id ? middleT : ARCHIVE));
+    const e = ok(effectiveRecord(item.id, [item, series, fonds], lookup([item, series, fonds])));
     expect(e.fields).toEqual({});
     expect(e.notes.map((n) => [n.code, n.path])).toEqual([
       ["incompatible_field", ["fields", "creator"]],
@@ -368,8 +402,9 @@ describe("which fields inherit", () => {
     const fonds = unit("F", "fonds", undefined, { creator: "A" });
     const series = unit("S", "series", fonds);
     const item = unit("I", "item", series);
-    const lookup: TemplateLookup = (r) => (r.id === series.id ? middleT : ARCHIVE);
-    const e = ok(effectiveRecord(item.id, [item, series, fonds], lookup));
+    const lookup = (list: CatalogRecord[]) =>
+      keyed(list, (r) => (r.id === series.id ? middleT : ARCHIVE));
+    const e = ok(effectiveRecord(item.id, [item, series, fonds], lookup([item, series, fonds])));
     expect(e.fields).toEqual({});
     expect(e.notes[0]?.code).toBe("incompatible_field");
   });
@@ -381,8 +416,9 @@ describe("which fields inherit", () => {
     );
     const fonds = unit("F", "fonds", undefined, { subjects: { label: "Railroads" } });
     const item = unit("I", "item", fonds);
-    const lookup: TemplateLookup = (r) => (r.id === item.id ? ARCHIVE : parentT);
-    const e = ok(effectiveRecord(item.id, [item, fonds], lookup));
+    const lookup = (list: CatalogRecord[]) =>
+      keyed(list, (r) => (r.id === item.id ? ARCHIVE : parentT));
+    const e = ok(effectiveRecord(item.id, [item, fonds], lookup([item, fonds])));
     expect(e.fields).toEqual({});
     expect(e.notes[0]?.code).toBe("incompatible_field");
   });
@@ -410,8 +446,9 @@ describe("which fields inherit", () => {
     const fonds = unit("F", "fonds", undefined, { access: "closed", creator: "Too long" });
     const series = unit("S", "series", fonds, { type: "Photographs" });
     const item = unit("I", "item", series);
-    const lookup: TemplateLookup = (r) => (r.id === fonds.id ? parentT : childT);
-    const e = ok(effectiveRecord(item.id, [item, series, fonds], lookup));
+    const lookup = (list: CatalogRecord[]) =>
+      keyed(list, (r) => (r.id === fonds.id ? parentT : childT));
+    const e = ok(effectiveRecord(item.id, [item, series, fonds], lookup([item, series, fonds])));
     expect(e.fields).toEqual({ type: "Photographs" });
     expect(e.notes.map((n) => [n.code, n.path])).toEqual([
       ["not_valid_here", ["fields", "access"]],
@@ -427,6 +464,7 @@ describe("which fields inherit", () => {
       id: newRecordId(),
       title: "Lantern",
       organizationId: ORG,
+      templateKey: "archive",
       createdAt: T,
       updatedAt: T,
       fields: { creator: "Unknown" },
@@ -463,7 +501,13 @@ describe("visibility: the strictest along the chain", () => {
     });
     const target = records[records.length - 1];
     if (target === undefined) throw new Error("no records");
-    const e = ok(effectiveRecord(target.id, records, (r) => templates.get(r.id) ?? ARCHIVE));
+    const e = ok(
+      effectiveRecord(
+        target.id,
+        records,
+        keyed(records, (r) => templates.get(r.id) ?? ARCHIVE),
+      ),
+    );
     return entry(e, "note");
   }
 
@@ -501,7 +545,13 @@ describe("visibility: the strictest along the chain", () => {
     const bare = template([field({ key: "type" })], "bare");
     const fonds = unit("F", "fonds", undefined, { old_field: "kept" });
     const item = unit("I", "item", fonds, { old_note: "Left over" });
-    const e = ok(effectiveRecord(item.id, [item, fonds], all(bare)));
+    const e = ok(
+      effectiveRecord(
+        item.id,
+        [item, fonds],
+        keyed([item, fonds], () => bare),
+      ),
+    );
     expect(e.entries).toEqual([
       {
         key: "old_note",
@@ -593,6 +643,7 @@ describe("a hierarchy that can't be trusted fails the whole result", () => {
       id: newRecordId(),
       title: "Lantern",
       organizationId: ORG,
+      templateKey: "archive",
       createdAt: T,
       updatedAt: T,
       fields: {},
@@ -605,19 +656,26 @@ describe("a hierarchy that can't be trusted fails the whole result", () => {
     const fonds = unit("F", "fonds");
     const item = unit("I", "item", fonds);
     const set = [item, fonds];
-    const only = (t: unknown): TemplateLookup =>
-      ((r: CatalogRecord) => (r.id === fonds.id ? t : ARCHIVE)) as TemplateLookup;
-    expect(code(effectiveRecord(item.id, set, only(undefined)))).toBe("no_template");
-    expect(code(effectiveRecord(item.id, set, only({ key: "x" })))).toBe("invalid_template");
+    // A template the registry doesn't hold (an invalid one can't be in a
+    // registry: indexTemplates refuses it), or one not for the record's kind.
+    const missing = { ...fonds, templateKey: "gone" };
+    expect(code(effectiveRecord(item.id, [item, missing], all(ARCHIVE)))).toBe("unknown_template");
     const forAgents: FieldTemplate = { ...ARCHIVE, appliesTo: ["agent"] };
-    expect(code(effectiveRecord(item.id, set, only(forAgents)))).toBe("wrong_template");
-    const throws: TemplateLookup = () => {
-      throw new Error("boom");
-    };
-    expect(code(effectiveRecord(item.id, set, throws))).toBe("template_lookup_failed");
-    expect(code(effectiveRecord(item.id, set, "nope" as unknown as TemplateLookup))).toBe(
-      "no_template_lookup",
-    );
+    expect(
+      code(
+        effectiveRecord(
+          item.id,
+          set,
+          keyed(set, (r) => (r.id === fonds.id ? forAgents : ARCHIVE)),
+        ),
+      ),
+    ).toBe("wrong_template");
+    // Anything but a registry, a lookup function included (T-012b), is refused.
+    for (const notRegistry of ["nope", () => ARCHIVE, new Proxy(() => ARCHIVE, {})]) {
+      expect(code(effectiveRecord(item.id, set, notRegistry as unknown as TemplateRegistry))).toBe(
+        "no_template_registry",
+      );
+    }
   });
 
   it("reports a bad ID or a set that isn't a list", () => {
@@ -675,21 +733,6 @@ describe("indexRecords: one set, many records", () => {
     }
   });
 
-  it("asks for each record's template once per call, with a frozen copy", () => {
-    const { item, records } = mockupTree();
-    const asked: CatalogRecord[] = [];
-    ok(
-      effectiveRecord(item.id, records, (r) => {
-        asked.push(r);
-        return ARCHIVE;
-      }),
-    );
-    expect(asked).toHaveLength(4);
-    expect(new Set(asked.map((r) => r.id)).size).toBe(4);
-    expect(asked.every((r) => Object.isFrozen(r) && Object.isFrozen(r.fields))).toBe(true);
-    expect(asked.some((r) => records.includes(r as ArchivalUnitRecord))).toBe(false);
-  });
-
   // The 30 seconds that were the test's timeout are CPU time now (U-003),
   // so a busy machine can't fail it; the timeout is a hang guard only.
   it(
@@ -705,20 +748,13 @@ describe("indexRecords: one set, many records", () => {
       for (let i = 0; i < 80_000; i += 1) others.push(unit(`O${String(i)}`, "fonds"));
       const index = indexRecords([...others, fonds, collection, ...items]);
       if (!index.ok) throw new Error("not indexed");
-      // Count the work instead of timing it: each item asks for exactly one
-      // template per record on its chain (3), whatever the size of the set.
-      let asked = 0;
-      const counting: TemplateLookup = () => {
-        asked += 1;
-        return ARCHIVE;
-      };
+      const registry = all(ARCHIVE);
       let rights = 0;
       for (const item of items) {
-        const e = ok(effectiveRecord(item.id, index.value, counting));
+        const e = ok(effectiveRecord(item.id, index.value, registry));
         if (JSON.stringify(e.fields.rights) === JSON.stringify(CNE)) rights += 1;
       }
       expect(rights).toBe(20_000);
-      expect(asked).toBe(60_000);
       expect(elapsed()).toBeLessThan(30_000);
     },
   );

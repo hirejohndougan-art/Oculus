@@ -318,8 +318,6 @@ export type {
   EffectiveOptions,
   PublicField,
   PublicRecord,
-  TemplateLookup,
-  TemplateSource,
   RecordLookup,
 } from "./effective.js";
 
@@ -748,6 +746,65 @@ export {
   SNIFF_BYTES,
   MAX_FILE_NAME_LENGTH,
 } from "./files.js";
+
+export {
+  MAX_XML_BYTES,
+  MAX_XML_DEPTH,
+  MAX_XML_ELEMENTS,
+  MAX_XML_ATTRIBUTES,
+  MAX_XML_ATTRIBUTE_LENGTH,
+  MAX_XML_NAME_LENGTH,
+  MAX_XML_TOTAL_ATTRIBUTES,
+  parseXml,
+} from "./xml-tree.js";
+export type { XmlAttribute, XmlElement } from "./xml-tree.js";
+
+export {
+  EAD_VERSIONS,
+  EAD2002_NAMESPACE,
+  EAD3_NAMESPACE,
+  EAD_NOTE_KINDS,
+  EAD_NAME_ELEMENTS,
+  EAD_ACCESS_ELEMENTS,
+  EAD_DACS_FIELDS,
+  EAD2002_NORMAL_DATE,
+  MAX_EAD_UNITS,
+  MAX_EAD_TEXT_LENGTH,
+  normalizeEadText,
+  eadParagraphs,
+  levelFromEad,
+  eadDateEdtf,
+  eadUnits,
+  validateFindingAid,
+} from "./ead-model.js";
+export type {
+  EadVersion,
+  EadNoteKind,
+  EadNameElement,
+  EadAccessElement,
+  EadNote,
+  EadName,
+  EadAccessPoint,
+  EadDate,
+  EadExtent,
+  EadLanguage,
+  EadContainer,
+  EadLink,
+  EadUnit,
+  EadHeader,
+  FindingAid,
+  LevelFromEad,
+  EadDacsMapping,
+  EadDateEdtf,
+  EadUnitInTree,
+} from "./ead-model.js";
+
+export { MAX_EAD_NOTICES, readEad } from "./ead-read.js";
+export type { EadNotice, EadLevelChange, EadReadReport, EadRead } from "./ead-read.js";
+
+export { writeEad } from "./ead-write.js";
+export type { EadWriteOptions, EadWritten } from "./ead-write.js";
+
 export {
   parseTheme,
   validateTheme,
@@ -783,3 +840,34 @@ export type {
   IiifRendering,
   ImageSize,
 } from "./iiif-image.js";
+export {
+  validateDeedTemplate,
+  deedApprovalProblems,
+  mergeFieldsIn,
+  deedLinksIn,
+  DEED_TEMPLATE_FORMAT,
+  DEED_TEMPLATE_FORMAT_VERSION,
+  DEED_MERGE_FIELDS,
+  STAFF_ONLY_MERGE_FIELDS,
+  DEED_SIGNERS,
+  GIVING_SIGNERS,
+  DEED_BLOCK_TYPES,
+  DEED_ITEM_COLUMNS,
+  DEED_CLAUSES,
+  DEED_LINK_TARGETS,
+  MAX_DEED_SECTIONS,
+  MAX_DEED_BLOCKS,
+  MAX_DEED_TEXT_LENGTH,
+  MAX_DEED_OPTIONS,
+} from "./deed-templates.js";
+export type {
+  DeedTemplate,
+  DeedSection,
+  DeedBlock,
+  DeedBlockType,
+  DeedCondition,
+  DeedLink,
+  DeedOption,
+  DeedSigner,
+  DeedMergeField,
+} from "./deed-templates.js";

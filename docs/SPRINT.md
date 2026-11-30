@@ -118,7 +118,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-126 | W4 | S-034c |
 | D-127 | W4 | S-034d |
 | migration 0072, D-128 | W2 | T-019d1 |
-| migration 0073, D-129 | W3 | S-034g |
+| migration 0117 (was 0073), D-129 | W3; W19 for the review | S-034g: main reached 0074 (S-014) before S-034g merged, so its migration moves above main's highest and every reservation (step 2). **Any branch whose migration number is below main's highest when it merges must do the same**: a database already at a higher number refuses a lower new one (`out_of_order`, migrate.ts) |
 | migration 0074 | W5 | S-014 (used, on autopilot/S-014) |
 | migration 0075, D-130, T-066a to T-066c | W4 | T-066 |
 | migration 0076, D-131, T-058a to T-058f | W1 | T-058 (0076 and D-131 used, on autopilot/T-058a) |
@@ -137,7 +137,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0085, D-146 | W5 | T-069f (used, on autopilot/T-069f) |
 | migration 0084, D-145 | W5 | T-069c (used, on autopilot/T-069c) |
 | migration 0079, D-135, T-079a to T-079c, S-073 | W5 | T-079 (0079 and D-135 used, on autopilot/T-079a; S-073 its follow-up task) |
-| migration 0080, D-137, T-035a and T-035b | W4 | T-035 (0080 and D-137 **merged to main** with T-035a, 2026-11-30: main's highest migration is now 0080, so a branch whose new migration is numbered lower renumbers above it at its merge, Stage 2 step 2) |
+| migration 0080, D-137, T-035a and T-035b | W4 | T-035 (D-137 merged to main with T-035a, 2026-11-30; its migration is **0120** on main, renumbered at the merge, see below) |
 | migration 0081, D-138 | W1 | T-079c (both used, on autopilot/T-079c) |
 | D-139, T-069a to T-069g | W5 | T-069 (D-139 used, on autopilot/T-069a) |
 | migration 0082, D-140, T-035b1 and T-035b2 | W4 | T-035b |
@@ -157,7 +157,6 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-079 | W6 | T-058c2's review: the rendered-image cache's follow-ups |
 | S-080 | W20 | S-055's review: what the migrated-and-empty check doesn't compare (constraints, defaults, grants, owners) |
 | S-081, S-082 | W14 | T-058a's review: the staff downloads' cap counted from the check (S-081); files added to a published asset under D-140's approval step (S-082) |
-| S-083, S-084 | W13 (second session) | T-035a's review: the approval step in the admin (S-083); T-035b1's review's follow-ups (S-084) |
 | migration 0111, D-175, T-088i1, T-088i2 | W6 | T-088i (0111 redefines `public_site_page` for exhibits, as 0108 does for global blocks: whichever merges later must keep both) |
 | S-076, T-085a to T-085c | W6 | the two accession screen sets (S-076); T-085 |
 | T-081a to T-081c | build run | T-081 (no migration or decision number needed: a T-081a note under D-132) |
@@ -176,6 +175,13 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-178, S-078 | W7 | T-088j3 (S-078: leave locked sites' events out once T-080f2 merges) |
 | S-081 | W10 | the database refuses an identifier change without a version (from S-061's review; filed on integrate-S-061) |
 | S-083 | W16 | S-059a's review: the accession list's paging and cost for someone on some sites, and `duplicate_number` across sites (S-081 is listed twice above, by W14 and by W10: whichever merges second renumbers) |
+| migration 0118 (was 0071), S-084 | W14 (second session) | S-040a's review: main reached 0076 before S-040a merged, so its migration moves above main's highest and every reservation (step 2), and it now also redefines `public_record_files` (0076) to carry the released mark; S-084: follow-ups for released files |
+| migration 0119 (was 0070) | W12 | T-018b's review: main reached 0117 before T-018b merged, so its loans migration moves above main's highest and every reservation |
+| S-085, S-086 | W13 (second session) | T-035a's review: the approval step in the admin (S-085, filed on integrate-T-035a); T-035b1's review's follow-ups (S-086) |
+| S-089 | W19 | T-058c3's review: the IIIF routes' follow-ups (cancelling decodes, remembering failures, tiles' own rate bucket and caching) |
+| S-087 | W11 | T-069b's review: points in the starter deed wording for the attorney's review (needs John) |
+| Q-14 | W13 | T-078's review: OAI-PMH's deleted headers and D-133 (for John) |
+| S-088 | W18 | S-034c's review: the settings check's limits (links, group-writable folders, file systems without permissions, ACLs) and per-database pruning |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 

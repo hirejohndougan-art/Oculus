@@ -2,7 +2,8 @@
 -- setting, off by default, that system managers turn on or off; while it
 -- is on, a record is published only from `ready_for_review` (D-075 left
 -- `publish` open from draft and withdrawn because the step was off).
--- Numbered 0080 (reserved in docs/SPRINT.md). T-035b adds pending versions.
+-- Numbered 0120 (0080 on its branch; renumbered at the merge, after main's 0117 and the
+-- reservations in docs/SPRINT.md). T-035b adds pending versions.
 --
 -- 1. The setting, with who changed it last and when, as the time zone has
 --    (0029). The writer already may UPDATE organizations.

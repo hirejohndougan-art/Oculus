@@ -364,6 +364,12 @@ export type {
   EnrolmentDelivery,
 } from "./second-factor.js";
 export {
+  secondFactorKeyUse,
+  revokeLostKeySecondFactors,
+  MAX_KEPT_KEYS,
+} from "./second-factor-key-loss.js";
+export type { KeyLossResult } from "./second-factor-key-loss.js";
+export {
   loadSecretKeyring,
   isSecretKeyring,
   SecretKeyError,
@@ -533,6 +539,7 @@ export {
   readAccessionRecords,
   publishedBelow,
   readDonorContact,
+  recordsNamedWithSource,
   saveDonorContact,
   updateAccession,
 } from "./accessions.js";
@@ -566,3 +573,5 @@ export {
 } from "./organization-time-zone.js";
 export { approvalRequired, readApprovalStep, writeApprovalStep } from "./approval-step.js";
 export type { ApprovalStep } from "./approval-step.js";
+export { readPublicRecordFiles } from "./public-files.js";
+export type { PublicFile } from "./public-files.js";
