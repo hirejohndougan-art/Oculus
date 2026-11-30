@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -32,6 +33,7 @@ import {
   databaseLabel,
   instanceAnswers,
   instanceProof,
+  pruneUpdateBackups,
   readDesktopSettings,
   readLock,
   settingsFolder,
@@ -598,5 +600,53 @@ describe("checkSettingsFolder (S-034c item 5)", () => {
     ).toBeUndefined();
     if (posix) chmodSync(folder, 0o777);
     expect(codeOf(() => checkSettingsFolder(folder, "win32", 1000))).toBeUndefined();
+  });
+});
+
+describe("pruneUpdateBackups (S-034c item 13)", () => {
+  const name = (month: number): string =>
+    `before-update-2026-${String(month).padStart(2, "0")}-01T00-00-00-000Z.oculus-backup`;
+
+  it("keeps the newest, by the time in the name, and removes the rest", () => {
+    for (const month of [3, 1, 2, 5, 4]) writeFileSync(join(folder, name(month)), "x");
+    expect(pruneUpdateBackups(folder, 2).sort()).toEqual([name(1), name(2), name(3)]);
+    expect(readdirSync(folder).sort()).toEqual([name(4), name(5)]);
+  });
+
+  it("never touches other names, folders or symbolic links", () => {
+    for (const month of [1, 2, 3]) writeFileSync(join(folder, name(month)), "x");
+    const others = [
+      "my-backup.oculus-backup",
+      "before-update-2025-12-01T00-00-00-000Z.oculus-backup.tmp",
+      "before-update-renamed.oculus-backup",
+    ];
+    for (const other of others) writeFileSync(join(folder, other), "x");
+    mkdirSync(join(folder, name(0)));
+    const target = join(folder, "target");
+    writeFileSync(target, "x");
+    symlinkSync(target, join(folder, "before-update-2025-11-01T00-00-00-000Z.oculus-backup"));
+    expect(pruneUpdateBackups(folder, 1).sort()).toEqual([name(1), name(2)]);
+    const left = readdirSync(folder);
+    for (const other of [...others, name(0), name(3), "target"]) expect(left).toContain(other);
+    expect(left).toContain("before-update-2025-11-01T00-00-00-000Z.oculus-backup");
+  });
+
+  it("always keeps the backup just made, and at least one", () => {
+    for (const month of [1, 2, 3]) writeFileSync(join(folder, name(month)), "x");
+    expect(pruneUpdateBackups(folder, 0, name(1)).sort()).toEqual([name(2)]);
+    expect(readdirSync(folder).sort()).toEqual([name(1), name(3)]);
+  });
+
+  it("does nothing for a missing folder", () => {
+    expect(pruneUpdateBackups(join(folder, "missing"), 5)).toEqual([]);
+  });
+
+  it("reads keepUpdateBackups from desktop.json, a whole number from 1 to 1000", () => {
+    writeFileSync(join(folder, "desktop.json"), JSON.stringify({ keepUpdateBackups: 3 }));
+    expect(readDesktopSettings(folder).keepUpdateBackups).toBe(3);
+    for (const bad of [0, 1001, 2.5, "3", null]) {
+      writeFileSync(join(folder, "desktop.json"), JSON.stringify({ keepUpdateBackups: bad }));
+      expect(codeOf(() => readDesktopSettings(folder))).toBe("settings_invalid");
+    }
   });
 });

@@ -29,6 +29,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -182,6 +183,8 @@ export interface DesktopSettings {
   ownerDatabaseUrl?: string;
   /** Back up before applying new migrations (default true; S-034b). */
   backupBeforeUpdate?: boolean;
+  /** How many `before-update-*` backups to keep (default 5; S-034c). */
+  keepUpdateBackups?: number;
   port?: number;
 }
 
@@ -237,6 +240,14 @@ export function readDesktopSettings(folder: string): DesktopSettings {
         );
       }
       settings.backupBeforeUpdate = entry;
+    } else if (key === "keepUpdateBackups") {
+      if (typeof entry !== "number" || !Number.isInteger(entry) || entry < 1 || entry > 1000) {
+        throw new DesktopError(
+          "settings_invalid",
+          `"keepUpdateBackups" in ${file} must be a whole number from 1 to 1000.`,
+        );
+      }
+      settings.keepUpdateBackups = entry;
     } else if (key === "port") {
       if (typeof entry !== "number" || !Number.isInteger(entry) || entry < 1024 || entry > 65_535) {
         throw new DesktopError(
@@ -753,4 +764,52 @@ export function databaseLabel(url: string): string {
   } catch {
     return "(unreadable address)";
   }
+}
+
+/** How many backups made before desktop updates are kept by default (S-034c). */
+export const DEFAULT_KEEP_UPDATE_BACKUPS = 5;
+/** The name the launcher gives a backup before an update: `before-update-<ISO time, : and . as ->`. */
+const UPDATE_BACKUP_NAME =
+  /^before-update-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.oculus-backup$/;
+
+/**
+ * Removes the oldest of the launcher's `before-update-*` backups in `dir`
+ * so that only the newest `keep` are left (S-034c, item 13). Only plain
+ * files with exactly the launcher's names are counted or removed: a backup
+ * the person made themselves, renamed, or put there by `db:backup` is never
+ * touched, nor is anything that isn't a file (a symbolic link included).
+ * `justMade` is always kept. Returns the names removed; a file that can't be
+ * removed is left and skipped.
+ */
+export function pruneUpdateBackups(dir: string, keep: number, justMade?: string): string[] {
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const ours = names
+    .filter((name) => UPDATE_BACKUP_NAME.test(name))
+    .filter((name) => {
+      try {
+        return lstatSync(join(dir, name)).isFile();
+      } catch {
+        return false;
+      }
+    })
+    // The ISO time in the name sorts oldest first.
+    .sort();
+  const kept = new Set(ours.slice(-Math.max(1, keep)));
+  if (justMade !== undefined) kept.add(justMade);
+  const removed: string[] = [];
+  for (const name of ours) {
+    if (kept.has(name)) continue;
+    try {
+      rmSync(join(dir, name));
+      removed.push(name);
+    } catch {
+      // Left for next time.
+    }
+  }
+  return removed;
 }

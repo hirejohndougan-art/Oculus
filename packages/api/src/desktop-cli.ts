@@ -28,7 +28,7 @@
 import { spawn as nodeSpawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   backup,
@@ -59,6 +59,8 @@ import {
   DesktopError,
   databaseLabel,
   checkSettingsFolder,
+  DEFAULT_KEEP_UPDATE_BACKUPS,
+  pruneUpdateBackups,
   ensureSettingsFolder,
   findAppBrowser,
   INSTANCE_PATH,
@@ -194,6 +196,7 @@ async function backupBeforeUpdate(
   connectionString: string,
   folder: string,
   env: Env,
+  keep: number,
   out: Line,
   err: Line,
 ): Promise<boolean> {
@@ -248,6 +251,12 @@ async function backupBeforeUpdate(
     for (const signal of signals) process.off(signal, onSignal);
   }
   out(`Backup saved: ${file}`);
+  const removed = pruneUpdateBackups(dir, keep, basename(file));
+  if (removed.length > 0) {
+    out(
+      `Removed ${String(removed.length)} older update backup(s) from ${dir}, keeping the newest ${String(keep)} ("keepUpdateBackups" in desktop.json changes how many).`,
+    );
+  }
   return true;
 }
 
@@ -302,6 +311,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
   let ownerUrl: string | undefined;
   let ownerFromSettings: boolean;
   let backupFirst: boolean;
+  let keepBackups: number;
   let wantedPort: number;
   try {
     folder = settingsFolder(platform, env, options.home ?? homedir());
@@ -324,6 +334,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     secrets.push(...passwordOf(url), ...(ownerUrl === undefined ? [] : passwordOf(ownerUrl)));
     wantedPort = settings.port ?? DEFAULT_DESKTOP_PORT;
     backupFirst = settings.backupBeforeUpdate !== false;
+    keepBackups = settings.keepUpdateBackups ?? DEFAULT_KEEP_UPDATE_BACKUPS;
     const fromEnv = env.OCULUS_PORT;
     if (fromEnv !== undefined && fromEnv !== "") {
       const port = Number(fromEnv);
@@ -465,7 +476,15 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       throw error;
     }
     if (backupFirst) {
-      const made = await backupBeforeUpdate(checker, ownerUrl ?? url, folder, env, out, err);
+      const made = await backupBeforeUpdate(
+        checker,
+        ownerUrl ?? url,
+        folder,
+        env,
+        keepBackups,
+        out,
+        err,
+      );
       if (!made) return 1;
     }
     try {
