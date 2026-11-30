@@ -730,3 +730,93 @@ describe("starter themes (T-081c)", () => {
     ).toBe(true);
   });
 });
+
+describe("the edit bar (T-087a)", () => {
+  const ABOUT = {
+    id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+    title: "About",
+    address: "/about",
+    blocks: [],
+  };
+  const PASS = "https://archive.example.org/site/editor?pass=abc_-1&to=%2F";
+
+  function fakeTab() {
+    const tab = { opener: {} as unknown, location: { href: "" }, close: vi.fn() };
+    const open = vi.fn(() => tab);
+    vi.stubGlobal("open", open);
+    return { tab, open };
+  }
+
+  it("opens the site in a new tab from a pass, with no way back to the admin", async () => {
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`POST /api/sites/${SITE_1}/editor-pass`]: [200, { url: PASS }],
+    });
+    const { tab, open } = fakeTab();
+    renderAt(`${DESIGN}/themes`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "View the site with the edit bar" }),
+    );
+    await waitFor(() => {
+      expect(tab.location.href).toBe(PASS);
+    });
+    expect(open).toHaveBeenCalledWith("", "_blank");
+    expect(tab.opener).toBeNull();
+    const post = sent.find((x) => x.method === "POST");
+    expect(post?.body).toEqual({});
+    expect(post?.headers["x-oculus-csrf"]).toBeDefined();
+  });
+
+  it("says so when the site has no public address, and closes the tab", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`POST /api/sites/${SITE_1}/editor-pass`]: [409, { error: "no_public_host" }],
+    });
+    const { tab } = fakeTab();
+    renderAt(`${DESIGN}/themes`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "View the site with the edit bar" }),
+    );
+    expect(await screen.findByText(/has no public address yet/)).toBeTruthy();
+    expect(tab.close).toHaveBeenCalled();
+    expect(tab.location.href).toBe("");
+  });
+
+  it("never sends the tab to a link that isn't the server's pass link", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`POST /api/sites/${SITE_1}/editor-pass`]: [200, { url: "javascript:alert(1)" }],
+    });
+    const { tab } = fakeTab();
+    renderAt(`${DESIGN}/themes`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "View the site with the edit bar" }),
+    );
+    expect(await screen.findByText("Something went wrong. Try again.")).toBeTruthy();
+    expect(tab.close).toHaveBeenCalled();
+    expect(tab.location.href).toBe("");
+  });
+
+  it("isn't offered to someone who can't change the design", async () => {
+    server({ [`GET /api/sites/${SITE_1}/theme`]: [404, { error: "not_found" }] });
+    renderAt(`${DESIGN}/themes`);
+    expect(await screen.findByText(/Only this site's managers/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "View the site with the edit bar" })).toBeNull();
+  });
+
+  it("opens the page named by the bar's Edit page in the Pages tab", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT] }, version: 1 }],
+    });
+    renderAt(`${DESIGN}/pages?page=${ABOUT.id}`);
+    const about = await screen.findByRole("group", { name: "Page: About" });
+    expect(within(about).getByRole("button", { name: "Edit" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Title/ }).value).toBe("About");
+    cleanup();
+    // A page that isn't there: none opened.
+    renderAt(`${DESIGN}/pages?page=1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d`);
+    await screen.findByRole("group", { name: "Page: About" });
+    expect(screen.queryByRole("textbox", { name: /Title/ })).toBeNull();
+  });
+});
