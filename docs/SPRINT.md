@@ -92,6 +92,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | Number | Reserved by | For |
 |---|---|---|
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
+| migration 0097, D-158, T-067c2c1 and T-067c2c2 | W1 | T-067c2c |
 | migration 0071, D-124, S-072 | W1 | S-040a (0071 and D-124 used, on autopilot/S-040a; S-072 its follow-up task) |
 | D-125 | W5 | S-057 (used, on autopilot/S-057) |
 | D-126 | W4 | S-034c |
