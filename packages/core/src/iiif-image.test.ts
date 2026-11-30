@@ -6,6 +6,7 @@ import {
   IIIF_OUTPUT_LIMITS,
   iiifImageInformation,
   iiifImageRequest,
+  iiifListed,
   type IiifAnswer,
   type IiifLimits,
 } from "./iiif-image.js";
@@ -259,5 +260,25 @@ describe("image information (§5)", () => {
     expect(() => iiifImageInformation("javascript:alert(1)", IMAGE)).toThrow();
     expect(() => iiifImageInformation("https://a.example/x", { width: 0, height: 1 })).toThrow();
     expect(refused(ask("full", "max", {}, { width: 0, height: 10 }))).toEqual([400, "bad_image"]);
+  });
+});
+
+describe("iiifListed (what is cached, T-058c2)", () => {
+  it("is true for listed sizes and tiles, edge tiles included, and false for anything else", () => {
+    const image = { width: 1300, height: 700 };
+    const listed = (region: string, size: string) =>
+      iiifListed(rendered(ask(region, size, {}, image)), image);
+    expect(listed("0,0,512,512", "512,")).toBe(true);
+    expect(listed("1024,512,276,188", "276,")).toBe(true);
+    expect(listed("0,0,1024,700", "512,")).toBe(true);
+    expect(listed("1024,0,276,700", "138,")).toBe(true);
+    const info = iiifImageInformation("https://archive.example.org/iiif/3/abc", image);
+    const smallest = info.sizes[0];
+    expect(listed("full", `${String(smallest?.width)},${String(smallest?.height)}`)).toBe(true);
+    // Not on the tile grid, or another size: rendered, never cached.
+    expect(listed("1,0,512,512", "512,")).toBe(false);
+    expect(listed("0,0,512,512", "300,")).toBe(false);
+    expect(listed("full", "123,")).toBe(false);
+    expect(listed("0,0,512,512", "!100,100")).toBe(false);
   });
 });
