@@ -140,6 +140,10 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
+import {
+  sitePublicAccessOperations,
+  type SitePublicAccessOperations,
+} from "./site-public-access.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import {
   changeWorkflowState,
@@ -517,6 +521,7 @@ export interface RecordService
     AccessionOperations,
     StorageOperations,
     ThemeOperations,
+    SitePublicAccessOperations,
     SiteLogoOperations,
     LoanOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
@@ -3096,6 +3101,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...accessionOperations(run),
     ...storageOperations(run),
     ...themeOperations(run),
+    ...sitePublicAccessOperations(run),
     ...loanOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
