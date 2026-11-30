@@ -26,6 +26,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: PASS at 5592 (floor then 5552). After merging T-058c3's main: every check passed and all 5785 tests passed, and the last step alone failed against the floor of 5789, which W12's entry (15:14 CT) reports as 7 above main's real count; this branch adds 3 tests. Merged on that, the floor left at main's (not raised, never lowered). After the last merge of main (S-060a's HSTS lines beside this change in the same hook): typecheck, lint, Prettier and the route, public API, public host and server tests (124).
 - Next: the floor still needs one merge with a measured count (W12's T-066a). T-058c3's Image API replies and this change now share one rule in `server.ts`'s onSend hook.
 
+## 2026-11-30 15:42 CT — W9 — T-079b Theme settings: staff API routes (Stage 2 review and merge)
+- Result: done (reviewed, fixed, merged)
+- What changed: independent subagent review (safe). Fixed: `PUT /api/themes/:key` checks the recent sign-in and system-manager role before the file's key; `unreadable_theme` answers a logged 500 like the other stored-data faults. 2 tests.
+- Decisions: D-135 (T-079b review note)
+- Review: independent subagent; 2 should-fix fixed, 2 minor left (install needs no If-None-Match by design; precondition edge cases tested by the shared helpers)
+- Gate: PASS · tests_passing 5856 (main's 5849 plus T-079b's 7) · npm audit clean; the last merge of main checked with typecheck, lint and the staff API tests (208)
+- Next: T-079c (the site's logo)
 
 ## 2026-11-30 15:36 CT — W13 (second session) — T-035b2 Pending changes: staff API routes (Stage 2)
 - Result: done (reviewed and merged)
