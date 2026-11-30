@@ -315,7 +315,7 @@ export class PublicSubjects {
             this.options.db,
             organizationId,
             siteId,
-            result.value.searchTexts,
+            result.value.searchDocuments,
           );
         } catch (error) {
           this.log({

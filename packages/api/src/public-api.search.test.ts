@@ -15,6 +15,8 @@ import {
   openDatabase,
   sql,
   type Database,
+  facetsOfSearch,
+  publicSearchDocument,
   publicTermCountsForStaff,
   searchShownOnSite,
   type Queryable,
@@ -121,7 +123,8 @@ describe("the search page (T-080d2)", () => {
       terms: ["subject"],
     });
     if (!counted.ok) throw new Error(JSON.stringify(counted.issues));
-    await writePublicSearchDocuments(w.db, w.a, w.a1, counted.value.searchTexts);
+    await writePublicSearchDocuments(w.db, w.a, w.a1, counted.value.searchDocuments);
+    return counted.value.searchDocuments;
   };
   const links = (body: string) => [...body.matchAll(/href="\/records\/([^"]+)"/g)].map((m) => m[1]);
 
@@ -238,6 +241,58 @@ describe("the search page (T-080d2)", () => {
     expect(two.some((id) => one.includes(id))).toBe(false);
   }, 120_000);
 
+  it("narrows by facets from public values only, and counts them on the first page", async () => {
+    // The pass's own documents: every record's public type.
+    const docs = new Map(await index());
+    const first = await get("/search?q=invented", BROWSER);
+    expect(first.statusCode, first.body).toBe(200);
+    expect(first.body).toContain("Narrow the results");
+    expect(first.body).toContain(
+      `href="/search?q=invented&amp;type=${encodeURIComponent("http://purl.org/dc/dcmitype/PhysicalObject")}"`,
+    );
+    expect(first.body).toContain("Physical Object");
+    // Facet values a later pass gives one shown record (as if mapped).
+    const shown = docs.get(ids.shown ?? "");
+    if (shown === undefined) throw new Error("the shown record wasn't indexed");
+    docs.set(ids.shown ?? "", {
+      ...shown,
+      subjects: ["Lanterns & <lamps>"],
+      decades: [1950],
+    });
+    await writePublicSearchDocuments(w.db, w.a, w.a1, docs);
+    const bySubject = await get(
+      `/search?subject=${encodeURIComponent("Lanterns & <lamps>")}`,
+      BROWSER,
+    );
+    expect(bySubject.statusCode, bySubject.body).toBe(200);
+    expect(links(bySubject.body)).toEqual([ids.shown]);
+    expect(bySubject.body).toContain("Subject: Lanterns &amp; &lt;lamps&gt;");
+    expect(bySubject.body).toContain('<a href="/search">Remove</a>');
+    expect(bySubject.body).toContain('<input type="hidden" name="subject"');
+    expect(bySubject.body).not.toContain("<lamps>");
+    expect(links((await get("/search?q=brass&decade=1950", BROWSER)).body)).toEqual([ids.shown]);
+    expect(links((await get("/search?q=brass&decade=1960", BROWSER)).body)).toEqual([]);
+    expect(links((await get("/search?q=widget&decade=1950", BROWSER)).body)).toEqual([]);
+    const facets = await facetsOfSearch(w.db, w.a, w.a1, "brass");
+    expect(facets.subjects).toEqual([{ value: "Lanterns & <lamps>", count: 1 }]);
+    expect(facets.decades).toEqual([{ value: "1950", count: 1 }]);
+    // The withdrawn record went at the last pass: its type isn't counted.
+    expect(facets.types).toEqual([
+      { value: "http://purl.org/dc/dcmitype/PhysicalObject", count: 1 },
+    ]);
+    for (const bad of [
+      "q=a&decade=1955",
+      "q=a&decade=01950",
+      "q=a&decade=-10",
+      "q=a&type=x&type=y",
+      "q=a&subject=a%00b",
+      `q=a&subject=${"s".repeat(201)}`,
+      "subject=%20",
+    ]) {
+      expect((await get(`/search?${bad}`, BROWSER)).statusCode, bad).toBe(404);
+    }
+  });
+
   it("is a page only, on a public host only, and refuses malformed paging", async () => {
     expect((await get("/search?q=brass")).statusCode).toBe(404);
     expect((await get("/search?q=brass", "application/json")).statusCode).toBe(404);
@@ -269,8 +324,30 @@ describe("the public search index's functions (T-080d2)", () => {
       searchShownOnSite(w.db, w.a, w.a1, "a", { limit: 1, offset: 1001 }),
     ).rejects.toThrow(TypeError);
     await expect(
-      writePublicSearchDocuments(w.db, w.a, w.a1, new Map([["not-an-id", "x"]])),
+      writePublicSearchDocuments(
+        w.db,
+        w.a,
+        w.a1,
+        new Map([["not-an-id", publicSearchDocument({})]]),
+      ),
     ).rejects.toThrow(TypeError);
+  });
+
+  it("take facet values from the public Dublin Core given, within their limits", () => {
+    const doc = publicSearchDocument({
+      title: ["An invented title"],
+      type: ["Image"],
+      subject: ["Boats", "Boats", "x".repeat(201), "", "Ships"],
+      date: ["c. 1952-1961", "1999", "12345"],
+    });
+    expect(doc.types).toEqual(["Image"]);
+    expect(doc.subjects).toEqual(["Boats", "Ships"]);
+    expect(doc.decades).toEqual([1950, 1960, 1990]);
+    expect(doc.text).toContain("An invented title");
+    expect(
+      publicSearchDocument({ subject: Array.from({ length: 60 }, (_, i) => `s${String(i)}`) })
+        .subjects,
+    ).toHaveLength(50);
   });
 
   it("match nothing for a query with no words in it", async () => {

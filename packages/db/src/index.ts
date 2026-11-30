@@ -99,10 +99,25 @@ export {
 } from "./oai.js";
 export type { OaiCandidate, OaiListOptions, OaiReadOptions, ShownRecord } from "./oai.js";
 export {
+  facetsOfSearch,
+  isDecade,
+  isFacetValue,
+  publicSearchDocument,
   searchShownOnSite,
   writePublicSearchDocuments,
+  FACET_VALUES_SHOWN,
+  MAX_FACET_HITS,
+  MAX_FACET_VALUE,
+  MAX_FACET_VALUES,
   MAX_PUBLIC_SEARCH_OFFSET,
   MAX_PUBLIC_SEARCH_QUERY,
+  MAX_PUBLIC_SEARCH_TEXT,
+} from "./public-search.js";
+export type {
+  FacetCount,
+  PublicSearchDocument,
+  PublicSearchFilters,
+  SearchFacets,
 } from "./public-search.js";
 export {
   changeWorkflowState,
@@ -136,7 +151,6 @@ export {
   publicTermCountsForStaff,
   publicOutputMarker,
   MAX_PUBLIC_COUNT_RECORDS,
-  MAX_PUBLIC_SEARCH_TEXT,
 } from "./public-terms.js";
 export type {
   PublicTermCount,
