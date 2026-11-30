@@ -30,6 +30,7 @@ import {
 import { insertOrganization } from "./catalog.js";
 import { openDatabase, type Database, type Queryable } from "./client.js";
 import { migrate } from "./migrate.js";
+import { isAuditCursor, readAuditTrail } from "./people.js";
 import { insertRoleAssignment, insertSite } from "./permissions.js";
 import { WRITER_PRIVILEGES, checkWriterConnection, grantWriterRole } from "./roles.js";
 import { completeSecondStep } from "./second-factor.js";
@@ -609,6 +610,74 @@ describe("unlocking a site", () => {
       WHERE key IN (${siteThrottleKey(site)}, ${siteThrottleUserKey(site, user)})`);
     // The site's is forgotten after an hour; the person's after 24.
     expect(left.map((r) => r.key)).toEqual([siteThrottleUserKey(site, user)]);
+  });
+});
+
+describe("the audit trail (T-019d3)", () => {
+  it("shows site password events to whole-organization viewers only, never the password", async () => {
+    const { organizationId, siteId } = await place();
+    ok(
+      await setSitePassword(db, await session(admin, organizationId), {
+        organizationId,
+        siteId,
+        password: SITE_PASSWORD,
+      }),
+    );
+    const person = await member(organizationId, siteId);
+    const token = await session(person, organizationId);
+    await unlockSite(db, token, { siteId, password: OTHER_SITE_PASSWORD });
+    const all = await readAuditTrail(
+      db,
+      organizationId,
+      { records: "all", people: "all" },
+      { limit: 50 },
+    );
+    const lines = all.entries.flatMap((e) =>
+      e.type === "site_password" ? [[e.kind, e.siteId, e.version]] : [],
+    );
+    expect(lines).toEqual([
+      ["unlock_failed", siteId, 1],
+      ["password_set", siteId, 1],
+    ]);
+    expect(JSON.stringify(all)).not.toContain(SITE_PASSWORD);
+    expect(JSON.stringify(all)).not.toContain("$scrypt$");
+    // Someone who sees only this site's records: none of it.
+    const scoped = await readAuditTrail(
+      db,
+      organizationId,
+      { records: [siteId], people: [siteId] },
+      { limit: 50 },
+    );
+    expect(scoped.entries.some((e) => e.type === "site_password")).toBe(false);
+    // Filtered by person.
+    const theirs = await readAuditTrail(
+      db,
+      organizationId,
+      { records: "all", people: "all" },
+      { limit: 50, actorId: person },
+    );
+    expect(theirs.entries.filter((e) => e.type === "site_password")).toHaveLength(1);
+    // Paging goes past a site password line: its `next` is a cursor the
+    // trail accepts (one line a page, to the end).
+    const paged: string[] = [];
+    let after: string | undefined;
+    for (let page = 0; page < 20; page++) {
+      const one = await readAuditTrail(
+        db,
+        organizationId,
+        { records: "all", people: "all" },
+        { limit: 1, ...(after === undefined ? {} : { after }) },
+      );
+      paged.push(...one.entries.map((e) => (e.type === "site_password" ? e.kind : e.type)));
+      if (one.next === null) break;
+      expect(isAuditCursor(one.next)).toBe(true);
+      after = one.next;
+    }
+    expect(paged.filter((k) => k === "unlock_failed" || k === "password_set")).toEqual([
+      "unlock_failed",
+      "password_set",
+    ]);
+    expect(paged.length).toBeGreaterThan(2);
   });
 });
 

@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyReply, RouteOptions } from "fastify";
 import { CREDENTIALS_BODY_LIMIT, DEFAULT_BODY_LIMIT } from "./body.js";
+import { Refusal } from "./errors.js";
 import { checkRoute, oculusReply, routeOptionsProblem, type OculusRoute } from "./routes.js";
 import { buildServer } from "./server.js";
 import { TEST_ENV } from "./test-server.fixtures.js";
@@ -153,5 +154,101 @@ describe("oculusReply", () => {
     expect(reply.raw).toBeUndefined();
     expect(Object.isFrozen(reply)).toBe(true);
     expect(() => oculusReply(fake).status(101)).toThrow();
+  });
+});
+
+// T-058f (D-131): CORS only through `anyOrigin`, on GET routes, on their
+// successful replies, never an error's, a handler's own header or another
+// route's.
+describe("anyOrigin routes", () => {
+  it("is refused on anything but a plain GET route, and must be true or false", () => {
+    for (const route of [
+      { method: "POST", path: "/x", anyOrigin: true, handler },
+      { method: "GET", path: "/x", anyOrigin: true, form: true, handler },
+      { method: "GET", path: "/x", anyOrigin: true, credentials: true, handler },
+      { method: "GET", path: "/x", anyOrigin: true, upload: { maxBytes: 1024 }, handler },
+      { method: "GET", path: "/x", anyOrigin: "yes", handler },
+    ]) {
+      expect(() => checkRoute(route)).toThrow();
+    }
+    expect(checkRoute({ method: "GET", path: "/x", anyOrigin: true, handler }).anyOrigin).toBe(
+      true,
+    );
+    expect("anyOrigin" in checkRoute({ method: "GET", path: "/x", handler })).toBe(false);
+  });
+
+  it("adds Access-Control-Allow-Origin: * to that route's successful replies only", async () => {
+    const app = await buildServer({
+      env: TEST_ENV,
+      logger: false,
+      routes: [
+        { method: "GET", path: "/open", anyOrigin: true, handler: () => ({ ok: true }) },
+        {
+          method: "GET",
+          path: "/open-refused",
+          anyOrigin: true,
+          handler: () => {
+            throw new Error("boom");
+          },
+        },
+        { method: "GET", path: "/closed", handler: () => ({ ok: true }) },
+        // Stage 2 review (W11 second run): refusals of every kind on a marked route.
+        ...([404, 429, 503] as const).map((status): OculusRoute => ({
+          method: "GET",
+          path: `/open-${String(status)}`,
+          anyOrigin: true,
+          handler: () => {
+            throw new Refusal(status, status === 404 ? "not_found" : "busy");
+          },
+        })),
+        {
+          method: "GET",
+          path: "/sneaky",
+          handler: (_request, reply) => {
+            reply.header("Access-Control-Allow-Origin", "*");
+            return {};
+          },
+        },
+      ],
+    });
+    try {
+      const open = await app.inject({ method: "GET", url: "/open" });
+      expect(open.statusCode).toBe(200);
+      expect(open.headers["access-control-allow-origin"]).toBe("*");
+      expect(open.headers["access-control-allow-credentials"]).toBeUndefined();
+      const head = await app.inject({ method: "HEAD", url: "/open" });
+      expect(head.headers["access-control-allow-origin"]).toBe("*");
+      const refused = await app.inject({ method: "GET", url: "/open-refused" });
+      expect(refused.statusCode).toBe(500);
+      expect(refused.headers["access-control-allow-origin"]).toBeUndefined();
+      for (const status of [404, 429, 503]) {
+        const r = await app.inject({ method: "GET", url: `/open-${String(status)}` });
+        expect([r.statusCode, r.headers["access-control-allow-origin"]]).toEqual([
+          status,
+          undefined,
+        ]);
+      }
+      expect(head.statusCode).toBe(200);
+      const closed = await app.inject({ method: "GET", url: "/closed" });
+      expect(closed.statusCode).toBe(200);
+      expect(closed.headers["access-control-allow-origin"]).toBeUndefined();
+      const unknown = await app.inject({ method: "GET", url: "/nowhere" });
+      expect(unknown.statusCode).toBe(404);
+      expect(unknown.headers["access-control-allow-origin"]).toBeUndefined();
+      // A preflight gets nothing either: only simple GETs are open.
+      const preflight = await app.inject({
+        method: "OPTIONS",
+        url: "/open",
+        headers: { origin: "https://viewer.example", "access-control-request-method": "GET" },
+      });
+      expect(preflight.statusCode).toBeGreaterThanOrEqual(400);
+      expect(preflight.headers["access-control-allow-origin"]).toBeUndefined();
+      // A handler still can't write it itself (D-058).
+      const sneaky = await app.inject({ method: "GET", url: "/sneaky" });
+      expect(sneaky.statusCode).toBe(500);
+      expect(sneaky.headers["access-control-allow-origin"]).toBeUndefined();
+    } finally {
+      await app.close();
+    }
   });
 });

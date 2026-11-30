@@ -154,6 +154,13 @@ export interface OculusRoute {
    */
   readonly upload?: { readonly maxBytes: number };
   /**
+   * A public read any web page may fetch (T-058f, D-131): a GET route, not a
+   * form or credentials route, whose successful (2xx) replies carry
+   * `Access-Control-Allow-Origin: *`. No other way adds CORS (D-058), and
+   * `*` never lets a page read a reply with the visitor's cookies.
+   */
+  readonly anyOrigin?: boolean;
+  /**
    * Returns the body to send: plain data is sent as JSON, a string as it is,
    * `undefined` sends nothing. Anything else is a 500.
    */
@@ -166,6 +173,7 @@ const ROUTE_KEYS: ReadonlySet<string> = new Set([
   "form",
   "credentials",
   "upload",
+  "anyOrigin",
   "handler",
 ]);
 
@@ -187,6 +195,7 @@ export function checkRoute(route: unknown): OculusRoute {
   const form = r.form;
   const credentials = r.credentials;
   const upload = r.upload;
+  const anyOrigin = r.anyOrigin;
   const handler = r.handler;
   if (typeof method !== "string" || !ROUTE_METHODS.includes(method as RouteMethod)) {
     throw new Error(`route method not allowed: ${String(method)}`);
@@ -195,6 +204,7 @@ export function checkRoute(route: unknown): OculusRoute {
   for (const [flag, value] of [
     ["form", form],
     ["credentials", credentials],
+    ["anyOrigin", anyOrigin],
   ] as const) {
     if (value !== undefined && typeof value !== "boolean") {
       throw new Error(`route ${flag} must be true or false`);
@@ -226,12 +236,21 @@ export function checkRoute(route: unknown): OculusRoute {
     }
     maxBytes = value;
   }
+  if (
+    anyOrigin === true &&
+    (method !== "GET" || form === true || credentials === true || upload !== undefined)
+  ) {
+    throw new Error(
+      "only a GET route that isn't a form, credentials or upload route is open to any origin",
+    );
+  }
   return Object.freeze({
     method: method as RouteMethod,
     path,
     form: form === true,
     credentials: credentials === true,
     ...(maxBytes === undefined ? {} : { upload: Object.freeze({ maxBytes }) }),
+    ...(anyOrigin === true ? { anyOrigin: true } : {}),
     handler: handler as OculusRoute["handler"],
   });
 }
@@ -460,6 +479,7 @@ export function routeConfig(route: OculusRoute): { readonly oculus: OculusRouteC
       form: route.form === true,
       credentials: route.credentials === true,
       ...(route.upload === undefined ? {} : { upload: true }),
+      ...(route.anyOrigin === true ? { anyOrigin: true } : {}),
     }),
   });
 }
