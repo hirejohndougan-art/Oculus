@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 05:11 CT — W1 (sprint) — T-067c1 Online deed form: the page without script
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-067c into T-067c1 and T-067c2. Branch autopilot/T-067c (3ac9201), on autopilot/T-067b merged with autopilot/T-080a: `GET /deed-of-gift/:templateId` shows an offered, approved deed form as one script-free page (typed signatures); `POST` checks the honeypot, a sealed and timed token and the per-address and per-site limits before the service takes the form; problems shown beside their fields; a thank-you page with a reference.
+- Decisions: D-147 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api, service deed and migration tests 1345 passed; typecheck, lint, Prettier clean
+- Next: T-067c2 (drawn signatures, steps, languages, files). For John: the form's wording still needs his and the attorney's approval before it goes live (D-150).
+
 ## 2026-11-30 05:04 CT — W3 (sprint) — S-075 Rescan kept EAD originals after a signature update
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/S-075 (S-074 and T-066a merged): with a files store, an EAD import also places its original in the store in its transaction (file lock, trash restore, the organization's total, scan queued); migration 0090 adds `ead_imports.in_store` and includes such originals in `stored_contents` and `stored_content_kept`, so the queue scans them, "Scan every file again" reaches them and the purge never takes them; handing an original out follows its scan (`scan_pending`, `scan_failed`, `quarantined`). 1 service test covering store, total, queue, rescan and quarantine.
