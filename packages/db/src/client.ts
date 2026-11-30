@@ -246,8 +246,9 @@ function lostWith(cause: unknown): ConnectionLostError {
  * `isDatabaseFailure`) read both the same way: `503 busy` on public routes.
  *
  * `own` is false when the time ran out because the read first waited for a
- * pooled connection (S-104: the wait is inside the read's whole budget), so
- * nothing is concluded about what it was reading.
+ * pooled connection (S-104: the wait is inside the read's whole budget) or
+ * was given less than its own budget (S-105: `budgetCut`), so nothing is
+ * concluded about what it was reading.
  */
 export class TimeLimitError extends Error {
   readonly code = "57014";

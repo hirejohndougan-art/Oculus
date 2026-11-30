@@ -101,10 +101,13 @@ export const OAI_REQUEST_BUDGET_MS = 25_000;
 /**
  * A list leaves out a record whose list reads at the larger limit (S-043b)
  * ran out of time this many times, at least `SLOW_READ_STRIKE_GAP_MS` apart
- * and with none answering between, so a database that is only briefly slow
- * doesn't drop a record from a harvest.
+ * and with none answering between, each time while another record of the
+ * site read in time (S-105), so a database that is briefly slow, or slow
+ * for every record, doesn't drop a record from a harvest.
  */
 export const OAI_SKIP_AFTER_STRIKES = 2;
+/** The most listed records tried as evidence that the database reads in time (S-105). */
+export const OAI_PROBE_TRIES = 2;
 
 /** The most of the public pool's slots OAI-PMH holds at once. */
 export const OAI_MAX_SLOTS = 2;
@@ -478,7 +481,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
    * record known to be slow is read with the larger limit (S-043b); a read
    * that runs out of time is remembered (`SlowReads`) and thrown on.
    */
-  async function publicRecord(site: PublicSite, id: string, capMs?: number) {
+  async function publicRecord(site: PublicSite, id: string, capMs?: number, listed = false) {
     if (!isRecordId(id)) return undefined;
     const key = slowKey(site, id);
     const slow = slowReads.isSlow(key);
@@ -486,7 +489,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     // Never past what is left of the request (S-043b); nothing left is busy,
     // and not the record's doing, so it isn't remembered.
     const budgetMs = Math.min(limit.budgetMs, Math.floor(capMs ?? limit.budgetMs));
-    if (budgetMs < 1) throw new TimeLimitError();
+    if (budgetMs < 1) throw new TimeLimitError(undefined, { own: false });
     const started = Date.now();
     let result: Awaited<ReturnType<typeof readPublicRecord>>;
     try {
@@ -495,13 +498,68 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         timeLimitMs: limit.timeLimitMs,
         budgetMs,
         idleLimitMs: limit.idleLimitMs,
+        // S-105: running out of a budget the request cut short isn't the record's slowness.
+        budgetCut: budgetMs < limit.budgetMs,
       });
     } catch (thrown) {
-      if (ownTimeout(thrown)) slowReads.timedOut(key);
+      // `listed`: an ID a list named is a real record's (S-105).
+      if (ownTimeout(thrown)) slowReads.timedOut(key, listed);
       throw thrown;
     }
-    if (slow) slowReads.answered(key, Date.now() - started <= normalLimitMs);
+    slowReads.answered(key, Date.now() - started <= normalLimitMs, result.ok);
     return result.ok ? result.value : undefined;
+  }
+
+  /**
+   * Whether another record of the site reads in time right now (S-105):
+   * the evidence that a record's timeout at the larger limit is its own
+   * slowness and not the whole database's. Tries the listed records after
+   * it (not ones known slow, at most `OAI_PROBE_TRIES`), then the site's
+   * last record that read quickly; each at the normal limit, inside what is
+   * left of the request, and none of it remembered against them. False when
+   * there is no time or no record to try: then nothing is concluded.
+   */
+  async function othersReadInTime(
+    site: PublicSite,
+    key: string,
+    after: readonly OaiCandidate[],
+    requestEnd: number,
+  ): Promise<boolean> {
+    const tries: Parameters<typeof readPublicRecord>[3][] = [];
+    for (const candidate of after) {
+      if (tries.length >= OAI_PROBE_TRIES) break;
+      if (candidate.deleted === true || !isRecordId(candidate.id)) continue;
+      if (slowReads.isSlow(slowKey(site, candidate.id))) continue;
+      tries.push(candidate.id);
+    }
+    const quick = slowReads.quickOne(key);
+    if (quick !== undefined && isRecordId(quick) && !tries.includes(quick)) tries.push(quick);
+    const limit = readLimit(options.timeLimitMs, undefined, slowReads);
+    for (const id of tries) {
+      const budgetMs = Math.min(limit.budgetMs, Math.floor(requestEnd - Date.now()));
+      if (budgetMs < 1) return false;
+      try {
+        const read = await readPublicRecord(
+          options.publicDb,
+          site.organizationId,
+          site.siteId,
+          id,
+          {
+            baseUrl: `${site.origin}/records/`,
+            timeLimitMs: limit.timeLimitMs,
+            budgetMs,
+            idleLimitMs: limit.idleLimitMs,
+            budgetCut: budgetMs < limit.budgetMs,
+          },
+        );
+        // Only a record that is shown says the database reads records in time.
+        if (read.ok) return true;
+      } catch (thrown) {
+        if (!isDatabaseTimeout(thrown)) throw thrown;
+        return false;
+      }
+    }
+    return false;
   }
 
   function header(host: string, id: string, stamp: string, deleted = false): string {
@@ -712,29 +770,41 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         }
         let output: Awaited<ReturnType<typeof publicRecord>>;
         try {
-          output = await publicRecord(site, candidate.id, capMs);
+          output = await publicRecord(site, candidate.id, capMs, true);
         } catch (thrown) {
           if (!isDatabaseTimeout(thrown)) throw thrown;
           // A strike only for the record's own slowness: a statement or gap
-          // past the larger limit, never the pool's wait for a connection.
-          if (
-            wasSlow &&
-            capMs >= slowBudgetMs &&
-            ownTimeout(thrown) &&
-            slowReads.strike(key) >= OAI_SKIP_AFTER_STRIKES
-          ) {
-            // Too slow even at the larger limit, again (S-043b): left out,
-            // as a held-back record is, and logged for staff; the token
-            // moves past it so the harvest goes on.
-            log({
-              event: "oai_record_skipped",
-              operation: "oaiPmh",
-              name: "slow_record",
-              code: candidate.id,
-            });
-            scanned += 1;
-            after = candidate;
-            continue;
+          // past the larger limit, never the pool's wait for a connection,
+          // and (S-105) only when another record of the site reads in time
+          // right now, so a database slow for everything strikes nothing.
+          if (wasSlow && capMs >= slowBudgetMs && ownTimeout(thrown)) {
+            if (
+              slowReads.strikeDue(key) &&
+              (await othersReadInTime(
+                site,
+                key,
+                candidates.slice(candidates.indexOf(candidate) + 1),
+                requestEnd,
+              ))
+            ) {
+              slowReads.strike(key);
+            }
+            if (slowReads.strikes(key) >= OAI_SKIP_AFTER_STRIKES) {
+              // Too slow even at the larger limit, again (S-043b): left out,
+              // as a held-back record is, and logged for staff; the token
+              // moves past it so the harvest goes on. Remembered (S-105):
+              // once it reads again it gets a new datestamp.
+              slowReads.skipped(key);
+              log({
+                event: "oai_record_skipped",
+                operation: "oaiPmh",
+                name: "slow_record",
+                code: candidate.id,
+              });
+              scanned += 1;
+              after = candidate;
+              continue;
+            }
           }
           // A read past the page's first that ran out of time (S-037): the
           // page ends before this candidate, which is read first next time,

@@ -898,6 +898,13 @@ export interface PublicRecordOptions {
    * from 1 to `MAX_PUBLIC_READ_TIME_LIMIT_MS`; left out, `timeLimitMs`.
    */
   readonly idleLimitMs?: number;
+  /**
+   * True when `budgetMs` is less than the read would have on its own (what
+   * is left of a request, S-105): running out of the budget then says
+   * nothing about the record (`TimeLimitError.own` is false). A statement or
+   * gap past the read's full `timeLimitMs` is still its own.
+   */
+  readonly budgetCut?: boolean;
   /** @internal The clock the gaps between statements are measured on (tests); `Date.now`. */
   readonly clock?: () => number;
 }
@@ -926,14 +933,17 @@ function gapBounded(
   limitMs: number,
   end: number | undefined,
   clock: () => number,
-  waited: boolean,
+  notOwn: boolean,
 ): { readonly q: Queryable; check(): void } {
   let last = clock();
   // The statement_timeout in force: lowered to what is left of the budget.
   let statementLimit = limitMs;
-  /** The budget ran out: the read's own doing unless it first waited for its connection. */
+  /**
+   * The budget ran out: the read's own doing unless it first waited for its
+   * connection (S-104) or its budget was cut short by its caller (S-105).
+   */
   const overBudget = (cause?: unknown): TimeLimitError =>
-    new TimeLimitError("A read ran out of its whole time.", { own: !waited, cause });
+    new TimeLimitError("A read ran out of its whole time.", { own: !notOwn, cause });
   const check = (): void => {
     const now = clock();
     if (now - last > limitMs) throw new TimeLimitError();
@@ -958,9 +968,10 @@ function gapBounded(
     try {
       result = await statement();
     } catch (error) {
-      // Cancelled under a limit the wait for a connection had shortened (S-104).
+      // Cancelled under a limit that the wait for a connection (S-104) or a
+      // budget cut short by the caller (S-105) had lowered: not its own.
       if (
-        waited &&
+        notOwn &&
         statementLimit < limitMs &&
         typeof error === "object" &&
         error !== null &&
@@ -1186,13 +1197,20 @@ export async function readPublicRecord(
   // S-104: the budget runs from here, so the wait for a pooled connection is inside it.
   const asked = clock();
   const end = budgetMs === undefined ? undefined : asked + budgetMs;
+  const budgetCut = ownValue(options, "budgetCut") === true;
   return db.transaction(async (tx) => {
     // One snapshot for every read below, and nothing written.
     await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
     // S-037: each statement below may take at most this long, and S-043b:
     // so may the JS work between them.
     await limitPublicRead(tx, timeLimitMs, idleLimitMs);
-    const timed = gapBounded(tx, timeLimitMs, end, clock, clock() - asked >= POOL_WAIT_NOTICED_MS);
+    const timed = gapBounded(
+      tx,
+      timeLimitMs,
+      end,
+      clock,
+      budgetCut || clock() - asked >= POOL_WAIT_NOTICED_MS,
+    );
     const read = await publicRecordIn(
       timed.q,
       organizationId,
@@ -1235,6 +1253,8 @@ export interface SharedPublicRecordOptions {
   readonly budgetMs?: number;
   /** As `PublicRecordOptions.idleLimitMs` (S-104). */
   readonly idleLimitMs?: number;
+  /** As `PublicRecordOptions.budgetCut` (S-105). */
+  readonly budgetCut?: boolean;
   /** @internal As `PublicRecordOptions.clock`. */
   readonly clock?: () => number;
 }
@@ -1302,11 +1322,18 @@ export async function readSharedPublicRecord(
   // S-104: as readPublicRecord's, the wait for a pooled connection is inside the budget.
   const asked = clock();
   const end = budgetMs === undefined ? undefined : asked + budgetMs;
+  const budgetCut = ownValue(options, "budgetCut") === true;
   return db.transaction(async (tx) => {
     await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
     // S-037, S-043b: as readPublicRecord's.
     await limitPublicRead(tx, timeLimitMs, idleLimitMs);
-    const timed = gapBounded(tx, timeLimitMs, end, clock, clock() - asked >= POOL_WAIT_NOTICED_MS);
+    const timed = gapBounded(
+      tx,
+      timeLimitMs,
+      end,
+      clock,
+      budgetCut || clock() - asked >= POOL_WAIT_NOTICED_MS,
+    );
     const [found] = await timed.q.rows<{ home: Record<string, unknown> | null }>(sql`
       SELECT public.shared_record_home(${organizationId}::uuid, ${siteId}::uuid,
                                        ${recordId}::uuid) AS home`);

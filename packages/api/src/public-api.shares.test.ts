@@ -466,8 +466,8 @@ describe("items shared into a public site", () => {
         reader.transaction((tx) => {
           let first = true;
           return work({
-            rows: (query) => {
-              const answer = tx.rows(query);
+            rows: <R extends object>(query: Parameters<Queryable["rows"]>[0]) => {
+              const answer = tx.rows<R>(query);
               if (first) {
                 first = false;
                 setImmediate(() => {
@@ -598,6 +598,52 @@ describe("items shared into a public site", () => {
     // A short wait leaves the read its budget: it answers.
     now = 0;
     expect(await read(waiting(50))).toMatchObject({ ok: true });
+  });
+
+  it("running out of a budget its caller cut short isn't the read's own; a statement at its full limit still is (S-105)", async () => {
+    const item = await makeObject(w, w.a, w.a1, "An invented hurried lantern");
+    await publishAs(w, w.a, item.id);
+    /** The reader, but a statement under a limit lowered below 200 ms is cancelled, as the server would. */
+    const cancelling: Database = {
+      ...reader,
+      transaction: (work) =>
+        reader.transaction((tx) =>
+          work({
+            rows: async (query) => {
+              const [setting] = await tx.rows<{ v: string }>(
+                sql`SELECT pg_catalog.current_setting('statement_timeout') AS v`,
+              );
+              if (setting?.v !== "200ms") {
+                throw Object.assign(new Error("canceling statement due to statement timeout"), {
+                  code: "57014",
+                });
+              }
+              return tx.rows(query);
+            },
+            execute: (query) => tx.execute(query),
+          }),
+        ),
+    };
+    const read = (budgetMs: number, budgetCut?: boolean) =>
+      readPublicRecord(cancelling, w.a, w.a1, item.id as never, {
+        baseUrl: `${PUBLIC}/records/`,
+        timeLimitMs: 200,
+        budgetMs,
+        clock: () => 0,
+        ...(budgetCut === undefined ? {} : { budgetCut }),
+      }).then(
+        (result) => result,
+        (thrown: unknown) => thrown,
+      );
+    // 150 ms is all the request had left: cancelled under it, and not the record's doing.
+    const cut = await read(150, true);
+    expect(cut).toBeInstanceOf(TimeLimitError);
+    expect([isDatabaseTimeout(cut), ownTimeout(cut)]).toEqual([true, false]);
+    // The same budget as the read's own: its own.
+    const whole = await read(150);
+    expect([isDatabaseTimeout(whole), ownTimeout(whole)]).toEqual([true, true]);
+    // A cut budget that is enough changes nothing.
+    expect(await read(10_000, true)).toMatchObject({ ok: true });
   });
 
   it("readPublicRecord's own gaps are bounded on its clock (S-043b)", async () => {
