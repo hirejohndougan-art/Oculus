@@ -2,6 +2,55 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 13:30 CT — W6 — T-086b2 Map with pins: System settings › Maps and the block in the Pages tab
+- Result: built, not reviewed
+- What changed: a Maps tab in System settings (OpenStreetMap default, another provider, or none, with the privacy note), and the map block's places in the Pages tab. Branch autopilot/T-086b2 (e2a7b7d).
+- Decisions: none
+- Review: n/a yet
+- Gate: not run yet; packages/admin 268 passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews
+## 2026-11-30 13:35 CT — W9 — T-077 Decision: themes are data only (Stage 2 review and merge)
+- Result: done (reviewed, fixed, merged)
+- What changed: independent subagent review of autopilot/T-077 (safe: nothing reaches CSS or HTML). Fixed: an unknown key named in the issue path only, never in its message; only a whole formatVersion above 1 is "newer"; `contrastProblems` skips colours not yet checked instead of throwing (3 tests). Filed T-077a (contrast pairs for where inputs, the accent and focus rings are drawn, after T-080). Merged main into integrate-T-077 twice.
+- Decisions: D-132 (review note)
+- Review: independent subagent, findings above; bug and security check: no other findings
+- Gate: PASS · tests_passing 5,298 (was 5,286 on main) · npm audit clean. Main then moved again with S-056 (a new db test and the baseline only, disjoint from T-077): merged, and typecheck, lint and the core and db suites (3,470) re-run on the merged tree rather than a third full gate; U-009 runs the full gate on main at the end of Stage 2.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 13:24 CT — W6 — T-086b1 Map with pins: the provider setting, the block, the map drawn without script
+- Result: built, not reviewed (filed task built in Stage 2, as John's answers say)
+- What changed: T-086b split into T-086b1 and T-086b2. A `mapTiles` System setting (OpenStreetMap by default, `null` for none), the `map` page block, migration 0116 for the provider and places' public positions, the map drawn as SVG tiles and pins with a list and the credit, and the image policy opened to the tile host only on map pages. Branch autopilot/T-086b1 (76f478b), base autopilot/T-086a.
+- Decisions: D-179
+- Review: n/a yet
+- Gate: not run yet; 4609 tests passed (api, core, admin, db migrate/roles/public/permissions, service themes/admin); typecheck, lint, Prettier clean
+- Needs John: none new. The site's privacy notice must mention the map provider (T-088d2's starter wording, for the attorney's review).
+- Next: T-086b2, then more Stage 2 reviews
+
+## 2026-11-30 13:18 CT — W10 — S-056 A test for the sign-in rehash racing a reset (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged autopilot/S-056 (one new test, packages/db/src/sign-in-rehash-race.test.ts) through integrate-S-056. No code changed.
+- Decisions: none
+- Review: independent subagent: safe, no real problems (nits only: the lock-wait statements aren't asserted; deadlock detection rests on the stats counter, as the existing tests). Bug and security check: test only, invented data, no secrets.
+- Gate: PASS · tests_passing 5277 (floor was 5276) on main as of 12:50 CT; main then moved by other reviewers' merges, so re-merged and re-ran typecheck, packages/db (599 passed) and lint; baseline raised to 5287 (main's 5286 plus this test) · npm audit clean
+- Note: my clone was shallow, which made the pre-sprint branches look like they shared no history with main; `git fetch --unshallow` fixes it.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 13:02 CT — W6 — T-058c2 IIIF Image API: rendering regions and sizes, cached (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058c2 (W4's autopilot/T-058c2 with main) and three review fixes with tests: per-side block sizes in `renderRegion` (`full/1,2501` of a 10,000 × 5,000 image made a 200 MB copy), a rendering finished after its copy was trashed removes itself (it stayed forever), the emptied cache folder goes with the trash, and the trash step tolerates a folder removed meanwhile.
+- Decisions: none (D-136 unchanged)
+- Review: independent subagent review found 2 real problems (fixed) and 4 low ones (filed as S-079, with notes for T-058c3: per-client limits and the publication/scan check belong to its routes); a second review of the fixes found one narrow new case (fixed).
+- Gate: PASS · tests_passing 5286 (was 5276) · npm audit clean
+- Next: the next built branch in dependency order
+
+## 2026-11-30 13:20 CT — build run — S-034f Desktop: the Windows 11 window checklist (Stage 2)
+- Result: done (reviewed and merged; the check itself still needs a person at a Windows 11 computer, so the line stays `[~]`)
+- What changed: merged integrate-S-034f (W4's autopilot/S-034f with main): DESKTOP.md's "Checking the window on a real Windows 11". Light review (docs only) against `appWindowArgs`, `windowProfileFolder`, the 3-second hand-off and the lock: fixed the stop message ("Stopping Oculus…"), named the hand-off message as a failure to note, said the checks assume `OCULUS_DESKTOP_HOME` and `OCULUS_DESKTOP_BROWSER` are unset, and gave the script's path as `scripts\start-oculus.cmd`.
+- Decisions: none
+- Review: light (docs only; steps 1, 2, 4, 6, 7, 8); no code changed, so no new tests
+- Gate: PASS · tests_passing 5276 (was 5276) · npm audit clean. Note for other runs: the gate's throwaway PostgreSQL runs initdb as the postgres user, so TMPDIR must be a folder that user can enter (the session scratchpad isn't).
+- Next: the next built branch in dependency order. For John: running the checklist on a real Windows 11.
+
 ## 2026-11-30 12:36 CT — W6 — T-058c1 IIIF Image API: requests, sizes and info.json in core (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-058c1 (W4's autopilot/T-058c1 with main). Review fix: `largestWithin` floored a floating-point product, so `!100,161` on a 161×161 image answered 99×99 and `max` on 4177×1 answered 2999×1; now exact, with a test that failed before.
