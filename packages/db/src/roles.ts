@@ -114,7 +114,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Stored OAI-PMH datestamps (S-041, D-108): made and moved by the
   // background pass; a record that stops being shown is marked, never deleted.
   oai_datestamps: ["INSERT", "UPDATE"],
-  // EAD imports (T-059c2, D-141): one row per confirmed import, only added.
+  // EAD imports (T-059c2, D-142): one row per confirmed import, only added.
   ...EAD_IMPORT_TABLE_PRIVILEGES,
 });
 
