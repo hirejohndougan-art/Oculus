@@ -532,6 +532,19 @@ export {
   saveDonorContact,
   updateAccession,
 } from "./accessions.js";
+export {
+  ACCESSION_FILE_TABLE_PRIVILEGES,
+  MAX_ACCESSION_FILES,
+  accessionFileById,
+  accessionProducing,
+  countAccessionFiles,
+  deleteAccessionFile,
+  findAccessionFile,
+  insertAccessionFile,
+  insertAccessionFileEvent,
+  listAccessionFiles,
+} from "./accession-files.js";
+export type { AccessionFile, NewAccessionFile } from "./accession-files.js";
 export type { SaveOutcome, StoredAccession, StoredDonorContact } from "./accessions.js";
 export {
   STORAGE_TABLE_PRIVILEGES,
