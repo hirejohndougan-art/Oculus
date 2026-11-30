@@ -174,6 +174,9 @@ import {
   insertRecord,
   isActorId,
   insertEadImport,
+  readEadImportContent,
+  readEadImportTop,
+  sessionIsUsable,
   lockArrangement,
   lockDefinition,
   linkedIds,
@@ -3943,6 +3946,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     publish: workflowAction("publish"),
     withdraw: workflowAction("withdraw"),
 
+    async mayImportEad(context) {
+      return run("mayImportEad", context, async (tx, who) => {
+        const allowed = await accessFor(tx, who, "read");
+        if (!allowed.ok) return allowed;
+        const denied = await mayImportHere(allowed.value, who);
+        return denied ?? { ok: true, value: true as const };
+      });
+    },
+
     async planEadImport(context, input) {
       const checked = readImportInput(input);
       if (!checked.ok) return checked;
@@ -3968,6 +3980,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       return run("importEad", context, async (tx, who) => {
         const allowed = await accessFor(tx, who);
         if (!allowed.ok) return allowed;
+        // The upload may have taken minutes: still this person's live
+        // session (S-060b, as attachFile; the person's row is held by now).
+        if (checked.value.sessionId !== undefined) {
+          const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+          if (user === undefined || !(await sessionIsUsable(tx, checked.value.sessionId, user))) {
+            return refusal([], "no_session", "Sign in again.");
+          }
+        }
         const denied = await mayImportHere(allowed.value, who);
         if (denied) return denied;
         // Read and planned before the lock is taken: it costs a second or two
@@ -4044,6 +4064,21 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             staffOnly: staffOnlyRecordIds.length,
           }),
         };
+      });
+    },
+
+    async eadImportOriginal(context, importId) {
+      const unknown = refusal(["importId"], "unknown_import", "There is no such import.");
+      return run("eadImportOriginal", context, async (tx, who) => {
+        if (typeof importId !== "string") return unknown;
+        // The right to have the file first; its bytes (up to 50 MiB) only then.
+        const found = await readEadImportTop(tx, who.organizationId, importId);
+        if (found?.topRecordId === undefined || found.topRecordId === null) return unknown;
+        const allowed = await mayChange(tx, who, found.topRecordId, "share", ["records.edit"]);
+        if (!allowed.ok) return unknown;
+        const content = await readEadImportContent(tx, who.organizationId, importId);
+        if (content === undefined) return unknown;
+        return { ok: true, value: Object.freeze({ name: found.name, content }) };
       });
     },
 
