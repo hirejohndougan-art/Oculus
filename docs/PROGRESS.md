@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:49 CT — W5 — T-069b Deed templates: the shared clause library and the nine starter templates as data
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-069b (on autopilot/T-069a; 444d1df): the clause library and nine starters as data, each passing the approval checks; labels checked for merge fields too.
+- Decisions: none (D-139)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2,863 passed, typecheck, lint, Prettier
+- Next: T-069g (blank PDF) or T-069c (storage, needs T-066's branches). For John: the starter wording is draft for an attorney's review; the temporary receipt needs Texas unclaimed-property wording from the attorney.
+
 ## 2026-11-30 03:48 CT — W3 (sprint) — T-069g Deed templates: a printable blank PDF
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-069g (on autopilot/T-069a): service `blankDeedPdf(template, values)` draws a deed template as a blank paper form (US Letter, Helvetica 11 pt; staff-only sections left out; merge fields filled or blank; lines, boxes, item table, signature lines; "Page n of m"); pdf-lib 1.17.1 added to packages/service; 6 tests (text extracted from the PDF, no links/forms/scripts, Spanish, same bytes each time, invalid refused, long words wrapped).
