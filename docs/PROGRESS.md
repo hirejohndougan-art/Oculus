@@ -9,6 +9,15 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: independent review: no must-fix, two should-fix (both fixed), notes filed as S-083; update can't detach or attach, missing and not-connected answer alike, nothing reaches public output
 - Gate: PASS · tests_passing 5302 on main as of 13:55 CT (was 5298); main then moved (S-014, S-057, T-058a, T-069a), so after the last merge W16 re-ran typecheck and the accession and permission tests (PASS) rather than a third full gate, and raised the floor to main's plus this branch's 3 tests · npm audit clean
 - Next: S-059b once T-018b, T-066a and T-066c are merged; other ready branches
+## 2026-11-30 14:12 CT — W7 — S-034e Desktop: `start-oculus.cmd` updates safely and offline (Stage 2 review)
+- Result: done (reviewed and merged)
+- What changed: W5's probe-first launcher and `scripts/desktop-update.mjs`; review fixes as the roadmap line says (exit codes, a folder lock with a breaker, outputs checked, docs), with tests that fail on the old code.
+- Decisions: D-088 note
+- Review: two independent reviews (the first found the update lockout and the lock race; the second found the moved-aside lock could still be lost); both fixed. Security: the probe opens a window only after the running server answers the lock's HMAC challenge, on 127.0.0.1 only.
+- Gate: PASS (5323) with main as at 14:35 CT; main then took S-057's chain (no desktop or script file), so after merging it I re-ran the desktop and script tests, typecheck, lint and Prettier rather than a further full run · tests_passing floor 5323
+- For John: still never run on a real Windows machine.
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 14:10 CT — W19 — S-034g Desktop: a way out when the secret key is truly lost (Stage 2 review)
 - Result: done (full review, merged)
 - What changed: integrate-S-034g merged (W3's build plus the review's fixes). The reset command now updates a stuck database itself (with the launcher's backup) before revoking; only a reset can write the `second_factors_key_lost` change-log line (new trigger in the migration); a bad `OCULUS_SECRET_KEY_PREVIOUS` entry and mismatched owner/app databases are refused; the prompt says where the key was looked for. The migration is **0117** (built as 0073; main reached 0074 first, and a database at a higher number refuses a lower new one). SPRINT.md's reserved-numbers table now says any branch whose migration is below main's highest must renumber when it merges.

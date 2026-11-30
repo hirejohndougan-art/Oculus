@@ -24,11 +24,12 @@ That makes an `Oculus` folder wherever the Command Prompt was (usually your user
 
 Double-click `scripts\start-oculus.cmd` in the Oculus folder. To make a desktop icon, right-click it and choose **Show more options › Send to › Desktop (create shortcut)**.
 
-- The first time, and after each update, it installs and builds Oculus first (a few minutes).
+- The first time it installs what Oculus needs (this needs the internet) and builds Oculus (a few minutes). After an update it builds Oculus again first; it installs again only when the update changed what Oculus needs, so most updates start without the internet.
 - **The very first time** it then sets up Oculus's database (T-057). It asks for the `postgres` password you chose when installing PostgreSQL (used once, never saved), then your organization's name, the first site's name, and your name, email and the password you'll sign in with. It makes two accounts in PostgreSQL just for Oculus, with long random passwords kept in `%APPDATA%\postgresql\pgpass.conf`, and writes `%APPDATA%\Oculus\desktop.json`. If making the database goes wrong, it removes what it made, so you can simply try again. If a setup answer goes wrong (say the two passwords don't match), the database is kept and the next double-click asks the setup questions again.
 - Oculus opens in its own window at the sign-in screen. At your first sign-in you set up two-step sign-in with an authenticator app on your phone.
 - **Closing the Oculus window stops Oculus.** The black window behind it is Oculus running; leave it open while you work.
-- Starting it again while it's open just opens another window.
+- Starting it again while it's open just opens another window. It never installs or builds anything under a running Oculus, even after an update: the update is used the next time you start Oculus after closing it. **One exception:** the first update to this version (from a copy older than it) can't ask whether Oculus is open, and always installs and builds, so close Oculus before starting it that once. And if the launcher's own check can't run (say an install was interrupted), it goes on to install and build again rather than stop, even if Oculus happens to be open: if that happens, close Oculus and start it again.
+- If you double-click it twice while it's updating, the second window says to wait for the first.
 - If closing the window ever leaves the black window running, click it and press Ctrl+C to stop Oculus.
 - On a Mac, quit the Oculus window with Cmd+Q; closing it isn't enough.
 
@@ -41,7 +42,7 @@ Double-click `scripts\start-oculus.cmd` in the Oculus folder. To make a desktop 
 
 ## Updating
 
-Close Oculus first. Then, in the Oculus folder, `git pull`, and double-click `start-oculus.cmd` as usual (it needs the internet for a minute to fetch updates). If the update changes the database, Oculus backs it up first and says where the backup is. If it can't make the backup, it changes nothing and says why. (It finds PostgreSQL's backup tools in `C:\Program Files\PostgreSQL`; if you installed PostgreSQL somewhere else, set `PG_BIN` to its `bin` folder.)
+Close Oculus first. Then, in the Oculus folder, `git pull` (or replace the folder's contents with a new download, keeping nothing of the old one), and double-click `start-oculus.cmd` as usual. It sees what changed by itself (it doesn't need git for that) and builds Oculus again; it needs the internet for a minute only when the update changed what Oculus needs, and says so. If you forget to close Oculus first, the double-click just opens another window on the running one; close it and start again to use the update. If the update changes the database, Oculus backs it up first and says where the backup is. If it can't make the backup, it changes nothing and says why. (It finds PostgreSQL's backup tools in `C:\Program Files\PostgreSQL`; if you installed PostgreSQL somewhere else, set `PG_BIN` to its `bin` folder.)
 
 To undo an update with one of those backups, ask for help: it means making a new, empty database in pgAdmin owned by `oculus_owner`, restoring into it with `npm run db:restore`, and pointing `desktop.json` at it. It rebuilds Oculus and updates the database by itself.
 
