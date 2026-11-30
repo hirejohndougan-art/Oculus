@@ -146,6 +146,7 @@ import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
+import { themeApiRoutes } from "./themes-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 
@@ -171,7 +172,9 @@ export interface ApiLogRecord {
     // The two-step alert notices (alert-notices.ts): people notified, as `code`.
     | "alert_notices"
     // Software updates (T-060): the step in `operation`, a version in `code`.
-    | "update_event";
+    | "update_event"
+    // OAI-PMH left a record out of a list as too slow to read (S-043b): its ID as `code`.
+    | "oai_record_skipped";
   readonly operation?: string;
   readonly code?: string;
   readonly name?: string;
@@ -370,7 +373,7 @@ export function onlyKeys(
   };
 }
 
-const VERSION_TAG = /^"v([1-9][0-9]{0,9})"$/;
+export const VERSION_TAG = /^"v([1-9][0-9]{0,9})"$/;
 const TYPE_TAG = /^"t-([A-Za-z0-9_-]{32})"$/;
 
 /** The service takes versions below 2^31 - 1; a bigger tag is malformed here, not refused there (S-032). */
@@ -380,7 +383,7 @@ const inVersionRange = (text: string): boolean => {
 };
 
 /** `If-Match: "v<N>"`: the version an edit started from (428 without, 400 malformed). */
-function ifMatchVersion(request: OculusRequest): number {
+export function ifMatchVersion(request: OculusRequest): number {
   const value = request.headers["if-match"];
   if (value === undefined) throw new Refusal(428, "precondition_required");
   const match = VERSION_TAG.exec(value);
@@ -395,7 +398,10 @@ function ifMatchVersion(request: OculusRequest): number {
  * `If-Match` with its tag; exactly one of them (428 without, 400 both or
  * malformed).
  */
-function newOrMatch(request: OculusRequest, pattern: RegExp): { readonly tag: string } | "new" {
+export function newOrMatch(
+  request: OculusRequest,
+  pattern: RegExp,
+): { readonly tag: string } | "new" {
   const match = request.headers["if-match"];
   const none = request.headers["if-none-match"];
   if (match === undefined && none === undefined) throw new Refusal(428, "precondition_required");
@@ -550,6 +556,8 @@ const SERVER_FAULTS: ReadonlySet<string> = new Set([
   "unreadable_record",
   "unreadable_template",
   "unreadable_types",
+  // A stored theme core no longer accepts (T-079a): the server's, never the request's.
+  "unreadable_theme",
   "invalid_time",
 ]);
 const CONTEXT_CODES: ReadonlySet<string> = new Set([
@@ -1412,6 +1420,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       : updateApiRoutes(options.updates, { service, log, signedIn })),
     // Clean up removed files (S-052): only where files are stored.
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
+    // Themes and each site's theme settings (T-079b, D-135).
+    ...themeApiRoutes({ service, log, signedIn }),
     {
       method: "GET",
       path: "/api/templates",
@@ -1829,7 +1839,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
  * A change only a recently signed-in session may make (D-072, D-087): `403
  * reauthentication_required` otherwise, as T-037's `endUserSessions` answers.
  */
-function recentSignIn(session: FullSession): void {
+export function recentSignIn(session: FullSession): void {
   // Anyone else is the service's to refuse (`not_permitted`), so a person
   // who may not make the change is never told to sign in again for it.
   if (session.systemAdmin && !session.recentlyAuthenticated) {
