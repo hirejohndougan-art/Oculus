@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 08:58 CT — build run (sprint) — T-081b Starter themes: bundle their fonts
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-081b (ec1b0c0), on autopilot/T-081c. Atkinson Hyperlegible, Lora, Nunito Sans, IBM Plex Sans and Mono, Cormorant Garamond and Inter (with Roboto and Open Sans) bundled as Latin woff2 files with their OFL texts in packages/api/fonts/FONTS.json, added to `THEME_FONTS`, served to the public sites at `/site/fonts/`, declared in the site stylesheet only when the look uses them; the starters switched to the design's fonts.
+- Decisions: D-132 note (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, api (with PostgreSQL) and admin passed; typecheck, lint, Prettier and the license check clean
+
 ## 2026-11-30 08:25 CT — W2 (sprint) — T-081c Starter themes: offered on every install
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-081c (655dd75), on autopilot/T-084f2 merged with autopilot/T-081a. System managers see the starter themes not installed yet on the Themes tab and install one with a click (same checks and permission as a theme file); a public site with no theme draws with Reading Room.
