@@ -18,6 +18,7 @@ import {
   openDatabase,
   queueScan,
   recordScanResult,
+  releaseQuarantine,
   sql,
   type Database,
   type Queryable,
@@ -428,6 +429,48 @@ describe("a published asset's files on its public host", () => {
       expect((await get(none, `/records/${P}/files/${ids.clean ?? ""}`)).statusCode).toBe(404);
     } finally {
       await none.close();
+    }
+  });
+
+  it("never sends a file released from quarantine until a scan finds it clean, scanner or not", async () => {
+    // S-040a's review: without a scanner a pending file is "not scanned"
+    // and sent; not one that was flagged, released and never found clean.
+    // The file that was waiting for its scan: flagged, then released.
+    const file = ids.pending ?? "";
+    const body = bodies.pending ?? Buffer.alloc(0);
+    const sha = await shaOf(file);
+    await w.db.transaction(async (tx) => {
+      await recordScanResult(
+        tx,
+        w.a,
+        sha,
+        { state: "infected", signature: "Oculus.Invented.Marker" },
+        "system:virus-scan",
+        0,
+      );
+      expect(
+        await releaseQuarantine(
+          tx,
+          w.a,
+          sha,
+          "Oculus.Invented.Marker",
+          "user:0f6b8a52-3c1e-4d7a-9b2f-5e8c1a7d3b90",
+          "Checked by hand.",
+        ),
+      ).toBe("released");
+    });
+    const url = `/records/${ids.published ?? ""}/files/${file}`;
+    for (const server of [plain, scanning]) {
+      expect((await get(server, url)).statusCode).toBe(404);
+      expect((await listed(server, ids.published ?? ""))?.map((f) => f.id)).not.toContain(file);
+    }
+    await w.db.transaction((tx) =>
+      recordScanResult(tx, w.a, sha, { state: "clean" }, "system:virus-scan", 1),
+    );
+    for (const server of [plain, scanning]) {
+      const r = await get(server, url);
+      expect(r.statusCode).toBe(200);
+      expect(r.rawPayload.equals(body)).toBe(true);
     }
   });
 

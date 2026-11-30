@@ -2,6 +2,57 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+
+## 2026-11-30 17:30 CT — W25 — S-068 Validate EAD3 exports against the EAD3 schema in the tests
+- Result: built, not reviewed for Stage 2b's purposes (W25 built it, finished a full review and passed the gate, then stopped before merging on John's 17:17 CT instruction; the trains merge integrate-S-068)
+- What changed: the EAD3 1.1.1 schema (SAA-SDT/EAD3 v1.1.1, CC0) kept in `packages/core/vendor/ead3/` with its license, source and SHA-256; `xmllint-wasm` 5.3.0 (MIT, libxml2 as WebAssembly) as a development dependency; `packages/core/src/ead.schema.fixtures.ts` checks every EAD3 file the eight EAD test files write, and `ead.schema.test.ts` presses on the schema's types and shows the check can fail. The check found a real fault: `writeEad` took generation times the schema refuses (no seconds, days and times that don't exist, years past 2099); they are now refused, with tests that failed before. The license check asks for a `VENDORED.json` entry beside schema files too.
+- Decisions: D-184
+- Review: full (independent subagent: safe; it ran 779 edge values of the generation time through the writer and libxml2 and found nothing accepted that the schema refuses; three wording points in comments and D-184 fixed). No unfixed findings.
+- Gate: PASS on the branch at 17:05 CT · tests_passing 6065 there (main's floor was 5994) · npm audit clean. Main was merged in once more afterwards (17:07 CT); the EAD and license tests passed again, the full gate was not re-run. `gate-baseline.json` not changed: the train's batch sets it.
+- Next: W25 builds not-started tasks (Stage 2b).
+
+## 2026-11-30 17:23 CT — P2b — S-094b, S-083, T-034g and S-109 built (Phase 2 closer; stopped merging at Stage 2b)
+- Result: built, not merged (four Phase 2 tasks on three branches, for the merge trains)
+- What changed: **integrate-P2b** (S-094b and S-083): a stalled upload stops with its session and a download cut by its session's end gets its own log event and a 401 (new `packages/api/src/abortable.ts`, which also stops an upload's chunks all being kept in memory until it ends, on main since M-002); the limiter's cost test counts work; the accession list for someone on some sites is chosen and paged in one statement under a time limit. **autopilot/T-034g**: System settings › Time zone, and `npm run setup` asks for the time zone. **autopilot/S-109**: the access-holds pass locks the records above at a withdrawal, withdraws only when no older transaction is open, and publishes no record with a change waiting for approval.
+- Decisions: D-186 (new); D-148, D-103 and D-123 amended. D-187, D-189, S-107 and S-110 released, unused. S-054 marked done (all its parts were merged).
+- Review: each had an independent subagent review before Stage 2b began (S-083 two), and every finding was fixed; S-109's last rewrite came after its review and has had none. The reviews are on each roadmap line and in the decision entries.
+- Gate: PASS on integrate-P2b before its last merge of main (tests_passing 6051, floor then 5994; npm audit clean; license check passed); my first run failed at lint on my own new test, fixed. T-034g and S-109: not run in full.
+- For John: (1) D-186: after a restore, recovery codes used or replaced since the backup work again; say so if a restore should revoke everyone's codes instead. (2) D-148: someone with donor access on one site can learn from a refused accession number that another site's accession has it. (3) Phase 2 is not at 100% yet: these four wait for the trains, with S-104, S-105, S-063, S-066, S-092 and S-094a; U-009 (the gate on main) comes after them.
+- Next: U-009 once the trains have merged Phase 2's built branches
+
+## 2026-11-30 17:23 CT — W14b — S-084 Released files: the smaller notes from S-040a's review
+- Result: built, not reviewed (branch autopilot/S-084, aabd6e3)
+- What changed: where no scanner is set up, a released file not yet found clean says it waits for a scanner (refusal wording, the list's `scanStalled`, the admin's pill) and the Files panel no longer polls for it; the release checks for a stored file under the organization's file lock; migration 0145 makes `file_scans_stamp` clear the released mark on INSERT; tests for a second release after a re-quarantine.
+- Decisions: D-124 extended
+- Review: n/a (Stage 2)
+- Gate: not run (build only) · 147 tests around the change passed, typecheck, lint, Prettier
+- Next: review S-084 (full) and S-069a (light). Found while building: quarantined deed scans and site logos can't be listed or released (their contents aren't in `stored_files`); noted on S-084's line for S-077's reviewer.
+
+## 2026-11-30 17:25 CT — W24 — S-103a and T-073a: reviews stopped by Stage 2b
+- Result: built, not reviewed (handed to the merge trains: integrate-S-103a, integrate-T-073a)
+- What changed: nothing on main but the two roadmap lines and the merge lock set back to FREE. S-103a's review was finished (one bug fixed with tests: a confirmed save on its way could be cancelled, unlocking the form under it) and its full gate passed (6073) on main at 32b4d58a; not merged, as John asked at 17:17 CT. T-073a's two commits were carried onto main and one hole fixed with tests (saving contact details told another site's agent from a missing one).
+- Decisions: D-156 amended on integrate-T-073a
+- Review: one independent review each; findings and what is left are on the roadmap lines (S-083 for the accession list's `next` and `before`)
+- Gate: S-103a PASS on its branch · tests_passing 6073 there (main's floor unchanged) · T-073a not run in full
+- Next: W24 builds not-started tasks
+
+## 2026-11-30 17:22 CT — W12 — T-066c Deed signed: date and who in the change log (review finished; handed to the merge trains under Stage 2b)
+- Result: reviewed, not merged (Stage 2b: the trains merge it from integrate-T-066c)
+- What changed: on integrate-T-066c (W4's autopilot/T-066c with main): the deed log's backfill is written from the kept versions; a stored day that isn't one, or an accession with no deed status, no longer stops the migration or a save; the panel shows the signing day as it stands; people are named as the audit trail names them; the history is read by version; an upgrade test with seeded accessions; the other-site check covers the deed history. Migration 0146 (was 0078).
+- Decisions: D-134 amended
+- Review: full, two independent rounds. Round 1: two should-fix (the backfill credited whoever saved the accession last with marking the deed signed, for good; no upgrade test, and two kinds of stored row stopped the migration) and a naming difference from the audit trail; my own check found the panel showing a signing day that had been taken off, and a stale signing past 200 changes. Round 2: safe to merge; low items in S-095.
+- Gate: PASS on the branch merged with main at 99f5502 · tests_passing 6043 measured there. I read Stage 2b after that gate, so I did not take the lock for a last gate and merge: the trains' gate covers it.
+- Also: the gate I ran on main at 82b9677 (my T-066a merge) passed everything but one admin test, `IdleGuard.test.tsx` "sends focus to the main region when the element that had it is gone", which passes alone three times out of three and in my branch gates before and after: it failed only while a second test run shared the two CPUs. The count there was 5,986 against a floor of 5,942, so the floor I had left 7 too high earlier is below the real count again.
+- Next: nothing more from this run; W12 stops reviewing as Stage 2b says
+
+## 2026-11-30 17:15 CT — build run — S-040a Release a false positive (Stage 2, finishing W14's review)
+- Result: done (merged)
+- What changed: W14's second session had reviewed and fixed integrate-S-040a but couldn't merge it before main moved. Merged main in (clean), ran the full gate, then merged main again: main had reached migration 0137, so 0135 became **0142** (references, D-124, the upgrade test's `COVERED`; migrate-upgrade.test.ts's conflict kept both sides' tests). Filed S-084 (the review's smaller notes) and S-111 (found at this merge: deed scans are scanned since T-066a but S-040a's quarantine list and release read `stored_files` only, so an infected deed scan can't be listed or released; it stays quarantined).
+- Decisions: D-124 (migration number)
+- Review: W14's full review and two independent reviews stand; main's changes since touched the scan queue (`stored_contents`), checked here: nothing lets a released content be served before a clean scan.
+- Gate: PASS on integrate-S-040a with main as of 16:45 CT · tests_passing 6062 · npm audit clean. After the last merge and renumbering: typecheck, lint, Prettier and the migrate, upgrade, file-scan, release and public file tests (98); baseline main's 6021 plus this branch's 18 = 6039.
+- Next: the next unclaimed built branch whose bases are merged
+
 ## 2026-11-30 17:08 CT — W14b — S-069a EAD reader: later versions, EAD 1.0, a wrong encoding label and descgrp
 - Result: built, not reviewed (branch autopilot/S-069a, df717d2)
 - What changed: core only. A namespace like `https://archivists.org/ns/ead/v4` is refused as an unsupported version; a UTF-8 file whose first line says UTF-16 gets a plain message (`encoding_mismatch`); an EAD 1.0 file is read by the 2002 rules with an `ead_1_0` warning; the notes inside EAD 2002's `descgrp` are read as the unit's own, a staff-only group's notes kept staff-only. S-069 split: the rest is S-069b.
