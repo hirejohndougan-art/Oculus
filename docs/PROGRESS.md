@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 10:58 CT — W7 — T-058d Deep zoom on the public item page
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the item page shows each image with an IIIF image service (first 12) as a listed size with the title as its description, and `/site/zoom.js` (a viewer of Oculus's own, zoom-script.ts) turns it into a deep-zoom view from the Image API's tiles (buttons, keys, drag, pinch, double click, Ctrl+wheel). Branch autopilot/T-058d (c3b1c3d), base autopilot/T-080b merged with T-058c3 and T-067c2a.
+- Decisions: D-163
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); all of packages/api (1317 passed), core iiif-image, service iiif-images, db migrate; typecheck, lint, Prettier clean on the changed files
+- For John: none. Drag and pinch were not tested on a real phone.
+- Next: the next ready task
+
 ## 2026-11-30 10:57 CT — W9 — T-073c3a Accessions and donors: a thank-you letter and the printed accession register
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: T-073c3 split into T-073c3a and T-073c3b. Admin screens `/accessions/register` (every accession oldest first, optional range of days, print, CSV with formula cells made inert) and `/accessions/:id/thank-you` (a letter from the accession and the donor's saved address, changed on screen, printed; nothing stored); links from Accessions, the accession and the donor's page; `@media print` drops the admin's frame. Branch autopilot/T-073c3a (b060693), base autopilot/T-073c1.
