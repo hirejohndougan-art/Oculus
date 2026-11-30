@@ -1,4 +1,4 @@
-// The online deed of gift form without script (T-067c1, D-150, D-151) on a
+// The online deed of gift form (T-067c1, T-067c2a, D-150, D-151) on a
 // site's public host: an approved, offered template's form, its wording
 // escaped and its merge fields filled; a form sent back too soon, with a
 // broken or old seal, with the honeypot filled, or past the per-address
@@ -153,11 +153,12 @@ afterAll(async () => {
 });
 
 describe("the deed of gift form page", () => {
-  it("shows an offered, approved form with no script, its merge fields filled", async () => {
+  it("shows an offered, approved form with no inline script, its merge fields filled", async () => {
     const r = await page(`/deed-of-gift/${templateId}`);
     expect(r.statusCode).toBe(200);
     expect(r.headers["content-type"]).toBe("text/html; charset=utf-8");
-    expect(r.body).not.toMatch(/<script/i);
+    // The one script is the signature pad's, loaded from this server (T-067c2a).
+    expect(r.body.match(/<script[^>]*>/gi)).toEqual(['<script src="/deed-of-gift/sign.js">']);
     expect(r.body).toContain(`<form method="post" action="/deed-of-gift/${templateId}"`);
     expect(r.body).toContain('name="a.donor-name"');
     expect(r.body).toContain('name="a.donor-signature"');
@@ -166,6 +167,22 @@ describe("the deed of gift form page", () => {
     // The receiving organization's signature and staff-only sections never show.
     expect(r.body).not.toMatch(/representative/i);
     expect(sealOf(r.body)).toMatch(/^\d{13}\./);
+  });
+
+  it("loads only the signature pad script of its own, which other pages may not run", async () => {
+    const r = await page(`/deed-of-gift/${templateId}`);
+    expect(r.body).toContain('<script src="/deed-of-gift/sign.js"></script>');
+    expect(r.body).toContain('data-block="donor-signature"');
+    expect(r.body).toContain('name="d.donor-signature"');
+    expect(String(r.headers["content-security-policy"])).toContain("script-src 'self'");
+    const other = await page("/no-such-page");
+    expect(String(other.headers["content-security-policy"])).not.toContain("script-src");
+    const js = await page("/deed-of-gift/sign.js");
+    expect(js.statusCode).toBe(200);
+    expect(js.headers["content-type"]).toBe("text/javascript; charset=utf-8");
+    expect(js.headers["x-content-type-options"]).toBe("nosniff");
+    expect(String(js.headers["content-security-policy"])).toContain("default-src 'none'");
+    expect(js.body).toContain("pointerdown");
   });
 
   it("answers anything not offered with the page-not-found page", async () => {
@@ -222,6 +239,31 @@ describe("sending the form", () => {
       SELECT client_address::text AS client_address, user_agent FROM public.deed_submissions
       ORDER BY signed_at DESC LIMIT 1`);
     expect(stored[0]?.user_agent).toBe("Invented browser");
+  });
+
+  it("takes a drawn signature in place of the typed name", async () => {
+    const seal = sealOf((await page(`/deed-of-gift/${templateId}`)).body);
+    now += 20_000;
+    const drawn = JSON.stringify({
+      kind: "drawn",
+      width: 1000,
+      height: 300,
+      strokes: [[10, 10, 200, 150, 400, 90]],
+    });
+    const before = await submissions();
+    const taken = await post(
+      `/deed-of-gift/${templateId}`,
+      good(seal, { "d.donor-signature": drawn }),
+      "198.51.100.30",
+    );
+    expect(taken.statusCode, taken.body).toBe(200);
+    expect(await submissions()).toBe(before + 1);
+    const broken = await post(
+      `/deed-of-gift/${templateId}`,
+      good(seal, { "d.donor-signature": "{not json", "a.donor-signature": "" }),
+      "198.51.100.31",
+    );
+    expect(broken.statusCode).toBe(422);
   });
 
   it("takes at most five forms an hour from one address", async () => {
