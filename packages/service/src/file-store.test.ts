@@ -42,10 +42,18 @@ import { hostKey } from "./lease-lock.js";
  * right after a check (review 3: a FIFO renamed over a copy between the
  * check and the open).
  */
-const race = vi.hoisted(() => ({ after: undefined as ((path: string) => void) | undefined }));
+const race = vi.hoisted(() => ({
+  after: undefined as ((path: string) => void) | undefined,
+  /** Run just before a rename of `from` (S-079a: a file gone between the listing and the move). */
+  beforeRename: undefined as ((from: string) => void) | undefined,
+  /** An error `lstat` of this path throws instead of looking (S-079a). */
+  lstatError: undefined as ((path: string) => Error | undefined) | undefined,
+}));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:fs/promises")>();
   const lstat = async (path: string, ...rest: unknown[]): Promise<unknown> => {
+    const failure = race.lstatError?.(path);
+    if (failure !== undefined) throw failure;
     const info = await (real.lstat as (p: string, ...r: unknown[]) => Promise<unknown>)(
       path,
       ...rest,
@@ -53,7 +61,11 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     race.after?.(path);
     return info;
   };
-  return { ...real, lstat };
+  const rename = async (from: string, to: string): Promise<void> => {
+    race.beforeRename?.(from);
+    await real.rename(from, to);
+  };
+  return { ...real, lstat, rename };
 });
 
 let dir: string;
@@ -537,6 +549,41 @@ describe("the second review's changes", () => {
     expect(names()).toEqual([`${stays}.v1.jpg`]);
     const read = await own.readThumbnail(o, stays, "small");
     expect(read instanceof Uint8Array && Buffer.from(read).equals(jpeg)).toBe(true);
+
+    // Review: the late thumbnail takes itself out between the purge's
+    // listing of the folder and its move. The purge carries on (it threw
+    // here, with the copy already in the trash, and the whole run stopped).
+    const racing = await keep(Buffer.from("an invented file trashed while its thumbnail is made"));
+    await own.writeThumbnail(o, racing, "small", jpeg);
+    const racingStamp = await own.copyStamp(o, racing);
+    if (racingStamp === undefined) throw new Error("no stamp");
+    const thumbnail = join(fresh, o, "thumbnails", "small", racing.slice(0, 2), `${racing}.v1.jpg`);
+    let removed = false;
+    race.beforeRename = (from) => {
+      if (from !== thumbnail) return;
+      rmSync(thumbnail);
+      removed = true;
+    };
+    try {
+      expect(await own.trashContent(o, racing, racingStamp.mtimeNs)).toBe("trashed");
+    } finally {
+      race.beforeRename = undefined;
+    }
+    expect(removed).toBe(true);
+    expect(readdirSync(join(fresh, o, "trash", racing)).sort()).toEqual(["content", "marked"]);
+
+    // Review: a copy that is there but can't be looked at just now (a
+    // permission or disk error) isn't taken for gone: its thumbnail stays.
+    race.lstatError = (path) =>
+      path === own.pathFor(o, stays)
+        ? Object.assign(new Error("invented"), { code: "EACCES" })
+        : undefined;
+    try {
+      await own.writeThumbnail(o, stays, "medium", "none");
+    } finally {
+      race.lstatError = undefined;
+    }
+    expect(await own.readThumbnail(o, stays, "medium")).toBe("none");
     rmSync(fresh, { recursive: true, force: true });
   });
 

@@ -752,6 +752,22 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
     });
   }
 
+  /**
+   * Whether a content's copy is gone from its place (to the trash, say), for
+   * a cache write deciding whether to take itself back out. Only "no such
+   * file" counts: any other failure to look (permissions, the disk) says
+   * nothing about the copy, and the cached file is left for the purge.
+   */
+  async function copyGone(organizationId: OrganizationId, sha256: string): Promise<boolean> {
+    try {
+      await lstat(pathFor(organizationId, sha256));
+      return false;
+    } catch (error) {
+      const code = (error as { code?: unknown }).code;
+      return code === "ENOENT" || code === "ENOTDIR";
+    }
+  }
+
   /** Moves a content's cached IIIF renderings (T-058c2) into its trash folder. */
   async function moveIiifImages(
     organizationId: OrganizationId,
@@ -802,7 +818,13 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
         if (!entry.isFile() || !entry.name.startsWith(`${sha256}.`)) continue;
         const kind = entry.name.slice(sha256.length + 1);
         if (!/^[a-z0-9.]{1,16}$/.test(kind)) continue;
-        await rename(join(folder, entry.name), join(bin, `thumbnail-${size.name}-${kind}`));
+        try {
+          await rename(join(folder, entry.name), join(bin, `thumbnail-${size.name}-${kind}`));
+        } catch (error) {
+          // A thumbnail placed after its copy left takes itself back out
+          // (writeThumbnail, S-079a): gone already is fine.
+          if ((error as { code?: unknown }).code !== "ENOENT") throw error;
+        }
       }
     }
   }
@@ -1149,7 +1171,7 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       // copy is gone now, it takes itself out (Stage 2 review). The trash
       // moves the copy before the renderings, so a rendering placed before
       // that check is moved with them.
-      if ((await lstat(pathFor(organizationId, sha256)).catch(() => undefined)) === undefined) {
+      if (await copyGone(organizationId, sha256)) {
         await rm(join(folder, `${key}.jpg`), { force: true });
         await rmdir(folder).catch(() => undefined);
       }
@@ -1189,8 +1211,11 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
         // remove it: if the copy is gone now, it takes itself out, as a
         // IIIF rendering does (S-079a). The trash moves the copy before
         // the thumbnails, so one placed before that check is moved with
-        // them. Only the name just written is removed.
-        if ((await lstat(pathFor(organizationId, sha256)).catch(() => undefined)) === undefined) {
+        // them. Only the name just written is removed. Not covered: a
+        // process killed between the rename and this check, and a late
+        // removal landing on a newer thumbnail written after the copy came
+        // back (remade on the next request); S-079b's sweep is for those.
+        if (await copyGone(organizationId, sha256)) {
           await rm(join(folder, name), { force: true });
         }
       } finally {
