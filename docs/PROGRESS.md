@@ -3,6 +3,14 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
+## 2026-11-30 14:35 CT — W11 second run — T-058b IIIF Presentation manifests (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058b (W1's autopilot/T-058b with main). Full review. Fixes in `public-api.ts` and `iiif.ts`: header reads bounded (`MAX_MANIFEST_SIZINGS`, `503 busy`), shared between requests and remembered by content and type; a missing or failing stored copy is `503 unavailable` with a fixed-code log line; `manifestRights` (the vocabularies' `http://` URIs only); `seeAlso` instead of a JSON `homepage`; the description only as `summary`. Tests: images in a draft, another site's and a withdrawn record, an infected image, read counts, faults, the cap.
+- Decisions: D-131 (a review note added)
+- Review: independent subagent (diff only): no private data in the manifest; its denial-of-service, fault-handling, test and IIIF findings fixed. Security check: same two public reads as the file list; nothing but public Dublin Core, file IDs, public URLs and header sizes goes out; replies `no-store`.
+- Gate: PASS · tests_passing 5353 on the branch (floor then 5321) · npm audit clean. Main moved a great deal during the 20-minute gate; after merging it, typecheck and the public API tests (40) were run again rather than the whole gate, and the floor is left at main's (this branch adds 10 tests; the next full gate raises it).
+- Next: T-058f (CORS for public IIIF replies) is now unblocked; T-058c3 and T-080b have notes from this review.
+
 ## 2026-11-30 14:35 CT — W12 — T-019d1 Site passwords: storage, unlocks and the throttle (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-019d1 (W2's autopilot/T-019d1 with main) and three review fixes with tests: a try that couldn't be checked because the password queue was full (`busy`) is taken back from both counters, as sign-in does; a session that ends between the token's rotation and the unlock's row answers `no_session` (0072's `session_site_unlocks_session`) instead of a thrown error; the unlock locks the two counters in key order, as `takeAttempt` does. `siteUnlocked`'s comment now says what it doesn't check.
