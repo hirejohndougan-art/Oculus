@@ -23,6 +23,7 @@ import { AdminNav } from "../people/AdminNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
+import { UnlockSite, useSiteLocks } from "./SiteLock";
 import { useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { IdleGuard } from "../idle/IdleGuard";
@@ -53,7 +54,18 @@ export function Frame() {
   const here = signedIn?.sites.find(
     (s) => s.siteId === siteId && s.organizationId === signedIn.organizationId,
   );
-  const abilities = useSiteAbilities(here?.siteId);
+  // A site with a password this session hasn't entered (T-019d3): its
+  // screens wait behind the password page, and nothing of it is asked for.
+  const locks = useSiteLocks(signedIn !== undefined && !signedIn.systemAdmin);
+  const locked =
+    here !== undefined && !(signedIn?.systemAdmin ?? false)
+      ? locks.data === undefined
+        ? locks.isError
+          ? false
+          : undefined
+        : locks.data.includes(here.siteId)
+      : false;
+  const abilities = useSiteAbilities(locked === false ? here?.siteId : undefined);
   const [status, setStatus] = useState<{
     tone: "green" | "amber";
     text: string;
@@ -171,7 +183,7 @@ export function Frame() {
             isDisabled={switching}
           />
         ) : null}
-        {here === undefined ? null : (
+        {here === undefined || locked !== false ? null : (
           <ul className={styles.navList}>
             <li>
               <NavLink className={styles.navLink} to={`/sites/${here.siteId}`} end>
@@ -260,7 +272,13 @@ export function Frame() {
               </Button>
             )}
           </div>
-          <Outlet context={context} />
+          {here !== undefined && locked === true ? (
+            <UnlockSite key={here.siteId} siteId={here.siteId} siteName={here.siteName} />
+          ) : here !== undefined && locked === undefined ? (
+            <p role="status">Loading…</p>
+          ) : (
+            <Outlet context={context} />
+          )}
         </main>
       </div>
       {/* Signing out after a period of no use (T-062, D-098). Without the
