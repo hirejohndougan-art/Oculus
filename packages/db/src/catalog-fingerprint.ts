@@ -49,8 +49,8 @@
  * The texts PostgreSQL writes depend on the session, so the catalog is read
  * in a transaction with a fixed `search_path` (only `pg_catalog`: every name
  * in `public` is written with its schema), time zone, date and interval
- * styles and quoting. They can also change between PostgreSQL versions; the
- * gate runs the comparison on every version CI tests (15 and the newest).
+ * styles and quoting. They can also change between PostgreSQL versions; CI
+ * runs the comparison on every supported version (D-183).
  */
 import { createHash } from "node:crypto";
 import type { Database, Queryable } from "./client.js";
@@ -247,12 +247,15 @@ export function catalogDifferences(is: CatalogFingerprint, expected: CatalogFing
  * The tables in `public`, other than the migrations' own, that already hold
  * a row (`rows in sites`). The migrations put rows nowhere else, so a
  * migrated database with no people yet has none: setup would otherwise adopt
- * settings or sites someone else wrote. Two tables are left out, because a
- * server started before setup writes them with nobody signed in: the
+ * settings or sites someone else wrote. Four tables are left out, because
+ * Oculus itself writes them with nobody signed in, before setup: the
  * sign-in counters (`sign_in_throttles`: a visitor's wrong guess, keyed by a
- * hash or an address, deleted by the cleanup) and the file store's binding
- * (`file_store_binding`: the one row that ties the database to its files
- * folder). Refusing those would let any visitor block setup. Reads one row at most from each
+ * hash or an address), the file store's binding and its log
+ * (`file_store_binding`, `file_store_epochs`: a started server ties the
+ * database to its files folder and renews that every hour) and the log of
+ * installs and rollbacks (`system_events`: an update installed from the
+ * command line). Refusing those would let a visitor, or just starting the
+ * server, block setup for good. Reads one row at most from each
  * table. Call it only on a database whose tables are known to be the
  * migrations' (no rules, no foreign tables).
  */
@@ -272,7 +275,8 @@ export async function tablesWithRows(db: Database): Promise<string[]> {
                                            WHERE nspname = 'public')
                     AND c.relkind IN ('r', 'p')
                     AND c.relname NOT IN ('oculus_migrations', 'sign_in_throttles',
-                                          'file_store_binding')
+                                          'file_store_binding', 'file_store_epochs',
+                                          'system_events')
         LOOP
           EXECUTE pg_catalog.format(
             'SELECT pg_catalog.count(*)::int FROM (SELECT 1 FROM public.%I LIMIT 1) one',

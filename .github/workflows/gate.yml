@@ -95,6 +95,7 @@ jobs:
   # not at someone's setup. Only that one test file: a few seconds each.
   catalog-fingerprints:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:

@@ -287,8 +287,8 @@ export async function databaseBeforeSetup(
  * were seen to leave (`fingerprints`, S-080 and D-183: no constraint,
  * default, column, index, row security or view text of someone else's),
  * everything in `public` has the one owner and nothing there is granted to
- * PUBLIC (`otherOwnersAndOpenGrants`), and no table but the migrations' own
- * holds a row. Those checks don't make a database with people
+ * PUBLIC (`otherOwnersAndOpenGrants`), and no table holds a row but the
+ * migrations' own and the few Oculus writes before setup (`tablesWithRows`). Those checks don't make a database with people
  * `"other"`: an install may have gained an extension or be behind this
  * release, and migrating it says what is wrong.
  */

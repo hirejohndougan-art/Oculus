@@ -348,6 +348,22 @@ async function runCli(
   return { code, out: lines.join("\n"), asked: s.asked };
 }
 
+/** Drops a role this file made on the test server, if it is there. */
+async function dropRole(name: string): Promise<void> {
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction(async (tx) => {
+      await tx.rows(sql`SELECT set_config('oculus.test_role', ${name}, true)`);
+      await tx.execute(sql`DO $$ BEGIN
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_setting('oculus.test_role')) THEN
+          EXECUTE format('DROP ROLE %I', current_setting('oculus.test_role'));
+        END IF; END $$`);
+    });
+  } finally {
+    await server.close();
+  }
+}
+
 describe("npm run setup", () => {
   const typed = [
     INPUT.organizationName,
@@ -827,7 +843,8 @@ describe("npm run setup", () => {
         DECLARE r record;
         BEGIN
           FOR r IN SELECT c.oid::regclass::text AS name FROM pg_class c
-                    WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' LOOP
+                    WHERE c.relnamespace = 'public'::regnamespace
+                      AND c.relkind IN ('r', 'p', 'v', 'm') LOOP
             EXECUTE format('ALTER TABLE %s OWNER TO %I', r.name, owner);
           END LOOP;
           FOR r IN SELECT c.oid::regclass::text AS name FROM pg_class c
@@ -989,6 +1006,13 @@ describe("npm run setup", () => {
       await db.execute(sql`INSERT INTO public.sign_in_throttles (key) VALUES ('source:other')`);
       await db.execute(sql`INSERT INTO public.file_store_binding (singleton, store_id)
                            VALUES (true, '00000000-0000-4000-8000-000000000001')`);
+      for (const kind of ["bind", "renew", "purge"]) {
+        await db.execute(sql`INSERT INTO public.file_store_epochs (epoch, kind, database_identity)
+                             VALUES (gen_random_uuid(), ${kind}, 'test:1')`);
+      }
+      // An update installed from the command line before setup was finished.
+      await db.execute(sql`INSERT INTO public.system_events (id, kind, version)
+                           VALUES (gen_random_uuid(), 'update_installed', '0.0.1')`);
       expect(await checkBeforeSetup(db)).toEqual({ state: "empty" });
       for (const [make, undo, found] of cases) {
         for (const statement of make) await db.execute(statement);
@@ -1010,21 +1034,12 @@ describe("npm run setup", () => {
       expect(run.out).toContain("different constraints");
       expect((await counts(db)).users).toBe(0);
     } finally {
-      await db.close();
-      await testDb.drop();
-      // After the database (the role may still own things in it); the name is this test's own.
-      const server = openDatabase(testServerUrl(), { max: 1 });
       try {
-        await server.transaction(async (tx) => {
-          await tx.rows(sql`SELECT set_config('oculus.test_role', ${other}, true)`);
-          await tx.execute(sql`DO $$ BEGIN
-            IF EXISTS (SELECT 1 FROM pg_roles
-                        WHERE rolname = current_setting('oculus.test_role')) THEN
-              EXECUTE format('DROP ROLE %I', current_setting('oculus.test_role'));
-            END IF; END $$`);
-        });
+        await db.close();
+        await testDb.drop();
       } finally {
-        await server.close();
+        // After the database (the role may still own things in it); the name is this test's own.
+        await dropRole(other);
       }
     }
   });
