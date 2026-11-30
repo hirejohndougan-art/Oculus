@@ -82,7 +82,13 @@
  * the scanner takes is `413 too_large_to_scan`. System managers read `GET /api/system/file-scans` (on or off, and
  * the organization's counts) and queue every clean and failed file again
  * with `POST /api/system/file-scans/rescan` (recent sign-in; `409
- * scanning_off` without a scanner).
+ * scanning_off` without a scanner). `GET /api/system/file-scans/quarantined`
+ * lists the quarantined files and `POST /api/system/file-scans/release`
+ * (`{ sha256, signature, reason }`, recent sign-in) releases one the scanner
+ * wrongly flagged, logged and scanned afresh (S-040a, D-124; `409
+ * scanning_off`, `409 not_quarantined` also when no stored file names it,
+ * `409 scan_changed`, `413 too_large_to_scan` when the scanner couldn't take
+ * it).
  * System settings (T-048a, D-087): `POST /api/sites` and `PUT
  * /api/sites/:id` make and rename a site (in the session's organization, or
  * the `organizationId` given), and `GET`/`PUT /api/system-settings` read and
@@ -559,6 +565,10 @@ function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   if (codes.has("scan_pending")) return new Refusal(409, "scan_pending");
   if (codes.has("scan_failed")) return new Refusal(409, "scan_failed");
   if (codes.has("scanning_off")) return new Refusal(409, "scanning_off");
+  // Releasing a false positive (S-040a): no longer quarantined, or found
+  // infected with something else since the page was loaded.
+  if (codes.has("not_quarantined")) return new Refusal(409, "not_quarantined");
+  if (codes.has("scan_changed")) return new Refusal(409, "scan_changed");
   // Larger than the scanner takes: it could never be scanned, so never kept.
   if (codes.has("too_large_to_scan")) return new Refusal(413, "too_large_to_scan");
   if (codes.has("no_thumbnail")) return new Refusal(422, "no_thumbnail");
@@ -2309,6 +2319,37 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         if (extra) return extra;
         recentSignIn(session);
         const result = await service.rescanFiles(context);
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+        }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    // Releasing a false positive (S-040a, D-124): the quarantined files,
+    // and releasing one with a reason, logged and scanned afresh. System
+    // managers only; the release needs a recent sign-in.
+    {
+      method: "GET",
+      path: "/api/system/file-scans/quarantined",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listQuarantinedFiles(context);
+        return answer(result, reply, (value) => ({ quarantined: value }));
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/file-scans/release",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["sha256", "signature", "reason"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        const result = await service.releaseQuarantinedFile(context, {
+          sha256: body.sha256,
+          signature: body.signature,
+          reason: body.reason,
+        });
         if (!result.ok) {
           const fixed = fileRefusal(result);
           if (fixed !== undefined) throw fixed;

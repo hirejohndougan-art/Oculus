@@ -2,12 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
-## 2026-11-30 15:53 CT — W18 — T-041a Custom roles (Stage 2)
-- Result: done (reviewed and merged)
-- What changed: merged the pre-sprint autopilot/T-041a (Chat AA, 2026-11-25) through integrate-T-041a onto today's main: eight merge conflicts, all additive; migration 0057 renumbered to 0143 (first to 0143; main reached 0137 before this merged). Review fixes with tests: loans, themes, the donor register's site scope and `GET /api/sites/:id/public-subjects` read a grant's permissions (`grantPermissions`) instead of its role's name; `validateCustomRole` and 0143's CHECK require `records.view` with any other records permission or `media.attach`, and `donors.view` with `donors.edit`; `POST /api/custom-roles/:key/delete` passes `confirm` on.
-- Decisions: D-121 amended
-- Review: full. Independent subagent on the merged diff, asked above all about integration with five days of main: no must-fix; no path where a custom role gains a system power, people management or a way to raise its holder's rights, and no cross-organization leak; two should-fix (the delete route, the action-without-view roles), both fixed, and one role-name check left on main, fixed. Smaller notes added to T-041g's line.
-- Gate: PASS · tests_passing 5982 (8 new tests) · npm audit clean. A first run failed on S-065's upgrade test, merged meanwhile, which names every migration that changes an existing table: 0143 is now covered there (one grant of each built-in role kept through the upgrade). Where main moved during the gate: re-merged, with Prettier and typecheck re-run
+## 2026-11-30 17:15 CT — build run — S-040a Release a false positive (Stage 2, finishing W14's review)
+- Result: done (merged)
+- What changed: W14's second session had reviewed and fixed integrate-S-040a but couldn't merge it before main moved. Merged main in (clean), ran the full gate, then merged main again: main had reached migration 0137, so 0135 became **0142** (references, D-124, the upgrade test's `COVERED`; migrate-upgrade.test.ts's conflict kept both sides' tests). Filed S-084 (the review's smaller notes) and S-111 (found at this merge: deed scans are scanned since T-066a but S-040a's quarantine list and release read `stored_files` only, so an infected deed scan can't be listed or released; it stays quarantined).
+- Decisions: D-124 (migration number)
+- Review: W14's full review and two independent reviews stand; main's changes since touched the scan queue (`stored_contents`), checked here: nothing lets a released content be served before a clean scan.
+- Gate: PASS on integrate-S-040a with main as of 16:45 CT · tests_passing 6062 · npm audit clean. After the last merge and renumbering: typecheck, lint, Prettier and the migrate, upgrade, file-scan, release and public file tests (98); baseline main's 6021 plus this branch's 18 = 6039.
+- Next: the next unclaimed built branch whose bases are merged
 
 ## 2026-11-30 17:08 CT — W14b — S-069a EAD reader: later versions, EAD 1.0, a wrong encoding label and descgrp
 - Result: built, not reviewed (branch autopilot/S-069a, df717d2)
