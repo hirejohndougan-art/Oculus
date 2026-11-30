@@ -7,8 +7,10 @@
  * the throttle itself says nothing about which addresses exist) and one for
  * the client's address. Each attempt that is let through counts as a
  * failure up front, so many attempts sent at once are all counted; a
- * correct password then clears the account's counter and takes one off the
- * address's.
+ * correct password then clears the account's counter and gives the
+ * address's its attempt back: one failure fewer, and the time it held
+ * before (S-091), so right passwords from a shared address never start its
+ * wait or its forgetting time again.
  *
  * After `free` failures each further failure brings a wait before the next
  * attempt, doubling from `baseSeconds` up to `maxSeconds`. An attempt made
