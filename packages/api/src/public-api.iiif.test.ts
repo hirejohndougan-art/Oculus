@@ -12,6 +12,8 @@ import { csrfTokenFor, newSiteId } from "@oculus/core";
 import {
   grantPublicReaderRole,
   openDatabase,
+  queueScan,
+  recordScanResult,
   sql,
   type Database,
   type Queryable,
@@ -202,7 +204,9 @@ describe("the IIIF Image API on a public host (T-058c3)", () => {
       `${base(ids.published ?? "", ids.image ?? "")}/full/!200,200/0/color.jpg`,
     );
     expect(full.statusCode).toBe(200);
-    expect(decodeJpeg(full.rawPayload)).toMatchObject({ width: 200, height: 108 });
+    // 700 × 200 / 1300 is 107.7: core rounds a fitted side down (T-058c1's
+    // Stage 2 review, on main; this branch had rounded to the nearest).
+    expect(decodeJpeg(full.rawPayload)).toMatchObject({ width: 200, height: 107 });
     // The stored file's own download is unchanged: same-origin, no CORS.
     const download = await get(`/records/${ids.published ?? ""}/files/${ids.image ?? ""}`);
     expect(download.statusCode).toBe(200);
@@ -260,6 +264,118 @@ describe("the IIIF Image API on a public host (T-058c3)", () => {
     expect(
       (await get(`${base(ids.withdrawn ?? "", ids.withdrawnImage ?? "")}/info.json`)).statusCode,
     ).toBe(404);
+  });
+});
+
+// From the Stage 2 review (W19).
+describe("the IIIF routes' limits and headers (T-058c3's review)", () => {
+  const CORS = ["access-control-allow-origin", "access-control-allow-credentials"] as const;
+
+  it("gives CORS only to the image and its information, never a refusal or a redirect", async () => {
+    const at = base(ids.published ?? "", ids.image ?? "");
+    for (const [path, status] of [
+      [at, 303],
+      [`${at}/full/max/90/default.jpg`, 400],
+      [`${at}/full/%5E1301,/0/default.jpg`, 501],
+      [`${base(ids.draft ?? "", ids.draftImage ?? "")}/info.json`, 404],
+      [`${base(ids.published ?? "", ids.text ?? "")}/full/max/0/default.jpg`, 404],
+    ] as const) {
+      const r = await get(path);
+      expect(r.statusCode, path).toBe(status);
+      for (const name of CORS) expect(r.headers[name], `${path} ${name}`).toBeUndefined();
+      expect(r.headers["cross-origin-resource-policy"], path).not.toBe("cross-origin");
+    }
+  });
+
+  it("serves no image service for a file the scan rules hold back", async () => {
+    const record = await makeAs(w, w.a, w.a1, asset("An invented quarantined photograph"));
+    const file = await upload(record, makeJpeg(90, 70), "held.jpg");
+    await publishAs(w, w.a, record);
+    const path = `${base(record, file)}/full/max/0/default.jpg`;
+    expect((await get(path)).statusCode).toBe(200);
+    // Found infected after it was published (and rendered once).
+    const [stored] = await w.db.rows<{ sha256: string }>(
+      sql`SELECT sha256 FROM public.stored_files WHERE id = ${file}::uuid`,
+    );
+    await w.db.transaction(async (tx) => {
+      await queueScan(tx, w.a, stored?.sha256 ?? "");
+      await recordScanResult(
+        tx,
+        w.a,
+        stored?.sha256 ?? "",
+        { state: "infected", signature: "Oculus.Invented.Marker" },
+        "system:virus-scan",
+        0,
+      );
+    });
+    const unknown = await get("/no-such-path");
+    for (const p of [path, `${base(record, file)}/info.json`, base(record, file)]) {
+      const r = await get(p);
+      expect([r.statusCode, r.body], p).toEqual([404, unknown.body]);
+    }
+  });
+
+  it("holds each address to its share of the decoder", { timeout: 60_000 }, async () => {
+    // A decoder that waits until told, so the requests are all in flight.
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let waiting = 0;
+    const slow: ThumbnailRenderer = {
+      render: (...args) => renderer.render(...args),
+      renderRegion: async (...args) => {
+        waiting += 1;
+        await gate;
+        if (renderer.renderRegion === undefined) throw new Error("no region renderer");
+        return renderer.renderRegion(...args);
+      },
+      processesStarted: () => renderer.processesStarted(),
+      close: () => Promise.resolve(),
+    };
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const limited = await buildServer({
+      env: { OCULUS_ORIGINS: `${ADMIN},${PUBLIC}` },
+      logger: false,
+      routes: publicApiRoutes({
+        db: reader,
+        sites,
+        files: { store, iiif: slow, downloads: { iiifPerClient: 2 } },
+      }),
+    });
+    try {
+      const at = base(ids.published ?? "", ids.image ?? "");
+      // Sizes info.json doesn't list, so none is answered from the cache.
+      const ask = (width: number, remoteAddress = "127.0.0.1") =>
+        limited.inject({
+          method: "GET",
+          url: `${at}/full/${String(width)},/0/default.jpg`,
+          headers: { host: "127.0.0.1" },
+          remoteAddress,
+        });
+      const first = ask(301);
+      const second = ask(303);
+      await expect.poll(() => waiting, { timeout: 20_000 }).toBe(2);
+      // A third from the same address is refused; it never reaches the decoder.
+      const third = await ask(305);
+      expect([third.statusCode, third.json()]).toEqual([429, { error: "too_many_downloads" }]);
+      expect(third.headers["access-control-allow-origin"]).toBeUndefined();
+      // Another address still gets its turn.
+      const other = ask(307, "127.0.0.9");
+      await expect.poll(() => waiting, { timeout: 20_000 }).toBe(3);
+      open();
+      expect((await first).statusCode).toBe(200);
+      expect((await second).statusCode).toBe(200);
+      expect((await other).statusCode).toBe(200);
+      // Their places are given back, refusals' too.
+      expect((await ask(309)).statusCode).toBe(200);
+      expect((await ask(1301)).statusCode).toBe(400);
+      expect((await ask(311)).statusCode).toBe(200);
+      expect((await ask(313)).statusCode).toBe(200);
+    } finally {
+      open();
+      await limited.close();
+    }
   });
 });
 

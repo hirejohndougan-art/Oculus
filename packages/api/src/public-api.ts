@@ -65,7 +65,9 @@
  * with no image service, and everything a visitor isn't shown, is the same
  * 404 as an unknown path; a request the spec refuses is its 400 or 501
  * (`{"error": <reason>}`), decided before anything is decoded; a busy
- * decoder is `503 busy`. Replies go out through `iiifImageReply` and
+ * decoder is `503 busy`, and an address already waiting for
+ * `MAX_PUBLIC_IIIF_RENDERINGS` renderings is `429 too_many_downloads`
+ * (the decoder is shared by every visitor). Replies go out through `iiifImageReply` and
  * `iiifInfoReply`, which another site may load (CORS, D-136).
  */
 import { isRecordId } from "@oculus/core";
@@ -159,6 +161,8 @@ export interface PublicApiOptions {
     /** Streams per client address and the minimum rate (defaults: 4, 64 KiB every 10 s); tests change them. */
     readonly downloads?: {
       readonly perClient?: number;
+      /** IIIF renderings one client address may be waiting for at once (default 4); tests change it. */
+      readonly iiifPerClient?: number;
       readonly minBytes?: number;
       readonly windowMs?: number;
     };
@@ -167,6 +171,14 @@ export interface PublicApiOptions {
 
 /** Files one client address may be downloading at once from the public sites (T-058a). */
 export const MAX_PUBLIC_DOWNLOADS = 4;
+
+/**
+ * IIIF renderings one client address may be waiting for at once (T-058c3's
+ * review): the public decoder runs one job with eight waiting for everyone,
+ * so without a share per address one client asking for sizes that are never
+ * cached could keep every other visitor at `503 busy`.
+ */
+export const MAX_PUBLIC_IIIF_RENDERINGS = 4;
 
 /** The extension a public file is named with, by its sniffed type (anything else: `bin`). */
 const EXTENSIONS: Readonly<Record<string, string>> = Object.freeze({
@@ -393,6 +405,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   };
 
   const iiif = files?.iiif;
+  const iiifPerClient = files?.downloads?.iiifPerClient ?? MAX_PUBLIC_IIIF_RENDERINGS;
+  /** Renderings being waited for, by client address (no stream: only `count` and `hold`). */
+  const renderings = new StreamCounter({ minBytes: 1, windowMs: MIN_DOWNLOAD_WINDOW_MS });
   const iiifRoutes: OculusRoute[] =
     files === undefined || iiif === undefined
       ? []
@@ -435,26 +450,38 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               const dot = image.lastIndexOf(".");
               const quality = dot < 0 ? image : image.slice(0, dot);
               const format = dot < 0 ? "" : image.slice(dot + 1);
-              const { site, file } = await publicFile(request);
-              const answer = await iiifImage(
-                files.store,
-                iiif,
-                {
-                  organizationId: site.organizationId,
-                  sha256: file.sha256,
-                  size: file.size,
-                  mediaType: file.mediaType,
-                },
-                {
-                  region: request.params.region ?? "",
-                  size: request.params.size ?? "",
-                  rotation: request.params.rotation ?? "",
-                  quality,
-                  format,
-                },
-              );
-              if (!answer.ok) return iiifRefusal(answer, reply);
-              return iiifImageReply(answer.value.jpeg);
+              // Counted from here until the rendering is made (or refused),
+              // even if the client has gone by then: a decode once queued
+              // runs to its end, so it stays this address's until it has.
+              const client = `client:${clientKey(request.ip)}`;
+              if (renderings.count(client) >= iiifPerClient) {
+                throw new Refusal(429, "too_many_downloads");
+              }
+              const release = renderings.hold([client]);
+              try {
+                const { site, file } = await publicFile(request);
+                const answer = await iiifImage(
+                  files.store,
+                  iiif,
+                  {
+                    organizationId: site.organizationId,
+                    sha256: file.sha256,
+                    size: file.size,
+                    mediaType: file.mediaType,
+                  },
+                  {
+                    region: request.params.region ?? "",
+                    size: request.params.size ?? "",
+                    rotation: request.params.rotation ?? "",
+                    quality,
+                    format,
+                  },
+                );
+                if (!answer.ok) return iiifRefusal(answer, reply);
+                return iiifImageReply(answer.value.jpeg);
+              } finally {
+                release();
+              }
             },
           },
         ];
