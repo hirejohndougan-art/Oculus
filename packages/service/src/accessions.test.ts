@@ -24,6 +24,7 @@ import {
   grantWriterRole,
   insertIdentifierType,
   insertOrganization,
+  listAccessions,
   recordsNamedWithSource,
   insertTemplateVersion,
   lockAccessionHolds,
@@ -889,6 +890,197 @@ describe("the donor register scoped by site (S-059a, D-148; Q-13: A)", () => {
     );
     ok(await service.readDonorContact(ctx(w, w.donorStaff), donorB.id));
   });
+});
+
+describe("the accession list for someone on some sites only (S-083, D-148)", () => {
+  /** Site A (the world's) and a second site, each with a donor and accessions; newest last. */
+  async function twoSites(onA: number, onB: number, newestOnA: number) {
+    const w = await world();
+    const site2 = await makeSite(service, w.root, w.org, "Invented second site");
+    const managerB = await folks.member(w.org, `manager-b-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: managerB, role: "site_manager", siteId: site2 });
+    const everywhere = await folks.member(w.org, `donors-all-${String(count)}`);
+    await grant(service, w.root, w.org, {
+      userId: everywhere,
+      role: "donor_relations",
+      siteId: null,
+    });
+    const donorB = ok(
+      await service.createRecord(
+        { organizationId: w.org, actor: actorOf(w.root), siteId: site2 },
+        {
+          kind: "agent",
+          agentType: "person",
+          title: "Invented second donor",
+          templateKey: "t-agent",
+          fields: {},
+        },
+      ),
+    ).record;
+    let n = 0;
+    const add = async (site: "a" | "b") => {
+      n += 1;
+      const made = ok(
+        await service.createAccession(
+          ctx(w, w.root),
+          accessionInput(w, {
+            number: { type: "accession_number", value: `2026.${String(count)}.${String(n)}` },
+            records: [],
+            ...(site === "a"
+              ? {}
+              : { sourceAgent: { recordId: donorB.id, label: "Invented second donor" } }),
+          }),
+        ),
+      );
+      return made.accession.id;
+    };
+    const a: string[] = [];
+    const b: string[] = [];
+    for (let i = 0; i < onA; i++) a.push(await add("a"));
+    for (let i = 0; i < onB; i++) b.push(await add("b"));
+    for (let i = 0; i < newestOnA; i++) a.push(await add("a"));
+    return { w, site2, managerB, everywhere, a, b };
+  }
+
+  /** Every page, as the IDs shown and the `next` given. */
+  async function pages(w: World, who: UserId) {
+    const out: { ids: string[]; next: string | null }[] = [];
+    let before: string | undefined;
+    for (let i = 0; i < 10; i++) {
+      const page = ok(
+        await service.listAccessions(ctx(w, who), before === undefined ? undefined : { before }),
+      );
+      out.push({ ids: page.accessions.map((x) => x.accession.id), next: page.next });
+      if (page.next === null) break;
+      before = page.next;
+    }
+    return out;
+  }
+
+  it("pages by what the person sees: no other site's ID as `next`, no empty pages counting the rest", async () => {
+    await ready();
+    // Site A's 5 lie around 210 of site B's: a page read before the filter
+    // gave site A's person 2 rows and a site-B ID as `next`.
+    const { w, managerB, everywhere, a, b } = await twoSites(3, 210, 2);
+    const newestFirst = (ids: string[]) => [...ids].reverse();
+
+    const mine = await pages(w, w.donorStaff);
+    expect(mine).toEqual([{ ids: newestFirst(a), next: null }]);
+
+    const theirs = await pages(w, managerB);
+    expect(theirs.map((p) => p.ids.length)).toEqual([200, 10]);
+    expect(theirs.flatMap((p) => p.ids)).toEqual(newestFirst(b));
+    // `next` is the last accession shown, never one the person can't see.
+    expect(theirs[0]?.next).toBe(theirs[0]?.ids.at(-1));
+
+    const all = await pages(w, everywhere);
+    expect(all.map((p) => p.ids.length)).toEqual([200, 15]);
+    expect(new Set(all.flatMap((p) => p.ids))).toEqual(new Set([...a, ...b]));
+
+    // Another site's accession as `before` answers exactly like an ID that
+    // names no accession (and like another organization's).
+    const other = await world();
+    const foreign = ok(
+      await service.createAccession(ctx(other, other.root), accessionInput(other)),
+    );
+    const missing = await service.listAccessions(ctx(w, w.donorStaff), { before: newRecordId() });
+    expect(missing).toEqual({ ok: true, value: { accessions: [], next: null } });
+    for (const id of [b[0], b[100], b.at(-1), foreign.accession.id]) {
+      expect(await service.listAccessions(ctx(w, w.donorStaff), { before: id })).toEqual(missing);
+    }
+    // One's own works from anywhere in the list.
+    const fromMine = ok(await service.listAccessions(ctx(w, w.donorStaff), { before: a.at(-1) }));
+    expect(fromMine.accessions.map((x) => x.accession.id)).toEqual(newestFirst(a).slice(1));
+    // Someone with donor access on no site, and one with only part of a
+    // catalog, are refused as before.
+    expect(codes(await service.listAccessions(ctx(w, w.cataloger)))).toEqual(["not_permitted"]);
+  }, 180_000);
+
+  it("chooses the same accessions as reading each one does, below a named record too", async () => {
+    await ready();
+    const { w, site2, managerB, a, b } = await twoSites(2, 2, 0);
+    // An accession naming site A's fonds, with a unit of site B filed below
+    // it: connected to both sites.
+    const below = await service.createRecord(
+      { organizationId: w.org, actor: actorOf(w.root), siteId: site2 },
+      {
+        kind: "archival_unit",
+        level: "item",
+        parentId: w.fonds.id,
+        title: "Invented letter kept at the second site",
+        templateKey: "t-unit",
+        fields: { rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" } },
+      },
+    );
+    const shared = ok(
+      await service.createAccession(
+        ctx(w, w.root),
+        accessionInput(w, {
+          number: { type: "accession_number", value: `2026.${String(count)}.s` },
+        }),
+      ),
+    ).accession.id;
+    const everyId = [...a, ...b, shared];
+    for (const who of [w.donorStaff, managerB]) {
+      const listed = ok(await service.listAccessions(ctx(w, who))).accessions.map(
+        (x) => x.accession.id,
+      );
+      const readable: string[] = [];
+      for (const id of everyId) {
+        if ((await service.readAccession(ctx(w, who), id)).ok) readable.push(id);
+      }
+      expect([...listed].sort()).toEqual([...readable].sort());
+    }
+    const seenByB = ok(await service.listAccessions(ctx(w, managerB))).accessions.map(
+      (x) => x.accession.id,
+    );
+    // If the organization files across sites, the one below connects it.
+    expect(seenByB.includes(shared)).toBe(below.ok);
+
+    // The read itself: full pages of a chosen size, and nothing for no site,
+    // an ID that isn't one, or a site that isn't one.
+    const page = (options: Parameters<typeof listAccessions>[2]) =>
+      listAccessions(s.owner, w.org, options).then((rows) =>
+        rows.map((r) => (r.definition as { id: string }).id),
+      );
+    const first = await page({ sites: [w.site], limit: 2 });
+    expect(first).toHaveLength(2);
+    const rest = await page({ sites: [w.site], limit: 2, before: first[1] ?? "" });
+    expect([...first, ...rest].sort()).toEqual([...a, shared].sort());
+    expect(await page({ sites: [] })).toEqual([]);
+    expect(await page({ sites: ["not-a-site"] })).toEqual([]);
+    expect(await page({ before: "not-an-id" })).toEqual([]);
+    expect(await page({ sites: [w.site], before: b[0] ?? "" })).toEqual([]);
+    expect((await page({})).sort()).toEqual([...everyId].sort());
+  }, 60_000);
+
+  it("stops a list that takes too long, as the audit trail does", async () => {
+    await ready();
+    const { w } = await twoSites(1, 1, 0);
+    const quick = createService(s.writer, { searchTimeoutMs: 200 });
+    // The list waits behind a lock on the links it reads.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const isLocked = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const holding = s.owner.transaction(async (q) => {
+      await q.execute(sql`LOCK TABLE public.accession_records IN ACCESS EXCLUSIVE MODE`);
+      locked();
+      await held;
+    });
+    try {
+      await isLocked;
+      expect(codes(await quick.listAccessions(ctx(w, w.donorStaff)))).toEqual(["timeout"]);
+    } finally {
+      release();
+      await holding;
+    }
+    expect(ok(await quick.listAccessions(ctx(w, w.donorStaff))).accessions).toHaveLength(1);
+  }, 60_000);
 });
 
 describe("the donor register can't be reached by moving records (S-059a's review)", () => {

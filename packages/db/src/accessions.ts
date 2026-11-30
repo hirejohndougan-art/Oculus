@@ -22,6 +22,7 @@
 import {
   isOrganizationId,
   isRecordId,
+  isSiteId,
   validateRecord,
   type Accession,
   type AccessionHold,
@@ -121,25 +122,76 @@ export async function readAccession(
 /**
  * A page of the organization's accessions, newest first (by when they were
  * made, then ID); `before` is the last ID of the page before.
+ *
+ * With `sites`, only the accessions connected to one of those sites
+ * (D-148), chosen in this one statement (S-083): a page is full unless it
+ * is the last, and `before` counts only if it is itself connected, so the
+ * ID of another site's accession answers exactly like one that doesn't
+ * exist (no rows).
+ *
+ * Connected means the source agent, or a record the accession names, or one
+ * filed below them, has its home on one of the sites (`sitesBelow` asks the
+ * same of one accession, from the named records down). Here it is asked
+ * once for the whole statement, from the sites up: `reach` is every record
+ * of those sites and everything they are filed under or represent, and
+ * `mine` the accessions naming one of them (`source_agent_id` and
+ * `accession_records` are kept from the definition by the database). Both
+ * are plain joins, built once: asking each accession in turn whether it
+ * names a record in `reach` made the planner read `reach` again for every
+ * accession (S-083's reviews). The statement still reads the sites' records
+ * and the organization's accession links on every page, so callers give it
+ * a `statement_timeout`.
  */
 export async function listAccessions(
   db: Queryable,
   organizationId: OrganizationId,
-  options: { readonly before?: string; readonly limit?: number } = {},
+  options: {
+    readonly before?: string;
+    readonly limit?: number;
+    readonly sites?: readonly string[];
+  } = {},
 ): Promise<readonly StoredAccession[]> {
   if (!isOrganizationId(organizationId)) return [];
   const limit = Math.min(Math.max(1, Math.trunc(options.limit ?? MAX_ACCESSION_PAGE)), 1000);
+  const sites = options.sites?.filter((site) => isSiteId(site));
+  if (sites?.length === 0) return [];
   const before = options.before;
+  if (before !== undefined && !isRecordId(before)) return [];
+  const scoped = sites !== undefined;
+  const mine = !scoped
+    ? sql``
+    : sql`WITH RECURSIVE reach(id) AS (
+          SELECT r.id FROM public.records r
+          WHERE r.organization_id = ${organizationId}::uuid AND r.site_id = ANY(${sites}::uuid[])
+          UNION
+          SELECT up.id
+          FROM reach
+          JOIN public.records r
+            ON r.organization_id = ${organizationId}::uuid AND r.id = reach.id
+          CROSS JOIN LATERAL (VALUES (r.parent_id), (r.represents_id)) AS up(id)
+          WHERE up.id IS NOT NULL
+        ),
+        mine(id) AS (
+          SELECT ar.accession_id FROM public.accession_records ar
+          JOIN reach ON reach.id = ar.record_id
+          WHERE ar.organization_id = ${organizationId}::uuid
+          UNION
+          SELECT s.id FROM public.accessions s JOIN reach ON reach.id = s.source_agent_id
+          WHERE s.organization_id = ${organizationId}::uuid
+        )`;
   const after =
-    before !== undefined && isRecordId(before)
-      ? sql`AND (created_at, id) < (SELECT created_at, id FROM public.accessions
-                                     WHERE organization_id = ${organizationId}::uuid
-                                       AND id = ${before}::uuid)`
-      : sql``;
+    before === undefined
+      ? sql``
+      : sql`AND (a.created_at, a.id) < (
+              SELECT b.created_at, b.id FROM public.accessions b
+              ${scoped ? sql`JOIN mine shown ON shown.id = b.id` : sql``}
+              WHERE b.organization_id = ${organizationId}::uuid AND b.id = ${before}::uuid)`;
   const rows = await db.rows<AccessionRow>(sql`
-    SELECT ${COLUMNS} FROM public.accessions
-    WHERE organization_id = ${organizationId}::uuid ${after}
-    ORDER BY created_at DESC, id DESC
+    ${mine}
+    SELECT ${COLUMNS} FROM public.accessions a
+    ${scoped ? sql`JOIN mine ON mine.id = a.id` : sql``}
+    WHERE a.organization_id = ${organizationId}::uuid ${after}
+    ORDER BY a.created_at DESC, a.id DESC
     LIMIT ${limit}`);
   return Object.freeze(rows.map(stored));
 }
