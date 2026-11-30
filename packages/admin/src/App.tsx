@@ -40,6 +40,7 @@ import {
 } from "./frame/SiteHome";
 import { Audit } from "./people/Audit";
 import { SiteDesign } from "./sitedesign/SiteDesign";
+import { SiteSubmissions } from "./submissions/Submissions";
 import { Invite } from "./people/Invite";
 import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
@@ -157,6 +158,7 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/shared/:shareId", element: <SiteSharedItem /> },
           { path: "sites/:siteId/design", element: <SiteDesign /> },
           { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
+          { path: "sites/:siteId/submissions", element: <SiteSubmissions /> },
           // People, roles and the audit trail (T-048).
           { path: "people", element: <PeopleList /> },
           { path: "people/invite", element: <Invite /> },
