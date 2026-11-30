@@ -804,3 +804,19 @@ export type { EadNotice, EadLevelChange, EadReadReport, EadRead } from "./ead-re
 
 export { writeEad } from "./ead-write.js";
 export type { EadWriteOptions, EadWritten } from "./ead-write.js";
+
+export {
+  iiifImageRequest,
+  iiifImageInformation,
+  IIIF_OUTPUT_LIMITS,
+  IIIF_TILE_WIDTH,
+} from "./iiif-image.js";
+export type {
+  IiifAnswer,
+  IiifImageInformation,
+  IiifImageRequest,
+  IiifLimits,
+  IiifRefusal,
+  IiifRendering,
+  ImageSize,
+} from "./iiif-image.js";
