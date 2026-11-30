@@ -143,9 +143,13 @@ function scanText(entry: Extract<AuditEntry, { type: "scan" }>): string {
       ? ` and ${String(entry.files - 1)} other${entry.files === 2 ? "" : "s"} with the same contents`
       : "";
   const file =
-    entry.fileName === null
-      ? "a file since removed"
-      : `“${entry.fileName}” on ${recordName(entry.title)}${others}`;
+    entry.fileName !== null
+      ? `“${entry.fileName}” on ${recordName(entry.title)}${others}`
+      : (entry.deedFiles ?? 0) > 0
+        ? "a deed file"
+        : (entry.siteLogos ?? 0) > 0
+          ? "a site logo"
+          : "a file since removed";
   return entry.kind === "released"
     ? `Released ${file} from quarantine, to be scanned again`
     : `Quarantined ${file}: the virus scanner found ${entry.signature ?? "something"}`;

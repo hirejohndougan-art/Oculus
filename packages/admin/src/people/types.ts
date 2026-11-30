@@ -187,6 +187,9 @@ export type AuditEntry =
       readonly recordId: string | null;
       readonly title: string | null;
       readonly files: number;
+      /** Deed scans and site logos holding the content (counted, never named). */
+      readonly deedFiles?: number;
+      readonly siteLogos?: number;
     }
   | {
       /** A site's password set or removed, a wrong one typed, or the site unlocked (T-019d3). */

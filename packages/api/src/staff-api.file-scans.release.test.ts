@@ -492,6 +492,8 @@ describe("releasing a false positive", () => {
       headers: { "content-type": "application/json" },
     });
     expect(rescan.status).toBe(200);
+    // The rescans run first, so no event lands while the trail is paged (review of S-072).
+    await scanned.service.scanQueuedFiles();
     const r = await send(scanned.base, "/api/audit?limit=100", { as: "root" });
     expect(r.status, r.body.toString()).toBe(200);
     const scans = (r.json.entries as Record<string, unknown>[]).filter((e) => e.type === "scan");
@@ -539,6 +541,18 @@ describe("releasing a false positive", () => {
       after = page.json.next as string | null;
     }
     expect(seen).toBe((r.json.entries as unknown[]).length - 1);
+    // A scan line's own cursor goes on to the line after it.
+    const listed = r.json.entries as Record<string, unknown>[];
+    const at = listed.findIndex((e) => e.type === "scan");
+    const upTo = await send(scanned.base, `/api/audit?limit=${String(at + 1)}`, { as: "root" });
+    const scanCursor = upTo.json.next as string;
+    expect(scanCursor).toMatch(/_v[0-9a-f-]{36}$/);
+    const after1 = await send(
+      scanned.base,
+      `/api/audit?limit=1&after=${encodeURIComponent(scanCursor)}`,
+      { as: "root" },
+    );
+    expect((after1.json.entries as unknown[])[0]).toEqual(listed[at + 1]);
     // A record filter keeps the events of its files' contents, not rescans of every file.
     const one = await send(scanned.base, `/api/audit?limit=100&record=${asset}`, { as: "root" });
     const kinds = (one.json.entries as Record<string, unknown>[])

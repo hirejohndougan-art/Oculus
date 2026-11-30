@@ -702,6 +702,9 @@ export type AuditEntry =
       readonly title: string | null;
       /** How many stored files hold the content now. */
       readonly files: number;
+      /** How many deed scans (accession files) and site logos hold it now (never named). */
+      readonly deedFiles: number;
+      readonly siteLogos: number;
     }
   | {
       /**
@@ -923,6 +926,8 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         recordId: r.record_id,
         title: r.title,
         files: typeof detail.files === "number" ? detail.files : 0,
+        deedFiles: typeof detail.deedFiles === "number" ? detail.deedFiles : 0,
+        siteLogos: typeof detail.siteLogos === "number" ? detail.siteLogos : 0,
       });
     default:
       return undefined;
@@ -1173,7 +1178,15 @@ export async function readAuditTrail(
              NULL, NULL, NULL, e.queued, NULL,
              jsonb_build_object('sha256', e.sha256, 'signature', e.signature,
                                 'fileName', held.original_name,
-                                'files', coalesce(held.n, 0))
+                                'files', coalesce(held.n, 0),
+                                -- Deed scans and site logos are scanned too
+                                -- (stored_contents): counted, never named here.
+                                'deedFiles', (SELECT count(*)::integer FROM public.accession_files a
+                                              WHERE a.organization_id = e.organization_id
+                                                AND a.sha256 = e.sha256),
+                                'siteLogos', (SELECT count(*)::integer FROM public.site_logos l
+                                              WHERE l.organization_id = e.organization_id
+                                                AND l.sha256 = e.sha256))
       FROM public.file_scan_events e
       LEFT JOIN LATERAL (
         SELECT f.record_id::text AS record_id, r.title, f.original_name,
@@ -1181,7 +1194,9 @@ export async function readAuditTrail(
         FROM public.stored_files f
         LEFT JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
         WHERE f.organization_id = e.organization_id AND f.sha256 = e.sha256
-        ORDER BY f.created_at, f.id
+        -- With a record filter, that record's own file first.
+        ORDER BY (f.record_id IS NOT DISTINCT FROM ${filter.recordId ?? null}::uuid) DESC,
+          f.created_at, f.id
         LIMIT 1) held ON true
       WHERE ${scope.scans === true}::boolean
         AND e.organization_id = ${organizationId}::uuid

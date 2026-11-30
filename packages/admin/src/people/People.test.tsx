@@ -750,6 +750,25 @@ describe("the audit trail", () => {
               title: null,
               files: 0,
             },
+            {
+              // Review of S-072: a deed scan or a site logo is scanned too, but isn't a record's file.
+              type: "scan",
+              at: "2026-11-30T07:00:00.000Z",
+              actor: "system:virus-scan",
+              actorName: null,
+              eventId: id(4),
+              kind: "infected",
+              sha256: "ef".repeat(32),
+              signature: "Oculus.Invented.Other",
+              reason: null,
+              queued: null,
+              fileName: null,
+              recordId: null,
+              title: null,
+              files: 0,
+              deedFiles: 1,
+              siteLogos: 0,
+            },
           ],
           next: null,
         },
@@ -767,7 +786,10 @@ describe("the audit trail", () => {
         "Quarantined a file since removed: the virus scanner found Oculus.Invented.Marker",
       ),
     ).toBeTruthy();
-    expect(screen.getByText("Oculus's virus scanner")).toBeTruthy();
+    expect(
+      screen.getByText("Quarantined a deed file: the virus scanner found Oculus.Invented.Other"),
+    ).toBeTruthy();
+    expect(screen.getAllByText("Oculus's virus scanner").length).toBeGreaterThan(0);
     expect(
       screen.getByText("Asked for every file to be scanned for viruses again (1,207 files)"),
     ).toBeTruthy();
