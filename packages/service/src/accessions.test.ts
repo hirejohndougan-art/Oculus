@@ -1006,7 +1006,7 @@ describe("the accession list for someone on some sites only (S-083, D-148)", () 
         title: "Invented letter kept at the second site",
         templateKey: "t-unit",
         fields: { rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" } },
-      } as never,
+      },
     );
     const shared = ok(
       await service.createAccession(
