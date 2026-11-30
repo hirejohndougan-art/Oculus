@@ -372,3 +372,85 @@ describe("deed scans kept with the accession (T-066a)", () => {
     }
   });
 });
+
+/** Saves a new version of an accession as `by`, as the service would (owner SQL). */
+async function resave(
+  id: string,
+  by: UserId,
+  change: (definition: Record<string, unknown>) => Record<string, unknown>,
+): Promise<void> {
+  const [row] = await w.db.rows<{ definition: Record<string, unknown>; version: number }>(
+    sql`SELECT definition, version FROM public.accessions WHERE id = ${id}::uuid`,
+  );
+  if (row === undefined) throw new Error("no accession");
+  await w.db.execute(sql`
+    UPDATE public.accessions
+    SET definition = ${JSON.stringify(change(row.definition))}::jsonb,
+        version = ${row.version + 1}::integer, updated_by = ${by}::uuid
+    WHERE id = ${id}::uuid`);
+}
+
+describe("a deed marked signed in the change log (T-066c)", () => {
+  it("records each status or signing-day change, who recorded it and when, and shows the signing on the panel", async () => {
+    const lamp = await makeObject(w, w.a, w.a1, "An invented second lamp");
+    const id = await accession(w.db, w.a, w.root, "2026.002", [lamp.id]);
+    await resave(id, w.root, (d) => {
+      const { deedSignedOn: _dropped, ...rest } = d;
+      return { ...rest, deedStatus: "sent" };
+    });
+    await resave(id, w.manager, (d) => ({
+      ...d,
+      deedStatus: "signed",
+      deedSignedOn: "2026-04-02",
+    }));
+    await resave(id, w.donor, (d) => ({ ...d, deedSignedOn: "2026-04-01" }));
+    // A save that changes nothing about the deed adds nothing.
+    await resave(id, w.donor, (d) => ({ ...d, materials: "Invented: one more box" }));
+
+    const history = await send(`/api/accessions/${id}/deed-history`, { as: "donor" });
+    expect(history.status).toBe(200);
+    const events = history.json.events as {
+      accessionVersion: number;
+      fromStatus: string | null;
+      toStatus: string;
+      signedOn: string | null;
+      recordedBy: string;
+    }[];
+    expect(events.map((e) => [e.accessionVersion, e.fromStatus, e.toStatus, e.signedOn])).toEqual([
+      [1, null, "signed", "2026-03-20"],
+      [2, "signed", "sent", null],
+      [3, "sent", "signed", "2026-04-02"],
+      [4, "signed", "signed", "2026-04-01"],
+    ]);
+    expect(events.map((e) => e.recordedBy)).toEqual([w.root, w.root, w.manager, w.donor]);
+
+    const panel = await send(`/api/records/${lamp.id}/deed-of-gift`, { as: "manager" });
+    expect(panel.status).toBe(200);
+    const signing = (panel.json.accession as { signing: Record<string, unknown> }).signing;
+    // Marked signed by the manager; the day as corrected since.
+    expect(signing.recordedBy).toBe(w.manager);
+    expect(signing.signedOn).toBe("2026-04-01");
+    expect(typeof signing.recordedByName).toBe("string");
+
+    // Not signed any more: no signing on the panel.
+    await resave(id, w.donor, (d) => {
+      const { deedSignedOn: _dropped, ...rest } = d;
+      return { ...rest, deedStatus: "missing" };
+    });
+    const unsigned = await send(`/api/records/${lamp.id}/deed-of-gift`, { as: "manager" });
+    expect((unsigned.json.accession as { signing: unknown }).signing).toBeNull();
+  });
+
+  it("can't be changed or removed, and is read only by people who work with donors", async () => {
+    await expect(
+      w.db.execute(sql`UPDATE public.accession_deed_events SET to_status = 'signed'`),
+    ).rejects.toThrow();
+    await expect(w.db.execute(sql`DELETE FROM public.accession_deed_events`)).rejects.toThrow();
+    expect(
+      (await send(`/api/accessions/${ids.a ?? ""}/deed-history`, { as: "cataloger" })).status,
+    ).toBe(403);
+    expect(
+      (await send(`/api/accessions/${ids.b ?? ""}/deed-history`, { as: "donor" })).status,
+    ).toBe(404);
+  });
+});
