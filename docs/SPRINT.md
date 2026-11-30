@@ -159,3 +159,4 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | T-073 | autopilot/T-073 | (Chat AC; pushed only if it was told to) | in progress on 2026-11-25 |
 | D-132 | W5 | T-077 (used, on autopilot/T-077) |
 | D-133 | W5 | T-078 (used, on autopilot/T-078) |
+| migration 0098, D-159 | W2 | T-084c |
