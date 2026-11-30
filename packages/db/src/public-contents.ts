@@ -1,6 +1,6 @@
 /**
  * A published archival unit's public parts, read through the public reader
- * only (T-080c, D-147; migration 0091): its level and one page of the
+ * only (T-080c, D-147; migration 0151): its level and one page of the
  * children public on the site (IDs only), each saying whether it has public
  * children itself. The caller reads each child's public output before
  * showing anything of it.
@@ -88,7 +88,7 @@ export async function readPublicRecordContents(
   });
 }
 
-/** What names a person, group or place (T-080e; migration 0093). */
+/** What names a person, group or place (T-080e; migration 0153). */
 export interface PublicNaming {
   readonly kind: "agent" | "place";
   /** person, organization or family for an agent; null for a place. */

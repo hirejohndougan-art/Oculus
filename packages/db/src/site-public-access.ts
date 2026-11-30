@@ -1,6 +1,6 @@
 /**
  * A site's public access and visitors' unlocks (T-080f2, D-152, on D-128;
- * migration 0092). The rules are core's `site-passwords.ts`.
+ * migration 0152). The rules are core's `site-passwords.ts`.
  *
  * - **The setting** (`readPublicAccess`, `writePublicAccess`): `open`,
  *   `password` or `restricted` per site; a site with no row is `open`.
@@ -52,7 +52,7 @@ import type { Database, Queryable } from "./client.js";
 import { inTransaction } from "./sessions.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0092's tables (D-067 allow-list, roles.ts). */
+/** The writer's grants on 0152's tables (D-067 allow-list, roles.ts). */
 export const SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Made once per site, then changed; never deleted.

@@ -1,5 +1,5 @@
 // A site's public access and visitors' unlocks (T-080f2, D-152, migration
-// 0092) on one migrated database: the setting and its log; `password` with
+// 0152) on one migrated database: the setting and its log; `password` with
 // no password set is closed; a visitor's try is counted before the password
 // is checked, by address and by site, apart from staff's counters; the
 // right password gives a token that unlocks only that site, only under the
@@ -343,7 +343,7 @@ describe("a visitor unlocking a site", () => {
   });
 });
 
-describe("the database's own guards (0092)", () => {
+describe("the database's own guards (0152)", () => {
   it("refuses an unlock of a site that isn't password, or under an old version", async () => {
     const where = await place();
     await givePassword(where.organizationId, where.siteId);

@@ -1,6 +1,6 @@
 -- Facets for the public search (T-080d3, D-155).
 --
--- Each public search document (0094) also keeps the values a visitor can
+-- Each public search document (0154) also keeps the values a visitor can
 -- narrow a search by, taken from the record's public output only, as its
 -- words are: its Dublin Core `type` and `subject` values, and the decades
 -- of the years in its `date` values. At most 50 of each (D-155's limits).

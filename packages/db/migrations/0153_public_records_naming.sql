@@ -1,5 +1,5 @@
 -- The published records that name a person, group or place, for its public
--- page (T-080e, D-147). Numbered 0093, reserved in docs/SPRINT.md; built on
+-- page (T-080e, D-147). Numbered 0153, reserved in docs/SPRINT.md; built on
 -- T-080c's branch.
 --
 -- The public reader can read no table (D-080). An agent's or a place's page

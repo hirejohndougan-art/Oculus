@@ -1,5 +1,5 @@
 -- Locked and restricted public sites (T-080f2, D-152, on D-128). Numbered
--- 0092, reserved for T-080f in docs/SPRINT.md.
+-- 0152, reserved for T-080f in docs/SPRINT.md.
 --
 -- site_public_access: one row per site whose public access was ever set:
 -- `open` (anyone; also what a site with no row is), `password` (visitors
