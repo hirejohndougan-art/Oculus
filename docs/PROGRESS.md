@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:57 CT — W2 (sprint) — T-019d3 Site passwords: admin screens
+- Result: built, not reviewed (branch autopilot/T-019d3, 0ff5935; base autopilot/T-019d2)
+- What changed: a locked site shows a password page in place of its screens (frame/SiteLock.tsx); System settings › Sites gets a Password column to set (typed twice), change or remove a site's password with the password re-entry form (settings/SitePassword.tsx); the audit trail shows site password events to whole-organization viewers.
+- Decisions: none (D-128 covers it)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 246 passed, db/service/api 2157 passed, typecheck, lint and Prettier clean; e2e not run
+- Next: Stage 2 for T-019d1 → d2 → d3 in that order. For John: nothing new.
+
 ## 2026-11-30 03:55 CT — W4 (sprint) — T-035b1 Pending changes: storage and the service
 - Result: built, not reviewed (branch autopilot/T-035b1, c0ebeb6, on autopilot/T-035a); T-035b split into T-035b1 and T-035b2
 - What changed: migration 0082 `pending_record_changes`; while the approval step is on, a published record's edits, identifier saves and restores are refused (`review_required`) and proposed instead; approve (publish permission; replays the update through every check), reject, withdraw.
