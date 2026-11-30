@@ -1019,21 +1019,27 @@ function refused(
 }
 
 /**
- * The record's `templateKey`: undefined only when the record has no own
- * `templateKey` property at all (a record stored before records named their
- * template). An own property that is undefined, a getter or anything not a
- * valid key is refused (`invalid_template_key`), never read as "no key": that
- * would let the record be checked against any template. For this module,
- * `effective.ts` and `public-output.ts` (not exported from the package).
- * Never runs a getter; never throws.
+ * The record's `templateKey`. Every record names one (T-012b): a record with
+ * no own `templateKey` property is refused (`no_template_key`), and an own
+ * property that is undefined, a getter or anything not a valid key is
+ * refused (`invalid_template_key`), so a record is never checked against a
+ * template it doesn't name. For this module, `effective.ts` and
+ * `public-output.ts` (not exported from the package). Never runs a getter;
+ * never throws.
  */
-export function storedTemplateKey(record: unknown): Validated<string | undefined> {
+export function storedTemplateKey(record: unknown): Validated<string> {
   try {
     if (typeof record !== "object" || record === null || types.isProxy(record)) {
       return refused([], "invalid_record", "This is not a record. Check it with validateRecord.");
     }
     const d = Object.getOwnPropertyDescriptor(record, "templateKey");
-    if (d === undefined) return { ok: true, value: undefined };
+    if (d === undefined) {
+      return refused(
+        ["templateKey"],
+        "no_template_key",
+        "This record doesn't say which template it follows, so its template can't be found. Give it a templateKey.",
+      );
+    }
     const value: unknown = "value" in d ? d.value : undefined;
     if (!("value" in d) || !isTemplateKey(value)) {
       return refused(
@@ -1051,7 +1057,7 @@ export function storedTemplateKey(record: unknown): Validated<string | undefined
 /**
  * The validated template `record` follows: from a registry, the one its
  * `templateKey` names; otherwise `given`, validated, which must have the
- * record's `templateKey` (if it has one) as its key. Either way the template
+ * record's `templateKey` as its key. Either way the template
  * must belong to the record's organization (`wrong_organization`). For this module,
  * `effective.ts` and `public-output.ts` (not exported from the package).
  * The organization is checked before any key is looked up or compared, so
@@ -1073,13 +1079,6 @@ export function templateOfRecord(record: CatalogRecord, given: unknown): Validat
       const owner = templateRegistryOrganization(given);
       if (owner !== undefined && owner !== organizationIdOf(record)) {
         return { ok: false, issues: [WRONG_ORGANIZATION()] };
-      }
-      if (stored === undefined) {
-        return refused(
-          ["templateKey"],
-          "no_template_key",
-          "This record doesn't say which template it follows, so its template can't be found in the registry. Give it a templateKey.",
-        );
       }
       const template = registered.get(stored);
       if (template === undefined) {
@@ -1107,7 +1106,7 @@ export function templateOfRecord(record: CatalogRecord, given: unknown): Validat
     if (!sameOrganization(checked.value, record)) {
       return { ok: false, issues: [WRONG_ORGANIZATION()] };
     }
-    if (stored !== undefined && checked.value.key !== stored) {
+    if (checked.value.key !== stored) {
       return refused(
         ["templateKey"],
         "template_mismatch",
@@ -1173,8 +1172,7 @@ export interface TemplateCheckOptions {
  * the template is then the one the record's `templateKey` names
  * (`no_template_key` without one, `unknown_template` if the registry doesn't
  * have it). A template given directly must have the record's `templateKey`
- * as its key (`template_mismatch`); a record with no `templateKey` (stored
- * before records named their template) is checked against it as before.
+ * as its key (`template_mismatch`).
  * The template must belong to the record's organization
  * (`wrong_organization`, D-030).
  *
@@ -1189,7 +1187,7 @@ export function checkRecordAgainstTemplate(
   const issues = new IssueList();
   try {
     // The record is validated here too, so a hand-made record (a templateKey
-    // that is undefined or a getter, say) can't pass as an older keyless one.
+    // that is missing, undefined or a getter, say) is refused.
     const valid = validateRecord(record);
     if (!valid.ok) {
       issues.add(
