@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:49 CT — W1 (sprint) — T-080c Public pages: collection and finding aid
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-080c (945589f), on autopilot/T-080b: migration 0091 `public_record_contents` for the public reader (IDs of a unit's public parts, by page); an archival unit's page lists its parts 25 a page (list or grid) or, for a fonds or collection with the tree layout, a finding aid's tree (100 parts, 3 levels), naming only parts whose own public output reads.
+- Decisions: D-147 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api with the migration tests 1332 passed; typecheck, lint, Prettier clean
+- Next: T-080d and T-080e are ready on T-080b. For John: nothing.
+
 ## 2026-11-30 04:38 CT — W1 (sprint) — T-080b Public pages: the item page
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-080b (7043d97), on autopilot/T-080a merged with autopilot/T-058f and autopilot/T-058e: `GET /records/:id` answers the item page to browsers (title, public Dublin Core values with labels, numbered file downloads, IIIF manifest link, "shared from") and JSON to data clients; every 404 of the record, file and manifest routes is the site's page-not-found page when a page is asked for.
