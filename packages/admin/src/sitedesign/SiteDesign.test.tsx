@@ -584,6 +584,61 @@ describe("pages (T-084d2)", () => {
     expect(await screen.findByText(/Not published yet: the pages/)).toBeTruthy();
   });
 
+  it("keeps a placed global block and the site's global blocks as they were (T-088f1)", async () => {
+    const GLOBAL = "7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
+    const globals = [
+      {
+        id: GLOBAL,
+        name: "Opening <b>hours</b>",
+        blocks: [{ type: "text", paragraphs: ["Open daily."] }],
+      },
+    ];
+    const visit = {
+      id: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      title: "Visit",
+      address: "/visit",
+      blocks: [
+        { type: "heading", level: 2, text: "Visit us" },
+        { type: "global", globalId: GLOBAL },
+      ],
+    };
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [visit], globals }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/pages`);
+    const page = await screen.findByRole("group", { name: "Page: Visit" });
+    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    const placed = screen.getByRole("group", { name: "Block 2: Global block" });
+    expect(within(placed).getByText(/A global block, shared with other pages/)).toBeTruthy();
+    expect(document.querySelector("form b")).toBeNull();
+    const heading = within(screen.getByRole("group", { name: "Block 1: Heading" })).getByRole(
+      "textbox",
+      { name: /Heading/ },
+    );
+    await userEvent.type(heading, " today");
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [
+        {
+          ...visit,
+          blocks: [
+            { type: "heading", level: 2, text: "Visit us today" },
+            { type: "global", globalId: GLOBAL },
+          ],
+        },
+      ],
+      globals,
+    });
+  });
+
   it("shows the server's refusal by the field, and the menus can link to a page", async () => {
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],

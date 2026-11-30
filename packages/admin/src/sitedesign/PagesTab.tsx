@@ -31,11 +31,12 @@ import {
   type PagesDraftView,
   type SiteDesignDraft,
   type SitePage,
+  type SitePageBlock,
   type SitePages,
   type SitePagesView,
 } from "./types";
 
-export type BlockType = PageBlock["type"];
+export type BlockType = SitePageBlock["type"];
 
 /** One block as edited; only the fields of its type are sent. */
 export interface BlockRow {
@@ -48,6 +49,8 @@ export interface BlockRow {
   readonly description: string;
   readonly caption: string;
   readonly links: readonly LinkRow[];
+  /** A placed global block's ID (T-088f1), kept as it is. */
+  readonly globalId: string;
 }
 
 interface PageRow {
@@ -69,6 +72,7 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   text: "Text",
   image: "Image",
   links: "Links",
+  global: "Global block",
 };
 
 export function sitePagesKey(siteId: string) {
@@ -98,10 +102,11 @@ export function emptyBlock(type: BlockType): BlockRow {
     description: "",
     caption: "",
     links: type === "links" ? [linkRowOf({ label: "", link: { type: "home" } })] : [],
+    globalId: "",
   };
 }
 
-export function blockRowOf(block: PageBlock): BlockRow {
+export function blockRowOf(block: SitePageBlock): BlockRow {
   const row = emptyBlock(block.type);
   switch (block.type) {
     case "heading":
@@ -117,9 +122,17 @@ export function blockRowOf(block: PageBlock): BlockRow {
       };
     case "links":
       return { ...row, links: block.items.map(linkRowOf) };
+    case "global":
+      return { ...row, globalId: block.globalId };
   }
 }
 
+/** A page's block as sent: a global block placed stays as it was (T-088f1). */
+function pageBlockOf(row: BlockRow): SitePageBlock {
+  return row.type === "global" ? { type: "global", globalId: row.globalId } : blockOf(row);
+}
+
+/** A block as sent (a header's, footer's or page's; never a global block placed). */
 export function blockOf(row: BlockRow): PageBlock {
   switch (row.type) {
     case "heading":
@@ -142,6 +155,8 @@ export function blockOf(row: BlockRow): PageBlock {
       };
     case "links":
       return { type: "links", items: row.links.map(linkItemOf) };
+    case "global":
+      throw new TypeError("A global block placed is sent by pageBlockOf.");
   }
 }
 
@@ -159,7 +174,7 @@ function pageOf(row: PageRow): SitePage {
     id: row.id,
     title: row.title,
     address: row.address.trim(),
-    blocks: row.blocks.map(blockOf),
+    blocks: row.blocks.map(pageBlockOf),
   };
 }
 
@@ -235,7 +250,11 @@ function PagesForm(props: {
     event.preventDefault();
     setSaved(false);
     save.mutate(
-      { pages: pages.map(pageOf) },
+      {
+        pages: pages.map(pageOf),
+        // The global blocks go back as they came (edited in T-088f2).
+        ...(props.start.globals === undefined ? {} : { globals: props.start.globals }),
+      },
       {
         onSuccess: () => {
           setSaved(true);
@@ -553,6 +572,13 @@ export function BlockFields(props: {
             Add a link
           </Button>
         </div>
+      );
+    case "global":
+      // Placed and edited from the Pages tab in T-088f2; kept as it is here.
+      return (
+        <p className={records.meta}>
+          A global block, shared with other pages. It stays here as it is when you save.
+        </p>
       );
   }
 }
