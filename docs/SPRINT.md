@@ -84,7 +84,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0073, D-129 | W3 | S-034g |
 | migration 0074 | W5 | S-014 (used, on autopilot/S-014) |
 | migration 0075, D-130, T-066a to T-066c | W4 | T-066 |
-| migration 0076, D-131, T-058a to T-058e | W1 | T-058 (0076 and D-131 used, on autopilot/T-058a) |
+| migration 0076, D-131, T-058a to T-058f | W1 | T-058 (0076 and D-131 used, on autopilot/T-058a) |
 | migration 0077, D-132, T-059c1 to T-059c3 | W3 | T-059c (D-132 used, on autopilot/T-059c1; 0077 for T-059c2) |
 | migration 0078, D-134 | W4 | T-066c |
 | D-136, T-058c1 to T-058c3 | W4 | T-058c |

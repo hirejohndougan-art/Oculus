@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:15 CT — W1 (sprint) — T-058b IIIF Presentation manifests
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-058b (3b89e52), on top of autopilot/T-058a: `GET /iiif/:id/manifest` on a public host answers a IIIF Presentation 3.0 manifest for a published image asset (a canvas per listed image, sized from its header, public Dublin Core as label, summary, metadata and rights). Filed T-058f (CORS for public IIIF replies, which D-058 doesn't allow yet).
+- Decisions: D-131 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api 1232 tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2 review of T-058a, then T-058b. For John: nothing.
+
 ## 2026-11-30 03:08 CT — W4 (sprint) — T-066c Deed signed: date and who in the change log
 - Result: built, not reviewed (branch autopilot/T-066c, 43ac98f, on autopilot/T-066a)
 - What changed: migration 0078 `accession_deed_events` (trigger-written, append-only: each deed status or signing-day change, who and when); `deedHistory` and `GET /api/accessions/:id/deed-history`; the item's deed panel shows who marked the deed signed and when.
