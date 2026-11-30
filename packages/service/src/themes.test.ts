@@ -21,6 +21,7 @@ import {
   insertOrganization,
   migrate,
   openDatabase,
+  readAuditTrail,
   sql,
   type Database,
   type Queryable,
@@ -508,5 +509,98 @@ describe("the tables", () => {
     await expect(s.reader.rows(sql`SELECT * FROM public.site_themes`)).rejects.toMatchObject({
       code: "42501",
     });
+  });
+});
+
+describe("theme changes in the change log (S-073, D-144)", () => {
+  async function trail(w: World, scope: { records: "all" | SiteId[]; system: boolean }) {
+    const page = await readAuditTrail(
+      s.owner,
+      w.org,
+      { records: scope.records, people: [], system: scope.system },
+      { limit: 200 },
+    );
+    return page.entries.flatMap((e) =>
+      e.type === "definition" && (e.subject === "theme" || e.subject === "site_theme")
+        ? [{ subject: e.subject, action: e.action, key: e.key, name: e.name, actor: e.actor }]
+        : [],
+    );
+  }
+
+  it("logs each install, and each change of a site's theme settings, with who did it", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    ok(
+      await service.installTheme(as_(w, w.root), themeFile(key, {}, "1.1.0"), {
+        expectedRevision: 1,
+      }),
+    );
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: { colors: { link: "#0b3d5c" } } },
+        { expectedVersion: 1 },
+      ),
+    );
+    const installs = (await trail(w, { records: [], system: true })).filter(
+      (e) => e.subject === "theme" && e.key === key,
+    );
+    expect(installs.map((e) => e.action).sort()).toEqual(["changed", "created"]);
+    expect(new Set(installs.map((e) => e.actor))).toEqual(new Set([`user:${w.root}`]));
+    expect(installs[0]?.name).toBe("Invented Reading Room");
+    const settings = (await trail(w, { records: "all", system: false })).filter(
+      (e) => e.subject === "site_theme",
+    );
+    expect(settings.map((e) => e.action).sort()).toEqual(["changed", "created"]);
+    expect(new Set(settings.map((e) => e.key))).toEqual(new Set([w.site]));
+    expect(new Set(settings.map((e) => e.actor))).toEqual(new Set([`user:${w.manager}`]));
+  });
+
+  it("shows a site's settings to those who see its records, and installs to system managers only", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    const mine = await trail(w, { records: [w.site], system: false });
+    expect(mine.map((e) => e.subject)).toEqual(["site_theme"]);
+    expect(await trail(w, { records: [w.otherSite], system: false })).toEqual([]);
+    // Another organization's trail never shows this site's settings.
+    const other = await world();
+    const theirs = await trail(other, { records: "all", system: false });
+    expect(theirs.filter((e) => e.key === w.site)).toEqual([]);
+  });
+
+  it("keeps the log append-only: the writer can't change or remove a theme's row", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    await expect(
+      s.writer.execute(sql`UPDATE public.definition_events SET actor = NULL
+                           WHERE subject = 'theme' AND subject_key = ${key}`),
+    ).rejects.toMatchObject({ code: "42501" });
+    await expect(
+      s.owner.execute(sql`DELETE FROM public.definition_events
+                          WHERE subject = 'theme' AND subject_key = ${key}`),
+    ).rejects.toMatchObject({ constraint: "definition_events_append_only" });
   });
 });
