@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 06:21 CT — W2 (sprint) — T-084e Site Design: Page templates
+- Result: built, not reviewed (branch autopilot/T-084e, 66732e1; base autopilot/T-084b)
+- What changed: core's theme adjustments take `layouts` (one of each page template's choices) and `effectiveTheme` gives them; the Design page's Page templates tab chooses them into the draft, and the colours form keeps them.
+- Decisions: D-149 (note)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, service, api and admin 4723 passed, typecheck, lint and Prettier clean
+- Next: T-084c, T-084d, T-084f. For John: nothing.
+
 ## 2026-11-30 06:14 CT — W1 (sprint) — T-067c2c1 Online deed form files: storage and service
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: split T-067c2c into T-067c2c1 and T-067c2c2. Branch autopilot/T-067c2c1 (86bd0da), on autopilot/T-067c2b: migration 0097 `deed_form_files` (a donor's photos and file lists, held for one opening of the form until it is sent, then joined to the signed form and kept staff-only), in the content store's quota, virus scan and purge; service operations to add, list, take off and expire held files, and for donor staff to list and read a signed form's files.
