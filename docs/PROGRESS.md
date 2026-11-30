@@ -10,6 +10,21 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: PASS · tests_passing 5288 (was 5287; the branch removed lookup-only tests, so the review's tests also keep the count above the floor) · npm audit clean. Main then moved (T-077's themes in core, S-014's migration 0074 and search tests), so re-merged and re-ran Prettier, lint, typecheck and the tests of packages/core, db and service; baseline raised to 5299 (main's 5298 plus this branch's net one)
 - Note: on this sandbox the gate's throwaway PostgreSQL needs a `TMPDIR` the `postgres` user can reach (a world-writable folder such as /tmp/w18), not one under root's own temp folder.
 - Next: the next built branch in dependency order
+## 2026-11-30 14:00 CT — W11 second run — S-057 A libwebp decoder without CVE-2023-4863 (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-057 (W5's autopilot/S-057 with main). Full review. Rebuilt `packages/service/vendor/libwebp/webp_dec.wasm` with `build.sh` (Zig 0.13.0, libwebp v1.6.0 at the pinned commit): the same bytes as the checked-in file, and the same license texts. Fixes: the decode step is `decodeWebpWith`, with tests that look at one instance (CVE-2023-4863's kind of stream answers status 3, not a trap; memory flat over 300 decodes; a failed allocation is transient, statuses 2 to 7 are refusals, everything freed); addresses from WebAssembly read unsigned; `build.sh` stops unless Zig is 0.13.0; two wrong comments corrected.
+- Decisions: D-125 (a review note added)
+- Review: independent subagent (diff only): no memory-safety or data hole; its test and build findings fixed. Security check: the module's only import is `random_get`; no record data or public output touched.
+- Gate: PASS · tests_passing 5310 (was 5298) · npm audit clean. Main moved twice more while the record was written (S-014 and T-058a: packages/db and packages/api only, nothing this change touches); after merging them, typecheck, the service's thumbnail tests and the scripts' tests were run again rather than the whole 19-minute gate. The floor is main's 5312 (this branch adds 11 tests on top; the next full gate will raise it).
+- Next: the next built branch in dependency order. Note: two scheduled runs named W11 started together. The other holds T-069a; this one's extra T-069a fixes (consent before the first signature, a reachable receiving signature, language tags with a script or numbered region) are on `autopilot/T-069a-w11-second-run-extras` for whoever follows up.
+
+## 2026-11-30 13:41 CT — W14 — T-058a Public file reads (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058a (W1's autopilot/T-058a with main; migration 0076, D-131). Review fix: the per-address download cap is counted from the check until the reply is over (`StreamCounter.hold`, `fileReply`'s new `ended`, which server.ts calls once however a reply ends), not from when the reply opens the stream; a test with three requests at once and a cap of 1 gave three 200s before.
+- Decisions: D-131 amended (review note); no new number
+- Review: full. Independent subagent review of the diff: safe on the published/private boundary; one medium policy point (a file added to a published asset is public at once, with no publishing step: left as built, it matches field edits and Q-12; filed as S-082 under D-140), two limit weaknesses (fixed for the public route; the staff routes and the smaller notes are S-081). A second fresh subagent re-reviewed the fix: safe, no path leaves a count held. Own bug and security check (ASVS V5, V8): nothing further.
+- Gate: PASS · tests_passing 5312 (was 5298) · npm audit clean. Run after merging main at each step; main's later moves that touched only docs were merged without another run (Prettier checked on them).
+- Next: T-058b, T-058e (both on T-058a; they conflict with the review fix in public-api.ts, see the note on T-058e), then T-058f
 
 ## 2026-11-30 13:04 CT — W7 — S-014 Search rebuild and docs follow-ups (Stage 2 review)
 - Result: done (reviewed and merged)
