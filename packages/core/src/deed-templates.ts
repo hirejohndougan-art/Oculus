@@ -396,7 +396,17 @@ function checkBlock(
     );
   }
   if (ANSWER_TYPES.has(kind) || kind === "signature") {
+    // One line, with the same merge-field rules as wording.
     plainLine(block.label, [...path, "label"], 200, issues);
+    const label = block.label;
+    if (
+      typeof label === "string" &&
+      label.trim() !== "" &&
+      label.length <= 200 &&
+      !/[\r\n]/.test(label)
+    ) {
+      wording(label, [...path, "label"], 200, staffOnly, issues);
+    }
   }
   if (
     BLOCK_KEYS[kind].includes("required") &&
