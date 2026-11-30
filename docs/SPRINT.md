@@ -94,8 +94,17 @@ Take built branches **one at a time**, in dependency order (a branch before anyt
 4. **Bug check:** read the change and its least-tested paths for wrong results, crashes, broken edge cases, data loss, concurrency problems and accessibility failures in anything a person sees. Write a test that fails for each real bug, then fix it.
 5. **Security check:** check the change against OWASP ASVS and the plan's Security risk: auth and permission checks, input handling, escaping, file paths, outbound requests, tokens, and above all private data reaching public output. Each real hole gets a test that tries the attack, then the fix.
 6. Fix every real finding. Re-run the review once if the fixes were substantial. File anything you can't fix as a roadmap task (it is built in Stage 2 like any other, then reviewed).
-7. Run `npm ci` and the **full gate**. It must pass.
-8. Mark the task `[x]` with a "Done" note, add a PROGRESS entry, raise `gate-baseline.json` (never lower it), and `git merge --ff-only` into main and push. If main moved, go back to step 2. Never force.
+7. Run `npm ci` and the **full gate** while you hold the **merge lock** (below). It must pass.
+8. Mark the task `[x]` with a "Done" note, add a PROGRESS entry, raise `gate-baseline.json` (never lower it), `git merge --ff-only` into main, push, and release the lock in the same push. Never force.
+
+**The merge lock (John, 2026-11-30 16:54 CT): one merge at a time, so a passing gate isn't thrown away.** Re-read this before every merge. Only one worker runs its final gate and merges at a time; everyone else keeps reviewing, fixing and testing their own branches meanwhile and waits only for this last step.
+
+- The lock is the file `docs/MERGE-LOCK.md` on main. Its last line is either `FREE` or `LOCKED: <name> · <task id> · <date time CT>`.
+- **Take it** when your branch is reviewed, every finding is fixed and your own tests pass: pull main; if the last line is `FREE` (or a stale lock, below), change it to `LOCKED: …`, commit "Merge lock: <id> (<name>)" and push. If the push is rejected, pull and look again. If someone else holds it, keep working on something else and check again every few minutes. Don't run the full gate while someone else holds the lock.
+- **While you hold it:** pull main, merge it into `integrate-<id>` (step 2), run `npm ci` and the full gate, then do step 8 with `FREE` as the lock file's last line in the same push. Other workers may still push claims and notes to main while you hold the lock: if the only commits on main since your gate started touch `docs/*.md` files, merge them in, run `npm run format:check`, and merge without re-running the whole gate. If anything else changed on main, merge it in and re-run the full gate.
+- **If your gate fails,** set the lock back to `FREE` (commit "Merge lock released: <id> failed (<name>)", push), fix the branch, and queue again.
+- **Stale lock:** a lock older than 45 minutes is abandoned. Take it over by replacing the line, and say so in the commit message.
+- Never hold the lock while reviewing, building or waiting on anything else; take it only for the final gate and merge.
 
 **When every built branch is merged:**
 - Run U-009 (the full gate on main).
