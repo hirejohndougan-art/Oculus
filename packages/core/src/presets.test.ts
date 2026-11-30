@@ -44,12 +44,13 @@ function fieldOf(preset: TemplatePreset, key: string) {
   return f;
 }
 
-function record(kind: string, fields: Record<string, unknown>): CatalogRecord {
+function record(kind: string, fields: Record<string, unknown>, templateKey: string): CatalogRecord {
   const r = validateRecord({
     kind,
     id: ID,
     title: "Dickinson Station and Park",
     organizationId: ORG,
+    templateKey,
     createdAt: T,
     updatedAt: T,
     fields,
@@ -401,19 +402,19 @@ describe("records checked against the presets", () => {
     };
     expect(
       checkRecordAgainstTemplate(
-        record("archival_unit", fields),
+        record("archival_unit", fields, DACS_ARCHIVAL_UNIT_PRESET.key),
         own(DACS_ARCHIVAL_UNIT_PRESET),
         withIds,
       ),
     ).toEqual([]);
     const issues = checkRecordAgainstTemplate(
-      record("archival_unit", { date: "1909" }),
+      record("archival_unit", { date: "1909" }, DACS_ARCHIVAL_UNIT_PRESET.key),
       own(DACS_ARCHIVAL_UNIT_PRESET),
     );
     expect(issues.map((i) => i.path.join("."))).toContain("fields.reference_code");
     // Inherited elements may come from a unit higher up.
     const saving = checkRecordAgainstTemplate(
-      record("archival_unit", { date: "1909" }),
+      record("archival_unit", { date: "1909" }, DACS_ARCHIVAL_UNIT_PRESET.key),
       own(DACS_ARCHIVAL_UNIT_PRESET),
       { allowMissingInherited: true },
     );
@@ -429,11 +430,15 @@ describe("records checked against the presets", () => {
       [RIGHTS_FIELD_KEY]: RIGHTS,
     };
     expect(
-      checkRecordAgainstTemplate(record("object", fields), own(SPECTRUM_OBJECT_PRESET), withIds),
+      checkRecordAgainstTemplate(
+        record("object", fields, SPECTRUM_OBJECT_PRESET.key),
+        own(SPECTRUM_OBJECT_PRESET),
+        withIds,
+      ),
     ).toEqual([]);
     expect(
       checkRecordAgainstTemplate(
-        record("object", { ...fields, acquisition_method: "stolen" }),
+        record("object", { ...fields, acquisition_method: "stolen" }, SPECTRUM_OBJECT_PRESET.key),
         own(SPECTRUM_OBJECT_PRESET),
         withIds,
       ).map((i) => i.code),
@@ -447,12 +452,16 @@ describe("records checked against the presets", () => {
       [RIGHTS_FIELD_KEY]: RIGHTS,
     };
     expect(
-      checkRecordAgainstTemplate(record("digital_asset", fields), own(DIGITAL_ASSET_PRESET)),
+      checkRecordAgainstTemplate(
+        record("digital_asset", fields, DIGITAL_ASSET_PRESET.key),
+        own(DIGITAL_ASSET_PRESET),
+      ),
     ).toEqual([]);
     expect(
-      checkRecordAgainstTemplate(record("object", {}), own(DIGITAL_ASSET_PRESET)).map(
-        (i) => i.code,
-      ),
+      checkRecordAgainstTemplate(
+        record("object", {}, DIGITAL_ASSET_PRESET.key),
+        own(DIGITAL_ASSET_PRESET),
+      ).map((i) => i.code),
     ).toEqual(["wrong_template"]);
   });
 });

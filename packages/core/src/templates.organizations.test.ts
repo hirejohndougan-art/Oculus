@@ -185,15 +185,13 @@ describe("indexTemplates holds one organization's templates", () => {
 });
 
 describe("effectiveRecord uses only the record's organization's templates", () => {
-  it("refuses another organization's template from a lookup or a registry", () => {
+  it("refuses another organization's template registry", () => {
     const item = record(ORG);
-    const viaLookup = effectiveRecord(item.id, [item], () => template(OTHER));
-    expect(codes(viaLookup)).toEqual(["wrong_organization"]);
-    expect(JSON.stringify(viaLookup)).not.toContain("SECRET");
-
     const theirs = indexTemplates([template(OTHER)]);
     if (!theirs.ok) throw new Error("bad fixture");
-    expect(codes(effectiveRecord(item.id, [item], theirs.value))).toEqual(["wrong_organization"]);
+    const viaTheirs = effectiveRecord(item.id, [item], theirs.value);
+    expect(codes(viaTheirs)).toEqual(["wrong_organization"]);
+    expect(JSON.stringify(viaTheirs)).not.toContain("SECRET");
 
     const mine = indexTemplates([template(ORG)]);
     if (!mine.ok) throw new Error("bad fixture");
@@ -252,9 +250,10 @@ describe("another organization's template keys stay hidden (S-008)", () => {
   });
 
   it("effectiveRecord with another organization's template names no key", () => {
-    const result = effectiveRecord(record(ORG).id, [record(ORG)], () =>
-      template(OTHER, SECRET_KEY),
-    );
+    const theirs = indexTemplates([template(OTHER, SECRET_KEY)]);
+    if (!theirs.ok) throw new Error("bad fixture");
+    const mine = record(ORG, A, SECRET_KEY);
+    const result = effectiveRecord(mine.id, [mine], theirs.value);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(codes(result.issues)).toContain("wrong_organization");
