@@ -1396,7 +1396,7 @@ export const WEBP_WASM = fileURLToPath(new URL("../vendor/libwebp/webp_dec.wasm"
 export const WEBP_DECODER_MIN_VERSION = 0x010302;
 
 /** What vendor/libwebp/oculus_webp.c exports. */
-interface WebpExports {
+export interface WebpExports {
   readonly memory: { readonly buffer: ArrayBuffer };
   _initialize(): void;
   oculus_alloc(size: number): number;
@@ -1426,7 +1426,7 @@ export async function instantiateWebp(file: string = WEBP_WASM): Promise<WebpExp
   // Set once the instance exists; random_get is never called before that.
   const host: { memory?: { readonly buffer: ArrayBuffer } } = {};
   const { exports } = await wasm.instantiate(await wasm.compile(readFileSync(file)), {
-    // Its only import: wasi-libc seeds its allocator's check value once.
+    // Its only import: wasi-libc seeds its stack-check value once, at start-up.
     wasi_snapshot_preview1: {
       random_get(pointer: number, length: number): number {
         if (host.memory === undefined) return 8; // EBADF: nothing to fill yet
@@ -1444,37 +1444,48 @@ export async function instantiateWebp(file: string = WEBP_WASM): Promise<WebpExp
   return decoder;
 }
 
+/**
+ * Decodes one still WebP on `decoder` and copies the pixels out. Throws
+ * `ImageRefused` when libwebp refuses the file (the same every time), and
+ * an "out of memory" or "could not allocate" error, which says nothing
+ * about the file (`transient`), when an allocation failed. Everything it
+ * allocated is freed on every path.
+ */
+export function decodeWebpWith(decoder: WebpExports, data: Uint8Array): ReturnType<WebpDecode> {
+  // Addresses come back as signed 32-bit numbers: read them unsigned, so
+  // one past 2 GB is still an address and not a negative offset.
+  const input = decoder.oculus_alloc(data.length) >>> 0;
+  const slot = input === 0 ? 0 : decoder.oculus_alloc(4) >>> 0;
+  if (slot === 0) {
+    decoder.oculus_free(input);
+    throw new Error("could not allocate the WebP's input");
+  }
+  try {
+    new Uint8Array(decoder.memory.buffer, input, data.length).set(data);
+    const status = decoder.oculus_decode_rgba(input, data.length, slot);
+    if (status === WEBP_OUT_OF_MEMORY) throw new Error("out of memory");
+    if (status !== 0) throw new ImageRefused("decode");
+    const pixels = new DataView(decoder.memory.buffer).getUint32(slot, true);
+    const width = decoder.oculus_width();
+    const height = decoder.oculus_height();
+    try {
+      // A copy out of WebAssembly memory, which the next decode reuses.
+      const rgba = new Uint8Array(decoder.memory.buffer, pixels, width * height * 4).slice();
+      return { width, height, data: rgba };
+    } finally {
+      decoder.oculus_free(pixels);
+    }
+  } finally {
+    decoder.oculus_free(slot);
+    decoder.oculus_free(input);
+  }
+}
+
 function loadWebp(): Promise<WebpDecode> {
   webpDecoder ??= (async () => {
     // The WebAssembly is compiled from Oculus's own file: nothing is fetched.
     const decoder = await instantiateWebp();
-    return (data: Uint8Array) => {
-      const input = decoder.oculus_alloc(data.length);
-      const slot = input === 0 ? 0 : decoder.oculus_alloc(4);
-      if (slot === 0) {
-        decoder.oculus_free(input);
-        throw new Error("could not allocate the WebP's input");
-      }
-      try {
-        new Uint8Array(decoder.memory.buffer, input, data.length).set(data);
-        const status = decoder.oculus_decode_rgba(input, data.length, slot);
-        if (status === WEBP_OUT_OF_MEMORY) throw new Error("out of memory");
-        if (status !== 0) throw new ImageRefused("decode");
-        const pixels = new DataView(decoder.memory.buffer).getUint32(slot, true);
-        const width = decoder.oculus_width();
-        const height = decoder.oculus_height();
-        try {
-          // A copy out of WebAssembly memory, which the next decode reuses.
-          const rgba = new Uint8Array(decoder.memory.buffer, pixels, width * height * 4).slice();
-          return { width, height, data: rgba };
-        } finally {
-          decoder.oculus_free(pixels);
-        }
-      } finally {
-        decoder.oculus_free(slot);
-        decoder.oculus_free(input);
-      }
-    };
+    return (data: Uint8Array) => decodeWebpWith(decoder, data);
   })();
   return webpDecoder;
 }

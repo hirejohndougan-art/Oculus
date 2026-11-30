@@ -6,13 +6,15 @@
 # update LIBWEBP_TAG, LIBWEBP_COMMIT, the checksum and the tests.
 #
 # Needs git and Zig 0.13.0 (`pip install ziglang==0.13.0`, MIT; it brings
-# clang and wasi-libc, whose malloc is dlmalloc, CC0, and string functions
+# clang and wasi-libc, whose malloc is emmalloc, MIT, and string functions
 # are musl's, MIT). Usage: sh build.sh [zig command, default "python3 -m ziglang"]
 set -eu
 LIBWEBP_TAG=v1.6.0
 LIBWEBP_COMMIT=4fa21912338357f89e4fd51cf2368325b59e9bd9
 ZIG=${1:-python3 -m ziglang}
 HERE=$(cd "$(dirname "$0")" && pwd)
+# Another Zig would build a different file: the checksum is for 0.13.0's.
+test "$($ZIG version)" = "0.13.0"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$LIBWEBP_TAG" https://github.com/webmproject/libwebp "$WORK/libwebp"

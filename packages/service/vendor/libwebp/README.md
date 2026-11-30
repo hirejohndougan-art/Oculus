@@ -16,7 +16,8 @@ so Oculus decides which libwebp it runs. The thumbnail worker
 
 The build is reproducible: `sh build.sh` from any directory makes the same bytes.
 The gate's license check (`scripts/check-licenses.mjs`) refuses a `.wasm` file
-anywhere in the repository that isn't listed in a `VENDORED.json` beside it with
+anywhere in the repository (outside `node_modules`, `dist`, `coverage` and other
+folders git ignores) that isn't listed in a `VENDORED.json` beside it with
 its SHA-256, an allowed license and its license texts.
 
 ## Moving to a new libwebp

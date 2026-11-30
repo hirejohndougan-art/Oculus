@@ -39,6 +39,9 @@ import {
   WEBP_DECODER_MIN_VERSION,
   WEBP_WASM,
   instantiateWebp,
+  decodeWebpWith,
+  ImageRefused,
+  type WebpExports,
 } from "./thumbnail-worker.js";
 import { DESCRIPTOR_PAUSE_MS, createThumbnailRenderer } from "./thumbnails.js";
 import {
@@ -287,6 +290,78 @@ describe("libwebp's decoder, built here (S-057, D-125)", () => {
     const before = process.memoryUsage().arrayBuffers;
     for (let i = 0; i < 200; i += 1) await decodeAny("image/webp", bytes, THUMBNAIL_LIMITS);
     expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(8 * 1024 * 1024);
+  });
+
+  // From the Stage 2 review (W11 second run): the two tests above could not
+  // fail for the reasons they name, so these look at the instance itself.
+  it("answers CVE-2023-4863's kind of stream with libwebp's bitstream error, not a trap", async () => {
+    const decoder = await instantiateWebp();
+    const bytes = vp8lIncompleteCode();
+    const input = decoder.oculus_alloc(bytes.length) >>> 0;
+    const slot = decoder.oculus_alloc(4) >>> 0;
+    new Uint8Array(decoder.memory.buffer, input, bytes.length).set(bytes);
+    // VP8_STATUS_BITSTREAM_ERROR: libwebp 1.6.0 read the code and refused it.
+    expect(decoder.oculus_decode_rgba(input, bytes.length, slot)).toBe(3);
+    expect(new DataView(decoder.memory.buffer).getUint32(slot, true)).toBe(0);
+    decoder.oculus_free(slot);
+    decoder.oculus_free(input);
+    expect(() => decodeWebpWith(decoder, bytes)).toThrow(ImageRefused);
+    // The same instance decodes a good file afterwards.
+    expect(decodeWebpWith(decoder, await makeWebp(9, 7))).toMatchObject({ width: 9, height: 7 });
+  });
+
+  it("frees what each decode allocated: the instance's own memory stops growing", async () => {
+    const decoder = await instantiateWebp();
+    const good = await makeWebp(256, 256, { lossless: true });
+    const bad = vp8lIncompleteCode();
+    const once = (): void => {
+      expect(decodeWebpWith(decoder, good).data.length).toBe(256 * 256 * 4);
+      expect(() => decodeWebpWith(decoder, bad)).toThrow(ImageRefused);
+    };
+    for (let i = 0; i < 5; i += 1) once();
+    const before = decoder.memory.buffer.byteLength;
+    // 300 decodes of 262,144 bytes of pixels: one buffer never freed each
+    // time would be 78 MB more.
+    for (let i = 0; i < 300; i += 1) once();
+    expect(decoder.memory.buffer.byteLength).toBe(before);
+  });
+
+  it("calls a failed allocation transient and a refusal a refusal, freeing either way", () => {
+    // Stand-in decoders: only the calls are watched.
+    const standIn = (alloc: number[], status: number) => {
+      const freed: number[] = [];
+      const memory = { buffer: new ArrayBuffer(4096) };
+      const decoder: WebpExports = {
+        memory,
+        _initialize: () => undefined,
+        oculus_alloc: () => alloc.shift() ?? 0,
+        oculus_free: (pointer) => void freed.push(pointer),
+        oculus_decoder_version: () => 0x010600,
+        oculus_width: () => 0,
+        oculus_height: () => 0,
+        oculus_decode_rgba: () => status,
+      };
+      return { decoder, freed };
+    };
+    const data = new Uint8Array(16);
+    const noInput = standIn([0], 0);
+    expect(() => decodeWebpWith(noInput.decoder, data)).toThrow("could not allocate");
+    const noSlot = standIn([64, 0], 0);
+    expect(() => decodeWebpWith(noSlot.decoder, data)).toThrow("could not allocate");
+    expect(noSlot.freed).toEqual([64]);
+    const outOfMemory = standIn([64, 128], 1);
+    expect(() => decodeWebpWith(outOfMemory.decoder, data)).toThrow("out of memory");
+    expect(() => decodeWebpWith(standIn([64, 128], 1).decoder, data)).not.toThrow(ImageRefused);
+    expect(outOfMemory.freed).toEqual([128, 64]);
+    for (const status of [2, 3, 4, 5, 6, 7]) {
+      const refused = standIn([64, 128], status);
+      expect(() => decodeWebpWith(refused.decoder, data)).toThrow(ImageRefused);
+      expect(refused.freed).toEqual([128, 64]);
+    }
+    // An address past 2 GB comes back negative from WebAssembly: still an address, not a failure.
+    const high = standIn([-64, 128], 3);
+    expect(() => decodeWebpWith(high.decoder, data)).toThrow(RangeError);
+    expect(high.freed).toEqual([128, 4294967232]);
   });
 });
 
