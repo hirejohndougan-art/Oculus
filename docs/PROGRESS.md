@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:32 CT — W6 — T-086a Theme blocks: decade bar, film strip, departure board and postcard
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-086 split into T-086a to T-086c; four more page blocks in core, checked by the service and drawn on the public host from public output only (`decadesOfSite` added to the db). Branch autopilot/T-086a (72551c9), base autopilot/T-085b.
+- Decisions: D-161 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 4301 tests passed (api, core, service themes, admin sitedesign); typecheck, lint, Prettier clean
+- Needs John: T-086b, the map with pins (where map tiles come from, and where places' coordinates live). The four blocks' look is guessed from the theme names.
+- Next: T-086c
+
 ## 2026-11-30 11:29 CT — W8 — T-088e1 Site media: storage, upload, scanning and staff routes
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: T-088e split into e1 to e3. A site's own images (PNG/JPEG/WebP, described, at most 200) stored as the organization's files like the logo: counted, scanned, purged; five staff routes. Migration 0107 also rebuilds the file jobs' views from every kind of file that exists. Branch autopilot/T-088e1 (ee83b693), base autopilot/T-081b.
