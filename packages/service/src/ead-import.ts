@@ -1,5 +1,5 @@
 /**
- * EAD import through the service (T-059c2, D-107, D-140, D-141).
+ * EAD import through the service (T-059c2, D-107, D-141, D-142).
  *
  * - `planEadImport` is the dry run: the file is read (`readEad`, its own
  *   caps), planned against the organization's template as it is now
