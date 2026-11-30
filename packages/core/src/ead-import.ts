@@ -54,6 +54,7 @@ import {
   type EadName,
   type EadNote,
   type EadUnit,
+  type EadUnitInTree,
 } from "./ead-model.js";
 import type { EadLevelChange, EadNotice, EadRead } from "./ead-read.js";
 import { issue, type Issue, type Validated } from "./issues.js";
@@ -65,6 +66,7 @@ import {
   type ArchivalLevel,
   type FieldValue,
 } from "./records.js";
+import { LEVEL_RANK, canFileUnder } from "./arrangement.js";
 import {
   MAX_LONG_TEXT_LENGTH,
   MAX_TEXT_LENGTH,
@@ -486,6 +488,63 @@ function noteName(
   });
 }
 
+const LEVELS_BY_RANK: readonly ArchivalLevel[] = (Object.keys(LEVEL_RANK) as ArchivalLevel[]).sort(
+  (a, b) => LEVEL_RANK[a] - LEVEL_RANK[b],
+);
+
+/**
+ * Levels that Oculus's arrangement accepts (`canFileUnder`): EAD often puts
+ * series under a collection, which Oculus ranks the other way. Bottom up, a
+ * unit is raised to a level that can hold all its children (the top unit
+ * to a fonds, so a collection holding series becomes a fonds; a lower unit
+ * to the deepest level that fits); top down, a child that still
+ * can't go under its parent is lowered to the highest level that can. Each
+ * change is reported (`level_adjusted`). `units` are top down, as `eadUnits`.
+ */
+function fitLevels(units: readonly EadUnitInTree[], notices: Notices): ArchivalLevel[] {
+  const levels = units.map((u) => u.unit.level);
+  const index = new Map(units.map((u, i) => [u.path.join("/"), i]));
+  const parentOf = units.map((u) =>
+    u.path.length === 0 ? -1 : (index.get(u.path.slice(0, -1).join("/")) ?? -1),
+  );
+  const childrenOf = units.map((): number[] => []);
+  parentOf.forEach((p, c) => {
+    if (p >= 0) childrenOf[p]?.push(c);
+  });
+  for (let i = units.length - 1; i >= 0; i -= 1) {
+    const level = levels[i];
+    if (level === undefined) continue;
+    const children = (childrenOf[i] ?? []).map((c) => levels[c]);
+    const fits = (candidate: ArchivalLevel) =>
+      children.every((c) => c === undefined || canFileUnder(c, candidate));
+    if (fits(level)) continue;
+    // The top unit becomes a fonds (EAD's collection over series is
+    // Oculus's fonds); a unit lower down, the deepest level that fits.
+    const candidates = LEVELS_BY_RANK.filter((l) => LEVEL_RANK[l] < LEVEL_RANK[level] && fits(l));
+    const raised = parentOf[i] === -1 ? candidates[0] : candidates.at(-1);
+    if (raised !== undefined) levels[i] = raised;
+  }
+  for (let i = 0; i < units.length; i += 1) {
+    const parent = parentOf[i] ?? -1;
+    const level = levels[i];
+    const above = parent < 0 ? undefined : levels[parent];
+    if (level === undefined || above === undefined || canFileUnder(level, above)) continue;
+    const lowered = LEVELS_BY_RANK.find((l) => canFileUnder(l, above));
+    if (lowered !== undefined) levels[i] = lowered;
+  }
+  units.forEach((u, i) => {
+    const level = levels[i];
+    if (level !== undefined && level !== u.unit.level) {
+      notices.add(
+        unitPath(u.path),
+        "level_adjusted",
+        `A ${u.unit.level} here can't hold or sit under its neighbours in Oculus's arrangement, so it is imported as a ${level}.`,
+      );
+    }
+  });
+  return levels;
+}
+
 /** Fields the check refuses, keyed by field key (the record's own issues). */
 function refusedKeys(issues: readonly Issue[]): { refused: Set<string>; missing: Set<string> } {
   const refused = new Set<string>();
@@ -535,7 +594,9 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
     // the service makes the real ones.
     const organizationId = template.value.organizationId;
     const stamp = "2026-01-01T00:00:00.000Z";
-    for (const { unit, path, internal } of inTree) {
+    const levels = fitLevels(inTree, notices);
+    for (const [position, { unit, path, internal }] of inTree.entries()) {
+      const level = levels[position] ?? unit.level;
       const where = unitPath(path);
       const values = mapUnit(unit, internal, fields, options, where, notices, names);
       let title = unit.title;
@@ -554,7 +615,7 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
           id: newRecordId(),
           organizationId,
           templateKey: template.value.key,
-          level: unit.level,
+          level,
           title,
           createdAt: stamp,
           updatedAt: stamp,
@@ -613,13 +674,13 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
       const parentKey = path.slice(0, -1).join("/");
       const parent = path.length === 0 ? null : (indexOf.get(parentKey) ?? null);
       indexOf.set(path.join("/"), units.length);
-      byLevel[unit.level] = (byLevel[unit.level] ?? 0) + 1;
+      byLevel[level] = (byLevel[level] ?? 0) + 1;
       if (internal) staffOnlyUnits += 1;
       units.push(
         Object.freeze({
           path: Object.freeze([...path]),
           parent,
-          level: unit.level,
+          level,
           title,
           fields: Object.freeze(built),
           identifiers: Object.freeze(identifiers.map((i) => Object.freeze({ ...i }))),

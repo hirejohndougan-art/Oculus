@@ -2,6 +2,7 @@
 // report, against the DACS preset and the invented sample finding aids.
 import { describe, expect, it } from "vitest";
 import {
+  canFileUnder,
   DACS_ARCHIVAL_UNIT_PRESET,
   MISSING_DATE,
   MISSING_TEXT,
@@ -45,7 +46,8 @@ describe("planEadImport", () => {
     const p = ok(plan(SAMPLE, { fillMissing: true }));
     const top = unitAt(p, []);
     expect(top.parent).toBeNull();
-    expect(top.level).toBe("collection");
+    // A collection over series is Oculus's fonds (the arrangement's ranks).
+    expect(top.level).toBe("fonds");
     expect(top.title).toContain("Example Family Papers");
     expect(top.fields.reference_code).toEqual({ type: "legacy_code", value: "MS-001" });
     expect(top.identifiers).toEqual([{ type: "legacy_code", value: "MS-001" }]);
@@ -100,7 +102,8 @@ describe("planEadImport", () => {
     });
     expect(unitAt(p, [0, 0]).parent).toBe(1);
     expect(p.report.unitCount).toBe(5);
-    expect(p.report.byLevel).toEqual({ collection: 1, series: 2, file: 1, item: 1 });
+    expect(p.report.byLevel).toEqual({ fonds: 1, series: 2, file: 1, item: 1 });
+    expect(codes(p)).toContain("level_adjusted");
     expect(p.report.levelChanges.map((c) => c.to)).toContain("series");
   });
 
@@ -200,5 +203,24 @@ describe("planEadImport", () => {
     const p = ok(plan(SAMPLE, { template: shortTitle, fillMissing: true }));
     // Cut to the field's length rather than refused.
     expect(unitAt(p, []).fields.repository).toBe("Examp");
+  });
+
+  it("fits EAD's levels to Oculus's arrangement, raising parents and lowering children", () => {
+    const xml = EAD2002_SAMPLE.replace('<c01 level="series">', '<c01 level="item">');
+    const p = ok(plan(ok(readEad(xml)), { fillMissing: true }));
+    // An item holding files: raised to the deepest level that holds them.
+    expect(unitAt(p, [0]).level).toBe("file");
+    for (const u of p.units) {
+      if (u.parent === null) continue;
+      const parent = p.units[u.parent];
+      expect(parent && canFileUnder(u.level, parent.level), u.path.join("/")).toBe(true);
+    }
+    const lowered = EAD2002_SAMPLE.replace('<c01 level="series">', '<c01 level="fonds">');
+    const q = ok(plan(ok(readEad(lowered)), { fillMissing: true }));
+    for (const u of q.units) {
+      if (u.parent === null) continue;
+      const parent = q.units[u.parent];
+      expect(parent && canFileUnder(u.level, parent.level), u.path.join("/")).toBe(true);
+    }
   });
 });

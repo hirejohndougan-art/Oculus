@@ -55,6 +55,7 @@ const ALL_TABLES = [
   "record_types",
   "record_versions",
   "records",
+  "ead_imports",
   "role_assignments",
   "second_factors",
   "second_step_alert_notices",

@@ -144,3 +144,10 @@ export type {
   SavedAccession,
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
+export type {
+  EadImportOperations,
+  EadImportInput,
+  EadImportDryRun,
+  EadImportDone,
+  EadImportUnitSummary,
+} from "./ead-import.js";
