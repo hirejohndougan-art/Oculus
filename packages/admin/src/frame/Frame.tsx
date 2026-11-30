@@ -25,6 +25,7 @@ import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
+import { usePublicAccess } from "../sitesettings/SiteSettings";
 import { useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { IdleGuard } from "../idle/IdleGuard";
@@ -77,6 +78,9 @@ export function Frame() {
     void queries.invalidateQueries({ queryKey: SITE_LOCKS_KEY });
   }, [queries, siteId]);
   const abilities = useSiteAbilities(locked === false ? here?.siteId : undefined);
+  // The Site settings link for those who may change them (T-080f4): the
+  // server answers the site's public access only to them.
+  const siteSettings = usePublicAccess(locked === false ? here?.siteId : undefined);
   const [status, setStatus] = useState<{
     tone: "green" | "amber";
     text: string;
@@ -214,6 +218,13 @@ export function Frame() {
                 Shared with this site
               </NavLink>
             </li>
+            {siteSettings.data !== undefined ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/settings`}>
+                  Site settings
+                </NavLink>
+              </li>
+            ) : null}
             {abilities.data?.review === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/review`}>
