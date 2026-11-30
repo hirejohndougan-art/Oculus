@@ -107,6 +107,46 @@ describe("making and changing custom roles", () => {
         ),
       ),
     ).toEqual(["invalid_key"]);
+    // An action on records or donors comes with seeing them (the Stage 2
+    // review: the review queue and the audit trail check only the action's
+    // permission, so publish or history alone would list records the
+    // holder can't open).
+    for (const alone of [
+      ["records.publish"],
+      ["records.history"],
+      ["records.create", "records.edit"],
+      ["media.attach"],
+      ["donors.edit"],
+      ["records.view", "donors.edit"],
+    ]) {
+      expect(
+        codes(
+          await w.service.saveCustomRole(
+            rootIn(),
+            { ...role, permissions: alone },
+            { expectedVersion: 0 },
+          ),
+        ),
+      ).toEqual(["view_permission_required"]);
+      await expect(
+        w.db.execute(sql`
+          INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+          VALUES (${w.a}::uuid, 'half', 'Half', ${alone}::text[], ${w.root}::uuid)`),
+      ).rejects.toThrow();
+    }
+    // Seeing alone, or settings alone, needs nothing else.
+    for (const [key, permissions] of [
+      ["sees_donors", ["donors.view"]],
+      ["settings_only", ["site.settings"]],
+    ] as const) {
+      ok(
+        await w.service.saveCustomRole(
+          rootIn(),
+          { key, label: key, permissions },
+          { expectedVersion: 0, confirm: permissions.filter((p) => p === "donors.view") },
+        ),
+      );
+    }
     // The database refuses one put there by hand too.
     await expect(
       w.db.execute(sql`
@@ -181,7 +221,7 @@ describe("making and changing custom roles", () => {
       codes(
         await w.service.saveCustomRole(
           rootIn(),
-          { key: "lender", label: "Mine now", permissions: ["records.edit"] },
+          { key: "lender", label: "Mine now", permissions: ["records.view", "records.edit"] },
           { expectedVersion: 1 },
         ),
       ),
@@ -432,6 +472,46 @@ describe("over HTTP", () => {
     expect(stale.status).toBe(412);
     const list = await call("GET", "/api/custom-roles", "root");
     expect((list.json.roles as { key: string }[]).map((r) => r.key)).toContain("cat_plus");
+    // Deleting a held role by moving its holders to one that publishes: the
+    // service asks for that to be confirmed, and the route must take the
+    // answer (the Stage 2 review: it refused `confirm` as an unknown property).
+    const held = await call(
+      "PUT",
+      "/api/custom-roles/http_viewer",
+      "root",
+      { role: { label: "Viewer over HTTP", permissions: ["records.view"] } },
+      { "if-none-match": "*" },
+    );
+    expect(held.status).toBe(201);
+    const holder = await w.member(w.a, "HttpViewer");
+    ok(
+      await w.service.grantRole(rootIn(), {
+        userId: holder,
+        role: "http_viewer",
+        siteId: w.a1,
+        scope: null,
+      }),
+    );
+    const asked = await call(
+      "POST",
+      "/api/custom-roles/http_viewer/delete",
+      "root",
+      { moveTo: "reviewer", confirmHolders: 1 },
+      { "if-match": '"v1"' },
+    );
+    expect(asked.status).not.toBe(200);
+    expect(JSON.stringify(asked.json)).toContain("needs_confirmation");
+    const confirmed = await call(
+      "POST",
+      "/api/custom-roles/http_viewer/delete",
+      "root",
+      { moveTo: "reviewer", confirmHolders: 1, confirm: ["records.publish"] },
+      { "if-match": '"v1"' },
+    );
+    expect([confirmed.status, confirmed.json]).toEqual([
+      200,
+      { key: "http_viewer", moved: 1, movedTo: "reviewer" },
+    ]);
     const missing = await call("POST", "/api/custom-roles/nope/delete", "root", undefined, {
       "if-match": '"v1"',
     });

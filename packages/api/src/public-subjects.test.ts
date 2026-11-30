@@ -290,6 +290,34 @@ describe("the staff view of the counts", () => {
 });
 
 describe("PublicSubjects", () => {
+  // T-041a's review: the route asked for the role named site_manager, so
+  // a custom role holding site.settings was refused (D-072: by permission).
+  it("shows it to someone whose custom role holds site.settings on that site, and to no other custom role", async () => {
+    const rootIn = { organizationId: w.a, actor: actorOf(w.root) };
+    for (const [key, permissions] of [
+      ["site_keeper", ["site.settings"]],
+      ["just_looks", ["records.view"]],
+    ] as const) {
+      const made = await w.service.saveCustomRole(
+        rootIn,
+        { key, label: key, permissions },
+        { expectedVersion: 0 },
+      );
+      expect(made.ok).toBe(true);
+      const person = await w.member(w.a, key);
+      const granted = await w.service.grantRole(rootIn, {
+        userId: person,
+        role: key,
+        siteId: w.a1,
+        scope: null,
+      });
+      expect(granted.ok).toBe(true);
+      tokens[key] = (await fullSession(w.db, person, w.a)).token;
+    }
+    expect((await status("site_keeper", w.a1)).code).toBe(200);
+    expect((await status("just_looks", w.a1)).code).toBe(403);
+  });
+
   it("refuses settings out of range, and stop() ends the background checks", async () => {
     expect(() => new PublicSubjects({ db: counts, sites: [], checkEveryMs: 10 })).toThrow(
       RangeError,

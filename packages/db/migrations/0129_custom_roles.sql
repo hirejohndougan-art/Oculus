@@ -35,7 +35,14 @@ CREATE TABLE public.custom_roles (
            AND permissions <@ ARRAY['records.view', 'records.create', 'records.edit',
                                     'records.delete', 'records.history', 'records.publish',
                                     'media.attach', 'donors.view', 'donors.edit',
-                                    'site.settings']::text[]),
+                                    'site.settings']::text[]
+           -- An action on records or donors comes with seeing them (core's
+           -- validateCustomRole; from the Stage 2 review).
+           AND (NOT permissions && ARRAY['records.create', 'records.edit', 'records.delete',
+                                        'records.history', 'records.publish',
+                                        'media.attach']::text[]
+                OR 'records.view' = ANY (permissions))
+           AND (NOT 'donors.edit' = ANY (permissions) OR 'donors.view' = ANY (permissions))),
   version integer NOT NULL DEFAULT 1 CHECK (version >= 1),
   updated_by uuid NOT NULL REFERENCES public.users (id),
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),

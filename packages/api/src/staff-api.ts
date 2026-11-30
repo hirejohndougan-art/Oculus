@@ -119,6 +119,7 @@ import {
   issue,
   type Issue,
   type RecordId,
+  grantPermissions,
 } from "@oculus/core";
 import { keepSessionInUse, resolveSession, type FullSession, type Queryable } from "@oculus/db";
 import {
@@ -1543,7 +1544,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/custom-roles/:key/delete",
       handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const expectedVersion = ifMatchVersion(request);
-        const read = optionalBody(request, ["moveTo", "confirmHolders"], reply);
+        const read = optionalBody(request, ["moveTo", "confirmHolders", "confirm"], reply);
         if ("error" in read) return read;
         recentSignIn(session);
         const result = await service.deleteCustomRole(context, request.params.key ?? "", {
@@ -1552,6 +1553,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           ...(read.body.confirmHolders === undefined
             ? {}
             : { confirmHolders: read.body.confirmHolders }),
+          // The sensitive permissions the holders gain by the move (T-041a's
+          // review: the service asks for them, and the route refused the answer).
+          ...(read.body.confirm === undefined ? {} : { confirm: read.body.confirm }),
         });
         return answer(result, reply, (value) => value);
       }),
@@ -1604,7 +1608,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           access.value.systemManager ||
           access.value.grants.some(
             (g) =>
-              g.role === "site_manager" &&
+              // By permission, never the role's name (D-072): a custom role
+              // holding site.settings counts (T-041a's review).
+              grantPermissions(g).includes("site.settings") &&
               g.scope === null &&
               (g.siteId === null || g.siteId === siteId),
           );

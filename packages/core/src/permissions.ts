@@ -405,6 +405,24 @@ export interface CustomRole {
 }
 
 /**
+ * The permissions a custom role may hold only together with the one that
+ * lets its holder see what they act on. Migration 0129's CHECK says the same.
+ */
+const CUSTOM_ROLE_NEEDS_VIEW: Readonly<
+  Record<"records.view" | "donors.view", readonly CustomRolePermission[]>
+> = Object.freeze({
+  "records.view": Object.freeze([
+    "records.create",
+    "records.edit",
+    "records.delete",
+    "records.history",
+    "records.publish",
+    "media.attach",
+  ] as const),
+  "donors.view": Object.freeze(["donors.edit"] as const),
+});
+
+/**
  * Checks a custom role as sent: exactly these keys, a valid key, a label
  * of one line, permissions from `CUSTOM_ROLE_PERMISSIONS` only (a system
  * permission or `site.people` is refused by name), each once. Returns the
@@ -481,6 +499,25 @@ export function validateCustomRole(input: unknown): Validated<CustomRole> {
       }
       seen.add(p);
     });
+  }
+  // An action on records or donors comes with seeing them (T-041a's
+  // review): every built-in role is so, and lists such as the review queue
+  // and the audit trail check only the action's permission, so a role with
+  // publish or history alone would be shown records it can't open.
+  for (const [needs, label] of [
+    ["records.view", "records"],
+    ["donors.view", "donors, accessions and deeds of gift"],
+  ] as const) {
+    const actions = CUSTOM_ROLE_NEEDS_VIEW[needs];
+    if (chosen.some((p) => actions.includes(p)) && !chosen.includes(needs)) {
+      issues.push(
+        issue(
+          ["permissions"],
+          "view_permission_required",
+          `A role that may work on ${label} must also be able to see them (${needs}).`,
+        ),
+      );
+    }
   }
   if (issues.length > 0) return { ok: false, issues };
   const ordered = CUSTOM_ROLE_PERMISSIONS.filter((p) => chosen.includes(p));
