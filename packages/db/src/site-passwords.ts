@@ -297,6 +297,17 @@ async function endUnlocks(tx: Queryable, organizationId: OrganizationId, siteId:
     WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid`);
 }
 
+/**
+ * Locks the site's two counters in key order, as `takeAttempt` does, so an
+ * unlock and another try sent at once never wait on each other's rows.
+ */
+async function lockSiteCounters(tx: Queryable, siteId: SiteId, userId: UserId): Promise<void> {
+  await tx.rows(sql`
+    SELECT 1 FROM public.sign_in_throttles
+    WHERE key IN (${siteThrottleUserKey(siteId, userId)}, ${siteThrottleKey(siteId)})
+    ORDER BY key FOR UPDATE`);
+}
+
 /** What `unlockSite` answers. */
 export type UnlockResult =
   | {
@@ -402,7 +413,16 @@ export async function unlockSite(
     try {
       check = await verifyPassword(password, site.hash);
     } catch (error) {
-      if (error instanceof PasswordWorkBusyError) return failed("busy", BUSY_MESSAGE);
+      if (error instanceof PasswordWorkBusyError) {
+        // Counted up front but never checked: taken back, as sign-in does.
+        await inTransaction(db, async (tx) => {
+          await lockSiteCounters(tx, siteId, session.userId);
+          await tx.execute(sql`
+            UPDATE public.sign_in_throttles SET failures = greatest(failures - 1, 0)
+            WHERE key IN (${siteThrottleUserKey(siteId, session.userId)}, ${siteThrottleKey(siteId)})`);
+        });
+        return failed("busy", BUSY_MESSAGE);
+      }
       throw error;
     }
     const version = site.version;
@@ -430,6 +450,7 @@ export async function unlockSite(
         VALUES (${session.sessionId}::uuid, ${organizationId}::uuid, ${siteId}::uuid, ${version})`);
       await insertEvent(tx, { ...event, kind: "unlocked" });
       // The person's counter starts again; the site's gives back this attempt.
+      await lockSiteCounters(tx, siteId, session.userId);
       await tx.execute(sql`
         DELETE FROM public.sign_in_throttles
         WHERE key = ${siteThrottleUserKey(siteId, session.userId)}`);
@@ -450,8 +471,11 @@ export async function unlockSite(
 
 /**
  * Whether the session may use the site now (D-052): the site has no
- * password, or the session unlocked it under the current one. A session or
- * site that doesn't exist is `false`.
+ * password, or the session unlocked it under the current one. A site that
+ * doesn't exist is `false`. It doesn't check the session itself (a site
+ * with no password is open whatever `sessionId` is, and an ended session's
+ * unlocks stay until the cleanup removes it), so call it only for a session
+ * `resolveSession` has just answered for.
  */
 export async function siteUnlocked(
   db: Queryable,

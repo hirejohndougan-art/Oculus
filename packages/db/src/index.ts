@@ -575,3 +575,5 @@ export {
   unlockSite,
 } from "./site-passwords.js";
 export type { SiteProtection, UnlockResult } from "./site-passwords.js";
+export { readPublicRecordFiles } from "./public-files.js";
+export type { PublicFile } from "./public-files.js";

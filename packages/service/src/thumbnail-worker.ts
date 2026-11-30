@@ -1640,6 +1640,113 @@ export async function renderThumbnail(
   return jpeg.encode(small, QUALITY).data;
 }
 
+/** A region of a decoded image and the exact size to scale it to (IIIF, T-058c2). */
+export interface RegionJob {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The largest output a region job makes: IIIF's limits (D-136), 3,000 a side and 4 megapixels. */
+export const REGION_OUTPUT_LIMITS = Object.freeze({ maxSide: 3000, maxPixels: 4_000_000 });
+
+function wholeNumber(n: unknown, min: number, max: number): n is number {
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= min && n <= max;
+}
+
+/**
+ * The block size on each side for `reduceRegion`: the largest power of two
+ * that still leaves at least the output's size on that side, chosen per
+ * side, so the reduced copy is under twice the output on each side even
+ * when the size changes the region's shape (Stage 2 review: one `k` for
+ * both sides made `full/1,2501` of a 10,000 × 5,000 image copy it whole).
+ */
+export function regionBlocks(job: RegionJob): { readonly kx: number; readonly ky: number } {
+  let kx = 1;
+  while (job.w / (kx * 2) >= job.width) kx *= 2;
+  let ky = 1;
+  while (job.h / (ky * 2) >= job.height) ky *= 2;
+  return { kx, ky };
+}
+
+/**
+ * Box-averages `kx` × `ky` blocks of a region straight from the decoded
+ * image, so the full-size region is never copied: the result is at most
+ * the region's size divided by `kx` and `ky` (a block cut by the region's
+ * edge averages what it has).
+ */
+function reduceRegion(image: Rgba, job: RegionJob, kx: number, ky: number): Rgba {
+  const width = Math.max(1, Math.floor(job.w / kx));
+  const height = Math.max(1, Math.floor(job.h / ky));
+  const src = image.data;
+  const sw = image.width;
+  const out = new Uint8Array(width * height * 4);
+  const sums = new Float64Array(4);
+  for (let oy = 0; oy < height; oy++) {
+    const y0 = job.y + oy * ky;
+    const y1 = oy === height - 1 ? job.y + job.h : Math.min(job.y + job.h, y0 + ky);
+    for (let ox = 0; ox < width; ox++) {
+      const x0 = job.x + ox * kx;
+      const x1 = ox === width - 1 ? job.x + job.w : Math.min(job.x + job.w, x0 + kx);
+      sums.fill(0);
+      for (let y = y0; y < y1; y++) {
+        let i = (y * sw + x0) * 4;
+        for (let x = x0; x < x1; x++, i += 4) {
+          sums[0] = (sums[0] ?? 0) + (src[i] ?? 0);
+          sums[1] = (sums[1] ?? 0) + (src[i + 1] ?? 0);
+          sums[2] = (sums[2] ?? 0) + (src[i + 2] ?? 0);
+          sums[3] = (sums[3] ?? 0) + (src[i + 3] ?? 0);
+        }
+      }
+      const n = (y1 - y0) * (x1 - x0);
+      const o = (oy * width + ox) * 4;
+      for (let c = 0; c < 4; c++) out[o + c] = Math.round((sums[c] ?? 0) / n);
+    }
+  }
+  return { width, height, data: out };
+}
+
+/**
+ * A region of an image, scaled down (never up) to exactly the job's size,
+ * as JPEG bytes (IIIF Image API, T-058c2, D-136). The job is checked
+ * against the decoded image here, whatever the caller checked: whole
+ * numbers, the region inside the image, the size at least 1 and at most
+ * the region's and `REGION_OUTPUT_LIMITS`; anything else is
+ * `ImageRefused("bad_region")`. Memory: the decode (planned, as a
+ * thumbnail's), then at most twice the output size on each side.
+ */
+export async function renderRegion(
+  format: string,
+  bytes: Uint8Array,
+  job: RegionJob,
+  check: DecodeCheck = "planned",
+): Promise<Uint8Array> {
+  if (
+    !wholeNumber(job.width, 1, REGION_OUTPUT_LIMITS.maxSide) ||
+    !wholeNumber(job.height, 1, REGION_OUTPUT_LIMITS.maxSide) ||
+    job.width * job.height > REGION_OUTPUT_LIMITS.maxPixels
+  ) {
+    throw new ImageRefused("bad_region");
+  }
+  const image = flatten(await decodeAny(format, bytes, THUMBNAIL_LIMITS, check));
+  if (
+    !wholeNumber(job.x, 0, image.width - 1) ||
+    !wholeNumber(job.y, 0, image.height - 1) ||
+    !wholeNumber(job.w, 1, image.width - job.x) ||
+    !wholeNumber(job.h, 1, image.height - job.y) ||
+    job.width > job.w ||
+    job.height > job.h
+  ) {
+    throw new ImageRefused("bad_region");
+  }
+  const { kx, ky } = regionBlocks(job);
+  const reduced = reduceRegion(image, job, kx, ky);
+  return jpeg.encode(bilinear(reduced, job.width, job.height), QUALITY).data;
+}
+
 /** The largest file a thumbnail is made from (100 MiB): the decoder process reads it whole. */
 export const THUMBNAIL_SOURCE_MAX_BYTES = 100 * 1024 * 1024;
 
@@ -1652,6 +1759,8 @@ export interface ThumbnailJob {
   readonly timeoutMs: number;
   /** Tests of the memory cap only (`DecodeCheck`). */
   readonly check?: DecodeCheck;
+  /** A region job (IIIF, T-058c2) instead of a thumbnail; `box` is then unused. */
+  readonly region?: RegionJob;
 }
 export type ThumbnailAnswer =
   | { readonly id: number; readonly ok: true; readonly jpeg: Uint8Array }
@@ -1810,7 +1919,10 @@ async function serve(
       let answer: ThumbnailAnswer;
       try {
         const bytes = readDescriptor(DECODER_FILE_FD);
-        const jpegBytes = await renderThumbnail(job.format, bytes, job.box, job.check);
+        const jpegBytes =
+          job.region === undefined
+            ? await renderThumbnail(job.format, bytes, job.box, job.check)
+            : await renderRegion(job.format, bytes, job.region, job.check);
         answer = { id: job.id, ok: true, jpeg: jpegBytes };
       } catch (error) {
         // A refusal is the same every time; a failed allocation may pass.
