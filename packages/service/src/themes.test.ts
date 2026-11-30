@@ -688,3 +688,35 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
     expect(triggers.every((t) => t.enabled === "A")).toBe(true);
   });
 });
+
+describe("a site's page layouts (T-084e)", () => {
+  it("are saved with the theme settings, checked against each template's choices", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    const draft = ok(
+      await service.saveSiteThemeDraft(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: { layouts: { item: "stack", search: "grid" } } },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(draft.settings.effective.layouts.item).toBe("stack");
+    expect(draft.settings.effective.layouts.collection).toBe("list");
+    expect(
+      codes(
+        await service.saveSiteThemeDraft(
+          as_(w, w.manager),
+          w.site,
+          { themeKey: key, adjustments: { layouts: { item: "carousel" } } },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["not_a_choice"]);
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    const live = ok(await service.readSiteTheme(as_(w, w.manager), w.site));
+    expect(live?.adjustments).toEqual({ layouts: { item: "stack", search: "grid" } });
+  });
+});

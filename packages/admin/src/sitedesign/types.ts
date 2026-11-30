@@ -74,9 +74,55 @@ export function isColor(value: unknown): value is string {
   return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
 }
 
+/** The public page templates (core's PAGE_TEMPLATES) and their layout choices (D-132). */
+export const PAGE_TEMPLATE_KEYS = [
+  "item",
+  "collection",
+  "findingAid",
+  "search",
+  "entity",
+  "notFound",
+  "restricted",
+  "password",
+] as const;
+export type PageTemplateKey = (typeof PAGE_TEMPLATE_KEYS)[number];
+
+export const PAGE_TEMPLATE_CHOICES: Readonly<Record<PageTemplateKey, readonly string[]>> = {
+  item: ["side", "stack"],
+  collection: ["list", "grid"],
+  findingAid: ["tree", "outline"],
+  search: ["list", "grid"],
+  entity: ["side", "stack"],
+  notFound: ["standard"],
+  restricted: ["standard"],
+  password: ["standard"],
+};
+
+export const PAGE_TEMPLATE_LABELS: Readonly<Record<PageTemplateKey, string>> = {
+  item: "An item's page",
+  collection: "A collection's page",
+  findingAid: "A finding aid",
+  search: "Search and browse results",
+  entity: "A person's, group's or place's page",
+  notFound: "Page not found",
+  restricted: "Restricted site",
+  password: "Site password",
+};
+
+export const LAYOUT_LABELS: Readonly<Record<string, string>> = {
+  side: "Pictures beside the details",
+  stack: "Pictures above the details",
+  list: "A list",
+  grid: "A grid of pictures",
+  tree: "A tree you can open and close",
+  outline: "A plain outline",
+  standard: "Standard",
+};
+
 export interface ThemeAdjustments {
   readonly colors?: Readonly<Partial<Record<ColorRole, string>>>;
   readonly fonts?: Readonly<Partial<Record<FontUse, string>>>;
+  readonly layouts?: Readonly<Partial<Record<PageTemplateKey, string>>>;
 }
 
 export interface Theme {
@@ -108,6 +154,8 @@ export interface SiteThemeView {
   readonly effective: {
     readonly colors: Readonly<Record<ColorRole, string>>;
     readonly fonts: Readonly<Record<FontUse, string>>;
+    /** Missing from a server that predates T-084e. */
+    readonly layouts?: Readonly<Partial<Record<PageTemplateKey, string>>>;
   };
   readonly warnings: readonly ContrastFinding[];
 }

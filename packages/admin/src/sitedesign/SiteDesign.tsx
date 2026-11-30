@@ -39,9 +39,14 @@ import {
   FONT_LABELS,
   FONT_USES,
   FONTS,
+  LAYOUT_LABELS,
+  PAGE_TEMPLATE_CHOICES,
+  PAGE_TEMPLATE_KEYS,
+  PAGE_TEMPLATE_LABELS,
   isColor,
   type ColorRole,
   type FontUse,
+  type PageTemplateKey,
   type InstalledTheme,
   type SiteDesignDraft,
   type SiteLogo,
@@ -63,8 +68,6 @@ const LATER: Readonly<Record<string, string>> = {
   menus:
     "The site's menus will be edited here: links to its pages, collections, items and searches.",
   pages: "The site's own pages will be made and edited here, from blocks.",
-  "page-templates":
-    "Here you will choose the layout of each kind of page (item, collection, finding aid and the rest) from the ones the theme offers.",
   "headers-footers": "The site's one header and one footer will be edited here.",
 };
 
@@ -146,6 +149,12 @@ export function SiteDesign() {
         />
       ) : known.path === "theme-settings" ? (
         <ThemeSettingsTab
+          siteId={siteId}
+          current={drafts.data.draft.theme?.settings ?? theme.data.settings}
+          draft={drafts.data.draft.theme?.settings ?? null}
+        />
+      ) : known.path === "page-templates" ? (
+        <PageTemplatesTab
           siteId={siteId}
           current={drafts.data.draft.theme?.settings ?? theme.data.settings}
           draft={drafts.data.draft.theme?.settings ?? null}
@@ -458,7 +467,9 @@ function ColoursAndFonts(props: {
     event.preventDefault();
     setSaved(false);
     if (badColors.length > 0) return;
-    const adjustments: ThemeAdjustments = {};
+    // The site's page layouts stay as they are (the Page templates tab's).
+    const adjustments: ThemeAdjustments =
+      current.adjustments.layouts === undefined ? {} : { layouts: current.adjustments.layouts };
     const pickedColors = Object.fromEntries(
       COLOR_ROLES.flatMap((r) => {
         const v = colors[r];
@@ -557,6 +568,107 @@ function ColoursAndFonts(props: {
       <div className={records.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending}>
           Save colours and fonts
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Page templates (T-084e): each kind of public page's layout, among the
+ * ones its template offers (D-132), over the theme's own; saved with the
+ * theme settings' draft (the site's adjustments), so it publishes with them.
+ */
+function PageTemplatesTab(props: {
+  readonly siteId: string;
+  readonly current: SiteThemeView | null;
+  readonly draft: SiteThemeView | null;
+}) {
+  const { current } = props;
+  const [layouts, setLayouts] = useState<Partial<Record<PageTemplateKey, string>>>({
+    ...(current?.adjustments.layouts ?? {}),
+  });
+  const [saved, setSaved] = useState(false);
+  const save = useSaveTheme(props.siteId, props.draft);
+  if (current === null) {
+    return (
+      <Note tone="blue">
+        Choose a theme on the Themes tab first. Then you can choose how each kind of page is laid
+        out here.
+      </Note>
+    );
+  }
+  const theirs = current;
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    setSaved(false);
+    // Only the choices that differ from the theme's are kept as the site's own.
+    const picked = Object.fromEntries(
+      PAGE_TEMPLATE_KEYS.flatMap((page) => {
+        const v = layouts[page];
+        return v === undefined || v === "" ? [] : [[page, v]];
+      }),
+    );
+    const rest: ThemeAdjustments = {
+      ...(theirs.adjustments.colors === undefined ? {} : { colors: theirs.adjustments.colors }),
+      ...(theirs.adjustments.fonts === undefined ? {} : { fonts: theirs.adjustments.fonts }),
+    };
+    save.mutate(
+      {
+        themeKey: theirs.themeKey,
+        adjustments: { ...rest, ...(Object.keys(picked).length > 0 ? { layouts: picked } : {}) },
+      },
+      {
+        onSuccess: () => {
+          setSaved(true);
+        },
+      },
+    );
+  }
+  return (
+    <form className={records.panel} aria-labelledby="layouts-title" onSubmit={submit}>
+      <h2 id="layouts-title" className={records.sectionTitle}>
+        Page templates
+      </h2>
+      <p className={records.meta}>
+        How each kind of public page is laid out. &quot;The theme&apos;s&quot; follows whatever the
+        theme chooses, now and after it is updated.
+      </p>
+      {PAGE_TEMPLATE_KEYS.map((page) => {
+        const choices = PAGE_TEMPLATE_CHOICES[page];
+        const themes = theirs.effective.layouts?.[page];
+        if (choices.length < 2) return null;
+        return (
+          <Choice
+            key={page}
+            label={PAGE_TEMPLATE_LABELS[page]}
+            value={layouts[page] ?? ""}
+            options={[
+              {
+                id: "",
+                label: `The theme's (${LAYOUT_LABELS[themes ?? ""] ?? themes ?? "its own"})`,
+              },
+              ...choices.map((id) => ({ id, label: LAYOUT_LABELS[id] ?? id })),
+            ]}
+            onChange={(value) => {
+              setLayouts((old) => ({ ...old, [page]: value }));
+              setSaved(false);
+            }}
+          />
+        );
+      })}
+      <p className={records.meta}>
+        The page-not-found, restricted and password pages have one layout each.
+      </p>
+      <Problems error={save.error} />
+      {saved ? (
+        <div aria-live="polite">
+          <Note tone="green">Layouts saved in the draft. Publish to show them.</Note>
+        </div>
+      ) : null}
+      <div className={records.actions}>
+        <Button type="submit" variant="primary" isDisabled={save.isPending}>
+          Save layouts
         </Button>
       </div>
     </form>
