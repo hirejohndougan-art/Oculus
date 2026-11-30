@@ -733,6 +733,7 @@ export type {
   WorkflowAction,
   WorkflowMove,
   WorkflowTransition,
+  WorkflowOptions,
 } from "./workflow.js";
 export {
   newSessionId,

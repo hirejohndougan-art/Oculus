@@ -137,7 +137,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0085, D-146 | W5 | T-069f (used, on autopilot/T-069f) |
 | migration 0084, D-145 | W5 | T-069c (used, on autopilot/T-069c) |
 | migration 0079, D-135, T-079a to T-079c, S-073 | W5 | T-079 (0079 and D-135 used, on autopilot/T-079a; S-073 its follow-up task) |
-| migration 0080, D-137, T-035a and T-035b | W4 | T-035 |
+| migration 0080, D-137, T-035a and T-035b | W4 | T-035 (D-137 merged to main with T-035a, 2026-11-30; its migration is **0120** on main, renumbered at the merge, see below) |
 | migration 0081, D-138 | W1 | T-079c (both used, on autopilot/T-079c) |
 | D-139, T-069a to T-069g | W5 | T-069 (D-139 used, on autopilot/T-069a) |
 | migration 0082, D-140, T-035b1 and T-035b2 | W4 | T-035b |
