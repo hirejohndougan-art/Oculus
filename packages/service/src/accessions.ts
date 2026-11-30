@@ -683,7 +683,19 @@ export function accessionOperations(run: Runner): AccessionOperations {
         if (!may.ok) return may;
         const expected = expectedOf(own(options, "expectedVersion"), false);
         if (expected === undefined) return BAD_VERSION();
-        if (!isRecordId(agentId)) return UNKNOWN_CONTACT();
+        if (typeof agentId !== "string" || !isRecordId(agentId)) return UNKNOWN_CONTACT();
+        // Contact details out of the person's sites are missing to them, as
+        // when read (S-059a; T-073a).
+        if (
+          !(await contactConnected(
+            tx,
+            who.organizationId,
+            donorSites(may.access, "donors.view"),
+            agentId,
+          ))
+        ) {
+          return UNKNOWN_CONTACT();
+        }
         // The same site check as saving (S-058): `donors.edit` on the
         // agent's home site, not merely on some site.
         const naming = await mayName(tx, who.organizationId, may.access, [agentId]);

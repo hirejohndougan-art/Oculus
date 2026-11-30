@@ -595,6 +595,9 @@ export function refused(
         (i.code === "unknown_accession" && onPath(i, "accessionId")) ||
         // Another organization's proposed change and a missing one alike (T-035b2).
         (i.code === "unknown_change" && onPath(i, "changeId")) ||
+        // Contact details not there, or for an agent out of the person's
+        // sites: alike (T-073a).
+        (i.code === "unknown_contact" && onPath(i, "agentId")) ||
         (i.code === "unknown_share" && onPath(i, "shareId")) ||
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
         // A share offered to a site that doesn't exist (or to its own home
@@ -1066,6 +1069,123 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           fileName: "thumbnail.jpg",
           disposition: "inline",
         });
+      }),
+    },
+    {
+      // The organization's accessions (T-073a, T-018c): donors.view, only
+      // those connected to the person's sites (S-059a), 100 a page, newest
+      // first; `?before=<accession ID>` for the next page.
+      method: "GET",
+      path: "/api/accessions",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const before = queryText(request, "before");
+        const result = await service.listAccessions(
+          context,
+          before === undefined ? undefined : { before },
+        );
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // Log an accession (T-073a): donors.edit. `nowHeld` names the
+      // published records the save holds back from public view (D-114), so
+      // the screen can offer to withdraw them.
+      method: "POST",
+      path: "/api/accessions",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["accession"], reply);
+        if (extra) return extra;
+        const result = await service.createAccession(context, body.accession);
+        return answer(result, reply, (value) => {
+          reply
+            .status(201)
+            .header("etag", `"v${String(value.version)}"`)
+            .header("location", `/api/accessions/${value.accession.id}`);
+          return value;
+        });
+      }),
+    },
+    {
+      // One accession (T-073a): donors.view; another organization's, one
+      // out of the person's sites and a missing one alike.
+      method: "GET",
+      path: "/api/accessions/:id",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readAccession(context, request.params.id ?? "");
+        return answer(result, reply, (value) => {
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // Change an accession (T-073a): donors.edit, `If-Match` the version
+      // read; the whole accession is sent again.
+      method: "PUT",
+      path: "/api/accessions/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["accession"], reply);
+        if (extra) return extra;
+        const result = await service.updateAccession(
+          context,
+          request.params.id ?? "",
+          body.accession,
+          { expectedVersion },
+        );
+        return answer(result, reply, (value) => {
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // A donor's contact details (T-073a): donors.view, for an agent
+      // connected to the person's sites; none saved and out of sight alike.
+      method: "GET",
+      path: "/api/donors/:agentId/contact",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readDonorContact(context, request.params.agentId ?? "");
+        return answer(result, reply, (value) => {
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // Save a donor's contact details (T-073a): donors.edit;
+      // `If-None-Match: *` for the first save, `If-Match` after.
+      method: "PUT",
+      path: "/api/donors/:agentId/contact",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const tag = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["contact"], reply);
+        if (extra) return extra;
+        const result = await service.saveDonorContact(
+          context,
+          request.params.agentId ?? "",
+          body.contact,
+          { expectedVersion: tag === "new" ? 0 : Number(tag.tag) },
+        );
+        return answer(result, reply, (value) => {
+          reply.status(tag === "new" ? 201 : 200).header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // Remove a donor's contact details (T-073a): donors.edit, `If-Match`.
+      method: "DELETE",
+      path: "/api/donors/:agentId/contact",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const result = await service.deleteDonorContact(context, request.params.agentId ?? "", {
+          expectedVersion,
+        });
+        return answer(result, reply, (value) => value);
       }),
     },
     {
