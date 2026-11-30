@@ -144,3 +144,17 @@ export type {
   SavedAccession,
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
+export type {
+  DeedTemplateOperations,
+  DeedTemplateSummary,
+  DeedTemplateView,
+  StarterSummary,
+} from "./deed-templates.js";
+export { MAX_SITE_DEED_TEMPLATES } from "./deed-templates.js";
+export type {
+  LoanDetail,
+  LoanOperations,
+  LoanVersion,
+  LoanView,
+  UnexplainedLoanMoves,
+} from "./loans.js";

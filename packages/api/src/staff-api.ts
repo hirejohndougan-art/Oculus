@@ -97,6 +97,8 @@
  * shown at once on published records answers `409 confirmation_required`
  * until `confirmPublished`).
  *
+ * Accessions and donor contacts (T-073): `accessions-api.ts`.
+ *
  * Not here: signing in, the second step, password reset and signing out
  * (T-045 adds those routes beside these, with `credentials: true` for the
  * 8 KiB limit, and writes the cookie through the reply's cookie writer).
@@ -129,6 +131,8 @@ import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
+import { deedTemplateApiRoutes } from "./deed-templates-api.js";
+import { accessionsApiRoutes } from "./accessions-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 
@@ -345,7 +349,7 @@ export function onlyKeys(
   };
 }
 
-const VERSION_TAG = /^"v([1-9][0-9]{0,9})"$/;
+export const VERSION_TAG = /^"v([1-9][0-9]{0,9})"$/;
 const TYPE_TAG = /^"t-([A-Za-z0-9_-]{32})"$/;
 
 /** The service takes versions below 2^31 - 1; a bigger tag is malformed here, not refused there (S-032). */
@@ -355,7 +359,7 @@ const inVersionRange = (text: string): boolean => {
 };
 
 /** `If-Match: "v<N>"`: the version an edit started from (428 without, 400 malformed). */
-function ifMatchVersion(request: OculusRequest): number {
+export function ifMatchVersion(request: OculusRequest): number {
   const value = request.headers["if-match"];
   if (value === undefined) throw new Refusal(428, "precondition_required");
   const match = VERSION_TAG.exec(value);
@@ -370,7 +374,10 @@ function ifMatchVersion(request: OculusRequest): number {
  * `If-Match` with its tag; exactly one of them (428 without, 400 both or
  * malformed).
  */
-function newOrMatch(request: OculusRequest, pattern: RegExp): { readonly tag: string } | "new" {
+export function newOrMatch(
+  request: OculusRequest,
+  pattern: RegExp,
+): { readonly tag: string } | "new" {
   const match = request.headers["if-match"];
   const none = request.headers["if-none-match"];
   if (match === undefined && none === undefined) throw new Refusal(428, "precondition_required");
@@ -552,6 +559,8 @@ export function refused(
           i.path.length === 1 &&
           VERSION_PATHS.has(String(i.path[0]))) ||
         (i.code === "unknown_template" && onPath(i, "key")) ||
+        // Another organization's accession and a missing one alike (T-066a).
+        (i.code === "unknown_accession" && onPath(i, "accessionId")) ||
         (i.code === "unknown_share" && onPath(i, "shareId")) ||
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
         // A share offered to a site that doesn't exist (or to its own home
@@ -790,6 +799,42 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     });
   }
 
+  /** Download or view one of an accession's files (T-066a): as `readFileRoute`. */
+  async function readAccessionFileRoute(
+    request: OculusRequest,
+    reply: OculusReply,
+    session: FullSession,
+    context: ServiceContext,
+    use: "download" | "view",
+  ): Promise<unknown> {
+    const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
+    if (
+      (streaming.get(keys[0] ?? "") ?? 0) >= downloadLimits.perSession ||
+      (streaming.get(keys[1] ?? "") ?? 0) >= downloadLimits.perUser
+    ) {
+      throw new Refusal(429, "too_many_downloads");
+    }
+    const result = await service.accessionFileContent(
+      context,
+      request.params.id ?? "",
+      request.params.fileId ?? "",
+      use,
+    );
+    if (!result.ok) {
+      const fixed = fileRefusal(result);
+      if (fixed !== undefined) throw fixed;
+      return refused(result, reply, log);
+    }
+    const { file, open } = result.value;
+    return fileReply({
+      body: counted(keys, open),
+      size: file.size,
+      mediaType: file.mediaType,
+      fileName: file.name,
+      disposition: use === "view" ? "inline" : "attachment",
+    });
+  }
+
   const files = options.files;
   // The route's own streaming cap is the store's per-file cap (D-086).
   const uploadLimit = files?.maxFileBytes ?? 1;
@@ -925,6 +970,131 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           fileName: "thumbnail.jpg",
           disposition: "inline",
         });
+      }),
+    },
+    {
+      // Attach a scanned deed (or extra pages, a letter) to an accession
+      // (T-066a, D-130): streamed as an asset's file is, after the person
+      // and the accession are checked. donors.edit; no If-Match, since the
+      // accession itself doesn't change.
+      method: "POST",
+      path: "/api/accessions/:id/files",
+      upload: { maxBytes: uploadLimit },
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const upload = request.upload;
+        if (upload === undefined) throw new Refusal(400, "bad_body");
+        const name = uploadName(request);
+        const claimed = claimedType(request, upload.contentType);
+        if (files === undefined) throw new Refusal(503, "files_unavailable");
+        const id = request.params.id ?? "";
+        const declared = upload.declaredBytes;
+        if (declared === 0) throw new Refusal(400, "empty_file");
+        const check = await service.mayAttachAccessionFile(context, id, {
+          ...(declared === undefined ? {} : { declaredBytes: declared }),
+        });
+        if (!check.ok) {
+          const fixed = fileRefusal(check);
+          if (fixed !== undefined) throw fixed;
+          return refused(check, reply, log);
+        }
+        const cap = check.value.maxFileBytes;
+        const received = await files.receive(context.organizationId, upload.chunks(), {
+          signal: request.signal,
+          usedBytes: check.value.usedBytes,
+          maxBytes: cap,
+        });
+        if (!received.ok) {
+          switch (received.code) {
+            case "empty_file":
+              throw new Refusal(400, "empty_file");
+            case "quota_exceeded":
+              throw new Refusal(413, "quota_exceeded");
+            case "disk_full":
+              throw new Refusal(507, "disk_full");
+            default:
+              throw cap < files.maxFileBytes
+                ? new Refusal(413, "too_large_to_scan")
+                : new Refusal(413, "payload_too_large");
+          }
+        }
+        const result = await service.attachAccessionFile(context, id, received.file, {
+          name,
+          ...(claimed === undefined ? {} : { claimedType: claimed }),
+        });
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        reply.status(result.value.created ? 201 : 200);
+        return { file: result.value.file, created: result.value.created };
+      }),
+    },
+    {
+      // Remove one file from an accession (T-066a): donors.edit. Its copy
+      // stays until the purge (S-052).
+      method: "DELETE",
+      path: "/api/accessions/:id/files/:fileId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const result = await service.removeAccessionFile(
+          context,
+          request.params.id ?? "",
+          request.params.fileId ?? "",
+        );
+        if (!result.ok && result.issues.some((i) => i.code === "unknown_file")) {
+          throw new Refusal(404, "not_found");
+        }
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // Download one of an accession's files: an attachment, as any file.
+      method: "GET",
+      path: "/api/accessions/:id/files/:fileId/content",
+      handler: signedIn("read", false, (request, reply, { session, context }) =>
+        readAccessionFileRoute(request, reply, session, context, "download"),
+      ),
+    },
+    {
+      // Show one inline: plain images only, by the sniffed type.
+      method: "GET",
+      path: "/api/accessions/:id/files/:fileId/view",
+      handler: signedIn("read", false, (request, reply, { session, context }) =>
+        readAccessionFileRoute(request, reply, session, context, "view"),
+      ),
+    },
+    {
+      // An accession's files (donors.view): name, size, type, who, when, scan.
+      method: "GET",
+      path: "/api/accessions/:id/files",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listAccessionFiles(context, request.params.id ?? "");
+        return answer(result, reply, (value) => ({
+          files: value,
+          maxFileBytes: service.fileUploadLimit() ?? null,
+        }));
+      }),
+    },
+    {
+      // The accession's deed changes from the change log (T-066c): each
+      // status or signing-date change, who recorded it and when.
+      method: "GET",
+      path: "/api/accessions/:id/deed-history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.deedHistory(context, request.params.id ?? "");
+        return answer(result, reply, (value) => ({ events: value }));
+      }),
+    },
+    {
+      // The item's "Deed of gift" panel (T-066a): the accession that
+      // produced the record, its deed status and files; for people who may
+      // read the record and work with donors, 403 for anyone else.
+      method: "GET",
+      path: "/api/records/:id/deed-of-gift",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.deedOfGift(context, recordId(request));
+        return answer(result, reply, (value) => value);
       }),
     },
     {
@@ -1230,6 +1400,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       : updateApiRoutes(options.updates, { service, log, signedIn })),
     // Clean up removed files (S-052): only where files are stored.
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
+    // Deed of gift templates (T-069d, D-145).
+    ...deedTemplateApiRoutes({ service, log, signedIn }),
+    // Accessions and donor contacts (T-073).
+    ...accessionsApiRoutes({ service, log, signedIn }),
     {
       method: "GET",
       path: "/api/templates",

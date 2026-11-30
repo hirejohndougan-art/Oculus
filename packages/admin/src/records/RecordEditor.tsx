@@ -28,6 +28,7 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { FieldInput } from "./FieldInput";
+import { DeedOfGiftPanel } from "../intake/DeedScans";
 import { FilesPanel } from "./FilesPanel";
 import { HistoryPanel } from "./HistoryPanel";
 import { SharingPanel } from "../shares/SharingPanel";
@@ -896,6 +897,11 @@ function Editor(props: EditorProps) {
             version={reply.version}
             canUpload={can.edit}
           />
+        ) : null}
+
+        {/* The deed of gift of the accession that produced it (T-066b): only for people who work with donors. */}
+        {reply !== undefined ? (
+          <DeedOfGiftPanel recordId={reply.record.id} siteId={siteId} />
         ) : null}
 
         {reply !== undefined && can.history ? (
