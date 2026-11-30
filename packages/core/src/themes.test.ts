@@ -3,6 +3,9 @@
 // (design/public-site-themes, tools/theme-generator/themes.py).
 import { describe, expect, it } from "vitest";
 import {
+  contrastReport,
+  effectiveTheme,
+  validateThemeAdjustments,
   MAX_THEME_FILE_LENGTH,
   PAGE_TEMPLATES,
   THEME_COLOR_ROLES,
@@ -13,6 +16,7 @@ import {
   validateTheme,
   type Theme,
 } from "./themes.js";
+import type { Validated } from "./issues.js";
 
 /** A whole, valid theme; `over` replaces top-level sections. */
 function theme(over: Record<string, unknown> = {}): Record<string, unknown> {
@@ -64,7 +68,7 @@ function theme(over: Record<string, unknown> = {}): Record<string, unknown> {
   };
 }
 
-function codes(result: ReturnType<typeof validateTheme>): string[] {
+function codes(result: Validated<unknown>): string[] {
   return result.ok ? [] : result.issues.map((i) => `${i.path.join(".")}:${i.code}`);
 }
 
@@ -263,6 +267,63 @@ describe("validateTheme (T-077, D-132)", () => {
       },
     ];
     for (const value of hostile) expect(() => validateTheme(value)).not.toThrow();
+  });
+});
+
+describe("a site's adjustments (T-079a, D-135)", () => {
+  const base = (): Theme => {
+    const result = validateTheme(theme());
+    if (!result.ok) throw new Error("fixture");
+    return result.value;
+  };
+
+  it("take only colours and fonts the format names, each from its list", () => {
+    expect(validateThemeAdjustments({}).ok).toBe(true);
+    expect(
+      validateThemeAdjustments({ colors: { link: "#0b3d5c" }, fonts: { body: "roboto" } }).ok,
+    ).toBe(true);
+    const bad = validateThemeAdjustments({
+      colors: { link: "blue", logo: "#000000" },
+      fonts: { body: "https://fonts.example/a.woff2" },
+      css: "x",
+    });
+    expect(codes(bad).sort()).toEqual(
+      [
+        "colors.link:invalid_color",
+        "colors.logo:unknown_key",
+        "fonts.body:not_a_choice",
+        "css:unknown_key",
+      ].sort(),
+    );
+    expect(codes(validateThemeAdjustments([]))).toEqual([":not_an_object"]);
+    expect(codes(validateThemeAdjustments({ colors: [] }))).toEqual(["colors:not_an_object"]);
+  });
+
+  it("go over the theme's own, which stays as it is", () => {
+    const t = base();
+    const effective = effectiveTheme(t, { colors: { link: "#0b3d5c" }, fonts: { mono: "roboto" } });
+    expect(effective.colors.link).toBe("#0b3d5c");
+    expect(effective.colors.text).toBe(t.colors.text);
+    expect(effective.fonts).toEqual({ heading: "roboto", body: "open-sans", mono: "roboto" });
+    expect(t.colors.link).toBe("#1d4f73");
+  });
+
+  it("are reported as problems under the line and warnings close to it", () => {
+    const t = base();
+    const fine = contrastReport(t.colors);
+    expect(fine.problems).toEqual([]);
+    const close = contrastReport(effectiveTheme(t, { colors: { muted: "#686868" } }).colors);
+    expect(close.problems).toEqual([]);
+    expect(close.warnings.map((f) => `${f.foreground}/${f.background}`)).toContain("muted/page");
+    const low = contrastReport(effectiveTheme(t, { colors: { muted: "#9a9a9a" } }).colors);
+    expect(low.problems.map((f) => `${f.foreground}/${f.background}`).sort()).toEqual([
+      "muted/page",
+      "muted/surface",
+    ]);
+    // An input border between 3:1 and 3.3:1 warns; under 3:1 fails.
+    const border = contrastReport(effectiveTheme(t, { colors: { inputBorder: "#8b939c" } }).colors);
+    expect(border.problems).toEqual([]);
+    expect(border.warnings.map((f) => f.foreground)).toContain("inputBorder");
   });
 });
 

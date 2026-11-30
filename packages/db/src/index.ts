@@ -22,6 +22,7 @@ export {
   typeParsers,
   ConnectionLostError,
   isDatabaseTimeout,
+  TimeLimitError,
   createDatabase,
   dropDatabase,
 } from "./client.js";
@@ -104,6 +105,7 @@ export {
   readSharedPublicRecord,
   PUBLIC_READ_TIME_LIMIT_MS,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
+  MAX_PUBLIC_READ_BUDGET_MS,
   publicValueSources,
   inheritedValues,
   recordDependents,
@@ -285,6 +287,8 @@ export {
   beginSession,
   readPendingSession,
   resolveSession,
+  keepSessionInUse,
+  sessionIsUsable,
   rotateSession,
   switchOrganization,
   listSessions,
@@ -498,11 +502,13 @@ export type {
 export {
   STARTER_TEMPLATE_FIELDS,
   STARTER_TEMPLATE_KEY,
+  checkBeforeSetup,
   databaseBeforeSetup,
+  describeFound,
   isEmptyInstall,
   setUpFirstInstall,
 } from "./first-setup.js";
-export type { FirstInstall, FirstInstallResult } from "./first-setup.js";
+export type { BeforeSetup, FirstInstall, FirstInstallResult } from "./first-setup.js";
 export {
   SHARE_STATES,
   SHARE_TABLE_PRIVILEGES,
@@ -587,6 +593,16 @@ export {
 export { approvalRequired, readApprovalStep, writeApprovalStep } from "./approval-step.js";
 export type { ApprovalStep } from "./approval-step.js";
 export {
+  listThemes,
+  readTheme,
+  writeTheme,
+  sitesUsingTheme,
+  siteOfOrganization,
+  readSiteTheme,
+  writeSiteTheme,
+} from "./themes.js";
+export type { StoredTheme, StoredSiteTheme } from "./themes.js";
+export {
   SITE_PASSWORD_TABLE_PRIVILEGES,
   WRONG_SITE_PASSWORD,
   lockedSites,
@@ -599,3 +615,12 @@ export {
 export type { SiteProtection, UnlockResult } from "./site-passwords.js";
 export { readPublicRecordFiles } from "./public-files.js";
 export type { PublicFile } from "./public-files.js";
+export {
+  MAX_PENDING_LIST,
+  PENDING_CHANGE_TABLE_PRIVILEGES,
+  decidePendingChange,
+  insertPendingChange,
+  listPendingChanges,
+  readPendingChange,
+} from "./pending-changes.js";
+export type { PendingChange, PendingChangeState } from "./pending-changes.js";
