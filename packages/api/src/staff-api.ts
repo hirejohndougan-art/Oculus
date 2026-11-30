@@ -129,7 +129,7 @@ import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
-import { themeApiRoutes } from "./themes-api.js";
+import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 
@@ -191,6 +191,12 @@ export interface StaffApiOptions {
   readonly updates?: UpdateApiOptions;
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
   readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
+  /**
+   * The edit bar (T-087a, D-166): the passes `POST /api/sites/:id/editor-pass`
+   * makes, and the public hosts they open. Without it the route answers
+   * `409 no_public_host`.
+   */
+  readonly editor?: EditorPassOptions;
 }
 
 /** Files streamed at once per session (M-003). */
@@ -1463,7 +1469,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Clean up removed files (S-052): only where files are stored.
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
     // Themes and each site's theme settings (T-079b, D-135).
-    ...themeApiRoutes({ service, log, signedIn }),
+    ...themeApiRoutes({
+      service,
+      log,
+      signedIn,
+      ...(options.editor === undefined ? {} : { editor: options.editor }),
+    }),
     {
       method: "GET",
       path: "/api/templates",

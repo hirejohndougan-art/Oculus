@@ -81,7 +81,16 @@ import {
 import { shownScanState, type FileStore } from "@oculus/service";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
-import { html, pageReply, wantsPage, type PageReply, type SafeHtml } from "./pages.js";
+import {
+  html,
+  pageBodyWith,
+  pageReply,
+  wantsPage,
+  type PageReply,
+  type SafeHtml,
+} from "./pages.js";
+import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
+import { editorBar, landingPath, type EditorPasses } from "./editor-bar.js";
 import {
   clientKey,
   originOf,
@@ -372,6 +381,12 @@ export function siteCss(look: Look): string {
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
     `dl.fields{margin:0}dl.fields dt{font-weight:700;margin-top:${unit(0.75)}}dl.fields dd{margin:0}`,
     `.files{padding-left:${unit(1.25)}}`,
+    // The edit bar (T-087a, D-166): the skip link's checked pair of colours.
+    `.editor-bar{background:${color(c.accent)};color:${color(c.onAccent)};display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)};align-items:center;padding:${unit(0.5)} ${unit(1.25)}}`,
+    ".editor-bar p,.editor-bar form{margin:0}",
+    `.editor-bar a,.editor-bar button{color:${color(c.onAccent)};text-decoration:underline;font:inherit}`,
+    `.editor-bar button{background:transparent;border:1px solid ${color(c.onAccent)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.125)} ${unit(0.5)};cursor:pointer}`,
+    `.editor-bar a:focus-visible,.editor-bar button:focus-visible{outline:3px solid ${color(c.onAccent)};outline-offset:2px}`,
     "",
   ].join("\n");
 }
@@ -411,6 +426,7 @@ export function layout(
       </head>
       <body>
         <a class="skip" href="#main">Skip to the main content</a>
+        <!--oculus-editor-bar-->
         <header class="site-header" role="banner">
           ${logo}<a href="/">${look.siteName}</a>${nav("Main", look.menus?.main)}
           ${blocksHtml(look.headerFooter?.header)}
@@ -469,6 +485,7 @@ export function sitePage(
       main: html`<h1>${page.title}</h1>
         ${blocks}`,
     }),
+    { editPageId: page.id },
   );
 }
 
@@ -627,6 +644,11 @@ export interface PublicPageOptions {
   readonly slots?: ReadSlots;
   /** The bundled font files (T-081b); read from `packages/api/fonts` when not given. */
   readonly fonts?: PublicFonts;
+  /**
+   * The edit bar (T-087a, D-166): the passes the staff API makes, and the
+   * admin's origin its links lead to. Without it no bar is ever shown.
+   */
+  readonly editor?: { readonly passes: EditorPasses; readonly adminOrigin: string };
 }
 
 /**
@@ -644,6 +666,14 @@ export function publicPages(options: PublicPageOptions): {
     readonly ip: string;
     readonly url?: string;
   }) => Promise<PageReply | undefined>;
+  /**
+   * A page's body as sent on a public host (`buildServer({ pageBody })`):
+   * with the edit bar for an editor of the host's site (D-166), else without.
+   */
+  readonly pageBody: (
+    request: { readonly protocol: string; readonly host: string; readonly cookie: unknown },
+    page: PageReply,
+  ) => string;
 } {
   const byOrigin = new Map(options.sites.map((site) => [site.origin, site]));
   const limiter = new SessionRateLimiter(
@@ -794,8 +824,70 @@ export function publicPages(options: PublicPageOptions): {
     return site;
   };
 
+  /** The host's site, from the request's own protocol and host; `undefined` for any other. */
+  const siteAt = (protocol: string, host: string): PublicSite | undefined => {
+    try {
+      const url = new URL(`${protocol}://${host}`);
+      return url.username === "" && url.password === "" ? byOrigin.get(url.origin) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const editor = options.editor;
+
+  /** The edit bar's page: a pass that can't be taken (run out, used, another site's). */
+  const passRefused = async (site: PublicSite): Promise<PageReply> => {
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored));
+    return pageReply(
+      403,
+      layout(look, {
+        title: "This link has run out",
+        main: html`<h1>This link has run out</h1>
+          <div class="panel">
+            <p>
+              Links that open the site for editing work once, for a few minutes. Open the site
+              again from its Design in the admin.
+            </p>
+            <p><a href="/">Go to the home page of ${look.siteName}</a></p>
+          </div>`,
+      }),
+    );
+  };
+
   return {
     routes: [
+      {
+        // The edit bar (T-087a, D-166): a pass from the admin becomes the
+        // bar's cookie on this host, then on to the page asked for.
+        method: "GET",
+        path: "/site/editor",
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          if (editor === undefined) throw new Refusal(404, "not_found");
+          const pass = request.query.pass;
+          if (!editor.passes.takePass(pass, site.siteId)) return passRefused(site);
+          const to = request.query.to;
+          const landing = (typeof to === "string" ? landingPath(to) : undefined) ?? "/";
+          reply.setCookie(OCULUS_COOKIES.editor, editor.passes.barCookie(site.siteId));
+          reply.status(303).header("location", landing);
+          return {};
+        },
+      },
+      {
+        // "Hide this bar": a form post from the bar, back to the home page.
+        method: "POST",
+        path: "/site/editor/leave",
+        form: true,
+        handler: (request, reply) => {
+          siteOf(request);
+          reply.clearCookie(OCULUS_COOKIES.editor);
+          reply.status(303).header("location", "/");
+          return {};
+        },
+      },
       {
         method: "GET",
         path: "/site.css",
@@ -905,16 +997,26 @@ export function publicPages(options: PublicPageOptions): {
         return stored === undefined ? undefined : notFoundPage(lookOf(stored, logoServed(stored)));
       },
     },
+    pageBody(request, page) {
+      const site = editor === undefined ? undefined : siteAt(request.protocol, request.host);
+      if (editor === undefined || site === undefined) return pageBodyWith(page);
+      const cookie = readOculusCookie(
+        typeof request.cookie === "string" ? request.cookie : undefined,
+        OCULUS_COOKIES.editor,
+      );
+      if (!editor.passes.barShown(cookie, site.siteId)) return pageBodyWith(page);
+      return pageBodyWith(
+        page,
+        editorBar({
+          adminOrigin: editor.adminOrigin,
+          siteId: site.siteId,
+          ...(page.editPageId === undefined ? {} : { pageId: page.editPageId }),
+        }),
+      );
+    },
     async notFoundPage(request) {
       if (!wantsPage(request.accept)) return undefined;
-      let origin: string | undefined;
-      try {
-        const url = new URL(`${request.protocol}://${request.host}`);
-        origin = url.username === "" && url.password === "" ? url.origin : undefined;
-      } catch {
-        origin = undefined;
-      }
-      const site = origin === undefined ? undefined : byOrigin.get(origin);
+      const site = siteAt(request.protocol, request.host);
       if (site === undefined) return undefined;
       // Braked like every public read; past it, the plain JSON 404.
       if (!limiter.take(clientKey(request.ip), "public")) return undefined;

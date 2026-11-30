@@ -35,6 +35,8 @@ import { Refusal } from "./errors.js";
 
 export const OCULUS_COOKIES = {
   session: "__Host-oculus_session",
+  /** The edit bar on a public host (T-087a, D-166): no authority, only the bar. */
+  editor: "__Host-oculus_editor",
 } as const;
 
 export type OculusCookieName = (typeof OCULUS_COOKIES)[keyof typeof OCULUS_COOKIES];
