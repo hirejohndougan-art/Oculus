@@ -1,5 +1,5 @@
 /**
- * A site's live pages (T-084d1, D-161; migration 0100). Reads return the
+ * A site's live pages (T-084d1, D-161; migration 0158). Reads return the
  * stored JSON as it is; the service checks it with core
  * (`validateSitePages`) before writing and again when reading. Drafts are
  * site-designs.ts's (part `pages`). Nothing here decides who may do what.
@@ -17,7 +17,7 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0100's table (D-067 allow-list, roles.ts). */
+/** The writer's grants on 0158's table (D-067 allow-list, roles.ts). */
 export const SITE_PAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Made at the first publish, then changed; never deleted.

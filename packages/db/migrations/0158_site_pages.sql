@@ -1,4 +1,4 @@
--- A site's own pages, live (T-084d1, D-161). Numbered 0100, reserved in
+-- A site's own pages, live (T-084d1, D-161). Numbered 0158, reserved in
 -- docs/SPRINT.md.
 --
 -- site_pages: one row per site whose pages were ever published: the
@@ -6,7 +6,7 @@
 -- them (checked whole by the service before it writes, and again when
 -- read), a version every change raises by 1 (an edit names the version it
 -- started from), who changed them and when. Never deleted (no pages is
--- `{"pages": []}`). Drafts are in site_design_drafts (0087, part `pages`);
+-- `{"pages": []}`). Drafts are in site_design_drafts (0156, part `pages`);
 -- this table is what the public pages draw at each page's address
 -- (T-084d3), escaping every value and showing a record's image only while
 -- the record is public on the site.

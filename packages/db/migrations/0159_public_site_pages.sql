@@ -1,7 +1,7 @@
 -- A site's own pages and its menus, for its public pages (T-084d3, D-161,
--- D-159). Numbered 0101, reserved in docs/SPRINT.md.
+-- D-159). Numbered 0159, reserved in docs/SPRINT.md.
 --
--- The public reader can read no table (D-080), so, like 0086's
+-- The public reader can read no table (D-080), so, like 0150's
 -- public_site_look, two SECURITY DEFINER functions owned by the migrating
 -- owner, search_path pinned, every name qualified, EXECUTE left to PUBLIC
 -- (D-064); PUBLIC_READER_FUNCTIONS in roles.ts lists them. They return only
@@ -9,8 +9,8 @@
 -- when. The caller checks every document with core again before drawing it.
 --
 -- public_site_look gains:
---   menus            the site's live menus (0098), as stored, or NULL;
---   pageAddresses    each live page's ID and address (0100), so a menu link
+--   menus            the site's live menus (0157), as stored, or NULL;
+--   pageAddresses    each live page's ID and address (0158), so a menu link
 --                    to a page can be drawn as its address;
 --   publicRecords    which records the menus link to are public on the site
 --                    (record_public_on_site, 0017 and later); the caller
@@ -40,7 +40,8 @@ AS $$
       'scanState', fs.state,
       'scanFailure', fs.failure,
       'scanQueued', fs.next_attempt_at IS NOT NULL,
-      'rescanRequested', fs.rescan_requested_at IS NOT NULL) END,
+      'rescanRequested', fs.rescan_requested_at IS NOT NULL,
+      'released', fs.released_at IS NOT NULL) END,
     'menus', sm.menus,
     'pageAddresses', (
       SELECT coalesce(jsonb_object_agg(p.value ->> 'id', p.value ->> 'address'), '{}'::jsonb)

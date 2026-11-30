@@ -34,7 +34,7 @@ export interface PublicSiteLook {
     /** The content's scan result (D-113); `undefined` when never scanned. */
     readonly scan: StoredScan | undefined;
   } | null;
-  /** The site's live menus as stored, unchecked (T-084d3, 0101); `null` before any. */
+  /** The site's live menus as stored, unchecked (T-084d3, 0159); `null` before any. */
   readonly menus?: unknown;
   /** Each live page's ID and address, as stored (for menu links to pages). */
   readonly pageAddresses?: Readonly<Record<string, string>>;
@@ -42,7 +42,7 @@ export interface PublicSiteLook {
   readonly publicRecords?: readonly string[];
 }
 
-/** One of a site's own pages, for its public host (T-084d3, 0101). */
+/** One of a site's own pages, for its public host (T-084d3, 0159). */
 export interface PublicSitePage {
   /** The page as stored, unchecked (the caller checks it with core). */
   readonly page: unknown;

@@ -1,5 +1,5 @@
 -- A site's design kept as a draft until published (T-084b, D-149).
--- Numbered 0087, reserved in docs/SPRINT.md above every number held on
+-- Numbered 0156, reserved in docs/SPRINT.md above every number held on
 -- other branches.
 --
 -- site_design_drafts: at most one draft per site and part of its design

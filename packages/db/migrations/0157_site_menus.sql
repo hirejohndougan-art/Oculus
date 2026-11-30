@@ -1,4 +1,4 @@
--- A site's menus, live (T-084c, D-159). Numbered 0098, reserved in
+-- A site's menus, live (T-084c, D-159). Numbered 0157, reserved in
 -- docs/SPRINT.md.
 --
 -- site_menus: one row per site whose menus were ever published: the main
@@ -6,7 +6,7 @@
 -- by the service before it writes), a version every change raises by 1
 -- (an edit names the version it started from), who changed them and when.
 -- Never deleted (an empty menu is `[]`). Drafts are in
--- site_design_drafts (0087, part `menus`); this table is what the public
+-- site_design_drafts (0156, part `menus`); this table is what the public
 -- pages draw (T-080), escaping every label and showing a record only while
 -- it is public on the site.
 --

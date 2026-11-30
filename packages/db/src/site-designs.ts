@@ -1,6 +1,6 @@
 /**
  * A site's design drafts and their publishing log (T-084b, D-149; migration
- * 0087). Reads return the stored JSON as it is; the service checks a draft
+ * 0156). Reads return the stored JSON as it is; the service checks a draft
  * whole (as the live part's own check does) before it writes one, and again
  * before it publishes it.
  *
@@ -20,7 +20,7 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The parts of a site's design a draft can hold (0087's CHECK). */
+/** The parts of a site's design a draft can hold (0156's CHECK). */
 export const DESIGN_PARTS = Object.freeze([
   "theme",
   "menus",

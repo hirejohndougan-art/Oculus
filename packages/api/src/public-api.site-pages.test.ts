@@ -1,5 +1,5 @@
 // A site's own pages and its menus on its public host (T-084d3, D-159,
-// D-161, migration 0101) through the real admin server: a live page drawn
+// D-161, migration 0159) through the real admin server: a live page drawn
 // at its address with every value as text; the menus in the banner and the
 // footer; a link to a record shown only while the record is public on the
 // site, a link to a page only while the page is live; drafts never shown;
