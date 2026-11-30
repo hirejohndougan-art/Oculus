@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:51 CT — W20 — S-103a Template editor: the form stays as sent and focus follows each question (Stage 2, built while no branch was ready)
+- Result: built, not reviewed
+- What changed: branch autopilot/S-103a (bed432ac): TemplateEditor.tsx gets T-047a's two review fixes (no edits while a save is on its way; the confirmation panel shown anew for each question), with tests that fail without them; the ID number types question is reworded. S-103 split into S-103a and S-103b.
+- Decisions: none. The server's report on every change to a public ID number type was left as it is (deliberate, from its third review).
+- Review: not yet
+- Gate: not run (build only); packages/admin/src/settings tests, typecheck, lint and Prettier pass
+- Next: review S-103a (light), then S-103b
+
 ## 2026-11-30 15:20 CT — W13 — S-043b A record always slower than the public read limit (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-S-043b (Chat V's autopilot/S-043b with main). The merge joined it with main's public file, manifest and IIIF routes: they now read a record's output with the slow-record limits too (before, a slow record would list its files and then answer busy on each of them for good). Review fixes: a timeout of the files list no longer marks a record slow; the file routes clear a mark when the record reads quickly again; a comment that said nothing a visitor sent is kept, corrected.
