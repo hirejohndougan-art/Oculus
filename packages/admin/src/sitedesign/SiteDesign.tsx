@@ -288,7 +288,7 @@ function ThemeSettingsTab(props: {
   }
   return (
     <>
-      <ColoursAndFonts key={props.current.version} siteId={props.siteId} current={props.current} />
+      <ColoursAndFonts siteId={props.siteId} current={props.current} />
       <Logo siteId={props.siteId} />
     </>
   );
