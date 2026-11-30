@@ -1193,6 +1193,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           changes: value.map((change) => ({
             id: change.id,
             recordId: change.recordId,
+            recordTitle: change.recordTitle,
+            siteId: change.siteId,
             baseVersion: change.baseVersion,
             reason: change.reason,
             proposedBy: change.proposedBy,
