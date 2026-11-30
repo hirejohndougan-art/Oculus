@@ -111,6 +111,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 |---|---|---|
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
 | migration 0127 | W15 | T-059c2's review: its migration 0077 renumbered above main's highest and every reservation |
+| S-096, S-097 | W15 | T-059c2's review: S-096 the staff-only mark of imported units shown in the admin and checked at publish; S-097 large EAD imports as a background job |
 | T-089 | John's answers (2026-11-30, W1) | Deed form's own wording in the template's language |
 | migration 0097, D-158, T-067c2c1 and T-067c2c2 | W1 | T-067c2c |
 | migration 0099, D-160, T-067d1 and T-067d2 | W1 | T-067d |
@@ -141,7 +142,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0080, D-137, T-035a and T-035b | W4 | T-035 (D-137 merged to main with T-035a, 2026-11-30; its migration is **0120** on main, renumbered at the merge, see below) |
 | migration 0081, D-138 | W1 | T-079c (both used, on autopilot/T-079c) |
 | D-139, T-069a to T-069g | W5 | T-069 (D-139 used, on autopilot/T-069a) |
-| migration 0082, D-140, T-035b1 and T-035b2 | W4 | T-035b |
+| migration 0082, D-140, T-035b1 and T-035b2 | W4 | T-035b (D-140 merged to main with T-035b1, 2026-11-30; its migration is **0121** on main, renumbered at the merge, see below) |
 | D-143 | W3 | T-069g (used, on autopilot/T-069g) |
 | migration 0083, D-144 | W3 | S-073 (used, on autopilot/S-073) |
 | migration 0088, S-075 | W3 | S-074 (0088 used, on autopilot/S-074; S-075 its follow-up task) |
