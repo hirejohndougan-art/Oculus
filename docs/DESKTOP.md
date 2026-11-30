@@ -49,6 +49,19 @@ To undo an update with one of those backups, ask for help: it means making a new
 
 In a Command Prompt in the Oculus folder, run `node packages\api\dist\desktop-password-cli.js` (`npm run desktop:password` on a Mac or Linux). It asks for the account's email address and a new password, twice. It's the same reset as the emailed link, with this computer standing in for the email: anyone signed in to that account is signed out, and your two-step sign-in stays as it is, so you still need your phone's code or a recovery code. An account that hasn't set up two-step sign-in yet can only have its password reset by a system admin, from People. So sign in once and set up two-step sign-in right after the first-time setup, and keep your recovery codes.
 
+## Checking the window on a real Windows 11 (S-034f)
+
+Oculus's own tests can't run Edge on Windows, so these checks need a person at a Windows 11 computer, once, and again after a big Edge or Windows update. The launcher opens Edge with its own profile in `%LOCALAPPDATA%\Oculus\window` and `--app`, `--no-first-run`, `--no-default-browser-check`, `--disable-extensions`, `--disable-background-mode` and `--disable-sync`, and stops Oculus when that Edge process ends. Write down the Windows version (Start, type `winver`) and Edge's (`edge://version` in your everyday Edge) before starting.
+
+1. **First run of a new window profile.** With Oculus stopped, delete the folder `%LOCALAPPDATA%\Oculus\window`. Double-click `start-oculus.cmd`. It should open straight at Oculus's sign-in screen: no Edge welcome page, no "sign in to sync", no "make Edge your default browser", no "import your data". Note anything else that appears.
+2. **Closing ends it promptly.** Close the Oculus window with its X. Within about 5 seconds the black window should say Oculus stopped and close. In Task Manager, Details tab (right-click a column heading, Select columns, tick Command line), no `msedge.exe` whose command line contains `Oculus\window` should be left. Note how long it took.
+3. **With Edge's background settings on.** In your everyday Edge, open `edge://settings/system` and turn on **Startup boost** and **Continue running background extensions and apps when Microsoft Edge is closed**. Repeat steps 1 and 2. The result should be the same. (Turn the settings back the way you had them afterwards.)
+4. **With your everyday Edge open.** Open Edge as usual, then start Oculus. Oculus should get its own window (not a tab in your Edge). Closing the Oculus window should stop Oculus and leave your Edge open; closing your Edge should leave Oculus running.
+5. **Other ways of closing.** Repeat step 2 closing with Alt+F4, and with the taskbar (right-click Oculus's icon, Close window).
+6. **A restart with Oculus open.** Restart Windows with Oculus open. Afterwards `start-oculus.cmd` should start Oculus normally (no "Oculus is already starting"), and the window should not offer to restore pages.
+
+If any step goes differently, the black window's last lines and the step number are what's needed. Until these pass, if closing the window ever leaves the black window running, click it and press Ctrl+C.
+
 ## What the desktop version doesn't do yet
 
 - **No email unless you set it up.** Oculus can send email through any mail account's SMTP settings (the `OCULUS_SMTP_…` settings in the README, D-085). Without them, "Forgot your password?" and invitations send nothing (see "If you forget your password" above).
