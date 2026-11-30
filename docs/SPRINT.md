@@ -141,7 +141,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | T-081a to T-081c | build run | T-081 (no migration or decision number needed: a T-081a note under D-132) |
 | D-162 | build run | T-083 |
 | D-163 | W7 | T-058d |
-| migration 0103, D-164 | W8 | T-082 |
+| migration 0103, D-164, T-082a to T-082c | W8 | T-082 (0103 and D-164 used, on autopilot/T-082) |
 | D-165, T-073c3a and T-073c3b | W9 | T-073c3 |
 | D-166, T-087a and T-087b | W10 | T-087 |
 
