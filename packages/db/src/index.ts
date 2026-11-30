@@ -106,6 +106,7 @@ export {
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
   publicValueSources,
   inheritedValues,
+  effectiveEntries,
   recordDependents,
   recordClosureIds,
   lockRecordsShared,
@@ -116,6 +117,7 @@ export {
 } from "./workflow.js";
 export type {
   InheritedValue,
+  EffectiveEntry,
   PublicRecordOptions,
   SharedHome,
   SharedPublicRecord,
@@ -622,3 +624,12 @@ export {
   readPendingChange,
 } from "./pending-changes.js";
 export type { PendingChange, PendingChangeState } from "./pending-changes.js";
+
+export {
+  MAX_PUBLIC_FINDING_AID_UNITS,
+  MAX_STAFF_FINDING_AID_UNITS,
+  PUBLIC_FINDING_AID_DEADLINE_MS,
+  findingAidUnitIds,
+  readPublicFindingAid,
+} from "./finding-aids.js";
+export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.js";
