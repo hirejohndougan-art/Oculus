@@ -32,7 +32,7 @@ export function storedProblem(stored: Protection["stored"], siteName: string): s
     return `The password of ${siteName} can't be checked any more, so nobody with a role there can open the site. Set it again.`;
   }
   if (stored === "outdated") {
-    return `The password of ${siteName} is stored with older protection. Set it again (the same password is fine) so it keeps working after a later update.`;
+    return `The password of ${siteName} is stored with older protection. Set it again (the same password is fine; staff enter it once more) so it keeps working after a later update.`;
   }
   return undefined;
 }
