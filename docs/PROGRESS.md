@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 11:36 CT — W7 — T-088c4a Search and sharing: the sitemap
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088c4 split into T-088c4a and T-088c4b. `/sitemap.txt` on public hosts (home, live pages, records public on the site from the Subjects background count, at most 50,000), named in `robots.txt`; none while the site asks not to be indexed. Branch autopilot/T-088c4a (4000fbd3), base autopilot/T-088c2.
+- Decisions: D-169 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); all of packages/api (1317); typecheck, lint, Prettier clean
+- For John: T-088c4b (the shared picture) waits for Stage 2 to merge T-058d's and T-088c2's chains.
+- Next: the next ready task
+
 ## 2026-11-30 11:32 CT — W6 — T-086a Theme blocks: decade bar, film strip, departure board and postcard
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: T-086 split into T-086a to T-086c; four more page blocks in core, checked by the service and drawn on the public host from public output only (`decadesOfSite` added to the db). Branch autopilot/T-086a (72551c9), base autopilot/T-085b.
