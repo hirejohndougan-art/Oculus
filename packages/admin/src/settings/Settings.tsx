@@ -29,6 +29,7 @@ import { Button, Note } from "../components/ui";
 import ui from "../components/ui.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { ME_KEY } from "../frame/useMe";
+import { ViewPublicSite } from "../frame/ViewPublicSite";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import type { Me, SiteChoice } from "../types";
@@ -127,8 +128,8 @@ export function SettingsLayout() {
         <ScanningOffWarning />
         <p className={records.lead}>
           Settings for the whole of Oculus, for every organization and site. Only system managers
-          see these. Adding or renaming a site and changing the sign-in rules ask for your password
-          again if you signed in a while ago.
+          see these. Adding or renaming a site, changing the sign-in rules and turning the review
+          step on or off ask for your password again if you signed in a while ago.
         </p>
       </div>
       <nav aria-label="System settings">
@@ -151,6 +152,11 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/sign-in">
               Sign-in rules
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/publishing">
+              Publishing
             </NavLink>
           </li>
           <li>
@@ -271,6 +277,14 @@ function SiteRow(props: { readonly site: SiteChoice; readonly here: string }) {
       </td>
       <td>{site.organizationName}</td>
       <td>
+        <ViewPublicSite
+          siteId={site.siteId}
+          siteName={site.siteName}
+          publicOrigin={site.publicOrigin}
+          place="settings"
+        />
+      </td>
+      <td>
         {site.organizationId === props.here ? (
           <SitePassword site={site} />
         ) : (
@@ -341,6 +355,7 @@ export function SitesSettings() {
                 <tr>
                   <th scope="col">Site</th>
                   <th scope="col">Organization</th>
+                  <th scope="col">Public site</th>
                   <th scope="col">Password</th>
                   <th scope="col">
                     <span className="visually-hidden">Actions</span>

@@ -26,6 +26,14 @@
  *   a site now: yes if the site has no password, otherwise only with an
  *   unlock under the current version. The service layer asks this for every
  *   request on a site (T-019d2).
+ * - **A stored hash today's settings no longer accept** (S-091): a site's
+ *   hash is never replaced at an unlock, as a person's is at sign-in
+ *   (0072 raises the version with every change of the row, which would end
+ *   everyone's unlocks, and the database couldn't tell a re-hash from a new
+ *   password). `readSiteProtection` says how the hash stands (`stored`) so
+ *   the settings screen can ask a system manager to set the password again
+ *   while the old settings are still accepted; once they aren't, `unlockSite`
+ *   answers `password_unusable` without counting or checking anything.
  *
  * Database failures become the same fixed refusals as sessions.ts's
  * (`retry`, `timeout`, `database_unavailable`); programming errors throw.
@@ -38,6 +46,8 @@ import {
   checkNewSitePassword,
   hashPassword,
   isOrganizationId,
+  isPasswordHash,
+  passwordHashNeedsRehash,
   isSessionId,
   isSiteId,
   siteThrottleKey,
@@ -49,7 +59,7 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
-import { takeAttempt } from "./accounts.js";
+import { giveBack, takeAttempt } from "./accounts.js";
 import type { Database, Queryable } from "./client.js";
 import {
   NO_SESSION,
@@ -91,6 +101,20 @@ export interface SiteProtection {
   readonly protected: boolean;
   /** Its password version (0 if it never had one). */
   readonly version: number;
+  /**
+   * How the stored hash stands against today's settings (S-091; never the
+   * hash): `none` without a password; `current`; `outdated` when it was
+   * made with older settings that are still accepted (set the password
+   * again before they are dropped); `unusable` when it can't be checked
+   * any more, so nobody can unlock the site until the password is set again.
+   */
+  readonly stored: "none" | "current" | "outdated" | "unusable";
+}
+
+function storedAs(hash: string | null): SiteProtection["stored"] {
+  if (hash === null) return "none";
+  if (!isPasswordHash(hash)) return "unusable";
+  return passwordHashNeedsRehash(hash) ? "outdated" : "current";
 }
 
 const BUSY_MESSAGE = "The server is busy. Try again in a moment.";
@@ -105,13 +129,18 @@ export async function readSiteProtection(
   siteId: SiteId,
 ): Promise<SiteProtection | undefined> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) return undefined;
-  const [row] = await db.rows<{ protected: boolean | null; version: number | null }>(sql`
-    SELECT p.password_hash IS NOT NULL AS protected, p.version
+  // The hash is read to judge its settings and goes no further.
+  const [row] = await db.rows<{ hash: string | null; version: number | null }>(sql`
+    SELECT p.password_hash AS hash, p.version
     FROM public.sites s
     LEFT JOIN public.site_passwords p ON p.organization_id = s.organization_id AND p.site_id = s.id
     WHERE s.organization_id = ${organizationId}::uuid AND s.id = ${siteId}::uuid`);
   if (row === undefined) return undefined;
-  return Object.freeze({ protected: row.protected === true, version: row.version ?? 0 });
+  return Object.freeze({
+    protected: row.hash !== null,
+    version: row.version ?? 0,
+    stored: storedAs(row.hash),
+  });
 }
 
 function siteInput(
@@ -325,6 +354,7 @@ export type UnlockResult =
         | "not_protected"
         | "wrong_password"
         | "password_changed"
+        | "password_unusable"
         | "busy"
         | "internal_error"
         | "retry"
@@ -343,6 +373,10 @@ function failed(code: Exclude<UnlockResult, { ok: true }>["code"], message: stri
   return Object.freeze({ ok: false, code, message }) as UnlockResult;
 }
 
+/** The reply when the stored hash can't be checked any more (S-091). */
+export const UNUSABLE_SITE_PASSWORD =
+  "This site's password has to be set again by a system manager before anyone can enter it.";
+
 /** One reply for a wrong password, whoever is asking. */
 export const WRONG_SITE_PASSWORD = "That isn't this site's password.";
 
@@ -356,7 +390,9 @@ export const WRONG_SITE_PASSWORD = "That isn't this site's password.";
  * unlock of the site in this session, records the new one, rotates the
  * token and clears the person's counter for the site, in one transaction;
  * if the password changed meanwhile, `password_changed` and nothing is
- * recorded.
+ * recorded. A stored hash today's settings don't accept is
+ * `password_unusable`: no password could match it, so nothing is counted,
+ * checked or logged.
  */
 export async function unlockSite(
   db: Database,
@@ -395,6 +431,7 @@ export async function unlockSite(
     if (site.hash === null || site.version === null) {
       return failed("not_protected", "That site has no password; open it as it is.");
     }
+    if (!isPasswordHash(site.hash)) return failed("password_unusable", UNUSABLE_SITE_PASSWORD);
     const attempt = await takeAttempt(
       db,
       siteThrottleUserKey(siteId, session.userId),
@@ -414,12 +451,11 @@ export async function unlockSite(
       check = await verifyPassword(password, site.hash);
     } catch (error) {
       if (error instanceof PasswordWorkBusyError) {
-        // Counted up front but never checked: taken back, as sign-in does.
+        // Counted up front but never checked: taken back, as sign-in does,
+        // each counter's time too (S-091).
         await inTransaction(db, async (tx) => {
           await lockSiteCounters(tx, siteId, session.userId);
-          await tx.execute(sql`
-            UPDATE public.sign_in_throttles SET failures = greatest(failures - 1, 0)
-            WHERE key IN (${siteThrottleUserKey(siteId, session.userId)}, ${siteThrottleKey(siteId)})`);
+          for (const counted of attempt.counted) await giveBack(tx, counted);
         });
         return failed("busy", BUSY_MESSAGE);
       }
@@ -449,14 +485,19 @@ export async function unlockSite(
         INSERT INTO public.session_site_unlocks (session_id, organization_id, site_id, password_version)
         VALUES (${session.sessionId}::uuid, ${organizationId}::uuid, ${siteId}::uuid, ${version})`);
       await insertEvent(tx, { ...event, kind: "unlocked" });
-      // The person's counter starts again; the site's gives back this attempt.
+      // The person's counter starts again; the site's gives back this
+      // attempt and its time (S-091): a right password neither counts
+      // against the site nor starts its wait or its quiet hour again, so
+      // colleagues who know the password don't keep each other waiting
+      // after someone else's wrong tries.
       await lockSiteCounters(tx, siteId, session.userId);
       await tx.execute(sql`
         DELETE FROM public.sign_in_throttles
         WHERE key = ${siteThrottleUserKey(siteId, session.userId)}`);
-      await tx.execute(sql`
-        UPDATE public.sign_in_throttles SET failures = greatest(failures - 1, 0)
-        WHERE key = ${siteThrottleKey(siteId)}`);
+      const siteKey = siteThrottleKey(siteId);
+      for (const counted of attempt.counted) {
+        if (counted.key === siteKey) await giveBack(tx, counted);
+      }
       return Object.freeze({ ok: true, token: rotated.token, session: rotated.session });
     });
   } catch (error) {

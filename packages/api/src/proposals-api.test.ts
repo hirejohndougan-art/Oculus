@@ -141,6 +141,9 @@ describe("proposed changes over HTTP (T-035b2)", () => {
     // The list names the change; only the read of one carries the draft.
     expect(mine).toMatchObject({ recordId: id, baseVersion: 2, reason: "Wick replaced." });
     expect(mine).not.toHaveProperty("request");
+    // With the record's title and home site, for the review queue (T-049).
+    expect(mine?.recordTitle).toBe(record.title);
+    expect(mine?.siteId).toBe(record.siteId);
     expect(JSON.stringify(listed.json)).not.toContain("new wick");
     const one = await call("GET", `/api/proposals/${change.id}`, "manager");
     expect(JSON.stringify(one.json)).toContain("Tin and a new wick.");
