@@ -343,6 +343,86 @@ describe("npm run desktop:database, then npm run desktop", () => {
     expect(third.asked).toEqual([]);
   });
 
+  it("says an unfinished install's migrations don't match this release's, and changes nothing (S-055)", async () => {
+    const n = names("mismatch");
+    const first = answers([ADMIN_PASSWORD, ACCOUNT_PASSWORD, "a different password"]);
+    expect(
+      await runDesktopDatabase({
+        env: env(),
+        ask: first.ask,
+        out: () => undefined,
+        err: () => undefined,
+        names: n,
+      }),
+    ).toBe(1);
+    // As if it had been migrated by another release.
+    const address = new URL(server.url);
+    address.pathname = `/${n.database}`;
+    address.password = ADMIN_PASSWORD;
+    const admin = openDatabase(address.toString(), { max: 1 });
+    try {
+      await admin.execute(
+        sql`UPDATE public.oculus_migrations SET sha256 = repeat('0', 64) WHERE name = '0001_migrations_table.sql'`,
+      );
+    } finally {
+      await admin.close();
+    }
+    // The owner's password is read from the pgpass file, as the launcher does.
+    process.env.PGPASSFILE = join(folder, "pgpass");
+    const second = answers([ACCOUNT_PASSWORD, ACCOUNT_PASSWORD]);
+    const lines: string[] = [];
+    const code = await runDesktopDatabase({
+      env: env(),
+      ask: second.ask,
+      out: (l) => lines.push(l),
+      err: (l) => lines.push(`ERR ${l}`),
+      names: n,
+    });
+    expect(code).toBe(1);
+    expect(lines.join("\n")).toContain("migrations don't match this release's");
+    expect(lines.join("\n")).not.toContain("isn't an Oculus database");
+    expect(second.asked).toEqual([]);
+  });
+
+  it("names what in an unfinished install the migrations don't make, and changes nothing (S-055)", async () => {
+    const n = names("foreign");
+    const first = answers([ADMIN_PASSWORD, ACCOUNT_PASSWORD, "a different password"]);
+    expect(
+      await runDesktopDatabase({
+        env: env(),
+        ask: first.ask,
+        out: () => undefined,
+        err: () => undefined,
+        names: n,
+      }),
+    ).toBe(1);
+    // Someone else's table in it.
+    const address = new URL(server.url);
+    address.pathname = `/${n.database}`;
+    address.password = ADMIN_PASSWORD;
+    const admin = openDatabase(address.toString(), { max: 1 });
+    try {
+      await admin.execute(sql`CREATE TABLE public.theirs (id int)`);
+    } finally {
+      await admin.close();
+    }
+    // The owner's password is read from the pgpass file, as the launcher does.
+    process.env.PGPASSFILE = join(folder, "pgpass");
+    const second = answers([ACCOUNT_PASSWORD, ACCOUNT_PASSWORD]);
+    const lines: string[] = [];
+    const code = await runDesktopDatabase({
+      env: env(),
+      ask: second.ask,
+      out: (l) => lines.push(l),
+      err: (l) => lines.push(`ERR ${l}`),
+      names: n,
+    });
+    expect(code).toBe(1);
+    expect(lines.join("\n")).toContain("Not made by Oculus's migrations: relation theirs.");
+    expect(lines.join("\n")).not.toContain("isn't an Oculus database");
+    expect(second.asked).toEqual([]);
+  });
+
   it("removes what it made, pgpass lines included, when making the database fails", async () => {
     // An upper-case writer name is refused by grantWriterRole after both roles and the database exist.
     const n = { database: "t057_undo", owner: "t057_undo_owner", writer: "T057_Undo_App" };
