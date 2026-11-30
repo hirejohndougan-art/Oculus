@@ -93,7 +93,7 @@ export function bodyAfter(text: string, from: number): string | undefined {
       body += "'";
       i += 2;
     } else {
-      body += text[i];
+      body += text.charAt(i);
       i += 1;
     }
   }
@@ -120,7 +120,7 @@ export function withoutComments(text: string): string {
       i = end < 0 ? text.length : end + 2;
       out += " ";
     } else {
-      out += c;
+      out += text.charAt(i);
       i += 1;
     }
   }
