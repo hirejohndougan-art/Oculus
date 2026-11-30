@@ -6,7 +6,13 @@
 // missing one; CSRF is required. Every person and record here is invented.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { csrfTokenFor, type OrganizationId, type SiteId, type UserId } from "@oculus/core";
+import {
+  csrfTokenFor,
+  type OrganizationId,
+  type RecordId,
+  type SiteId,
+  type UserId,
+} from "@oculus/core";
 import { sql } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
@@ -210,6 +216,33 @@ describe("proposed changes over HTTP (T-035b2)", () => {
       "not_pending",
       ["not_pending"],
     ]);
+  });
+
+  it("answers 409 version_conflict to an approval when the record changed since it was proposed (S-086b1)", async () => {
+    const { id, record } = await publishedRecord();
+    const proposed = await call(
+      "POST",
+      `/api/records/${id}/proposals`,
+      "cataloger",
+      { record: withNote(record, "Proposed, then the record moved on.") },
+      { ifMatch: '"v2"' },
+    );
+    const changeId = (proposed.json.change as { id: string }).id;
+    // Withdrawn and published again: three versions later.
+    const root = { organizationId: w.a, actor: actorOf(w.root) };
+    const recordId = id as RecordId;
+    ok(await w.service.withdraw(root, recordId, { expectedVersion: 2 }));
+    ok(await w.service.submitForReview(root, recordId, { expectedVersion: 3 }));
+    ok(await w.service.publish(root, recordId, { expectedVersion: 4 }));
+    const stale = await call("POST", `/api/proposals/${changeId}/approve`, "manager");
+    expect([stale.status, stale.json.error, codes(stale)]).toEqual([
+      409,
+      "version_conflict",
+      ["version_conflict"],
+    ]);
+    expect((await call("GET", `/api/records/${id}`, "manager")).headers.etag).toBe('"v5"');
+    const rejected = await call("POST", `/api/proposals/${changeId}/reject`, "manager");
+    expect(rejected.json.change).toMatchObject({ state: "rejected" });
   });
 
   it("answers 409 proposer_not_permitted when the proposer may no longer edit the record (S-086a)", async () => {

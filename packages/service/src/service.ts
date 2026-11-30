@@ -2658,9 +2658,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     },
 
     async updateRecord(context, recordId, draftInput, updateOptions) {
-      return heldRun("updateRecord", context, recordId, (tx, who) =>
-        updateRecordIn(tx, who, recordId, draftInput, updateOptions),
-      );
+      return run("updateRecord", context, async (tx, who) => {
+        const result = await updateRecordIn(tx, who, recordId, draftInput, updateOptions);
+        if (!result.ok) return result;
+        // A save that wrote nothing has nothing to hold for review (S-086b1):
+        // it answers `changed: false` as it does with the step off. One that
+        // sends identifiers may have changed those, so it is asked as before.
+        const sentIdentifiers = ownValue(updateOptions, "identifiers") !== undefined;
+        if (!result.value.changed && !sentIdentifiers) return result;
+        return (await heldForReview(tx, who.organizationId, recordId)) ?? result;
+      });
     },
 
     async proposeRecordChange(context, recordId, draftInput, proposeOptions) {
