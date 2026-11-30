@@ -31,14 +31,13 @@ import {
   isSiteId,
   issue,
   permits,
-  ROLE_PERMISSIONS,
+  grantPermissions,
   validateTheme,
   validateThemeAdjustments,
   type Access,
   type ContrastFinding,
   type EffectiveTheme,
   type OrganizationId,
-  type RolePermission,
   type SiteId,
   type Theme,
   type ThemeAdjustments,
@@ -160,12 +159,7 @@ function lowContrast(problems: readonly ContrastFinding[], path: (string | numbe
 function managesSomeSite(access: Access): boolean {
   if (access.systemManager) return true;
   return access.grants.some(
-    (g) =>
-      g.scope === null &&
-      ((ROLE_PERMISSIONS[g.role] as readonly RolePermission[] | undefined)?.includes(
-        "site.settings",
-      ) ??
-        false),
+    (g) => g.scope === null && grantPermissions(g).includes("site.settings"),
   );
 }
 

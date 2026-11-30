@@ -49,7 +49,7 @@ import {
   newAccessionId,
   validateAccession,
   validateDonorContact,
-  ROLE_PERMISSIONS,
+  grantPermissions,
   type Access,
   type Accession,
   type DonorContact,
@@ -171,12 +171,7 @@ const CONTACT_KEYS = ["email", "phone", "address", "note"];
  */
 export function holdsDonorPermission(access: Access, permission: RolePermission): boolean {
   if (access.systemManager) return true;
-  return access.grants.some(
-    (g) =>
-      g.scope === null &&
-      ((ROLE_PERMISSIONS[g.role] as readonly RolePermission[] | undefined)?.includes(permission) ??
-        false),
-  );
+  return access.grants.some((g) => g.scope === null && grantPermissions(g).includes(permission));
 }
 
 /**
@@ -191,9 +186,7 @@ export function donorSites(
   const sites = new Set<string>();
   for (const g of access.grants) {
     if (g.scope !== null) continue;
-    const held =
-      (ROLE_PERMISSIONS[g.role] as readonly RolePermission[] | undefined)?.includes(permission) ??
-      false;
+    const held = grantPermissions(g).includes(permission);
     if (!held) continue;
     if (g.siteId === null) return "all";
     sites.add(g.siteId);

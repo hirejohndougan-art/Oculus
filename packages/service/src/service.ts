@@ -93,7 +93,7 @@ import {
   compareRecords,
   droppedIdentifiers,
   holdsAnywhere,
-  ROLE_PERMISSIONS,
+  grantPermissions,
   identifierFieldIssues,
   isFieldKey,
   isOrganizationId,
@@ -160,6 +160,7 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
+import { customRoleOperations, type CustomRoleOperations } from "./custom-roles.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import {
   approvalRequired,
@@ -581,7 +582,8 @@ export interface RecordService
     ThemeOperations,
     SiteLogoOperations,
     LoanOperations,
-    EadImportOperations {
+    EadImportOperations,
+    CustomRoleOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -838,8 +840,7 @@ async function wholeSites(
 ): Promise<"all" | readonly string[]> {
   if (access.systemManager) return "all";
   const holding = access.grants.filter(
-    (g) =>
-      g.scope === null && (ROLE_PERMISSIONS[g.role] as readonly Permission[]).includes(permission),
+    (g) => g.scope === null && grantPermissions(g).includes(permission),
   );
   if (holding.some((g) => g.siteId === null)) return organizationSiteIds(tx, organizationId);
   return [...new Set(holding.map((g) => g.siteId as string))];
@@ -856,7 +857,7 @@ function scopedGrants(
 ): readonly { readonly siteId: SiteId | null; readonly unit: RecordId }[] {
   if (access.systemManager) return [];
   return access.grants.flatMap((g) =>
-    g.scope !== null && (ROLE_PERMISSIONS[g.role] as readonly Permission[]).includes(permission)
+    g.scope !== null && grantPermissions(g).includes(permission)
       ? [{ siteId: g.siteId, unit: g.scope }]
       : [],
   );
@@ -3926,7 +3927,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             access.value.grants.some(
               (g) =>
                 (g.siteId === null || g.siteId === site) &&
-                (ROLE_PERMISSIONS[g.role] as readonly Permission[]).includes(permission),
+                grantPermissions(g).includes(permission),
             );
           const kinds =
             site === null && !access.value.systemManager
@@ -3970,6 +3971,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...storageOperations(run),
     ...themeOperations(run),
     ...loanOperations(run),
+    ...customRoleOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),

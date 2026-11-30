@@ -587,6 +587,25 @@ export {
 } from "./storage.js";
 export type { StorageSaveOutcome, StoredDefinition, StoredStorage } from "./storage.js";
 export {
+  CUSTOM_ROLE_TABLE_PRIVILEGES,
+  countHoldings,
+  deleteCustomRole,
+  holdingsOfRole,
+  insertCustomRole,
+  listCustomRoleEvents,
+  listCustomRoles,
+  readCustomRole,
+  recordCustomRoleEvent,
+  shareCustomRole,
+  updateCustomRole,
+} from "./custom-roles.js";
+export type {
+  CustomRoleEvent,
+  RoleHolding,
+  StoredCustomRole,
+  StoredCustomRoleEvent,
+} from "./custom-roles.js";
+export {
   LOAN_TABLE_PRIVILEGES,
   insertConditionCheck,
   insertLoan,

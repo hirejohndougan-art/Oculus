@@ -148,6 +148,13 @@ export type {
   SavedAccession,
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
+export { MAX_ROLE_HOLDINGS } from "./custom-roles.js";
+export type {
+  CustomRoleOperations,
+  CustomRoleView,
+  DeletedCustomRole,
+  SavedCustomRole,
+} from "./custom-roles.js";
 // T-034f (D-123): the access-holds pass.
 export {
   ACCESS_HOLDS_ACTOR,

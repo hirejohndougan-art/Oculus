@@ -33,6 +33,8 @@ const ALL_TABLES = [
   "accessions",
   "approval_step_events",
   "condition_checks",
+  "custom_role_events",
+  "custom_roles",
   "definition_events",
   "donor_contacts",
   "dublin_core_mappings",
