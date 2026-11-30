@@ -319,7 +319,11 @@ describe("readEad: S-069a's follow-ups", () => {
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.issues.map((i) => i.code)).toEqual(["encoding_mismatch"]);
-        expect(result.issues[0]?.message).toContain('encoding="UTF-8"');
+        // The label is quoted once, as written, and nothing is claimed
+        // about what the file really is (review, W21).
+        expect(result.issues[0]?.message).toBe(
+          `The file's first line says it is in the "${label}" encoding, but it isn't saved that way. If it is saved as UTF-8 (most files are), change that label to encoding="UTF-8" in the first line; otherwise save the file again as UTF-8. Then try again.`,
+        );
       }
     }
     // A file that really is UTF-16 is still read, with or without the label.
@@ -361,6 +365,14 @@ describe("readEad: S-069a's follow-ups", () => {
     expect(second.report.unmapped).toContainEqual(
       expect.objectContaining({ path: "/ead/archdesc[1]/admininfo[1]", code: "unmapped_element" }),
     );
+
+    // The same inside a component, however deep (review, W21).
+    const inComponent = EAD2002_DTD_SAMPLE.replace(/<!DOCTYPE[^>]*>\n/, "").replace(
+      "<did><unittitle>Bulletins</unittitle></did>",
+      "<did><unittitle>Bulletins</unittitle></did><c><did><unittitle>Deeper</unittitle></did><admininfo><acqinfo><p>Given by an invented donor.</p></acqinfo></admininfo></c>",
+    );
+    expect(inComponent).toContain("<admininfo>");
+    expect(ead1(read(inComponent))).toHaveLength(1);
 
     // EAD 2002 and EAD3 are never called 1.0.
     expect(ead1(read(EAD2002_DTD_SAMPLE))).toEqual([]);

@@ -149,7 +149,7 @@ function decode(bytes: Uint8Array): Validated<string> {
             issue(
               [],
               "encoding_mismatch",
-              `The file's first line says it is in the ${shown(declared[1])} encoding, but it isn't saved that way (it looks like UTF-8). Change encoding="${shown(declared[1])}" to encoding="UTF-8" in the first line, or save the file again as UTF-8, and try again.`,
+              `The file's first line says it is in the ${shown(declared[1])} encoding, but it isn't saved that way. If it is saved as UTF-8 (most files are), change that label to encoding="UTF-8" in the first line; otherwise save the file again as UTF-8. Then try again.`,
             ),
           ],
         };

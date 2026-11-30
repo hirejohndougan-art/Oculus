@@ -1541,9 +1541,21 @@ const EAD1_ONLY: ReadonlySet<string> = new Set(["admininfo", "add", "organizatio
 function isEad1(root: XmlElement, doctype: string | undefined): boolean {
   if (doctype !== undefined && /\(EAD\)\s+Version\s+1\.0\b/i.test(doctype)) return true;
   if (doctype !== undefined && /\bVersion\s+2002\b/i.test(doctype)) return false;
+  // The archdesc, its dsc and every component below, however deep: a loop
+  // with its own list, so a deep file can't run the stack out.
+  const within: XmlElement[] = [];
   for (const child of root.children) {
-    if (typeof child === "string" || child.name !== "archdesc") continue;
-    return child.children.some((c) => typeof c !== "string" && EAD1_ONLY.has(c.name));
+    if (typeof child !== "string" && child.name === "archdesc") {
+      within.push(child);
+      break;
+    }
+  }
+  for (let unit = within.pop(); unit !== undefined; unit = within.pop()) {
+    for (const child of unit.children) {
+      if (typeof child === "string") continue;
+      if (EAD1_ONLY.has(child.name)) return true;
+      if (child.name === "dsc" || C_NAMES.has(child.name)) within.push(child);
+    }
   }
   return false;
 }
