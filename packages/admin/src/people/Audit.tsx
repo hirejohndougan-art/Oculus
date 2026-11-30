@@ -99,7 +99,7 @@ const SITE_PASSWORD_EVENTS: Readonly<Record<string, string>> = {
   password_set: "Set the password of",
   password_removed: "Removed the password of",
   unlock_failed: "Typed a wrong password for",
-  unlocked: "Opened with its password",
+  unlocked: "Entered the password of",
 };
 
 function recordName(title: string | null): string {

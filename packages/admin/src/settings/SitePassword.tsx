@@ -79,6 +79,8 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
     void reauth
       .run(async () => {
         await save.mutateAsync(password);
+        // Saved: the mutation would otherwise keep the password as its variable.
+        save.reset();
       })
       .catch(() => undefined);
   }
@@ -113,6 +115,7 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
             autoComplete="new-password"
             value={first}
             onChange={setFirst}
+            autoFocus
             help={`At least ${String(MIN_LENGTH)} characters. Staff who work on this site share it, so use a phrase that isn't the site's name.`}
             isRequired
           />
@@ -142,6 +145,8 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
                 setSecond("");
                 setMismatch(undefined);
                 save.reset();
+                // A save waiting for "Confirm it's you" is dropped with it.
+                reauth.cancel();
               }}
             >
               Cancel
@@ -161,6 +166,8 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
               variant="secondary"
               onPress={() => {
                 setConfirmRemove(false);
+                remove.reset();
+                reauth.cancel();
               }}
             >
               Keep it
@@ -193,11 +200,8 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
       )}
       {reauth.form}
       <Problems error={save.error ?? remove.error} />
-      {done === undefined ? null : (
-        <div aria-live="polite">
-          <Note tone="green">{done}</Note>
-        </div>
-      )}
+      {/* Always there, so the words are announced when they arrive. */}
+      <div aria-live="polite">{done === undefined ? null : <Note tone="green">{done}</Note>}</div>
     </div>
   );
 }

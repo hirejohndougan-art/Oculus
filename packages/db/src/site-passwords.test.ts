@@ -30,7 +30,7 @@ import {
 import { insertOrganization } from "./catalog.js";
 import { openDatabase, type Database, type Queryable } from "./client.js";
 import { migrate } from "./migrate.js";
-import { readAuditTrail } from "./people.js";
+import { isAuditCursor, readAuditTrail } from "./people.js";
 import { insertRoleAssignment, insertSite } from "./permissions.js";
 import { WRITER_PRIVILEGES, checkWriterConnection, grantWriterRole } from "./roles.js";
 import { completeSecondStep } from "./second-factor.js";
@@ -657,6 +657,27 @@ describe("the audit trail (T-019d3)", () => {
       { limit: 50, actorId: person },
     );
     expect(theirs.entries.filter((e) => e.type === "site_password")).toHaveLength(1);
+    // Paging goes past a site password line: its `next` is a cursor the
+    // trail accepts (one line a page, to the end).
+    const paged: string[] = [];
+    let after: string | undefined;
+    for (let page = 0; page < 20; page++) {
+      const one = await readAuditTrail(
+        db,
+        organizationId,
+        { records: "all", people: "all" },
+        { limit: 1, ...(after === undefined ? {} : { after }) },
+      );
+      paged.push(...one.entries.map((e) => (e.type === "site_password" ? e.kind : e.type)));
+      if (one.next === null) break;
+      expect(isAuditCursor(one.next)).toBe(true);
+      after = one.next;
+    }
+    expect(paged.filter((k) => k === "unlock_failed" || k === "password_set")).toEqual([
+      "unlock_failed",
+      "password_set",
+    ]);
+    expect(paged.length).toBeGreaterThan(2);
   });
 });
 

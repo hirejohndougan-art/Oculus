@@ -416,6 +416,16 @@ describe("the audit trail", () => {
               siteId: SITE_1,
               version: 1,
             },
+            {
+              type: "site_password",
+              at: "2026-11-30T08:00:00.000Z",
+              actor: "user:x",
+              actorName: "Bea Invented",
+              eventId: SITE_1,
+              kind: "unlocked",
+              siteId: SITE_1,
+              version: 1,
+            },
           ],
           next: null,
         },
@@ -426,6 +436,7 @@ describe("the audit trail", () => {
       await screen.findByText("Typed a wrong password for Invented archive site"),
     ).toBeTruthy();
     expect(screen.getByText("Set the password of Invented archive site")).toBeTruthy();
+    expect(screen.getByText("Entered the password of Invented archive site")).toBeTruthy();
   });
 
   it("shows installs and rollbacks of Oculus and purge steps, from the admin and the command line", async () => {

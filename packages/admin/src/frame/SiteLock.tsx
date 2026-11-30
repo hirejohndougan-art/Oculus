@@ -23,6 +23,10 @@ export function useSiteLocks(enabled: boolean) {
     queryKey: SITE_LOCKS_KEY,
     queryFn: async () => (await api<{ locked: string[] }>("/api/site-locks")).locked,
     enabled,
+    // A password can be set or changed while someone works: asked again
+    // whenever they come back to the window (the app's default is never),
+    // and by the frame whenever they choose another site.
+    refetchOnWindowFocus: "always",
   });
 }
 
@@ -52,9 +56,11 @@ export function UnlockSite(props: { readonly siteId: string; readonly siteName: 
     try {
       await api(`/api/sites/${encodeURIComponent(props.siteId)}/unlock`, { body: { password } });
       setPassword("");
-      // Its screens now load; nothing of the locked page is kept.
-      await queries.invalidateQueries({ queryKey: SITE_LOCKS_KEY });
-      await queries.invalidateQueries({ queryKey: ["site", props.siteId] });
+      // Its screens now load; nothing of the locked page is kept. Everything
+      // asked while the site was locked is asked again: the person's rights
+      // (the sidebar's People and Audit links among them) were answered
+      // without this site.
+      await queries.invalidateQueries();
     } catch (error) {
       setProblem(unlockProblem(error));
       if (error instanceof ApiError && error.code === "not_protected") {

@@ -120,5 +120,9 @@ export function useReauthenticated(what?: string) {
         }}
       />
     );
-  return { run, form };
+  /** Drops a change that is waiting for the re-entry (its own form was cancelled). */
+  const cancel = () => {
+    setWaiting(undefined);
+  };
+  return { run, form, cancel };
 }

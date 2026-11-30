@@ -23,7 +23,7 @@ import { AdminNav } from "../people/AdminNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
-import { UnlockSite, useSiteLocks } from "./SiteLock";
+import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { IdleGuard } from "../idle/IdleGuard";
@@ -65,6 +65,11 @@ export function Frame() {
           : undefined
         : locks.data.includes(here.siteId)
       : false;
+  // Choosing another site asks again, so a password set since the page
+  // loaded shows its page instead of screens the server refuses.
+  useEffect(() => {
+    void queries.invalidateQueries({ queryKey: SITE_LOCKS_KEY });
+  }, [queries, siteId]);
   const abilities = useSiteAbilities(locked === false ? here?.siteId : undefined);
   const [status, setStatus] = useState<{
     tone: "green" | "amber";

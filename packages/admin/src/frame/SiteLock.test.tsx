@@ -7,7 +7,7 @@
 // removes a site's password, sees the server's reasons, and is asked to
 // confirm who they are when the server wants that. Every name and password
 // is invented.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -48,6 +48,41 @@ const PASSWORD = "harbor kettle orchard 1909";
 const NEW_CSRF = "n".repeat(43);
 
 describe("a site with a password, in the frame", () => {
+  it("asks again for what was refused while the site was locked, and for the locks on another site", async () => {
+    let unlocked = false;
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1, A2])],
+      "GET /api/site-locks": () => [200, { locked: unlocked ? [] : [SITE_1] }],
+      [`POST /api/sites/${SITE_1}/unlock`]: () => {
+        unlocked = true;
+        return [200, { session: { ...me([A1, A2]), csrfToken: NEW_CSRF } }];
+      },
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      // The person's only role is on the locked site: refused until it opens.
+      "GET /api/people": () =>
+        unlocked
+          ? [200, { people: [], truncated: false, rights: { sites: [SITE_1] } }]
+          : [403, { error: "not_permitted" }],
+    });
+    const user = userEvent.setup();
+    const { router } = renderAt(`/sites/${SITE_1}`);
+    await user.type(await screen.findByLabelText("Site password"), PASSWORD);
+    await waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/people")).toBe(true);
+    });
+    const before = sent.filter((s) => s.path === "/api/people").length;
+    await user.click(screen.getByRole("button", { name: "Open site" }));
+    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await waitFor(() => {
+      expect(sent.filter((s) => s.path === "/api/people").length).toBeGreaterThan(before);
+    });
+    const locks = sent.filter((s) => s.path === "/api/site-locks").length;
+    await act(() => router.navigate(`/sites/${SITE_2}`));
+    await waitFor(() => {
+      expect(sent.filter((s) => s.path === "/api/site-locks").length).toBeGreaterThan(locks);
+    });
+  });
+
   it("shows only the password page until the session unlocks it, then the site", async () => {
     let unlocked = false;
     const sent = fakeServer({
@@ -223,5 +258,51 @@ describe("a site's password in System settings", () => {
         screen.getByRole("button", { name: "Set the password of Invented archive site" }),
       ).toBeTruthy();
     });
+  });
+
+  it("drops a change waiting for the confirmation when its own form is cancelled", async () => {
+    let has = true;
+    const sent = fakeServer({
+      "GET /api/me": [200, admin],
+      [`GET /api/sites/${SITE_1}/password`]: () => [200, { protected: has, version: 3 }],
+      [`GET /api/sites/${SITE_2}/password`]: [200, { protected: false, version: 0 }],
+      [`PUT /api/sites/${SITE_1}/password`]: [403, { error: "reauthentication_required" }],
+      [`DELETE /api/sites/${SITE_1}/password`]: () => {
+        if (sent.filter((s) => s.method === "DELETE").length < 2) {
+          return [403, { error: "reauthentication_required" }];
+        }
+        has = false;
+        return [200, { protected: false, version: 4 }];
+      },
+      "POST /api/reauthenticate": [200, { session: admin }],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sites");
+    // A new password is sent, the confirmation is asked for, and the
+    // person cancels the password form instead: nothing waits any more.
+    await user.click(
+      await screen.findByRole("button", { name: "Change the password of Invented archive site" }),
+    );
+    const first = screen.getByLabelText(/New password for/);
+    expect(document.activeElement).toBe(first);
+    await user.type(first, PASSWORD);
+    await user.type(screen.getByLabelText(/The same password again/), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Save password" }));
+    expect(await screen.findByRole("heading", { name: "Confirm it's you" })).toBeTruthy();
+    const form = first.closest("form");
+    if (form === null) throw new Error("no password form");
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("heading", { name: "Confirm it's you" })).toBeNull();
+    // The same for a removal the person decides to keep.
+    await user.click(
+      screen.getByRole("button", { name: "Remove the password of Invented archive site" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Remove password" }));
+    expect(await screen.findByRole("heading", { name: "Confirm it's you" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("heading", { name: "Confirm it's you" })).toBeNull();
+    expect(sent.filter((s) => s.method === "PUT")).toHaveLength(1);
+    expect(sent.filter((s) => s.method === "DELETE")).toHaveLength(1);
+    expect(sent.some((s) => s.path === "/api/reauthenticate")).toBe(false);
   });
 });
