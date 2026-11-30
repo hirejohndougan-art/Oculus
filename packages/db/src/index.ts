@@ -617,6 +617,7 @@ export {
 export type { StoredTheme, StoredSiteTheme } from "./themes.js";
 export {
   SITE_PASSWORD_TABLE_PRIVILEGES,
+  UNUSABLE_SITE_PASSWORD,
   WRONG_SITE_PASSWORD,
   lockedSites,
   readSiteProtection,
