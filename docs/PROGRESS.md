@@ -2,15 +2,6 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
-## 2026-11-30 17:20 CT — P2b — S-094b S-060's smaller notes, and S-083 the accession list by site (built and Stage 2)
-- Result: done (both built, reviewed and merged together from integrate-P2b; one gate run covers the two)
-- What changed: S-094b: a stalled upload stops with its session; a download cut by its session's end has its own log event and a 401 before the first byte; the limiter's cost test counts work; new `packages/api/src/abortable.ts`. S-083: `listAccessions` chooses the person's accessions in the statement that reads the page (no other site's ID as `next`, no empty pages, `before` only for an accession the person sees), with a time limit.
-- Decisions: D-186 (new); D-148 amended. D-187 and S-107 released, unused.
-- Review: full, for both. S-094b: independent subagent, no must-fix; its should-fix fixed with a test (every chunk of an upload stayed in memory until the upload ended, on main since M-002). S-083: two independent reviews; the second timed the rewritten statement at size and found it far too slow, fixed and timed again (about 1.6 s for 200,000 site records and 100,000 accessions). The first S-094b gate run failed at lint on my own new test (fixed).
-- Gate: GATE_LINE
-- For John: (1) D-186: after a restore, recovery codes used (or replaced) since the backup work again; say so if a restore should revoke everyone's codes instead. (2) D-148: someone with donor access on one site can learn, from a refused number, that another site's accession has it; say so if that should be limited.
-- Next: the remaining Phase 2 claims (other workers'), then U-009
-
 ## 2026-11-30 17:15 CT — build run — S-040a Release a false positive (Stage 2, finishing W14's review)
 - Result: done (merged)
 - What changed: W14's second session had reviewed and fixed integrate-S-040a but couldn't merge it before main moved. Merged main in (clean), ran the full gate, then merged main again: main had reached migration 0137, so 0135 became **0142** (references, D-124, the upgrade test's `COVERED`; migrate-upgrade.test.ts's conflict kept both sides' tests). Filed S-084 (the review's smaller notes) and S-111 (found at this merge: deed scans are scanned since T-066a but S-040a's quarantine list and release read `stored_files` only, so an infected deed scan can't be listed or released; it stays quarantined).
