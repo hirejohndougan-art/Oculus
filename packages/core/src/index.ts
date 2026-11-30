@@ -748,6 +748,21 @@ export {
   MAX_FILE_NAME_LENGTH,
 } from "./files.js";
 export {
+  iiifImageRequest,
+  iiifImageInformation,
+  IIIF_OUTPUT_LIMITS,
+  IIIF_TILE_WIDTH,
+} from "./iiif-image.js";
+export type {
+  IiifAnswer,
+  IiifImageInformation,
+  IiifImageRequest,
+  IiifLimits,
+  IiifRefusal,
+  IiifRendering,
+  ImageSize,
+} from "./iiif-image.js";
+export {
   validateDeedTemplate,
   deedApprovalProblems,
   mergeFieldsIn,
