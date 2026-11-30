@@ -142,9 +142,11 @@ export function isFormKind(value: unknown): value is FormKind {
 /** What a visitor sent: field keys to text, empty fields left out. */
 export type FormAnswers = Readonly<Record<string, string>>;
 
-// C0 and C1 controls, DEL, format characters (bidi controls, zero-width),
-// the BOM, and lone surrogates; a line break is handled first where allowed.
-const BAD = /[\u0000-\u001f\u007f-\u009f­؜᠎​-‏‪-‮⁠-⁯﻿￹-￻]/u;
+// Control and format characters (C0, DEL, C1, bidi controls, zero-width,
+// the BOM, the soft hyphen) and the Unicode line and paragraph separators,
+// as the menus' plain text (site-menus.ts); a line break and a tab are
+// handled first where a field allows them.
+const BAD = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const EMAIL_SHAPE =
   /^[^\s@"<>()[\]\\,;:]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 const PHONE_SHAPE = /^\+?[0-9 ().-]{4,40}$/;
@@ -201,7 +203,7 @@ function checkField(
     if (field.required) issues.push(issue(path, "required", `Please fill in "${field.label}".`));
     return undefined;
   }
-  if ([...text].length > field.max) {
+  if (Array.from(text).length > field.max) {
     issues.push(
       issue(path, "too_long", `"${field.label}" is at most ${String(field.max)} characters.`),
     );
