@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:19 CT — W1 (sprint) — T-058e Files of shared items on the public sites
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-058e (83ade17), on top of autopilot/T-058a: an item shared in from another site lists and sends its files as its home site does (home organization's files, scan states and store), under its home site's host when that is one of this server's.
+- Decisions: D-131 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 169 public, OAI, admin-server and file tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2 review of T-058a, then T-058b and T-058e (siblings: merge one, then the other on top). For John: nothing.
+
 ## 2026-11-30 03:19 CT — W4 (sprint) — T-058c1 IIIF Image API: requests, sizes and info.json in core
 - Result: built, not reviewed (branch autopilot/T-058c1, 2c2e2fe); T-058c split into T-058c1 to T-058c3
 - What changed: core `iiifImageRequest` (region, size, rotation, quality and format checked against the image and the output limits; what to render and the canonical form, or 400/501) and `iiifImageInformation` (level 1 info.json, tiles and sizes).
