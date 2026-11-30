@@ -186,3 +186,4 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | migration 0102, T-084f1 and T-084f2 | W2 | T-084f |
 | migration 0107, D-171, T-088e1 to T-088e3, S-077 | W8 | T-088e (0107 and D-171 used, on autopilot/T-088e1; S-077 the file views' follow-up) |
 | migration 0110 | W8 | T-088e2 (0110 used, on autopilot/T-088e2; D-174 released, D-171 extended instead) |
+| migration 0112, D-176, T-088j1 to T-088j4 | W8 | T-088j |
