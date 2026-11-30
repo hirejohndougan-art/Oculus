@@ -80,11 +80,12 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-125 | W5 | S-057 (used, on autopilot/S-057) |
 | D-126 | W4 | S-034c |
 | D-127 | W4 | S-034d |
-| migration 0072, D-128 | W2 | T-019d |
+| migration 0072, D-128 | W2 | T-019d1 |
 | migration 0073, D-129 | W3 | S-034g |
 | migration 0074 | W5 | S-014 (used, on autopilot/S-014) |
 | migration 0075, D-130, T-066a to T-066c | W4 | T-066 |
 | migration 0076, D-131, T-058a to T-058d | W1 | T-058 |
+| migration 0077, D-132, T-059c1 and T-059c2 | W3 | T-059c |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
@@ -111,4 +112,5 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | T-018b + T-018a + S-013 | autopilot/T-018b | 394a71a | last must-fix not reviewed again |
 | T-074a | autopilot/T-074 | aa7d49e | two reviews before the rule |
 | T-073 | autopilot/T-073 | (Chat AC; pushed only if it was told to) | in progress on 2026-11-25 |
-| D-132 | W5 | T-077 |
+| D-132 | W5 | T-077 (used, on autopilot/T-077) |
+| D-133 | W5 | T-078 |

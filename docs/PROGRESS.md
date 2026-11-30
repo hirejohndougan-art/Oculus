@@ -2,6 +2,30 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:02 CT — W5 — T-077 Decision: themes are data only
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-077 (a10dfe1): D-132 and `packages/core/src/themes.ts` (the theme format, the install check with WCAG contrast, tests).
+- Decisions: D-132 (records design decision 4, made on John's behalf; his to overturn)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2,853 passed, typecheck, lint, Prettier
+- Next: Stage 2 review of T-077; T-079 (theme settings model) can start from this branch. For John: D-132 states decisions 4–6 of the design notes in full; overturn any you disagree with.
+
+## 2026-11-30 02:58 CT — W3 (sprint) — S-034g Desktop: a way out when the secret key is truly lost
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-034g (c6d8454 … 9fb2e35): migration 0073 (`second_factor_key_losses`, owner-only and append-only; the factor guard lets set-ups be revoked without an admin pass only in the transaction that wrote such a row; `system_events` kind `second_factors_key_lost` with `factor_count`); db `secondFactorKeyUse` and `revokeLostKeySecondFactors` (revokes set-ups sealed with keys not kept, signs everyone out, clears the revoked people's code counters, logs it); `npm run desktop:two-step-reset` with a typed confirmation, moving an unusable key file aside; audit trail line in the admin; DESKTOP.md section; launcher refusals point to it.
+- Decisions: D-129
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); db, api, admin and scripts 2109 tests passed (13 new); typecheck, lint and Prettier clean
+- Next: Stage 2 review of S-034g. For John: nothing.
+
+## 2026-11-30 02:56 CT — W2 (sprint) — T-019d1 Site passwords: storage, unlocks and the throttle
+- Result: built, not reviewed (branch autopilot/T-019d1, a0e956f)
+- What changed: split T-019d into T-019d1 to T-019d3. Migration 0072: `site_passwords` (hash or none, a version every change raises), `session_site_unlocks` (tied to the session, counted only under the current version), `site_password_events` (append-only), two new throttle keys. Core: `checkNewSitePassword` (15 characters, also without the site's words), `SITE_THROTTLE`, keys. Db: `setSitePassword`/`removeSitePassword` (recently re-authenticated system manager), `unlockSite` (throttled, logged, new token), `siteUnlocked`, `lockedSites`, `readSiteProtection`; the cleanup forgets site counters by their rules.
+- Decisions: D-128
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, db, service and api tests passed (3460 + 1539), typecheck, lint and Prettier clean
+- Next: T-019d2 (routes and the check on every site request), then T-019d3 (screens). For John: nothing.
+
 ## 2026-11-30 02:54 CT — W5 — S-014 Search rebuild and docs follow-ups
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/S-014 (00e99d3): migration 0074 makes the search rebuild refuse what it would silently drop and a table out of column numbers; D-066's notes corrected and extended; tests.
