@@ -910,9 +910,8 @@ async function templateMoveIssues(
   const unreadable = [
     issue(["templateKey"], "unknown_template", "The record's templates can't be read."),
   ];
-  const toKey = after.templateKey ?? "";
-  // A stored record always names its template (0002: NOT NULL).
-  const fromKey = before.templateKey ?? "";
+  const toKey = after.templateKey;
+  const fromKey = before.templateKey;
   await lockDefinition(tx, org, "template", fromKey);
   const [from, to] = [await readTemplate(tx, org, fromKey), await readTemplate(tx, org, toKey)];
   if (!from?.ok || !to?.ok) return unreadable;
@@ -1830,7 +1829,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     tx: Queryable,
     record: CatalogRecord,
   ): Promise<readonly Issue[]> {
-    const template = await readTemplate(tx, record.organizationId, record.templateKey ?? "");
+    const template = await readTemplate(tx, record.organizationId, record.templateKey);
     if (!template?.ok) {
       return [issue(["templateKey"], "unknown_template", "The record's template can't be read.")];
     }
@@ -2004,9 +2003,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           false,
         );
         if (denied) return denied;
-        if (record.templateKey === undefined) {
-          return refusal(["templateKey"], "no_template_key", "Every record names its template.");
-        }
         // Links to records the actor can't view: as links to none (D-072).
         const hiddenLinks = await allowed.value.hiddenAmong(addedLinks(record));
         const problems = await recordCheckIssues(tx, record, undefined, {
@@ -2207,9 +2203,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           : NOTHING_WATCHED;
         if (!watch.ok) return watch;
         const dependentsBefore = watch.watched;
-        if (record.templateKey === undefined) {
-          return refusal(["templateKey"], "no_template_key", "Every record names its template.");
-        }
         const compared = compareRecords(before, record);
         if (!compared.ok) return compared;
         if (compared.value.differences.length === 0 && identifiers === undefined) {
@@ -2253,7 +2246,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (identifiers !== undefined) {
           // The template's versions can't change before COMMIT (the checks
           // above took this lock when the record itself changed).
-          await lockDefinition(tx, org, "template", saved.templateKey ?? "");
+          await lockDefinition(tx, org, "template", saved.templateKey);
           const set = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
           if (!set.ok) return set;
         }
@@ -2307,7 +2300,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           );
         }
         // Its template's versions can't change before COMMIT (0008).
-        await lockDefinition(tx, org, "template", stored.value.record.templateKey ?? "");
+        await lockDefinition(tx, org, "template", stored.value.record.templateKey);
         const saved = await saveIdentifierSet(tx, org, recordId, identifiers, confirmed.value);
         if (!saved.ok) return saved;
         const fieldProblems = await identifierFieldProblems(tx, stored.value.record);
@@ -2754,11 +2747,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             if (denied.issues.every((i) => i.code === "not_permitted")) return denied;
             return found(denied.issues);
           }
-          if (record.templateKey === undefined) {
-            return found([
-              issue(["templateKey"], "no_template_key", "Every record names its template."),
-            ]);
-          }
           const hiddenLinks = await allowed.value.hiddenAmong(addedLinks(record));
           return found(
             await recordCheckIssues(tx, record, undefined, {
@@ -2817,11 +2805,6 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (moved) {
           if (moved.issues.every((i) => i.code === "not_permitted")) return moved;
           return found(moved.issues);
-        }
-        if (record.templateKey === undefined) {
-          return found([
-            issue(["templateKey"], "no_template_key", "Every record names its template."),
-          ]);
         }
         const below = await hiddenChildrenIssue(
           tx,

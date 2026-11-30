@@ -24,8 +24,13 @@ export const SYSTEM_EVENT_KINDS = Object.freeze([
   "files_trashed",
   "files_deleted",
   "files_restored",
+  // S-034g (D-129): written only by revokeLostKeySecondFactors, as the owner.
+  "second_factors_key_lost",
 ] as const);
 export type SystemEventKind = (typeof SYSTEM_EVENT_KINDS)[number];
+
+/** The purge's kinds: the only ones `insertSystemEvent` writes with a count. */
+const FILE_KINDS: readonly string[] = ["files_trashed", "files_deleted", "files_restored"];
 
 const VERSION = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
 
@@ -76,7 +81,7 @@ export async function insertSystemEvent(
     return;
   }
   if (
-    !SYSTEM_EVENT_KINDS.includes(event.kind) ||
+    !FILE_KINDS.includes(event.kind) ||
     // Checked as data too: a caller in plain JavaScript could send anything.
     ((event.source as unknown) !== undefined &&
       (!["timer", "lease"].includes(event.source as unknown as string) ||

@@ -186,7 +186,7 @@ async function sealingKeyIds(db: Database): Promise<string[]> {
  * so an update can be undone with `db:restore`. Returns false, having said
  * why, if the backup couldn't be made: nothing is migrated then.
  */
-async function backupBeforeUpdate(
+export async function backupBeforeUpdate(
   db: Database,
   connectionString: string,
   folder: string,
@@ -249,7 +249,7 @@ async function backupBeforeUpdate(
 }
 
 /** Whether two connections reach the same database on the same running server. */
-async function sameDatabase(a: Database, b: Database): Promise<boolean> {
+export async function sameDatabase(a: Database, b: Database): Promise<boolean> {
   const where = sql`SELECT current_database() AS d, pg_postmaster_start_time()::text AS t,
                            current_setting('port') AS p`;
   const [x] = await a.rows<{ d: string; t: string; p: string }>(where);
@@ -444,7 +444,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       const known = knownKeyIds(key, env);
       if (sealedWith.some((id) => !known.has(id))) {
         err(
-          `The secret key in use (${env[SECRET_KEY_VARIABLE] ? "OCULUS_SECRET_KEY" : join(folder, "secret-key")}) isn't the one people's two-step sign-in was set up with. Put the right key back from your backup; starting with this one would lock them out.`,
+          `The secret key in use (${env[SECRET_KEY_VARIABLE] ? "OCULUS_SECRET_KEY" : join(folder, "secret-key")}) isn't the one people's two-step sign-in was set up with. Put the right key back from your backup; starting with this one would lock them out. If it's truly lost, "npm run desktop:two-step-reset" (on Windows "node packages\\api\\dist\\desktop-two-step-reset-cli.js") resets everyone's two-step sign-in; see DESKTOP.md.`,
         );
         return 1;
       }
