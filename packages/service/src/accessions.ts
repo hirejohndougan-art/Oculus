@@ -2,10 +2,22 @@
  * Accessions and donor contacts through the service (T-018c, D-114; core:
  * accessions.ts, D-043 and D-056).
  *
+ * **Which (S-059a, D-148; John, Q-13: A).** Someone whose donor access is
+ * on some sites only (not a system manager, no grant on every site) sees,
+ * lists and changes only the accessions connected to those sites: one
+ * whose source agent, or a record it names (or one filed below them), has
+ * its home on a site where they hold the permission for the whole catalog;
+ * and only the contact details of donors connected to them (the agent's
+ * own home site, or the source of an accession they see). Any other
+ * accession or contact answers exactly like a missing one. Moving a named
+ * record or a donor to another site would carry the accession or contact
+ * with it, so that move takes `donors.edit` on both sites (service.ts,
+ * `moveIssues`: `in_donor_register`).
+ *
  * **Who.** Reading takes `donors.view`, changing `donors.edit` (D-036: the
  * Donor relations role, and managers), from a grant on the whole catalog
- * of any of the organization's sites: accessions belong to the
- * organization, not to a site. Anyone else, and anything of another
+ * of any of the organization's sites: an accession has no site of its own
+ * (D-114), so "Which" above decides by the records it names. Anyone else, and anything of another
  * organization, answers `not_permitted` or exactly like a missing
  * accession (`unknown_accession`).
  *
@@ -50,6 +62,7 @@ import {
   deleteDonorContact,
   insertAccession,
   lockAccessionHolds,
+  recordsNamedWithSource,
   sitesBelow,
   listAccessions,
   numberUsedBefore,
@@ -157,6 +170,28 @@ const CONTACT_KEYS = ["email", "phone", "address", "note"];
 function holdsDonorPermission(access: Access, permission: RolePermission): boolean {
   if (access.systemManager) return true;
   return access.grants.some((g) => g.scope === null && grantPermissions(g).includes(permission));
+}
+
+/**
+ * Where `access` holds `permission` for the whole catalog: `"all"` (a
+ * system manager, or a grant on every site), or those sites (S-059a, D-148).
+ */
+export function donorSites(
+  access: Access,
+  permission: RolePermission,
+): "all" | ReadonlySet<string> {
+  if (access.systemManager) return "all";
+  const sites = new Set<string>();
+  for (const g of access.grants) {
+    if (g.scope !== null) continue;
+    const held =
+      (ROLE_PERMISSIONS[g.role] as readonly RolePermission[] | undefined)?.includes(permission) ??
+      false;
+    if (!held) continue;
+    if (g.siteId === null) return "all";
+    sites.add(g.siteId);
+  }
+  return sites;
 }
 
 function view(row: StoredAccession, accession: Accession): AccessionView {
@@ -267,6 +302,47 @@ export function accessionOperations(run: Runner): AccessionOperations {
       }
     }
     return [...ids].sort() as RecordId[];
+  }
+
+  /**
+   * Whether an accession is connected to one of `sites` (S-059a, D-148):
+   * its source agent, or a record it names, or one filed below them, has
+   * its home there. Every accession is, for `"all"`.
+   */
+  async function connected(
+    tx: Queryable,
+    org: Accession["organizationId"],
+    sites: "all" | ReadonlySet<string>,
+    definition: unknown,
+  ): Promise<boolean> {
+    if (sites === "all") return true;
+    if (sites.size === 0) return false;
+    for (const site of await sitesBelow(tx, org, namedIds(definition))) {
+      if (site !== null && sites.has(site)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Whether a donor's contact details are connected to one of `sites`: the
+   * agent's own home site, or it is the source of an accession connected
+   * to them.
+   */
+  async function contactConnected(
+    tx: Queryable,
+    org: Accession["organizationId"],
+    sites: "all" | ReadonlySet<string>,
+    agentId: RecordId,
+  ): Promise<boolean> {
+    if (sites === "all") return true;
+    if (sites.size === 0) return false;
+    // The agent, and every record named by an accession it is the source
+    // of, in one read (no limit on how many accessions that is).
+    const named = [agentId, ...(await recordsNamedWithSource(tx, org, agentId))];
+    for (const site of await sitesBelow(tx, org, named)) {
+      if (site !== null && sites.has(site)) return true;
+    }
+    return false;
   }
 
   /** Core's whole check of one accession, against the records it names and the types, read now. */
@@ -414,8 +490,15 @@ export function accessionOperations(run: Runner): AccessionOperations {
         const rows = await listAccessions(tx, who.organizationId, {
           ...(before === undefined ? {} : { before }),
         });
+        // Only those connected to the person's sites (S-059a); the page's
+        // `next` still follows the rows read, so paging goes on past them.
+        const sites = donorSites(may.access, "donors.view");
+        const shown: StoredAccession[] = [];
+        for (const row of rows) {
+          if (await connected(tx, who.organizationId, sites, row.definition)) shown.push(row);
+        }
         // As stored: core checked each one when it was saved.
-        const out = rows.map((row) => view(row, row.definition as Accession));
+        const out = shown.map((row) => view(row, row.definition as Accession));
         const last = rows.at(-1);
         return {
           ok: true,
@@ -437,6 +520,16 @@ export function accessionOperations(run: Runner): AccessionOperations {
         if (typeof id !== "string") return UNKNOWN_ACCESSION();
         const row = await readAccession(tx, who.organizationId, id);
         if (row === undefined) return UNKNOWN_ACCESSION();
+        if (
+          !(await connected(
+            tx,
+            who.organizationId,
+            donorSites(may.access, "donors.view"),
+            row.definition,
+          ))
+        ) {
+          return UNKNOWN_ACCESSION();
+        }
         return { ok: true, value: view(row, row.definition as Accession) };
       });
     },
@@ -471,6 +564,17 @@ export function accessionOperations(run: Runner): AccessionOperations {
         await lockAccessionHolds(tx, who.organizationId, "exclusive");
         const row = await readAccession(tx, who.organizationId, id, { lock: true });
         if (row === undefined) return UNKNOWN_ACCESSION();
+        // One not connected to the person's sites is missing to them (S-059a).
+        if (
+          !(await connected(
+            tx,
+            who.organizationId,
+            donorSites(may.access, "donors.view"),
+            row.definition,
+          ))
+        ) {
+          return UNKNOWN_ACCESSION();
+        }
         const candidate = candidateOf(input, id, who.organizationId);
         if (!candidate.ok) return candidate;
         const named = namedIds(candidate.value, row.definition);
@@ -488,9 +592,19 @@ export function accessionOperations(run: Runner): AccessionOperations {
       return run("readDonorContact", context, async (tx, who) => {
         const may = await allowed(tx, who, "donors.view");
         if (!may.ok) return may;
-        if (typeof agentId !== "string") return UNKNOWN_CONTACT();
+        if (typeof agentId !== "string" || !isRecordId(agentId)) return UNKNOWN_CONTACT();
         const row = await readDonorContact(tx, who.organizationId, agentId);
         if (row === undefined) return UNKNOWN_CONTACT();
+        if (
+          !(await contactConnected(
+            tx,
+            who.organizationId,
+            donorSites(may.access, "donors.view"),
+            agentId,
+          ))
+        ) {
+          return UNKNOWN_CONTACT();
+        }
         return { ok: true, value: contactView(row, row.definition as DonorContact) };
       });
     },
@@ -562,7 +676,11 @@ export function accessionOperations(run: Runner): AccessionOperations {
         if (!may.ok) return may;
         const expected = expectedOf(own(options, "expectedVersion"), false);
         if (expected === undefined) return BAD_VERSION();
-        if (typeof agentId !== "string") return UNKNOWN_CONTACT();
+        if (!isRecordId(agentId)) return UNKNOWN_CONTACT();
+        // The same site check as saving (S-058): `donors.edit` on the
+        // agent's home site, not merely on some site.
+        const naming = await mayName(tx, who.organizationId, may.access, [agentId]);
+        if (naming) return naming;
         if (await deleteDonorContact(tx, who.organizationId, agentId, expected)) {
           return { ok: true, value: Object.freeze({ deleted: true as const }) };
         }

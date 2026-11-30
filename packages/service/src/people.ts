@@ -398,6 +398,12 @@ function wholeSitesHolding(
   return all.filter((s) => named.has(s));
 }
 
+/** The sites whose received shares the viewer sees in the audit trail (S-070): those they manage. */
+function receivedSharesOf(access: Access): "all" | readonly SiteId[] {
+  const managed = managedSites(access);
+  return managed === "all" ? "all" : [...managed];
+}
+
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?Z$/;
 
@@ -443,7 +449,7 @@ function withoutToken(context: unknown): unknown {
     return context;
   }
   const copy: Record<string, unknown> = {};
-  for (const key of ["organizationId", "actor", "siteId"]) {
+  for (const key of ["organizationId", "actor", "siteId", "sessionId"]) {
     if (Object.hasOwn(context, key)) copy[key] = own(context, key);
   }
   return copy;
@@ -927,7 +933,18 @@ export function peopleOperations(
             value: await readAuditTrail(
               tx,
               who.organizationId,
-              { records, people, system: v.system },
+              {
+                records,
+                people,
+                system: v.system,
+                // S-064: accession saves need donors.view on every site (D-036, D-117).
+                accessions:
+                  v.system ||
+                  (all.length > 0 &&
+                    wholeSitesHolding(v.access, "donors.view", all).length === all.length),
+                // S-070: the steps of shares into the sites the viewer manages (D-094).
+                receivedShares: receivedSharesOf(v.access),
+              },
               {
                 ...(person === undefined ? {} : { actorId: person }),
                 ...(record === undefined ? {} : { recordId: record }),

@@ -4,7 +4,7 @@
 // organizations and sites, role changes taking effect at once, revocations
 // racing writes, the writer role's grants on the new tables, and the
 // database's own guards. Every person, site and record here is invented.
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   ROLE_PERMISSIONS,
   newOrganizationId,
@@ -107,6 +107,11 @@ async function ready(): Promise<void> {
   })();
   folks = await peopleReady;
 }
+
+// Warm the setup before the first test, under the suite's longer hook limit
+// (U-008). A failure stays in `setup`, so with no database each test still
+// fails on its own when it calls ready().
+beforeAll(() => ready().catch(() => undefined));
 
 afterAll(async () => {
   const done = await setup?.catch(() => undefined);
@@ -1434,7 +1439,7 @@ describe("the database backs the rules up", () => {
     expect(await insert({ user: w.none, role: "site_manager", scope: w.f1.id })).toBe(
       "23514:role_assignments_site_manager_whole",
     );
-    // A role neither built in nor the organization's own (T-041a, 0057's trigger).
+    // A role neither built in nor the organization's own (T-041a, 0129's trigger).
     expect(await insert({ user: w.none, role: "curator" })).toBe(
       "23000:role_assignments_known_role",
     );
@@ -1476,10 +1481,13 @@ describe("the database backs the rules up", () => {
       // 0018 (S-022): who may grant.
       "role_assignments.role_assignments_check_grant",
       "role_assignments.role_assignments_check_new",
-      // 0057 (T-041a): a built-in role or the organization's own.
+      // 0129 (T-041a): a built-in role or the organization's own.
       "role_assignments.role_assignments_check_role",
       "role_assignments.zzzz_role_assignments_keep_identity",
+      // 0058 (S-064): definitions in the change log.
+      "sites.definition_events_log",
       "sites.zzzz_sites_keep_identity",
+      "system_settings.definition_events_log",
       "system_settings.system_settings_version_step",
     ]);
     expect(rows.every((r) => r.tgenabled === "A")).toBe(true);

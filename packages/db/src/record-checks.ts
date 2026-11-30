@@ -159,7 +159,7 @@ export async function recordCheckIssues(
   const found = new Map(others.map((r) => [r.id as string, r]));
 
   // The template as it is now, with the organization's checkers.
-  const templateKey = candidate.templateKey ?? "";
+  const templateKey = candidate.templateKey;
   await lockDefinition(db, org, "template", templateKey);
   const template = await readTemplate(db, org, templateKey);
   if (template === undefined) {

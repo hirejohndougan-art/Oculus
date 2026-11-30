@@ -35,6 +35,7 @@ function unit(
     title,
     level,
     organizationId: ORG,
+    templateKey: "units",
     createdAt: T,
     updatedAt: T,
     fields: {},
