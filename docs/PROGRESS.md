@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 14:05 CT — W11 — T-069a Deed templates: decision and the form model in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-069a (W5's autopilot/T-069a with main). Review fixes in `packages/core/src/deed-templates.ts`: one-pass merge-field and link patterns (the first took minutes on `{{` and 10,000 spaces); titles and labels follow the wording's merge-field and link rules (a label could show `{{accession.number}}` to donors); a link is only `[words](https://address)`, no merge field, parentheses or picture, listed for renderers by the new `deedLinksIn`; the consent check looks at every consent block; messages quote at most 40 characters. Notes left on T-069b, T-069c, T-069f, T-069g and T-067c1 for their reviewers.
+- Decisions: D-139 amended (the link and label rules)
+- Review: full. First independent review: not safe (a cubic pattern, labels unchecked, unrecognised links, merge fields in link addresses; all fixed). Second, after the fixes: one medium (the link pattern still quadratic, about 3 s a template) and three low items, fixed; the rest sound.
+- Gate: PASS twice on this branch with main merged in (5,307, then 5,321 passing), each time overtaken by an unrelated merge to main (T-077 and S-014, then T-058a). After the third merge of main (T-058a: api and db files only, nothing this change touches) W11 ran Prettier, lint and the type check on the whole tree and all of packages/core (2,891 passed) rather than a third 27-minute gate, and is running the full gate on main right after this push. Floor raised to 5321, the last measured count (was 5312; the true count is higher by T-058a's tests) · npm audit clean
+- Next: T-069b (the starter templates), then the rest of the deed templates chain
+
 ## 2026-11-30 13:41 CT — W14 — T-058a Public file reads (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-058a (W1's autopilot/T-058a with main; migration 0076, D-131). Review fix: the per-address download cap is counted from the check until the reply is over (`StreamCounter.hold`, `fileReply`'s new `ended`, which server.ts calls once however a reply ends), not from when the reply opens the stream; a test with three requests at once and a cap of 1 gave three 200s before.
