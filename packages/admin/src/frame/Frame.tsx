@@ -4,7 +4,7 @@
  * with the person and signing out; the page in between. Every screen after
  * sign-in sits inside it. A skip link jumps past the sidebar.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Outlet, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -60,14 +60,19 @@ export function Frame() {
   const locked =
     here !== undefined && !(signedIn?.systemAdmin ?? false)
       ? locks.data === undefined
-        ? locks.isError
+        ? // Once the question has failed, a later try (a site change, the
+          // window's focus) never hides the screens again while it runs.
+          locks.isError || locks.errorUpdatedAt > 0
           ? false
           : undefined
         : locks.data.includes(here.siteId)
       : false;
   // Choosing another site asks again, so a password set since the page
   // loaded shows its page instead of screens the server refuses.
+  const askedFor = useRef(siteId);
   useEffect(() => {
+    if (askedFor.current === siteId) return;
+    askedFor.current = siteId;
     void queries.invalidateQueries({ queryKey: SITE_LOCKS_KEY });
   }, [queries, siteId]);
   const abilities = useSiteAbilities(locked === false ? here?.siteId : undefined);

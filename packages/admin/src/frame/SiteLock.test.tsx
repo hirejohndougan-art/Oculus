@@ -48,6 +48,35 @@ const PASSWORD = "harbor kettle orchard 1909";
 const NEW_CSRF = "n".repeat(43);
 
 describe("a site with a password, in the frame", () => {
+  it("keeps the site's screens up while a failed question about locks is asked again", async () => {
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1, A2])],
+      "GET /api/site-locks": [403, { error: "not_permitted" }],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/records?limit=25": [200, { records: [], next: null }],
+    });
+    const { router } = renderAt(`/sites/${SITE_1}`);
+    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await waitFor(() => {
+      expect(sent.some((s) => s.path.startsWith("/api/records"))).toBe(true);
+    });
+    const lists = () => sent.filter((s) => s.path.startsWith("/api/records")).length;
+    const before = lists();
+    // Coming back to the window asks again; the list isn't torn down and
+    // asked for again (an open editor would lose what was typed).
+    const locks = sent.filter((s) => s.path === "/api/site-locks").length;
+    await act(async () => {
+      window.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(sent.filter((s) => s.path === "/api/site-locks").length).toBeGreaterThan(locks);
+    });
+    expect(screen.queryByText("Loading…")).toBeNull();
+    expect(lists()).toBe(before);
+    expect(router.state.location.pathname).toBe(`/sites/${SITE_1}`);
+  });
+
   it("asks again for what was refused while the site was locked, and for the locks on another site", async () => {
     let unlocked = false;
     const sent = fakeServer({
