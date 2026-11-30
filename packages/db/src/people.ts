@@ -1025,7 +1025,8 @@ export async function readAuditTrail(
         false) AS sees) AS home
       -- The receiving side: only while the record exists and isn't the
       -- receiving site's own (moved there since), as its manager's own
-      -- lists show it (shares.ts, sharesIntoSite). The share's state alone
+      -- lists show it (shares.ts, sharesIntoSite): an open offer only
+      -- while its record is published at home. The share's state alone
       -- doesn't say so: 0043 marks only shares still open when the record
       -- goes, and one declined, withdrawn or removed before keeps its state.
       CROSS JOIN LATERAL (SELECT
@@ -1034,6 +1035,7 @@ export async function readAuditTrail(
           AND r.id IS NOT NULL
           AND NOT (sh.organization_id = sh.target_organization_id
                    AND r.site_id IS NOT DISTINCT FROM sh.target_site_id)
+          AND (sh.state <> 'offered' OR (r.workflow_state = 'published' AND r.site_id IS NOT NULL))
           AND (${scope.receivedShares === "all"}::boolean
                OR sh.target_site_id = ANY (${receivedSites}::uuid[]))
         AS sees) AS received
@@ -1045,7 +1047,9 @@ export async function readAuditTrail(
       -- everywhere, as in the rest of the trail.
       CROSS JOIN LATERAL (SELECT CASE
         WHEN step.by_id IS NULL THEN 'automatic'
-        WHEN NOT EXISTS (SELECT 1 FROM names n WHERE n.id = step.by_id) THEN 'other_organization'
+        WHEN sh.organization_id <> sh.target_organization_id THEN
+          CASE WHEN EXISTS (SELECT 1 FROM names n WHERE n.id = step.by_id)
+               THEN 'user:' || step.by_id::text ELSE 'other_organization' END
         WHEN home.sees
           OR step.part = 'd' OR (step.part = 'e' AND sh.state = 'removed')
           OR EXISTS (SELECT 1 FROM public.users u WHERE u.id = step.by_id AND u.system_admin)

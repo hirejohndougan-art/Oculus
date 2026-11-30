@@ -727,6 +727,22 @@ describe("what the second site sees", () => {
     expect(trail.entries.filter((e) => e.type === "share")).toEqual([]);
   });
 
+  it("an open offer whose record is unpublished at home is out of the manager's trail, as it is out of their offers (S-070 review)", async () => {
+    await ready();
+    const w = await world();
+    await offer(w, { org: w.dhs, site: w.d1 });
+    const steps = async () =>
+      ok(await service.auditTrail(at(w.dhs, w.dhsManager), { limit: 100 })).entries.flatMap((e) =>
+        e.type === "share" ? [e.kind] : [],
+      );
+    expect(await steps()).toEqual(["offered"]);
+    const rootAt = at(w.lib, folks.root, w.l1);
+    const before = ok(await service.readRecord(rootAt, w.item.id));
+    ok(await service.withdraw(rootAt, w.item.id, { expectedVersion: before.version }));
+    expect(ok(await service.sharesIntoSite(at(w.dhs, w.dhsManager), w.d1)).shares).toEqual([]);
+    expect(await steps()).toEqual([]);
+  });
+
   it("a share that had already ended shows the receiving manager nothing once its record is deleted, or moved onto the site (0043, S-070 review)", async () => {
     await ready();
     const w = await world();
