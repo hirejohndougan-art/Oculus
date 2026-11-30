@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:23 CT — W3 (sprint) — S-040b Warn, don't refuse, when no virus scanner is set up
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-040b: John's answer (2026-11-30) carried out: production without a scanner keeps running, logs `files_not_scanned` and now also prints a plain warning line on standard error; every System settings page shows "Virus scanning is off" while it is. 3 new tests.
+- Decisions: D-113 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api admin-server and admin settings tests passed; typecheck, lint and Prettier clean
+- Next: S-074 (scan the original EAD file). For John: nothing.
+
 ## 2026-11-30 04:20 CT — W3 (sprint) — T-069e Deed templates: the builder screen
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-069e (on autopilot/T-069d): "Deed templates" in the sidebar (when the server lists them); `/deed-templates` (list, new blank draft, copy a starter) and `/deed-templates/:id` (title, language, paper only; sections with staff-only, order and removal; blocks dragged into order or moved with buttons, added by type, each with its settings: wording with merge-field insertion, label, required, choices, item columns, signer and typed signature, the accession field it fills, "show only if" an earlier choice; save with If-Match; the server's approval problems; approve and retire with a recent sign-in). 6 screen tests.
