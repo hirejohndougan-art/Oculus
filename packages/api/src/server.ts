@@ -131,6 +131,7 @@ import {
 } from "./file-replies.js";
 import { SECURITY_HEADERS } from "./headers.js";
 import { PUBLIC_HOME_SECURITY_HEADERS, publicHomePages, type PublicHome } from "./public-home.js";
+import { isPageReply, PAGE_SECURITY_HEADERS, type PageReply } from "./pages.js";
 import { failsOriginCheck, originsFromEnv } from "./origin.js";
 import { RouteTable, pathOf, pathProblem } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
@@ -214,6 +215,16 @@ export interface ServerOptions {
   readonly publicHomes?: readonly PublicHome[];
   /** Called once when the server closes, after requests have ended (background work, S-038). */
   readonly onClose?: () => Promise<void>;
+  /**
+   * A public host's page-not-found page (T-080a, D-147): asked for every
+   * GET or HEAD no route answers; `undefined` keeps the JSON 404.
+   */
+  readonly notFoundPage?: (request: {
+    readonly protocol: string;
+    readonly host: string;
+    readonly accept: string | undefined;
+    readonly ip: string;
+  }) => Promise<PageReply | undefined>;
 }
 
 function chooseTimeouts(overrides: Partial<ServerTimeouts> = {}): ServerTimeouts {
@@ -361,6 +372,9 @@ const fileReplies = new WeakSet<FastifyRequest>();
 /** Replies made by `iiifImageReply`/`iiifInfoReply` (T-058c3): `IIIF_SECURITY_HEADERS`. */
 const iiifReplies = new WeakSet<FastifyRequest>();
 
+/** Requests answered with a server-built page (T-080a, D-147): `PAGE_SECURITY_HEADERS` in onSend. */
+const pageReplies = new WeakSet<FastifyRequest>();
+
 /**
  * The upload view of an upload route's body (routes.ts `OculusUpload`): the
  * bytes, counted as they arrive and refused past `maxBytes`, read once. The
@@ -479,12 +493,14 @@ function addRoute(
           : uploadView(request, route.upload.maxBytes, controller.signal);
       let body: unknown;
       let file: FileReply | undefined;
+      let page: PageReply | undefined;
       try {
         const result: unknown = await handler(
           oculusRequest(request, controller.signal, upload),
           oculusReply(reply, () => running),
         );
         if (isFileReply(result)) file = result;
+        else if (isPageReply(result)) page = result;
         // Copied as plain data before Fastify sees it: a Response, stream or
         // Buffer would skip the header checks below (routes.ts).
         else body = resultBody(result);
@@ -507,6 +523,12 @@ function addRoute(
       if (ended()) {
         file?.ended?.();
         return undefined;
+      }
+      if (page !== undefined) {
+        // A page (pages.ts): exactly the page headers, whatever the handler set.
+        for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
+        pageReplies.add(request);
+        return reply.code(page.status).send(page.body);
       }
       if (file !== undefined) {
         // A file (file-replies.ts): exactly its own headers, whatever the
@@ -854,7 +876,9 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           ? IIIF_SECURITY_HEADERS
           : fileReplies.has(request)
             ? FILE_SECURITY_HEADERS
-            : SECURITY_HEADERS;
+            : pageReplies.has(request)
+              ? PAGE_SECURITY_HEADERS
+              : SECURITY_HEADERS;
     // Whatever this reply was before (a failure after an earlier pass
     // through here), CORS comes only from the two places below: the IIIF
     // Image API's own header set (T-058c3) and a marked route's success.
@@ -903,6 +927,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
       fileReplies.delete(request);
       homeReplies.delete(request);
+      pageReplies.delete(request);
       iiifReplies.delete(request);
       return reply.code(statusCode).type("application/json; charset=utf-8").send(body);
     } catch {
@@ -944,6 +969,30 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       }
     }
     const wrongMethod = allowed.length > 0 && !allowed.includes(request.method);
+    // A public host's page-not-found page (T-080a, D-147), for a request
+    // that asks for a page: the same page for every path nothing answers.
+    const notFoundPage = options.notFoundPage;
+    if (
+      notFoundPage !== undefined &&
+      !wrongMethod &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      return notFoundPage({
+        protocol: request.protocol,
+        host: request.host,
+        accept: request.headers.accept,
+        ip: request.ip,
+      }).then(
+        (page) => {
+          if (page === undefined || !isPageReply(page)) {
+            return reply.code(404).send({ error: "not_found" });
+          }
+          pageReplies.add(request);
+          return reply.code(page.status).send(page.body);
+        },
+        () => reply.code(404).send({ error: "not_found" }),
+      );
+    }
     if (wrongMethod) reply.header("allow", allowed.join(", "));
     return reply
       .code(wrongMethod ? 405 : 404)

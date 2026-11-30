@@ -86,6 +86,7 @@ import { mailerFromEnv, type Mailer } from "./mail.js";
 import { trustedProxyFromEnv } from "./proxy.js";
 import { OAI_ADMIN_EMAIL_ENV, oaiAdminEmail, oaiPmhRoutes } from "./oai-pmh.js";
 import { PUBLIC_POOL_SIZE, publicApiRoutes, ReadSlots, SlowReads } from "./public-api.js";
+import { publicPages } from "./public-pages.js";
 import { PublicSubjects, publicSubjectsRoutes } from "./public-subjects.js";
 import {
   PUBLIC_DATABASE_URL_ENV,
@@ -482,6 +483,21 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           scanQueue: { concurrency: scanning.concurrency },
         }),
   });
+  // The public sites' server-built pages (T-080a, D-147): the stylesheet,
+  // the logo and the page-not-found page, on public hosts only.
+  const pages =
+    publicDb === undefined || publicSites.length === 0
+      ? undefined
+      : publicPages({
+          db: publicDb,
+          sites: publicSites,
+          log,
+          slots: publicSlots,
+          files: {
+            store: files,
+            ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
+          },
+        });
   const routes = [
     ...staffApiRoutes({
       db: options.db,
@@ -542,6 +558,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           slowReads,
         })),
     ...(publicSubjects === undefined ? [] : publicSubjectsRoutes({ subjects: publicSubjects })),
+    ...(pages === undefined ? [] : pages.routes),
     ...(options.extraRoutes ?? []),
   ];
   // The files folder (D-086). First this server's note in it, so a second
@@ -624,6 +641,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         origin: site.origin,
         siteName: site.siteName ?? "",
       })),
+      ...(pages === undefined ? {} : { notFoundPage: pages.notFoundPage }),
       // Stopped before the server's close finishes: the public counts and
       // the scans running now (S-040 review L5).
       onClose: async () => {
