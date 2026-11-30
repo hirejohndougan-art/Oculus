@@ -23,7 +23,11 @@
  *     caption;
  *   - `links` `{ items }`: 1 to 20 `{ label, link }`, links as the menus'
  *     (site-menus.ts: home, a record, a search, one of the site's pages, an
- *     http(s) address).
+ *     http(s) address);
+ *   - `form` `{ kind, intro? }` (T-088h1, D-173): a contact form, research
+ *     request or donation offer with its fixed fields (site-forms.ts) and
+ *     an optional plain-text introduction of at most 1,000 characters; at
+ *     most one form on a page, and never in a header or footer.
  *
  * At most 50 pages a site. Plain text everywhere follows the menus' rule:
  * NFC, trimmed, no control or format characters. Nothing else is
@@ -32,6 +36,7 @@
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import { IssueList, readPlainData } from "./plain-data.js";
 import { isRecordId } from "./record-id.js";
+import { FORM_KINDS, MAX_FORM_INTRO, isFormKind, type FormKind } from "./site-forms.js";
 import { checkMenuLink, checkPlainText, onlyKeys, type MenuItem } from "./site-menus.js";
 
 export const MAX_PAGES = 50;
@@ -80,7 +85,13 @@ export const RESERVED_PAGE_SEGMENTS: ReadonlySet<string> = new Set([
   "unlock",
 ]);
 
-export const PAGE_BLOCK_TYPES = Object.freeze(["heading", "text", "image", "links"] as const);
+export const PAGE_BLOCK_TYPES = Object.freeze([
+  "heading",
+  "text",
+  "image",
+  "links",
+  "form",
+] as const);
 export type PageBlockType = (typeof PAGE_BLOCK_TYPES)[number];
 
 export type PageBlock =
@@ -92,7 +103,8 @@ export type PageBlock =
       readonly description: string;
       readonly caption?: string;
     }
-  | { readonly type: "links"; readonly items: readonly MenuItem[] };
+  | { readonly type: "links"; readonly items: readonly MenuItem[] }
+  | { readonly type: "form"; readonly kind: FormKind; readonly intro?: string };
 
 export interface SitePage {
   readonly id: string;
@@ -276,12 +288,33 @@ export function checkBlock(
       if (items.length !== list.length) return undefined;
       return Object.freeze({ type: "links", items: Object.freeze(items) });
     }
+    case "form": {
+      onlyKeys(value, ["type", "kind", "intro"], path, issues);
+      const kind = value.kind;
+      if (!isFormKind(kind)) {
+        issues.push(
+          issue([...path, "kind"], "unknown_form", `A form is one of ${FORM_KINDS.join(", ")}.`),
+        );
+      }
+      const intro =
+        value.intro === undefined
+          ? undefined
+          : checkPlainText(
+              value.intro,
+              MAX_FORM_INTRO,
+              [...path, "intro"],
+              issues,
+              "An introduction",
+            );
+      if (!isFormKind(kind) || (value.intro !== undefined && intro === undefined)) return undefined;
+      return Object.freeze({ type: "form", kind, ...(intro === undefined ? {} : { intro }) });
+    }
     default:
       issues.push(
         issue(
           [...path, "type"],
           "unknown_block",
-          "A block is a heading, text, an image or a list of links.",
+          "A block is a heading, text, an image, a list of links or a form.",
         ),
       );
       return undefined;
@@ -320,6 +353,10 @@ function checkPage(
     const block = checkBlock(b, [...path, "blocks", i], issues);
     if (block !== undefined) blocks.push(block);
   });
+  if (blocks.filter((b) => b.type === "form").length > 1) {
+    issues.push(issue([...path, "blocks"], "one_form", "A page holds at most one form."));
+    return undefined;
+  }
   if (!isRecordId(id) || title === undefined || address === undefined) return undefined;
   if (blocks.length !== list.length) return undefined;
   return Object.freeze({ id, title, address, blocks: Object.freeze(blocks) });
@@ -438,6 +475,14 @@ export function pageAt(pages: SitePages, address: string): SitePage | undefined 
     address.length > 1 && address.endsWith("/") ? address.slice(0, -1) : address
   ).toLowerCase();
   return pages.pages.find((p) => p.address === wanted);
+}
+
+/** The page's form block (at most one, T-088h1), if it has one. */
+export function pageForm(
+  page: SitePage,
+): Extract<PageBlock, { readonly type: "form" }> | undefined {
+  for (const block of page.blocks) if (block.type === "form") return block;
+  return undefined;
 }
 
 /** The page IDs the pages' links blocks link to (each must be one of the site's pages). */

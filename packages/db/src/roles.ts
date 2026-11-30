@@ -24,6 +24,7 @@ import { SYSTEM_EVENT_TABLE_PRIVILEGES } from "./system-events.js";
 import { SITE_DESIGN_TABLE_PRIVILEGES } from "./site-designs.js";
 import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
 import { SITE_PAGE_TABLE_PRIVILEGES } from "./site-pages.js";
+import { PUBLIC_SUBMISSION_TABLE_PRIVILEGES } from "./public-submissions.js";
 import { SITE_HEADER_FOOTER_TABLE_PRIVILEGES } from "./site-header-footers.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
@@ -138,6 +139,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // A site's live menus (T-084c, D-159): made and changed, never deleted.
   ...SITE_MENU_TABLE_PRIVILEGES,
   ...SITE_PAGE_TABLE_PRIVILEGES,
+  // What visitors send through a site's forms (T-088h1, D-173): made, then only its status changed.
+  ...PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
   ...SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
   // A site's logo (T-079c, D-138): set, described, replaced or taken off; its log append-only.
   ...SITE_LOGO_TABLE_PRIVILEGES,

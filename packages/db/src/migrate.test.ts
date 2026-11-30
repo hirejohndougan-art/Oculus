@@ -53,6 +53,7 @@ const ALL_TABLES = [
   "organizations",
   "password_resets",
   "people_events",
+  "public_submissions",
   "record_identifiers",
   "record_shares",
   "record_term_index",

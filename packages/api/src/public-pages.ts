@@ -460,6 +460,9 @@ export function sitePage(
           />${block.caption === undefined ? "" : html`<figcaption>${block.caption}</figcaption>`}
         </figure>`;
       }
+      case "form":
+        // Drawn and taken on the public host by T-088h2; left out until then.
+        return "";
     }
   });
   return pageReply(

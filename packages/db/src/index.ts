@@ -630,6 +630,18 @@ export {
 } from "./site-menus.js";
 export type { StoredSiteMenus } from "./site-menus.js";
 export { SITE_PAGE_TABLE_PRIVILEGES, readSitePages, writeSitePages } from "./site-pages.js";
+export {
+  PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
+  SUBMISSION_STATUSES,
+  countRecentSubmissions,
+  insertSubmission,
+  isSubmissionStatus,
+  listSubmissions,
+  lockSiteSubmissions,
+  readSubmission,
+  setSubmissionStatus,
+} from "./public-submissions.js";
+export type { StoredSubmission, SubmissionCursor, SubmissionStatus } from "./public-submissions.js";
 export type { StoredSitePages } from "./site-pages.js";
 export {
   SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
