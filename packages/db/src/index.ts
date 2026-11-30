@@ -22,6 +22,7 @@ export {
   typeParsers,
   ConnectionLostError,
   isDatabaseTimeout,
+  TimeLimitError,
   createDatabase,
   dropDatabase,
 } from "./client.js";
@@ -104,6 +105,7 @@ export {
   readSharedPublicRecord,
   PUBLIC_READ_TIME_LIMIT_MS,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
+  MAX_PUBLIC_READ_BUDGET_MS,
   publicValueSources,
   inheritedValues,
   effectiveEntries,
@@ -549,6 +551,19 @@ export {
   saveDonorContact,
   updateAccession,
 } from "./accessions.js";
+export {
+  ACCESSION_FILE_TABLE_PRIVILEGES,
+  MAX_ACCESSION_FILES,
+  accessionFileById,
+  accessionProducing,
+  countAccessionFiles,
+  deleteAccessionFile,
+  findAccessionFile,
+  insertAccessionFile,
+  insertAccessionFileEvent,
+  listAccessionFiles,
+} from "./accession-files.js";
+export type { AccessionFile, NewAccessionFile } from "./accession-files.js";
 export type { SaveOutcome, StoredAccession, StoredDonorContact } from "./accessions.js";
 export {
   STORAGE_TABLE_PRIVILEGES,
@@ -604,6 +619,7 @@ export {
 export type { StoredTheme, StoredSiteTheme } from "./themes.js";
 export {
   SITE_PASSWORD_TABLE_PRIVILEGES,
+  UNUSABLE_SITE_PASSWORD,
   WRONG_SITE_PASSWORD,
   lockedSites,
   readSiteProtection,
@@ -633,3 +649,10 @@ export {
   readPublicFindingAid,
 } from "./finding-aids.js";
 export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.js";
+export {
+  EAD_IMPORT_TABLE_PRIVILEGES,
+  MAX_EAD_IMPORT_BYTES,
+  findEadImports,
+  insertEadImport,
+} from "./ead-imports.js";
+export type { EadImportEntry, NewEadImport } from "./ead-imports.js";

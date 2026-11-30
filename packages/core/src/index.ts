@@ -909,6 +909,7 @@ export {
   planEadImport,
   MISSING_TEXT,
   MISSING_DATE,
+  STAFF_ONLY_NOTE,
   DIGITAL_OBJECTS_FIELD,
   MAX_IMPORT_NOTICES,
 } from "./ead-import.js";
@@ -927,3 +928,20 @@ export type {
   EadExportOptions,
   EadExportUnit,
 } from "./ead-export.js";
+export {
+  validateDeedAnswers,
+  visibleDeedBlocks,
+  signatureSvg,
+  canonicalJson,
+  deedSubmissionDigest,
+  SIGNATURE_LIMITS,
+  DEED_ANSWER_LIMITS,
+  DEED_FORM_LIMITS,
+} from "./deed-submissions.js";
+export type {
+  DeedAnswers,
+  DeedSignature,
+  DrawnSignature,
+  TypedSignature,
+  SignedDeedContent,
+} from "./deed-submissions.js";

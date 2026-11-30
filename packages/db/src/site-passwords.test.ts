@@ -9,6 +9,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   MAX_CONCURRENT_HASHES,
   MAX_QUEUED_HASHES,
+  SITE_THROTTLE,
+  SITE_USER_THROTTLE,
   hashPassword,
   newOrganizationId,
   newSiteId,
@@ -25,11 +27,14 @@ import {
   createFirstSystemAdmin,
   createInvitation,
   deleteExpiredSignInThrottles,
+  giveBack,
+  takeAttempt,
   type InvitationMessage,
 } from "./accounts.js";
 import { insertOrganization } from "./catalog.js";
 import { openDatabase, type Database, type Queryable } from "./client.js";
 import { migrate } from "./migrate.js";
+import { isAuditCursor, readAuditTrail } from "./people.js";
 import { insertRoleAssignment, insertSite } from "./permissions.js";
 import { WRITER_PRIVILEGES, checkWriterConnection, grantWriterRole } from "./roles.js";
 import { completeSecondStep } from "./second-factor.js";
@@ -37,6 +42,7 @@ import { giveTestFactor, testKeyring, type TestFactor } from "./second-factor.fi
 import { NO_SESSION, beginSession, resolveSession } from "./sessions.js";
 import {
   SITE_PASSWORD_TABLE_PRIVILEGES,
+  UNUSABLE_SITE_PASSWORD,
   WRONG_SITE_PASSWORD,
   lockedSites,
   readSiteProtection,
@@ -238,6 +244,7 @@ describe("setting and removing a site's password", () => {
     expect(await readSiteProtection(db, organizationId, siteId)).toEqual({
       protected: true,
       version: 1,
+      stored: "current",
     });
     const [row] = await db.rows<{ hash: string }>(sql`
       SELECT password_hash AS hash FROM public.site_passwords WHERE site_id = ${siteId}::uuid`);
@@ -294,6 +301,7 @@ describe("setting and removing a site's password", () => {
     expect(await readSiteProtection(db, organizationId, siteId)).toEqual({
       protected: false,
       version: 0,
+      stored: "none",
     });
     expect(await eventsOf(siteId)).toEqual([]);
   });
@@ -534,10 +542,12 @@ describe("unlocking a site", () => {
     const r = await unlockSite(busyAfterCounting, token, { siteId, password: SITE_PASSWORD });
     expect(r).toMatchObject({ ok: false, code: "busy" });
     await Promise.all(flood ?? []);
-    const counters = await db.rows<{ failures: number }>(sql`
-      SELECT failures FROM public.sign_in_throttles
+    const counters = await db.rows<{ failures: number; last: string | null }>(sql`
+      SELECT failures, last_failure_at::text AS last FROM public.sign_in_throttles
       WHERE key IN (${siteThrottleUserKey(siteId, person)}, ${siteThrottleKey(siteId)})`);
     expect(counters.map((c) => c.failures)).toEqual([0, 0]);
+    // The try's time is taken back too (S-091): it starts no wait.
+    expect(counters.map((c) => c.last)).toEqual([null, null]);
     expect(await eventsOf(siteId)).toEqual([{ kind: "password_set", version: 1, actor: admin }]);
     // The same token still works, and unlocks once the queue has room.
     expect((await unlockSite(db, token, { siteId, password: SITE_PASSWORD })).ok).toBe(true);
@@ -596,6 +606,155 @@ describe("unlocking a site", () => {
     expect((await eventsOf(siteId)).map((e) => e.kind)).toEqual(["password_set"]);
   });
 
+  it("doesn't count a right password against the site, or start its wait or its hour again (S-091)", async () => {
+    const { organizationId, siteId } = await place();
+    ok(
+      await setSitePassword(db, await session(admin, organizationId), {
+        organizationId,
+        siteId,
+        password: SITE_PASSWORD,
+      }),
+    );
+    // Someone made 35 wrong tries; the last was 40 minutes ago, so its 32
+    // second wait is long over and the counter is 20 minutes from forgotten.
+    const key = siteThrottleKey(siteId);
+    await db.execute(sql`
+      INSERT INTO public.sign_in_throttles (key, failures, last_failure_at)
+      VALUES (${key}, 35, clock_timestamp() - interval '40 minutes')`);
+    const site = async () => {
+      const [row] = await db.rows<{ failures: number; last: string | null; age: number }>(sql`
+        SELECT failures, last_failure_at::text AS last,
+               extract(epoch FROM clock_timestamp() - last_failure_at)::float8 AS age
+        FROM public.sign_in_throttles WHERE key = ${key}`);
+      return row;
+    };
+    const before = await site();
+    // Three colleagues enter the right password one after another: none
+    // waits for the one before, and the site's counter stays as it was.
+    for (let i = 0; i < 3; i++) {
+      const colleague = await member(organizationId, siteId);
+      const r = await unlockSite(db, await session(colleague, organizationId), {
+        siteId,
+        password: SITE_PASSWORD,
+      });
+      expect(r.ok ? "unlocked" : r.code).toBe("unlocked");
+      const now = await site();
+      expect(now?.failures).toBe(35);
+      expect(Math.abs((now?.age ?? 0) - 40 * 60)).toBeLessThan(60);
+      // The same time to the second (it is read and written as milliseconds).
+      expect(now?.last?.slice(0, 19)).toBe(before?.last?.slice(0, 19));
+    }
+    // A wrong try still counts, stamps the site now and makes the next
+    // person wait, right password or not.
+    const guesser = await member(organizationId, siteId);
+    expect(
+      await unlockSite(db, await session(guesser, organizationId), {
+        siteId,
+        password: OTHER_SITE_PASSWORD,
+      }),
+    ).toMatchObject({ ok: false, code: "wrong_password" });
+    const counted = await site();
+    expect(counted?.failures).toBe(36);
+    expect(counted?.age).toBeLessThan(60);
+    const next = await member(organizationId, siteId);
+    expect(
+      await unlockSite(db, await session(next, organizationId), {
+        siteId,
+        password: SITE_PASSWORD,
+      }),
+    ).toMatchObject({ ok: false, code: "throttled" });
+  }, 120_000);
+
+  it("keeps a later try's time when an earlier one is given back (S-091)", async () => {
+    const site = newSiteId();
+    const key = siteThrottleKey(site);
+    const person = () => siteThrottleUserKey(site, crypto.randomUUID());
+    const rules = { account: SITE_USER_THROTTLE, source: SITE_THROTTLE };
+    await db.execute(sql`
+      INSERT INTO public.sign_in_throttles (key, failures, last_failure_at)
+      VALUES (${key}, 3, clock_timestamp() - interval '10 minutes')`);
+    const read = async () => {
+      const [row] = await db.rows<{ failures: number; ms: number }>(sql`
+        SELECT failures, (extract(epoch FROM last_failure_at) * 1000)::float8 AS ms
+        FROM public.sign_in_throttles WHERE key = ${key}`);
+      return row;
+    };
+    const start = await read();
+    const first = await takeAttempt(db, person(), key, rules);
+    const second = await takeAttempt(db, person(), key, rules);
+    if (!first.allowed || !second.allowed) throw new Error("both tries are within the free ones");
+    const onSite = (a: typeof first) => {
+      const found = a.counted.find((c) => c.key === key);
+      if (found === undefined) throw new Error("the site's counter was counted on");
+      return found;
+    };
+    expect(onSite(first).previousAt).toBeCloseTo(start?.ms ?? 0, 2);
+    expect(onSite(second).previousAt).toBeCloseTo(onSite(first).stampedAt, 2);
+    expect((await read())?.failures).toBe(5);
+    // The first try turns out right while the second isn't known yet: its
+    // failure comes off, and the second try's time stays.
+    await db.transaction((tx) => giveBack(tx, onSite(first)));
+    const afterFirst = await read();
+    expect(afterFirst?.failures).toBe(4);
+    expect(afterFirst?.ms).toBeCloseTo(onSite(second).stampedAt, 2);
+    // Given back twice by mistake, a try never moves the time again.
+    await db.transaction((tx) => giveBack(tx, onSite(first)));
+    expect((await read())?.ms).toBeCloseTo(onSite(second).stampedAt, 2);
+    await db.execute(sql`UPDATE public.sign_in_throttles SET failures = 4 WHERE key = ${key}`);
+    // The second is right too: the time goes back to the one before it.
+    await db.transaction((tx) => giveBack(tx, onSite(second)));
+    const afterSecond = await read();
+    expect(afterSecond?.failures).toBe(3);
+    expect(afterSecond?.ms).toBeCloseTo(onSite(first).stampedAt, 2);
+  });
+
+  it("refuses every unlock, uncounted, when the stored hash can't be checked any more (S-091)", async () => {
+    const { organizationId, siteId } = await place();
+    ok(
+      await setSitePassword(db, await session(admin, organizationId), {
+        organizationId,
+        siteId,
+        password: SITE_PASSWORD,
+      }),
+    );
+    // A hash made with settings today's rules don't accept (as after a
+    // later release drops them), put in place as the owner.
+    await db.execute(sql`
+      UPDATE public.site_passwords
+      SET password_hash = '$scrypt$ln=10,r=8,p=1$' || repeat('A', 22) || '$' || repeat('A', 43),
+          version = version + 1, set_at = clock_timestamp()
+      WHERE site_id = ${siteId}::uuid`);
+    expect(await readSiteProtection(db, organizationId, siteId)).toEqual({
+      protected: true,
+      version: 2,
+      stored: "unusable",
+    });
+    const person = await member(organizationId, siteId);
+    const token = await session(person, organizationId);
+    expect(await unlockSite(db, token, { siteId, password: SITE_PASSWORD })).toEqual({
+      ok: false,
+      code: "password_unusable",
+      message: UNUSABLE_SITE_PASSWORD,
+    });
+    expect(
+      await db.rows(sql`
+        SELECT 1 FROM public.sign_in_throttles
+        WHERE key IN (${siteThrottleUserKey(siteId, person)}, ${siteThrottleKey(siteId)})`),
+    ).toHaveLength(0);
+    expect((await eventsOf(siteId)).map((e) => e.kind)).toEqual(["password_set"]);
+    expect(await siteUnlocked(db, await sessionId(token), organizationId, siteId)).toBe(false);
+    // Setting it again makes it work.
+    ok(
+      await setSitePassword(db, await session(admin, organizationId), {
+        organizationId,
+        siteId,
+        password: OTHER_SITE_PASSWORD,
+      }),
+    );
+    expect((await readSiteProtection(db, organizationId, siteId))?.stored).toBe("current");
+    expect((await unlockSite(db, token, { siteId, password: OTHER_SITE_PASSWORD })).ok).toBe(true);
+  }, 120_000);
+
   it("lets the cleanup forget old site counters by their own rules", async () => {
     const site = newSiteId();
     const user = crypto.randomUUID();
@@ -609,6 +768,74 @@ describe("unlocking a site", () => {
       WHERE key IN (${siteThrottleKey(site)}, ${siteThrottleUserKey(site, user)})`);
     // The site's is forgotten after an hour; the person's after 24.
     expect(left.map((r) => r.key)).toEqual([siteThrottleUserKey(site, user)]);
+  });
+});
+
+describe("the audit trail (T-019d3)", () => {
+  it("shows site password events to whole-organization viewers only, never the password", async () => {
+    const { organizationId, siteId } = await place();
+    ok(
+      await setSitePassword(db, await session(admin, organizationId), {
+        organizationId,
+        siteId,
+        password: SITE_PASSWORD,
+      }),
+    );
+    const person = await member(organizationId, siteId);
+    const token = await session(person, organizationId);
+    await unlockSite(db, token, { siteId, password: OTHER_SITE_PASSWORD });
+    const all = await readAuditTrail(
+      db,
+      organizationId,
+      { records: "all", people: "all" },
+      { limit: 50 },
+    );
+    const lines = all.entries.flatMap((e) =>
+      e.type === "site_password" ? [[e.kind, e.siteId, e.version]] : [],
+    );
+    expect(lines).toEqual([
+      ["unlock_failed", siteId, 1],
+      ["password_set", siteId, 1],
+    ]);
+    expect(JSON.stringify(all)).not.toContain(SITE_PASSWORD);
+    expect(JSON.stringify(all)).not.toContain("$scrypt$");
+    // Someone who sees only this site's records: none of it.
+    const scoped = await readAuditTrail(
+      db,
+      organizationId,
+      { records: [siteId], people: [siteId] },
+      { limit: 50 },
+    );
+    expect(scoped.entries.some((e) => e.type === "site_password")).toBe(false);
+    // Filtered by person.
+    const theirs = await readAuditTrail(
+      db,
+      organizationId,
+      { records: "all", people: "all" },
+      { limit: 50, actorId: person },
+    );
+    expect(theirs.entries.filter((e) => e.type === "site_password")).toHaveLength(1);
+    // Paging goes past a site password line: its `next` is a cursor the
+    // trail accepts (one line a page, to the end).
+    const paged: string[] = [];
+    let after: string | undefined;
+    for (let page = 0; page < 20; page++) {
+      const one = await readAuditTrail(
+        db,
+        organizationId,
+        { records: "all", people: "all" },
+        { limit: 1, ...(after === undefined ? {} : { after }) },
+      );
+      paged.push(...one.entries.map((e) => (e.type === "site_password" ? e.kind : e.type)));
+      if (one.next === null) break;
+      expect(isAuditCursor(one.next)).toBe(true);
+      after = one.next;
+    }
+    expect(paged.filter((k) => k === "unlock_failed" || k === "password_set")).toEqual([
+      "unlock_failed",
+      "password_set",
+    ]);
+    expect(paged.length).toBeGreaterThan(2);
   });
 });
 
