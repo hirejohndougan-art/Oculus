@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+
+## 2026-11-30 15:12 CT — W19 — S-089a IIIF routes: one check shared with the download route, and shared items' images
+- Result: built, not reviewed
+- What changed: the public download route and the IIIF routes call one `publicFile`; an item shared into a site now has its image service there, by its home site's rules. Branch autopilot/S-089a (712a055). S-089 split into S-089a and S-089b.
+- Decisions: D-136 note
+- Review: n/a yet
+- Gate: not run yet; api public-api* 49 passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews
+
 ## 2026-11-30 14:50 CT — W12 — T-019d2 Site passwords: API routes and the service check on every site request (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-019d2 (W2's autopilot/T-019d2 with main) and one review fix with a test: `GET /api/site-locks` named every site of the organization that has a password, also to people with no role there (the unlock route answers 404 for the same sites); `lockedSites` now lists only sites the session's person may open.
