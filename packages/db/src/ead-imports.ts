@@ -90,6 +90,8 @@ export interface NewEadImport {
    * never stored.
    */
   readonly scan: { readonly state: "clean"; readonly at: Date } | { readonly state: "not_scanned" };
+  /** The bytes were also placed in the files store (S-075, migration 0090). */
+  readonly inStore: boolean;
 }
 
 /** Records one import, stamped now by the database; returns its ID. */
@@ -98,12 +100,13 @@ export async function insertEadImport(tx: Queryable, entry: NewEadImport): Promi
   await tx.execute(sql`
     INSERT INTO public.ead_imports
       (organization_id, id, file_id, sha256, byte_size, content, original_name, unit_count,
-       top_record_id, as_copy, created_by, scan, scanned_at)
+       top_record_id, as_copy, created_by, scan, scanned_at, in_store)
     VALUES (${entry.organizationId}::uuid, ${id}::uuid, ${entry.fileId ?? null}::text,
             ${entry.sha256}, ${entry.content.byteLength}::integer, ${Buffer.from(entry.content)},
             ${entry.originalName}, ${entry.unitCount}::integer, ${entry.topRecordId}::uuid,
             ${entry.asCopy}, ${entry.createdBy}, ${entry.scan.state},
-            ${entry.scan.state === "clean" ? entry.scan.at.toISOString() : null}::timestamptz)`);
+            ${entry.scan.state === "clean" ? entry.scan.at.toISOString() : null}::timestamptz,
+            ${entry.inStore})`);
   return id;
 }
 
@@ -113,7 +116,13 @@ export async function readEadImportOriginal(
   organizationId: OrganizationId,
   importId: string,
 ): Promise<
-  | { readonly topRecordId: RecordId | null; readonly name: string; readonly content: Buffer }
+  | {
+      readonly topRecordId: RecordId | null;
+      readonly name: string;
+      readonly content: Buffer;
+      readonly sha256: string;
+      readonly inStore: boolean;
+    }
   | undefined
 > {
   if (
@@ -122,8 +131,14 @@ export async function readEadImportOriginal(
   ) {
     return undefined;
   }
-  const [row] = await db.rows<{ top: string | null; name: string; content: Buffer }>(sql`
-    SELECT top_record_id::text AS top, original_name AS name, content
+  const [row] = await db.rows<{
+    top: string | null;
+    name: string;
+    content: Buffer;
+    sha256: string;
+    in_store: boolean;
+  }>(sql`
+    SELECT top_record_id::text AS top, original_name AS name, content, sha256, in_store
     FROM public.ead_imports
     WHERE organization_id = ${organizationId}::uuid AND id = ${importId}::uuid`);
   if (row === undefined) return undefined;
@@ -131,5 +146,7 @@ export async function readEadImportOriginal(
     topRecordId: row.top as RecordId | null,
     name: row.name,
     content: row.content,
+    sha256: row.sha256,
+    inStore: row.in_store,
   });
 }

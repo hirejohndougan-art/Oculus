@@ -116,6 +116,8 @@ import {
   type SiteId,
   type WorkflowAction,
   type WorkflowState,
+  isUserId,
+  type UserId,
 } from "@oculus/core";
 import {
   RecordAccess,
@@ -129,16 +131,17 @@ import {
 } from "./access.js";
 import { adminOperations, type AdminOperations } from "./admin.js";
 import { definitionOperations, type DefinitionOperations } from "./definitions.js";
-import type { FileStore } from "./file-store.js";
+import type { FileStore, PlaceCheck, ReceivedFile } from "./file-store.js";
 import { fileScanQueue, type FileScanner, type FileScanQueueOptions } from "./file-scans.js";
 import type { ThumbnailRenderer } from "./thumbnails.js";
-import { fileOperations, type FileOperations } from "./files.js";
+import { fileOperations, shownScanState, type FileOperations } from "./files.js";
 import {
   blockedIssues,
   dryRunOf,
   findEadImports,
   planFromInput,
   readImportInput,
+  type EadImportDone,
   type EadImportOperations,
 } from "./ead-import.js";
 import { peopleOperations, type PeopleOperations } from "./people.js";
@@ -206,6 +209,12 @@ import {
   type StateListEntry,
   sql,
   MAX_AFFECTED_PUBLISHED,
+  lockOrganizationFiles,
+  organizationHasContent,
+  organizationFileBytes,
+  queueScan,
+  insertSystemEvent,
+  scanState,
 } from "@oculus/db";
 
 /**
@@ -1951,6 +1960,50 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
   }
 
   /**
+   * Places an EAD import's original in the files store, in the import's
+   * transaction (S-075, D-142): under the organization's file lock, a copy
+   * the purge had trashed brought back (logged), the organization's total
+   * checked when the content is new, its scan queued as any upload's, and
+   * the bytes placed last. The row (`in_store`) keeps the content named,
+   * so the purge never takes it. A refusal rolls the import back.
+   */
+  async function keepInStore(
+    tx: Queryable,
+    who: Who,
+    store: FileStore,
+    file: ReceivedFile,
+    prior: PlaceCheck | undefined,
+  ): Promise<ServiceRefusal | undefined> {
+    await lockOrganizationFiles(tx, who.organizationId);
+    const back = await store.restoreFromTrash(who.organizationId, file.sha256);
+    if (back !== "none") {
+      await insertSystemEvent(tx, {
+        actorId:
+          isUserId(who.actor.slice(5)) && who.actor.startsWith("user:")
+            ? (who.actor.slice(5) as UserId)
+            : null,
+        kind: "files_restored",
+        files: 1,
+        bytes: file.size,
+      });
+    }
+    if (!(await organizationHasContent(tx, who.organizationId, file.sha256))) {
+      const used = await organizationFileBytes(tx, who.organizationId);
+      if (used + file.size > store.maxOrganizationBytes) {
+        return refusal(
+          ["content"],
+          "quota_exceeded",
+          "The organization's files would go over their total, so the file can't be kept.",
+        );
+      }
+    }
+    if (options.scanner !== undefined) await queueScan(tx, who.organizationId, file.sha256);
+    await store.place(file, prior);
+    await store.touch(who.organizationId, file.sha256);
+    return undefined;
+  }
+
+  /**
    * An EAD original's virus scan before it is kept (S-074, D-142): with no
    * scanner set up, `not_scanned` (as every file stored then, D-113);
    * otherwise clean, or refused: too large for the scanner, infected (never
@@ -2096,6 +2149,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     if (terms) return terms;
     return { ok: true, value: Object.freeze({ record, version: 1, changed: true }) };
   }
+
+  // The virus scan queue (S-040), shared by uploads and EAD originals (S-075).
+  const scanQueue =
+    options.scanner === undefined || options.files === undefined
+      ? undefined
+      : fileScanQueue(db, options.files, options.scanner, {
+          ...options.scanQueue,
+          ...(onError === undefined ? {} : { onError }),
+        });
 
   return Object.freeze({
     async createRecord(context, draftInput, createOptions) {
@@ -3133,12 +3195,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       options.thumbnails,
       options.thumbnailLimits,
       options.thumbnailsEnabled,
-      options.scanner === undefined || options.files === undefined
-        ? undefined
-        : fileScanQueue(db, options.files, options.scanner, {
-            ...options.scanQueue,
-            ...(onError === undefined ? {} : { onError }),
-          }),
+      scanQueue,
       (code) => {
         onError?.(Object.assign(new Error(code), { code }), "files");
       },
@@ -3175,7 +3232,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const allowed = await accessFor(tx, who, "read");
         if (!allowed.ok) return allowed;
         const denied = await mayImportHere(allowed.value, who);
-        return denied ?? { ok: true as const, value: true };
+        return denied ?? { ok: true as const, value: who.organizationId };
       });
       if (!may.ok) return may;
       // The original is kept, so it is scanned first, outside any
@@ -3183,77 +3240,137 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       // imported and nothing stored.
       const scan = await scanOriginal(checked.value.content);
       if (!scan.ok) return scan;
-      return run("importEad", context, async (tx, who) => {
-        const allowed = await accessFor(tx, who);
-        if (!allowed.ok) return allowed;
-        const denied = await mayImportHere(allowed.value, who);
-        if (denied) return denied;
-        // One import at a time per organization, so "imported before?" holds
-        // until COMMIT; units are made under it anyway (D-065).
-        await lockArrangement(tx, who.organizationId);
-        const earlier = await findEadImports(tx, who.organizationId, checked.value.sha256);
-        if (earlier.length > 0 && checked.value.asCopy !== true) {
+      const given = checked.value;
+      const scanned = scan.value;
+      // With a files store, the original also goes there (S-075): received
+      // into a temporary file now, placed last in the import's transaction.
+      const store = options.files;
+      let received: ReceivedFile | undefined;
+      if (store !== undefined) {
+        const bytes = checked.value.content;
+        const got = await store.receive(
+          may.value,
+          (async function* () {
+            yield bytes;
+          })(),
+          { declaredBytes: bytes.byteLength },
+        );
+        if (!got.ok) {
           return refusal(
             ["content"],
-            "already_imported",
-            "This file was imported before. Import it as a new copy to make its units again.",
+            got.code === "disk_full" ? "disk_full" : "file_too_large",
+            got.code === "disk_full"
+              ? "The server's disk is too full to keep the file."
+              : "The file is larger than this server keeps.",
           );
         }
-        const planned = await planFromInput(tx, who.organizationId, checked.value);
-        if (!planned.ok) return planned;
-        const plan = planned.value.plan;
-        if (plan.report.blocked) return { ok: false, issues: blockedIssues(plan) };
-        const ids: RecordId[] = [];
-        for (const [index, unit] of plan.units.entries()) {
-          const parentId = unit.parent === null ? undefined : ids[unit.parent];
-          if (unit.parent !== null && parentId === undefined) {
-            return refusal(["units", index], "unreadable", "The file's arrangement can't be read.");
+        received = got.file;
+      }
+      try {
+        const prior = received === undefined ? undefined : await store?.inspect(received);
+        const imported = await importInTransaction(received, prior);
+        if (imported.ok && received !== undefined) scanQueue?.kick();
+        return imported;
+      } finally {
+        if (received !== undefined) await store?.discard(received).catch(() => undefined);
+      }
+
+      async function importInTransaction(
+        file: ReceivedFile | undefined,
+        prior: PlaceCheck | undefined,
+      ): Promise<ServiceResult<EadImportDone>> {
+        return run("importEad", context, async (tx, who) => {
+          const allowed = await accessFor(tx, who);
+          if (!allowed.ok) return allowed;
+          const denied = await mayImportHere(allowed.value, who);
+          if (denied) return denied;
+          // One import at a time per organization, so "imported before?" holds
+          // until COMMIT; units are made under it anyway (D-065).
+          await lockArrangement(tx, who.organizationId);
+          const earlier = await findEadImports(tx, who.organizationId, given.sha256);
+          if (earlier.length > 0 && given.asCopy !== true) {
+            return refusal(
+              ["content"],
+              "already_imported",
+              "This file was imported before. Import it as a new copy to make its units again.",
+            );
           }
-          const draft = {
-            kind: "archival_unit",
-            templateKey: planned.value.template.key,
-            level: unit.level,
-            title: unit.title,
-            fields: unit.fields,
-            ...(parentId === undefined ? {} : { parentId }),
-          };
-          const identifiers =
-            unit.identifiers.length === 0
-              ? undefined
-              : {
-                  current: unit.identifiers.map((id, i) => ({ ...id, primary: i === 0 })),
-                  former: [],
-                };
-          const made = await createOne(tx, who, draft, identifiers, "EAD import", allowed.value);
-          if (!made.ok) {
-            return {
-              ok: false,
-              issues: made.issues.map((i) => issue(["units", index, ...i.path], i.code, i.message)),
+          const planned = await planFromInput(tx, who.organizationId, given);
+          if (!planned.ok) return planned;
+          const plan = planned.value.plan;
+          if (plan.report.blocked) return { ok: false, issues: blockedIssues(plan) };
+          const ids: RecordId[] = [];
+          for (const [index, unit] of plan.units.entries()) {
+            const parentId = unit.parent === null ? undefined : ids[unit.parent];
+            if (unit.parent !== null && parentId === undefined) {
+              return refusal(
+                ["units", index],
+                "unreadable",
+                "The file's arrangement can't be read.",
+              );
+            }
+            const draft = {
+              kind: "archival_unit",
+              templateKey: planned.value.template.key,
+              level: unit.level,
+              title: unit.title,
+              fields: unit.fields,
+              ...(parentId === undefined ? {} : { parentId }),
             };
+            const identifiers =
+              unit.identifiers.length === 0
+                ? undefined
+                : {
+                    current: unit.identifiers.map((id, i) => ({ ...id, primary: i === 0 })),
+                    former: [],
+                  };
+            const made = await createOne(tx, who, draft, identifiers, "EAD import", allowed.value);
+            if (!made.ok) {
+              return {
+                ok: false,
+                issues: made.issues.map((i) =>
+                  issue(["units", index, ...i.path], i.code, i.message),
+                ),
+              };
+            }
+            ids.push(made.value.record.id);
           }
-          ids.push(made.value.record.id);
-        }
-        const [topRecordId] = ids;
-        if (topRecordId === undefined) {
-          return refusal(["content"], "unreadable", "The file holds no units.");
-        }
-        const importId = await insertEadImport(tx, {
-          organizationId: who.organizationId,
-          fileId: plan.report.fileId,
-          sha256: checked.value.sha256,
-          content: checked.value.content,
-          originalName: checked.value.fileName,
-          unitCount: ids.length,
-          topRecordId,
-          asCopy: checked.value.asCopy === true,
-          createdBy: who.actor,
-          scan: scan.value,
+          const [topRecordId] = ids;
+          if (topRecordId === undefined) {
+            return refusal(["content"], "unreadable", "The file holds no units.");
+          }
+          // The original into the files store first (S-075): its total is
+          // checked before the import's row names the content.
+          if (file !== undefined && store !== undefined) {
+            if (file.organizationId !== who.organizationId) {
+              return refusal(
+                ["content"],
+                "wrong_organization",
+                "The file was received for another organization.",
+              );
+            }
+            const kept = await keepInStore(tx, who, store, file, prior);
+            if (kept) return kept;
+          }
+          const importId = await insertEadImport(tx, {
+            organizationId: who.organizationId,
+            fileId: plan.report.fileId,
+            sha256: given.sha256,
+            content: given.content,
+            originalName: given.fileName,
+            unitCount: ids.length,
+            topRecordId,
+            asCopy: given.asCopy === true,
+            createdBy: who.actor,
+            scan: scanned,
+            inStore: file !== undefined,
+          });
+          return {
+            ok: true,
+            value: Object.freeze({ importId, topRecordId, created: ids.length }),
+          };
         });
-        return {
-          ok: true,
-          value: Object.freeze({ importId, topRecordId, created: ids.length }),
-        };
-      });
+      }
     },
 
     async eadImportOriginal(context, importId) {
@@ -3263,6 +3380,30 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (found?.topRecordId === undefined || found.topRecordId === null) return unknown;
         const allowed = await mayChange(tx, who, found.topRecordId, "share", ["records.edit"]);
         if (!allowed.ok) return unknown;
+        // Kept in the files store (S-075): its scan decides, as any upload's
+        // (D-113). An original found infected later is never handed out.
+        if (found.inStore) {
+          const state = shownScanState(
+            options.scanner !== undefined && options.files !== undefined,
+            await scanState(tx, who.organizationId, found.sha256),
+          );
+          if (state === "infected") {
+            return refusal(
+              ["importId"],
+              "quarantined",
+              "This file holds a virus, so it can't be opened.",
+            );
+          }
+          if (state === "pending" || state === "failed") {
+            return refusal(
+              ["importId"],
+              state === "pending" ? "scan_pending" : "scan_failed",
+              state === "pending"
+                ? "This file is waiting for its virus scan. Try again in a minute."
+                : "This file couldn't be scanned for viruses yet, so it can't be opened.",
+            );
+          }
+        }
         return {
           ok: true,
           value: Object.freeze({ name: found.name, content: new Uint8Array(found.content) }),

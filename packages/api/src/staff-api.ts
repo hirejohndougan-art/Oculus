@@ -931,7 +931,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/ead-imports/:id/original",
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const result = await service.eadImportOriginal(context, request.params.id ?? "");
-        if (!result.ok) return refused(result, reply, log);
+        if (!result.ok) {
+          // Kept in the files store, its scan decides (S-075), as any file's.
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
         return fileReply({
           body: result.value.content,
           size: result.value.content.byteLength,
