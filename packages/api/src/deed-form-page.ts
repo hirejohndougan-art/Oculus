@@ -136,8 +136,7 @@ function conditionNote(template: DeedTemplate, block: DeedBlock): SafeHtml {
 
 function blockHtml(state: DeedFormState, block: DeedBlock, today: string): SafeHtml {
   const name = `a.${block.id}`;
-  const label =
-    block.label ?? (block.text === undefined ? block.id : fill(block.text, state, today));
+  const label = fill(block.label ?? block.text ?? block.id, state, today);
   const required = block.required === true;
   const mark = required ? html` <span class="muted">(required)</span>` : "";
   const described = (state.problems?.[block.id]?.length ?? 0) > 0 ? `p-${block.id}` : undefined;
@@ -226,7 +225,7 @@ ${value(state, name)}</textarea>`,
               value="${multiple ? "on" : o.id}"
               ${checked ? html`checked` : ""}
             />
-            <label for="${id}">${o.label}</label>
+            <label for="${id}">${fill(o.label, state, today)}</label>
           </div>`;
         })}
         ${problemsHtml(state, block.id)}
@@ -320,7 +319,7 @@ export function deedFormPage(
           ${sections.map(
             (section) =>
               html`<section class="panel">
-                <h2>${section.title}</h2>
+                <h2>${fill(section.title, state, today)}</h2>
                 ${section.blocks
                   .filter((b) => shown.has(b.id))
                   .map((b) => blockHtml(state, b, today))}

@@ -201,6 +201,12 @@ export function siteCss(look: Look): string {
     `.muted{color:${color(c.muted)}}`,
     `.site-footer{background:${color(c.footerBackground)};color:${color(c.footerText)};border-top:${rule(look.footer.rule)} ${color(c.border)};padding:${unit(1.25)};font-size:0.9rem}`,
     `.site-footer a{color:${color(c.footerText)}}`,
+    // The deed of gift form (T-067c1): fields, problems beside them, and the honeypot out of sight.
+    `.field{margin:${unit(1)} 0}.field label,.field legend{display:block;font-weight:700}`,
+    `.field input[type=text],.field input[type=email],.field input[type=tel],.field input[type=date],.field textarea,.items input{width:100%;max-width:40rem;box-sizing:border-box;padding:${unit(0.4)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};background:${color(c.inputBackground)};color:${color(c.text)};border-radius:${px(look.shape.corner, 0, 12)}}`,
+    `.problem{color:${color(c.highlight)};font-weight:700}`,
+    ".trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}",
+    `button{background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.6)} ${unit(1.2)};font:inherit;cursor:pointer}`,
     "",
   ].join("\n");
 }
