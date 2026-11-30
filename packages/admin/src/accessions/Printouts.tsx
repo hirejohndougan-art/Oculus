@@ -77,7 +77,7 @@ function refusal(error: unknown) {
 /** Hands the text to the browser as a file to save. */
 function download(text: string, name: string) {
   // The byte order mark lets spreadsheet programs read the file as UTF-8.
-  const blob = new Blob(["﻿", text], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob(["\uFEFF", text], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -178,9 +178,7 @@ export function AccessionRegister() {
               <p>No accessions received in these days.</p>
             ) : (
               <table className={print.register}>
-                <caption className="visually-hidden">
-                  Accessions in the order received
-                </caption>
+                <caption className="visually-hidden">Accessions in the order received</caption>
                 <thead>
                   <tr>
                     {REGISTER_COLUMNS.map((c) => (
@@ -201,9 +199,7 @@ export function AccessionRegister() {
                               {text}
                             </th>
                           ) : (
-                            <td key={REGISTER_COLUMNS[i]}>
-                              {i === 1 ? dayText(text) : text}
-                            </td>
+                            <td key={REGISTER_COLUMNS[i]}>{i === 1 ? dayText(text) : text}</td>
                           ),
                         )}
                       </tr>
@@ -298,34 +294,60 @@ export function ThankYouLetter() {
         </div>
       )}
       <div className={`${print.controls} ${print.screenOnly}`}>
-        <TextInput label="Date" value={letter.date} onChange={(v) => set({ date: v })} />
+        <TextInput
+          label="Date"
+          value={letter.date}
+          onChange={(v) => {
+            set({ date: v });
+          }}
+        />
         <TextInput
           label="Name and address"
           multiline
           value={letter.address}
-          onChange={(v) => set({ address: v })}
+          onChange={(v) => {
+            set({ address: v });
+          }}
           help="One line each, as it goes on the envelope."
         />
         <TextInput
           className={print.wide}
           label="Greeting"
           value={letter.salutation}
-          onChange={(v) => set({ salutation: v })}
+          onChange={(v) => {
+            set({ salutation: v });
+          }}
         />
         <TextInput
           className={print.wide}
           label="Letter"
           multiline
           value={letter.body}
-          onChange={(v) => set({ body: v })}
+          onChange={(v) => {
+            set({ body: v });
+          }}
           help="Leave an empty line between paragraphs."
         />
-        <TextInput label="Closing" value={letter.closing} onChange={(v) => set({ closing: v })} />
-        <TextInput label="Signed by" value={letter.signer} onChange={(v) => set({ signer: v })} />
+        <TextInput
+          label="Closing"
+          value={letter.closing}
+          onChange={(v) => {
+            set({ closing: v });
+          }}
+        />
+        <TextInput
+          label="Signed by"
+          value={letter.signer}
+          onChange={(v) => {
+            set({ signer: v });
+          }}
+        />
         <TextInput
           label="Their title"
           value={letter.signerTitle}
-          onChange={(v) => set({ signerTitle: v })}
+          onChange={(v) => {
+            set({ signerTitle: v });
+          }}
           help="Such as Collections manager. Optional."
         />
         <div className={`${styles.actions} ${print.wide}`}>

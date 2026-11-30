@@ -27,17 +27,11 @@ export function registerOrder(rows: readonly AccessionView[]): Accession[] {
  * included; an empty end is open). A malformed end is ignored rather than
  * hiding everything.
  */
-export function receivedBetween(
-  rows: readonly Accession[],
-  from: string,
-  to: string,
-): Accession[] {
+export function receivedBetween(rows: readonly Accession[], from: string, to: string): Accession[] {
   const day = /^\d{4}-\d{2}-\d{2}$/;
   const lo = day.test(from.trim()) ? from.trim() : "";
   const hi = day.test(to.trim()) ? to.trim() : "";
-  return rows.filter(
-    (a) => (lo === "" || a.receivedOn >= lo) && (hi === "" || a.receivedOn <= hi),
-  );
+  return rows.filter((a) => (lo === "" || a.receivedOn >= lo) && (hi === "" || a.receivedOn <= hi));
 }
 
 /** The deed of gift in words, with the day it was signed when known. */
