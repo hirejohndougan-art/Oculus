@@ -9,16 +9,20 @@
 // would free them while still in use. This file fails the gate when that
 // happens, whatever order the kinds were added in:
 //
-// 1. every table with a SHA-256 column is sorted here (a holder of content,
-//    a log of content events, or neither, with the reason), and the views
-//    and functions of the migrated database name every holder and log;
+// 1. every table with a column named like `sha256`, or a `byte_size`, is
+//    sorted here (a holder of content, a log of content
+//    events, or neither, with the reason and its columns as they were when
+//    it was sorted), and the views and functions of the migrated database
+//    name every holder and log;
 // 2. for each holder, a row of that kind alone keeps a removed content from
-//    the purge, with its copy still on disk afterwards.
+//    the purge, with its copy still on disk afterwards; for each log, a
+//    `placing` event of that kind alone (an upload in flight) does the same.
 //
-// A migration that adds a table with a SHA-256 column fails test 1 until
-// the table is sorted below, and a new holder fails test 2 until `HOLD` can
-// make one of its rows. Against a fresh migrated database and a throwaway
-// files folder (never OCULUS_FILES_DIR). Everything here is invented.
+// A migration that adds such a table, or a column to one sorted as neither,
+// fails test 1 until it is sorted again below; a new holder or log fails
+// until `HOLD` or `PLACING` can make one of its rows. Against a fresh
+// migrated database and a throwaway files folder (never OCULUS_FILES_DIR).
+// Everything here is invented.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -32,15 +36,30 @@ import { INC, makeAs, makeWorld, type World } from "./staff-api.fixtures.js";
 
 /**
  * Tables with a SHA-256 column that hold no stored content and log none of
- * its events, each with why. Anything else with such a column must be in the
- * views and functions.
+ * its events, each with why, and its columns when that was decided: a
+ * migration that adds a column to one (as `in_store` will make EAD imports
+ * holders) must sort it again. Anything else with such a column must be in
+ * the views and functions.
  */
-const NEITHER: Record<string, string> = {
-  file_purge_steps: "the purge's own steps: a step names a content, it doesn't hold one",
-  file_scan_events: "the scans' log: a scan reads a content, it doesn't hold one",
-  file_scans:
-    "a content's scan state, not a copy; an infected one is kept by its own line in stored_content_kept",
-  oculus_migrations: "the hash of a migration file, not of stored content",
+const NEITHER: Record<string, { why: string; columns: string }> = {
+  file_purge_steps: {
+    why: "the purge's own steps: a step names a content, it doesn't hold one",
+    columns:
+      "actor byte_size copy_mtime_ns epoch id kind occurred_at organization_id removal_id sha256",
+  },
+  file_scan_events: {
+    why: "the scans' log: a scan reads a content, it doesn't hold one",
+    columns: "actor failure id kind occurred_at organization_id queued sha256 signature",
+  },
+  file_scans: {
+    why: "a content's scan state, not a copy; an infected one is kept by its own line in stored_content_kept",
+    columns:
+      "attempts failure generation leased_until next_attempt_at organization_id quarantined_at rescan_requested_at scanned_at sha256 signature state updated_at",
+  },
+  oculus_migrations: {
+    why: "the hash of a migration file, not of stored content",
+    columns: "applied_at name sha256",
+  },
 };
 
 /**
@@ -61,6 +80,30 @@ const sha = (b: Buffer): string => createHash("sha256").update(b).digest("hex");
 const bytes = (): Buffer => Buffer.concat([Buffer.from("%PDF-1.7\ninvented "), randomBytes(300)]);
 const ctx = () => ({ organizationId: w.a, actor: actorOf(w.root) });
 
+let accessions = 0;
+
+/** A new invented accession, written as the owner. */
+async function accession(): Promise<string> {
+  const id = randomUUID();
+  accessions += 1;
+  const number = `2026.${String(900 + accessions)}`;
+  const definition = {
+    id,
+    organizationId: w.a,
+    number: { type: "accession_number", value: number },
+    receivedOn: "2026-03-14",
+    method: "gift",
+    deedStatus: "signed",
+    deedSignedOn: "2026-03-20",
+    records: [],
+  };
+  await w.db.execute(sql`INSERT INTO public.accessions
+    (organization_id, id, definition, number_key, created_by, updated_by)
+    VALUES (${w.a}::uuid, ${id}::uuid, ${JSON.stringify(definition)}::jsonb, ${number},
+            ${w.root}::uuid, ${w.root}::uuid)`);
+  return id;
+}
+
 /**
  * For each holder table, the least that makes it hold a content: one row,
  * written as the owner, with no event beside it (so only
@@ -75,46 +118,65 @@ const HOLD: Record<string, (body: Buffer) => Promise<void>> = {
               'application/pdf', 'scan.pdf', 'system:test', date_trunc('milliseconds', now()))`);
   },
   accession_files: async (body) => {
-    const id = randomUUID();
-    const number = `2026.${String(randomBytes(3).readUIntBE(0, 3))}`;
-    const definition = {
-      id,
-      organizationId: w.a,
-      number: { type: "accession_number", value: number },
-      receivedOn: "2026-03-14",
-      method: "gift",
-      deedStatus: "signed",
-      deedSignedOn: "2026-03-20",
-      records: [],
-    };
-    await w.db.execute(sql`INSERT INTO public.accessions
-      (organization_id, id, definition, number_key, created_by, updated_by)
-      VALUES (${w.a}::uuid, ${id}::uuid, ${JSON.stringify(definition)}::jsonb, ${number},
-              ${w.root}::uuid, ${w.root}::uuid)`);
     await w.db.execute(sql`INSERT INTO public.accession_files
       (organization_id, id, accession_id, sha256, byte_size, media_type, original_name,
        created_by, created_at)
-      VALUES (${w.a}::uuid, gen_random_uuid(), ${id}::uuid, ${sha(body)}, ${body.length},
-              'application/pdf', 'deed.pdf', 'system:test', date_trunc('milliseconds', now()))`);
+      VALUES (${w.a}::uuid, gen_random_uuid(), ${await accession()}::uuid, ${sha(body)},
+              ${body.length}, 'application/pdf', 'deed.pdf', 'system:test',
+              date_trunc('milliseconds', now()))`);
   },
 };
 
 /**
- * Public tables with a column whose name holds `sha256`. A log of content
- * events is one with the purge's `touch_failed` column (0049).
+ * For a holder that holds a content only under a condition (EAD originals:
+ * `WHERE in_store`), a row that does NOT meet it. Such a row must be neither
+ * counted nor kept, so the view's condition and the function's stay the same.
  */
-async function hashTables(): Promise<{ name: string; log: boolean }[]> {
-  return await w.db.rows<{ name: string; log: boolean }>(sql`
+const UNHELD: Record<string, (body: Buffer) => Promise<void>> = {};
+
+/**
+ * For each log, a `placing` event of that kind with no row beside it: an
+ * upload in flight, which only the newest event keeps from the purge.
+ */
+const PLACING: Record<string, (body: Buffer) => Promise<void>> = {
+  stored_file_events: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.stored_file_events
+      (organization_id, id, kind, file_id, record_id, sha256, byte_size, actor)
+      VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${otherAsset}::uuid,
+              ${sha(body)}, ${body.length}, 'system:test')`);
+  },
+  accession_file_events: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.accession_file_events
+      (organization_id, id, kind, file_id, accession_id, sha256, byte_size, actor)
+      VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${await accession()}::uuid,
+              ${sha(body)}, ${body.length}, 'system:test')`);
+  },
+};
+
+/**
+ * Public tables with a column named like `sha256`, or with a `byte_size`
+ * (D-180: a table that holds stored content names it by `sha256` and
+ * `byte_size`, as the views need). A log of content events is one with the purge's `touch_failed`
+ * column (0049). `columns` is every column's name, sorted.
+ */
+async function hashTables(): Promise<{ name: string; log: boolean; columns: string }[]> {
+  return await w.db.rows<{ name: string; log: boolean; columns: string }>(sql`
     SELECT c.relname AS name,
            EXISTS (SELECT 1 FROM pg_catalog.pg_attribute m
                    WHERE m.attrelid = c.oid AND m.attname = 'touch_failed'
-                     AND NOT m.attisdropped) AS log
+                     AND NOT m.attisdropped) AS log,
+           (SELECT string_agg(a.attname, ' ' ORDER BY a.attname COLLATE "C")
+            FROM pg_catalog.pg_attribute a
+            WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) AS columns
     FROM pg_catalog.pg_class c
     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'f', 'm')
-      AND EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
-                  WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
-                    AND a.attname LIKE '%sha256%')
-    ORDER BY c.relname`);
+      AND (EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
+                   WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+                     AND a.attname LIKE '%sha256%')
+           OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute a
+                      WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+                        AND a.attname = 'byte_size'))
+    ORDER BY c.relname COLLATE "C"`);
 }
 
 async function holders(): Promise<string[]> {
@@ -229,15 +291,21 @@ afterAll(async () => {
 describe("every kind of stored file is in what the file jobs read (S-077)", () => {
   it("sorts every table with a SHA-256 column: a holder, a log, or neither with its reason", async () => {
     const found = await hashTables();
-    const names = found.map((t) => t.name);
-    // A name in NEITHER or NOT_ONE_SIZE that no table has is a stale entry.
-    for (const name of Object.keys(NEITHER)) expect(names).toContain(name);
     const held = await holders();
+    const logs = found.filter((t) => t.log).map((t) => t.name);
+    // Neither: still there, still the columns it had when it was sorted (a
+    // new column may have made it a holder: sort it again), and not a log.
+    for (const [name, sorted] of Object.entries(NEITHER)) {
+      const table = found.find((t) => t.name === name);
+      expect(table, name).toBeDefined();
+      expect(table?.columns, `${name}'s columns changed: sort it again`).toBe(sorted.columns);
+      expect(table?.log, name).toBe(false);
+    }
     for (const name of Object.keys(NOT_ONE_SIZE)) expect(held).toContain(name);
-    // A holder this file can't make a row of isn't tested below: add it to HOLD.
+    for (const name of Object.keys(UNHELD)) expect(held).toContain(name);
+    // A holder or log this file can't make a row of isn't tested below.
     expect(Object.keys(HOLD).sort()).toEqual(held);
-    // A log is never also listed as neither.
-    for (const t of found) if (t.log) expect(NEITHER[t.name]).toBeUndefined();
+    expect(Object.keys(PLACING).sort()).toEqual(logs);
   });
 
   it("the views and functions name every holder and every log, and nothing else", async () => {
@@ -306,6 +374,52 @@ describe("every kind of stored file is in what the file jobs read (S-077)", () =
       expect(existsSync(store.pathFor(w.a, content)), `${kind}: the copy is still there`).toBe(
         true,
       );
+    }
+  });
+
+  it("a row that doesn't meet its kind's condition is neither counted nor kept", async () => {
+    for (const [kind, unheld] of Object.entries(UNHELD)) {
+      const body = await removedLongAgo();
+      const content = sha(body);
+      await unheld(body);
+      expect(
+        await one<number>(sql`SELECT count(*)::int AS value FROM public.stored_contents
+          WHERE organization_id = ${w.a}::uuid AND sha256 = ${content}`),
+        `${kind} not in stored_contents`,
+      ).toBe(0);
+      expect(
+        await one<boolean>(
+          sql`SELECT public.stored_content_kept(${w.a}::uuid, ${content}) AS value`,
+        ),
+        `${kind} not kept`,
+      ).toBe(false);
+    }
+  });
+
+  it("a placing event of each kind alone (an upload in flight) stops the purge", async () => {
+    const logs = (await hashTables()).filter((t) => t.log).map((t) => t.name);
+    expect(logs.length).toBeGreaterThan(0);
+    for (const log of logs) {
+      const placing = PLACING[log];
+      if (placing === undefined) throw new Error(`PLACING has no event-maker for ${log}.`);
+      const body = await removedLongAgo();
+      const content = sha(body);
+      expect(await candidates(), log).toContain(content);
+
+      const placings = () =>
+        one<number>(sql`SELECT count(*)::int AS value FROM public.stored_content_events
+          WHERE organization_id = ${w.a}::uuid AND sha256 = ${content} AND kind = 'placing'
+            AND byte_size = ${body.length} AND NOT touch_failed AND copy_mtime_ns IS NULL`);
+      const before = await placings();
+
+      await placing(body);
+
+      expect(await placings(), `${log} in stored_content_events`).toBe(before + 1);
+      expect(await candidates(), log).not.toContain(content);
+      const report = await service.purgeFiles({ apply: true });
+      if (!report.ok) throw new Error(report.problem);
+      expect(report.value.trashed.files, log).toBe(0);
+      expect(existsSync(store.pathFor(w.a, content)), `${log}: the copy is still there`).toBe(true);
     }
   });
 });
