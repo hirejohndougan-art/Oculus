@@ -2,6 +2,36 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 16:14 CT — F3 — S-082 Files added to a published asset: held by the approval step
+- Result: built, not reviewed (F3 reviews and merges it next, as John asked at 15:39 CT)
+- What changed: while the approval step is on, a file added to a published asset waits for someone who may publish it (the database writes the hold with the file's row; the public sites, downloads and IIIF leave it out), and taking a public file off waits the same way. Staff routes `GET /api/file-holds` and `POST /api/file-holds/:holdId/approve|reject|withdraw`; the admin's files panel shows waiting files with Approve, Reject and Take back, and says on a published record that added files go on its public site; the share screen says an accepted item follows its home site. Branch autopilot/S-082 (8682e7f3), base main.
+- Decisions: D-181; migration 0132
+- Review: n/a (Stage 2 next)
+- Gate: not run in full; packages/db, service and api tests, the admin's files panel and shares tests, typecheck, lint and Prettier clean
+- Next: S-082's Stage 2 (full review), then the next not-started fix
+## 2026-11-30 16:15 CT — W9 — S-085a System settings: the approval step's switch (Stage 2 review and merge)
+- Result: done (reviewed, fixed, merged)
+- What changed: independent subagent review (no security, data-loss or privacy problems). Fixed: the confirm panel keeps the value it opened with; the page says which organization the step belongs to; the success note reflects the change sent; the System settings intro mentions the password prompt for this change; a misplaced comment in App.tsx. 1 test. Left: focus after the panel closes goes to the page (as FileScans does today).
+- Decisions: none
+- Review: independent subagent; 2 should-fix and 2 minor fixed, 2 minor left
+- Gate: PASS · tests_passing 5942 (main's 5937 plus S-085a's 5) · npm audit clean; after the last merge of main: typecheck, lint, admin tests (286), build and the settings e2e
+- Next: the next branch in dependency order
+
+## 2026-11-30 16:03 CT — W16 — S-089a IIIF routes: one check shared with the download route, and shared items' images (Stage 2 review and merge)
+- Result: done (full review, tests added, merged)
+- What changed: independent subagent review of autopilot/S-089a plus the bug and security checks; no code change needed. One new test in public-api.iiif.test.ts (the home-host branch, a region, the home record withdrawn while the share stands) and a stricter 404 check after a share is taken back. Three notes added to S-089b.
+- Decisions: none (D-136's note from the build stands)
+- Review: safe; two test gaps closed; notes: the tile route's check order, no manifest for shared items, renderings cached under the home organization
+- Gate: PASS · tests_passing 5837 (floor was 5826; an earlier run counted 5738 against a floor of 5743, main's floor having run ahead of the count for a while) · npm audit clean
+- Next: S-089b; the chains waiting on T-066a and T-019d3
+## 2026-11-30 15:44 CT — W14 — T-070 "View public site" button in the admin (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-070 (Chat I's autopilot/T-070, built 2026-11-25, with today's main; D-109, server rule 13). Three hand merges: server.ts (the home page's headers beside the IIIF ones and T-058f's CORS reset), Settings.tsx (the Public site and Password columns both kept), Frame.tsx (the button beside the site lock). No other code change; D-109 corrected.
+- Decisions: D-109 amended (review note for T-080 and T-080f)
+- Review: full. A fresh subagent reviewed the whole diff against today's main: safe, no real finding (the link can only be a checked bare origin, `GET /api/me` gives an address only with a site it already lists, the page answers only `GET`/`HEAD` of `/` on a listed public origin). Own bug and security check: nothing further.
+- Gate: PASS · tests_passing 5935 (was 5920) · npm audit clean. A first run failed in 58 desktop tests that have nothing to do with this branch: this worker's temporary folder was mode 777 without the sticky bit, which S-034c's settings-folder check refuses; with 1777 the gate passes (filed as S-100). The full gate passed on this branch with main as of 15:45 CT (5890 tests); main moved again during the run, and after that last merge (docs only on this side): typecheck and lint of every package, Prettier, and the api and admin tests of the files this change touches passed; the baseline is main's plus this change's 15 tests. Also: the full gate run on main after T-058e's merge (at ff7a4ce6) passed with 5579 tests.
+- Next: T-071 (public sites on the desktop, on T-070), or the next built branch in dependency order
+
 ## 2026-11-30 15:58 CT — W11 — T-067a Online deed form: the decision, and answers and signatures in core (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-067a (W5's autopilot/T-067a with main). Review fixes in `packages/core/src/deed-submissions.ts` (and one in `deed-templates.ts`): only a question's own kind of empty answer; text must show something (invisible characters alone refused); typed signatures only where offered; a drawn stroke must move; own-key lookups, and no block named `constructor` or `prototype`; the reader's limit fits full signatures; `canonicalJson` refuses what JSON can't hold; US numbers with `+1` only. Notes left on T-067b and T-067c1.
