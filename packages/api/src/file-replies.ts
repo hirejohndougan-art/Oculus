@@ -406,13 +406,7 @@ export function oaiPmhReply(xml: string): FileReply {
  * fault, and neither is `session` (its session ended while it ran, S-094b).
  */
 export type FileStreamEnd =
-  | "done"
-  | "client"
-  | "session"
-  | "storage"
-  | "length"
-  | "deadline"
-  | "closing";
+  "done" | "client" | "session" | "storage" | "length" | "deadline" | "closing";
 
 /**
  * What a route destroys a download's stream with once the session it was

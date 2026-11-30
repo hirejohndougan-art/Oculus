@@ -804,8 +804,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
    * long download or upload doesn't hit the idle limit. Once the session is
    * no longer a usable full session (signed out, ended by a manager, the
    * account disabled, the membership removed, past its absolute end, from
-   * this process or another), every transfer of it is stopped. A database
-   * that can't answer for a moment stops nothing.
+   * this process or another), every transfer of it is stopped. Switching
+   * organization is one of those ends, on purpose (D-186): the old
+   * organization's transfers stop with its session. A database that can't
+   * answer for a moment stops nothing.
    */
   interface Watch {
     readonly stops: Set<() => void>;
