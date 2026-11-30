@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:08 CT — W4 (sprint) — T-066c Deed signed: date and who in the change log
+- Result: built, not reviewed (branch autopilot/T-066c, 43ac98f, on autopilot/T-066a)
+- What changed: migration 0078 `accession_deed_events` (trigger-written, append-only: each deed status or signing-day change, who and when); `deedHistory` and `GET /api/accessions/:id/deed-history`; the item's deed panel shows who marked the deed signed and when.
+- Decisions: D-134
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); deed, files and accessions tests passed, typecheck and lint clean
+- Next: T-066b once T-073 is merged. For John: nothing new.
+
 ## 2026-11-30 03:07 CT — W1 (sprint) — T-058a Public file reads
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: split T-058 into T-058a to T-058e. Branch autopilot/T-058a (to e822569): migration 0076 `public_record_files` for the public reader; a published digital asset's reply lists the files it serves (ID, URL, size, sniffed type, never the name) and `GET /records/:id/files/:fileId` sends one full size as a download, after the record's public output reads, by the staff side's scan rules, with per-address stream limits (`StreamCounter`, moved out of staff-api.ts).
