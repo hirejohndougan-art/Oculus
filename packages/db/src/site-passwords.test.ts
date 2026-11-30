@@ -7,6 +7,9 @@
 // address and password is invented (example.org is reserved, RFC 2606).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  MAX_CONCURRENT_HASHES,
+  MAX_QUEUED_HASHES,
+  hashPassword,
   newOrganizationId,
   newSiteId,
   siteThrottleKey,
@@ -161,6 +164,25 @@ async function member(organizationId: OrganizationId, siteId: SiteId | null): Pr
   return userId;
 }
 
+/** Dates every time of the person's full sessions back by `seconds` (as the owner). */
+async function ageSessions(q: Queryable, userId: UserId, seconds: number): Promise<void> {
+  await q.execute(sql`ALTER TABLE public.sessions DISABLE TRIGGER sessions_check_change`);
+  await q.execute(sql`ALTER TABLE public.sessions DISABLE TRIGGER zzzz_sessions_keep_identity`);
+  await q.execute(sql`
+      UPDATE public.sessions SET password_at = password_at - make_interval(secs => ${seconds}),
+        signed_in_at = signed_in_at - make_interval(secs => ${seconds}),
+        created_at = created_at - make_interval(secs => ${seconds}),
+        rotated_at = rotated_at - make_interval(secs => ${seconds}),
+        second_step_at = second_step_at - make_interval(secs => ${seconds}),
+        expires_at = expires_at - make_interval(secs => ${seconds}),
+        last_seen_at = last_seen_at - make_interval(secs => ${seconds})
+      WHERE user_id = ${userId}::uuid AND stage = 'full'`);
+  await q.execute(sql`ALTER TABLE public.sessions ENABLE ALWAYS TRIGGER sessions_check_change`);
+  await q.execute(
+    sql`ALTER TABLE public.sessions ENABLE ALWAYS TRIGGER zzzz_sessions_keep_identity`,
+  );
+}
+
 /** A full session; `passwordAgo` seconds dates the password back (as the owner). */
 async function session(
   userId: UserId,
@@ -184,25 +206,7 @@ async function session(
     source: "10.72.1.1",
   });
   if (!r.ok) throw new Error(JSON.stringify(r));
-  if (passwordAgo > 0) {
-    await db.transaction(async (q) => {
-      await q.execute(sql`ALTER TABLE public.sessions DISABLE TRIGGER sessions_check_change`);
-      await q.execute(sql`ALTER TABLE public.sessions DISABLE TRIGGER zzzz_sessions_keep_identity`);
-      await q.execute(sql`
-        UPDATE public.sessions SET password_at = password_at - make_interval(secs => ${passwordAgo}),
-          signed_in_at = signed_in_at - make_interval(secs => ${passwordAgo}),
-          created_at = created_at - make_interval(secs => ${passwordAgo}),
-          rotated_at = rotated_at - make_interval(secs => ${passwordAgo}),
-          second_step_at = second_step_at - make_interval(secs => ${passwordAgo}),
-          expires_at = expires_at - make_interval(secs => ${passwordAgo}),
-          last_seen_at = last_seen_at - make_interval(secs => ${passwordAgo})
-        WHERE user_id = ${userId}::uuid AND stage = 'full'`);
-      await q.execute(sql`ALTER TABLE public.sessions ENABLE ALWAYS TRIGGER sessions_check_change`);
-      await q.execute(
-        sql`ALTER TABLE public.sessions ENABLE ALWAYS TRIGGER zzzz_sessions_keep_identity`,
-      );
-    });
-  }
+  if (passwordAgo > 0) await db.transaction((q) => ageSessions(q, userId, passwordAgo));
   return r.token;
 }
 
@@ -485,6 +489,112 @@ describe("unlocking a site", () => {
     });
     expect(theirs.ok).toBe(true);
     expect((await eventsOf(siteId)).filter((e) => e.kind === "unlock_failed")).toHaveLength(5);
+  });
+
+  it("gives the try back when the password couldn't be checked (busy)", async () => {
+    const { organizationId, siteId } = await place();
+    ok(
+      await setSitePassword(db, await session(admin, organizationId), {
+        organizationId,
+        siteId,
+        password: SITE_PASSWORD,
+      }),
+    );
+    const person = await member(organizationId, siteId);
+    const token = await session(person, organizationId);
+    // The password queue fills the moment the try has been counted
+    // (`takeAttempt`'s transaction starts with a statement, not a read).
+    let flood: Promise<string>[] | undefined;
+    const busyAfterCounting: Database = {
+      rows: (query) => db.rows(query),
+      execute: (query) => db.execute(query),
+      close: () => db.close(),
+      transaction: async (work) => {
+        const seen = { first: true, counting: false };
+        const result = await db.transaction((tx) =>
+          work({
+            rows: (query) => {
+              seen.first = false;
+              return tx.rows(query);
+            },
+            execute: (query) => {
+              if (seen.first) seen.counting = true;
+              seen.first = false;
+              return tx.execute(query);
+            },
+          }),
+        );
+        if (seen.counting && flood === undefined) {
+          flood = Array.from({ length: MAX_CONCURRENT_HASHES + MAX_QUEUED_HASHES }, () =>
+            hashPassword("filling the queue for a test"),
+          );
+        }
+        return result;
+      },
+    };
+    const r = await unlockSite(busyAfterCounting, token, { siteId, password: SITE_PASSWORD });
+    expect(r).toMatchObject({ ok: false, code: "busy" });
+    await Promise.all(flood ?? []);
+    const counters = await db.rows<{ failures: number }>(sql`
+      SELECT failures FROM public.sign_in_throttles
+      WHERE key IN (${siteThrottleUserKey(siteId, person)}, ${siteThrottleKey(siteId)})`);
+    expect(counters.map((c) => c.failures)).toEqual([0, 0]);
+    expect(await eventsOf(siteId)).toEqual([{ kind: "password_set", version: 1, actor: admin }]);
+    // The same token still works, and unlocks once the queue has room.
+    expect((await unlockSite(db, token, { siteId, password: SITE_PASSWORD })).ok).toBe(true);
+  }, 120_000);
+
+  it("answers no_session when the session ends as the unlock is recorded", async () => {
+    const { organizationId, siteId } = await place();
+    ok(
+      await setSitePassword(db, await session(admin, organizationId), {
+        organizationId,
+        siteId,
+        password: SITE_PASSWORD,
+      }),
+    );
+    const person = await member(organizationId, siteId);
+    const token = await session(person, organizationId);
+    const id = await sessionId(token);
+    // The session reaches its end after the token's rotation and before the
+    // unlock's row: the unlock transaction is the one that starts with two
+    // reads (the version, the rotation). The clock can't be moved, so the
+    // session's times are, in that transaction.
+    let ended = false;
+    const endedMeanwhile: Database = {
+      rows: (query) => db.rows(query),
+      execute: (query) => db.execute(query),
+      close: () => db.close(),
+      transaction: (work) =>
+        db.transaction((tx) => {
+          let reads = 0;
+          let startedWithRead: boolean | undefined;
+          return work({
+            rows: (query) => {
+              startedWithRead ??= true;
+              reads += 1;
+              return tx.rows(query);
+            },
+            execute: async (query) => {
+              startedWithRead ??= false;
+              if (startedWithRead && reads >= 2 && !ended) {
+                ended = true;
+                await ageSessions(tx, person, 400 * 24 * 60 * 60);
+              }
+              return tx.execute(query);
+            },
+          });
+        }),
+    };
+    const r = await unlockSite(endedMeanwhile, token, { siteId, password: SITE_PASSWORD });
+    expect(ended).toBe(true);
+    expect(r).toEqual({ ok: false, code: NO_SESSION.code, message: NO_SESSION.message });
+    // Nothing of the unlock was kept: no row, no new token, no "unlocked" event.
+    expect(
+      await db.rows(sql`
+        SELECT 1 FROM public.session_site_unlocks WHERE session_id = ${id}::uuid`),
+    ).toHaveLength(0);
+    expect((await eventsOf(siteId)).map((e) => e.kind)).toEqual(["password_set"]);
   });
 
   it("lets the cleanup forget old site counters by their own rules", async () => {

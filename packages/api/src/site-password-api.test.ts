@@ -216,6 +216,11 @@ describe("unlocking a site over HTTP", () => {
       });
       expect([r.status, r.json]).toEqual([404, { error: "not_found" }]);
     }
+    // Nor does the list of locked sites name A1 (it has a password since
+    // the test above) to someone who can't open it.
+    expect((await call("GET", "/api/site-locks", { token: session.token })).json).toEqual({
+      locked: [],
+    });
     const open = await call("POST", `/api/sites/${w.a2}/unlock`, {
       token: session.token,
       body: { password: SITE_PASSWORD },

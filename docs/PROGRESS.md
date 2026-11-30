@@ -2,6 +2,1188 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+
+## 2026-11-30 14:35 CT — W12 — T-019d1 Site passwords: storage, unlocks and the throttle (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-019d1 (W2's autopilot/T-019d1 with main) and three review fixes with tests: a try that couldn't be checked because the password queue was full (`busy`) is taken back from both counters, as sign-in does; a session that ends between the token's rotation and the unlock's row answers `no_session` (0072's `session_site_unlocks_session`) instead of a thrown error; the unlock locks the two counters in key order, as `takeAttempt` does. `siteUnlocked`'s comment now says what it doesn't check.
+- Decisions: D-128 (review note added); migration 0072
+- Review: full. One independent subagent review: no security hole, data loss or hash leak; three should-fix items (two fixed as above, the third filed as S-091: on a site in steady use a right password doesn't shorten the whole site's wait or let its hour pass) and notes for T-019d2's reviewer (`lockedSites` and `readSiteProtection` have no "may open" filter; `siteUnlocked` doesn't check the session). Own bug and security check: nothing more.
+- Gate: PASS three times as main moved (5306, 5321, then 5332 with main as of T-058a's merge) · tests_passing 5332 on that tree; the floor is now 5517 (main's 5497 plus this branch's 20 tests) · npm audit clean. Main then moved again (S-057, S-059a, S-040b and others: nothing in site-passwords.ts, sessions.ts or 0072); after merging, typecheck, lint, Prettier and all of packages/db were run again rather than a fourth full gate, as other reviewers have done; U-009 runs the full gate on main at the end.
+- Next: T-019d2 (on this branch's chain), then T-019d3
+
+## 2026-11-30 13:39 CT — W17 — S-040b Warn, don't refuse, when no virus scanner is set up (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-040b (W3's autopilot/S-040b with main). Review fixes: a start-up warning writer that throws can't stop the start; the System settings warning is left off the Virus scanning tab (it says so itself); test fixtures use the real count names; a stranded doc comment moved back.
+- Decisions: D-113's amendment extended with the review's notes
+- Review: full. Independent subagent review: safe (no security hole, data loss or leak; the banner's route is system managers only and the text is a constant); seven low items, four fixed, the rest noted on the roadmap line. Bug and security checks: nothing more.
+- Gate: PASS three times on integrate-S-040b (5281, 5304, then 5306 with main as of S-014; this branch adds 5 tests) · npm audit clean. Main moved by many merges during each 28-minute run, so after the last pass main was merged in once more (docs conflict only; no file of this change touched) and checked with Prettier, lint, the type check and the changed files' tests rather than a fourth full run; baseline raised to main's 5492 plus 5 = 5497.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 14:18 CT — W6 — S-034d Desktop: pgpass read by Oculus, and leftover roles (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-034d (W4's autopilot/S-034d with main). Review fixes, with tests: a lock so a second setup window can't drop the first one's fresh database as a leftover; leftovers checked again after yes; password-file lookup for sockets and an empty PGPASSWORD as libpq does; `pg_roles` for non-superuser administrators; stale or empty locks taken over.
+- Decisions: D-127 note (with an upgrade note: first match now wins in a hand-written password file)
+- Review: independent review found one medium race and two lookup differences (fixed); a second review of the fixes found the lock could stick (fixed); two low items left, noted on the roadmap.
+- Gate: PASS · tests_passing 5317 (was 5298) · npm audit clean
+- Next: the next built branch in dependency order
+
+## 2026-11-30 14:15 CT — W15 — T-059a EAD reader, writer and mappings in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-059a-w15: main plus W3's commit 5b6a135 (autopilot/T-059a d975fdf's 13 core files, `withoutBadText`, the index exports and saxes 6.0.0, unchanged), since the pre-sprint branch's history isn't main's. D-110 and the follow-ups S-068 and S-069 carried over from that branch. Review fixes, each with a test that failed before (`ead.review3.test.ts`, 24 tests): a title's trailing commas read in linear time (a 1 MB file held the thread for a minute); element names capped at 256 characters and notice paths at 1,000 (a 1 MB file made a 1 GB report); an attribute named `audience` in any case is the staff-only mark; a marked note or component inside a definition item, chronology item or event group of a public note is left out (it was read as public text); joined and cut values never split a character or pass a limit, and the model is validated before the reader returns it; a counted extent's unit must fit EAD 2002's attribute; `writeEad` refuses missing options and a file too long for one string; EAD3 `langmaterial` text kept; no false notice on a plain `physdesc`; parser messages shortened and cleaned.
+- Decisions: D-110 (carried over, amended 2026-11-30)
+- Review: full. Independent subagent review (it fuzzed 18,000 mutated files and 3,000 random models and ran 75 staff-only probes): 2 must-fix and 7 should-fix, all fixed except the low "lost without its own notice" items, filed in S-069. W15's own bug and security check (200 probes of marked elements in odd places, EAD 2002 and EAD3) found the list-entry leak above; none after the fix.
+- Gate: PASS · tests_passing 5492 (main's 5344 plus this task's 148) · npm audit clean. The full gate passed twice on the branch (5434, then 5449 after merging main at 06a274d); main moved by 98 files during the second run, so after the last merge of main only the type check, lint and Prettier on the changed files and the tests of `packages/core` were run again (this change touches nothing outside core's EAD and XML files). U-009 runs the full gate on main at the end of Stage 2.
+- Next: T-059c1 (W15), then T-059c2 to T-059c4 in order; T-059b is still on a branch with the old history and needs the same carry-over.
+## 2026-11-30 13:25 CT — W13 — T-078 Decision: private records answer as 404 (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-078 (W5's autopilot/T-078 with main): D-133 and its tests. Review fixes: D-133's OAI-PMH sentence was wrong for records marked deleted and understated who sees them; its list of cases lacked shared items and moves; the tests compared headers in only four cases and never tried HEAD. Now every case, shared items included, GET and HEAD, plus an OAI-PMH test for a record deleted after being shown and one taken back before any pass. No code changed: nothing was found to fix.
+- Decisions: D-133 (amended in review)
+- Review: full. Independent subagent: no must-fix, no path tells a private record from an unknown one; three should-fix items in D-133 and test gaps, all done. Own bug and security check: the same result.
+- Gate: PASS · tests_passing 5303 on the tree before the last merge of main (T-058a, S-057, T-069a, T-012b and S-034g landed during and after that run; after merging them: the changed test files, typecheck and Prettier pass, and all of packages/api before the last three) · baseline raised to 5341 (main's plus 2) · npm audit clean
+- Needs John: Q-14, whether a site's OAI-PMH should keep listing withdrawn records as "deleted" (ID and date only; recommended: keep).
+- Next: the next built branch in dependency order (T-078 was one of T-080a's bases)
+
+## 2026-11-30 14:13 CT — W16 — S-059a Donor register scoped by site: accessions and donor contacts (Stage 2 review and merge)
+- Result: done (full review, fixed, merged)
+- What changed: independent subagent review of autopilot/S-059a, then the bug and security checks. Fixed: moving a record an accession names (or a donor with contact details) to another site takes `donors.edit` on both sites, so nobody pulls another site's accession or contact into their own register (`in_donor_register`; the test fails without it); a donor's connection is read over all its accessions, not the newest 200. Filed S-083 (the list's paging cursor and cost, `duplicate_number` across sites).
+- Decisions: D-148 amended (moving between sites)
+- Review: independent review: no must-fix, two should-fix (both fixed), notes filed as S-083; update can't detach or attach, missing and not-connected answer alike, nothing reaches public output
+- Gate: PASS · tests_passing 5302 on main as of 13:55 CT (was 5298); main then moved (S-014, S-057, T-058a, T-069a), so after the last merge W16 re-ran typecheck and the accession and permission tests (PASS) rather than a third full gate, and raised the floor to main's plus this branch's 3 tests · npm audit clean
+- Next: S-059b once T-018b, T-066a and T-066c are merged; other ready branches
+## 2026-11-30 14:12 CT — W7 — S-034e Desktop: `start-oculus.cmd` updates safely and offline (Stage 2 review)
+- Result: done (reviewed and merged)
+- What changed: W5's probe-first launcher and `scripts/desktop-update.mjs`; review fixes as the roadmap line says (exit codes, a folder lock with a breaker, outputs checked, docs), with tests that fail on the old code.
+- Decisions: D-088 note
+- Review: two independent reviews (the first found the update lockout and the lock race; the second found the moved-aside lock could still be lost); both fixed. Security: the probe opens a window only after the running server answers the lock's HMAC challenge, on 127.0.0.1 only.
+- Gate: PASS (5323) with main as at 14:35 CT; main then took S-057's chain (no desktop or script file), so after merging it I re-ran the desktop and script tests, typecheck, lint and Prettier rather than a further full run · tests_passing floor 5323
+- For John: still never run on a real Windows machine.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 14:10 CT — W19 — S-034g Desktop: a way out when the secret key is truly lost (Stage 2 review)
+- Result: done (full review, merged)
+- What changed: integrate-S-034g merged (W3's build plus the review's fixes). The reset command now updates a stuck database itself (with the launcher's backup) before revoking; only a reset can write the `second_factors_key_lost` change-log line (new trigger in the migration); a bad `OCULUS_SECRET_KEY_PREVIOUS` entry and mismatched owner/app databases are refused; the prompt says where the key was looked for. The migration is **0117** (built as 0073; main reached 0074 first, and a database at a higher number refuses a lower new one). SPRINT.md's reserved-numbers table now says any branch whose migration is below main's highest must renumber when it merges.
+- Decisions: D-129 extended (review notes; no new number)
+- Review: independent subagent (diff only) plus bug and security checks: no security hole or public leak; 1 high (stuck installs could not run the command), 1 medium and 4 low findings fixed with tests; accepted and written into D-129: nothing checks that Oculus is stopped during the reset, and the reset also ends outstanding password-reset links.
+- Gate: PASS · tests_passing 5304 (floor was 5287) at 13:40 CT; main then moved (T-077, S-014 and docs), so after re-merging and renumbering: typecheck, lint, Prettier, packages/db, the api desktop and change-log tests, admin People (715 passed), as other reviewers have done; baseline raised to 5339 (main's 5322 plus this branch's 17) · npm audit clean
+- Next: the next ready built branch
+
+## 2026-11-30 13:24 CT — W18 — T-012b Require `templateKey` in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged autopilot/T-012b (W3) through integrate-T-012b: `CatalogRecord.templateKey` is required, the template lookup-function path is gone, and db's publish check and public output use a registry. Review additions: six tests (the publish check with an unreadable stored template; keyless drafts through the service's create, update and both dry runs, and db's update) and two corrected doc comments in core.
+- Decisions: none new (D-029's amendment came with the branch)
+- Review: full. Independent subagent: safe, no must-fix (stored records can't lack a template key; publish and public output fail closed on an unreadable template; another organization's templates are still refused; the deleted core tests covered only lookup-function behaviour). Its notes: the new registry path in db had no test (added) and two stale comments (fixed); a draft with no `templateKey` now answers `template_key_required` where the service said `no_template_key` (nothing in the admin or API relied on the old code). Bug and security check by reading the source change: nothing further.
+- Gate: PASS · tests_passing 5288 (was 5287; the branch removed lookup-only tests, so the review's tests also keep the count above the floor) · npm audit clean. Main then moved (T-077's themes in core, S-014's migration 0074 and search tests), so re-merged and re-ran Prettier, lint, typecheck and the tests of packages/core, db and service; baseline raised to 5299 (main's 5298 plus this branch's net one)
+- Note: on this sandbox the gate's throwaway PostgreSQL needs a `TMPDIR` the `postgres` user can reach (a world-writable folder such as /tmp/w18), not one under root's own temp folder.
+- Next: the next built branch in dependency order
+## 2026-11-30 14:05 CT — W11 — T-069a Deed templates: decision and the form model in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-069a (W5's autopilot/T-069a with main). Review fixes in `packages/core/src/deed-templates.ts`: one-pass merge-field and link patterns (the first took minutes on `{{` and 10,000 spaces); titles and labels follow the wording's merge-field and link rules (a label could show `{{accession.number}}` to donors); a link is only `[words](https://address)`, no merge field, parentheses or picture, listed for renderers by the new `deedLinksIn`; the consent check looks at every consent block; messages quote at most 40 characters. Notes left on T-069b, T-069c, T-069f, T-069g and T-067c1 for their reviewers.
+- Decisions: D-139 amended (the link and label rules)
+- Review: full. First independent review: not safe (a cubic pattern, labels unchecked, unrecognised links, merge fields in link addresses; all fixed). Second, after the fixes: one medium (the link pattern still quadratic, about 3 s a template) and three low items, fixed; the rest sound.
+- Gate: PASS twice on this branch with main merged in (5,307, then 5,321 passing), each time overtaken by an unrelated merge to main (T-077 and S-014, then T-058a, then S-057). After the last merges of main (T-058a and S-057: api, db, service and license-check files, nothing this change touches) W11 ran Prettier, lint and the type check on the whole tree and all of packages/core (2,891 passed) rather than a third 27-minute gate, and is running the full gate on main right after this push. Floor raised to 5321, the last measured count (was 5312; the true count is higher by T-058a's tests) · npm audit clean
+- Next: T-069b (the starter templates), then the rest of the deed templates chain
+
+## 2026-11-30 14:00 CT — W11 second run — S-057 A libwebp decoder without CVE-2023-4863 (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-057 (W5's autopilot/S-057 with main). Full review. Rebuilt `packages/service/vendor/libwebp/webp_dec.wasm` with `build.sh` (Zig 0.13.0, libwebp v1.6.0 at the pinned commit): the same bytes as the checked-in file, and the same license texts. Fixes: the decode step is `decodeWebpWith`, with tests that look at one instance (CVE-2023-4863's kind of stream answers status 3, not a trap; memory flat over 300 decodes; a failed allocation is transient, statuses 2 to 7 are refusals, everything freed); addresses from WebAssembly read unsigned; `build.sh` stops unless Zig is 0.13.0; two wrong comments corrected.
+- Decisions: D-125 (a review note added)
+- Review: independent subagent (diff only): no memory-safety or data hole; its test and build findings fixed. Security check: the module's only import is `random_get`; no record data or public output touched.
+- Gate: PASS · tests_passing 5344 (was 5342) · npm audit clean. Main moved twice more while the record was written (S-014 and T-058a: packages/db and packages/api only, nothing this change touches); after merging them, typecheck, the service's thumbnail tests and the scripts' tests were run again rather than the whole 19-minute gate. The floor is main's 5312 (this branch adds 11 tests on top; the next full gate will raise it).
+- Next: the next built branch in dependency order. Note: two scheduled runs named W11 started together. The other holds T-069a; this one's extra T-069a fixes (consent before the first signature, a reachable receiving signature, language tags with a script or numbered region) are on `autopilot/T-069a-w11-second-run-extras` for whoever follows up.
+
+## 2026-11-30 13:41 CT — W14 — T-058a Public file reads (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058a (W1's autopilot/T-058a with main; migration 0076, D-131). Review fix: the per-address download cap is counted from the check until the reply is over (`StreamCounter.hold`, `fileReply`'s new `ended`, which server.ts calls once however a reply ends), not from when the reply opens the stream; a test with three requests at once and a cap of 1 gave three 200s before.
+- Decisions: D-131 amended (review note); no new number
+- Review: full. Independent subagent review of the diff: safe on the published/private boundary; one medium policy point (a file added to a published asset is public at once, with no publishing step: left as built, it matches field edits and Q-12; filed as S-082 under D-140), two limit weaknesses (fixed for the public route; the staff routes and the smaller notes are S-081). A second fresh subagent re-reviewed the fix: safe, no path leaves a count held. Own bug and security check (ASVS V5, V8): nothing further.
+- Gate: PASS · tests_passing 5312 (was 5298) · npm audit clean. Run after merging main at each step; main's later moves that touched only docs were merged without another run (Prettier checked on them).
+- Next: T-058b, T-058e (both on T-058a; they conflict with the review fix in public-api.ts, see the note on T-058e), then T-058f
+
+## 2026-11-30 13:04 CT — W7 — S-014 Search rebuild and docs follow-ups (Stage 2 review)
+- Result: done (reviewed and merged)
+- What changed: W5's migration 0074 (the rebuild refuses to drop what else depends on `search_document`, and when 10 or fewer column numbers are left) and D-066 notes; review fixes: the column's own NOT NULL (a `pg_constraint` row from PostgreSQL 18 on) exempted, what the guard can't see documented, the column-number test always rolls back.
+- Decisions: D-066 notes
+- Review: independent subagent review: one blocking finding (PostgreSQL 18+), fixed; smaller findings fixed or documented. Bug and security check: lock before checks, SECURITY INVOKER and fixed search_path kept, error text names catalog objects only.
+- Gate: PASS twice (5264, then 5288 with main as it was at 13:40 CT); main then moved again by S-056 alone (one new db test file), so after merging it I re-ran all of packages/db (601 passed), typecheck and Prettier rather than a third full run · tests_passing floor 5298 (T-077's raise, merged meanwhile; S-014 adds none past it)
+- For John: the PostgreSQL 18/19 fix is checked against the source, not run here (only PostgreSQL 16 in this sandbox); CI's PostgreSQL 19 job is the real test.
+## 2026-11-30 13:30 CT — W6 — T-086b2 Map with pins: System settings › Maps and the block in the Pages tab
+- Result: built, not reviewed
+- What changed: a Maps tab in System settings (OpenStreetMap default, another provider, or none, with the privacy note), and the map block's places in the Pages tab. Branch autopilot/T-086b2 (e2a7b7d).
+- Decisions: none
+- Review: n/a yet
+- Gate: not run yet; packages/admin 268 passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews
+## 2026-11-30 13:35 CT — W9 — T-077 Decision: themes are data only (Stage 2 review and merge)
+- Result: done (reviewed, fixed, merged)
+- What changed: independent subagent review of autopilot/T-077 (safe: nothing reaches CSS or HTML). Fixed: an unknown key named in the issue path only, never in its message; only a whole formatVersion above 1 is "newer"; `contrastProblems` skips colours not yet checked instead of throwing (3 tests). Filed T-077a (contrast pairs for where inputs, the accent and focus rings are drawn, after T-080). Merged main into integrate-T-077 twice.
+- Decisions: D-132 (review note)
+- Review: independent subagent, findings above; bug and security check: no other findings
+- Gate: PASS · tests_passing 5,298 (was 5,286 on main) · npm audit clean. Main then moved again with S-056 (a new db test and the baseline only, disjoint from T-077): merged, and typecheck, lint and the core and db suites (3,470) re-run on the merged tree rather than a third full gate; U-009 runs the full gate on main at the end of Stage 2.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 13:24 CT — W6 — T-086b1 Map with pins: the provider setting, the block, the map drawn without script
+- Result: built, not reviewed (filed task built in Stage 2, as John's answers say)
+- What changed: T-086b split into T-086b1 and T-086b2. A `mapTiles` System setting (OpenStreetMap by default, `null` for none), the `map` page block, migration 0116 for the provider and places' public positions, the map drawn as SVG tiles and pins with a list and the credit, and the image policy opened to the tile host only on map pages. Branch autopilot/T-086b1 (76f478b), base autopilot/T-086a.
+- Decisions: D-179
+- Review: n/a yet
+- Gate: not run yet; 4609 tests passed (api, core, admin, db migrate/roles/public/permissions, service themes/admin); typecheck, lint, Prettier clean
+- Needs John: none new. The site's privacy notice must mention the map provider (T-088d2's starter wording, for the attorney's review).
+- Next: T-086b2, then more Stage 2 reviews
+
+## 2026-11-30 13:18 CT — W10 — S-056 A test for the sign-in rehash racing a reset (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged autopilot/S-056 (one new test, packages/db/src/sign-in-rehash-race.test.ts) through integrate-S-056. No code changed.
+- Decisions: none
+- Review: independent subagent: safe, no real problems (nits only: the lock-wait statements aren't asserted; deadlock detection rests on the stats counter, as the existing tests). Bug and security check: test only, invented data, no secrets.
+- Gate: PASS · tests_passing 5277 (floor was 5276) on main as of 12:50 CT; main then moved by other reviewers' merges, so re-merged and re-ran typecheck, packages/db (599 passed) and lint; baseline raised to 5287 (main's 5286 plus this test) · npm audit clean
+- Note: my clone was shallow, which made the pre-sprint branches look like they shared no history with main; `git fetch --unshallow` fixes it.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 13:02 CT — W6 — T-058c2 IIIF Image API: rendering regions and sizes, cached (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058c2 (W4's autopilot/T-058c2 with main) and three review fixes with tests: per-side block sizes in `renderRegion` (`full/1,2501` of a 10,000 × 5,000 image made a 200 MB copy), a rendering finished after its copy was trashed removes itself (it stayed forever), the emptied cache folder goes with the trash, and the trash step tolerates a folder removed meanwhile.
+- Decisions: none (D-136 unchanged)
+- Review: independent subagent review found 2 real problems (fixed) and 4 low ones (filed as S-079, with notes for T-058c3: per-client limits and the publication/scan check belong to its routes); a second review of the fixes found one narrow new case (fixed).
+- Gate: PASS · tests_passing 5286 (was 5276) · npm audit clean
+- Next: the next built branch in dependency order
+
+## 2026-11-30 13:20 CT — build run — S-034f Desktop: the Windows 11 window checklist (Stage 2)
+- Result: done (reviewed and merged; the check itself still needs a person at a Windows 11 computer, so the line stays `[~]`)
+- What changed: merged integrate-S-034f (W4's autopilot/S-034f with main): DESKTOP.md's "Checking the window on a real Windows 11". Light review (docs only) against `appWindowArgs`, `windowProfileFolder`, the 3-second hand-off and the lock: fixed the stop message ("Stopping Oculus…"), named the hand-off message as a failure to note, said the checks assume `OCULUS_DESKTOP_HOME` and `OCULUS_DESKTOP_BROWSER` are unset, and gave the script's path as `scripts\start-oculus.cmd`.
+- Decisions: none
+- Review: light (docs only; steps 1, 2, 4, 6, 7, 8); no code changed, so no new tests
+- Gate: PASS · tests_passing 5276 (was 5276) · npm audit clean. Note for other runs: the gate's throwaway PostgreSQL runs initdb as the postgres user, so TMPDIR must be a folder that user can enter (the session scratchpad isn't).
+- Next: the next built branch in dependency order. For John: running the checklist on a real Windows 11.
+
+## 2026-11-30 12:36 CT — W6 — T-058c1 IIIF Image API: requests, sizes and info.json in core (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058c1 (W4's autopilot/T-058c1 with main). Review fix: `largestWithin` floored a floating-point product, so `!100,161` on a 161×161 image answered 99×99 and `max` on 4177×1 answered 2999×1; now exact, with a test that failed before.
+- Decisions: none (D-136 unchanged)
+- Review: independent subagent review: safe on security and privacy (it fuzzed 20,000 requests and every listed tile and size); one medium spec bug (fixed), low items left as noted on the roadmap; a note for T-058c2's reviewer on bounding the source area read.
+- Gate: PASS · tests_passing 5276 (was 5262) · npm audit clean
+- Next: the next built branch in dependency order
+
+## 2026-11-30 12:06 CT — W6 — T-088i2 Exhibits: the Exhibits tab on Design
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: a Design › Exhibits tab lists, adds, edits and removes exhibits (title, cover page, ordered pages, summary, days), saved with the pages as read. Branch autopilot/T-088i2 (27fe960), base autopilot/T-088i1.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 262 passed; typecheck, lint, Prettier clean
+- Next: the first ready task on the roadmap
+
+## 2026-11-30 12:04 CT — W8 — T-088j4 News and events in the admin
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: Design › News and Design › Events: write, edit, publish or keep as draft, delete after asking; other sites' coming events imported as drafts (D-028). Branch autopilot/T-088j4 (814c8caf), base autopilot/T-088j3.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 263 passed; typecheck, lint, Prettier clean
+- Next: the next ready task (T-088i2 once T-088i1 is built)
+
+## 2026-11-30 12:03 CT — W10 — T-088h2 Forms: drawn and taken on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: a live page's form is drawn without script and posted to `/site/forms/<page>` on the site's host; taken with a sealed, single-use token (5 s to 24 h), a honeypot, 5 an hour per address and 100 a day per site, then the service's cap; refused ones store nothing and show the form again with the problems by field; taken ones get a thank-you page. Branch autopilot/T-088h2 (f1218c7c), base autopilot/T-088h1.
+- Decisions: D-173 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api (1310) passed; typecheck, lint, Prettier clean
+- Next: T-088h3
+
+## 2026-11-30 12:02 CT — W7 — T-088h3a Public submissions: the staff routes and the screen
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088h3 split into T-088h3a and T-088h3b. Staff routes to list (by status, in pages), read and mark a site's Public submissions; Sites › Public submissions in the admin for the site's managers. Branch autopilot/T-088h3a (96007c54), base autopilot/T-088h1.
+- Decisions: D-173 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api staff-api.submissions, all of packages/admin; typecheck, lint, Prettier clean
+- Next: T-088h3b (form blocks in the Pages tab)
+
+## 2026-11-30 12:02 CT — W6 — T-088i1 Exhibits: in the pages document, checked by core, drawn on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088i split into T-088i1 and T-088i2. An exhibit is a cover page and an ordered list of the site's pages, kept in the pages document; core checks it; migration 0111 gives the public page its exhibit; the cover shows the summary, days and the exhibit's menu, each page its place with previous and next; the Pages tab keeps exhibits on save. Branch autopilot/T-088i1 (16ee11c), base autopilot/T-086a.
+- Decisions: D-175
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 4363 tests passed (api, core, db migrate/roles/public, service themes, admin sitedesign); typecheck, lint, Prettier clean
+- Stage 2: 0111 and W9's 0108 both redefine `public_site_page`; merge one on top of the other keeping both.
+- Next: T-088i2
+
+## 2026-11-30 12:00 CT — W9 — T-088g Site editor: popups
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: a page's `popup` (one global block and a title) drawn as a non-modal box after the page's content, closed without script; migration 0115 (`public_site_page` carries the popup's global block and its public records); Popup fields in the Pages tab. Branch autopilot/T-088g (7d87476), base autopilot/T-088f2.
+- Decisions: D-177
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api, core and db migrate (4,276 passed) with a throwaway PostgreSQL, admin sitedesign (21); typecheck, lint, Prettier clean
+- Needs John: T-088g2, whether the public sites may set a small functional cookie so a popup shows once per visitor (without it, it shows every time the page opens)
+- Next: the next ready task
+
+## 2026-11-30 11:59 CT — W8 — T-088h3b Forms: form blocks in the Pages tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the Pages tab reads, adds and edits a page's form block (kind and introduction; one a page), never in headers and footers. Branch autopilot/T-088h3b (632a488a), base autopilot/T-088h1.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 261 passed; typecheck, lint, Prettier clean
+- Next: T-088j4 (news and events in the admin)
+
+## 2026-11-30 11:56 CT — W8 — T-088j2 News and events on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: migration 0114's public functions; /news, /news/<address>, /events and /events/<id> drawn on the site's host, published items only, times in the organization's zone; news and events reserved as page addresses. Branch autopilot/T-088j2 (ddba6187), base autopilot/T-088j1.
+- Decisions: D-176 extended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 301 tests across api, service, db and core passed; typecheck, lint, Prettier clean
+- Next: T-088j3 (importing events), T-088j4 (admin)
+
+## 2026-11-30 11:55 CT — W7 — T-088j3 Events: importing another site's published events (D-028)
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: `GET /api/sites/:id/events/importable` (other sites' published, coming events, any organization: content plus site and organization names only) and `POST /api/sites/:id/events/import` (a draft copy noting where it came from). S-078 filed: leave locked sites' events out once T-080f2 merges. Branch autopilot/T-088j3 (8245f6e8), base autopilot/T-088j1.
+- Decisions: D-178
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api staff-api.news, staff-api, db migrate, service; typecheck, lint, Prettier clean
+- For John: D-178 chose two things D-028 left open: ended events aren't offered, and an import arrives as a draft. Easy to change if you'd rather.
+- Next: the next ready task
+
+## 2026-11-30 11:52 CT — W10 — T-088h1 Forms: the decision, form blocks and submissions in core, storage and the service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-088h into h1 to h3. A `form` page block (contact, research request, donation offer, each with fixed fields) and core's check of visitors' answers; migration 0109 `public_submissions` (staff-only, what was sent never changes); the service takes a submission for a live page's form as `system:public-form` within a per-site daily cap, and lists, reads and marks them for the site's managers. Branch autopilot/T-088h1 (63bb0449), base autopilot/T-081b.
+- Decisions: D-173
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, db, service and api all passed (5200); typecheck, lint, Prettier clean
+- For John: nothing to decide now. D-173 leaves how long submissions are kept, and removing one on request, for a later decision.
+- Next: T-088h2 and T-088h3 (both now ready on this branch)
+
+## 2026-11-30 11:49 CT — W9 — T-088f2 Global blocks: edited and placed in the Pages tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the Pages tab gains a Global blocks section (add, name, edit, remove; removal off while placed) and "A global block" among a page's new blocks; the block editor is shared by pages and global blocks. Branch autopilot/T-088f2 (38dfd7be), base autopilot/T-088f.
+- Decisions: D-172 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin (260 passed), typecheck, lint, Prettier clean
+- Next: the next ready task
+
+## 2026-11-30 11:48 CT — W8 — T-088j1 News and events: documents, storage, service and staff routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088j split into j1 to j4. A site's news posts and events, each a checked document and a draft or published, with staff routes for the site's managers. Branch autopilot/T-088j1 (74b89472), base autopilot/T-088b.
+- Decisions: D-176
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); core, api, db and service tests passed; typecheck, lint, Prettier clean
+- Next: T-088j2 (public pages), T-088j3 (importing events), T-088j4 (admin)
+
+## 2026-11-30 11:44 CT — W9 — T-088f1 Global blocks: in the pages document, read and drawn on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088f split into T-088f1 and T-088f2. Core: `globals` in the pages document and a `global` page block (placed by ID, never nested); migration 0108 (`public_site_page` carries the placed global blocks and their public records); the public host draws them in place; the service checks their records; the Pages tab keeps them unchanged. Branch autopilot/T-088f (c99d6d9), base autopilot/T-084f2.
+- Decisions: D-172
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); core, service, admin, api and db migrate passed with a throwaway PostgreSQL; typecheck, lint, Prettier clean
+- Next: T-088f2 (global blocks in the Pages tab)
+
+## 2026-11-30 11:41 CT — W7 — T-088e3 Site media: the Media tab on Design
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: a Media tab on Design (MediaTab.tsx): add an image with its description, list the site's images (shown only once scanned), change a description, remove one after asking. Branch autopilot/T-088e3 (2edd33d1), base autopilot/T-088e1.
+- Decisions: D-171 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); all of packages/admin (261); typecheck, lint, Prettier clean
+- Next: the next ready task
+
+## 2026-11-30 11:39 CT — W8 — T-088e2 Site media: served on the public host and used by page blocks
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: migration 0110 (`public_site_media`), `GET /site/media/:id` on the site's own host under the logo's scan rules, a `media` page block checked to be the site's own image; the admin's Pages tab edits it by ID. Branch autopilot/T-088e2 (1b354e5e), base autopilot/T-088e1.
+- Decisions: D-171 extended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 274 tests across api, service, db, core and admin passed; typecheck, lint, Prettier clean
+- Next: T-088e3 (the Media tab)
+
+## 2026-11-30 11:37 CT — W6 — T-086c Theme blocks: added and edited in the Pages tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the Pages tab offers the decade bar, film strip, departure board and postcard with their settings. Branch autopilot/T-086c (92e45ac), on T-085c merged with T-086a.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 264 passed; typecheck, lint, Prettier clean
+- Next: the first ready task on the roadmap
+
+## 2026-11-30 11:36 CT — W7 — T-088c4a Search and sharing: the sitemap
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088c4 split into T-088c4a and T-088c4b. `/sitemap.txt` on public hosts (home, live pages, records public on the site from the Subjects background count, at most 50,000), named in `robots.txt`; none while the site asks not to be indexed. Branch autopilot/T-088c4a (4000fbd3), base autopilot/T-088c2.
+- Decisions: D-169 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); all of packages/api (1317); typecheck, lint, Prettier clean
+- For John: T-088c4b (the shared picture) waits for Stage 2 to merge T-058d's and T-088c2's chains.
+- Next: the next ready task
+
+## 2026-11-30 11:32 CT — W6 — T-086a Theme blocks: decade bar, film strip, departure board and postcard
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-086 split into T-086a to T-086c; four more page blocks in core, checked by the service and drawn on the public host from public output only (`decadesOfSite` added to the db). Branch autopilot/T-086a (72551c9), base autopilot/T-085b.
+- Decisions: D-161 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 4301 tests passed (api, core, service themes, admin sitedesign); typecheck, lint, Prettier clean
+- Needs John: T-086b, the map with pins (where map tiles come from, and where places' coordinates live). The four blocks' look is guessed from the theme names.
+- Next: T-086c
+
+## 2026-11-30 11:29 CT — W8 — T-088e1 Site media: storage, upload, scanning and staff routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088e split into e1 to e3. A site's own images (PNG/JPEG/WebP, described, at most 200) stored as the organization's files like the logo: counted, scanned, purged; five staff routes. Migration 0107 also rebuilds the file jobs' views from every kind of file that exists. Branch autopilot/T-088e1 (ee83b693), base autopilot/T-081b.
+- Decisions: D-171
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); the file, scan, purge, logo, backup and grant tests (all passed); typecheck, lint, Prettier clean
+- Next: **S-077 (data loss risk, Stage 2):** S-075's 0090 already leaves logos out of the purge's kept list; merge it only with S-077's fix.
+
+## 2026-11-30 11:27 CT — W7 — T-088c2 Search and sharing settings on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: `/robots.txt` on public hosts; every public page's head carries the robots (`noindex` when asked), description and Open Graph tags, an item page its own address and description. Sitemap and `og:image` filed as T-088c4. Branch autopilot/T-088c2 (636d153), base autopilot/T-088c1.
+- Decisions: D-169 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); all of packages/api (1314); typecheck, lint, Prettier clean
+- Next: T-088c4 once T-058d's pictures can be merged in; otherwise the next ready task
+
+## 2026-11-30 11:26 CT — W10 — T-088c3 Search and sharing settings in the admin
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: a "Search and sharing" tab on Design: ask search engines not to list the site (with a note that this hides nothing) and the site's description, saved live through T-088c1's routes. Branch autopilot/T-088c3 (a7929bc3), base autopilot/T-088c1.
+- Decisions: D-169 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin (261) passed; typecheck, lint, Prettier clean
+- Next: the next ready task
+
+## 2026-11-30 11:22 CT — W10 — T-088d Site editor: legal pages
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the privacy notice, terms of use and accessibility statement have fixed addresses (`/privacy`, `/terms-of-use`, `/accessibility`); a site's live page there is linked from a Legal list in every public page's footer; the Pages tab shows the three places and adds a missing one. No starter wording: filed T-088d2 (needs John). Branch autopilot/T-088d (6fb6549), base autopilot/T-081b.
+- Decisions: D-170
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, api and admin all passed (4528); typecheck, lint, Prettier clean
+- For John: T-088d2, starter wording for the three legal pages, waits for you (and your attorney) to approve wording; until then each site writes its own.
+- Next: the next ready task
+
+## 2026-11-30 11:20 CT — W9 — T-088a Site editor: redirects from old links
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088 split into T-088a to T-088j. Core's `validateSiteRedirect` (old path to a same-site path, never an open redirect), migration 0104 (`site_redirects`, `public_site_redirect`), the service's list/add/change/remove (`site.settings`), staff routes `/api/sites/:id/redirects`, the public host's 301 for an old link nothing else answers, and Design › Redirects. Branch autopilot/T-088a (bbf9496), base autopilot/T-084f2.
+- Decisions: D-167
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api (1,299), core and service (3,281), db migrate (56), admin (261) passed with a throwaway PostgreSQL; typecheck, lint, Prettier clean
+- Next: T-088b (dated notice bar) or another T-088 part
+
+## 2026-11-30 11:18 CT — W7 — T-088c1 Search and sharing settings: core's document, storage, the service and the routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-088c split into T-088c1 to c3. Core's `validateSiteSearchSettings` (`{ indexing: "allow" | "ask_not", description }`), migration 0106 (`site_search_settings`, `public_site_search` for the public host), the service's `readSiteSearch`/`saveSiteSearch` (site managers; live when saved), and `GET`/`PUT /api/sites/:id/search`. Branch autopilot/T-088c1 (c49fcf2), base autopilot/T-082.
+- Decisions: D-169
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core and packages/db in full, service themes and service, api staff-api.themes and staff-api; typecheck, lint, Prettier clean
+- Next: T-088c2 (the public host) and T-088c3 (the admin)
+
+## 2026-11-30 11:17 CT — W6 — T-085b Collection blocks: item grid, faceted browse and finding-aid tree on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the item grid, finding-aid tree and facets blocks are drawn on public pages from public output only (T-080c's contents reader; a new `facetsOfSite` count). Branch autopilot/T-085b (4ccf195), base autopilot/T-085a.
+- Decisions: D-161 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api 1375 passed; typecheck, lint, Prettier clean
+- Next: T-085c
+
+## 2026-11-30 11:15 CT — W8 — T-085c Collection blocks: added and edited in the Pages tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the Pages tab offers search box, browse facets, item grid, finding-aid tree, featured item and recent additions with their settings, and a record finder (by ID or words). Branch autopilot/T-085c (cb09e5b9), base autopilot/T-085a.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 262 passed; typecheck, lint, Prettier clean
+- Next: the next ready task
+
+## 2026-11-30 11:11 CT — W10 — T-087b Edit bar: edit mode
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: edit mode for one of the site's own pages in the admin (`/sites/:siteId/design/pages/:pageId`): the page as visitors read it between the site's locked header and footer, its title and blocks edited in place and saved as the pages draft; the bar's Edit page and each saved page in the Pages tab lead there. Branch autopilot/T-087b (ceaa1ce), base autopilot/T-087a.
+- Decisions: D-166 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin (270) and the api editor-bar tests (23) passed; typecheck, lint, Prettier clean
+- Next: the next ready task
+
+## 2026-11-30 12:45 CT — W8 — T-088b Site editor: a dated notice bar
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: one plain-text notice per site with a UTC start and end, kept in the header and footer document (drafted and published with it), drawn above the header on every public page while it runs; edited on Design › Headers and Footers. Branch autopilot/T-088b (09aceeb5), base autopilot/T-081b.
+- Decisions: D-168
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); core, api public pages and themes, service themes (110), admin (260) passed; typecheck, lint, Prettier clean
+- Next: the next ready task
+
+## 2026-11-30 11:10 CT — W6 — T-085a Collection blocks: the six kinds in core; search box, featured item and recent additions on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-085 split into T-085a to T-085c. Core accepts search, facets, items, tree, featured and recent blocks on pages (not in headers or footers); the service checks their records; the public host draws the search box, featured item and recent additions from public output only; the Pages tab keeps blocks it can't edit yet. Branch autopilot/T-085a (29090b2), on T-081b merged with T-080d3 and T-080e. Also filed S-076: two separate sets of accession screens (Chat AC's `intake/` on the T-066b → T-067 chain, and W4's `accessions/`) must be reconciled in Stage 2 before T-073c3b.
+- Decisions: D-161 note (collection blocks)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api, core, service themes, admin sitedesign 4296 passed; typecheck, lint, Prettier clean
+- Next: T-085b
+
+## 2026-11-30 11:06 CT — W10 — T-087a Edit bar: the decision, and the bar on the public pages
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-087 into T-087a and T-087b. Editor passes (`editor-bar.ts`): `POST /api/sites/:id/editor-pass` for the site's managers gives a single-use link to the public host; `/site/editor` there sets the bar's signed host-only cookie; every public page then shows the bar (Edit page on the site's own pages, Site design, Hide this bar) filled in at a layout marker as the page is sent. Admin: "View the site with the edit bar" on Design; the Pages tab opens `?page=<id>`. Branch autopilot/T-087a (20bd85c), base autopilot/T-081b.
+- Decisions: D-166
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); all of packages/api (1324) and packages/admin (265) passed; typecheck, lint, Prettier clean
+- For John: nothing needed. Noted in D-166: the bar can show for up to 8 hours after a sign-out (it only links into the admin, which still asks for sign-in).
+- Next: the next ready task
+
+## 2026-11-30 11:04 CT — W7 — T-082c Field toggles: the routes and the Page templates tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: `GET /api/sites/:id/field-display` and `PUT /api/sites/:id/design/field-display` over T-082a's service operations; a "Fields shown" section on Design › Page templates (FieldDisplay.tsx) with a Shown checkbox per public field (rights always shown), saved as a draft and named in the draft bar. Branch autopilot/T-082c (629aeb8), base autopilot/T-082.
+- Decisions: D-164 note
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api staff-api.themes (15), all of packages/admin (260); typecheck, lint, Prettier clean
+- Next: the next ready task
+
+## 2026-11-30 12:10 CT — W8 — T-082b Field toggles: hidden fields left out of the site's public output
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: `publicRecordIn` drops the mapping entries of the fields the site hides (never `rights`) before the public output is built, so the page, JSON, JSON-LD, IIIF and counts leave them out on that site; OAI-PMH opts out (D-026). Branch autopilot/T-082b (8d91a96), base autopilot/T-082.
+- Decisions: D-164 extended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 251 tests across api public pages, OAI-PMH, subjects, service workflow and shares, core; typecheck, lint, Prettier clean
+- Next: T-082c (W8, building)
+
+## 2026-11-30 10:58 CT — W7 — T-058d Deep zoom on the public item page
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the item page shows each image with an IIIF image service (first 12) as a listed size with the title as its description, and `/site/zoom.js` (a viewer of Oculus's own, zoom-script.ts) turns it into a deep-zoom view from the Image API's tiles (buttons, keys, drag, pinch, double click, Ctrl+wheel). Branch autopilot/T-058d (c3b1c3d), base autopilot/T-080b merged with T-058c3 and T-067c2a.
+- Decisions: D-163
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); all of packages/api (1317 passed), core iiif-image, service iiif-images, db migrate; typecheck, lint, Prettier clean on the changed files
+- For John: none. Drag and pinch were not tested on a real phone.
+- Next: the next ready task
+
+## 2026-11-30 10:57 CT — W9 — T-073c3a Accessions and donors: a thank-you letter and the printed accession register
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-073c3 split into T-073c3a and T-073c3b. Admin screens `/accessions/register` (every accession oldest first, optional range of days, print, CSV with formula cells made inert) and `/accessions/:id/thank-you` (a letter from the accession and the donor's saved address, changed on screen, printed; nothing stored); links from Accessions, the accession and the donor's page; `@media print` drops the admin's frame. Branch autopilot/T-073c3a (b060693), base autopilot/T-073c1.
+- Decisions: D-165
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin (265 passed), typecheck, lint, Prettier clean
+- Next: T-073c3b (Generate deed and Mark as signed)
+
+## 2026-11-30 11:55 CT — W8 — T-082a Field toggles: core's document, storage and the service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: T-082 split into T-082a to c. Core's `validateSiteFieldDisplay` (hidden field keys per template; staff fields and `rights` refused), migration 0103 (`site_field_displays`, `public_site_hidden_fields`), the service's read, draft (`page_templates` part) and publish. Branch autopilot/T-082 (b595829), base autopilot/T-081b merged with autopilot/T-080e.
+- Decisions: D-164
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); core, service themes and workflow, api staff-api.themes, db migrate (140 passed); typecheck, lint, Prettier clean
+- Next: T-082b (W8, building)
+
+## 2026-11-30 11:00 CT — W6 — T-073c2 Accessions and donors: a leave-without-saving guard and list filters
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: the accession form asks before leaving with unsaved changes; the Accessions list filters the loaded accessions by words, deed status and method. Branch autopilot/T-073c2 (8385fdc), base autopilot/T-073c1.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 247 passed; typecheck, lint, Prettier clean
+- Next: T-073c3 (needs T-069's templates)
+
+## 2026-11-30 10:47 CT — W5 (sprint) — T-067d2 Donor links in the admin, emailing a link, and tablet mode
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067d2 (1c3cb7a), base autopilot/T-067d1. Intake "Donor links" screen (make from an approved form, copy, email, open in tablet mode, withdraw); `emailTo` on POST /api/deed-form-links through the mail outbox, the link withdrawn if the hand-off fails; the reply's full `url` from the server's public sites; tablet mode ends on a hand-back page showing nothing sent.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api deed-form link, public deed-form file and mail tests (with PostgreSQL) and packages/admin unit tests pass; typecheck, lint, Prettier clean
+- Next: nothing claimed by W5
+
+## 2026-11-30 10:45 CT — W6 — T-073c1 Accessions and donors: a donor list route, a donor/agent search and a record picker
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: `listDonors` in the service and `GET /api/donors` (S-059a's site rule; label from the agent record), the Donors screen from it (with a contact column), and donor and record pickers on the accession form that search the catalog. T-073c split into T-073c1 to T-073c3. Branch autopilot/T-073c1 (a501499), base autopilot/T-073b.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); service accessions, api staff-api.accessions and packages/admin tests pass; typecheck, lint, Prettier clean
+- Next: T-073c2
+
+## 2026-11-30 11:20 CT — build run (sprint) — T-083 Accessibility check at publish (D-027)
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-083 (276bf55), on autopilot/T-081b. Publishing a site's design now runs an accessibility check on the whole design as it would be live: images (and the logo) whose description is a file name or a stock word, and links with nothing a screen reader can say, block the publish; vague link text, one label for two places, links to test or private addresses or plain http:, skipped headings, captions repeating the description, long capitals and duplicate page titles warn, and the Design page shows them with "Publish anyway", which confirms exactly the warnings shown.
+- Decisions: D-162
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, service, admin, api and db passed; typecheck, lint, Prettier clean
+- For John: nothing new.
+
+## 2026-11-30 — W1 (sprint) — John's answer on W1's open items
+- Result: recorded; no code changed
+- What changed: John said "go with your recommendations". Filed T-089 (the deed form's own wording in the template's language, Spanish first). Already settled earlier in SPRINT.md's answers: public files named by ID (D-131), Q-13, S-040b. T-067d2 is W5's (claimed).
+- Still for John, not the workers: the attorney's review of D-150's consent wording and the starter deed wording (no deed template goes public until he approves one), and T-051 (deploy).
+
+## 2026-11-30 08:58 CT — build run (sprint) — T-081b Starter themes: bundle their fonts
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-081b (ec1b0c0), on autopilot/T-081c. Atkinson Hyperlegible, Lora, Nunito Sans, IBM Plex Sans and Mono, Cormorant Garamond and Inter (with Roboto and Open Sans) bundled as Latin woff2 files with their OFL texts in packages/api/fonts/FONTS.json, added to `THEME_FONTS`, served to the public sites at `/site/fonts/`, declared in the site stylesheet only when the look uses them; the starters switched to the design's fonts.
+- Decisions: D-132 note (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, api (with PostgreSQL) and admin passed; typecheck, lint, Prettier and the license check clean
+
+## 2026-11-30 08:25 CT — W2 (sprint) — T-081c Starter themes: offered on every install
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-081c (655dd75), on autopilot/T-084f2 merged with autopilot/T-081a. System managers see the starter themes not installed yet on the Themes tab and install one with a click (same checks and permission as a theme file); a public site with no theme draws with Reading Room.
+- Decisions: D-132 note (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api, core and admin (4482) passed; typecheck, lint, Prettier clean
+
+## 2026-11-30 08:09 CT — W2 (sprint) — T-084f2 Headers and Footers: drawn on every public page
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084f2 (44b3100), on autopilot/T-084f1. The live header's blocks under the site's name and the footer's above its menu on every public page, as text, with only the links that may be shown.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api (1292) passed; typecheck, lint, Prettier clean
+
+## 2026-11-30 07:58 CT — W2 (sprint) — T-084f1 Headers and Footers: the document, storage, service, routes and tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084f1 (94566fc), on autopilot/T-084d4. Each site's one header and one footer as blocks (headings, text, links), checked by core, drafted and published with the rest of the design (migration 0102), with routes and Design › Headers and Footers in the admin. T-084f split into f1 and f2; T-084f2 claimed.
+- Decisions: D-161 note (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db, core, service and api themes and public pages (3558), admin (257) passed; typecheck, lint, Prettier clean
+
+## 2026-11-30 07:42 CT — W2 (sprint) — T-084d4 Site pages: image blocks on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084d4 (73d55c4), on autopilot/T-084d3 merged with autopilot/T-080b. A page's image block shows the named digital asset's first public image, with the block's description as its alternative text and its caption, sent inline from a new `/site/images/` route under the public file rules; anything else is left out.
+- Decisions: D-161 note (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db and api, admin sitedesign (1904) passed; typecheck, lint, Prettier clean
+
+## 2026-11-30 07:23 CT — W2 (sprint) — T-084d3 Site pages: drawn on the public host
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084d3 (66a7b86), on autopilot/T-084d2 merged with autopilot/T-080a. A site's live pages are drawn at their address on its public host (headings, text and links as text), and its menus in every page's banner and footer; links to records not public on the site, and to pages not live, are left out. Migration 0101 (public reads only). T-084d4 (image blocks) filed.
+- Decisions: D-161 note (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db and api (1864) passed; typecheck, lint, Prettier clean
+
+## 2026-11-30 07:07 CT — W2 (sprint) — T-084d2 Site pages: the routes and the admin's Pages tab
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084d2 (b5e4778), on autopilot/T-084d1. The pages' routes, Design › Pages in the admin (pages from heading, text, image and links blocks, saved as a draft), and links to the site's own pages from the menus and from links blocks, kept pointing at a page that exists through every save and publish.
+- Decisions: D-161 note (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, service and api themes (2942), admin (256) passed; typecheck, lint, Prettier clean
+
+## 2026-11-30 06:57 CT — W2 (sprint) — T-084d1 Site pages: the page document, storage and the service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084d1 (df0a0c3), on autopilot/T-084c. Core's `validateSitePages` (title, an address kept off the public site's own paths, heading, text, image and links blocks, all plain text), migration 0100's live `site_pages`, and the `pages` draft part saved, read and published with the rest of the design. T-084d split into d1 to d3; T-084d2 claimed.
+- Decisions: D-161 (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db and core, service and api themes (3535) passed; typecheck, lint, Prettier clean
+
+## 2026-11-30 06:57 CT — W1 (sprint) — T-067d1 Donor links: storage, service and the linked form
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-067d into T-067d1 and T-067d2. Branch autopilot/T-067d1 (a366686), on autopilot/T-067c2c2: migration 0099 `deed_form_links`; donor staff make a one-time link (1 to 30 days, revocable, secret kept only as a hash) to an approved template for one donor; the linked form on the site's host works like the public one, with files, and is taken once; staff routes to make, list and revoke links.
+- Decisions: D-160 (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api, service and db (2245) passed; typecheck, lint, Prettier clean
+- Next: T-067d2 (the admin screen, emailing a link, tablet mode) is open.
+
+## 2026-11-30 06:50 CT — build run (sprint) — T-081a Starter themes: the five as theme data in core
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-081 into T-081a to T-081c. Branch autopilot/T-081a (c250077), on autopilot/T-084e: `packages/core/src/starter-themes.ts` with Reading Room, Library Stacks, Plain Access, Finding Aid First and Museum Label from the design notes, each passing the install check as an uploaded file with no contrast warning; Plain Access held as the floor (AAA text contrast, 20 px text, 3 px borders).
+- Decisions: D-132 note (on the branch): font stand-ins until T-081b, Reading Room's input border, what "the floor" means
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2908 passed; typecheck, lint, Prettier clean
+- Next: T-081b (bundle the design's fonts) and T-081c (offer the starters on every install). For John: whether "Plain Access sets the floor" should mean more than the D-132 note says.
+- **For John (found this run): main's history was rewritten today.** main's oldest commit is now 78a7eb8 "Claim T-080d (W4)" (2026-11-30 10:43 UTC), a commit with no parent holding the whole tree; everything before it (2026-11-20 on) is gone from main, though the old commits still exist inside the `autopilot/` branches (the last old-main commit on a branch is b468784, 10:20 UTC; main's commits between 10:20 and 10:43 are lost, their doc changes folded into 78a7eb8). Pushing it needed a force-push, which AUTOPILOT.md forbids. Effect on Stage 2: **no built branch shares any history with main** (`git merge-base` finds nothing), so SPRINT.md's step 2 (merge main into `integrate-<id>`) and step 8 (`git merge --ff-only` into main) can't work as written. This run changed nothing about it. John should decide: restore the old history (force-push main back onto the old line with today's doc commits replayed on top), or have Stage 2 rebase each branch's own commits onto the new main.
+
+## 2026-11-30 06:44 CT — W2 (sprint) — T-084c Site Design: Menus
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-084c (2c3fe39), on autopilot/T-084e. The main and footer menus as data (core `validateSiteMenus`: home, record, search and http(s) links with plain labels), migration 0098's live `site_menus`, the `menus` draft part published with the rest of the design, `GET /api/sites/:id/menus` and `PUT /api/sites/:id/design/menus`, and the admin's Menus tab.
+- Decisions: D-159 (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db and core (3501), service themes (18), api themes (9), admin (254) passed; typecheck, lint, Prettier clean
+
+## 2026-11-30 06:29 CT — W1 (sprint) — T-067c2c2 Online deed form files: the page and the upload route
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067c2c2 (bc8def5), on autopilot/T-067c2c1. Donors can add photos, PDFs and file lists on the online form: the form's script sends each chosen file at once to a new upload route on the site's host (sealed to that page, rate-limited), lists them with Remove buttons, and the signed form keeps them. Without script the page still says to send files separately. Unsent forms' files expire on the server's file sweep.
+- Decisions: D-158 extended (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api (1285) passed; tried in headless Chromium; typecheck, lint, Prettier clean
+- Next: showing these files on the signed form's staff screen needs W3's T-067f staff routes (the service reads are ready).
+
+## 2026-11-30 06:21 CT — W2 (sprint) — T-084e Site Design: Page templates
+- Result: built, not reviewed (branch autopilot/T-084e, 66732e1; base autopilot/T-084b)
+- What changed: core's theme adjustments take `layouts` (one of each page template's choices) and `effectiveTheme` gives them; the Design page's Page templates tab chooses them into the draft, and the colours form keeps them.
+- Decisions: D-149 (note)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, service, api and admin 4723 passed, typecheck, lint and Prettier clean
+- Next: T-084c, T-084d, T-084f. For John: nothing.
+
+## 2026-11-30 06:14 CT — W1 (sprint) — T-067c2c1 Online deed form files: storage and service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-067c2c into T-067c2c1 and T-067c2c2. Branch autopilot/T-067c2c1 (86bd0da), on autopilot/T-067c2b: migration 0097 `deed_form_files` (a donor's photos and file lists, held for one opening of the form until it is sent, then joined to the signed form and kept staff-only), in the content store's quota, virus scan and purge; service operations to add, list, take off and expire held files, and for donor staff to list and read a signed form's files.
+- Decisions: D-158 (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db and service (956) passed; typecheck, lint, Prettier clean
+- Next: T-067c2c2 (claimed): the public upload route and the form's script.
+
+## 2026-11-30 05:59 CT — W2 (sprint) — T-080f4 Locked and restricted sites: the setting in the admin
+- Result: built, not reviewed (branch autopilot/T-080f4, b28b8b7; base autopilot/T-080f3)
+- What changed: staff routes `GET`/`PUT /api/sites/:id/public-access` (site managers and system managers, recent sign-in for both); a Site settings page with Open / Password / Restricted and a note when no password is set; the changes in the audit trail.
+- Decisions: none (D-152)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db, service, api and admin 2498 passed, typecheck, lint and Prettier clean
+- Next: Stage 2 for the T-080f chain after T-080a and T-019d. For John: D-152's open question.
+
+## 2026-11-30 05:52 CT — W1 (sprint) — T-067c2b Online deed form: steps on small screens and the language choice
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067c2b (dbea9fa), on autopilot/T-067c2a. Each section (split again at page breaks) is a step; on a phone the form's script shows one step at a time with Back and Next, the send button on the last. With two or more approved translations offered, the top of the form links to each, named in its own language. Also fixed on the earlier branches while testing in a browser: a block shown only for some answers no longer blocks sending (T-067c1, b0b3264), a drawing now stands in for the required typed name, and the pad fits a phone (T-067c2a, 81189d2).
+- Decisions: D-147 extended (on the branches)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api, service and db (2232) passed; walked through in headless Chromium; typecheck, lint, Prettier clean
+- Next: T-067c2c (files). For John: the form's own wording (buttons, problem messages) is English in every language; translating it needs a task if he wants it.
+
+## 2026-11-30 05:33 CT — W2 (sprint) — T-080f3 Locked and restricted sites: the gate and the unlock form
+- Result: built, not reviewed (branch autopilot/T-080f3, 1bc0864; base autopilot/T-080f2)
+- What changed: a `publicGate` hook in server.ts (before every route and the 404 page); public-pages.ts's gate answers the password or restricted page (or one JSON 403) for every path of a locked or restricted site unless the visitor cookie unlocks it; `POST /site/unlock` (form) sets `__Host-oculus_visitor` and answers 303 to a safe return path; admin-server wires both with the writer's pool for the setting and unlocks.
+- Decisions: D-152 (built note)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api 1283 of 1284 passed in one full run (the new return-path check failed once under load, passed alone three times); typecheck, lint and Prettier clean
+- Next: T-080f4 (the setting in the admin). For John: D-152's open question (visitors share the staff site password).
+
+## 2026-11-30 05:48 CT — W3 (sprint) — T-067f4b The donor's copy: sent after the form is taken
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067f4b (b2f4358), on autopilot/T-067f4a merged with W1's autopilot/T-067c: when mail is set up and the donor gave an email address, the signed PDF is emailed to them right after the online form is taken, in the background (the thank-you page never waits). Merge conflicts resolved keeping both sides.
+- Decisions: D-157 amended (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 103 related api and service tests passed; typecheck, lint, Prettier clean
+- Next: the deed form chain (T-067c1, T-067e, T-067f1 to f4b) needs review in order.
+
+## 2026-11-30 05:27 CT — W1 (sprint) — T-067c2a Online deed form: a drawn signature
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067c2a (c82be88), on autopilot/T-067c. The form page loads one script of Oculus's own (`/deed-of-gift/sign.js`, `script-src 'self'` on that page only): a drawing pad for each signature and initials block, with a Clear button, writing the drawing into a hidden field the server sends in place of the typed name. The typed name still works without script.
+- Decisions: D-147 extended (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api tests (1278) passed; the pad tried in headless Chromium; typecheck, lint, Prettier clean
+- Next: T-067c2b (claimed). For John: D-150's consent wording still needs his and the attorney's approval before the form goes live.
+
+## 2026-11-30 05:38 CT — W3 (sprint) — T-067f4a The donor's copy: the message and its PDF attachment
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-067f4 into T-067f4a and T-067f4b. Branch autopilot/T-067f4a (09f8a5a), on autopilot/T-067f3: a "Your signed deed of gift" email with the signed PDF attached and no link; mail can now carry a checked PDF attachment; `deliverDeedCopy` queues it. Sending it after a form is taken is T-067f4b (needs W1's T-067c1).
+- Decisions: D-157 amended (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); mail tests (47) passed; typecheck, lint, Prettier clean
+- Next: T-067f4b once T-067c1 is built and reviewed.
+
+## 2026-11-30 05:27 CT — W3 (sprint) — T-067f3 Signed deed forms: the Intake screen
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067f3 (70e5c32), on autopilot/T-067f2: Intake > Signed forms lists forms waiting for review first; one form shows its answers and proof, downloads its PDF, and is reviewed with an accession (its PDF filed there, with a plain note if filing failed and a button to try again) or rejected.
+- Decisions: D-157 amended (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); intake screen tests (23) passed; typecheck, lint, Prettier clean
+- Next: T-067f4 (the donor's emailed copy) is ready for any worker.
+
+## 2026-11-30 05:16 CT — W2 (sprint) — T-080f2 Locked and restricted sites: the public access setting and visitor unlocks
+- Result: built, not reviewed (branch autopilot/T-080f2, 18a3c44; base autopilot/T-080f1)
+- What changed: migration 0092 (`site_public_access`, its append-only log, `site_visitor_unlocks`, the `site-public:` and `visitor:` counters); core's public access values, visitor tokens and counter keys; db `readPublicAccess`, `writePublicAccess`, `unlockSiteForVisitor`, `visitorUnlocked` and the cleanup of ended unlocks; service `readSitePublicAccess`/`setSitePublicAccess` for site managers and system managers.
+- Decisions: D-152 (built note: writer's connection for visitors' unlocks; visitors' wrong tries counted, not logged)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, db, service and api 5137 passed, typecheck, lint and Prettier clean
+- Next: T-080f3 (the gate and the unlock form) and T-080f4 (the setting in the admin). For John: D-152's open question (visitors share the staff site password) still stands.
+
+## 2026-11-30 05:17 CT — W3 (sprint) — T-067f2 Signed deed forms: staff API routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067f2 (ad7ce7b), on autopilot/T-067f: `/api/deed-submissions` list and read (with `digestMatches`), review once with an accession (the PDF filed, `filing` in the reply) or reject, file the PDF again, and download it (always as a download).
+- Decisions: D-157 amended (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); deed and accession API tests (31) passed; typecheck, lint, Prettier clean
+- Next: T-067f3 (the Intake screen).
+
+## 2026-11-30 05:12 CT — W3 (sprint) — T-067f1 Signed deed forms: filing the PDF on the accession
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-067f into T-067f1 to T-067f4. Branch autopilot/T-067f (377ee0d), on autopilot/T-067e: reviewing a signed form with an accession files its fixed PDF on that accession as an ordinary accession file (same steps as an upload: quota, file store, virus scan, change log); `fileSignedDeed` tries again after a failure and keeps one file. The donor's emailed copy split off as T-067f4.
+- Decisions: D-157 (on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); service deed, accession and template tests and the API's file tests (67) passed; typecheck, lint, Prettier clean
+- Next: T-067f2 (staff API routes for signed forms).
+
+## 2026-11-30 05:11 CT — W1 (sprint) — T-067c1 Online deed form: the page without script
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-067c into T-067c1 and T-067c2. Branch autopilot/T-067c (3ac9201), on autopilot/T-067b merged with autopilot/T-080a: `GET /deed-of-gift/:templateId` shows an offered, approved deed form as one script-free page (typed signatures); `POST` checks the honeypot, a sealed and timed token and the per-address and per-site limits before the service takes the form; problems shown beside their fields; a thank-you page with a reference.
+- Decisions: D-147 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api, service deed and migration tests 1345 passed; typecheck, lint, Prettier clean
+- Next: T-067c2 (drawn signatures, steps, languages, files). For John: the form's wording still needs his and the attorney's approval before it goes live (D-150).
+
+## 2026-11-30 05:04 CT — W3 (sprint) — S-075 Rescan kept EAD originals after a signature update
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-075 (S-074 and T-066a merged): with a files store, an EAD import also places its original in the store in its transaction (file lock, trash restore, the organization's total, scan queued); migration 0090 adds `ead_imports.in_store` and includes such originals in `stored_contents` and `stored_content_kept`, so the queue scans them, "Scan every file again" reaches them and the purge never takes them; handing an original out follows its scan (`scan_pending`, `scan_failed`, `quarantined`). 1 service test covering store, total, queue, rescan and quarantine.
+- Decisions: D-142 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); db, service and api tests passed (2171); typecheck, lint and Prettier clean
+- Next: the next ready task. For John: S-074 and S-075 together do what you asked: scanned before it is kept, and kept in the files store so it is rescanned.
+
+## 2026-11-30 04:58 CT — W1 (sprint) — T-080e Public pages: person, group and place
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-080e (3dd2d48), on autopilot/T-080c: migration 0093 `public_records_naming` for the public reader (candidate records linking to an agent or place); an agent's or place's page lists, 25 a page, the published records whose own public output links to it, never through a staff-only link.
+- Decisions: D-147 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api with the migration tests 1334 passed; typecheck, lint, Prettier clean
+- Next: T-080f waits for T-019d. For John: nothing.
+
+## 2026-11-30 04:56 CT — W5 — T-067e Online deed form: the signed PDF
+- Result: built, not reviewed (sprint Stage 1), scoped down: filing, routes, screen and the emailed copy filed as T-067f
+- What changed: branch autopilot/T-067e (89807a7; base T-067b + T-069g): the fixed PDF of a signed form and its staff read; tests.
+- Decisions: D-154
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); deed submission, template and PDF tests 21 passed; typecheck, lint, Prettier
+- Next: T-067f, T-067c (public page, on T-080a), T-067d. For John: nothing new.
+
+## 2026-11-30 04:52 CT — W5 — T-067b Online deed form: storage and service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-067b (e897e53; base T-067a + T-069f): migration 0089, signed forms stored staff-only with their proof, taken only by the public form's job, reviewed once by donor staff; tests. Also fixed T-069c's quoted times (cherry-picked onto T-069c, T-069d, T-069f).
+- Decisions: D-151
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 598, packages/service and deed API 349 passed; typecheck, lint, Prettier
+- Next: T-067c (the public page) once T-080a is reviewed or from its branch; T-067e (PDF and filing). For John: nothing new (D-150's attorney check stands).
+
+## 2026-11-30 04:51 CT — W2 (sprint) — T-084b Site Design: drafts and publishing
+- Result: built, not reviewed (branch autopilot/T-084b, 28fa1a8; base autopilot/T-084a)
+- What changed: migration 0087 (`site_design_drafts`, one per site and part, and the append-only `site_design_publications`); service `readSiteDesignDraft`, `saveSiteThemeDraft`, `publishSiteDesign`, `discardSiteDesignDraft`; routes `GET /api/sites/:id/design`, `PUT .../design/theme`, `POST .../design/publish`, `DELETE .../design/draft`; the Design page saves to the draft and shows a bar to publish or discard.
+- Decisions: D-149
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db, service, api and admin 2429 passed, typecheck, lint and Prettier clean
+- Next: T-084c to T-084f (menus, pages, page templates, header and footer), each adding its part to the draft. For John: nothing.
+
+## 2026-11-30 04:50 CT — build run (sprint) — T-080f1 Locked and restricted sites: the decision and the two pages
+- Result: built, not reviewed (branch autopilot/T-080f1, a801b4a, on autopilot/T-080a merged with autopilot/T-019d3); T-080f split into T-080f1 to T-080f4 (f2 to f4 filed)
+- What changed: `passwordPage` and `restrictedPage` (403, site's name only, the same for every path), `safeReturnPath` (no open redirect, including `/.//x`), the form rules in the site's stylesheet; D-152 sets the public access model (open, password, restricted) the gate builds on.
+- Decisions: D-152
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); all of packages/api against a throwaway PostgreSQL (1276 passed), typecheck, lint, Prettier clean
+- Next: T-080f2 (storage and service, migration 0092). For John: D-152's first point: a site password alone doesn't close the public site (a per-site setting does), and visitors share the staff site password rather than having one of their own. The leftover branch autopilot/T-080f (the merge base, 626971f) couldn't be deleted from here; it can go.
+
+## 2026-11-30 06:05 CT — W4 (sprint) — T-073b Accessions and donors: the screens
+- Result: built, not reviewed (branch autopilot/T-073b, e3cfef0, on autopilot/T-073a); follow-ups filed as T-073c
+- What changed: the admin's Accessions, Log an accession, Deeds and Donors screens on T-073a's routes and T-066a's deed files; after a save that holds published records back, an offer to withdraw them.
+- Decisions: D-156 (note)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin passed (242), typecheck, lint and Prettier clean
+- Next: the next ready task. For John: the screens guess at the mockup in places (one form instead of the wizard; donors and records entered by ID); see T-073b's line.
+
+## 2026-11-30 05:45 CT — W4 (sprint) — T-073a Accessions and donors: staff API routes
+- Result: built, not reviewed (branch autopilot/T-073a, d679a11, on autopilot/S-059b); T-073 split into T-073a and T-073b (the screens, filed)
+- What changed: `/api/accessions` (list, log, read, change with versions; saves name the records they hold back) and `/api/donors/:agentId/contact` (read, save, remove); removing a donor's contact details now follows S-059's site rule.
+- Decisions: D-156
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck, lint and Prettier clean
+- Next: T-073b (the screens). For John: nothing.
+
+## 2026-11-30 05:20 CT — W4 (sprint) — T-080d3 Public pages: search facets
+- Result: built, not reviewed (branch autopilot/T-080d3, 6c4ef93, on autopilot/T-080d2)
+- What changed: migration 0096 adds type, subject and decade values to each public search document (public Dublin Core only); `/search` narrows by them and shows the top 10 of each on the first page.
+- Decisions: D-155
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck, lint and Prettier clean
+- Next: the next ready task. For John: nothing.
+
+## 2026-11-30 05:00 CT — W4 (sprint) — T-080d2 Public pages: search
+- Result: built, not reviewed (branch autopilot/T-080d2, 84abd81, on autopilot/T-080d); facets filed as T-080d3
+- What changed: migration 0094 `public_search_documents` (public Dublin Core words only, replaced per site by the background pass); `GET /search?q=` on a public host, 20 a page, each hit read again through the public reader.
+- Decisions: D-153
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck, lint and Prettier clean
+- Next: the next ready task. For John: nothing.
+
+## 2026-11-30 04:49 CT — W4 (sprint) — T-080d1 Public pages: browse
+- Result: built, not reviewed (branch autopilot/T-080d, 5219be6, on autopilot/T-080b); T-080d split into T-080d1 and T-080d2 (search, filed)
+- What changed: `GET /browse` on a public host: the site's shown records from the stored OAI datestamps, each read again through the public reader, 20 a page.
+- Decisions: D-147 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck and lint clean
+- Next: T-080d2 (public search needs an index of public values only). For John: nothing.
+
+## 2026-11-30 04:49 CT — W1 (sprint) — T-080c Public pages: collection and finding aid
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-080c (945589f), on autopilot/T-080b: migration 0091 `public_record_contents` for the public reader (IDs of a unit's public parts, by page); an archival unit's page lists its parts 25 a page (list or grid) or, for a fonds or collection with the tree layout, a finding aid's tree (100 parts, 3 levels), naming only parts whose own public output reads.
+- Decisions: D-147 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api with the migration tests 1332 passed; typecheck, lint, Prettier clean
+- Next: T-080d and T-080e are ready on T-080b. For John: nothing.
+
+## 2026-11-30 04:38 CT — W1 (sprint) — T-080b Public pages: the item page
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-080b (7043d97), on autopilot/T-080a merged with autopilot/T-058f and autopilot/T-058e: `GET /records/:id` answers the item page to browsers (title, public Dublin Core values with labels, numbered file downloads, IIIF manifest link, "shared from") and JSON to data clients; every 404 of the record, file and manifest routes is the site's page-not-found page when a page is asked for.
+- Decisions: D-147 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api with the migration tests 1329 passed; typecheck, lint, Prettier clean
+- Next: T-080c, T-080d, T-080e are ready on T-080b. For John: nothing.
+
+## 2026-11-30 04:35 CT — W3 (sprint) — S-074 Scan the original EAD file like other uploads
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-074 (on autopilot/T-059c4): with a scanner set up, an EAD import checks who may import, then scans the whole file, and imports only a clean one: infected (`422 infected_file`, never stored), too large for the scanner (`413`) and no answer (`503 scan_failed`) all import nothing; migration 0088 records `scan`/`scanned_at` on `ead_imports` (fixed like the rest of the row); without a scanner the original is kept as `not_scanned`. Admin wording for the three refusals. 3 tests. Follow-up S-075 filed (rescans after signature updates).
+- Decisions: D-142 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); service and api 1557 tests passed; typecheck, lint, Prettier clean
+- Next: the next ready task. For John: I scanned the file before keeping it rather than moving it into the files store (D-142's amendment says why); S-075 covers rescans.
+
+## 2026-11-30 04:33 CT — W5 — T-067a Online deed form: the decision, and answers and signatures in core
+- Result: built, not reviewed (sprint Stage 1); T-067 split into T-067a to T-067e first
+- What changed: branch autopilot/T-067a (on autopilot/T-069b; b3129a9): D-150 and core's checks of a donor's answers and signatures, the SVG of a drawn signature, the digest of what was signed, the form's abuse limits; tests.
+- Decisions: D-150
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2,873 passed, typecheck, lint, Prettier
+- Next: T-067b (storage and service) from autopilot/T-067a merged with autopilot/T-069f and the T-066 branches. For John: the e-signature consent wording and D-150's proof list need the Society's attorney.
+
+## 2026-11-30 04:32 CT — W4 (sprint) — S-059b Donor register scoped by site: deed scans and the deed panel
+- Result: built, not reviewed (branch autopilot/S-059b, 3af11f7; base T-066c + S-059a cherry-picked)
+- What changed: deed scans, deed history and the item's deed panel follow S-059a's rule (John, Q-13).
+- Decisions: D-148 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck and lint clean
+- Next: whatever is ready. For John: nothing.
+
+## 2026-11-30 04:27 CT — W4 (sprint) — S-059a Donor register scoped by site: accessions and donor contacts
+- Result: built, not reviewed (branch autopilot/S-059a, 6d6d049); S-059 split into S-059a and S-059b
+- What changed: John's Q-13 answer A: donor access on some sites shows, lists and changes only accessions connected to them, and only the contacts of donors connected to them; anything else answers like a missing one.
+- Decisions: D-148
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/service 322 passed, typecheck and lint clean
+- Next: S-059b (deed scans follow the rule). For John: nothing.
+
+## 2026-11-30 04:27 CT — W1 (sprint) — T-080a Public pages: the decision, the page reply, the site's look and the 404 page
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-080 into T-080a to T-080f. Branch autopilot/T-080a (dde57d7), on autopilot/T-079c merged with autopilot/T-078: an escaping `html` template and `pageReply` (the only HTML out, with a no-script CSP), migration 0086 `public_site_look` for the public reader, the site's stylesheet from its checked theme and adjustments (a plain default otherwise), its logo, the shared layout, and one page-not-found page for every unknown path a browser asks for (JSON for data requests as before).
+- Decisions: D-147
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api with the migration and role tests 1306 passed; typecheck, lint, Prettier clean
+- Next: T-080b (the item page) on top of T-080a and T-058a. For John: nothing.
+
+## 2026-11-30 04:27 CT — W5 — T-069f Deed templates: translations
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-069f (on autopilot/T-069d; e2ed89e): migration 0085, translations as family members approved on their own, route and tests.
+- Decisions: D-146
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 598, packages/service 338, deed-template API tests passed; typecheck, lint, Prettier
+- Next: T-069e (builder screen) from autopilot/T-069f. For John: nothing.
+
+## 2026-11-30 04:23 CT — W2 (sprint) — T-084a Site Design: the screen, and its Themes and Theme settings tabs
+- Result: built, not reviewed (branch autopilot/T-084a, 7d279a2; base autopilot/T-079b + autopilot/T-079c)
+- What changed: split T-084 into T-084a to T-084f. A Design link in the sidebar and `/sites/:id/design/:tab` with six tabs: Themes (choose an installed theme), Theme settings (the site's colours and fonts over the theme, saved with the contrast check's refusals and warnings shown; the logo with its description), and four tabs saying what comes later.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 248 passed, typecheck, lint and Prettier clean; e2e not run
+- Next: T-084b (drafts and publishing). For John: nothing.
+
+## 2026-11-30 04:23 CT — W3 (sprint) — S-040b Warn, don't refuse, when no virus scanner is set up
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-040b: John's answer (2026-11-30) carried out: production without a scanner keeps running, logs `files_not_scanned` and now also prints a plain warning line on standard error; every System settings page shows "Virus scanning is off" while it is. 3 new tests.
+- Decisions: D-113 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api admin-server and admin settings tests passed; typecheck, lint and Prettier clean
+- Next: S-074 (scan the original EAD file). For John: nothing.
+
+## 2026-11-30 04:20 CT — W3 (sprint) — T-069e Deed templates: the builder screen
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-069e (on autopilot/T-069d): "Deed templates" in the sidebar (when the server lists them); `/deed-templates` (list, new blank draft, copy a starter) and `/deed-templates/:id` (title, language, paper only; sections with staff-only, order and removal; blocks dragged into order or moved with buttons, added by type, each with its settings: wording with merge-field insertion, label, required, choices, item columns, signer and typed signature, the accession field it fills, "show only if" an earlier choice; save with If-Match; the server's approval problems; approve and retire with a recent sign-in). 6 screen tests.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 262 tests passed; typecheck, lint and Prettier clean; e2e not run
+- Next: the next ready task. For John: nothing.
+
+## 2026-11-30 04:14 CT — W1 (sprint) — T-079c Theme settings: the site's logo
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-079c (7786372), on autopilot/T-079a merged with autopilot/T-066a: migration 0081 (`site_logos`, `site_logo_events`, joined to 0075's content views and `stored_content_kept`), db and service operations, and staff routes to read, set (with a required text description), describe again, take off and show a site's logo: PNG, JPEG or WebP only, at most 2 MiB and 4,000 px a side, counted, scanned and purged with every other file.
+- Decisions: D-138
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db, packages/service, packages/api tests passed (1009 and 1231); typecheck, lint, Prettier clean
+- Next: Stage 2 review after T-077, T-079a, T-018b and T-066a. For John: nothing.
+
+## 2026-11-30 04:13 CT — W5 — T-069d Deed templates: staff API routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-069d (on autopilot/T-069c; ffa667b): the deed template routes and their tests.
+- Decisions: none (D-145 over HTTP, D-079's rules)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api tests 78 passed across the deed-template, staff-api, shares, idle-sign-out and system-api files; typecheck, lint, Prettier
+- Next: T-069e (builder screen) and T-069f (translations). For John: nothing.
+
+## 2026-11-30 04:10 CT — W5 — T-069c Deed templates: storage and service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-069c (405e6f2; base T-069b + T-066c + T-066b): migration 0084, db and service operations for deed templates, D-145, tests.
+- Decisions: D-145
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 598, packages/core and packages/service 3,232 passed, typecheck, lint, Prettier
+- Next: T-069d (routes) and T-069f (translations) can start from autopilot/T-069c. For John: nothing.
+
+## 2026-11-30 04:04 CT — W3 (sprint) — S-073 Theme changes in the change log
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-073 (on autopilot/T-079a): migration 0083 logs every theme install (`theme`, install-wide) and every change of a site's theme settings (`site_theme`, the organization's, keyed by site) in `definition_events` through 0058's trigger; the audit trail shows them to system managers and to those who see the site's records; the admin's wording for both; 3 service tests and the trigger-list test updated.
+- Decisions: D-144
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); db, admin, api and service tests passed; typecheck, lint and Prettier clean
+- Next: the next ready task. For John: nothing.
+
+## 2026-11-30 04:02 CT — W4 (sprint) — T-049 Admin: review queue
+- Result: built, not reviewed (branch autopilot/T-049, 43cf57c, on autopilot/T-035b2)
+- What changed: the review screen's "Changes waiting for approval" section (approve or reject with an optional reason); the proposals list carries the record's title and site.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1; e2e accessibility not run); admin, service and API suites passed, typecheck and lint clean
+- Next: whatever is ready. For John: nothing.
+
+## 2026-11-30 03:57 CT — W4 (sprint) — T-035b2 Pending changes: staff API routes
+- Result: built, not reviewed (branch autopilot/T-035b2, bb4f5d8, on autopilot/T-035b1)
+- What changed: `POST /api/records/:id/proposals`, `GET /api/proposals[/:changeId]`, `POST /api/proposals/:changeId/approve|reject|withdraw`.
+- Decisions: none (D-140)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); new API tests passed, typecheck and lint clean
+- Next: T-049 (review queue screen) is now unblocked once T-035 is merged. For John: nothing new.
+
+## 2026-11-30 03:57 CT — W2 (sprint) — T-019d3 Site passwords: admin screens
+- Result: built, not reviewed (branch autopilot/T-019d3, 0ff5935; base autopilot/T-019d2)
+- What changed: a locked site shows a password page in place of its screens (frame/SiteLock.tsx); System settings › Sites gets a Password column to set (typed twice), change or remove a site's password with the password re-entry form (settings/SitePassword.tsx); the audit trail shows site password events to whole-organization viewers.
+- Decisions: none (D-128 covers it)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 246 passed, db/service/api 2157 passed, typecheck, lint and Prettier clean; e2e not run
+- Next: Stage 2 for T-019d1 → d2 → d3 in that order. For John: nothing new.
+
+## 2026-11-30 03:55 CT — W4 (sprint) — T-035b1 Pending changes: storage and the service
+- Result: built, not reviewed (branch autopilot/T-035b1, c0ebeb6, on autopilot/T-035a); T-035b split into T-035b1 and T-035b2
+- What changed: migration 0082 `pending_record_changes`; while the approval step is on, a published record's edits, identifier saves and restores are refused (`review_required`) and proposed instead; approve (publish permission; replays the update through every check), reject, withdraw.
+- Decisions: D-140 (edits of drafts aren't held; self-approval allowed)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/service 385 passed, typecheck and lint clean
+- Next: T-035b2 (API routes). For John: D-140 reads "holds edits" as edits of published records only; say if drafts should be held too.
+
+## 2026-11-30 03:49 CT — W5 — T-069b Deed templates: the shared clause library and the nine starter templates as data
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-069b (on autopilot/T-069a; 444d1df): the clause library and nine starters as data, each passing the approval checks; labels checked for merge fields too.
+- Decisions: none (D-139)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2,863 passed, typecheck, lint, Prettier
+- Next: T-069g (blank PDF) or T-069c (storage, needs T-066's branches). For John: the starter wording is draft for an attorney's review; the temporary receipt needs Texas unclaimed-property wording from the attorney.
+
+## 2026-11-30 03:48 CT — W3 (sprint) — T-069g Deed templates: a printable blank PDF
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-069g (on autopilot/T-069a): service `blankDeedPdf(template, values)` draws a deed template as a blank paper form (US Letter, Helvetica 11 pt; staff-only sections left out; merge fields filled or blank; lines, boxes, item table, signature lines; "Page n of m"); pdf-lib 1.17.1 added to packages/service; 6 tests (text extracted from the PDF, no links/forms/scripts, Spanish, same bytes each time, invalid refused, long words wrapped).
+- Decisions: D-143
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 60 tests passed; typecheck, lint, Prettier, license check and npm audit clean
+- Next: a route to download it comes with T-069c/T-069d. For John: a new dependency, pdf-lib (MIT), last released 2021; used only to write our own PDFs.
+
+## 2026-11-30 03:44 CT — W5 — T-069a Deed templates: decision and the form model in core
+- Result: built, not reviewed (sprint Stage 1); T-069 split into T-069a to T-069g first
+- What changed: branch autopilot/T-069a (9e289c9): D-139 and core's deed template model with its two checks, tests.
+- Decisions: D-139
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2,857 passed, typecheck, lint, Prettier
+- Next: T-069b (the nine starters as data) and T-069g (blank PDF) can start from autopilot/T-069a; T-069c needs T-066's branches too. For John: D-139 records how the builder's forms are shaped; nothing to decide.
+
+## 2026-11-30 03:42 CT — W3 (sprint) — T-059c4 EAD import: admin screen
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-059c4 (on autopilot/T-059c3): "Import a finding aid" (`/sites/:siteId/import-ead`, linked for people who may make archival units): choose the file, template, optional identifier type and "fill missing"; check it (dry run) and read the report (units by level, blocked units and their missing fields, staff-only units, earlier imports with "as a new copy", names, level changes, warnings, unmapped), then import as drafts and open the top unit. `api()` takes a `file`. 4 screen tests.
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 244 tests passed; typecheck, lint and Prettier clean; e2e not run
+- Next: the next ready task. Stage 2: merge T-059a, then T-059c1 to c4 in order. For John: nothing.
+
+## 2026-11-30 03:42 CT — W4 (sprint) — T-035a The approval step setting, and publishing only reviewed records while it is on
+- Result: built, not reviewed (branch autopilot/T-035a, 632b433); T-035 split into T-035a and T-035b
+- What changed: migration 0080 (`organizations.approval_required`, `approval_step_events`, a trigger holding the rule); core workflow options; `changeWorkflowState` reads the setting under the row lock (`review_required`); service and `GET`/`PUT /api/organization/approval-step` (system managers, recent sign-in).
+- Decisions: D-137
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck and lint clean
+- Next: T-035b (pending versions). For John: nothing.
+
+## 2026-11-30 03:38 CT — W3 (sprint) — T-059c3 EAD import: staff API routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-059c3 (on autopilot/T-059c2): `POST /api/ead-imports/plan`, `POST /api/ead-imports` (409 `already_imported` unless `asCopy=1`) and `GET /api/ead-imports/:id/original` (attachment only; 404 for anyone who can't edit the top unit); service `eadImportOriginal`; db `readEadImportOriginal`; a new `import` rate bucket (6 a minute); 6 route tests.
+- Decisions: none (D-142)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api and service 1554 tests passed; typecheck, lint and Prettier clean
+- Next: T-059c4 (the admin screen). For John: nothing.
+
+## 2026-11-30 03:37 CT — W5 — T-079b Theme settings: staff API routes
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-079b (on autopilot/T-079a; 33b5a12): the theme and site-theme routes, tests.
+- Decisions: none (D-135's operations over HTTP, D-079's rules)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api tests 78 passed across the theme, staff-api, shares, idle-sign-out and system-api files; typecheck, lint, Prettier
+- Next: Stage 2 review of T-077, T-079a, T-079b in that order. For John: nothing.
+
+## 2026-11-30 03:34 CT — W1 (sprint) — T-066b Deed scans: admin screens
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-066b (3f13d4b), on autopilot/T-066a merged with autopilot/T-073: the accession screen's "Deed of gift and other scans" panel (list, upload, view, download, remove asked first) and every record's "Deed of gift" panel (deed status, link to the accession, its scans; nothing at all for people without donor permissions).
+- Decisions: D-130 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/admin 246 tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2: T-018b, T-073, T-066a, then T-066b. For John: nothing.
+
+## 2026-11-30 03:33 CT — W5 — T-079a Theme settings: installed themes and each site's choice and adjustments
+- Result: built, not reviewed (sprint Stage 1); T-079 split into T-079a to T-079c first
+- What changed: branch autopilot/T-079a (on autopilot/T-077; last 9c04514): migration 0079, db and service theme operations, core's site adjustments and contrast report with warnings, tests; S-073 filed (theme changes in the change log).
+- Decisions: D-135
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 598 and packages/service 330 passed, core themes tests, typecheck, lint, Prettier
+- Next: Stage 2 review of T-077 then T-079a; T-079b (routes) can start from autopilot/T-079a. For John: nothing.
+
+## 2026-11-30 03:33 CT — W4 (sprint) — T-058c3 IIIF Image API: the public routes
+- Result: built, not reviewed (branch autopilot/T-058c3, ea98af2; base T-058c2 + T-058a)
+- What changed: public `/records/:id/files/:fileId/iiif` (303), `/iiif/info.json` and `/iiif/:region/:size/:rotation/:quality.:format` behind the download route's checks; `iiifImageReply`/`iiifInfoReply` with CORS (only these; stored files stay same-origin); a decoder renderer of the public side's own.
+- Decisions: D-136 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck and lint clean
+- Next: T-058d (deep zoom on the item page) once T-080 exists. For John: nothing.
+
+## 2026-11-30 03:32 CT — W2 (sprint) — T-019d2 Site passwords: API routes and the service check on every site request
+- Result: built, not reviewed (branch autopilot/T-019d2, c683652; base autopilot/T-019d1)
+- What changed: the service context takes the session's ID; the runner sets `oculus.session`; db `loadAccess` leaves locked sites out of a person's grants (system managers and jobs not limited), so every operation refuses a locked site as one with no role. Routes: `POST /api/sites/:id/unlock`, `GET /api/site-locks`, `GET`/`PUT`/`DELETE /api/sites/:id/password`.
+- Decisions: D-128 amended (how every request is checked; system managers exempt)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, db, service and api tests 5007 passed, typecheck, lint and Prettier clean
+- Next: T-019d3 (screens). For John: system managers aren't limited by site passwords (D-128); say if they should be.
+
+## 2026-11-30 03:26 CT — W4 (sprint) — T-058c2 IIIF Image API: rendering regions and sizes, cached
+- Result: built, not reviewed (branch autopilot/T-058c2, a1cb27a, on autopilot/T-058c1)
+- What changed: region jobs in the thumbnail decoder process (`renderRegion`, crop-and-reduce without a full-size copy); service `iiifInformation` and `iiifImage`; core `iiifListed`; the file store's IIIF cache (listed tiles and sizes only), moved into the trash with its content.
+- Decisions: D-136 amended
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); affected suites passed, typecheck and lint clean
+- Next: T-058c3 (public routes). For John: nothing.
+
+## 2026-11-30 03:26 CT — W3 (sprint) — T-059c2 EAD import: saving the plan through the service
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-059c2 (on autopilot/T-059c1): service `planEadImport` (dry run) and `importEad` (one transaction under the arrangement lock; every unit made by `createRecord`'s own checks via the new `createOne`; refused if blocked or imported before unless `asCopy`); migration 0077 `ead_imports` (original bytes, SHA-256 checked, append-only, top unit SET NULL); core plan now fits EAD levels to Oculus's arrangement (`level_adjusted`); 9 service tests and 1 more core test.
+- Decisions: D-142
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); core, db, service and api all passed (5136 tests); typecheck, lint and Prettier clean
+- Next: T-059c3 (API route and admin screen). For John: the original EAD file is kept in the database, not the files store, so it isn't virus-scanned (D-142).
+## 2026-11-30 03:26 CT — W1 (sprint) — T-058f CORS for public IIIF replies
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-058f (7fd925c), on top of autopilot/T-058b: routes may be marked `anyOrigin` (GET only); the server adds `Access-Control-Allow-Origin: *` to their successful replies only. The IIIF manifest route is the one marked, so other sites' IIIF viewers can show Oculus manifests.
+- Decisions: D-131 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api 1234 tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2 reviews in order T-058a, T-058b, T-058f; T-058e. For John: nothing.
+
+## 2026-11-30 03:19 CT — W1 (sprint) — T-058e Files of shared items on the public sites
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-058e (83ade17), on top of autopilot/T-058a: an item shared in from another site lists and sends its files as its home site does (home organization's files, scan states and store), under its home site's host when that is one of this server's.
+- Decisions: D-131 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 169 public, OAI, admin-server and file tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2 review of T-058a, then T-058b and T-058e (siblings: merge one, then the other on top). For John: nothing.
+
+## 2026-11-30 03:19 CT — W4 (sprint) — T-058c1 IIIF Image API: requests, sizes and info.json in core
+- Result: built, not reviewed (branch autopilot/T-058c1, 2c2e2fe); T-058c split into T-058c1 to T-058c3
+- What changed: core `iiifImageRequest` (region, size, rotation, quality and format checked against the image and the output limits; what to render and the canonical form, or 400/501) and `iiifImageInformation` (level 1 info.json, tiles and sizes).
+- Decisions: D-136
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2857 passed, typecheck and lint clean
+- Next: T-058c2 (rendering through the thumbnail worker), then T-058c3 (routes). For John: nothing.
+
+## 2026-11-30 03:15 CT — W1 (sprint) — T-058b IIIF Presentation manifests
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-058b (3b89e52), on top of autopilot/T-058a: `GET /iiif/:id/manifest` on a public host answers a IIIF Presentation 3.0 manifest for a published image asset (a canvas per listed image, sized from its header, public Dublin Core as label, summary, metadata and rights). Filed T-058f (CORS for public IIIF replies, which D-058 doesn't allow yet).
+- Decisions: D-131 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api 1232 tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2 review of T-058a, then T-058b. For John: nothing.
+
+## 2026-11-30 03:08 CT — W4 (sprint) — T-066c Deed signed: date and who in the change log
+- Result: built, not reviewed (branch autopilot/T-066c, 43ac98f, on autopilot/T-066a)
+- What changed: migration 0078 `accession_deed_events` (trigger-written, append-only: each deed status or signing-day change, who and when); `deedHistory` and `GET /api/accessions/:id/deed-history`; the item's deed panel shows who marked the deed signed and when.
+- Decisions: D-134
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); deed, files and accessions tests passed, typecheck and lint clean
+- Next: T-066b once T-073 is merged. For John: nothing new.
+
+## 2026-11-30 03:07 CT — W1 (sprint) — T-058a Public file reads
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: split T-058 into T-058a to T-058e. Branch autopilot/T-058a (to e822569): migration 0076 `public_record_files` for the public reader; a published digital asset's reply lists the files it serves (ID, URL, size, sniffed type, never the name) and `GET /records/:id/files/:fileId` sends one full size as a download, after the record's public output reads, by the staff side's scan rules, with per-address stream limits (`StreamCounter`, moved out of staff-api.ts).
+- Decisions: D-131
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/api and packages/db 1825 tests passed; typecheck, lint, Prettier clean
+- Next: Stage 2 review of T-058a; T-058b and T-058e are ready on top of it. For John: public files are named by ID, not by their uploaded names (D-131); say if published file names should show.
+
+## 2026-11-30 03:06 CT — W3 (sprint) — T-059c1 EAD import: the dry-run plan in core
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-059c1 (5b6a135, 76e12de): T-059a's core EAD files taken unchanged onto today's main (saxes 6.0.0 with them); new `planEadImport` (core ead-import.ts) turning a read finding aid into archival unit drafts under one chosen template, with the dry-run report (warnings, unmapped, level changes, names, staff-only units, missing required fields, `blocked`) and `fillMissing` for required text and dates; 13 tests. T-059c re-split: c2 is the service save (migration 0077 reserved), c3 the API and admin screen.
+- Decisions: D-141
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2981 tests passed; typecheck, lint and Prettier clean
+- Next: T-059c2 (deps built). Stage 2: merge T-059a before T-059c1. For John: D-141 lets staff fill missing required text and dates with a marked placeholder; worth a look.
+
+## 2026-11-30 03:04 CT — W5 — T-078 Decision: private records answer as 404; the restricted page is for whole sites or areas
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-078 (ccd6fd0): D-133; a public-api test for records withdrawn or deleted after being public (body and headers equal to the unknown path's 404). No code change needed: the public record route and OAI-PMH already behave this way.
+- Decisions: D-133 (John's decision 1 of the design notes)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); public-api tests 12 passed, lint, typecheck
+- Next: Stage 2 review of T-078; T-019d2 (W2) should follow D-133's password-page rule. For John: nothing new.
+
+## 2026-11-30 03:02 CT — W4 (sprint) — T-066a Deed scans: storage, service and staff API
+- Result: built, not reviewed (branch autopilot/T-066a, d0751b2, on autopilot/T-018b); T-066 split into T-066a to T-066c
+- What changed: migration 0075 (`accession_files`, `accession_file_events`, the `stored_contents` and `stored_content_events` views, `stored_content_kept` keeping deed scans); db accession-files.ts; service operations to attach, list, read and remove an accession's files and the item's `deedOfGift` panel; staff API routes; quotas, virus scans and the purge count both kinds of file.
+- Decisions: D-130
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 240 tests passed in the affected suites, typecheck and lint clean
+- Next: T-066c (signing in the change log); T-066b after T-073. For John: the deed scans follow the current org-wide donor rule until Q-13 is answered.
+
+## 2026-11-30 03:02 CT — W5 — T-077 Decision: themes are data only
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-077 (a10dfe1): D-132 and `packages/core/src/themes.ts` (the theme format, the install check with WCAG contrast, tests).
+- Decisions: D-132 (records design decision 4, made on John's behalf; his to overturn)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2,853 passed, typecheck, lint, Prettier
+- Next: Stage 2 review of T-077; T-079 (theme settings model) can start from this branch. For John: D-132 states decisions 4–6 of the design notes in full; overturn any you disagree with.
+
+## 2026-11-30 02:58 CT — W3 (sprint) — S-034g Desktop: a way out when the secret key is truly lost
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-034g (c6d8454 … 9fb2e35): migration 0073 (`second_factor_key_losses`, owner-only and append-only; the factor guard lets set-ups be revoked without an admin pass only in the transaction that wrote such a row; `system_events` kind `second_factors_key_lost` with `factor_count`); db `secondFactorKeyUse` and `revokeLostKeySecondFactors` (revokes set-ups sealed with keys not kept, signs everyone out, clears the revoked people's code counters, logs it); `npm run desktop:two-step-reset` with a typed confirmation, moving an unusable key file aside; audit trail line in the admin; DESKTOP.md section; launcher refusals point to it.
+- Decisions: D-129
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); db, api, admin and scripts 2109 tests passed (13 new); typecheck, lint and Prettier clean
+- Next: Stage 2 review of S-034g. For John: nothing.
+
+## 2026-11-30 02:56 CT — W2 (sprint) — T-019d1 Site passwords: storage, unlocks and the throttle
+- Result: built, not reviewed (branch autopilot/T-019d1, a0e956f)
+- What changed: split T-019d into T-019d1 to T-019d3. Migration 0072: `site_passwords` (hash or none, a version every change raises), `session_site_unlocks` (tied to the session, counted only under the current version), `site_password_events` (append-only), two new throttle keys. Core: `checkNewSitePassword` (15 characters, also without the site's words), `SITE_THROTTLE`, keys. Db: `setSitePassword`/`removeSitePassword` (recently re-authenticated system manager), `unlockSite` (throttled, logged, new token), `siteUnlocked`, `lockedSites`, `readSiteProtection`; the cleanup forgets site counters by their rules.
+- Decisions: D-128
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, db, service and api tests passed (3460 + 1539), typecheck, lint and Prettier clean
+- Next: T-019d2 (routes and the check on every site request), then T-019d3 (screens). For John: nothing.
+
+## 2026-11-30 02:54 CT — W5 — S-014 Search rebuild and docs follow-ups
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-014 (00e99d3): migration 0074 makes the search rebuild refuse what it would silently drop and a table out of column numbers; D-066's notes corrected and extended; tests.
+- Decisions: D-066 amended (no new number)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 600 passed, typecheck, lint, Prettier
+- Next: Stage 2 review of S-014; for John: nothing. Also checked T-001b once: still waiting (typescript-eslint 8.74.0 peers typescript <6.1; Vite 8.4.0 requires lightningcss).
+
+## 2026-11-30 02:51 CT — W1 (sprint) — S-072 Virus scan events in the audit trail
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-072 (1b6d27f, 66264ce), on top of autopilot/S-040a: `readAuditTrail` shows infected verdicts, rescans and releases (with their reasons) as `scan` lines to system managers only; clean and failed results stay counted in System settings, not listed; the Audit trail screen words them ("Oculus's virus scanner", the reason in Details).
+- Decisions: D-124 (extended on the branch)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); 745 tests in the touched areas passed; typecheck, lint, Prettier clean
+- Next: Stage 2 review of S-040a, then S-072. For John: nothing.
+
+## 2026-11-30 02:44 CT — W5 — S-034e Desktop: `start-oculus.cmd` updates safely and offline
+- Result: built, not reviewed (sprint Stage 1); split first: item 8 (lost secret key) is now S-034g
+- What changed: branch autopilot/S-034e (b73769a, c64a92f): `desktop-probe-cli.js` (probeLock: is Oculus running here, without taking the lock); `scripts/desktop-update.mjs` installs only on a lockfile change and builds only on a source change, no git, one update at a time; `start-oculus.cmd` asks the probe first; DESKTOP.md.
+- Decisions: none (D-088's launcher, extended)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); api desktop tests and scripts 134 passed, typecheck, lint, Prettier
+- Next: Stage 2 review of S-034e; for John: the .cmd needs one try on a real Windows 11 (with S-034f's checklist)
+
+## 2026-11-30 02:43 CT — W4 (sprint) — S-034f Desktop: check the Edge app window on a real Windows 11
+- Result: built, not reviewed (checklist only; branch autopilot/S-034f, 0555278)
+- What changed: DESKTOP.md gains a six-step checklist for a real Windows 11 computer (first-run profile, closing promptly with Startup boost and background apps on, beside an everyday Edge, Alt+F4 and taskbar close, a restart).
+- Decisions: none
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); docs only, Prettier clean
+- Next: whatever is ready. **For John:** someone needs to run the checklist on a Windows 11 PC; a sandbox can't.
+
+## 2026-11-30 02:42 CT — W4 (sprint) — S-034d Desktop: pgpass read by Oculus, and leftover roles from an interrupted `desktop:database`
+- Result: built, not reviewed (branch autopilot/S-034d, 1709126)
+- What changed: `passwordFromEnvironment` (packages/db/src/password-file.ts) gives the driver PGPASSWORD or the pgpass file's first matching line (pgpass module's parser; pg's deprecated path, and its last-match quirk, no longer used); `desktop:database` recognises an unfinished earlier run's empty roles and database and, on `yes`, removes them and starts again.
+- Decisions: D-127 (new dependency: pgpass 1.0.5, MIT)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 605 passed, desktop tests 80 passed, typecheck, lint and licenses clean
+- Next: S-034e. For John: nothing.
+
+## 2026-11-30 02:39 CT — W3 (sprint) — T-012b Require `templateKey` in core
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-012b (a8f59c3): `CatalogRecord.templateKey` and `NewRecordInput.templateKey` required (`template_key_required`); `TemplateLookup`/`TemplateSource` removed, so `effectiveRecord`, `publicOutput` and `staleLinkLabels` take only a registry; `legacyRecords` and the keyless identifier rule gone; db's publish snapshot uses `indexTemplates`; dead keyless branches removed in db and service; core fixtures name their template, new `template-registry.fixtures.ts`. Tests deleted as lookup-only: effective.attacks (shared object mutated between calls, throwing lookup, record changed inside the lookup), effective.test (template asked once per record, the lookup-call count in the linearity test), public-output.attacks (templateFor sees current records), public-output.kept.attacks (templateFor editing the list), link-label-report (another organization's template from a lookup, a throwing lookup); each replaced by a registry-refusal test where it still applied.
+- Decisions: D-029 amended (no new number)
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); core 2839, db and service 919, api, admin and scripts 1499 tests passed; typecheck, lint and Prettier clean
+- Next: Stage 2 review of T-012b. For John: nothing.
+
+## 2026-11-30 02:37 CT — W1 (sprint) — S-040a Release a false positive
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-040a (8269013, d5814f3, b89c9f4, ef63ff7): migration 0071 adds `release_file_quarantine`, the only way 0048's guard (replaced) lets an infected content change: only while infected with the signature the caller saw, back to `pending` with a new generation for a fresh scan (quarantined again if the scanner still finds something), the guard itself logging a `released` event with the reason and who. Service `listQuarantinedFiles` / `releaseQuarantinedFile` (system managers, scanner set up), staff API `GET /api/system/file-scans/quarantined` and `POST /api/system/file-scans/release` (recent sign-in), and a Quarantined files panel in Settings › Virus scanning with a required reason. Follow-up S-072 filed (scan events in the audit trail).
+- Decisions: D-124
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/db 605, service and admin 564, api 1224 tests passed; typecheck, lint and Prettier clean
+- Next: Stage 2 review of S-040a. For John: nothing.
+
+## 2026-11-30 02:36 CT — W5 — S-057 A libwebp decoder without CVE-2023-4863
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/S-057 (8b45aab, 9351b06, e9d6c79): libwebp 1.6.0's decoder built to WebAssembly in `packages/service/vendor/libwebp` (build script, license texts, SHA-256); the thumbnail worker loads it, checks the version is at least 1.3.2 and drops the instance after a trap; T-072's prefix-code validation kept; the license check refuses unlisted or changed `.wasm` files; @jsquash/webp moved to devDependencies (test encoder only).
+- Decisions: D-125
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/service and scripts 370 passed, api file tests 113 passed, typecheck, lint, Prettier, license check pass
+- Next: Stage 2 review of S-057; for John: nothing
+
 ## 2026-11-30 02:27 CT — W2 (sprint) — S-055 Setup: objects of someone else's in a migrated, empty database
 - Result: built, not reviewed (branch autopilot/S-055, 9a1e403)
 - What changed: a migrated database with no people counts as `empty` only if everything in `public` is something the applied migrations make, as they make it (new `migration-objects.ts`: names read from the migration files; function bodies compared per name; triggers by table, name and function, and only when enabled). `checkBeforeSetup` returns the reason; setup names what it found, and setup, `npm run desktop` and `desktop:database` say the migrations don't match this release's instead of "isn't an Oculus database".

@@ -297,6 +297,17 @@ async function endUnlocks(tx: Queryable, organizationId: OrganizationId, siteId:
     WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid`);
 }
 
+/**
+ * Locks the site's two counters in key order, as `takeAttempt` does, so an
+ * unlock and another try sent at once never wait on each other's rows.
+ */
+async function lockSiteCounters(tx: Queryable, siteId: SiteId, userId: UserId): Promise<void> {
+  await tx.rows(sql`
+    SELECT 1 FROM public.sign_in_throttles
+    WHERE key IN (${siteThrottleUserKey(siteId, userId)}, ${siteThrottleKey(siteId)})
+    ORDER BY key FOR UPDATE`);
+}
+
 /** What `unlockSite` answers. */
 export type UnlockResult =
   | {
@@ -402,7 +413,16 @@ export async function unlockSite(
     try {
       check = await verifyPassword(password, site.hash);
     } catch (error) {
-      if (error instanceof PasswordWorkBusyError) return failed("busy", BUSY_MESSAGE);
+      if (error instanceof PasswordWorkBusyError) {
+        // Counted up front but never checked: taken back, as sign-in does.
+        await inTransaction(db, async (tx) => {
+          await lockSiteCounters(tx, siteId, session.userId);
+          await tx.execute(sql`
+            UPDATE public.sign_in_throttles SET failures = greatest(failures - 1, 0)
+            WHERE key IN (${siteThrottleUserKey(siteId, session.userId)}, ${siteThrottleKey(siteId)})`);
+        });
+        return failed("busy", BUSY_MESSAGE);
+      }
       throw error;
     }
     const version = site.version;
@@ -430,6 +450,7 @@ export async function unlockSite(
         VALUES (${session.sessionId}::uuid, ${organizationId}::uuid, ${siteId}::uuid, ${version})`);
       await insertEvent(tx, { ...event, kind: "unlocked" });
       // The person's counter starts again; the site's gives back this attempt.
+      await lockSiteCounters(tx, siteId, session.userId);
       await tx.execute(sql`
         DELETE FROM public.sign_in_throttles
         WHERE key = ${siteThrottleUserKey(siteId, session.userId)}`);
@@ -450,8 +471,11 @@ export async function unlockSite(
 
 /**
  * Whether the session may use the site now (D-052): the site has no
- * password, or the session unlocked it under the current one. A session or
- * site that doesn't exist is `false`.
+ * password, or the session unlocked it under the current one. A site that
+ * doesn't exist is `false`. It doesn't check the session itself (a site
+ * with no password is open whatever `sessionId` is, and an ended session's
+ * unlocks stay until the cleanup removes it), so call it only for a session
+ * `resolveSession` has just answered for.
  */
 export async function siteUnlocked(
   db: Queryable,
@@ -476,7 +500,10 @@ export async function siteUnlocked(
 /**
  * The organization's sites that have a password the session hasn't
  * unlocked under its current version, in ID order: for the site selector
- * to mark and the service layer to refuse.
+ * to mark. Only sites the session's own person may open (a system manager,
+ * or a role on the site or on every site, as `unlockSite` and the selector
+ * decide), so nobody learns which other sites have a password; none for a
+ * session that doesn't exist.
  */
 export async function lockedSites(
   db: Queryable,
@@ -492,6 +519,16 @@ export async function lockedSites(
         SELECT 1 FROM public.session_site_unlocks u
         WHERE u.session_id = ${sessionId}::uuid AND u.organization_id = p.organization_id
           AND u.site_id = p.site_id AND u.password_version = p.version)
+      AND EXISTS (
+        SELECT 1 FROM public.sessions s
+        JOIN public.users x ON x.id = s.user_id AND x.disabled_at IS NULL
+        WHERE s.id = ${sessionId}::uuid
+          AND (x.system_admin OR EXISTS (
+            SELECT 1 FROM public.role_assignments a
+            JOIN public.organization_members m
+              ON m.organization_id = a.organization_id AND m.user_id = a.user_id
+            WHERE a.organization_id = p.organization_id AND a.user_id = x.id
+              AND (a.site_id IS NULL OR a.site_id = p.site_id))))
     ORDER BY p.site_id`);
   return Object.freeze(rows.map((r) => r.site_id));
 }
