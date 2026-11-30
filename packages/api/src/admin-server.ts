@@ -456,6 +456,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           db: publicDb,
           sites: publicSites,
           log,
+          slots: publicSlots,
           files: {
             store: files,
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),

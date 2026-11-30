@@ -39,7 +39,7 @@ import { shownScanState, type FileStore } from "@oculus/service";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
 import { html, pageReply, wantsPage, type PageReply, type SafeHtml } from "./pages.js";
-import { clientKey, originOf } from "./public-api.js";
+import { clientKey, originOf, ReadSlots, PUBLIC_POOL_SIZE } from "./public-api.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute } from "./routes.js";
@@ -251,6 +251,8 @@ export interface PublicPageOptions {
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
   readonly clock?: () => number;
   readonly timeLimitMs?: number;
+  /** The public pool's read slots, shared with the record reads and OAI-PMH. */
+  readonly slots?: ReadSlots;
 }
 
 /**
@@ -263,6 +265,7 @@ export function publicPages(options: PublicPageOptions): {
     readonly protocol: string;
     readonly host: string;
     readonly accept: string | undefined;
+    readonly ip: string;
   }) => Promise<PageReply | undefined>;
 } {
   const byOrigin = new Map(options.sites.map((site) => [site.origin, site]));
@@ -272,6 +275,7 @@ export function publicPages(options: PublicPageOptions): {
   );
   const log = options.log ?? (() => undefined);
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
+  const slots = options.slots ?? new ReadSlots(PUBLIC_POOL_SIZE);
 
   /** Whether the logo may be sent and shown: as staff may open a file (D-113). */
   const logoServed = (stored: PublicSiteLook): boolean => {
@@ -290,7 +294,10 @@ export function publicPages(options: PublicPageOptions): {
     );
   };
 
+  /** The site's look; `undefined` when it can't be read now (no slot free, a fault). */
   const read = async (site: PublicSite): Promise<PublicSiteLook | undefined> => {
+    // A read slot or none at all: requests never queue behind slow reads (S-037).
+    if (!slots.take()) return undefined;
     try {
       return await readPublicSiteLook(options.db, site.organizationId, site.siteId, timeLimit);
     } catch (error) {
@@ -300,6 +307,8 @@ export function publicPages(options: PublicPageOptions): {
         name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
       });
       return undefined;
+    } finally {
+      slots.give();
     }
   };
 
@@ -361,6 +370,8 @@ export function publicPages(options: PublicPageOptions): {
       }
       const site = origin === undefined ? undefined : byOrigin.get(origin);
       if (site === undefined) return undefined;
+      // Braked like every public read; past it, the plain JSON 404.
+      if (!limiter.take(clientKey(request.ip), "public")) return undefined;
       const stored = await read(site);
       // The site's name can't be read: the plain JSON 404 rather than a half page.
       if (stored === undefined) return undefined;

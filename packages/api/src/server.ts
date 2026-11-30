@@ -205,6 +205,7 @@ export interface ServerOptions {
     readonly protocol: string;
     readonly host: string;
     readonly accept: string | undefined;
+    readonly ip: string;
   }) => Promise<PageReply | undefined>;
 }
 
@@ -879,6 +880,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
         protocol: request.protocol,
         host: request.host,
         accept: request.headers.accept,
+        ip: request.ip,
       }).then(
         (page) => {
           if (page === undefined || !isPageReply(page)) {
