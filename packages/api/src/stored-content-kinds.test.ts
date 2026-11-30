@@ -42,6 +42,11 @@ import { INC, makeAs, makeWorld, type World } from "./staff-api.fixtures.js";
  * the views and functions.
  */
 const NEITHER: Record<string, { why: string; columns: string }> = {
+  ead_imports: {
+    why: "an imported EAD file kept in the row itself (`content bytea`, T-059c2), not in the files folder: the purge has no copy of it to free. S-075's `in_store` column makes it a holder",
+    columns:
+      "as_copy byte_size content created_at created_by file_id id organization_id original_name sha256 staff_only_record_ids top_record_id unit_count",
+  },
   file_purge_steps: {
     why: "the purge's own steps: a step names a content, it doesn't hold one",
     columns:
@@ -303,6 +308,15 @@ describe("every kind of stored file is in what the file jobs read (S-077)", () =
     }
     for (const name of Object.keys(NOT_ONE_SIZE)) expect(held).toContain(name);
     for (const name of Object.keys(UNHELD)) expect(held).toContain(name);
+    // A holder that holds only under a condition (a WHERE in the view) needs
+    // its UNHELD row, or the view's condition and the function's could differ
+    // unseen (Stage 2 review).
+    const view = await one<string>(
+      sql`SELECT pg_catalog.pg_get_viewdef('public.stored_contents'::regclass, true) AS value`,
+    );
+    expect(view.match(/\bWHERE\b/gi)?.length ?? 0, "one UNHELD row-maker per condition").toBe(
+      Object.keys(UNHELD).length,
+    );
     // A holder or log this file can't make a row of isn't tested below.
     expect(Object.keys(HOLD).sort()).toEqual(held);
     expect(Object.keys(PLACING).sort()).toEqual(logs);
