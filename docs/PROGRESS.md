@@ -84,6 +84,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: not run (Stage 1); service accessions, api staff-api.accessions and packages/admin tests pass; typecheck, lint, Prettier clean
 - Next: T-073c2
 
+## 2026-11-30 11:20 CT — build run (sprint) — T-083 Accessibility check at publish (D-027)
+- Result: built, not reviewed (sprint Stage 1)
+- What changed: branch autopilot/T-083 (276bf55), on autopilot/T-081b. Publishing a site's design now runs an accessibility check on the whole design as it would be live: images (and the logo) whose description is a file name or a stock word, and links with nothing a screen reader can say, block the publish; vague link text, one label for two places, links to test or private addresses or plain http:, skipped headings, captions repeating the description, long capitals and duplicate page titles warn, and the Design page shows them with "Publish anyway", which confirms exactly the warnings shown.
+- Decisions: D-162
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core, service, admin, api and db passed; typecheck, lint, Prettier clean
+- For John: nothing new.
+
 ## 2026-11-30 — W1 (sprint) — John's answer on W1's open items
 - Result: recorded; no code changed
 - What changed: John said "go with your recommendations". Filed T-089 (the deed form's own wording in the template's language, Spanish first). Already settled earlier in SPRINT.md's answers: public files named by ID (D-131), Q-13, S-040b. T-067d2 is W5's (claimed).
