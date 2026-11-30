@@ -231,6 +231,11 @@ export const SIGN_SCRIPT = `"use strict";
     input.id = "file." + block;
     input.multiple = true;
     input.accept = "image/*,application/pdf,text/plain,.txt,.csv";
+    if (hint) {
+      hint.id = "fh." + block;
+      input.setAttribute("aria-describedby", hint.id);
+      box.insertBefore(hint, box.firstChild);
+    }
     box.insertBefore(input, list);
     function ids() {
       var out = [];
