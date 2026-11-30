@@ -772,9 +772,10 @@ export function fileOperations(
     refusal(["fileId"], "unknown_file", "The accession has no such file.");
 
   /**
-   * The person may work with the organization's accessions (`permission`,
-   * accessions.ts's rule: a system manager, or a whole-catalog grant holding
-   * it on any site) and the accession is the organization's. Checked in
+   * The person may work with this accession (`permission`, the donor
+   * register's rule, D-148: a system manager, or a whole-catalog grant
+   * holding it on a site the accession is connected to) and the accession is
+   * the organization's. Checked in
    * this order, so someone without the permission learns nothing of which
    * accessions exist; another organization's is the same `unknown_accession`
    * as a missing or malformed one.
