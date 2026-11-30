@@ -171,8 +171,8 @@ function ProposalChanges(props: {
       >
         {open ? "Hide what this change does" : "Show what this change does"}
       </Button>
-      {/* Always here, so what arrives in it is announced. */}
-      <div role="status" className={styles.proposalChanges}>
+      {/* Always here, so what arrives in it is announced (not `role="status"`: the section's one status is its notice). */}
+      <div aria-live="polite" className={styles.proposalChanges}>
         {open ? (
           <ProposalDifferences siteId={props.siteId} change={props.change} title={props.title} />
         ) : null}
