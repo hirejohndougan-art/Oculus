@@ -152,6 +152,7 @@ export type {
   EadImportDone,
   EadImportUnitSummary,
 } from "./ead-import.js";
+export { MAX_EAD_IMPORT_UNITS } from "./ead-import.js";
 export type {
   LoanDetail,
   LoanOperations,

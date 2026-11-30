@@ -34,6 +34,7 @@ import {
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
+import { MAX_EAD_IMPORT_UNITS } from "./ead-import.js";
 import { EAD2002_SAMPLE } from "../../core/src/ead.fixtures.js";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 
@@ -369,5 +370,60 @@ describe("EAD import through the service", () => {
         VALUES (${w.org}::uuid, gen_random_uuid(), ${"0".repeat(64)}, 3, '\x616263'::bytea,
           'x.xml', 1, ${done.topRecordId}::uuid, false, 'system:test')`),
     ).rejects.toMatchObject({ constraint: "ead_imports_sha256_content" });
+  });
+});
+
+// From T-059c2's Stage 2 review (W15, 2026-11-30).
+describe("EAD import: the Stage 2 review's fixes", () => {
+  const xml = (inner: string): Uint8Array =>
+    new TextEncoder().encode(
+      `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>review</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader><archdesc level="collection"><did><unittitle>Invented papers</unittitle></did>${inner}</archdesc></ead>`,
+    );
+
+  it("keeps which units the file marked staff-only, and says so in each draft's staff notes", async () => {
+    await ready();
+    const w = await world();
+    // A staff-only series with a file under it, and an open file beside it:
+    // their titles sit in the record's title like any other (D-141), so the
+    // mark has to stay with the import and in the draft.
+    const content = xml(
+      `<dsc><c level="series" audience="internal"><did><unittitle>Invented donor file</unittitle></did><c level="file"><did><unittitle>Invented appraisal</unittitle></did></c></c><c level="file"><did><unittitle>Open letters</unittitle></did></c></dsc>`,
+    );
+    const dry = ok(await service.planEadImport(at(w, w.cataloger), input({ content })));
+    expect(dry.report.staffOnlyUnits).toBe(2);
+    const done = ok(await service.importEad(at(w, w.cataloger), input({ content })));
+    expect(done.created).toBe(4);
+    expect(done.staffOnly).toBe(2);
+    const [kept] = await s.owner.rows<{ ids: string[] }>(sql`
+      SELECT staff_only_record_ids::text[] AS ids
+      FROM public.ead_imports WHERE organization_id = ${w.org}::uuid`);
+    const rows = await s.owner.rows<{ id: string; title: string; fields: unknown }>(sql`
+      SELECT id::text AS id, title, fields FROM public.records
+      WHERE organization_id = ${w.org}::uuid`);
+    const marked = rows.filter((r) => kept?.ids.includes(r.id)).map((r) => r.title);
+    expect(marked.sort()).toEqual(["Invented appraisal", "Invented donor file"]);
+    for (const row of rows) {
+      const says = JSON.stringify(row.fields).includes("Staff-only in the imported finding aid");
+      expect(says, row.title).toBe(marked.includes(row.title));
+    }
+    const again = ok(await service.planEadImport(at(w, w.cataloger), input({ content })));
+    expect(again.earlier.map((e) => e.staffOnlyUnits)).toEqual([2]);
+  });
+
+  it("refuses a file with more units than one import makes, before planning, and writes nothing", async () => {
+    await ready();
+    const w = await world();
+    const components = `<c level="file"><did><unittitle>F</unittitle></did></c>`.repeat(
+      MAX_EAD_IMPORT_UNITS,
+    );
+    const content = xml(`<dsc>${components}</dsc>`);
+    const dry = await service.planEadImport(at(w, w.cataloger), input({ content }));
+    expect(codes(dry)).toEqual(["too_many_units"]);
+    const done = await service.importEad(at(w, w.cataloger), input({ content }));
+    expect(codes(done)).toEqual(["too_many_units"]);
+    expect(await recordCount(w.org)).toBe(0);
+    const [row] = await s.owner.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM public.ead_imports WHERE organization_id = ${w.org}::uuid`);
+    expect(row?.n).toBe(0);
   });
 });

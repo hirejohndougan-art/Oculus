@@ -39,6 +39,14 @@ CREATE TABLE public.ead_imports (
       AND original_name !~ '[\x01-\x1f\x7f-\x9f­؜᠎​-‏ -‮⁠-⁩﻿￹-￻/\\]'),
   unit_count integer NOT NULL CONSTRAINT ead_imports_unit_count_range CHECK (unit_count >= 1),
   top_record_id uuid,
+  -- The units EAD marked staff-only (audience="internal"), or under one:
+  -- their titles, identifiers, names and links sit in the template's usual
+  -- fields (D-141), so the mark is kept here for the admin and the publish
+  -- check (S-096). IDs only, no foreign key: a deleted unit's ID stays.
+  staff_only_record_ids uuid[] NOT NULL DEFAULT '{}'
+    CONSTRAINT ead_imports_staff_only_shape
+    CHECK (array_position(staff_only_record_ids, NULL) IS NULL
+      AND cardinality(staff_only_record_ids) <= unit_count),
   as_copy boolean NOT NULL,
   created_by text NOT NULL CONSTRAINT ead_imports_created_by_format
     CHECK (created_by ~ '^(user:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|system:[a-z][a-z0-9_-]{0,63})$'),

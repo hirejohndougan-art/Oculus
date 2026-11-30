@@ -85,6 +85,9 @@ import { validateControlledTerm } from "./vocabularies.js";
 export const MISSING_TEXT = "Not given in the imported finding aid.";
 /** What a required date gets: EDTF's unknown year. */
 export const MISSING_DATE = "XXXX";
+/** The first line of a staff-only unit's staff notes (when the template has staff-only notes). */
+export const STAFF_ONLY_NOTE =
+  'Staff-only in the imported finding aid (audience="internal"): check this record before publishing it.';
 /** The template field key `dao` links go to, when the template has it as a link field. */
 export const DIGITAL_OBJECTS_FIELD = "digital_objects";
 /** At most this many entries in each of the plan's own lists (as `MAX_EAD_NOTICES`). */
@@ -409,6 +412,16 @@ function mapUnit(
   names: Map<string, { label: string; identifier?: string; units: Set<string> }>,
 ): UnitValues {
   const v = new UnitValues(fields, where, notices);
+
+  // A staff-only unit's title, identifiers, names and links go to their
+  // usual fields (D-141), so the draft itself says what it is, where the
+  // template has a staff-only notes field to say it in.
+  if (staffOnly) {
+    const notes = fields.get("notes");
+    if (notes?.kind === "long_text" && notes.visibility === "staff") {
+      v.push("notes", STAFF_ONLY_NOTE);
+    }
+  }
 
   // unitid
   const ref = target(fields, "reference_code", ["identifier", "text"]);

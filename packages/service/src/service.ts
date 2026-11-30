@@ -3177,6 +3177,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const plan = planned.value.plan;
         if (plan.report.blocked) return { ok: false, issues: blockedIssues(plan) };
         const ids: RecordId[] = [];
+        const staffOnlyRecordIds: RecordId[] = [];
         for (const [index, unit] of plan.units.entries()) {
           const parentId = unit.parent === null ? undefined : ids[unit.parent];
           if (unit.parent !== null && parentId === undefined) {
@@ -3205,6 +3206,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             };
           }
           ids.push(made.value.record.id);
+          if (unit.staffOnly) staffOnlyRecordIds.push(made.value.record.id);
         }
         const [topRecordId] = ids;
         if (topRecordId === undefined) {
@@ -3218,12 +3220,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           originalName: checked.value.fileName,
           unitCount: ids.length,
           topRecordId,
+          staffOnlyRecordIds,
           asCopy: checked.value.asCopy === true,
           createdBy: who.actor,
         });
         return {
           ok: true,
-          value: Object.freeze({ importId, topRecordId, created: ids.length }),
+          value: Object.freeze({
+            importId,
+            topRecordId,
+            created: ids.length,
+            staffOnly: staffOnlyRecordIds.length,
+          }),
         };
       });
     },

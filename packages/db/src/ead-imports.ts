@@ -25,6 +25,8 @@ export interface EadImportEntry {
   readonly fileId: string | null;
   readonly sha256: string;
   readonly unitCount: number;
+  /** How many of its units EAD marked staff-only (or put under one). */
+  readonly staffOnlyUnits: number;
   /** Null once the top unit was deleted. */
   readonly topRecordId: RecordId | null;
   readonly asCopy: boolean;
@@ -37,6 +39,7 @@ interface Row {
   file_id: string | null;
   sha256: string;
   unit_count: number;
+  staff_only_units: number;
   top_record_id: string | null;
   as_copy: boolean;
   created_by: string;
@@ -51,7 +54,9 @@ export async function findEadImports(
 ): Promise<readonly EadImportEntry[]> {
   if (!isOrganizationId(organizationId) || !/^[0-9a-f]{64}$/.test(sha256)) return [];
   const rows = await db.rows<Row>(sql`
-    SELECT id::text AS id, file_id, sha256, unit_count, top_record_id::text AS top_record_id,
+    SELECT id::text AS id, file_id, sha256, unit_count,
+           cardinality(staff_only_record_ids) AS staff_only_units,
+           top_record_id::text AS top_record_id,
            as_copy, created_by,
            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at
     FROM public.ead_imports
@@ -64,6 +69,7 @@ export async function findEadImports(
         fileId: r.file_id,
         sha256: r.sha256,
         unitCount: r.unit_count,
+        staffOnlyUnits: r.staff_only_units,
         topRecordId: r.top_record_id as RecordId | null,
         asCopy: r.as_copy,
         createdBy: r.created_by,
@@ -81,6 +87,8 @@ export interface NewEadImport {
   readonly originalName: string;
   readonly unitCount: number;
   readonly topRecordId: RecordId;
+  /** The units made from staff-only units of the file. */
+  readonly staffOnlyRecordIds: readonly RecordId[];
   readonly asCopy: boolean;
   readonly createdBy: string;
 }
@@ -91,10 +99,11 @@ export async function insertEadImport(tx: Queryable, entry: NewEadImport): Promi
   await tx.execute(sql`
     INSERT INTO public.ead_imports
       (organization_id, id, file_id, sha256, byte_size, content, original_name, unit_count,
-       top_record_id, as_copy, created_by)
+       top_record_id, staff_only_record_ids, as_copy, created_by)
     VALUES (${entry.organizationId}::uuid, ${id}::uuid, ${entry.fileId ?? null}::text,
             ${entry.sha256}, ${entry.content.byteLength}::integer, ${Buffer.from(entry.content)},
             ${entry.originalName}, ${entry.unitCount}::integer, ${entry.topRecordId}::uuid,
+            ${[...entry.staffOnlyRecordIds]}::uuid[],
             ${entry.asCopy}, ${entry.createdBy})`);
   return id;
 }

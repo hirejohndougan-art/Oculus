@@ -28,6 +28,7 @@
 import { createHash } from "node:crypto";
 import {
   cleanFileName,
+  eadUnits,
   isPlainObject,
   isTemplateKey,
   issue,
@@ -81,7 +82,18 @@ export interface EadImportDone {
   readonly importId: string;
   readonly topRecordId: string;
   readonly created: number;
+  /** How many of the units made are staff-only in the file: not to be published unread. */
+  readonly staffOnly: number;
 }
+
+/**
+ * The most units one import makes. Each unit is made by `createRecord`'s
+ * own work inside one transaction that holds the organization's
+ * arrangement lock (about 17 ms a unit on a small machine), so a file of
+ * EAD's own maximum (100,000 components) would hold that lock, and one
+ * request, for half an hour. Larger files wait for S-097 (a background job).
+ */
+export const MAX_EAD_IMPORT_UNITS = 5000;
 
 export interface EadImportOperations {
   /** The dry run (see the module header). Writes nothing. */
@@ -183,6 +195,15 @@ export async function planFromInput(
       ok: false,
       issues: read.issues.map((i) => issue(["content", ...i.path], i.code, i.message)),
     };
+  }
+  // Counted before planning: the plan itself costs time per unit.
+  const unitCount = eadUnits(read.value.findingAid).length;
+  if (unitCount > MAX_EAD_IMPORT_UNITS) {
+    return refusal(
+      ["content"],
+      "too_many_units",
+      `This file describes ${String(unitCount)} units; one import can make at most ${String(MAX_EAD_IMPORT_UNITS)}. Split the file (for example, one file per series) and import the parts.`,
+    );
   }
   const plan = planEadImport(read.value, {
     template: stored.value.template,
