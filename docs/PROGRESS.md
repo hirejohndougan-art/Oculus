@@ -2,12 +2,12 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
-## 2026-11-30 16:05 CT — W12 — T-034f Re-publish when an access restriction ends (Stage 2)
+## 2026-11-30 16:45 CT — W12 — T-034f Re-publish when an access restriction ends (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-034f (Chat U's pre-sprint autopilot/T-034f with main; README, DESKTOP.md and the exports kept from both sides) and review fixes with tests: the pass no longer publishes a record again when a file was attached or removed while it was off the site; with the approval step on it withdraws but leaves publishing to the reviewer (counted as left for staff, not as a failure); one organization's failure doesn't stop the others; each record's check has a lock and a statement time limit; `npm run holds` refuses any account but the plain writer.
 - Decisions: D-123 (review note added); no migration
-- Review: full. One independent subagent review against main as it is now: 1 must-fix (files going public with nobody's decision, now that D-131 serves them) and 4 should-fix, all fixed; actor spoofing, lock order, the dry run, paging, the day boundary and what is printed were found sound. Left as S-103 (identifier-only saves until S-061 merges, a narrow timing case above the record, the deployment hook).
-- Gate: GATEPLACEHOLDER
+- Review: full. One independent subagent review against main as it is now: 1 must-fix (files going public with nobody's decision, now that D-131 serves them) and 4 should-fix, all fixed; actor spoofing, lock order, the dry run, paging, the day boundary and what is printed were found sound. Left as S-109 (identifier-only saves until S-061 merges, a narrow timing case above the record, the deployment hook).
+- Gate: PASS · tests_passing 5983 (floor was 5935) · npm audit clean. The run before it failed on one of the review's own new tests (it depended on which organization came first in ID order): the test was fixed and the whole gate run again. Main's later moves are merged with typecheck and Prettier, as other reviewers do; U-009 runs the full gate on main at the end.
 - Next: the next built branch whose bases are merged
 ## 2026-11-30 15:44 CT — W14 — T-070 "View public site" button in the admin (Stage 2)
 - Result: done (reviewed and merged)

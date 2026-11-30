@@ -183,7 +183,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | ~~migration 0130~~ (released) | build run | T-059b: its review removed the migration (no public reader listing function), so 0130 is unused |
 | S-093 | build run | T-074a's review: tests that decode real AC data in subsampled and progressive JPEGs |
 | S-091 | W12 | T-019d1's review: the whole site's wait after right passwords; rehashing the site's hash |
-| S-103 | W12 | T-034f's review: what the access-holds pass still can't see |
+| S-109 | W12 | T-034f's review: what the access-holds pass still can't see |
 | S-099 | W12 | T-019d3's review: a site locked while someone works in it; the unlock page in the end-to-end run |
 | S-100 | W14 | T-070's gate run: the desktop settings-folder tests and a world-writable temporary folder |
 | migration 0123, S-092 | W10 | S-061's renumbering (was 0068; main passed it); S-092 the database refusing an identifier change without a version (from S-061's review) |
