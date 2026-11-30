@@ -25,7 +25,6 @@
  * database `npm run desktop:database` made still needs its setup questions,
  * 4 another start is still starting or busy (nothing done; a message to read).
  */
-import { spawn as nodeSpawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -54,6 +53,10 @@ import { buildAdminServer } from "./admin-server.js";
 import {
   appWindowArgs,
   chooseDatabaseUrl,
+  defaultOpenDefault,
+  defaultOpenWindow,
+  openOnRunning,
+  type WindowProcess,
   choosePort,
   DEFAULT_DESKTOP_PORT,
   DesktopError,
@@ -75,12 +78,7 @@ import { ORIGINS_ENV } from "./origin.js";
 
 type Line = (line: string) => void;
 
-/** The window's process, as much of it as the launcher uses. */
-export interface WindowProcess {
-  once(event: "exit", listener: () => void): unknown;
-  once(event: "error", listener: (error: Error) => void): unknown;
-  kill(): unknown;
-}
+export type { WindowProcess } from "./desktop.js";
 
 export interface DesktopOptions {
   env: Env;
@@ -100,23 +98,6 @@ export interface DesktopOptions {
   adminDir?: string;
   /** A window that exits sooner than this (ms) was handed to another browser (default 3000). */
   handOffMs?: number;
-}
-
-function defaultOpenWindow(command: string, args: readonly string[]): WindowProcess {
-  return nodeSpawn(command, args, { stdio: "ignore", windowsHide: false });
-}
-
-/** Opens `url` (always our own `http://127.0.0.1:<port>/`) in the default browser. */
-function defaultOpenDefault(url: string): void {
-  const [command, args] =
-    process.platform === "win32"
-      ? ["explorer.exe", [url]]
-      : process.platform === "darwin"
-        ? ["open", [url]]
-        : ["xdg-open", [url]];
-  const child = nodeSpawn(command, args, { stdio: "ignore", detached: true });
-  child.on("error", () => undefined);
-  child.unref();
 }
 
 function defaultStopRequested(): Promise<void> {
@@ -365,18 +346,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       return 1;
     }
     out(`Oculus is already running at ${lock.lock.url}. Opening another window on it.`);
-    const browser = findBrowser();
-    const address = lock.lock.url;
-    if (browser === undefined) openDefault(address);
-    else {
-      try {
-        openWindow(browser, appWindowArgs(address, profile)).once("error", () => {
-          openDefault(address);
-        });
-      } catch {
-        openDefault(address);
-      }
-    }
+    openOnRunning(lock.lock.url, profile, findBrowser, openWindow, openDefault);
     return 0;
   }
   const { setUrl, release } = lock;
