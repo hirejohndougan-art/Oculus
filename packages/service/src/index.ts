@@ -19,6 +19,7 @@ export type {
   RestoreOptions,
   DeleteOptions,
   ReadRecord,
+  FindingAidFile,
   VersionSummary,
   VersionList,
   ReviewQueue,
@@ -147,6 +148,15 @@ export type {
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
 export type { InstalledTheme, SiteThemeView, ThemeOperations } from "./themes.js";
+export type {
+  EadImportOperations,
+  EadImportInput,
+  EadImportDryRun,
+  EadImportDone,
+  EadImportEarlier,
+  EadImportUnitSummary,
+} from "./ead-import.js";
+export { MAX_EAD_IMPORT_UNITS } from "./ead-import.js";
 export type {
   LoanDetail,
   LoanOperations,

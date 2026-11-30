@@ -171,6 +171,20 @@ describe("a site with a password, in the frame", () => {
     expect(await screen.findByText(/Wait 40 seconds/)).toBeTruthy();
   });
 
+  it("says to ask a system manager when the stored password can't be checked any more (S-091)", async () => {
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/site-locks": [200, { locked: [SITE_1] }],
+      [`POST /api/sites/${SITE_1}/unlock`]: [409, { error: "password_unusable" }],
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}`);
+    await user.type(await screen.findByLabelText("Site password"), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Open site" }));
+    const said = await screen.findByRole("alert");
+    expect(said.textContent).toMatch(/has to be set again.*Ask your system manager/);
+  });
+
   it("never asks a system manager, and opens the other sites as before", async () => {
     const sent = fakeServer({
       "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
@@ -287,6 +301,53 @@ describe("a site's password in System settings", () => {
         screen.getByRole("button", { name: "Set password of Invented archive site" }),
       ).toBeTruthy();
     });
+  });
+
+  it("asks for a password to be set again when it is stored with older protection or can't be checked (S-091)", async () => {
+    fakeServer({
+      "GET /api/me": [200, admin],
+      [`GET /api/sites/${SITE_1}/password`]: [
+        200,
+        { protected: true, version: 2, stored: "outdated" },
+      ],
+      [`GET /api/sites/${SITE_2}/password`]: [
+        200,
+        { protected: true, version: 5, stored: "unusable" },
+      ],
+    });
+    renderAt("/settings/sites");
+    expect(
+      await screen.findByText(
+        /The password of Invented archive site is stored with older protection\. Set it again/,
+      ),
+    ).toBeTruthy();
+    expect(
+      await screen.findByText(
+        /The password of Invented second site can't be checked any more, so nobody with a role there can open the site\. Set it again\./,
+      ),
+    ).toBeTruthy();
+    // The way to do it is right there.
+    expect(
+      screen.getByRole("button", { name: "Change password of Invented second site" }),
+    ).toBeTruthy();
+  });
+
+  it("says nothing more about a password stored as today's rules ask", async () => {
+    fakeServer({
+      "GET /api/me": [200, admin],
+      [`GET /api/sites/${SITE_1}/password`]: [
+        200,
+        { protected: true, version: 2, stored: "current" },
+      ],
+      [`GET /api/sites/${SITE_2}/password`]: [
+        200,
+        { protected: false, version: 0, stored: "none" },
+      ],
+    });
+    renderAt("/settings/sites");
+    await screen.findByRole("button", { name: "Change password of Invented archive site" });
+    await screen.findByRole("button", { name: "Set password of Invented second site" });
+    expect(screen.queryByText(/Set it again/)).toBeNull();
   });
 
   it("drops a change waiting for the confirmation when its own form is cancelled", async () => {
