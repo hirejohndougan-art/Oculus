@@ -144,3 +144,5 @@ export type {
   SavedAccession,
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
+export { blankDeedPdf } from "./deed-pdf.js";
+export type { DeedPdf, DeedPdfValues } from "./deed-pdf.js";
