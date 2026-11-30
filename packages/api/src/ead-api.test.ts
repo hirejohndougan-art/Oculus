@@ -82,6 +82,7 @@ async function unit(
           appraisal: `STAFF appraisal of ${name}.`,
           date: "1920/1935",
           rights: { uri: INC },
+          link: { url: `https://example.org/${name}`, label: `Invented link label ${name}` },
         },
       },
     ),
@@ -115,6 +116,7 @@ beforeAll(async () => {
         field("appraisal", "long_text", { label: "Appraisal", visibility: "staff" }),
         field("date", "date", { label: "Date" }),
         field("rights", "rights"),
+        field("link", "link", { label: "Link" }),
       ],
     }),
   );
@@ -126,6 +128,7 @@ beforeAll(async () => {
         entries: [
           { field: "rights", term: "rights" },
           { field: "scope_and_content", term: "description" },
+          { field: "link", term: "relation" },
         ],
       },
       { expectedVersion: 0 },
@@ -244,10 +247,12 @@ describe("GET /records/:id/ead on a public host", () => {
 
   it("reads through the public reader only", async () => {
     const read = await readPublicFindingAid(reader, w.a, w.a1, id("fonds"), {
+      staffDb: w.db,
       baseUrl: `${PUBLIC}/records/`,
     });
     expect(read.ok).toBe(true);
     const other = await readPublicFindingAid(reader, w.a, w.a2, id("fonds"), {
+      staffDb: w.db,
       baseUrl: `${PUBLIC}/records/`,
     });
     expect(other.ok).toBe(false);
@@ -592,4 +597,48 @@ describe("ordinary public values stay public in a staff file (T-059b fifth revie
     expect(rights.find((n) => n.paragraphs.includes("STAFF rights note"))?.internal).toBe(true);
     expect(rights.find((n) => n.paragraphs.includes(INC))?.internal).toBe(false);
   }, 60_000);
+});
+
+describe("T-059b's Stage 2 review", () => {
+  it("gives the public reader no way to list a finding aid's units (D-095, D-105)", async () => {
+    // A listing function for the public reader would name units the public
+    // output holds back, and public_record_snapshot gives their staff values
+    // to anyone with an ID. The list is made on the staff connection instead.
+    await expect(
+      reader.rows(sql`SELECT public.public_finding_aid_units(${w.a}::uuid, ${w.a1}::uuid,
+                                                             ${id("fonds")}::uuid) AS units`),
+    ).rejects.toThrow();
+    const [listing] = await w.db.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM pg_catalog.pg_proc p
+      JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public' AND p.proname LIKE '%finding_aid%'`);
+    expect(listing?.n).toBe(0);
+  });
+
+  it("puts only the fields the Dublin Core mapping maps into the public file, links by address (D-096)", async () => {
+    const reply = await get("127.0.0.1", `/records/${id("fonds")}/ead`);
+    expect(reply.statusCode).toBe(200);
+    // The date is public in the template but not mapped: it stays out.
+    expect(reply.body).not.toContain("1920");
+    // The link is mapped: its address goes out, its label never (as public output).
+    expect(reply.body).toContain("https://example.org/fonds");
+    expect(reply.body).not.toContain("Invented link label");
+    // Staff get both.
+    const staff = await get("localhost", `/api/records/${id("fonds")}/ead`, tokens.cataloger);
+    expect(staff.statusCode).toBe(200);
+    expect(staff.body).toContain("1920");
+    expect(staff.body).toContain("Invented link label fonds");
+  });
+
+  it("brakes staff exports in their own bucket", async () => {
+    const token = (await fullSession(w.db, w.cataloger, w.a)).token;
+    const codes: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      codes.push(
+        (await get("localhost", `/api/records/${id("file")}/ead`, token, "10.9.9.9")).statusCode,
+      );
+    }
+    expect(codes.slice(0, 6)).toEqual([200, 200, 200, 200, 200, 200]);
+    expect(codes[6]).toBe(429);
+  });
 });

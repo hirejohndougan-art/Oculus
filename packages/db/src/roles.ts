@@ -649,8 +649,6 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.shared_record_home(uuid, uuid, uuid)",
   // T-058a (D-131): a published digital asset's files.
   "public.public_record_files(uuid, uuid, uuid)",
-  // T-059b (D-120): the published archival units below a finding aid's top unit.
-  "public.public_finding_aid_units(uuid, uuid, uuid)",
 ]);
 
 /**
