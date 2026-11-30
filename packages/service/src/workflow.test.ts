@@ -2942,7 +2942,7 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
     );
   });
 
-  it("approves a change of a published record's numbers only (no new version)", async () => {
+  it("approves a change of a published record's numbers only, as its next version (S-061)", async () => {
     const { org, record } = await publishedRecord();
     const proposed = ok(
       await service.proposeRecordChange(ctx(org), record.id, record, {
@@ -2954,11 +2954,12 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
       }),
     );
     const approved = ok(await service.approveRecordChange(ctx(org, BOB), proposed.id));
-    expect(approved.change).toMatchObject({ state: "approved", appliedVersion: 2 });
-    expect(approved.saved.version).toBe(2);
+    // Since S-061 a change of numbers alone is the record's next version.
+    expect(approved.change).toMatchObject({ state: "approved", appliedVersion: 3 });
+    expect(approved.saved).toMatchObject({ version: 3, changed: true });
     // A draft that changes nothing isn't a proposal.
     expect(
-      codes(await service.proposeRecordChange(ctx(org), record.id, record, { expectedVersion: 2 })),
+      codes(await service.proposeRecordChange(ctx(org), record.id, record, { expectedVersion: 3 })),
     ).toEqual(["no_change"]);
   });
 
