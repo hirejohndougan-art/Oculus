@@ -7,8 +7,16 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - What changed: integrate-S-073 merged: installing a theme (or a new version) and changing a site's theme settings each write a `definition_events` row, shown in the audit trail to system managers (installs) and to those who read the site's record history (its settings). The migration is **0128** (built as 0083).
 - Decisions: D-144 extended (review notes)
 - Review: independent subagent (diff only) plus bug and security checks: safe; no code fix needed. Tests added for the log's shape, the unchanged-save and no-actor cases, the screen's wording, and the upgrade of existing log rows (the rule S-065 merged during this review). For John, in D-144: a site's theme-settings lines are visible to catalogers and reviewers of that site too, not only its managers (who changed them and when, never the values).
-- Gate: PASS · tests_passing 5811 (floor was 5804) at 15:38 CT; main then moved, so after re-merging: typecheck, lint, Prettier and the db migrate, people and definition-events, service themes and admin People tests; baseline raised to 5862 (main's 5856 plus this branch's 6) · npm audit clean
+- Gate: PASS · tests_passing 5811 (floor was 5804) at 15:38 CT; main then moved, so after re-merging: typecheck, lint, Prettier and the db migrate, people and definition-events, service themes and admin People tests; baseline raised to 5876 (main's 5870 plus this branch's 6) · npm audit clean
 - Next: the next ready built branch
+
+## 2026-11-30 15:48 CT — W20 — T-047a Admin: ID number types (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-047a (Chat Z's pre-sprint autopilot/T-047 with main; main's roadmap line had lost its note, so no worker's scan found it). Settings › ID numbers lists the organization's identifier types and edits or makes one, with the server's confirmations asked first. Review fixes with tests: the form can't change while a save is on its way, focus moves to each new question, `too_many_records` shows the server's reason, an empty question is shown as a refusal, field limits match core.
+- Decisions: none
+- Review: full (task marked risky). One independent review: no security or data-loss hole; 5 should-fix (3 fixed here, 2 with the notes filed as S-103, which also covers the same two problems in TemplateEditor.tsx and a server report that asks about published records on every save of a public type).
+- Gate: PASS · tests_passing 5820 on main as of 15:19 CT; code that reached main during the gate was merged and typecheck, lint, Prettier and the admin settings tests re-run · baseline raised to 5870 (main's 5856 plus this branch's 14 tests) · npm audit clean
+- Next: T-041a (custom roles, also built before the sprint and missing its note on main), T-047b
 
 ## 2026-11-30 15:41 CT — W17 — S-085a System settings: the approval step's switch
 - Result: built, not reviewed (Stage 2 found no built branch ready, so one ready task was built)
