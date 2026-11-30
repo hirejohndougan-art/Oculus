@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 04:56 CT — W5 — T-067e Online deed form: the signed PDF
+- Result: built, not reviewed (sprint Stage 1), scoped down: filing, routes, screen and the emailed copy filed as T-067f
+- What changed: branch autopilot/T-067e (89807a7; base T-067b + T-069g): the fixed PDF of a signed form and its staff read; tests.
+- Decisions: D-154
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); deed submission, template and PDF tests 21 passed; typecheck, lint, Prettier
+- Next: T-067f, T-067c (public page, on T-080a), T-067d. For John: nothing new.
+
 ## 2026-11-30 04:52 CT — W5 — T-067b Online deed form: storage and service
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-067b (e897e53; base T-067a + T-069f): migration 0089, signed forms stored staff-only with their proof, taken only by the public form's job, reviewed once by donor staff; tests. Also fixed T-069c's quoted times (cherry-picked onto T-069c, T-069d, T-069f).
