@@ -92,6 +92,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-133 | W5 | T-078 (used, on autopilot/T-078) |
 | migration 0079, D-135, T-079a to T-079c, S-073 | W5 | T-079 (0079 and D-135 used, on autopilot/T-079a; S-073 its follow-up task) |
 | migration 0080, D-137, T-035a and T-035b | W4 | T-035 |
+| migration 0081, D-138 | W1 | T-079c |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
