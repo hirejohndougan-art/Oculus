@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 03:19 CT — W4 (sprint) — T-058c1 IIIF Image API: requests, sizes and info.json in core
+- Result: built, not reviewed (branch autopilot/T-058c1, 2c2e2fe); T-058c split into T-058c1 to T-058c3
+- What changed: core `iiifImageRequest` (region, size, rotation, quality and format checked against the image and the output limits; what to render and the canonical form, or 400/501) and `iiifImageInformation` (level 1 info.json, tiles and sizes).
+- Decisions: D-136
+- Review: n/a (Stage 2)
+- Gate: not run (Stage 1); packages/core 2857 passed, typecheck and lint clean
+- Next: T-058c2 (rendering through the thumbnail worker), then T-058c3 (routes). For John: nothing.
+
 ## 2026-11-30 03:15 CT — W1 (sprint) — T-058b IIIF Presentation manifests
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-058b (3b89e52), on top of autopilot/T-058a: `GET /iiif/:id/manifest` on a public host answers a IIIF Presentation 3.0 manifest for a published image asset (a canvas per listed image, sized from its header, public Dublin Core as label, summary, metadata and rights). Filed T-058f (CORS for public IIIF replies, which D-058 doesn't allow yet).
