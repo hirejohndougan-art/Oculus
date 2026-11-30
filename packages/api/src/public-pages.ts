@@ -57,6 +57,7 @@ import {
   starterTheme,
   isPageAddress,
   isRecordId,
+  pageForm,
   validateSiteHeaderFooter,
   validateSiteMenus,
   validateSitePage,
@@ -78,7 +79,12 @@ import {
   type PublicFile,
   type PublicSitePage,
 } from "@oculus/db";
-import { shownScanState, type FileStore } from "@oculus/service";
+import {
+  PUBLIC_FORM_ACTOR,
+  shownScanState,
+  type FileStore,
+  type RecordService,
+} from "@oculus/service";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
 import { html, pageReply, wantsPage, type PageReply, type SafeHtml } from "./pages.js";
@@ -100,6 +106,15 @@ import {
   type PublicFonts,
 } from "./public-fonts.js";
 import type { PublicSite } from "./public-sites.js";
+import {
+  FORM_LIMITS,
+  FormCounter,
+  SubmissionSeal,
+  answersFromPost,
+  formHtml,
+  formSentPage,
+  type FormState,
+} from "./site-form-page.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute } from "./routes.js";
 import type { ApiLogRecord } from "./staff-api.js";
@@ -372,6 +387,14 @@ export function siteCss(look: Look): string {
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
     `dl.fields{margin:0}dl.fields dt{font-weight:700;margin-top:${unit(0.75)}}dl.fields dd{margin:0}`,
     `.files{padding-left:${unit(1.25)}}`,
+    // Forms on a site's pages (T-088h2): the theme's checked input colours.
+    `.site-form{margin:${unit(1.25)} 0}.form-field{margin:0 0 ${unit(1)}}`,
+    `.form-field label{display:block;font-weight:700;margin-bottom:${unit(0.25)}}`,
+    `.form-field input,.form-field textarea{box-sizing:border-box;width:100%;max-width:40rem;font:inherit;color:${color(c.text)};background:${color(c.inputBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)}}`,
+    `.form-field input:focus-visible,.form-field textarea:focus-visible,.site-form button:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
+    `.site-form button{font:inherit;background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)} ${unit(1.25)};cursor:pointer}`,
+    `.problem{font-weight:700;border-left:4px solid ${color(c.accent)};padding-left:${unit(0.5)};margin:${unit(0.25)} 0}`,
+    ".trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}",
     "",
   ].join("\n");
 }
@@ -442,6 +465,8 @@ export function sitePage(
   page: SitePage,
   found: PublicSitePage,
   images: ReadonlyMap<string, PageImage> = new Map(),
+  form?: FormState,
+  status: 200 | 422 | 429 = 200,
 ): PageReply {
   const records = new Set(found.publicRecords);
   const blocks = page.blocks.map((block) => {
@@ -461,12 +486,12 @@ export function sitePage(
         </figure>`;
       }
       case "form":
-        // Drawn and taken on the public host by T-088h2; left out until then.
-        return "";
+        // Drawn only where forms are taken (T-088h2, D-173), with its seal.
+        return form === undefined ? "" : formHtml(block, page.id, form);
     }
   });
   return pageReply(
-    200,
+    status,
     layout(look, {
       title: page.title,
       main: html`<h1>${page.title}</h1>
@@ -630,6 +655,16 @@ export interface PublicPageOptions {
   readonly slots?: ReadSlots;
   /** The bundled font files (T-081b); read from `packages/api/fonts` when not given. */
   readonly fonts?: PublicFonts;
+  /**
+   * Forms on the site's pages (T-088h2, D-173): the service's
+   * `receivePublicSubmission`; without it forms are left out of pages.
+   */
+  readonly forms?: {
+    readonly submit: RecordService["receivePublicSubmission"];
+    readonly seal?: SubmissionSeal;
+    /** Milliseconds now, for the seal and the counts (tests). */
+    readonly clock?: () => number;
+  };
 }
 
 /**
@@ -657,6 +692,10 @@ export function publicPages(options: PublicPageOptions): {
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
   const slots = options.slots ?? new ReadSlots(PUBLIC_POOL_SIZE);
   const fonts = options.fonts ?? loadPublicFonts();
+  const forms = options.forms;
+  const formClock = forms?.clock ?? Date.now;
+  const seal = forms?.seal ?? new SubmissionSeal();
+  const formCounts = new FormCounter(formClock);
 
   /** Whether the logo may be sent and shown: as staff may open a file (D-113). */
   const logoServed = (stored: PublicSiteLook): boolean => {
@@ -797,8 +836,128 @@ export function publicPages(options: PublicPageOptions): {
     return site;
   };
 
+  /**
+   * A form post on one of the site's live pages (T-088h2, D-173): the
+   * honeypot, the seal, the counts, then the service; refused, the page
+   * again with what was typed and why; taken, the thank-you page.
+   */
+  const takeForm = async (request: OculusRequest): Promise<PageReply> => {
+    const site = siteOf(request);
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored));
+    const pageId = request.params.pageId ?? "";
+    const addresses = stored.pageAddresses ?? {};
+    const address = Object.hasOwn(addresses, pageId) ? addresses[pageId] : undefined;
+    if (forms === undefined || address === undefined || !isPageAddress(address)) {
+      return notFoundPage(look);
+    }
+    const found = await readPage(site, address);
+    if (found === "unavailable") throw new Refusal(503, "unavailable");
+    const checked = found === undefined ? undefined : validateSitePage(found.page);
+    const page = checked?.ok === true && checked.value.id === pageId ? checked.value : undefined;
+    const block = page === undefined ? undefined : pageForm(page);
+    if (found === undefined || page === undefined || block === undefined) {
+      return notFoundPage(look);
+    }
+    const body = request.body;
+    const fields: Record<string, string> =
+      typeof body === "object" && body !== null && !Array.isArray(body)
+        ? Object.fromEntries(
+            Object.entries(body as Record<string, unknown>).filter(
+              (e): e is [string, string] => typeof e[1] === "string",
+            ),
+          )
+        : {};
+    const now = formClock();
+    const again = async (
+      problems: Record<string, readonly string[]>,
+      status: 422 | 429 = 422,
+    ): Promise<PageReply> => {
+      const images = await pageImages(site, page, found);
+      return sitePage(
+        look,
+        page,
+        found,
+        images === "unavailable" ? new Map() : images,
+        { token: seal.seal(site.siteId, page.id, now), fields, problems },
+        status,
+      );
+    };
+    // The honeypot: a person never fills it in.
+    if ((fields.website ?? "") !== "") {
+      return again({ "": ["This form couldn't be sent. Try again."] });
+    }
+    const token = fields.t;
+    const sealed = seal.check(token, site.siteId, page.id, now);
+    if (sealed === "spent") return formSentPage(look, page, true);
+    if (sealed === "too_soon") {
+      return again({ "": ["Please check what you've written, then send it again."] });
+    }
+    if (sealed !== "ok" || token === undefined) {
+      return again({
+        "": ["This form was opened too long ago, or on another page. Check it and send it again."],
+      });
+    }
+    const client = `client:${clientKey(request.ip)}`;
+    const whole = `site:${site.siteId}`;
+    if (
+      !formCounts.allows(client, FORM_LIMITS.perAddressPerHour, 3_600_000) ||
+      !formCounts.allows(whole, FORM_LIMITS.perSitePerDay, 86_400_000)
+    ) {
+      return again(
+        {
+          "": [
+            `Too many messages have been sent from here. Please try again later, or contact ${look.siteName} another way.`,
+          ],
+        },
+        429,
+      );
+    }
+    const result = await forms.submit(
+      { organizationId: site.organizationId, actor: PUBLIC_FORM_ACTOR },
+      site.siteId,
+      page.id,
+      answersFromPost(fields),
+    );
+    if (!result.ok) {
+      if (result.issues.some((i) => i.code === "too_many_submissions")) {
+        return again(
+          {
+            "": [
+              `${look.siteName} has had as many messages as it can take today. Please try again tomorrow.`,
+            ],
+          },
+          429,
+        );
+      }
+      const problems: Record<string, string[]> = {};
+      for (const issue of result.issues) {
+        // By the field it concerns; anything else (a field the form hasn't) for the form.
+        const field = issue.code === "unknown_field" ? undefined : issue.path[0];
+        const key = typeof field === "string" ? field : "";
+        (problems[key] ??= []).push(
+          key === "" ? "This form couldn't be sent. Try again." : issue.message,
+        );
+      }
+      return again(problems);
+    }
+    // Spent and counted only once taken.
+    seal.spend(token, now);
+    formCounts.count(client);
+    formCounts.count(whole);
+    return formSentPage(look, page);
+  };
+
   return {
     routes: [
+      {
+        // A form on one of the site's pages (T-088h2, D-173).
+        method: "POST",
+        path: "/site/forms/:pageId",
+        form: true,
+        handler: (request) => takeForm(request),
+      },
       {
         method: "GET",
         path: "/site.css",
@@ -936,7 +1095,11 @@ export function publicPages(options: PublicPageOptions): {
           if (page.ok && page.value.address === address) {
             const images = await pageImages(site, page.value, found);
             if (images === "unavailable") return undefined;
-            return sitePage(look, page.value, found, images);
+            const form =
+              forms !== undefined && pageForm(page.value) !== undefined
+                ? { token: seal.seal(site.siteId, page.value.id, formClock()) }
+                : undefined;
+            return sitePage(look, page.value, found, images, form);
           }
         }
       }

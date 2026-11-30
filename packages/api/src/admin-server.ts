@@ -461,6 +461,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             store: files,
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
           },
+          // Forms on the sites' pages (T-088h2, D-173), taken through the service.
+          forms: {
+            submit: (context, siteId, pageId, answers) =>
+              service.receivePublicSubmission(context, siteId, pageId, answers),
+          },
         });
   const routes = [
     ...staffApiRoutes({

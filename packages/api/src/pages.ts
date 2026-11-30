@@ -97,8 +97,11 @@ export function isPageReply(value: unknown): value is PageReply {
   return typeof value === "object" && value !== null && made.has(value);
 }
 
-/** A whole page (`<!doctype html>` first), with its status: 200, 401, 403 or 404. */
-export function pageReply(status: 200 | 401 | 403 | 404, page: SafeHtml): PageReply {
+/** A whole page (`<!doctype html>` first), with its status: 200, 401, 403, 404, 422 or 429. */
+export function pageReply(
+  status: 200 | 401 | 403 | 404 | 422 | 429,
+  page: SafeHtml,
+): PageReply {
   if (!SafeHtml.is(page)) throw new TypeError("A page is html`` markup.");
   const body = page.toString();
   if (!body.startsWith("<!doctype html>"))
