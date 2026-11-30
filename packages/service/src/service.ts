@@ -2254,26 +2254,80 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
   }
 
   /**
-   * While the organization's approval step is on (T-035a, D-137), a
-   * published record isn't changed directly: its edits are proposed for
-   * review (T-035b1, D-140). Asked at the end of a write, under the row
-   * lock the write took, so it can't race a publish; the refusal rolls the
-   * write back.
+   * Whether the approval step holds changes of the record (T-035b1, D-140):
+   * the step is on (T-035a, D-137), and the record is published or a
+   * published record depends on it (one filed below it, or a scan of it or
+   * of one below). A published record shows values it inherits from records
+   * above it that aren't published themselves (D-016, D-076), so an edit of
+   * such a record changes public output as surely as an edit of a published
+   * one (the Stage 2 review's finding).
+   */
+  async function reviewHolds(
+    tx: Queryable,
+    org: OrganizationId,
+    recordId: RecordId,
+  ): Promise<boolean> {
+    if (!(await approvalRequired(tx, org))) return false;
+    const state = await readWorkflowState(tx, org, recordId);
+    if (state?.state === "published") return true;
+    return (await recordDependents(tx, org, recordId)).some((d) => d.published);
+  }
+
+  /**
+   * While the approval step holds the record's changes (`reviewHolds`), it
+   * isn't changed directly: its edits are proposed for review. Asked at the
+   * end of a write, under the row lock the write took, so it can't race a
+   * publish of the record; the refusal rolls the write back.
    */
   async function heldForReview(
     tx: Queryable,
     org: OrganizationId,
     recordId: RecordId,
   ): Promise<ServiceRefusal | undefined> {
-    if (!(await approvalRequired(tx, org))) return undefined;
-    const state = await readWorkflowState(tx, org, recordId);
-    if (state?.state !== "published") return undefined;
+    if (!(await reviewHolds(tx, org, recordId))) return undefined;
     return refusal(
       ["recordId"],
       "review_required",
-      "This organization reviews changes to published records: propose this change for review instead.",
+      "This organization reviews changes that reach the public: propose this change for review instead.",
     );
   }
+
+  /**
+   * What a decision on a proposed change checks before it locks any record
+   * row (so the update that follows takes its locks in D-065's order, and
+   * no shared lock is raised to an exclusive one): the actor's access for a
+   * write, and the record's place as committed. `unknown_change` unless the
+   * actor may view the record; `not_permitted` without the publish
+   * permission there. The checks that count are made again under the row
+   * lock (`publicChangeRefused`, and `updateRecordIn`'s own).
+   */
+  async function mayDecide(
+    tx: Queryable,
+    who: Who,
+    recordId: RecordId,
+  ): Promise<ServiceRefusal | undefined> {
+    const allowed = await accessFor(tx, who);
+    if (!allowed.ok) return allowed;
+    const place = await readRecordPlace(tx, who.organizationId, recordId);
+    if (place === undefined) return unknownChange();
+    const target = {
+      kind: place.kind,
+      id: recordId,
+      parentId: place.parentId,
+      represents: place.represents,
+      siteId: place.siteId,
+    };
+    if (await allowed.value.onRecord(target, [])) return unknownChange();
+    return (await allowed.value.onRecord(target, ["records.publish"])) === undefined
+      ? undefined
+      : refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+  }
+
+  /** Who reads a proposed change: someone who may edit the record or publish it. */
+  const proposalReaders = (kind: string): readonly Permission[] => [
+    ...editPermissions(kind),
+    "records.publish",
+  ];
 
   /** `run` for a write of a record that the approval step may hold (`heldForReview`). */
   function heldRun<T>(
@@ -2424,28 +2478,27 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               "This organization doesn't review changes before they are published: save it directly.",
             );
           }
-          const allowed = await mayChange(tx, who, recordId, "share", [], editPermissions);
-          if (!allowed.ok) return allowed;
-          if (allowed.place.version !== expected.value) {
-            const conflict = await versionConflict(tx, org, recordId, expected.value);
-            return {
-              ok: false,
-              issues: [
-                issue(
-                  ["options", "expectedVersion"],
-                  "version_conflict",
-                  `The record was saved by someone else since version ${String(expected.value)}; it is now at version ${String(allowed.place.version)}. Read it again.`,
-                ),
-              ],
-              ...(conflict === undefined ? {} : { conflict }),
-            };
+          // The save itself, tried as the proposer and undone: a proposal is
+          // only what its proposer could have saved (the edit permission, the
+          // version, every check of the draft, and the moves, links and
+          // inherited values a person may make only where they can see,
+          // S-020). Approval runs it again as the approver. The locks it
+          // took stay until COMMIT, so the record holds still below.
+          await tx.execute(sql`SAVEPOINT oculus_proposal`);
+          const tried = await updateRecordIn(tx, who, recordId, draft.value, {
+            ...opts.value,
+          });
+          await tx.execute(sql`ROLLBACK TO SAVEPOINT oculus_proposal`);
+          await tx.execute(sql`RELEASE SAVEPOINT oculus_proposal`);
+          if (!tried.ok) return tried;
+          if (!tried.value.changed && own(opts.value, "identifiers") === undefined) {
+            return refusal([], "no_change", "This draft changes nothing in the record.");
           }
-          const state = await readWorkflowState(tx, org, recordId);
-          if (state?.state !== "published") {
+          if (!(await reviewHolds(tx, org, recordId))) {
             return refusal(
               ["recordId"],
               "not_published",
-              "Only a published record's changes are reviewed: save this one directly.",
+              "Only changes that reach the public are reviewed: save this one directly.",
             );
           }
           const user = actorUser(who.actor);
@@ -2484,8 +2537,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const all = await listPendingChangesIn(tx, who.organizationId);
         const shown: PendingChange[] = [];
         for (const change of all) {
-          // Only the records the person may see (the usual read rule).
-          const seen = await mayChange(tx, who, change.recordId as RecordId, "share", []);
+          // Only for records the person may edit or publish: a proposal is
+          // a whole draft of the record (old versions need a permission too).
+          const seen = await mayChange(
+            tx,
+            who,
+            change.recordId as RecordId,
+            "share",
+            [],
+            proposalReaders,
+          );
           if (seen.ok) shown.push(change);
         }
         return { ok: true, value: Object.freeze(shown) };
@@ -2496,7 +2557,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       return run("readPendingChange", context, async (tx, who) => {
         const change = await readPendingChangeIn(tx, who.organizationId, changeId);
         if (change === undefined) return unknownChange();
-        const seen = await mayChange(tx, who, change.recordId as RecordId, "share", []);
+        const seen = await mayChange(
+          tx,
+          who,
+          change.recordId as RecordId,
+          "share",
+          [],
+          proposalReaders,
+        );
         if (!seen.ok) return unknownChange();
         return { ok: true, value: change };
       });
@@ -2518,12 +2586,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           const change = await readPendingChangeIn(tx, org, changeId, { lock: true });
           if (change === undefined) return unknownChange();
           const recordId = change.recordId as RecordId;
-          const seen = await mayChange(tx, who, recordId, "share", []);
-          if (!seen.ok) return unknownChange();
+          // Approving changes what the public sees: the publish permission,
+          // looked at first without a row lock (`mayDecide`).
+          const early = await mayDecide(tx, who, recordId);
+          if (early) return early;
           if (change.state !== "pending") return notPending();
-          // Approving changes what the public sees: the publish permission.
-          const denied = await publicChangeRefused(tx, who, recordId, "publish");
-          if (denied) return denied;
           const user = actorUser(who.actor);
           if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
           const saved = await updateRecordIn(tx, who, recordId, change.request.draft, {
@@ -2534,6 +2601,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               : { reason: reason.value ?? change.reason ?? undefined }),
           });
           if (!saved.ok) return saved;
+          // And again under the row lock the update took (a refusal here
+          // rolls the update back).
+          const denied = await publicChangeRefused(tx, who, recordId, "publish");
+          if (denied) return denied;
           if (
             !(await decidePendingChange(tx, org, change.id, {
               state: "approved",
@@ -2562,8 +2633,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           const change = await readPendingChangeIn(tx, org, changeId, { lock: true });
           if (change === undefined) return unknownChange();
           const recordId = change.recordId as RecordId;
-          const seen = await mayChange(tx, who, recordId, "share", []);
-          if (!seen.ok) return unknownChange();
+          const early = await mayDecide(tx, who, recordId);
+          if (early) return early;
           if (change.state !== "pending") return notPending();
           const denied = await publicChangeRefused(tx, who, recordId, "publish");
           if (denied) return denied;

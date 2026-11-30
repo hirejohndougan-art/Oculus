@@ -28,7 +28,9 @@ CREATE TABLE public.pending_record_changes (
   decided_by uuid REFERENCES public.users (id),
   decided_at timestamptz,
   decision_reason text CHECK (decision_reason IS NULL OR char_length(decision_reason) BETWEEN 1 AND 2000),
-  applied_version integer CHECK (applied_version IS NULL OR applied_version > base_version),
+  -- The version the approval made, or the base version itself when the
+  -- change was of the record's numbers only (identifiers make no version).
+  applied_version integer CHECK (applied_version IS NULL OR applied_version >= base_version),
   PRIMARY KEY (organization_id, id),
   CONSTRAINT pending_record_changes_decided CHECK (
     CASE state
