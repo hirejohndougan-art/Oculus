@@ -645,7 +645,7 @@ describe("npm run setup", () => {
           ["function catalog_keep_identity"],
         ],
         // An Oculus function with the body an earlier migration gave it (0010's
-        // sessions_check_new, before 0014 added the second-step rule).
+        // sessions_check_new, before 0014 rewrote it).
         [
           [
             sql`SELECT pg_temp.run_text(${earlier.replace(/^CREATE (?:OR REPLACE )?/, "CREATE OR REPLACE ")})`,
