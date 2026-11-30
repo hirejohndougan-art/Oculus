@@ -204,7 +204,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-180 | F1 | S-077 (D-180 used, on autopilot/S-077; migration 0131 released, unused) |
 | migration 0132, D-181, S-100 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-100 its follow-up task, if one is needed) |
 | D-182, S-101 | F4 | S-081 (S-101 its follow-up task, if one is needed) |
-| migration 0134, D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (released if unused) |
+| D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (D-183 used, on autopilot/S-094a; migration 0134 released, unused) |
 | D-183, S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (S-102 its follow-up task, if one is needed) |
 | D-184 | W25 | S-068: the validator the tests check EAD3 exports with (released if unused) |
 | S-103 | W20 | T-047a's review: the ID number and template screens' follow-ups |
