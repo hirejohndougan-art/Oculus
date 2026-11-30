@@ -6,6 +6,11 @@
  * draft (`PUT /api/sites/:id/design/pages`, D-149) over the live ones
  * (`GET /api/sites/:id/pages`) and published with the rest of the design.
  *
+ * A form block (T-088h3b, D-173) puts one of the three forms on a page (a
+ * contact form, a research request or a donation offer, each with its
+ * fixed fields), with an optional introduction; a page holds at most one.
+ * What visitors send arrives in Public submissions.
+ *
  * The server checks the pages whole (core's `validateSitePages`): addresses
  * the public site already uses are refused, and so is any markup; its
  * reasons are shown by the page and block they are about. Every value is
@@ -22,11 +27,14 @@ import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { LinkFields, linkItemOf, linkRowOf, newKey, reasonsAt, type LinkRow } from "./links";
 import {
+  FORM_KINDS,
+  MAX_FORM_INTRO,
   MAX_MENU_LABEL,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_BLOCKS,
   MAX_PAGE_TITLE,
   MAX_PAGES,
+  type FormKind,
   type PageBlock,
   type PagesDraftView,
   type SiteDesignDraft,
@@ -48,6 +56,8 @@ export interface BlockRow {
   readonly description: string;
   readonly caption: string;
   readonly links: readonly LinkRow[];
+  /** A form block's kind (T-088h3b). */
+  readonly kind: FormKind;
 }
 
 interface PageRow {
@@ -62,13 +72,30 @@ export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "text", label: "Text" },
   { id: "image", label: "A record's image" },
   { id: "links", label: "List of links" },
+  { id: "form", label: "A form" },
 ];
+
+/** The forms, as the Pages tab names them. */
+export const FORM_NAMES: Readonly<Record<FormKind, string>> = {
+  contact: "Contact form",
+  research_request: "Research request",
+  donation_offer: "Donation offer",
+};
+
+const FORM_HELP: Readonly<Record<FormKind, string>> = {
+  contact: "Asks for a name, an email address, an optional phone number and a message.",
+  research_request:
+    "Asks for a name, an email address, what they are researching, what they would like to see, and records they already know of.",
+  donation_offer:
+    "Asks for a name, an email address, what they would like to offer, and how they came to have it.",
+};
 
 export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   heading: "Heading",
   text: "Text",
   image: "Image",
   links: "Links",
+  form: "Form",
 };
 
 export function sitePagesKey(siteId: string) {
@@ -98,6 +125,7 @@ export function emptyBlock(type: BlockType): BlockRow {
     description: "",
     caption: "",
     links: type === "links" ? [linkRowOf({ label: "", link: { type: "home" } })] : [],
+    kind: "contact",
   };
 }
 
@@ -117,6 +145,8 @@ export function blockRowOf(block: PageBlock): BlockRow {
       };
     case "links":
       return { ...row, links: block.items.map(linkRowOf) };
+    case "form":
+      return { ...row, kind: block.kind, text: block.intro ?? "" };
   }
 }
 
@@ -142,6 +172,12 @@ export function blockOf(row: BlockRow): PageBlock {
       };
     case "links":
       return { type: "links", items: row.links.map(linkItemOf) };
+    case "form":
+      return {
+        type: "form",
+        kind: row.kind,
+        ...(row.text.trim() === "" ? {} : { intro: row.text }),
+      };
   }
 }
 
@@ -407,7 +443,11 @@ function PagesForm(props: {
             />
             <Button
               variant="secondary"
-              isDisabled={page.blocks.length >= MAX_PAGE_BLOCKS}
+              isDisabled={
+                page.blocks.length >= MAX_PAGE_BLOCKS ||
+                // One form a page.
+                (adding === "form" && page.blocks.some((b) => b.type === "form"))
+              }
               onPress={() => {
                 changePage(page.id, (p) => ({ ...p, blocks: [...p.blocks, emptyBlock(adding)] }));
               }}
@@ -504,6 +544,33 @@ export function BlockFields(props: {
             maxLength={500}
             onChange={(caption) => {
               onChange({ ...block, caption });
+            }}
+          />
+        </>
+      );
+    case "form":
+      return (
+        <>
+          <Choice
+            label="Which form"
+            value={block.kind}
+            options={FORM_KINDS.map((id) => ({ id, label: FORM_NAMES[id] }))}
+            onChange={(value) => {
+              const kind = FORM_KINDS.find((k) => k === value) ?? "contact";
+              onChange({ ...block, kind });
+            }}
+          />
+          <p className={records.meta}>
+            {FORM_HELP[block.kind]} What visitors send arrives in Public submissions.
+          </p>
+          <TextInput
+            label="Introduction (optional)"
+            help="Plain text shown above the form."
+            multiline
+            value={block.text}
+            maxLength={MAX_FORM_INTRO}
+            onChange={(text) => {
+              onChange({ ...block, text });
             }}
           />
         </>

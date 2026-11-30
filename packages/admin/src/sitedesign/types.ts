@@ -229,7 +229,15 @@ export type PageBlock =
       readonly description: string;
       readonly caption?: string;
     }
-  | { readonly type: "links"; readonly items: readonly MenuItem[] };
+  | { readonly type: "links"; readonly items: readonly MenuItem[] }
+  | { readonly type: "form"; readonly kind: FormKind; readonly intro?: string };
+
+/** The forms a page may hold (T-088h1, core's site-forms.ts), at most one a page. */
+export const FORM_KINDS = ["contact", "research_request", "donation_offer"] as const;
+export type FormKind = (typeof FORM_KINDS)[number];
+
+/** The longest a form's introduction may be (core's `MAX_FORM_INTRO`). */
+export const MAX_FORM_INTRO = 1000;
 
 export interface SitePage {
   readonly id: string;

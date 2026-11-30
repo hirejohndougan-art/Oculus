@@ -525,6 +525,89 @@ describe("menus (T-084c)", () => {
   });
 });
 
+describe("form blocks on pages (T-088h3b)", () => {
+  const PAGE = {
+    id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+    title: "Contact us",
+    address: "/contact",
+    blocks: [{ type: "form", kind: "contact", intro: "Write to the <archivist>." }],
+  };
+  function pagesServer(pages: unknown[]) {
+    return server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+    });
+  }
+
+  it("reads a page's form, changes its kind and introduction, and allows one a page", async () => {
+    const sent = pagesServer([PAGE]);
+    renderAt(`${DESIGN}/pages`);
+    const page = await screen.findByRole("group", { name: "Page: Contact us" });
+    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    const block = screen.getByRole("group", { name: "Block 1: Form" });
+    expect(
+      within(block).getByRole<HTMLTextAreaElement>("textbox", { name: /Introduction/ }).value,
+    ).toBe("Write to the <archivist>.");
+    expect(document.querySelector("form archivist")).toBeNull();
+    await userEvent.click(within(block).getByRole("button", { name: /Which form/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Research request" }));
+    expect(within(block).getByText(/what they are researching/)).toBeTruthy();
+    // A second form can't be added to the page.
+    await userEvent.click(screen.getByRole("button", { name: /A new block/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "A form" }));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Add the block" }).disabled).toBe(
+      true,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [
+        {
+          ...PAGE,
+          blocks: [{ type: "form", kind: "research_request", intro: "Write to the <archivist>." }],
+        },
+      ],
+    });
+  });
+
+  it("adds a form with no introduction to a page that has none", async () => {
+    const sent = pagesServer([{ ...PAGE, blocks: [] }]);
+    renderAt(`${DESIGN}/pages`);
+    const page = await screen.findByRole("group", { name: "Page: Contact us" });
+    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: /A new block/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "A form" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add the block" }));
+    expect(screen.getByRole("group", { name: "Block 1: Form" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [{ ...PAGE, blocks: [{ type: "form", kind: "contact" }] }],
+    });
+  });
+
+  it("aren't offered in headers and footers", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [] }, version: 0 }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+    });
+    renderAt(`${DESIGN}/headers-footers`);
+    await userEvent.click(await screen.findByRole("button", { name: /A new header block/ }));
+    expect(await screen.findByRole("option", { name: "Heading" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "A form" })).toBeNull();
+  });
+});
+
 describe("pages (T-084d2)", () => {
   const ABOUT = {
     id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",

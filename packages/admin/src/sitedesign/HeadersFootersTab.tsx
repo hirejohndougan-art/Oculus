@@ -48,7 +48,8 @@ const PART_HELP: Readonly<Record<Part, string>> = {
 };
 
 /** Headers and footers hold no images: the logo is the header's picture. */
-const CHOICES = BLOCK_CHOICES.filter((c) => c.id !== "image");
+/** No forms either: a form belongs on a page of its own (T-088h1). */
+const CHOICES = BLOCK_CHOICES.filter((c) => c.id !== "image" && c.id !== "form");
 
 export function siteHeaderFooterKey(siteId: string) {
   return ["site", siteId, "header-footer"] as const;
