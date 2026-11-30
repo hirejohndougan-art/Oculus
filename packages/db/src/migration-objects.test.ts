@@ -29,12 +29,24 @@ describe("madeByMigrations", () => {
     expect([...made.sequences]).toEqual(["things_seq"]);
     expect([...made.types]).toEqual(["shade", "year"]);
     expect([...made.functions.keys()]).toEqual(["things_guard", "tidy"]);
+    const plain = { columns: [], constraint: false, deferrable: false, deferred: false, args: [] };
     expect([...made.triggers]).toEqual([
       [
         "things/zzzz_things_guard",
-        { fn: "things_guard", type: 1 | 2 | 4 | 8 | 16, when: "", columns: 0, args: [] },
+        { ...plain, fn: "things_guard", type: 1 | 2 | 4 | 8 | 16, when: "" },
       ],
-      ["things/things_later", { fn: "tidy", type: 1 | 4, when: "", columns: 0, args: [] }],
+      [
+        "things/things_later",
+        {
+          ...plain,
+          fn: "tidy",
+          type: 1 | 4,
+          when: "",
+          constraint: true,
+          deferrable: true,
+          deferred: true,
+        },
+      ],
     ]);
   });
 
@@ -68,9 +80,28 @@ describe("madeByMigrations", () => {
       body: " BEGIN RETURN 2; -- a comment; with $1 and 'quotes'\n       END ",
       definer: true,
       config: ["lock_timeout=2s", "search_path=pg_catalog,pg_temp"],
+      args: 0,
+      defaults: 0,
+      volatility: "v",
+      strict: false,
     });
     // The default's string comes before AS, so isn't the body.
-    expect(made.functions.get("b")).toEqual({ body: "SELECT 'it''s'", definer: false, config: [] });
+    expect(made.functions.get("b")).toEqual({
+      body: "SELECT 'it''s'",
+      definer: false,
+      config: [],
+      args: 1,
+      defaults: 1,
+      volatility: "v",
+      strict: false,
+    });
+    // Arguments (OUT ones aside), defaults, volatility and strictness.
+    expect(
+      madeByMigrations([
+        `CREATE FUNCTION f(a numeric(10, 2), OUT b int, c text = 'x,y', VARIADIC d int[] DEFAULT '{}')
+           RETURNS int LANGUAGE sql STABLE RETURNS NULL ON NULL INPUT AS 'SELECT 1';`,
+      ]).functions.get("f"),
+    ).toMatchObject({ args: 3, defaults: 2, volatility: "s", strict: true });
     expect(made.functions.has("gone")).toBe(false);
     // No body that can be read: listed, but nothing in a database matches it.
     expect(
@@ -79,11 +110,21 @@ describe("madeByMigrations", () => {
       )?.body,
     ).toBeUndefined();
     expect(normalConfig("search_path=pg_catalog, pg_temp")).toBe("search_path=pg_catalog,pg_temp");
-    expect(normalConfig(`TimeZone TO 'UTC'`)).toBe("timezone=utc");
+    expect(normalConfig(`TimeZone TO 'UTC'`)).toBe("timezone=UTC");
+    // One schema with a comma in its name isn't two schemas.
+    expect(normalConfig(`search_path="pg_catalog, pg_temp"`)).not.toBe(
+      normalConfig("search_path=pg_catalog, pg_temp"),
+    );
     // As written, and as pg_get_triggerdef writes it back.
     expect(normalWhen("OLD.state = 'active' AND NEW.state = 'revoked'")).toBe(
       normalWhen("(((old.state = 'active'::text) AND (new.state = 'revoked'::text)))"),
     );
+    // A constant is compared as it is; a cast on a column is a difference.
+    const written = normalWhen("NEW.action = 'delete'");
+    expect(normalWhen("(new.action = 'delete'::text)")).toBe(written);
+    expect(normalWhen("(new.action = 'DELETE'::text)")).not.toBe(written);
+    expect(normalWhen("(new.action = '(de lete)'::text)")).not.toBe(written);
+    expect(normalWhen("(new.action::date = 'delete'::text)")).not.toBe(written);
   });
 
   it("reads a trigger's timing, events, level, WHEN, UPDATE OF columns and arguments", () => {
@@ -98,15 +139,16 @@ describe("madeByMigrations", () => {
       fn: "f",
       type: 16 | 32,
       when: "",
-      columns: 2,
+      columns: ["a", "b"],
+      constraint: false,
+      deferrable: false,
+      deferred: false,
       args: ["x, y", "it's", "7"],
     });
-    expect(made.triggers.get("t/two")).toEqual({
-      fn: "f",
+    expect(made.triggers.get("t/two")).toMatchObject({
       type: 1 | 2 | 16,
       when: "new.aisdistinctfromold.a",
-      columns: 0,
-      args: [],
+      columns: [],
     });
     expect(made.triggers.get("v/three")?.type).toBe(1 | 8 | 64);
   });
@@ -119,6 +161,14 @@ describe("madeByMigrations", () => {
        DROP TABLE public.b; CREATE TABLE public.b (id int);`,
     ]);
     expect([...made.tables]).toEqual(["b"]);
+    // A name in another schema is not one in public, and neither is its schema's name.
+    const elsewhere = madeByMigrations([
+      `CREATE TABLE app.things (id int); CREATE TABLE pg_temp.t (id int);
+       CREATE FUNCTION app.f() RETURNS int LANGUAGE sql AS 'SELECT 1';
+       CREATE TABLE public."Odd Name" (id int);`,
+    ]);
+    expect([...elsewhere.tables]).toEqual(["Odd Name"]);
+    expect(elsewhere.functions.size).toBe(0);
     expect(made.views.size + made.sequences.size + made.types.size).toBe(0);
   });
 

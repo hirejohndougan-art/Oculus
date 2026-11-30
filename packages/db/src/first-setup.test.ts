@@ -671,6 +671,30 @@ describe("npm run setup", () => {
           [sql`ALTER FUNCTION public.catalog_keep_identity() RESET lock_timeout`],
           ["function catalog_keep_identity"],
         ],
+        // A guard trigger taken away altogether.
+        [
+          [sql`DROP TRIGGER users_end_sessions ON public.users`],
+          [sql`SELECT pg_temp.run_text(${endSessions.def})`],
+          ["missing trigger users/users_end_sessions"],
+        ],
+        // A search path of one schema that doesn't exist, so pg_temp is looked in first.
+        [
+          [
+            sql`ALTER FUNCTION public.catalog_keep_identity() SET search_path = "pg_catalog, pg_temp"`,
+          ],
+          [
+            sql`ALTER FUNCTION public.catalog_keep_identity() SET search_path = pg_catalog, pg_temp`,
+          ],
+          ["function catalog_keep_identity"],
+        ],
+        // An Oculus function made to answer NULL for a NULL argument.
+        [
+          [sql`ALTER FUNCTION public.catalog_keep_identity() STRICT`],
+          [sql`ALTER FUNCTION public.catalog_keep_identity() CALLED ON NULL INPUT`],
+          ["function catalog_keep_identity"],
+        ],
+        // A type with nothing in it yet.
+        [[sql`CREATE TYPE public.shelly`], [sql`DROP TYPE public.shelly`], ["type shelly"]],
         // One of Oculus's guard triggers made again so that it never fires: another
         // event, a WHEN that is never true, statement level, or other arguments.
         ...[
@@ -682,6 +706,13 @@ describe("npm run setup", () => {
               FOR EACH ROW WHEN (NEW.sessions_valid_after < OLD.sessions_valid_after)
               EXECUTE FUNCTION public.users_end_sessions()`,
           sql`CREATE TRIGGER users_end_sessions BEFORE UPDATE ON public.users
+              FOR EACH ROW WHEN (NEW.sessions_valid_after > OLD.sessions_valid_after)
+              EXECUTE FUNCTION public.users_end_sessions()`,
+          sql`CREATE TRIGGER users_end_sessions AFTER UPDATE ON public.users
+              FOR EACH ROW WHEN (NEW.sessions_valid_after::date > OLD.sessions_valid_after::date)
+              EXECUTE FUNCTION public.users_end_sessions()`,
+          sql`CREATE CONSTRAINT TRIGGER users_end_sessions AFTER UPDATE ON public.users
+              DEFERRABLE INITIALLY DEFERRED
               FOR EACH ROW WHEN (NEW.sessions_valid_after > OLD.sessions_valid_after)
               EXECUTE FUNCTION public.users_end_sessions()`,
           sql`CREATE TRIGGER users_end_sessions AFTER UPDATE OF display_name ON public.users
@@ -709,6 +740,41 @@ describe("npm run setup", () => {
         for (const statement of undo) await db.execute(statement);
         expect(await checkBeforeSetup(db)).toEqual({ state: "empty" });
       }
+      // A guard on two columns made again on two others.
+      const [guard] = await db.rows<{ def: string }>(
+        sql`SELECT pg_get_triggerdef(oid) AS def FROM pg_trigger
+             WHERE tgrelid = 'public.records'::regclass AND tgname = 'zzzz_records_arrangement_update'`,
+      );
+      if (guard === undefined) throw new Error("no definition");
+      if (!guard.def.includes("UPDATE OF parent_id, level")) {
+        throw new Error("the arrangement guard isn't on parent_id and level any more");
+      }
+      await db.execute(sql`DROP TRIGGER zzzz_records_arrangement_update ON public.records`);
+      await db.execute(
+        sql`SELECT pg_temp.run_text(${guard.def.replace("UPDATE OF parent_id, level", "UPDATE OF id, kind")})`,
+      );
+      expect((await checkBeforeSetup(db)).found).toEqual([
+        "trigger records/zzzz_records_arrangement_update",
+      ]);
+      await db.execute(sql`DROP TRIGGER zzzz_records_arrangement_update ON public.records`);
+      await db.execute(sql`SELECT pg_temp.run_text(${guard.def})`);
+      expect(await checkBeforeSetup(db)).toEqual({ state: "empty" });
+      // An Oculus function with its own body but another argument in front.
+      const [takes] = await db.rows<{ def: string }>(
+        sql`SELECT pg_get_functiondef('public.second_step_token_required(uuid)'::regprocedure) AS def`,
+      );
+      if (takes === undefined) throw new Error("no definition");
+      if (!takes.def.includes("(u uuid)")) {
+        throw new Error("second_step_token_required no longer takes (u uuid)");
+      }
+      await db.execute(sql`DROP FUNCTION public.second_step_token_required(uuid)`);
+      await db.execute(
+        sql`SELECT pg_temp.run_text(${takes.def.replace("(u uuid)", "(x uuid, u uuid DEFAULT '00000000-0000-0000-0000-000000000000')")})`,
+      );
+      expect((await checkBeforeSetup(db)).found).toEqual(["function second_step_token_required"]);
+      await db.execute(sql`DROP FUNCTION public.second_step_token_required(uuid, uuid)`);
+      await db.execute(sql`SELECT pg_temp.run_text(${takes.def})`);
+      expect(await checkBeforeSetup(db)).toEqual({ state: "empty" });
       // Setup refuses it, names what it found, and writes nobody into it.
       await db.execute(sql`CREATE TRIGGER extra BEFORE UPDATE ON public.users
                            FOR EACH ROW EXECUTE FUNCTION public.catalog_keep_identity()`);

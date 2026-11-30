@@ -357,7 +357,7 @@ async function resume(
   }
   let state: "empty" | "set_up" | "other";
   let reason: string | undefined;
-  let found: string[] = [];
+  let found: string[];
   try {
     ({ state, reason, found = [] } = await checkBeforeSetup(owner));
   } catch {
