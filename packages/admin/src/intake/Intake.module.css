@@ -192,3 +192,10 @@
 .navLink[aria-current="page"] {
   background: var(--nav-active);
 }
+
+/* A signed form's answer (T-067f3): as typed, line breaks kept. */
+.answer {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

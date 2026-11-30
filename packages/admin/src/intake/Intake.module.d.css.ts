@@ -1,6 +1,7 @@
 // The class names of Intake.module.css (checked by css-modules.test.ts).
 declare const styles: {
   readonly actions: string;
+  readonly answer: string;
   readonly chip: string;
   readonly chips: string;
   readonly grid: string;

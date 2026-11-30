@@ -42,6 +42,7 @@ import { Accessions } from "./intake/Accessions";
 import { EditAccession, NewAccession } from "./intake/AccessionEditor";
 import { Deeds } from "./intake/Deeds";
 import { Donor, Donors } from "./intake/Donors";
+import { SignedForm, SignedForms } from "./intake/SignedForms";
 import { Audit } from "./people/Audit";
 import { Invite } from "./people/Invite";
 import { PeopleList } from "./people/PeopleList";
@@ -165,6 +166,9 @@ export const ROUTES: RouteObject[] = [
           { path: "intake/deeds", element: <Deeds /> },
           { path: "intake/donors", element: <Donors /> },
           { path: "intake/donors/:agentId", element: <Donor /> },
+          // Signed deed forms (T-067f3).
+          { path: "intake/signed-forms", element: <SignedForms /> },
+          { path: "intake/signed-forms/:submissionId", element: <SignedForm /> },
           // People, roles and the audit trail (T-048).
           { path: "people", element: <PeopleList /> },
           { path: "people/invite", element: <Invite /> },

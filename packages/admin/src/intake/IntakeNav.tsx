@@ -1,5 +1,6 @@
 /**
- * The sidebar's Intake links (T-073): Accessions, Deeds of gift and Donors,
+ * The sidebar's Intake links (T-073): Accessions, Deeds of gift, Signed forms
+ * (T-067f3) and Donors,
  * shown only when the server answers the register (Donor relations and
  * managers, `donors.view`): the screens ask, the server decides.
  */
@@ -23,6 +24,7 @@ export function IntakeNav() {
   const links: [string, string][] = [
     ["/intake/accessions", "Accessions"],
     ["/intake/deeds", "Deeds of gift"],
+    ["/intake/signed-forms", "Signed forms"],
     ["/intake/donors", "Donors"],
   ];
   return (
