@@ -251,7 +251,7 @@ describe("planEadImport: the Stage 2 review's fixes", () => {
     );
     const top = unitAt(p, []);
     // Cut to the field's length (reported), so nothing is refused or filled.
-    expect(top.fields.scope_and_content).toHaveLength(60);
+    expect(top.fields.scope_and_content).toBe("long ".repeat(12).trim());
     expect(codes(p)).toContain("text_cut");
     expect(top.filled).not.toContain("scope_and_content");
   });
@@ -286,5 +286,191 @@ describe("planEadImport: the Stage 2 review's fixes", () => {
     const top = unitAt(p, []);
     expect(top.fields.reference_code).toEqual([{ type: "legacy_code", value: "MS-9" }]);
     expect(top.identifiers).toEqual([{ type: "legacy_code", value: "MS-9" }]);
+  });
+
+  // From the independent review.
+  it("drops only the refused terms of a field limited to checked vocabularies, and doesn't block", () => {
+    // The check says "required" at fields/subjects/0/vocabulary; read as a
+    // missing field it blocked every file with a local term and left the
+    // refused term in the draft.
+    const template = withField("subjects", { vocabularies: ["lcsh"] });
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>A</unittitle></did><controlaccess><subject>Farm life</subject><subject source="lcsh" authfilenumber="http://id.loc.gov/authorities/subjects/sh85047009">Farm life</subject></controlaccess>`,
+        ),
+        { template, fillMissing: true },
+      ),
+    );
+    const top = unitAt(p, []);
+    expect(top.missing).not.toContain("subjects");
+    expect(top.fields.subjects).toEqual([
+      {
+        label: "Farm life",
+        uri: "http://id.loc.gov/authorities/subjects/sh85047009",
+        vocabulary: "lcsh",
+      },
+    ]);
+    expect(codes(p)).toContain("value_refused");
+  });
+
+  it("cuts a title or a line that would end in a space instead of refusing the file", () => {
+    const long = `${"a".repeat(999)} bbbb`;
+    const p = ok(
+      planEadImport(
+        file(`<did><unittitle>${long}</unittitle><repository>${long}</repository></did>`),
+        { template: DACS, fillMissing: true },
+      ),
+    );
+    const top = unitAt(p, []);
+    expect(top.title).toBe("a".repeat(999));
+    expect(top.fields.repository).toBe("a".repeat(999));
+  });
+
+  it("plans a unit with more values or text than one record holds, saying what it left out", () => {
+    const subjects = Array.from({ length: 1100 }, (_, i) => `<subject>S${String(i)}</subject>`);
+    const notes = ["bioghist", "arrangement", "accessrestrict", "userestrict", "custodhist"]
+      .concat([
+        "acqinfo",
+        "appraisal",
+        "accruals",
+        "originalsloc",
+        "altformavail",
+        "relatedmaterial",
+      ])
+      .map(
+        (kind) => `<${kind}><p>${"w ".repeat(48_000)}</p><p>${"v ".repeat(48_000)}</p></${kind}>`,
+      );
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>A</unittitle></did><controlaccess>${subjects.join("")}</controlaccess>${notes.join("")}`,
+        ),
+        { template: DACS, fillMissing: true },
+      ),
+    );
+    const top = unitAt(p, []);
+    expect(top.fields.subjects).toHaveLength(500);
+    expect(codes(p)).toContain("extra_values");
+    expect(codes(p)).toContain("value_refused");
+    expect(JSON.stringify(top.fields).length).toBeLessThan(1_100_000);
+  });
+
+  it("imports a value given twice once, instead of losing the whole list", () => {
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>A</unittitle><physdesc>3 boxes</physdesc><physdesc>3 boxes</physdesc></did><controlaccess><subject>Farm life</subject><subject>Cattle</subject><subject>Farm life</subject><persname>Smith, Ann</persname><subject>Smith, Ann</subject></controlaccess>`,
+        ),
+        { template: DACS, fillMissing: true },
+      ),
+    );
+    const top = unitAt(p, []);
+    expect(top.fields.extent).toEqual(["3 boxes"]);
+    expect(top.fields.subjects).toEqual([
+      { label: "Farm life" },
+      { label: "Cattle" },
+      { label: "Smith, Ann" },
+    ]);
+  });
+
+  it("keeps a long place name (cut to what a place takes) beside a short one", () => {
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>A</unittitle></did><controlaccess><geogname>${"P".repeat(600)}</geogname><geogname>Texas</geogname></controlaccess>`,
+        ),
+        { template: DACS, fillMissing: true },
+      ),
+    );
+    expect(unitAt(p, []).fields.places).toEqual([{ label: "P".repeat(500) }, { label: "Texas" }]);
+    expect(codes(p)).toContain("text_cut");
+  });
+
+  it("says what each value sent to the notes was", () => {
+    const template = ok(
+      validateTemplate({
+        ...DACS,
+        fields: DACS.fields.filter((f) => !["extent", "creators", "languages"].includes(f.key)),
+      }),
+    );
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>A</unittitle><unitid>1</unitid><unitid>2</unitid><physdesc>3 boxes</physdesc><origination><persname>Smith, Ann</persname></origination><langmaterial>English</langmaterial></did>`,
+        ),
+        { template, identifierType: "legacy_code", fillMissing: true },
+      ),
+    );
+    expect(unitAt(p, []).fields.notes).toBe(
+      "Other unit IDs: 2\n\nExtent: 3 boxes\n\nCreator: Smith, Ann\n\nLanguage: English",
+    );
+  });
+
+  it("reports an authority identifier it can't keep", () => {
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>A</unittitle></did><controlaccess><subject authfilenumber="sh85047009">Farm life</subject><geogname authfilenumber="n79023147">Texas</geogname></controlaccess>`,
+        ),
+        { template: DACS, fillMissing: true },
+      ),
+    );
+    const top = unitAt(p, []);
+    expect(top.fields.subjects).toEqual([{ label: "Farm life" }]);
+    expect(top.fields.places).toEqual([{ label: "Texas" }]);
+    expect(p.report.warnings.filter((w) => w.code === "uri_not_kept")).toHaveLength(2);
+  });
+
+  it("keeps a Library of Congress names URI filed under another LC source", () => {
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>A</unittitle></did><controlaccess><persname source="lcsh" authfilenumber="http://id.loc.gov/authorities/names/n79023147">Smith, Ann</persname></controlaccess>`,
+        ),
+        { template: DACS, fillMissing: true },
+      ),
+    );
+    expect(unitAt(p, []).fields.subjects).toEqual([
+      {
+        label: "Smith, Ann",
+        uri: "http://id.loc.gov/authorities/names/n79023147",
+        vocabulary: "lcnaf",
+      },
+    ]);
+  });
+
+  it("warns when two units share a unit ID", () => {
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>A</unittitle><unitid>X</unitid></did><dsc><c level="file"><did><unittitle>B</unittitle><unitid>X</unitid></did></c></dsc>`,
+        ),
+        { template: DACS, identifierType: "legacy_code", fillMissing: true },
+      ),
+    );
+    const again = p.report.warnings.filter((w) => w.code === "duplicate_unit_id");
+    expect(again).toHaveLength(1);
+    expect(again[0]?.path).toBe("/units/0");
+  });
+
+  it("doesn't mix up a name with an identifier that looks like another name's key", () => {
+    const p = ok(
+      planEadImport(
+        file(
+          `<did><unittitle>A</unittitle><origination><persname authfilenumber="label:smith">Jones</persname><persname>Smith</persname></origination></did>`,
+        ),
+        { template: DACS, fillMissing: true },
+      ),
+    );
+    expect(p.report.names.map((n) => n.label).sort()).toEqual(["Jones", "Smith"]);
+  });
+
+  it("freezes each draft's values all the way down", () => {
+    const p = ok(plan(SAMPLE, { fillMissing: true }));
+    const top = unitAt(p, []);
+    expect(Object.isFrozen(top.fields.extent)).toBe(true);
+    expect(Object.isFrozen(top.fields.reference_code)).toBe(true);
+    expect(Object.isFrozen((top.fields.creators as unknown[])[0])).toBe(true);
   });
 });

@@ -67,6 +67,8 @@ import {
 } from "./records.js";
 import {
   MAX_LONG_TEXT_LENGTH,
+  MAX_REPEATS,
+  MAX_SHORT_TEXT_LENGTH,
   MAX_TEXT_LENGTH,
   checkRecordAgainstTemplate,
   validateTemplate,
@@ -167,7 +169,18 @@ function cut(text: string, max: number): string {
   let end = max;
   const code = text.charCodeAt(end - 1);
   if (code >= 0xd800 && code <= 0xdbff) end -= 1;
-  return text.slice(0, end);
+  // A cut that lands after a space would leave text ending in one, which a
+  // title and a single line refuse.
+  return text.slice(0, end).trimEnd();
+}
+
+/** `value` and everything in it, frozen: a caller can't change a draft the report describes. */
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const inner of Object.values(value)) deepFreeze(inner);
+  }
+  return value;
 }
 
 class Notices {
@@ -208,19 +221,28 @@ function term(
   where: string,
   notices: Notices,
 ): { label: string; uri?: string; vocabulary?: string } | undefined {
-  const text = cutNoted(label, MAX_TEXT_LENGTH, "A name or term", where, notices);
-  if (identifier !== undefined && webUrlProblem(identifier) === undefined) {
-    const named = source?.toLowerCase();
-    const vocabularies = ["lcsh", "lcnaf", "lcgft"];
-    const order = named !== undefined && vocabularies.includes(named) ? [named] : vocabularies;
-    for (const vocabulary of order) {
-      const checked = validateControlledTerm({ label: text, uri: identifier, vocabulary });
-      if (checked.ok) return { label: text, uri: identifier, vocabulary };
+  const text = cutNoted(label, MAX_SHORT_TEXT_LENGTH, "A name or term", where, notices);
+  if (identifier !== undefined) {
+    if (webUrlProblem(identifier) === undefined) {
+      // The vocabulary the file names first, then the others: a names URI
+      // under source="lcsh" is still a Library of Congress URI.
+      const named = source?.toLowerCase();
+      const vocabularies = ["lcsh", "lcnaf", "lcgft"];
+      const order =
+        named !== undefined && vocabularies.includes(named)
+          ? [named, ...vocabularies.filter((v) => v !== named)]
+          : vocabularies;
+      for (const vocabulary of order) {
+        const checked = validateControlledTerm({ label: text, uri: identifier, vocabulary });
+        if (checked.ok) return { label: text, uri: identifier, vocabulary };
+      }
     }
+    // Whatever it was (an authority file number, another site's address):
+    // said, never dropped silently.
     notices.add(
       where,
       "uri_not_kept",
-      `The URI of ${shown(text)} isn't a Library of Congress URI Oculus checks, so the term is imported as a local term.`,
+      `The identifier ${shown(identifier)} of ${shown(text)} isn't a Library of Congress URI Oculus checks, so the term is imported as a local term.`,
     );
   }
   const local = validateControlledTerm({ label: text });
@@ -302,7 +324,8 @@ class UnitValues {
       );
       return;
     }
-    this.push(key, text);
+    // D-141: a value with no field of its own says what it was.
+    this.push(key, key === "notes" ? `${what}: ${text}` : text);
   }
 
   /** The record's fields, each value as its field takes it (one, a list, or joined text). */
@@ -329,7 +352,23 @@ class UnitValues {
           this.notices,
         );
       } else if (field.repeatable) {
-        out[key] = list;
+        // The same value twice is one value (a name given as creator and as
+        // access point); the template refuses a list with duplicates whole.
+        const seen = new Set<string>();
+        const unique = list.filter((value) => {
+          const text = JSON.stringify(value);
+          if (seen.has(text)) return false;
+          seen.add(text);
+          return true;
+        });
+        if (unique.length > MAX_REPEATS) {
+          this.notices.add(
+            this.where,
+            "extra_values",
+            `${shown(field.label)} takes at most ${String(MAX_REPEATS)} values; ${String(unique.length - MAX_REPEATS)} more weren't imported.`,
+          );
+        }
+        out[key] = unique.slice(0, MAX_REPEATS);
       } else {
         const [first] = list;
         if (first !== undefined) out[key] = first;
@@ -378,7 +417,7 @@ function mapUnit(
       notices.add(where, "no_field", "The template has no field for the unit ID.");
     }
     if (moreIds.length > 0) {
-      v.text("notes", `Other unit IDs: ${moreIds.join("; ")}`, false, "Other unit IDs");
+      v.text("notes", moreIds.join("; "), false, "Other unit IDs");
     }
   }
 
@@ -470,10 +509,17 @@ function mapUnit(
     }
     if (point.element === "geogname" && places !== undefined) {
       const place: Record<string, JsonValue> = {
-        label: cutNoted(point.label, MAX_TEXT_LENGTH, "A place name", where, notices),
+        label: cutNoted(point.label, MAX_SHORT_TEXT_LENGTH, "A place name", where, notices),
       };
-      if (point.identifier !== undefined && webUrlProblem(point.identifier) === undefined) {
-        place.uri = point.identifier;
+      if (point.identifier !== undefined) {
+        if (webUrlProblem(point.identifier) === undefined) place.uri = point.identifier;
+        else {
+          notices.add(
+            where,
+            "uri_not_kept",
+            `The identifier ${shown(point.identifier)} of ${shown(point.label)} isn't a web address, so it isn't imported.`,
+          );
+        }
       }
       v.push("places", place);
       continue;
@@ -494,7 +540,7 @@ function mapUnit(
     }
     const value: Record<string, JsonValue> = { url: link.url };
     if (link.label !== undefined) {
-      value.label = cutNoted(link.label, MAX_TEXT_LENGTH, "A link's label", where, notices);
+      value.label = cutNoted(link.label, MAX_SHORT_TEXT_LENGTH, "A link's label", where, notices);
     }
     v.push(DIGITAL_OBJECTS_FIELD, value);
   }
@@ -506,7 +552,10 @@ function noteName(
   name: EadName | EadAccessPoint,
   where: string,
 ): void {
-  const key = name.identifier ?? `label:${name.label.toLowerCase()}`;
+  const key =
+    name.identifier === undefined
+      ? `label:${name.label.toLowerCase()}`
+      : `identifier:${name.identifier}`;
   const known = names.get(key);
   if (known !== undefined) {
     known.units.add(where);
@@ -519,16 +568,39 @@ function noteName(
   });
 }
 
-/** Fields the check refuses, keyed by field key (the record's own issues). */
-function refusedKeys(issues: readonly Issue[]): { refused: Set<string>; missing: Set<string> } {
-  const refused = new Set<string>();
+interface Refusals {
+  /** Field key → the indexes of the list values refused, or "all" for the whole field. */
+  readonly refused: Map<string, Set<number> | "all">;
+  /** Required fields with no value at all. */
+  readonly missing: Set<string>;
+  /** A problem that names no field (a whole-record rule): nothing was checked field by field. */
+  readonly other: string | undefined;
+}
+
+/** What the template check refuses, by field (the record's own issues). */
+function refusedKeys(issues: readonly Issue[]): Refusals {
+  const refused = new Map<string, Set<number> | "all">();
   const missing = new Set<string>();
+  let other: string | undefined;
   for (const i of issues) {
-    if (i.path[0] !== "fields" || typeof i.path[1] !== "string") continue;
-    if (i.code === "required") missing.add(i.path[1]);
-    else refused.add(i.path[1]);
+    const key = i.path[1];
+    if (i.path[0] !== "fields" || typeof key !== "string") {
+      other ??= i.message;
+      continue;
+    }
+    // "required" on the field itself is a missing field; deeper (a term
+    // with no vocabulary where the template wants one) it is a refused value.
+    if (i.code === "required" && i.path.length === 2) {
+      missing.add(key);
+      continue;
+    }
+    const index = i.path[2];
+    const known = refused.get(key);
+    if (typeof index !== "number" || known === "all") refused.set(key, "all");
+    else refused.set(key, (known ?? new Set<number>()).add(index));
   }
-  return { refused, missing };
+  for (const key of refused.keys()) missing.delete(key);
+  return { refused, missing, other };
 }
 
 /**
@@ -561,6 +633,7 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
     const names = new Map<string, { label: string; identifier?: string; units: Set<string> }>();
     const inTree = eadUnits(read.findingAid);
     const indexOf = new Map<string, number>();
+    const unitIds = new Map<string, string>();
     const units: EadImportUnit[] = [];
     const byLevel: Partial<Record<ArchivalLevel, number>> = {};
     let staffOnlyUnits = 0;
@@ -585,48 +658,88 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
       // until the draft passes or a required field can't be had. A round
       // either drops a field for good or fills one that is never filled
       // twice, so the rounds end; the cap is only a guard.
-      const dropped = new Set<string>();
-      const check = (): { refused: Set<string>; missing: Set<string> } | Validated<never> => {
-        const record = validateRecord({
-          kind: "archival_unit",
-          id: newRecordId(),
-          organizationId,
-          templateKey: template.value.key,
-          level: unit.level,
-          title,
-          createdAt: stamp,
-          updatedAt: stamp,
-          fields: built,
-        });
-        if (!record.ok) {
-          return fail(
-            ["units", ...path],
-            "invalid_unit",
-            `A unit at ${where} can't be a record: ${record.issues[0]?.message ?? ""}`,
+      const refuse = (message: string): Validated<never> =>
+        fail(
+          ["units", ...path],
+          "invalid_unit",
+          `A unit at ${where} can't be a record: ${message}`,
+        );
+      const check = (): Refusals | Validated<never> => {
+        // A record has limits of its own (values and text in all). A unit
+        // past them loses its largest field, reported, until it fits: one
+        // huge unit doesn't refuse the whole file.
+        for (;;) {
+          const record = validateRecord({
+            kind: "archival_unit",
+            id: newRecordId(),
+            organizationId,
+            templateKey: template.value.key,
+            level: unit.level,
+            title,
+            createdAt: stamp,
+            updatedAt: stamp,
+            fields: built,
+          });
+          if (record.ok) {
+            return refusedKeys(
+              checkRecordAgainstTemplate(record.value, template.value, {
+                // The service checks identifiers and places against the database.
+                checkers: { identifier: () => [], place: () => [] },
+                allowMissingInherited: true,
+              }),
+            );
+          }
+          let largest: string | undefined;
+          let size = 0;
+          for (const [key, value] of Object.entries(built)) {
+            const length = JSON.stringify(value).length;
+            if (length > size) {
+              largest = key;
+              size = length;
+            }
+          }
+          if (largest === undefined) return refuse(record.issues[0]?.message ?? "");
+          const gone = largest;
+          built = Object.fromEntries(Object.entries(built).filter(([key]) => key !== gone));
+          notices.add(
+            where,
+            "value_refused",
+            `This unit holds more than one record can (${record.issues[0]?.message ?? ""}), so the value for ${shown(fields.get(gone)?.label ?? gone)} isn't imported.`,
           );
         }
-        return refusedKeys(
-          checkRecordAgainstTemplate(record.value, template.value, {
-            // The service checks identifiers and places against the database.
-            checkers: { identifier: () => [], place: () => [] },
-            allowMissingInherited: true,
-          }),
-        );
       };
       let settled = false;
-      for (let round = 0; round <= fields.size * 3 + 3 && !settled; round += 1) {
+      for (let round = 0; round <= fields.size * 4 + 8 && !settled; round += 1) {
         const result = check();
         if ("ok" in result) return result;
         const { refused, missing: absent } = result;
         missing = [];
         if (refused.size === 0 && absent.size === 0) {
+          if (result.other !== undefined) return refuse(result.other);
           settled = true;
           break;
         }
         if (refused.size > 0) {
-          built = Object.fromEntries(Object.entries(built).filter(([key]) => !refused.has(key)));
-          for (const key of refused) {
-            dropped.add(key);
+          const next: Record<string, FieldValue> = {};
+          for (const [key, value] of Object.entries(built)) {
+            const bad = refused.get(key);
+            if (bad === undefined) {
+              next[key] = value;
+              continue;
+            }
+            // Only the refused values of a list go; the rest stay.
+            const rest =
+              bad !== "all" && Array.isArray(value) ? value.filter((_, i) => !bad.has(i)) : [];
+            const label = shown(fields.get(key)?.label ?? key);
+            if (rest.length > 0) {
+              next[key] = rest;
+              notices.add(
+                where,
+                "value_refused",
+                `${String(bad === "all" ? 0 : bad.size)} of the values for ${label} don't fit the template, so they aren't imported.`,
+              );
+              continue;
+            }
             // A placeholder the template refuses (a short maximum length, a
             // pattern) is not a filled field.
             const at = filled.indexOf(key);
@@ -634,9 +747,10 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
             notices.add(
               where,
               "value_refused",
-              `The value for ${shown(fields.get(key)?.label ?? key)} doesn't fit the template, so it isn't imported.`,
+              `The value for ${label} doesn't fit the template, so it isn't imported.`,
             );
           }
+          built = next;
           continue;
         }
         let filledNow = false;
@@ -645,9 +759,7 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
           const field = fields.get(key);
           // Never fill a field whose placeholder the template already refused.
           const canFill =
-            options.fillMissing === true &&
-            field !== undefined &&
-            !(dropped.has(key) && filledBefore.has(key));
+            options.fillMissing === true && field !== undefined && !filledBefore.has(key);
           if (canFill && (field.kind === "text" || field.kind === "long_text")) {
             built[key] = field.repeatable ? [MISSING_TEXT] : MISSING_TEXT;
           } else if (canFill && field.kind === "date") {
@@ -668,7 +780,7 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
         // draft is blocked rather than passed unchecked.
         const result = check();
         if ("ok" in result) return result;
-        missing = [...new Set([...result.refused, ...result.missing])];
+        missing = [...new Set([...result.refused.keys(), ...result.missing])];
       }
       // The identifiers the record must hold: those its reference code
       // still names (one value, or a list when the field is repeatable).
@@ -681,6 +793,18 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
           )
         : new Set<string>();
       const identifiers = values.identifiers.filter((id) => kept.has(JSON.stringify(id)));
+      for (const id of identifiers) {
+        const text = JSON.stringify(id);
+        const first = unitIds.get(text);
+        if (first === undefined) unitIds.set(text, where);
+        else {
+          notices.add(
+            where,
+            "duplicate_unit_id",
+            `The unit ID ${shown(id.value)} is also the unit ID at ${first}; a record's identifier must be its own, so the import will be refused until one is changed or the IDs are imported as text.`,
+          );
+        }
+      }
       const parentKey = path.slice(0, -1).join("/");
       const parent = path.length === 0 ? null : (indexOf.get(parentKey) ?? null);
       indexOf.set(path.join("/"), units.length);
@@ -692,7 +816,7 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
           parent,
           level: unit.level,
           title,
-          fields: Object.freeze(built),
+          fields: deepFreeze(built),
           identifiers: Object.freeze(identifiers.map((i) => Object.freeze({ ...i }))),
           staffOnly: internal,
           filled: Object.freeze(filled.sort()),
