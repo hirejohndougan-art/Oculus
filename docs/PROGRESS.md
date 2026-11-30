@@ -3,7 +3,7 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 
-## 2026-11-30 17:40 CT — P2b — S-094b, S-083, T-034g and S-109 built (Phase 2 closer; stopped merging at Stage 2b)
+## 2026-11-30 17:23 CT — P2b — S-094b, S-083, T-034g and S-109 built (Phase 2 closer; stopped merging at Stage 2b)
 - Result: built, not merged (four Phase 2 tasks on three branches, for the merge trains)
 - What changed: **integrate-P2b** (S-094b and S-083): a stalled upload stops with its session and a download cut by its session's end gets its own log event and a 401 (new `packages/api/src/abortable.ts`, which also stops an upload's chunks all being kept in memory until it ends, on main since M-002); the limiter's cost test counts work; the accession list for someone on some sites is chosen and paged in one statement under a time limit. **autopilot/T-034g**: System settings › Time zone, and `npm run setup` asks for the time zone. **autopilot/S-109**: the access-holds pass locks the records above at a withdrawal, withdraws only when no older transaction is open, and publishes no record with a change waiting for approval.
 - Decisions: D-186 (new); D-148, D-103 and D-123 amended. D-187, D-189, S-107 and S-110 released, unused. S-054 marked done (all its parts were merged).
