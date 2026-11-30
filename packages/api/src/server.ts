@@ -527,7 +527,11 @@ function addRoute(
             file.ended?.();
             if (entry.sending !== undefined) downloads.delete(entry.sending);
             // A client going away is ordinary (seeking, leaving the page).
-            if (why !== "done" && why !== "client") {
+            if (why === "session") {
+              // Its session ended (signed out, ended, disabled): wanted,
+              // so its own event and no warning of a fault (S-094b).
+              request.log.info({ failure: { code: "file_stream_session" } }, "file reply stopped");
+            } else if (why !== "done" && why !== "client") {
               request.log.warn({ failure: { code: `file_stream_${why}` } }, "file reply cut off");
             }
           },

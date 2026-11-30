@@ -140,7 +140,7 @@ import {
 } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
-import { fileReply } from "./file-replies.js";
+import { SessionEndedError, fileReply } from "./file-replies.js";
 import { StreamCounter } from "./download-limits.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
@@ -542,6 +542,44 @@ function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   return undefined;
 }
 
+/**
+ * `chunks`, given up as soon as `signal` fires, even while waiting for the
+ * next chunk (S-094b): the reader then throws, so whoever writes the chunks
+ * out cleans up at once. The source's pending read is left to end with its
+ * request (it can't be cancelled from here); its outcome is ignored.
+ */
+export async function* untilAborted(
+  chunks: AsyncIterable<Uint8Array>,
+  signal: AbortSignal,
+): AsyncGenerator<Uint8Array, void, undefined> {
+  const iterator = chunks[Symbol.asyncIterator]();
+  let abort: (() => void) | undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    abort = (): void => {
+      reject(new Error("the transfer was stopped"));
+    };
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+  });
+  // Nobody may be waiting on it when it fires; it is handled where raced.
+  aborted.catch(() => undefined);
+  let done = false;
+  try {
+    for (;;) {
+      const next = await Promise.race([iterator.next(), aborted]);
+      if (next.done === true) {
+        done = true;
+        return;
+      }
+      yield next.value;
+    }
+  } finally {
+    if (abort !== undefined) signal.removeEventListener("abort", abort);
+    // Not awaited: a source waiting for bytes answers only when they come.
+    if (!done) void Promise.resolve(iterator.return?.()).catch(() => undefined);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Service answers as HTTP replies
 
@@ -826,7 +864,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     return () => {
       const stream = wrapped();
       const unwatch = watchSession(session, () => {
-        stream.destroy(new Error("the session ended"));
+        stream.destroy(new SessionEndedError());
       });
       stream.once("close", unwatch);
       return stream;
@@ -911,7 +949,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
         let received: Awaited<ReturnType<typeof files.receive>>;
         try {
-          received = await files.receive(context.organizationId, upload.chunks(), {
+          // The bytes' wait is ended too (S-094b): a client that has
+          // stopped sending would otherwise hold the socket and the partial
+          // file until the upload's own time limits.
+          const chunks = untilAborted(upload.chunks(), sessionEnded.signal);
+          received = await files.receive(context.organizationId, chunks, {
             signal: AbortSignal.any([request.signal, sessionEnded.signal]),
             usedBytes: check.value.usedBytes,
             maxBytes: cap,
