@@ -54,7 +54,9 @@ import {
   MigrationError,
   pendingMigrations,
   readMigrations,
+  type MigrationFile,
 } from "./migrate.js";
+import { foreignPublicObjects, madeByMigrations } from "./migration-objects.js";
 import { insertSite } from "./permissions.js";
 import { inTransaction } from "./sessions.js";
 import { sql } from "./sql.js";
@@ -190,75 +192,120 @@ const NOT_FROM_MIGRATIONS = [
 ];
 
 /**
- * Whether the applied migrations are exactly a first run of this release's
- * files (S-031): every applied name is one of the files, with the same
- * SHA-256, and none is out of order (`pendingMigrations`' own checks).
+ * The applied migrations' files if they are exactly a first run of this
+ * release's files (S-031): every applied name is one of the files, with the
+ * same SHA-256, and none is out of order (`pendingMigrations`' own checks).
  */
-async function appliedMatchFiles(
+async function appliedFiles(
   applied: readonly { name: string; sha256: string }[],
   dir: string,
-): Promise<boolean> {
+): Promise<MigrationFile[] | undefined> {
   try {
-    pendingMigrations(await readMigrations(dir), applied);
-    return true;
+    const files = await readMigrations(dir);
+    pendingMigrations(files, applied);
+    const names = new Set(applied.map((row) => row.name));
+    return files.filter((file) => names.has(file.name));
   } catch (error) {
-    if (error instanceof MigrationError) return false;
+    if (error instanceof MigrationError) return undefined;
     throw error;
   }
+}
+
+/** What a database is before setup, and why it is `"other"`. */
+export interface BeforeSetup {
+  state: "empty" | "set_up" | "other";
+  /**
+   * Only for `"other"`: `not_empty` (no Oculus migration table, and not as
+   * CREATE DATABASE made it), `not_oculus` (settings Oculus never makes, or
+   * tables that predate the migration that makes them), `not_from_migrations`
+   * (objects the applied migrations don't account for, S-031 and S-055) or
+   * `migrations_mismatch` (Oculus's migration table, but its names or hashes
+   * aren't this release's files).
+   */
+  reason?: "not_empty" | "not_oculus" | "not_from_migrations" | "migrations_mismatch";
+  /** For `not_from_migrations` in `public`: what was found (`trigger users/x`). */
+  found?: string[];
 }
 
 /**
  * What a database is before setup migrates it: `"empty"`, `"set_up"` (Oculus's,
  * with people or organizations) or `"other"` (anything else). Setup migrates
  * only an `"empty"` one, so it never changes a database it then refuses.
- *
- * Without Oculus's migration table, a database is empty only if it is
- * exactly as CREATE DATABASE made it (`contentsOf`, the check restore uses:
- * any schema, relation, function, type, operator, extension, default
- * privilege, publication, event trigger, large object, setting … counts).
- * With it, a database is not Oculus's if it has default privileges,
- * publications, subscriptions or event triggers, or if `users` or
- * `organizations` exist before the migration that makes them was applied.
- * And it is `"empty"` (setup may migrate it) only if its applied migrations'
- * names and hashes match this release's files (`dir`, the default
- * migrations folder) and it has nothing the migrations never make
- * (`NOT_FROM_MIGRATIONS`, S-031). Those two checks don't make a database
- * with people `"other"`: an install may have gained an extension or be
- * behind this release, and migrating it says what is wrong.
+ * `checkBeforeSetup` says why a database is `"other"`.
  */
 export async function databaseBeforeSetup(
   db: Database,
   dir: string = defaultMigrationsDir(),
 ): Promise<"empty" | "set_up" | "other"> {
+  return (await checkBeforeSetup(db, dir)).state;
+}
+
+/**
+ * `databaseBeforeSetup`'s check, with the reason. Without Oculus's
+ * migration table, a database is empty only if it is exactly as CREATE
+ * DATABASE made it (`contentsOf`, the check restore uses: any schema,
+ * relation, function, type, operator, extension, default privilege,
+ * publication, event trigger, large object, setting … counts). With it, a
+ * database is not Oculus's if it has default privileges, publications,
+ * subscriptions or event triggers, or if `users` or `organizations` exist
+ * before the migration that makes them was applied. And it is `"empty"`
+ * (setup may migrate it) only if its applied migrations' names and hashes
+ * match this release's files (`dir`, the default migrations folder), it has
+ * nothing the migrations never make (`NOT_FROM_MIGRATIONS`, S-031), and
+ * everything in `public` is something the applied migrations make, as they
+ * make it (`foreignPublicObjects`, S-055: no table, function or trigger of
+ * someone else's). Those checks don't make a database with people
+ * `"other"`: an install may have gained an extension or be behind this
+ * release, and migrating it says what is wrong.
+ */
+export async function checkBeforeSetup(
+  db: Database,
+  dir: string = defaultMigrationsDir(),
+): Promise<BeforeSetup> {
   const contents = await contentsOf(db);
   const [row] = await db.rows<{ oculus: boolean; users: boolean; orgs: boolean }>(sql`
     SELECT to_regclass('public.oculus_migrations') IS NOT NULL AS oculus,
            to_regclass('public.users') IS NOT NULL AS users,
            to_regclass('public.organizations') IS NOT NULL AS orgs`);
-  if (row === undefined) return "other";
-  if (!row.oculus) return Object.keys(contents).length === 0 ? "empty" : "other";
-  if (NEVER_OCULUS.some((kind) => (contents[kind] ?? 0) > 0)) return "other";
+  if (row === undefined) return { state: "other", reason: "not_oculus" };
+  if (!row.oculus) {
+    return Object.keys(contents).length === 0
+      ? { state: "empty" }
+      : { state: "other", reason: "not_empty" };
+  }
+  if (NEVER_OCULUS.some((kind) => (contents[kind] ?? 0) > 0)) {
+    return { state: "other", reason: "not_oculus" };
+  }
   const rows = await db.rows<{ name: string; sha256: string | null }>(sql`
     SELECT name, to_jsonb(m) ->> 'sha256' AS sha256 FROM public.oculus_migrations m`);
   const applied = new Set(rows.map((r) => r.name));
-  if (row.orgs && !applied.has("0002_catalog.sql")) return "other";
-  if (row.users && !applied.has("0009_users.sql")) return "other";
+  if (row.orgs && !applied.has("0002_catalog.sql")) {
+    return { state: "other", reason: "not_oculus" };
+  }
+  if (row.users && !applied.has("0009_users.sql")) {
+    return { state: "other", reason: "not_oculus" };
+  }
   if (row.users && (await db.rows(sql`SELECT 1 FROM public.users LIMIT 1`)).length > 0) {
-    return "set_up";
+    return { state: "set_up" };
   }
   if (row.orgs && (await db.rows(sql`SELECT 1 FROM public.organizations LIMIT 1`)).length > 0) {
-    return "set_up";
+    return { state: "set_up" };
   }
-  if (NOT_FROM_MIGRATIONS.some((kind) => (contents[kind] ?? 0) > 0)) return "other";
+  if (NOT_FROM_MIGRATIONS.some((kind) => (contents[kind] ?? 0) > 0)) {
+    return { state: "other", reason: "not_from_migrations" };
+  }
   // The table must be the one the first migration makes (its hash column included).
   const [shape] = await db.rows<{ hashed: boolean }>(sql`
     SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
                    WHERE attrelid = 'public.oculus_migrations'::regclass
                      AND attname = 'sha256' AND NOT attisdropped) AS hashed`);
-  if (shape?.hashed !== true) return "other";
+  if (shape?.hashed !== true) return { state: "other", reason: "migrations_mismatch" };
   const hashed = rows.map((r) => ({ name: r.name, sha256: r.sha256 ?? "" }));
-  if (!(await appliedMatchFiles(hashed, dir))) return "other";
-  return "empty";
+  const files = await appliedFiles(hashed, dir);
+  if (files === undefined) return { state: "other", reason: "migrations_mismatch" };
+  const found = await foreignPublicObjects(db, madeByMigrations(files.map((f) => f.text)));
+  if (found.length > 0) return { state: "other", reason: "not_from_migrations", found };
+  return { state: "empty" };
 }
 
 /**

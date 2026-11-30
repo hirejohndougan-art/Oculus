@@ -492,11 +492,12 @@ export type {
 export {
   STARTER_TEMPLATE_FIELDS,
   STARTER_TEMPLATE_KEY,
+  checkBeforeSetup,
   databaseBeforeSetup,
   isEmptyInstall,
   setUpFirstInstall,
 } from "./first-setup.js";
-export type { FirstInstall, FirstInstallResult } from "./first-setup.js";
+export type { BeforeSetup, FirstInstall, FirstInstallResult } from "./first-setup.js";
 export {
   SHARE_STATES,
   SHARE_TABLE_PRIVILEGES,
