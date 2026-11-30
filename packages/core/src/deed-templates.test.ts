@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   deedApprovalProblems,
+  deedLinksIn,
   mergeFieldsIn,
   validateDeedTemplate,
   type DeedTemplate,
@@ -242,6 +243,117 @@ describe("validateDeedTemplate (T-069a, D-139)", () => {
     }
   });
 
+  // Review (W11): labels and titles are wording too, so the same rules hold.
+  it("holds labels and titles to the merge-field and link rules", () => {
+    const label = deed();
+    at(label, 0, 0).label = "Your number is {{accession.number}}";
+    expect(codes(validateDeedTemplate(label))).toEqual(["staff_merge_field"]);
+    const unknown = deed();
+    at(unknown, 0, 0).label = "Dear {{donor.nickname}}";
+    expect(codes(validateDeedTemplate(unknown))).toEqual(["unknown_merge_field"]);
+    const stray = deed();
+    at(stray, 2, 2).label = "Signed by {{donor.name}";
+    expect(codes(validateDeedTemplate(stray))).toEqual(["unknown_merge_field"]);
+    const link = deed();
+    at(link, 0, 0).label = "Your [name](javascript:alert(1))";
+    expect(codes(validateDeedTemplate(link))).toContain("invalid_link_url");
+    const sectionTitle = deed();
+    section(sectionTitle, 0).title = "About you, {{accession.number}}";
+    expect(codes(validateDeedTemplate(sectionTitle))).toEqual(["staff_merge_field"]);
+    const title = deed();
+    title.title = "Deed {{accession.number}}";
+    expect(codes(validateDeedTemplate(title))).toEqual(["staff_merge_field"]);
+    // A staff-only section's own labels and title may name it.
+    const staff = deed();
+    at(staff, 3, 0).label = "Received by, for {{accession.number}}";
+    section(staff, 3).title = "Staff only: {{accession.number}}";
+    expect(codes(validateDeedTemplate(staff))).toEqual([]);
+  });
+
+  // Review (W11): a link the check doesn't recognize must not be one a renderer might.
+  it("refuses a link written any way but [words](https://address)", () => {
+    for (const text of [
+      "See [a[b]](javascript:alert(1)).",
+      "See [a\\]](javascript:alert(1)).",
+      "See [a\nb](javascript:alert(1)).",
+      "See [x]( javascript:alert(1)).",
+      "See [x](<javascript:alert(1)>).",
+      "See ![a picture](https://tracker.example/p.gif).",
+      "See [x](https:evil.example).",
+      "See [x](HTTPS://example.org/).",
+      'See [x](https://example.org/"onmouseover="alert(1)).',
+      "See [x](https://example.org/<b>).",
+      // Cut short at the first ")" before; now refused, to be written with %28 and %29.
+      "See [wiki](https://en.wikipedia.org/wiki/Deed_(law)) now.",
+      // A link with no words has no name for a screen reader.
+      "See [](https://example.org/).",
+      "See [ ](https://example.org/).",
+      // Not a link, but too close to one: a space keeps it text.
+      "Section 170[f](8) of the Code.",
+    ]) {
+      const t = deed();
+      at(t, 1, 4).text = text;
+      expect([text, codes(validateDeedTemplate(t))]).toEqual([text, ["invalid_link_url"]]);
+    }
+    const fine = deed();
+    at(fine, 1, 4).text =
+      "See [the IRS](https://www.irs.gov/pub/irs-pdf/i8283.pdf) and [Form 8283](https://www.irs.gov/forms-pubs/about-form-8283?x=1#top). [Attorney: check this] (really). Section 170[f] (8); [wiki](https://en.wikipedia.org/wiki/Deed_%28law%29).";
+    expect(codes(validateDeedTemplate(fine))).toEqual([]);
+  });
+
+  it("refuses a merge field inside a link's address, so no answer chooses where a link goes", () => {
+    for (const url of [
+      "https://{{donor.name}}",
+      "https://{{site.name}}/p",
+      "https://example.org/{{donor.email}}",
+    ]) {
+      const t = deed();
+      at(t, 1, 4).text = `See [this](${url}).`;
+      expect([url, codes(validateDeedTemplate(t))]).toEqual([url, ["invalid_link_url"]]);
+    }
+  });
+
+  it("lists a wording's links for the renderers, by the same rule the check uses", () => {
+    const text = "See [the IRS](https://www.irs.gov/a) or [b](https://example.org/b).";
+    const links = deedLinksIn(text);
+    expect(links.map((l) => [text.slice(l.index, l.index + l.length), l.text, l.url])).toEqual([
+      ["[the IRS](https://www.irs.gov/a)", "the IRS", "https://www.irs.gov/a"],
+      ["[b](https://example.org/b)", "b", "https://example.org/b"],
+    ]);
+    // Only links that pass the check are links: the rest is text to a renderer.
+    expect(deedLinksIn("[x](javascript:alert(1)) and [y](http://example.org/)")).toEqual([]);
+  });
+
+  // Review (W11): the merge-field pattern took minutes on "{{" and 10,000
+  // spaces (three overlapping quantifiers); each text is now read in one pass.
+  it("checks the longest hostile wording quickly", () => {
+    const t = deed();
+    const blocks = section(t, 1).blocks as Json[];
+    for (let i = 0; i < 15; i += 1) {
+      blocks.push({ id: `spaces-${String(i)}`, type: "text", text: `{{${" ".repeat(9_998)}` });
+      blocks.push({ id: `brackets-${String(i)}`, type: "text", text: "[".repeat(10_000) });
+    }
+    // (This one took about 70 ms a text while an address could run to the end of the text.)
+    for (let i = 0; i < 9; i += 1)
+      blocks.push({ id: `openings-${String(i)}`, type: "text", text: "![](".repeat(2_500) });
+    const started = performance.now();
+    const result = validateDeedTemplate(t);
+    const took = performance.now() - started;
+    expect(new Set(codes(result))).toEqual(new Set(["unknown_merge_field", "invalid_link_url"]));
+    expect(took).toBeLessThan(500);
+    const again = performance.now();
+    expect(mergeFieldsIn(`{{${" ".repeat(9_998)}`)).toEqual([]);
+    expect(performance.now() - again).toBeLessThan(500);
+  });
+
+  it("shortens what it quotes from the input in a message", () => {
+    const t = deed();
+    at(t, 1, 1).text = `Dear {{${"x".repeat(9_000)}}}`;
+    const result = validateDeedTemplate(t);
+    expect(codes(result)).toEqual(["unknown_merge_field"]);
+    expect(result.ok ? 0 : (result.issues[0]?.message.length ?? 0)).toBeLessThan(200);
+  });
+
   it("allows conditions only on an earlier choice's own options, never a donor block on a staff answer", () => {
     const later = deed();
     at(later, 0, 0).showIf = { block: "restriction", is: ["closed"] };
@@ -355,6 +467,19 @@ describe("deedApprovalProblems (T-069a, D-139)", () => {
     const hidden = deed();
     at(hidden, 2, 1).showIf = { block: "restriction", isNot: ["none"] };
     expect(problems(hidden)).toEqual(["no_signature_consent"]);
+  });
+
+  // Review (W11): only the first consent block was looked at.
+  it("accepts the consent when an earlier, optional copy of it comes first", () => {
+    const two = deed();
+    (section(two, 2).blocks as Json[]).splice(1, 0, {
+      id: "consent-optional",
+      type: "agreement",
+      clause: "electronic-signature-consent",
+      required: false,
+      text: "I may also sign on paper.",
+    });
+    expect(problems(two)).toEqual([]);
   });
 
   it("refuses a required block no answers can show", () => {
