@@ -1,6 +1,6 @@
 /**
- * The drawing pad for the deed of gift form (T-067c2a, D-147, D-150): the
- * only script any public page loads, written here and served as it is
+ * The drawing pad and steps for the deed of gift form (T-067c2a, T-067c2b,
+ * D-147, D-150): the only script any public page loads, written here and served as it is
  * (`scriptAsset`) from the site's own host at `/deed-of-gift/sign.js`, on
  * the form page only (`script-src 'self'`).
  *
@@ -12,8 +12,17 @@
  * strokes, 2,000 points a stroke, 10,000 in all; a tap of one point isn't a
  * stroke). While something is drawn the typed name isn't required (it is
  * again once the drawing is cleared), and a drawing sent back with a form
- * shown again is drawn again. It never reads or sends anything else, adds no network request
- * and runs no code from the page. The typed name stays beside it: without
+ * shown again is drawn again.
+ *
+ * On a small screen (40em or narrower) it shows the form's steps
+ * (`.step`) one at a time, with "Step n of N", Back, and Next (which first
+ * asks the browser to check that step's fields); the send button is on the
+ * last step, a form shown again opens at the first step with a problem, and
+ * a field the browser finds wrong on sending brings its step back. Wider,
+ * or without script, the whole form shows.
+ *
+ * It never reads or sends anything else, adds no network request and runs
+ * no code from the page. The typed name stays beside it: without
  * the script, or for anyone who can't draw, the form works as before
  * (WCAG 2.1 AA).
  */
@@ -120,5 +129,78 @@ export const SIGN_SCRIPT = `"use strict";
   }
   var boxes = document.querySelectorAll(".sign[data-block]");
   for (var b = 0; b < boxes.length; b++) pad(boxes[b]);
+
+  // Steps on small screens (T-067c2b): one step at a time, Back and Next.
+  function steps(form) {
+    var parts = form.querySelectorAll(".step");
+    var send = form.querySelector(".send");
+    if (parts.length < 2 || !send || !window.matchMedia) return;
+    var small = window.matchMedia("(max-width: 40em)");
+    var count = document.createElement("p");
+    count.className = "step-count";
+    count.tabIndex = -1;
+    form.insertBefore(count, parts[0]);
+    var navs = [], at = 0;
+    function valid(part) {
+      var controls = part.querySelectorAll("input, textarea, select");
+      for (var c = 0; c < controls.length; c++) {
+        if (!controls[c].checkValidity()) {
+          controls[c].reportValidity();
+          return false;
+        }
+      }
+      return true;
+    }
+    function show(i, focus) {
+      at = i;
+      var one = small.matches;
+      for (var k = 0; k < parts.length; k++) {
+        parts[k].hidden = one && k !== i;
+        navs[k].hidden = !one;
+      }
+      send.hidden = one && i !== parts.length - 1;
+      count.hidden = !one;
+      count.textContent = "Step " + (i + 1) + " of " + parts.length + ": " + (parts[i].getAttribute("data-step-title") || "");
+      if (one && focus) {
+        count.focus();
+        count.scrollIntoView();
+      }
+    }
+    function button(text, to, check) {
+      var it = document.createElement("button");
+      it.type = "button";
+      it.textContent = text;
+      it.addEventListener("click", function () {
+        if (!check || valid(parts[at])) show(to, true);
+      });
+      return it;
+    }
+    for (var i = 0; i < parts.length; i++) {
+      var nav = document.createElement("p");
+      nav.className = "step-nav";
+      if (i > 0) nav.appendChild(button("Back", i - 1, false));
+      if (i < parts.length - 1) nav.appendChild(button("Next", i + 1, true));
+      parts[i].appendChild(nav);
+      navs.push(nav);
+    }
+    // A field the browser finds wrong on sending is shown with its step.
+    form.addEventListener("invalid", function (event) {
+      for (var k = 0; k < parts.length; k++) if (parts[k].contains(event.target) && k !== at) show(k, false);
+    }, true);
+    // A form shown again with problems opens at the first step that has one.
+    var start = 0;
+    for (var p = 0; p < parts.length; p++) {
+      if (parts[p].querySelector("[aria-invalid=true]")) {
+        start = p;
+        break;
+      }
+    }
+    var change = function () { show(at, false); };
+    if (small.addEventListener) small.addEventListener("change", change);
+    else if (small.addListener) small.addListener(change);
+    show(start, false);
+  }
+  var forms = document.querySelectorAll("form.deed-form");
+  for (var f = 0; f < forms.length; f++) steps(forms[f]);
 })();
 `;

@@ -1,6 +1,7 @@
 /**
- * The online deed of gift form on a site's public host, without script
- * (T-067c1, on D-150, D-151 and D-147).
+ * The online deed of gift form on a site's public host (T-067c1, T-067c2a,
+ * T-067c2b, on D-150, D-151, D-146 and D-147). It works without script; its
+ * one script (`deed-sign-script.ts`) adds the drawing pad and steps.
  *
  * - **What is shown.** The approved version of an approved template the
  *   site offers (`deedFormForSite`, as `system:deed-form`), on the site's
@@ -9,10 +10,16 @@
  *   the page knows filled in (organization, site, today), every value
  *   escaped (D-147). A block shown only for some answers says so beside it
  *   ("Only if …"); left empty, it is not sent, so it is never refused as a
- *   hidden answer. Signatures and initials are typed names here (the
- *   accessible way, D-150); drawing one, steps on small screens, languages
- *   and files are T-067c2's. A file block says files can be sent to the
- *   organization separately.
+ *   hidden answer. Signatures and initials are typed names, or drawn
+ *   where the script runs (T-067c2a). A file block says files can be sent
+ *   to the organization separately (files are T-067c2c's).
+ * - **Steps and languages** (T-067c2b). Each section, split again at its
+ *   page breaks, is a step (`<section class="step">`); on a small screen the
+ *   script shows one at a time with Back and Next, and without it the whole
+ *   form shows. With two or more approved translations offered (D-146), the
+ *   top of the form links to each, named in its own language; the form's
+ *   wording carries its language (`lang`). The page's own wording (buttons,
+ *   problems) stays English for now.
  * - **The form's seal** (D-150): every page carries a token sealed with
  *   this server's own key (HMAC-SHA-256) over the site, the template, its
  *   approved version and the time it was opened. A submit is taken only
@@ -53,6 +60,8 @@ export interface DeedFormState {
   readonly fields?: Readonly<Record<string, string>>;
   /** Problems by block ID ("" for the whole form). */
   readonly problems?: Readonly<Record<string, readonly string[]>>;
+  /** The languages the form is offered in here (T-067c2b); a choice is shown for two or more. */
+  readonly languages?: readonly { readonly templateId: string; readonly language: string }[];
 }
 
 /** Seals and checks the form's token (D-150) with this server's own key. */
@@ -166,7 +175,8 @@ function blockHtml(state: DeedFormState, block: DeedBlock, today: string): SafeH
     case "text":
       return html`<div class="deed-text">${paragraphs(fill(block.text ?? "", state, today))}</div>`;
     case "pageBreak":
-      return html`<hr />`;
+      // Steps are split at page breaks (stepsOf); nothing of its own is shown.
+      return html``;
     case "shortAnswer":
       return field(input("text", "", block.maxLength ?? 200));
     case "name":
@@ -297,6 +307,79 @@ const COLUMN_LABELS: Readonly<Record<string, string>> = {
   notes: "Notes",
 };
 
+/**
+ * A language's name in that language ("Español" for `es`), so a donor finds
+ * their own; the tag itself when the name isn't known.
+ */
+export function languageName(tag: string): string {
+  try {
+    const name = new Intl.DisplayNames([tag], { type: "language" }).of(tag);
+    if (name === undefined || name === "") return tag;
+    return name.charAt(0).toLocaleUpperCase(tag) + name.slice(1);
+  } catch {
+    return tag;
+  }
+}
+
+/** The choice of language at the top of the form (T-067c2b, D-146): plain links, one per language. */
+function languageChoice(state: DeedFormState): SafeHtml {
+  const languages = state.languages ?? [];
+  if (languages.length < 2) return html``;
+  return html`<nav class="languages" aria-label="Language">
+    <ul>
+      ${languages.map((l) =>
+        l.templateId === state.templateId
+          ? html`<li>
+              <a href="/deed-of-gift/${l.templateId}" lang="${l.language}" aria-current="page"
+                >${languageName(l.language)}</a
+              >
+            </li>`
+          : html`<li>
+              <a href="/deed-of-gift/${l.templateId}" lang="${l.language}" hreflang="${l.language}"
+                >${languageName(l.language)}</a
+              >
+            </li>`,
+      )}
+    </ul>
+  </nav>`;
+}
+
+/** One step of the form: part of a section, up to its next page break. */
+interface Step {
+  readonly title: string;
+  /** The first step of its section shows the section's title. */
+  readonly first: boolean;
+  readonly blocks: readonly DeedBlock[];
+}
+
+/**
+ * The form's steps (T-067c2b): each section, split again at its page breaks
+ * (DEED_TEMPLATES.md: "sections … become steps on a phone"; "Page break:
+ * starts a new step on small screens"). Steps with nothing shown are left out.
+ */
+export function stepsOf(
+  sections: readonly { readonly title: string; readonly blocks: readonly DeedBlock[] }[],
+  shown: ReadonlySet<string>,
+): Step[] {
+  const steps: Step[] = [];
+  for (const section of sections) {
+    let chunk: DeedBlock[] = [];
+    let first = true;
+    const close = () => {
+      if (chunk.length === 0) return;
+      steps.push({ title: section.title, first, blocks: chunk });
+      first = false;
+      chunk = [];
+    };
+    for (const block of section.blocks) {
+      if (block.type === "pageBreak") close();
+      else if (shown.has(block.id)) chunk.push(block);
+    }
+    close();
+  }
+  return steps;
+}
+
 /** The form page: 200, or 422 shown again with the problems. */
 export function deedFormPage(
   look: Look,
@@ -313,7 +396,8 @@ export function deedFormPage(
     status,
     layout(look, {
       title: state.template.title,
-      main: html`<h1>${state.template.title}</h1>
+      main: html`${languageChoice(state)}
+        <h1 lang="${state.template.language}">${state.template.title}</h1>
         ${
           general.length > 0 || Object.keys(state.problems ?? {}).length > 0
             ? html`<div class="panel problem" role="alert">
@@ -328,16 +412,18 @@ export function deedFormPage(
             <label for="website">Leave this empty</label>
             <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
           </div>
-          ${sections.map(
-            (section) =>
-              html`<section class="panel">
-                <h2>${fill(section.title, state, today)}</h2>
-                ${section.blocks
-                  .filter((b) => shown.has(b.id))
-                  .map((b) => blockHtml(state, b, today))}
+          ${stepsOf(sections, shown).map(
+            (step) =>
+              html`<section
+                class="panel step"
+                lang="${state.template.language}"
+                data-step-title="${fill(step.title, state, today)}"
+              >
+                ${step.first ? html`<h2>${fill(step.title, state, today)}</h2>` : ""}
+                ${step.blocks.map((b) => blockHtml(state, b, today))}
               </section>`,
           )}
-          <p><button type="submit">Sign and send</button></p>
+          <p class="send"><button type="submit">Sign and send</button></p>
         </form>
         <script src="/deed-of-gift/sign.js"></script>`,
     }),

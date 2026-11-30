@@ -214,6 +214,10 @@ export function siteCss(look: Look): string {
     // The signature pad (T-067c2a): as wide as the fields, never wider than the screen; drawing doesn't scroll.
     `.sign-pad{display:block;width:100%;max-width:40rem;height:auto;aspect-ratio:10/3;box-sizing:border-box;touch-action:none;background:${color(c.inputBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)};margin:${unit(0.5)} 0}`,
     `button:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
+    // Steps and the language choice (T-067c2b).
+    `.step{margin:${unit(1)} 0}.step-count{font-weight:700}.step-nav{display:flex;gap:${unit(0.75)};margin-top:${unit(1)}}`,
+    `.languages ul{list-style:none;margin:0 0 ${unit(1)};padding:0;display:flex;flex-wrap:wrap;gap:${unit(1)}}.languages [aria-current]{font-weight:700;text-decoration:none}`,
+    "[hidden]{display:none!important}",
     `button{background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.6)} ${unit(1.2)};font:inherit;cursor:pointer}`,
     "",
   ].join("\n");
