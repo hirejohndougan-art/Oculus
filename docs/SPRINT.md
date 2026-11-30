@@ -19,6 +19,8 @@ John said "go with your recommendations". Build and review with these:
 7. **EAD import placeholders (D-141):** keep it.
 8. **pdf-lib (MIT):** approved for the deed PDFs.
 
+9. **Deed form wording in Spanish (W1, 2026-11-30):** translate the form's own wording too, not only the template: new task T-089.
+
 Still for John, not the workers: the attorney's review of the starter deed wording and the Texas unclaimed-property wording for the temporary receipt (no deed template goes public until he approves one), and T-051 (deploy).
 
 ## Who works
@@ -92,6 +94,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | Number | Reserved by | For |
 |---|---|---|
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
+| T-089 | John's answers (2026-11-30, W1) | Deed form's own wording in the template's language |
 | migration 0097, D-158, T-067c2c1 and T-067c2c2 | W1 | T-067c2c |
 | migration 0099, D-160, T-067d1 and T-067d2 | W1 | T-067d |
 | migration 0071, D-124, S-072 | W1 | S-040a (0071 and D-124 used, on autopilot/S-040a; S-072 its follow-up task) |

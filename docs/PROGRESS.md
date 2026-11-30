@@ -2,6 +2,11 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 — W1 (sprint) — John's answer on W1's open items
+- Result: recorded; no code changed
+- What changed: John said "go with your recommendations". Filed T-089 (the deed form's own wording in the template's language, Spanish first). Already settled earlier in SPRINT.md's answers: public files named by ID (D-131), Q-13, S-040b. T-067d2 is W5's (claimed).
+- Still for John, not the workers: the attorney's review of D-150's consent wording and the starter deed wording (no deed template goes public until he approves one), and T-051 (deploy).
+
 ## 2026-11-30 08:58 CT — build run (sprint) — T-081b Starter themes: bundle their fonts
 - Result: built, not reviewed (sprint Stage 1)
 - What changed: branch autopilot/T-081b (ec1b0c0), on autopilot/T-081c. Atkinson Hyperlegible, Lora, Nunito Sans, IBM Plex Sans and Mono, Cormorant Garamond and Inter (with Roboto and Open Sans) bundled as Latin woff2 files with their OFL texts in packages/api/fonts/FONTS.json, added to `THEME_FONTS`, served to the public sites at `/site/fonts/`, declared in the site stylesheet only when the look uses them; the starters switched to the design's fonts.
