@@ -53,8 +53,15 @@
  * `MAX_PUBLIC_DOWNLOADS` streams open at once (`429 too_many_downloads`),
  * and each must keep up the staff side's minimum rate (S-035). Items shared
  * in from another site list no files yet (T-058e).
+ *
+ * **IIIF manifests (T-058b, D-131).** `GET /iiif/:id/manifest` answers a
+ * IIIF Presentation 3.0 manifest (`application/ld+json`, iiif.ts) for a
+ * published digital asset with at least one listed JPEG, PNG, GIF or WebP
+ * whose size its header tells (read once per content and remembered): the
+ * same reads and rules as the file list, and the unknown path's 404 for
+ * anything else. No CORS yet (D-058 lets no handler add it: T-058f).
  */
-import { isRecordId } from "@oculus/core";
+import { isRecordId, type DublinCoreValues } from "@oculus/core";
 import {
   isDatabaseTimeout,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
@@ -65,10 +72,17 @@ import {
   type PublicFile,
   type SharedHome,
 } from "@oculus/db";
-import { shownScanState, type FileStore } from "@oculus/service";
+import {
+  shownScanState,
+  viewDimensions,
+  VIEW_HEADER_BYTES,
+  VIEW_LIMITS,
+  type FileStore,
+} from "@oculus/service";
 import { StreamCounter } from "./download-limits.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
+import { buildManifest, MANIFEST_IMAGE_TYPES, MAX_MANIFEST_CANVASES } from "./iiif.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute } from "./routes.js";
@@ -181,6 +195,9 @@ export function publicFileServed(file: PublicFile, scanLimitBytes: number | unde
   );
 }
 
+/** Image sizes remembered per content (contents never change), at most this many. */
+const DIMENSIONS_KEPT = 10_000;
+
 const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /**
@@ -272,6 +289,42 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     windowMs: files?.downloads?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   });
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
+  /** Each image content's size as its header tells it (null: it can't be told). */
+  const dimensions = new Map<string, { width: number; height: number } | null>();
+  const sizeOf = async (
+    site: PublicSite,
+    file: PublicFile,
+  ): Promise<{ width: number; height: number } | undefined> => {
+    if (files === undefined) return undefined;
+    const key = `${site.organizationId}/${file.sha256}`;
+    const known = dimensions.get(key);
+    if (known !== undefined) return known ?? undefined;
+    const head = await files.store.readContent(
+      site.organizationId,
+      file.sha256,
+      file.size,
+      Math.min(file.size, VIEW_HEADER_BYTES),
+    );
+    const read = head === undefined ? undefined : viewDimensions(file.mediaType, head, file.size);
+    const found =
+      read !== undefined &&
+      read.width > 0 &&
+      read.height > 0 &&
+      read.width <= VIEW_LIMITS.maxSide &&
+      read.height <= VIEW_LIMITS.maxSide &&
+      read.width * read.height <= VIEW_LIMITS.maxPixels
+        ? { width: read.width, height: read.height }
+        : null;
+    // A missing copy isn't remembered: it may be put right.
+    if (head !== undefined) {
+      if (dimensions.size >= DIMENSIONS_KEPT) {
+        const oldest = dimensions.keys().next().value;
+        if (oldest !== undefined) dimensions.delete(oldest);
+      }
+      dimensions.set(key, found);
+    }
+    return found ?? undefined;
+  };
 
   /** A database fault, logged by class only, as the record read does. */
   const fault = (operation: string, error: unknown): Refusal => {
@@ -396,6 +449,58 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         }
         // Staff-only reasons (D-016, S-007) never leave; the public sees "not found".
         throw NOT_FOUND();
+      },
+    },
+    {
+      // A IIIF Presentation 3.0 manifest of a published asset's images (T-058b, D-131).
+      method: "GET",
+      path: "/iiif/:id/manifest",
+      handler: async (request, reply) => {
+        const site = siteFor(request);
+        if (files === undefined) throw NOT_FOUND();
+        const id = request.params.id ?? "";
+        if (!isRecordId(id)) throw NOT_FOUND();
+        if (!slots.take()) throw new Refusal(503, "busy");
+        let output: { id: string; dublinCore: DublinCoreValues } | undefined;
+        let listed: readonly PublicFile[] = [];
+        let operation = "readPublicRecord";
+        try {
+          const result = await readPublicRecord(options.db, site.organizationId, site.siteId, id, {
+            baseUrl: `${site.origin}/records/`,
+            ...timeLimit,
+          });
+          if (result.ok) {
+            output = { id: result.value.id, dublinCore: result.value.dublinCore };
+            operation = "readPublicRecordFiles";
+            listed = await servedFiles(site, id);
+          }
+        } catch (error) {
+          throw fault(operation, error);
+        } finally {
+          slots.give();
+        }
+        if (output === undefined) throw NOT_FOUND();
+        const images = [];
+        for (const file of listed) {
+          if (images.length >= MAX_MANIFEST_CANVASES) break;
+          if (!MANIFEST_IMAGE_TYPES.has(file.mediaType)) continue;
+          const size = await sizeOf(site, file);
+          if (size === undefined) continue;
+          images.push({
+            id: file.id,
+            url: `${site.origin}/records/${id}/files/${file.id}`,
+            mediaType: file.mediaType,
+            ...size,
+          });
+        }
+        if (images.length === 0) throw NOT_FOUND();
+        reply.type("application/ld+json; charset=utf-8");
+        return buildManifest({
+          manifestUrl: `${site.origin}/iiif/${id}/manifest`,
+          recordUrl: output.id,
+          dublinCore: output.dublinCore,
+          images,
+        });
       },
     },
     {

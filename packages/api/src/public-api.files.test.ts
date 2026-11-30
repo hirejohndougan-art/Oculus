@@ -40,6 +40,7 @@ import {
   publishAs,
   type World,
 } from "./staff-api.fixtures.js";
+import { pngOf, webpHeader } from "../../service/src/images.fixtures.js";
 
 const ADMIN = "http://localhost";
 const PUBLIC = "http://127.0.0.1";
@@ -183,6 +184,20 @@ beforeAll(async () => {
   ids.withdrawn = await makeAs(w, w.a, w.a1, asset("An invented withdrawn letter"));
   ids.withdrawnFile = await upload(ids.withdrawn, Buffer.from("Withdrawn soon."), "gone.txt");
   await publishAs(w, w.a, ids.withdrawn);
+
+  // An image asset (T-058b): two PNGs, a WebP, a text file; and one with only text.
+  ids.images = await makeAs(w, w.a, w.a1, {
+    ...asset("An invented photograph"),
+    mediaType: "image/png",
+  });
+  ids.png1 = await upload(ids.images, pngOf(640, 480, new Uint8Array([0])), "first.png");
+  ids.png2 = await upload(ids.images, pngOf(300, 900, new Uint8Array([1])), "second.png");
+  ids.webp = await upload(ids.images, webpHeader(120, 80), "third.webp");
+  ids.note = await upload(ids.images, Buffer.from("An invented caption."), "caption.txt");
+  await publishAs(w, w.a, ids.images);
+  ids.textOnly = await makeAs(w, w.a, w.a1, asset("An invented transcript"));
+  await upload(ids.textOnly, Buffer.from("Only text."), "transcript.txt");
+  await publishAs(w, w.a, ids.textOnly);
 
   const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
   plain = await buildServer({
@@ -339,5 +354,61 @@ describe("a published asset's files on its public host", () => {
       SELECT public.public_record_files(${w.a}::uuid, ${w.a1}::uuid, ${ids.otherSite ?? ""}::uuid)
         AS files`);
     expect(other).toEqual([{ files: [] }]);
+  });
+
+  // T-058b (D-131): IIIF Presentation 3.0 manifests.
+  it("answers a IIIF manifest with a canvas per listed image, sized from its header", async () => {
+    const r = await get(plain, `/iiif/${ids.images ?? ""}/manifest`);
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers["content-type"]).toBe("application/ld+json; charset=utf-8");
+    const manifest = r.json<Record<string, unknown>>();
+    const base = `${PUBLIC}/iiif/${ids.images ?? ""}`;
+    expect(manifest).toMatchObject({
+      "@context": "http://iiif.io/api/presentation/3/context.json",
+      id: `${base}/manifest`,
+      type: "Manifest",
+      label: { none: ["An invented photograph"] },
+      rights: "http://rightsstatements.org/vocab/InC/1.0/",
+      homepage: [{ id: `${PUBLIC}/records/${ids.images ?? ""}`, type: "Text" }],
+    });
+    const canvases = manifest.items as Record<string, unknown>[];
+    expect(canvases.map((c) => [c.id, c.width, c.height])).toEqual([
+      [`${base}/canvas/${ids.png1 ?? ""}`, 640, 480],
+      [`${base}/canvas/${ids.png2 ?? ""}`, 300, 900],
+      [`${base}/canvas/${ids.webp ?? ""}`, 120, 80],
+    ]);
+    const body = (
+      (canvases[0]?.items as Record<string, unknown>[])[0]?.items as Record<string, unknown>[]
+    )[0]?.body as Record<string, unknown>;
+    expect(body).toEqual({
+      id: `${PUBLIC}/records/${ids.images ?? ""}/files/${ids.png1 ?? ""}`,
+      type: "Image",
+      format: "image/png",
+      width: 640,
+      height: 480,
+    });
+    // No file names, nothing staff-only.
+    expect(r.body).not.toContain("first.png");
+    expect(r.body).not.toContain("caption");
+    // The same again (sizes remembered) is the same manifest.
+    expect((await get(plain, `/iiif/${ids.images ?? ""}/manifest`)).body).toBe(r.body);
+  });
+
+  it("answers the unknown path's 404 for a manifest of anything else", async () => {
+    const unknown = await get(plain, "/no-such-path");
+    for (const [server, url] of [
+      [plain, `/iiif/${ids.textOnly ?? ""}/manifest`],
+      [plain, `/iiif/${ids.draft ?? ""}/manifest`],
+      [plain, `/iiif/${ids.otherSite ?? ""}/manifest`],
+      [plain, `/iiif/${ids.withdrawn ?? ""}/manifest`],
+      [plain, `/iiif/${newRecordId()}/manifest`],
+      [plain, "/iiif/not-an-id/manifest"],
+    ] as const) {
+      const r = await get(server, url);
+      expect([url, r.statusCode, r.body]).toEqual([url, 404, unknown.body]);
+    }
+    expect((await get(plain, `/iiif/${ids.images ?? ""}/manifest`, "localhost")).statusCode).toBe(
+      404,
+    );
   });
 });
