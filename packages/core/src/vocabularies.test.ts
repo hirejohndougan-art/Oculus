@@ -424,6 +424,7 @@ describe("controlledTermChecker with checkRecordAgainstTemplate", () => {
       id: ID,
       title: "Passengers at the depot",
       organizationId: ORG,
+      templateKey: "sample-photo",
       createdAt: T,
       updatedAt: T,
       fields,

@@ -7,7 +7,9 @@
 // SIL Open Font License 1.1, which is allowed for font files only, never for
 // code or npm dependencies. Every font file in the repository must be listed,
 // with its SHA-256 and license, in a `FONTS.json` beside it, and that
-// license's text must be there too (`checkFonts`).
+// license's text must be there too (`checkFonts`). WebAssembly built here
+// from others' sources (S-057, D-125) is listed the same way, in a
+// `VENDORED.json`, under a license allowed for code (`checkVendored`).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -84,14 +86,14 @@ export const FONT_ONLY_LICENSES = new Set(["OFL-1.1"]);
 export const FONT_EXTENSIONS = /\.(woff2?|ttf|otf|eot)$/i;
 const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", "dist", ".gate", "coverage"]);
 
-/** Every font file under `root`, skipping dependencies, builds and git's own files. */
-export function findFontFiles(root) {
+/** Every file under `root` whose name matches, skipping dependencies, builds and git's own files. */
+function findFiles(root, pattern) {
   const found = [];
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       if (entry.isDirectory()) {
         if (!SKIPPED_DIRECTORIES.has(entry.name)) walk(join(dir, entry.name));
-      } else if (FONT_EXTENSIONS.test(entry.name)) {
+      } else if (pattern.test(entry.name)) {
         found.push(join(dir, entry.name));
       }
     }
@@ -100,18 +102,31 @@ export function findFontFiles(root) {
   return found.sort();
 }
 
+/** Every font file under `root`, skipping dependencies, builds and git's own files. */
+export function findFontFiles(root) {
+  return findFiles(root, FONT_EXTENSIONS);
+}
+
+/** WebAssembly built from others' sources and kept in the repository (S-057, D-125). */
+export const VENDORED_EXTENSIONS = /\.wasm$/i;
+
+/** Every vendored WebAssembly file under `root`, skipping dependencies, builds and git's own files. */
+export function findVendoredFiles(root) {
+  return findFiles(root, VENDORED_EXTENSIONS);
+}
+
 /**
- * Problems with the font files under `root`, as lines of text (none when all
- * is well): each must be listed in `FONTS.json` beside it with the file's
- * SHA-256, an allowed license (OFL-1.1 or anything in ALLOWED) and a license
- * file that exists in the same folder.
+ * Problems with the files under `root` matching `pattern`, as lines of
+ * text: each must be listed in the manifest beside it with the file's
+ * SHA-256, a license `licenseOk` accepts and its license texts
+ * (`licenseFile`, or a non-empty `licenseFiles` list), each in the same folder.
  */
-export function checkFonts(root) {
+function checkListedFiles(root, pattern, manifestName, licenseOk, kind) {
   const problems = [];
   const manifests = new Map();
   const manifestOf = (dir) => {
     if (!manifests.has(dir)) {
-      const file = join(dir, "FONTS.json");
+      const file = join(dir, manifestName);
       let value = null;
       if (existsSync(file)) {
         try {
@@ -124,35 +139,67 @@ export function checkFonts(root) {
     }
     return manifests.get(dir);
   };
-  for (const file of findFontFiles(root)) {
+  const isLicenseFile = (dir, name) =>
+    typeof name === "string" &&
+    name !== "" &&
+    !name.includes("/") &&
+    !name.includes("\\") &&
+    existsSync(join(dir, name));
+  for (const file of findFiles(root, pattern)) {
     const name = relative(root, file);
-    const manifest = manifestOf(dirname(file));
+    const dir = dirname(file);
+    const manifest = manifestOf(dir);
     if (manifest === "unreadable") {
-      problems.push(`${name}: FONTS.json beside it can't be read`);
+      problems.push(`${name}: ${manifestName} beside it can't be read`);
       continue;
     }
     const entry = manifest?.files?.[basename(file)];
     if (typeof entry !== "object" || entry === null) {
-      problems.push(`${name}: not listed in a FONTS.json beside it`);
+      problems.push(`${name}: not listed in a ${manifestName} beside it`);
       continue;
     }
     const license = entry.license;
-    if (!(FONT_ONLY_LICENSES.has(license) || isAllowed(license))) {
-      problems.push(`${name}: license ${String(license)} is not allowed for fonts`);
+    if (!licenseOk(license)) {
+      problems.push(`${name}: license ${String(license)} is not allowed for ${kind}`);
     }
-    const licenseFile = entry.licenseFile;
+    const licenseFiles =
+      entry.licenseFiles === undefined ? [entry.licenseFile] : entry.licenseFiles;
     if (
-      typeof licenseFile !== "string" ||
-      licenseFile.includes("/") ||
-      licenseFile.includes("\\") ||
-      !existsSync(join(dirname(file), licenseFile))
+      !Array.isArray(licenseFiles) ||
+      licenseFiles.length === 0 ||
+      !licenseFiles.every((licenseFile) => isLicenseFile(dir, licenseFile))
     ) {
       problems.push(`${name}: its license text (licenseFile) is missing`);
     }
     const sha256 = createHash("sha256").update(readFileSync(file)).digest("hex");
-    if (entry.sha256 !== sha256) problems.push(`${name}: SHA-256 differs from FONTS.json`);
+    if (entry.sha256 !== sha256) problems.push(`${name}: SHA-256 differs from ${manifestName}`);
   }
   return problems;
+}
+
+/**
+ * Problems with the font files under `root`, as lines of text (none when all
+ * is well): each must be listed in `FONTS.json` beside it with the file's
+ * SHA-256, an allowed license (OFL-1.1 or anything in ALLOWED) and a license
+ * file that exists in the same folder.
+ */
+export function checkFonts(root) {
+  return checkListedFiles(
+    root,
+    FONT_EXTENSIONS,
+    "FONTS.json",
+    (license) => FONT_ONLY_LICENSES.has(license) || isAllowed(license),
+    "fonts",
+  );
+}
+
+/**
+ * Problems with the vendored WebAssembly under `root` (S-057, D-125), as
+ * lines of text: each must be listed in `VENDORED.json` beside it with the
+ * file's SHA-256, a license allowed for code (D-002) and its license texts.
+ */
+export function checkVendored(root) {
+  return checkListedFiles(root, VENDORED_EXTENSIONS, "VENDORED.json", isAllowed, "code");
 }
 
 function licenseOf(pkg) {
@@ -187,9 +234,18 @@ function main() {
     for (const line of fonts) console.error(`  ${line}`);
     process.exit(1);
   }
+  const vendored = checkVendored(process.cwd());
+  if (vendored.length > 0) {
+    console.error("License check failed for vendored WebAssembly (D-125):");
+    for (const line of vendored) console.error(`  ${line}`);
+    process.exit(1);
+  }
   console.log(`License check passed: ${packages.length} packages, all permissive.`);
   console.log(
     `Font files: ${findFontFiles(process.cwd()).length}, each listed with an allowed license.`,
+  );
+  console.log(
+    `Vendored WebAssembly: ${findVendoredFiles(process.cwd()).length}, each listed with an allowed license.`,
   );
 }
 

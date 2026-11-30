@@ -58,6 +58,7 @@ const ALL_TABLES = [
   "record_versions",
   "records",
   "role_assignments",
+  "second_factor_key_losses",
   "second_factors",
   "second_step_alert_notices",
   "second_step_alerts",

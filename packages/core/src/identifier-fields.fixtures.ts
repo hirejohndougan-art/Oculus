@@ -53,6 +53,7 @@ export function object(fields: Record<string, FieldValue>, organizationId = ORG)
     id: newRecordId(),
     title: "Postcard",
     organizationId,
+    templateKey: TPL.key,
     createdAt: T,
     updatedAt: T,
     fields,

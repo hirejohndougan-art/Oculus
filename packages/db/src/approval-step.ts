@@ -2,7 +2,7 @@
  * The optional approval step (T-035a, D-137): an organization setting, off
  * by default. While it is on, a record is published only from
  * `ready_for_review` (core `applyWorkflowAction`'s option, checked under the
- * record's row lock by `changeWorkflowState`, and by migration 0080's
+ * record's row lock by `changeWorkflowState`, and by migration 0120's
  * trigger). Every change goes in `approval_step_events`, written by the
  * database. Setting it is a System settings change: the service lets only
  * system managers make it (D-072).
@@ -40,7 +40,7 @@ export async function readApprovalStep(
       };
 }
 
-/** Turns the approval step on or off, in the caller's transaction (logged by 0080's trigger). */
+/** Turns the approval step on or off, in the caller's transaction (logged by 0120's trigger). */
 export async function writeApprovalStep(
   db: Queryable,
   organizationId: OrganizationId,

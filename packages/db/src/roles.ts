@@ -97,7 +97,7 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // list and history are the migration's trigger's.
   ...ACCESSION_TABLE_PRIVILEGES,
   // Proposed changes while the approval step is on (T-035b1, D-140):
-  // proposed, then decided once; never deleted (0082's guard).
+  // proposed, then decided once; never deleted (0121's guard).
   ...PENDING_CHANGE_TABLE_PRIVILEGES,
   // Storage (T-018d, D-115): levels and locations made and changed, never
   // deleted; moves insert only (a mistake is put right by a later move).
@@ -623,7 +623,7 @@ async function checkRoleConnection(
 /**
  * The functions the public sites read through, with their argument types:
  * `public_record_snapshot` (0017) and `public_dublin_core_mapping` (0022,
- * D-096), the only ways `readPublicRecord` reads.
+ * D-096), the only ways `readPublicRecord` reads, and the others below.
  */
 export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_record_snapshot(uuid, uuid, uuid)",
@@ -633,6 +633,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.organization_local_day(uuid)",
   // T-041f (D-111): where an item shared into a public site lives.
   "public.shared_record_home(uuid, uuid, uuid)",
+  // T-058a (D-131): a published digital asset's files.
+  "public.public_record_files(uuid, uuid, uuid)",
 ]);
 
 /**

@@ -1,7 +1,7 @@
 -- The optional approval step, part two (T-035b1, D-140): while the step is
--- on (0080), an edit of a published record is proposed instead of saved,
--- and a reviewer approves or rejects it. Numbered 0082 (reserved in
--- docs/SPRINT.md); built on T-035a's 0080.
+-- on (0120), an edit of a published record is proposed instead of saved,
+-- and a reviewer approves or rejects it. Numbered 0121 (0082 on its branch;
+-- renumbered at the merge, see docs/SPRINT.md); built on T-035a's 0120.
 --
 -- One row per proposed change: the update request as it was asked
 -- (`request`: the draft and the update's options, never the expected

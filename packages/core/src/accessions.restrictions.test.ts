@@ -51,6 +51,7 @@ import {
   template,
   TPL,
 } from "./public-output.fixtures.js";
+import { registryOf } from "./template-registry.fixtures.js";
 
 /** An invented end date that must never reach a message or public output. */
 const UNTIL = "2031-07-04";
@@ -90,7 +91,7 @@ function publish(view: PublicRecord | undefined, accessions: unknown) {
     accessions,
     // The records and templates the views here were made from, as now (D-054).
     records: RECORDS,
-    templateFor: () => TPL,
+    templateFor: registryOf(TPL),
   });
 }
 
@@ -425,7 +426,7 @@ describe("a link to a restricted record is treated as a link to an unpublished o
   const checkers = { ...CHECKERS, record_link: linkChecker(records) };
   const run = (accessions: unknown) => {
     const e = ok(
-      effectiveRecord(page.id, records, () => tpl, {
+      effectiveRecord(page.id, records, registryOf(tpl), {
         checkers,
         identifiers: identifiersFor(records),
       }),
@@ -441,7 +442,7 @@ describe("a link to a restricted record is treated as a link to an unpublished o
           identifiers: identifiersFor(records),
           accessions,
           records,
-          templateFor: () => tpl,
+          templateFor: registryOf(tpl),
         }),
       ),
     );
