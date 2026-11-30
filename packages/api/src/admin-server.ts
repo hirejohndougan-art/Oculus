@@ -490,7 +490,19 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     }),
     ...(publicDb === undefined || publicSites.length === 0
       ? []
-      : publicApiRoutes({ db: publicDb, sites: publicSites, log, slots: publicSlots })),
+      : publicApiRoutes({
+          db: publicDb,
+          sites: publicSites,
+          log,
+          slots: publicSlots,
+          // Server-built pages for requests that ask for one (T-080b, D-147).
+          ...(pages === undefined ? {} : { pages: pages.hooks }),
+          // Published files (T-058a, D-131), by the same scan rules as staff reads.
+          files: {
+            store: files,
+            ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
+          },
+        })),
     // OAI-PMH (T-050c, D-105): only with an adminEmail for Identify.
     ...(publicDb === undefined || publicSites.length === 0 || oaiEmail === undefined
       ? []
