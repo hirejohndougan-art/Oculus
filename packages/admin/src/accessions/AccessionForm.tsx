@@ -10,12 +10,13 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { useBlocker, useLocation, useNavigate, useParams } from "react-router";
 import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import people from "../people/People.module.css";
-import { TextInput } from "../records/controls";
+import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
+import { ConfirmPanel, TextInput } from "../records/controls";
 import { issuesIn, type Issue } from "../records/model";
 import styles from "../records/Records.module.css";
 import { DONOR_ONLY, DeedPill } from "./AccessionList";
@@ -161,6 +162,31 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
   const [draft, setDraft] = useState<AccessionDraft>(() =>
     props.view === undefined ? emptyDraft("accession_number") : draftOf(props.view.accession),
   );
+  // What the form held when it was opened, saved or reloaded: anything
+  // else is unsaved (T-073c2).
+  const [start, setStart] = useState<AccessionDraft>(draft);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(start);
+  const leaving = useRef(false);
+  // Leaving with unsaved changes: ask in the app; the browser asks on reload.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty &&
+      !leaving.current &&
+      !isSessionEnding() &&
+      currentLocation.pathname !== nextLocation.pathname,
+  );
+  // The idle warning says these changes will be lost (T-062, D-098).
+  useUnsavedChanges(dirty);
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [dirty]);
   const [issues, setIssues] = useState<readonly Issue[]>([]);
   const [status, setStatus] = useState<
     { tone: "green" | "amber" | "blue"; text: string } | undefined
@@ -228,12 +254,14 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
         await queries.invalidateQueries({ queryKey: ACCESSIONS_KEY });
         await queries.invalidateQueries({ queryKey: DONORS_KEY });
         const state: SavedState = { notice: "The accession is logged.", held: saved.nowHeld };
+        leaving.current = true;
         await navigate(`/accessions/${saved.accession.id}`, { replace: true, state });
         return;
       }
       const saved = await updateAccession(view.accession.id, input, view.version);
       setView(viewOf(saved));
       setDraft(draftOf(saved.accession));
+      setStart(draftOf(saved.accession));
       queries.setQueryData<AccessionView>(accessionKey(saved.accession.id), viewOf(saved));
       await queries.invalidateQueries({ queryKey: ACCESSIONS_KEY });
       await queries.invalidateQueries({ queryKey: DONORS_KEY });
@@ -274,6 +302,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
     queries.setQueryData<AccessionView>(accessionKey(fresh.accession.id), fresh);
     setView(fresh);
     setDraft(draftOf(fresh.accession));
+    setStart(draftOf(fresh.accession));
     setConflict(false);
     setIssues([]);
     setStatus({
@@ -638,6 +667,22 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           </Button>
         </div>
       </form>
+
+      <ConfirmPanel
+        isOpen={blocker.state === "blocked"}
+        title="Leave without saving?"
+        confirmLabel="Leave and discard my changes"
+        cancelLabel="Stay on this accession"
+        danger
+        onCancel={() => {
+          blocker.reset?.();
+        }}
+        onConfirm={() => {
+          blocker.proceed?.();
+        }}
+      >
+        <p>You have changes to this accession that are not saved.</p>
+      </ConfirmPanel>
     </>
   );
 }
