@@ -32,6 +32,9 @@ export interface PendingChange {
   readonly decidedAt: string | null;
   readonly decisionReason: string | null;
   readonly appliedVersion: number | null;
+  /** The record's title and home site now (null once the record is deleted). */
+  readonly recordTitle: string | null;
+  readonly siteId: string | null;
 }
 
 interface Row {
@@ -47,6 +50,8 @@ interface Row {
   decided_at: string | null;
   decision_reason: string | null;
   applied_version: number | null;
+  record_title?: string | null;
+  site_id?: string | null;
 }
 
 const COLUMNS = sql`
@@ -55,7 +60,11 @@ const COLUMNS = sql`
   to_char(p.proposed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS proposed_at,
   p.state, p.decided_by::text AS decided_by,
   to_char(p.decided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS decided_at,
-  p.decision_reason, p.applied_version`;
+  p.decision_reason, p.applied_version, r.title AS record_title, r.site_id::text AS site_id`;
+
+/** The changes with their record's title and site, as they are now. */
+const FROM = sql`public.pending_record_changes p
+  LEFT JOIN public.records r ON r.organization_id = p.organization_id AND r.id = p.record_id`;
 
 function fromRow(row: Row): PendingChange {
   const given = row.request.options;
@@ -76,6 +85,8 @@ function fromRow(row: Row): PendingChange {
     decidedAt: row.decided_at,
     decisionReason: row.decision_reason,
     appliedVersion: row.applied_version,
+    recordTitle: row.record_title ?? null,
+    siteId: row.site_id ?? null,
   });
 }
 
@@ -105,16 +116,16 @@ export async function insertPendingChange(
     throw new TypeError("Not an ID.");
   }
   const request = JSON.stringify({ draft: change.draft, options: change.options });
-  const rows = await tx.rows<Row>(sql`
+  const rows = await tx.rows<{ id: string }>(sql`
     INSERT INTO public.pending_record_changes AS p (organization_id, id, record_id, base_version,
       request, reason, proposed_by)
     VALUES (${change.organizationId}::uuid, ${change.id}::uuid, ${change.recordId}::uuid,
       ${change.baseVersion}::integer, ${request}::jsonb, ${change.reason},
       ${change.proposedBy}::uuid)
     ON CONFLICT (organization_id, record_id) WHERE state = 'pending' DO NOTHING
-    RETURNING ${COLUMNS}`);
-  const row = rows[0];
-  return row === undefined ? undefined : fromRow(row);
+    RETURNING p.id::text AS id`);
+  if (rows[0] === undefined) return undefined;
+  return readPendingChange(tx, change.organizationId, change.id);
 }
 
 /** One change by its ID (locked `FOR UPDATE` with `lock`); `undefined` for any other. */
@@ -126,9 +137,9 @@ export async function readPendingChange(
 ): Promise<PendingChange | undefined> {
   checkOrganization(organizationId);
   if (!isRecordId(id)) return undefined;
-  const query = sql`SELECT ${COLUMNS} FROM public.pending_record_changes p
+  const query = sql`SELECT ${COLUMNS} FROM ${FROM}
     WHERE p.organization_id = ${organizationId}::uuid AND p.id = ${id}::uuid`;
-  const rows = await db.rows<Row>(options.lock === true ? sql`${query} FOR UPDATE` : query);
+  const rows = await db.rows<Row>(options.lock === true ? sql`${query} FOR UPDATE OF p` : query);
   const row = rows[0];
   return row === undefined ? undefined : fromRow(row);
 }
@@ -146,7 +157,7 @@ export async function listPendingChanges(
   if (options.recordId !== undefined && !isRecordId(options.recordId)) return [];
   const state = options.state ?? "pending";
   const rows = await db.rows<Row>(sql`
-    SELECT ${COLUMNS} FROM public.pending_record_changes p
+    SELECT ${COLUMNS} FROM ${FROM}
     WHERE p.organization_id = ${organizationId}::uuid AND p.state = ${state}
       AND (${options.recordId ?? null}::uuid IS NULL OR p.record_id = ${options.recordId ?? null}::uuid)
     ORDER BY p.proposed_at, p.id

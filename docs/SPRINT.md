@@ -110,7 +110,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | Number | Reserved by | For |
 |---|---|---|
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
-| migration 0127 | W15 | T-059c2's review: its migration 0077 renumbered above main's highest and every reservation |
+| migration 0127 | W15 | T-059c2 (used: its migration 0077 renumbered in review) |
 | S-096, S-097 | W15 | T-059c2's review: S-096 the staff-only mark of imported units shown in the admin and checked at publish; S-097 large EAD imports as a background job |
 | T-089 | John's answers (2026-11-30, W1) | Deed form's own wording in the template's language |
 | migration 0097, D-158, T-067c2c1 and T-067c2c2 | W1 | T-067c2c |
@@ -209,6 +209,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-184 | W25 | S-068: the validator the tests check EAD3 exports with (released if unused) |
 | S-103 | W20 | T-047a's review: the ID number and template screens' follow-ups |
 | S-106, D-185 | P2a | S-104 and S-105 (S-106 their follow-up task, D-185 a decision entry; each released if unused) |
+| S-107, D-186, D-187 | P2b | S-094b (D-186) and S-083 (D-187); S-107 a follow-up task (each released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
