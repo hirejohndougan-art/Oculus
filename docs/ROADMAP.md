@@ -2,6 +2,8 @@
 
 Phases follow [PLATFORM_PLAN.md](PLATFORM_PLAN.md) §10. Marks and procedure: [AUTOPILOT.md](AUTOPILOT.md).
 
+**Stage 2b (John, 2026-11-30 17:16 CT): no more per-task reviews.** Stop any review you hold, push your integrate branch, mark it `BUILT, NOT REVIEWED`, and build not-started tasks instead; only the merge trains MT1 and MT2 merge, in gated batches. Details: "Stage 2b" at the top of [SPRINT.md](SPRINT.md).
+
 ## Waiting on John
 
 These are never picked by a run. The weekly report repeats each question until John answers it.

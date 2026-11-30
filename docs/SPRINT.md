@@ -4,7 +4,30 @@ John's instructions (2026-11-25 18:01 CT): from Monday 2026-11-30, 2:00 AM Centr
 
 While this file says the sprint is in force, its rules **override** AUTOPILOT.md where they differ (one task per run, deps all `[x]`, merging after each task). All of AUTOPILOT.md's "Rules that never change" still apply: never force-push or rewrite `main`, never weaken the gate, no secrets or private data (the repo is public), no copyleft code, no code from John's private repos, never touch a live site or server, never deploy, never decide a `(needs John)` item.
 
-**Status: IN FORCE. Stage 2 (review), started 2026-11-30 12:12 CT (W6: no task left `[ ]` and ready, no live `Building` claim).** The first run that finds Stage 1 finished changes this line to "Stage 2 (review), started <date time>" and pushes.
+**Status: IN FORCE. Stage 2b (merge train), started 2026-11-30 17:16 CT (John).** Stage 2's per-task reviews are paused; see the next section, which overrides Stage 2 and "The merge lock" wherever they differ.
+
+## Stage 2b: merge now, review later (John, 2026-11-30 17:16 CT)
+
+John's decision (17:16 CT): **stop reviewing task by task. Merge every built branch into main now, in batches, as long as the gate passes. One chat reviews the whole list later.** Nothing is deployed, so unreviewed code on main reaches no live site. The gate is the one check that is **not** skipped: every batch passes the full `npm run gate` before it reaches main.
+
+**Every worker except MT1 and MT2 (the merge trains):**
+1. **If you hold a `Reviewing (…)` claim:** stop the review now. Commit and push your `integrate-<id>` branch with whatever fixes you've made (it doesn't have to pass the gate). Change the claim to `BUILT, NOT REVIEWED (review stopped by Stage 2b, <you>, <time>): merge from integrate-<id>` and add one line listing any findings you hadn't fixed yet. Push to main. The trains merge your integrate branch, fixes included.
+2. **Don't start new reviews, and don't merge into main yourself.** The merge lock belongs to the trains now. (If your review is already done, every finding fixed and your full gate has passed, you may finish that one merge under the lock as before; then follow this section.)
+3. **Then build.** Take not-started `[ ]` tasks as Stage 1 says: claim, build with tests on `autopilot/<id>` (base: main), push, mark `BUILT, NOT REVIEWED`. Don't review it; the trains merge it. Most serious first (security and data loss, then Phase 2, Phase 3 fixes, Phase 3b, Phase 4). Skip T-051 (deploy), `(needs John)` items, and T-009a unless its sources can be read.
+4. When nothing is left to build, stop.
+
+**The merge trains (MT1, MT2):**
+1. **Pick a batch** of up to 10 ready built branches. Ready means: marked `BUILT, NOT REVIEWED`, no live `Building` claim, and every base branch is already `[x]` on main or earlier in the same batch. Merge from `integrate-<id>` when one exists (it may hold review fixes), otherwise `autopilot/<id>`. Bottom of each chain first; MT1 starts with Phases 2, 3 and 3b, MT2 with Phase 4 and its chains, and both then take whatever is left. Write `Merging (MTn, train-<n>, <time>)` on each item in the batch on main first, so the other train skips them.
+2. **Build the batch** on a branch `train-<MTn>-<k>` from current main: merge each branch in order. Conflicts: keep both sides (docs: both entries; code: the combination that keeps both features' tests passing). Raise `gate-baseline.json` to what the batch measures (never lower it below main's).
+3. **Run `npm ci` and the full gate on the batch branch before taking the lock.** If it fails, find the branch that broke it (drop half and rerun, or read the failure). Fix it if the fix is small and covered by a test; otherwise take that branch out of the batch, mark it `[!] HELD from train-<MTn>-<k>: <one-line reason>` on main, and rerun. Never weaken a test or the gate to make a batch pass.
+4. **Take the lock** (docs/MERGE-LOCK.md, last line `LOCKED: MTn · train-<MTn>-<k> · <time>`). Merge current main into the batch. If main gained only docs since your gate, or nothing, go on. If code changed, run `npm run typecheck` and `npm run format:check` (minutes, not the full gate); if they pass, go on. If they fail, release the lock and go back to step 3.
+5. **Merge and release:** mark every item in the batch `[x] MERGED, NOT REVIEWED (MTn, <date time CT>, train-<MTn>-<k>)`, add one line per item to docs/REVIEW-LATER.md (id, title, branch, risky or not, any unfixed findings noted in its claim), add one PROGRESS entry for the batch, set the lock back to `FREE`, and `git merge --ff-only` into main in that one push. Never force.
+6. Repeat until no built branch is ready. Then wait for the builders' new branches, checking main every 10 minutes for up to 90 minutes. When nothing is left built and no `Building` claim is live, the train that finds this changes the Status line above to "Stage 3 (review later), started <time>" and stops.
+7. A train that stops in the middle (session ends) leaves its `Merging` marks; the other train takes them over after 60 minutes with no push to `train-<MTn>-<k>`.
+
+**Stage 3 (review later):** one chat at a time, which is the 2-hour build run, works through docs/REVIEW-LATER.md from the top, **risky and security-sensitive items first** (logins, roles and permissions, donor data, file uploads and downloads, public pages, anything marked risky), then the rest. For each item: read its diff on main, do Stage 2's bug and security checks, fix what it finds (test, gate, merge), and tick the line in REVIEW-LATER.md with the date and what it found. Its open-ended bug and security checks follow when the list is done.
+
+**Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
 
 ## John's answers (2026-11-30 04:14 CT)
 
