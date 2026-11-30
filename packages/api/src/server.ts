@@ -798,6 +798,15 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
         ? FILE_SECURITY_HEADERS
         : SECURITY_HEADERS;
     for (const [name, value] of Object.entries(headers)) void reply.header(name, value);
+    // A public read any page may fetch (T-058f, D-131): its successful
+    // replies only, never an error or another route's.
+    if (
+      request.routeOptions.config.oculus?.anyOrigin === true &&
+      reply.statusCode >= 200 &&
+      reply.statusCode < 300
+    ) {
+      void reply.header("access-control-allow-origin", "*");
+    }
     // Any body not read to its end (refused before or while it arrived, on
     // any route): the connection closes after the reply, so the rest never
     // becomes the next request and the client can't hold it open (B2).
