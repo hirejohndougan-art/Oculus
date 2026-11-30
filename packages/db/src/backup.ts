@@ -33,7 +33,6 @@
  * ends them and removes every temporary file.
  */
 import { execFile, spawn } from "node:child_process";
-import { once } from "node:events";
 import { createHash, randomBytes } from "node:crypto";
 import { constants as fsConstants, existsSync, readdirSync } from "node:fs";
 import { link, lstat, open, rm, unlink, type FileHandle } from "node:fs/promises";
@@ -289,9 +288,43 @@ interface ToolIo {
   feed?: (input: Writable) => Promise<void>;
 }
 
-/** Writes a chunk, waiting while the pipe is full. */
+/**
+ * Writes a chunk, waiting while the pipe is full. A pipe destroyed while
+ * full never emits 'drain' (the tool exited exactly at a chunk boundary, or
+ * its runner destroyed the pipe when it exited): the wait is raced against
+ * the pipe closing, so it rejects instead of hanging (S-034c, item 12).
+ */
 export async function writeAll(stream: Writable, chunk: Buffer): Promise<void> {
-  if (!stream.write(chunk)) await once(stream, "drain");
+  if (stream.destroyed || stream.writableEnded) throw pipeClosed();
+  if (stream.write(chunk)) return;
+  // A write that destroys the pipe emits 'close' on the next tick: caught below.
+  await new Promise<void>((resolvePromise, rejectPromise) => {
+    const settle = (error?: unknown): void => {
+      stream.off("drain", onDrain);
+      stream.off("close", onClose);
+      stream.off("error", onError);
+      if (error === undefined) resolvePromise();
+      else rejectPromise(error instanceof Error ? error : pipeClosed());
+    };
+    const onDrain = (): void => {
+      settle();
+    };
+    const onClose = (): void => {
+      settle(pipeClosed());
+    };
+    const onError = (error: unknown): void => {
+      settle(error);
+    };
+    stream.on("drain", onDrain);
+    stream.on("close", onClose);
+    stream.on("error", onError);
+  });
+}
+
+function pipeClosed(): Error {
+  return Object.assign(new Error("The tool's input closed before it read everything."), {
+    code: "EPIPE",
+  });
 }
 
 /**
@@ -347,6 +380,8 @@ async function runTool(
     child.on("exit", (_code, sig) => {
       // The watchdog was killed: end the tool now, so its pipes close.
       if (sig !== null) killGroup("SIGKILL");
+      // Nothing reads the input any more: a write waiting for 'drain' ends.
+      (child.stdio[3] as Writable | null)?.destroy();
     });
     child.on("close", (code) => {
       resolvePromise(code);
@@ -437,7 +472,12 @@ async function runToolDirect(
   };
   const closed = new Promise<number | null>((resolvePromise) => {
     child.on("error", () => {
+      child.stdin?.destroy();
       resolvePromise(null);
+    });
+    child.on("exit", () => {
+      // Nothing reads the input any more: a write waiting for 'drain' ends.
+      child.stdin?.destroy();
     });
     child.on("close", (code) => {
       resolvePromise(code);
