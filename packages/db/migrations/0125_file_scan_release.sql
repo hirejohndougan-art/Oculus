@@ -1,5 +1,5 @@
--- Releasing a false positive (S-040a, D-124). Numbered 0118, reserved in
--- docs/SPRINT.md above main's highest (0076) and every reservation listed
+-- Releasing a false positive (S-040a, D-124). Numbered 0125, reserved in
+-- docs/SPRINT.md above main's highest (0120) and every reservation listed
 -- there (built as 0071; renumbered in the Stage 2 review, when main had
 -- passed it).
 --
