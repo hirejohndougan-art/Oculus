@@ -686,6 +686,109 @@ describe("headers and footers (T-084f1)", () => {
   });
 });
 
+describe("the dated notice (T-088b)", () => {
+  function noticeServer(notice: unknown, put: (s: Sent) => Reply) {
+    return server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [] }, version: 0 }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        {
+          headerFooter: { header: { blocks: [] }, footer: { blocks: [] }, notice },
+          version: 1,
+        },
+      ],
+      [`PUT /api/sites/${SITE_1}/design/header-footer`]: put,
+    });
+  }
+  const local = (instant: string) => {
+    const d = new Date(instant);
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${String(d.getFullYear())}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  const saved = (put: Sent): Reply => [
+    200,
+    {
+      headerFooter: {
+        headerFooter: put.body,
+        version: 1,
+        basedOn: 1,
+        changedAt: "2026-11-30T10:00:00.000Z",
+      },
+    },
+  ];
+
+  it("shows the live notice in local time, and saves a change as UTC instants", async () => {
+    const live = {
+      text: "Closed early",
+      startsAt: "2026-12-24T06:00:00.000Z",
+      endsAt: "2026-12-25T06:00:00.000Z",
+    };
+    const sent = noticeServer(live, saved);
+    renderAt(`${DESIGN}/headers-footers`);
+    const text = await screen.findByRole<HTMLInputElement>("textbox", { name: "Notice text" });
+    expect(text.value).toBe("Closed early");
+    const starts = screen.getByLabelText<HTMLInputElement>("Starts");
+    expect(starts.value).toBe(local(live.startsAt));
+    expect(starts.type).toBe("datetime-local");
+    expect(screen.getByLabelText<HTMLInputElement>("Ends").value).toBe(local(live.endsAt));
+    await userEvent.clear(text);
+    await userEvent.type(text, "Closed <all> day");
+    await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+    expect(
+      await screen.findByText("Header and footer saved in the draft. Publish to show them."),
+    ).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      header: { blocks: [] },
+      footer: { blocks: [] },
+      notice: { ...live, text: "Closed <all> day" },
+    });
+  });
+
+  it("sends no notice when all three are emptied, and shows the server's reasons by the notice", async () => {
+    let calls = 0;
+    const sent = noticeServer(
+      { text: "Closed", startsAt: "2026-12-24T06:00:00.000Z", endsAt: "2026-12-25T06:00:00.000Z" },
+      (put) => {
+        calls += 1;
+        if (calls === 1) {
+          return [
+            422,
+            {
+              error: "invalid",
+              issues: [
+                {
+                  path: ["headerFooter", "notice", "endsAt"],
+                  code: "ends_before_start",
+                  message: "A notice ends after it starts.",
+                },
+              ],
+            },
+          ];
+        }
+        return saved(put);
+      },
+    );
+    renderAt(`${DESIGN}/headers-footers`);
+    await screen.findByRole("textbox", { name: "Notice text" });
+    await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+    expect((await screen.findAllByText("A notice ends after it starts.")).length).toBeGreaterThan(
+      0,
+    );
+    await userEvent.clear(screen.getByRole("textbox", { name: "Notice text" }));
+    await userEvent.clear(screen.getByLabelText("Starts"));
+    await userEvent.clear(screen.getByLabelText("Ends"));
+    await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+    expect(
+      await screen.findByText("Header and footer saved in the draft. Publish to show them."),
+    ).toBeTruthy();
+    expect(sent.filter((x) => x.method === "PUT").at(-1)?.body).toEqual({
+      header: { blocks: [] },
+      footer: { blocks: [] },
+    });
+  });
+});
+
 describe("starter themes (T-081c)", () => {
   it("are offered to system managers only, and installed with one click", async () => {
     let installed = false;

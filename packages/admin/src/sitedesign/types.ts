@@ -261,10 +261,22 @@ export interface PagesDraftView {
   readonly changedAt: string;
 }
 
-/** A site's header and footer (T-084f, D-161): headings, text and links. */
+/** A dated notice above the header (T-088b, D-168): times are UTC instants. */
+export interface SiteNotice {
+  readonly text: string;
+  readonly startsAt: string;
+  readonly endsAt: string;
+}
+
+/** The longest a notice's text may be (core's `MAX_NOTICE_TEXT`). */
+export const MAX_NOTICE_TEXT = 300;
+
+/** A site's header and footer (T-084f, D-161): headings, text and links, and the notice. */
 export interface SiteHeaderFooter {
   readonly header: { readonly blocks: readonly PageBlock[] };
   readonly footer: { readonly blocks: readonly PageBlock[] };
+  /** Absent: no notice (and from a server before T-088b). */
+  readonly notice?: SiteNotice | null;
 }
 
 export const MAX_HEADER_FOOTER_BLOCKS = 10;
