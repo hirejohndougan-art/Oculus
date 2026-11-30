@@ -517,3 +517,119 @@ function plainText(
   }
   return value;
 }
+
+// ---------------------------------------------------------------------------
+// A site's adjustments (T-079a, D-135): its own colours and fonts over the
+// theme it chose (D-025: kept apart, so a theme update never overwrites them).
+
+/** A text pair under this contrast passes but warns: close to the line (D-027's "borderline"). */
+export const WARN_TEXT_CONTRAST = 5;
+/** An input-border pair under this contrast passes but warns. */
+export const WARN_UI_CONTRAST = 3.3;
+
+/** A site's own colours and fonts over its theme: only the ones it changed. */
+export interface ThemeAdjustments {
+  readonly colors?: Readonly<Partial<Record<ThemeColorRole, string>>>;
+  readonly fonts?: Readonly<Partial<Theme["fonts"]>>;
+}
+
+/** What a theme with a site's adjustments draws with. */
+export interface EffectiveTheme {
+  readonly colors: Readonly<Record<ThemeColorRole, string>>;
+  readonly fonts: Theme["fonts"];
+}
+
+/** A colour pair's contrast, found too low (`problem`) or close to the line (`warning`). */
+export interface ContrastFinding {
+  readonly foreground: ThemeColorRole;
+  readonly background: ThemeColorRole;
+  readonly ratio: number;
+  readonly minimum: number;
+}
+
+export interface ContrastReport {
+  /** Pairs under the minimum: saving is refused. */
+  readonly problems: readonly ContrastFinding[];
+  /** Pairs that pass but are close to the minimum: saved, with a warning. */
+  readonly warnings: readonly ContrastFinding[];
+}
+
+const ADJUSTMENT_LIMITS: ReadLimits = {
+  maxDepth: 3,
+  maxValues: 60,
+  maxStringLength: 40,
+  maxKeyLength: 40,
+  maxTotalChars: 4_096,
+};
+
+/** Checks a site's adjustments (untrusted) and returns a frozen copy; never throws. */
+export function validateThemeAdjustments(input: unknown): Validated<ThemeAdjustments> {
+  try {
+    const issues = new IssueList(50);
+    const data = readPlainData(input, [], ADJUSTMENT_LIMITS, issues);
+    if (data === undefined) return { ok: false, issues: issues.items };
+    if (!isPlainObject(data)) {
+      return refused([], "not_an_object", "A site's theme adjustments are { colors?, fonts? }.");
+    }
+    unknownKeys(data, ["colors", "fonts"], [], issues);
+    if (data.colors !== undefined) {
+      if (!isPlainObject(data.colors)) {
+        issues.add(["colors"], "not_an_object", '"colors" names colours by their role.');
+      } else {
+        unknownKeys(data.colors, THEME_COLOR_ROLES, ["colors"], issues);
+        for (const [role, value] of Object.entries(data.colors)) {
+          if (!(THEME_COLOR_ROLES as readonly string[]).includes(role)) continue;
+          if (typeof value !== "string" || !COLOR_PATTERN.test(value)) {
+            issues.add(
+              ["colors", role],
+              "invalid_color",
+              `"${role}" is a colour written #rrggbb, in lowercase (like #1d4f73).`,
+            );
+          }
+        }
+      }
+    }
+    if (data.fonts !== undefined) {
+      if (!isPlainObject(data.fonts)) {
+        issues.add(["fonts"], "not_an_object", '"fonts" names fonts by their use.');
+      } else {
+        unknownKeys(data.fonts, ["heading", "body", "mono"], ["fonts"], issues);
+        for (const [use, value] of Object.entries(data.fonts)) {
+          if (!["heading", "body", "mono"].includes(use)) continue;
+          oneOf(value, THEME_FONTS, ["fonts", use], issues);
+        }
+      }
+    }
+    if (issues.count > 0) return { ok: false, issues: issues.items };
+    return { ok: true, value: data };
+  } catch {
+    return refused([], "unreadable", "These adjustments could not be read as plain data.");
+  }
+}
+
+/** The theme's colours and fonts with the site's adjustments over them. */
+export function effectiveTheme(theme: Theme, adjustments: ThemeAdjustments): EffectiveTheme {
+  return Object.freeze({
+    colors: Object.freeze({ ...theme.colors, ...adjustments.colors }),
+    fonts: Object.freeze({ ...theme.fonts, ...adjustments.fonts }),
+  });
+}
+
+/**
+ * Every checked pair (`THEME_CONTRAST_PAIRS`) of a whole set of colours:
+ * the ones under their minimum, and the ones that pass but sit under
+ * `WARN_TEXT_CONTRAST` (text) or `WARN_UI_CONTRAST` (input borders).
+ */
+export function contrastReport(colors: Readonly<Record<ThemeColorRole, string>>): ContrastReport {
+  const problems: ContrastFinding[] = [];
+  const warnings: ContrastFinding[] = [];
+  for (const pair of THEME_CONTRAST_PAIRS) {
+    const ratio = contrastRatio(colors[pair.foreground], colors[pair.background]);
+    const finding = Object.freeze({ ...pair, ratio });
+    if (ratio < pair.minimum) problems.push(finding);
+    else if (ratio < (pair.minimum === MIN_UI_CONTRAST ? WARN_UI_CONTRAST : WARN_TEXT_CONTRAST)) {
+      warnings.push(finding);
+    }
+  }
+  return Object.freeze({ problems: Object.freeze(problems), warnings: Object.freeze(warnings) });
+}

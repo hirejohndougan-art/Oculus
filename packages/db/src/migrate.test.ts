@@ -66,6 +66,7 @@ const ALL_TABLES = [
   "second_factors",
   "second_step_alert_notices",
   "second_step_alerts",
+  "second_step_code_checks",
   "second_step_enrolment_tokens",
   "second_step_passes",
   "second_step_recovery_codes",
@@ -76,6 +77,7 @@ const ALL_TABLES = [
   "sign_in_throttles",
   "site_password_events",
   "site_passwords",
+  "site_themes",
   "sites",
   "storage_levels",
   "storage_locations",
@@ -87,6 +89,7 @@ const ALL_TABLES = [
   "template_versions",
   "templates",
   "terms",
+  "themes",
   "users",
 ];
 
