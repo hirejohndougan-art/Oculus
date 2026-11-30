@@ -2371,8 +2371,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
    * row (so the update that follows takes its locks in D-065's order, and
    * no shared lock is raised to an exclusive one): the actor's access for a
    * write, and the record's place as committed. `unknown_change` unless the
-   * actor may view the record; `not_permitted` without the publish
-   * permission there. The checks that count are made again under the row
+   * actor may view the record and edit or publish it; `not_permitted`
+   * without the publish permission there. The checks that count are made again under the row
    * lock (`publicChangeRefused`, and `updateRecordIn`'s own).
    */
   async function mayDecide(
@@ -2392,9 +2392,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       siteId: place.siteId,
     };
     if (await allowed.value.onRecord(target, [])) return unknownChange();
-    return (await allowed.value.onRecord(target, ["records.publish"])) === undefined
-      ? undefined
-      : refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+    if ((await allowed.value.onRecord(target, ["records.publish"])) === undefined) {
+      return undefined;
+    }
+    // Someone who may edit the record may read its proposals, so may know
+    // this one exists; to anyone else it is as unknown as a missing one.
+    return (await allowed.value.onRecord(target, [], editPermissions(place.kind))) === undefined
+      ? refusal([], "not_permitted", NOT_PERMITTED_MESSAGE)
+      : unknownChange();
   }
 
   /** Who reads a proposed change: someone who may edit the record or publish it. */
@@ -2740,14 +2745,22 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           const org = who.organizationId;
           const change = await readPendingChangeIn(tx, org, changeId, { lock: true });
           if (change === undefined) return unknownChange();
-          const seen = await mayChange(tx, who, change.recordId as RecordId, "share", []);
+          const seen = await mayChange(
+            tx,
+            who,
+            change.recordId as RecordId,
+            "share",
+            [],
+            proposalReaders,
+          );
           if (!seen.ok) return unknownChange();
-          if (change.state !== "pending") return notPending();
           const user = actorUser(who.actor);
-          // Only the person who proposed it takes it back.
+          // Only the person who proposed it takes it back (asked before
+          // its state, which is the proposer's and the readers' to know).
           if (user === undefined || user !== change.proposedBy) {
             return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
           }
+          if (change.state !== "pending") return notPending();
           if (
             !(await decidePendingChange(tx, org, change.id, {
               state: "withdrawn",
