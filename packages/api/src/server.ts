@@ -114,6 +114,8 @@ import {
   FILE_SECURITY_HEADERS,
   MAX_DOWNLOAD_MS,
   isFileReply,
+  isIiifReply,
+  IIIF_SECURITY_HEADERS,
   sendFileStream,
   type FileReply,
 } from "./file-replies.js";
@@ -330,6 +332,8 @@ function logLateFailure(request: FastifyRequest, fresh: Refusal, thrown: unknown
 
 /** Requests answered with a file (M-001, D-089): they get `FILE_SECURITY_HEADERS` in onSend. */
 const fileReplies = new WeakSet<FastifyRequest>();
+/** Replies made by `iiifImageReply`/`iiifInfoReply` (T-058c3): `IIIF_SECURITY_HEADERS`. */
+const iiifReplies = new WeakSet<FastifyRequest>();
 
 /**
  * The upload view of an upload route's body (routes.ts `OculusUpload`): the
@@ -483,7 +487,8 @@ function addRoute(
         // handler set, always a 200, with the file headers.
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
         if (file.body instanceof Uint8Array) {
-          fileReplies.add(request);
+          if (isIiifReply(file)) iiifReplies.add(request);
+          else fileReplies.add(request);
           // Bytes in hand: nothing is held open for them.
           file.ended?.();
           return reply.code(200).headers(file.headers).send(file.body);
@@ -794,9 +799,11 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     }
     const headers = adminReplies.has(request)
       ? ADMIN_SECURITY_HEADERS
-      : fileReplies.has(request)
-        ? FILE_SECURITY_HEADERS
-        : SECURITY_HEADERS;
+      : iiifReplies.has(request)
+        ? IIIF_SECURITY_HEADERS
+        : fileReplies.has(request)
+          ? FILE_SECURITY_HEADERS
+          : SECURITY_HEADERS;
     for (const [name, value] of Object.entries(headers)) void reply.header(name, value);
     // Any body not read to its end (refused before or while it arrived, on
     // any route): the connection closes after the reply, so the rest never
@@ -825,6 +832,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       // Nothing the handler set (headers, cookies, Location) goes out with an error.
       for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
       fileReplies.delete(request);
+      iiifReplies.delete(request);
       return reply.code(statusCode).type("application/json; charset=utf-8").send(body);
     } catch {
       sendFallback(reply);
