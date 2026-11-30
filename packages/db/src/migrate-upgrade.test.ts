@@ -60,6 +60,9 @@ const COVERED = [
   // Both tables are newer than the seed (0048): their rows are written and
   // upgraded by a test of their own below.
   "0142_file_scan_release.sql",
+  // 0143 (T-041a's review, W18) replaces role_assignments' CHECK of the
+  // role's name (the seed's grants, one of each built-in role).
+  "0143_custom_roles.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
