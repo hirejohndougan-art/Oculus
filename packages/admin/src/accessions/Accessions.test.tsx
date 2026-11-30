@@ -72,9 +72,26 @@ function server(routes: Record<string, Route>) {
   return fakeServer({
     "GET /api/me": [200, me([A1])],
     "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+    "GET /api/donors": DONORS,
     ...routes,
   });
 }
+
+const DONORS: Reply = [
+  200,
+  {
+    donors: [
+      {
+        agentId: DONOR,
+        label: "Invented Family",
+        accessions: 1,
+        lastReceivedOn: "2026-10-01",
+        hasContact: false,
+      },
+    ],
+    complete: true,
+  },
+];
 
 const FIRST_PAGE: Reply = [200, { accessions: [view(accession(ACC_1, "2026.014"))], next: ACC_1 }];
 
@@ -187,7 +204,7 @@ describe("logging and changing an accession", () => {
     );
     await userEvent.selectOptions(screen.getByLabelText("Access restriction"), "closed_until");
     await userEvent.type(screen.getByLabelText(/^Closed until/), "2030-01-01");
-    await userEvent.click(screen.getByRole("button", { name: "Add a record" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add a record by its ID" }));
     await userEvent.type(screen.getByLabelText("Record 1 ID"), REC_1);
     await userEvent.type(screen.getByLabelText("Record 1 name"), "Invented lantern");
     await userEvent.click(screen.getByRole("button", { name: "Save accession" }));
@@ -427,13 +444,50 @@ describe("a donor's contact details", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe("");
   });
 
-  it("lists donors from the accessions", async () => {
-    server({ "GET /api/accessions": FIRST_PAGE });
+  it("lists donors from the donor list route, not only the accessions loaded (T-073c1)", async () => {
+    const sent = server({
+      "GET /api/accessions": FIRST_PAGE,
+      "GET /api/donors": [
+        200,
+        {
+          donors: [
+            {
+              agentId: DONOR,
+              label: "Invented Family",
+              accessions: 1,
+              lastReceivedOn: "2026-10-01",
+              hasContact: false,
+            },
+            {
+              agentId: DONOR_2,
+              label: "Invented Estate",
+              accessions: 0,
+              lastReceivedOn: null,
+              hasContact: true,
+            },
+          ],
+          complete: false,
+        },
+      ],
+    });
     renderAt("/donors");
     const table = await screen.findByRole("table", { name: "Donors, latest gift first" });
     expect(within(table).getByRole("link", { name: "Invented Family" }).getAttribute("href")).toBe(
       `/donors/${DONOR}`,
     );
+    // Not among the accessions loaded: still listed, from the route.
+    const estate = within(table).getByRole("link", { name: "Invented Estate" }).closest("tr");
+    expect(estate?.textContent).toContain("None yet");
+    expect(estate?.textContent).toContain("Saved");
+    expect(screen.getByText(/the oldest donors\s+may be missing here/)).toBeTruthy();
+    expect(sent.some((s) => s.path === "/api/donors")).toBe(true);
+  });
+
+  it("says when the person doesn't work with donors", async () => {
+    server({ "GET /api/donors": [403, { error: "not_permitted" }] });
+    renderAt("/donors");
+    expect(await screen.findByText(/Donor relations/)).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 });
 
@@ -501,5 +555,77 @@ describe("deeds of gift", () => {
       `/api/accessions/${ACC_2}/files/f1111111-1111-4111-8111-111111111111/content`,
     );
     expect(await screen.findByText(/Logged as Deed missing/)).toBeTruthy();
+  });
+});
+
+describe("finding the donor and records in the catalog (T-073c1)", () => {
+  const AGENT = "c1111111-1111-4111-8111-111111111111";
+  const hit = (recordId: string, title: string, kind: string) => ({
+    recordId,
+    title,
+    kind,
+    recordTypeKey: null,
+    siteId: SITE_1,
+    state: "draft",
+    version: 1,
+    updatedAt: "2026-11-01T12:00:00.000Z",
+  });
+
+  it("fills in the donor and adds records, and Enter searches without saving", async () => {
+    const sent = server({
+      "GET /api/accessions": FIRST_PAGE,
+      "GET /api/identifier-types": [200, { identifierTypes: [] }],
+      "GET /api/records?q=Invented&limit=25": [
+        200,
+        {
+          records: [
+            hit(AGENT, "Invented Wexley family", "agent"),
+            hit(REC_1, "Invented lantern", "object"),
+            hit(REC_2, "Invented kettle", "object"),
+          ],
+          next: null,
+        },
+      ],
+      "GET /api/records?q=Nothing&limit=25": [200, { records: [], next: null }],
+    });
+    renderAt("/accessions/new");
+    const donorSearch = await screen.findByLabelText("Find the donor in the catalog");
+    await userEvent.type(donorSearch, "Invented{Enter}");
+    // Only agents are offered for the donor.
+    const donorResults = await screen.findByRole("list", {
+      name: "Results: Find the donor in the catalog",
+    });
+    expect(within(donorResults).getAllByRole("button")).toHaveLength(1);
+    expect(sent.some((s) => s.method === "POST")).toBe(false);
+    await userEvent.click(
+      within(donorResults).getByRole("button", { name: "Choose Invented Wexley family" }),
+    );
+    expect(screen.getByLabelText<HTMLInputElement>(/^Donor's name/).value).toBe(
+      "Invented Wexley family",
+    );
+    expect(screen.getByLabelText<HTMLInputElement>(/^Donor's agent record ID/).value).toBe(AGENT);
+
+    const recordSearch = screen.getByLabelText("Find a record cataloged from it");
+    await userEvent.type(recordSearch, "Invented");
+    await userEvent.click(screen.getAllByRole("button", { name: "Search" })[1] as HTMLElement);
+    const recordResults = await screen.findByRole("list", {
+      name: "Results: Find a record cataloged from it",
+    });
+    // Agents are not offered as records.
+    expect(within(recordResults).queryByRole("button", { name: /Wexley/ })).toBeNull();
+    await userEvent.click(
+      within(recordResults).getByRole("button", { name: "Add Invented lantern" }),
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Record 1 ID").value).toBe(REC_1);
+    expect(screen.getByLabelText<HTMLInputElement>("Record 1 name").value).toBe("Invented lantern");
+    // The same record twice is added once.
+    await userEvent.click(screen.getAllByRole("button", { name: "Search" })[1] as HTMLElement);
+    await userEvent.click(await screen.findByRole("button", { name: "Add Invented lantern" }));
+    expect(screen.queryByLabelText("Record 2 ID")).toBeNull();
+
+    await userEvent.clear(recordSearch);
+    await userEvent.type(recordSearch, "Nothing{Enter}");
+    expect(await screen.findByText("Nothing found for “Nothing”.")).toBeTruthy();
+    expect(sent.some((s) => s.method === "POST")).toBe(false);
   });
 });

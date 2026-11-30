@@ -16,6 +16,7 @@ import type {
   ContactView,
   DeedEvent,
   DonorContact,
+  DonorList,
   SavedAccession,
 } from "./model";
 
@@ -23,6 +24,7 @@ export const ACCESSIONS_KEY = ["accessions"] as const;
 export const accessionKey = (id: string) => ["accession", id] as const;
 export const accessionFilesKey = (id: string) => ["accession", id, "files"] as const;
 export const deedHistoryKey = (id: string) => ["accession", id, "deed-history"] as const;
+export const DONORS_KEY = ["donors"] as const;
 export const contactKey = (agentId: string) => ["donor-contact", agentId] as const;
 
 const enc = encodeURIComponent;
@@ -34,6 +36,32 @@ export function listAccessions(before?: string | null): Promise<AccessionPage> {
       ? "/api/accessions"
       : `/api/accessions?before=${enc(before)}`,
   );
+}
+
+/** The donors the person may see (T-073c1), latest gift first. */
+export function listDonors(): Promise<DonorList> {
+  return api<DonorList>("/api/donors");
+}
+
+export function useDonors() {
+  return useQuery({ queryKey: DONORS_KEY, queryFn: listDonors });
+}
+
+/** A record found by `searchCatalog`. */
+export interface CatalogHit {
+  readonly recordId: string;
+  readonly title: string;
+  readonly kind: string;
+}
+
+/**
+ * Records whose text matches `q` (T-073c1), on every whole site the person
+ * sees (the items list's route with no working site): at most 25.
+ */
+export async function searchCatalog(q: string): Promise<CatalogHit[]> {
+  const query = new URLSearchParams({ q: q.trim(), limit: "25" });
+  const reply = await api<{ records: CatalogHit[] }>(`/api/records?${query.toString()}`);
+  return reply.records.map((r) => ({ recordId: r.recordId, title: r.title, kind: r.kind }));
 }
 
 export function readAccession(id: string): Promise<AccessionView> {
