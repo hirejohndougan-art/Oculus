@@ -96,12 +96,22 @@ export interface FileReplyInput {
   readonly fileName: string;
   /** Asked for; `inline` is given only to `INLINE_FILE_TYPES`. Default `attachment`. */
   readonly disposition?: "inline" | "attachment";
+  /**
+   * Called once by the server when the reply is over, however it ended:
+   * sent whole, cut off, refused, or never sent at all (the client gone,
+   * the handler timed out, the server closing, a HEAD). For what a route
+   * holds for the length of a download (its count against a client's cap,
+   * T-058a). It must not throw.
+   */
+  readonly ended?: () => void;
 }
 
 /** A file reply: made only by `fileReply`, sent only by the server. */
 export interface FileReply {
   readonly headers: Readonly<Record<string, string>>;
   readonly body: Uint8Array | (() => Readable);
+  /** The route's own tidying up, called once when the reply is over (see `FileReplyInput`). */
+  readonly ended?: () => void;
 }
 
 const made = new WeakSet<object>();
@@ -245,7 +255,28 @@ export function fileReply(input: FileReplyInput): FileReply {
     "content-disposition": contentDisposition(inline ? "inline" : "attachment", fileName),
     "content-length": String(size),
   });
-  const reply: FileReply = Object.freeze({ headers, body: sent });
+  const ended: unknown = input.ended;
+  if (ended !== undefined && typeof ended !== "function") {
+    throw new Error("a file's ended must be a function");
+  }
+  let told = false;
+  const reply: FileReply = Object.freeze({
+    headers,
+    body: sent,
+    ...(ended === undefined
+      ? {}
+      : {
+          ended: (): void => {
+            if (told) return;
+            told = true;
+            try {
+              (ended as () => void)();
+            } catch {
+              // A route's tidying up never breaks the reply.
+            }
+          },
+        }),
+  });
   made.add(reply);
   return reply;
 }
