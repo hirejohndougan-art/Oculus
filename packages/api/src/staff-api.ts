@@ -92,9 +92,12 @@
  * Proposed changes (T-035b2, D-140): while the approval step is on,
  * `POST /api/records/:id/proposals` (the body `PUT /api/records/:id` takes,
  * `If-Match` the version it starts from) proposes an edit of a published
- * record; `GET /api/proposals` and `/api/proposals/:changeId` read them;
+ * record; `GET /api/proposals` lists the waiting ones (without their
+ * drafts) and `/api/proposals/:changeId` reads one;
  * `POST /api/proposals/:changeId/approve`, `/reject` (`{ "reason" }`
  * optional; the publish permission) and `/withdraw` (the proposer) decide.
+ * A save the step holds is `409 review_required`; a second waiting change
+ * `409 already_pending`; a change already decided `409 not_pending`.
  * `GET`/`PUT /api/organization/approval-step` read and turn on or off the
  * approval step (`{ "required": true }`; system managers, recent sign-in;
  * T-035a): while it is on, only a record ready for review is published.
@@ -589,6 +592,16 @@ export function refused(
   if (codes.has("missing_reference") || codes.has("refused_by_database")) {
     throw new Refusal(409, "conflict");
   }
+  // The approval step (T-035a, T-035b2; D-137, D-140): the request was
+  // sound but the record's or the proposal's state doesn't allow it, each
+  // with its own `error` so a screen can offer the next step (propose
+  // instead of save; read the waiting change).
+  for (const code of ["review_required", "already_pending", "not_pending"]) {
+    if (codes.has(code)) {
+      reply.status(409);
+      return { error: code, issues };
+    }
+  }
   if (codes.has("version_conflict")) {
     reply.status(412);
     return {
@@ -1043,18 +1056,30 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           options as never,
         );
         return answer(result, reply, (value) => {
-          reply.status(201);
+          reply.status(201).header("location", `/api/proposals/${value.id}`);
           return { change: value };
         });
       }),
     },
     {
-      // The waiting changes of records the person may see, oldest first.
+      // The waiting changes of records the person may edit or publish, oldest first.
       method: "GET",
       path: "/api/proposals",
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.listPendingChanges(context);
-        return answer(result, reply, (value) => ({ changes: value }));
+        // Without each change's request (a whole draft of the record, up to
+        // the body limit each): `GET /api/proposals/:changeId` has it.
+        return answer(result, reply, (value) => ({
+          changes: value.map((change) => ({
+            id: change.id,
+            recordId: change.recordId,
+            baseVersion: change.baseVersion,
+            reason: change.reason,
+            proposedBy: change.proposedBy,
+            proposedAt: change.proposedAt,
+            state: change.state,
+          })),
+        }));
       }),
     },
     {
