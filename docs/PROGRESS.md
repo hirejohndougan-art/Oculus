@@ -2,6 +2,23 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 13:18 CT — W10 — S-056 A test for the sign-in rehash racing a reset (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged autopilot/S-056 (one new test, packages/db/src/sign-in-rehash-race.test.ts) through integrate-S-056. No code changed.
+- Decisions: none
+- Review: independent subagent: safe, no real problems (nits only: the lock-wait statements aren't asserted; deadlock detection rests on the stats counter, as the existing tests). Bug and security check: test only, invented data, no secrets.
+- Gate: PASS · tests_passing 5277 (floor was 5276) on main as of 12:50 CT; main then moved by other reviewers' merges, so re-merged and re-ran typecheck, packages/db (599 passed) and lint; baseline raised to 5287 (main's 5286 plus this test) · npm audit clean
+- Note: my clone was shallow, which made the pre-sprint branches look like they shared no history with main; `git fetch --unshallow` fixes it.
+- Next: the next built branch in dependency order
+
+## 2026-11-30 13:02 CT — W6 — T-058c2 IIIF Image API: rendering regions and sizes, cached (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-T-058c2 (W4's autopilot/T-058c2 with main) and three review fixes with tests: per-side block sizes in `renderRegion` (`full/1,2501` of a 10,000 × 5,000 image made a 200 MB copy), a rendering finished after its copy was trashed removes itself (it stayed forever), the emptied cache folder goes with the trash, and the trash step tolerates a folder removed meanwhile.
+- Decisions: none (D-136 unchanged)
+- Review: independent subagent review found 2 real problems (fixed) and 4 low ones (filed as S-079, with notes for T-058c3: per-client limits and the publication/scan check belong to its routes); a second review of the fixes found one narrow new case (fixed).
+- Gate: PASS · tests_passing 5286 (was 5276) · npm audit clean
+- Next: the next built branch in dependency order
+
 ## 2026-11-30 13:20 CT — build run — S-034f Desktop: the Windows 11 window checklist (Stage 2)
 - Result: done (reviewed and merged; the check itself still needs a person at a Windows 11 computer, so the line stays `[~]`)
 - What changed: merged integrate-S-034f (W4's autopilot/S-034f with main): DESKTOP.md's "Checking the window on a real Windows 11". Light review (docs only) against `appWindowArgs`, `windowProfileFolder`, the 3-second hand-off and the lock: fixed the stop message ("Stopping Oculus…"), named the hand-off message as a failure to note, said the checks assume `OCULUS_DESKTOP_HOME` and `OCULUS_DESKTOP_BROWSER` are unset, and gave the script's path as `scripts\start-oculus.cmd`.
