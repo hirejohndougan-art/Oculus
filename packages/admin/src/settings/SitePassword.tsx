@@ -177,7 +177,8 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
       ) : state.data === undefined ? null : (
         <div className={styles.row}>
           <RowButton
-            label={`${has ? "Change" : "Set"} the password of ${site.siteName}`}
+            // The name starts with the words on the button (WCAG 2.5.3).
+            label={`${has ? "Change password" : "Set password"} of ${site.siteName}`}
             onPress={() => {
               setEditing(true);
               setDone(undefined);

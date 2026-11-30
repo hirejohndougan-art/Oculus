@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 15:40 CT — W12 — T-019d3 Site passwords: admin screens (Stage 2)
+- Result: done (reviewed and merged); T-019d is done with it
+- What changed: merged integrate-T-019d3 (W2's autopilot/T-019d3 with main) and review fixes with tests: the audit trail's cursor accepts a site password line (paging failed whenever a page ended on one); the frame asks for the locks again on a site change and on coming back to the window, and for everything after an unlock (rights refused while locked stayed refused); cancelling the password form or a removal drops a change waiting for "Confirm it's you"; the saved password isn't kept by the screen; "Entered the password of <site>" in the trail; focus goes to the new password field and the saved message is announced; the unlock page's h1 is a page title (DESIGN.md).
+- Decisions: D-128 (review note added); no migration
+- Review: full (the change adds site password events to the audit trail). One independent subagent review: 1 must-fix and 5 should-fix, all fixed; site password lines reach system managers only. The end-to-end run, not run on these screens before, failed Alfa's SIA-R14 on Settings › Sites (the Set, Change and Remove buttons' names didn't start with their visible words): fixed, and the run now sets and removes a site's password under Alfa's rules. Left as S-094 (a site locked while someone works in it; the unlock page in the e2e run).
+- Gate: GATEPLACEHOLDER
+- Next: the next built branch whose bases are merged (T-080f1 now has T-019d3; it still waits for T-080a)
+
 ## 2026-11-30 14:55 CT — W11 — T-069b Deed templates: the clause library and the nine starter templates (Stage 2)
 - Result: done (reviewed and merged)
 - What changed: merged integrate-T-069b (W5's autopilot/T-069b with main). Review fixes in `packages/core/src/deed-starters.ts`: the organization, not the officer signing, is the donor of an organization's records; the "original device" question is asked only when a device is brought or mailed; starters and clauses frozen at every depth. The branch's label check dropped in favour of T-069a's. S-087 filed (needs John): seven places where the starter wording may contradict itself, for the attorney. Notes added for T-067c1's reviewer.

@@ -77,7 +77,7 @@ export function UnlockSite(props: { readonly siteId: string; readonly siteName: 
       aria-labelledby="unlock-title"
       onSubmit={(event) => void submit(event)}
     >
-      <h1 id="unlock-title" className={records.sectionTitle}>
+      <h1 id="unlock-title" className={records.pageTitle}>
         {props.siteName} has a password
       </h1>
       <p className={records.meta}>

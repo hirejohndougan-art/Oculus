@@ -38,7 +38,7 @@ test("a system manager adds a site and reads the templates and the sign-in rules
   await accessible(page, "System settings: a site added");
 
   // A site's password (T-019d3): set, then removed again, by keyboard.
-  await press(page, "Set the password of Invented reading room");
+  await press(page, "Set password of Invented reading room");
   await expect(page.getByLabel("New password for Invented reading room")).toBeFocused();
   await accessible(page, "System settings: a site's password form");
   await page.keyboard.type("harbor kettle orchard 1909");

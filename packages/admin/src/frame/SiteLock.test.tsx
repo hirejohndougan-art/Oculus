@@ -177,7 +177,7 @@ describe("a site's password in System settings", () => {
       .closest("tr");
     expect(library?.textContent).toContain("Switch to Invented Library");
     await user.click(
-      await screen.findByRole("button", { name: "Set the password of Invented archive site" }),
+      await screen.findByRole("button", { name: "Set password of Invented archive site" }),
     );
     await user.type(screen.getByLabelText(/New password for Invented archive site/), PASSWORD);
     await user.type(screen.getByLabelText(/The same password again/), `${PASSWORD}x`);
@@ -193,7 +193,7 @@ describe("a site's password in System settings", () => {
     expect(put?.headers["x-oculus-csrf"]).toBe("f".repeat(43));
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: "Change the password of Invented archive site" }),
+        screen.getByRole("button", { name: "Change password of Invented archive site" }),
       ).toBeTruthy();
     });
     expect(document.body.textContent).not.toContain(PASSWORD);
@@ -235,7 +235,7 @@ describe("a site's password in System settings", () => {
     const user = userEvent.setup();
     renderAt("/settings/sites");
     await user.click(
-      await screen.findByRole("button", { name: "Change the password of Invented archive site" }),
+      await screen.findByRole("button", { name: "Change password of Invented archive site" }),
     );
     await user.type(screen.getByLabelText(/New password for/), "invented archive site 2026");
     await user.type(screen.getByLabelText(/The same password again/), "invented archive site 2026");
@@ -255,7 +255,7 @@ describe("a site's password in System settings", () => {
     expect(sent.some((s) => s.method === "DELETE")).toBe(true);
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: "Set the password of Invented archive site" }),
+        screen.getByRole("button", { name: "Set password of Invented archive site" }),
       ).toBeTruthy();
     });
   });
@@ -281,7 +281,7 @@ describe("a site's password in System settings", () => {
     // A new password is sent, the confirmation is asked for, and the
     // person cancels the password form instead: nothing waits any more.
     await user.click(
-      await screen.findByRole("button", { name: "Change the password of Invented archive site" }),
+      await screen.findByRole("button", { name: "Change password of Invented archive site" }),
     );
     const first = screen.getByLabelText(/New password for/);
     expect(document.activeElement).toBe(first);
