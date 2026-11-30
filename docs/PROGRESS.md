@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 17:30 CT — W23 — S-108 Site logo follow-ups: a trail for description changes, and animated images
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-108 (da41238d), base main. Every description a site's logos have had is kept in an append-only log written by the database (migration 0147), read at `GET /api/sites/:siteId/logo/history`; a logo must be a still image: every animated WebP and PNG is refused the same way, whatever its size. Also this session: T-080a's review was finished on integrate-T-080a (fixes in D-147's note) and handed to the trains unmerged, as Stage 2b says.
+- Decisions: D-138 (follow-up note)
+- Review: n/a (Stage 3 reviews it later)
+- Gate: not run in full; the site logo API tests, db migrate, roles, upgrade and backup tests passed; type check, lint and Prettier clean
+- Next: the next not-started task, most serious first
+
 ## 2026-11-30 17:30 CT — W15 — S-069b1 EAD import plan: the template checked once per plan (Stage 2b, build)
 - Result: built, not reviewed
 - What changed: branch autopilot/S-069b1 (e642fdd): `planEadImport` validates and indexes the template once and checks every unit against the index; with a template of about 9,500 list options, 401 units went from 27 s to under 3 s. A test fails without it. S-069b split into S-069b1 and S-069b2.
