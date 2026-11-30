@@ -155,6 +155,8 @@ export type {
   DeedSubmissionOperations,
   DeedSubmissionSummary,
   DeedSubmissionView,
+  ReviewedDeedSubmission,
+  SignedDeedFiling,
 } from "./deed-submissions.js";
 export { DEED_FORM_ACTOR, fillMergeFields } from "./deed-submissions.js";
 export type {

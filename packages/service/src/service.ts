@@ -1942,6 +1942,27 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     return denied ?? { ok: true, place, checker: allowed.value };
   }
 
+  // T-067f1 files signed deeds through the accession file steps.
+  const files = fileOperations(
+    db,
+    run,
+    (tx, who, recordId, rowLock, all, any) =>
+      mayChange(tx, { ...who, siteId: null }, recordId, rowLock, all, any),
+    options.files,
+    clock,
+    options.thumbnails,
+    options.thumbnailLimits,
+    options.thumbnailsEnabled,
+    options.scanner === undefined || options.files === undefined
+      ? undefined
+      : fileScanQueue(db, options.files, options.scanner, {
+          ...options.scanQueue,
+          ...(onError === undefined ? {} : { onError }),
+        }),
+    (code) => {
+      onError?.(Object.assign(new Error(code), { code }), "files");
+    },
+  );
   return Object.freeze({
     async createRecord(context, draftInput, createOptions) {
       return run("createRecord", context, async (tx, who) => {
@@ -3042,31 +3063,16 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...adminOperations(run),
     ...definitionOperations(run, { maxListedPublished: options.maxListedPublished }),
     ...peopleOperations(db, run, onError, searchTimeoutMs),
-    ...fileOperations(
-      db,
-      run,
-      (tx, who, recordId, rowLock, all, any) =>
-        mayChange(tx, { ...who, siteId: null }, recordId, rowLock, all, any),
-      options.files,
-      clock,
-      options.thumbnails,
-      options.thumbnailLimits,
-      options.thumbnailsEnabled,
-      options.scanner === undefined || options.files === undefined
-        ? undefined
-        : fileScanQueue(db, options.files, options.scanner, {
-            ...options.scanQueue,
-            ...(onError === undefined ? {} : { onError }),
-          }),
-      (code) => {
-        onError?.(Object.assign(new Error(code), { code }), "files");
-      },
-    ),
+    ...files,
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),
     ...storageOperations(run),
     ...deedTemplateOperations(run),
-    ...deedSubmissionOperations(run),
+    ...deedSubmissionOperations(run, {
+      store: options.files,
+      mayAttach: files.mayAttachAccessionFile,
+      attach: files.attachAccessionFile,
+    }),
     ...loanOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),

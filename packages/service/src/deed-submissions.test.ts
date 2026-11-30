@@ -5,6 +5,10 @@
 // lists and a digest that matches; staff with donor access read them and
 // review each once; what was signed can't change, and the public reader
 // reads none of it. Every name here is invented.
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   newOrganizationId,
@@ -33,6 +37,7 @@ import {
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
 import { DEED_FORM_ACTOR } from "./deed-submissions.js";
+import { openFileStore } from "./file-store.js";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 
@@ -423,5 +428,144 @@ describe("reviewing signed forms (T-067b)", () => {
         sql`UPDATE public.deed_submissions SET state = 'waiting_review', reviewed_by = NULL, reviewed_at = NULL WHERE id = ${taken.id}::uuid`,
       ),
     ).rejects.toMatchObject({ code: "23000" });
+  });
+});
+
+describe("filing the signed PDF on the accession (T-067f1)", () => {
+  it("files it once on review, scanned and in the change log, and again on asking only as the same file", async () => {
+    await ready();
+    const dir = mkdtempSync(join(tmpdir(), "oculus-t067f1-"));
+    try {
+      const store = await openFileStore({ dir, maxFileBytes: 1024 * 1024 });
+      const scanned: string[] = [];
+      const withFiles = createService(s.writer, {
+        files: store,
+        scanner: {
+          maxBytes: 1024 * 1024,
+          timeoutMs: 10_000,
+          async scan(source, size) {
+            for await (const _chunk of source as AsyncIterable<unknown>) void _chunk;
+            scanned.push(String(size));
+            return { ok: true as const, verdict: "clean" as const };
+          },
+        },
+      });
+      expect(await withFiles.bindFileStore()).toEqual({ ok: true });
+      const w = await world();
+      const taken = ok(
+        await withFiles.submitDeedForm(form(w), {
+          siteId: w.site,
+          templateId: w.templateId,
+          answers: answers(),
+        }),
+      );
+      const accession = ok(
+        await withFiles.createAccession(as_(w, w.donors), {
+          number: { type: "accession_number", value: `2026.f${String(count)}` },
+          sourceAgent: { recordId: w.agentId, label: "Invented Ada Example" },
+          receivedOn: "2026-11-30",
+          method: "gift",
+          materials: "Invented family letters",
+          deedStatus: "missing",
+          records: [],
+        }),
+      ).accession.id;
+      // Not filed before a review, nor by someone who can't edit donors.
+      expect(codes(await withFiles.fileSignedDeed(as_(w, w.donors), taken.id))).toEqual([
+        "not_reviewed",
+      ]);
+      expect(codes(await withFiles.fileSignedDeed(as_(w, w.cataloger), taken.id))).toEqual([
+        "not_permitted",
+      ]);
+      const reviewed = ok(
+        await withFiles.reviewDeedSubmission(as_(w, w.donors), taken.id, {
+          state: "reviewed",
+          accessionId: accession,
+        }),
+      );
+      expect(reviewed.filing).toMatchObject({ ok: true, created: true });
+      const fileId = reviewed.filing?.ok === true ? reviewed.filing.fileId : "";
+      const listed = ok(await withFiles.listAccessionFiles(as_(w, w.donors), accession));
+      expect(listed).toHaveLength(1);
+      expect(listed[0]).toMatchObject({ id: fileId, mediaType: "application/pdf" });
+      expect(listed[0]?.name).toMatch(/^signed-deed-\d{4}-\d\d-\d\d-[0-9a-f]{8}\.pdf$/);
+      // The very bytes staff download.
+      const pdf = ok(await withFiles.readSignedDeedPdf(as_(w, w.donors), taken.id));
+      expect(listed[0]?.sha256).toBe(createHash("sha256").update(pdf.pdf).digest("hex"));
+      // In the change log, by the reviewer.
+      const events = await s.owner.rows<{ kind: string; actor: string }>(sql`
+        SELECT kind, actor FROM public.accession_file_events
+        WHERE accession_id = ${accession}::uuid ORDER BY kind`);
+      expect(events.map((e) => e.actor)).toContain(actorOf(w.donors));
+      expect(events.length).toBeGreaterThan(0);
+      // Scanned like an upload.
+      await withFiles.scanQueuedFiles();
+      expect(scanned).toContain(String(listed[0]?.size));
+      expect(
+        ok(await withFiles.listAccessionFiles(as_(w, w.donors), accession)).map((f) => f.scan),
+      ).toEqual(["clean"]);
+      // Asking again keeps the one file.
+      expect(ok(await withFiles.fileSignedDeed(as_(w, w.donors), taken.id))).toEqual({
+        fileId,
+        created: false,
+        accessionId: accession,
+      });
+      expect(ok(await withFiles.listAccessionFiles(as_(w, w.donors), accession))).toHaveLength(1);
+      // A rejected form is never filed; another organization's answers as missing.
+      const other = await world();
+      expect(codes(await withFiles.fileSignedDeed(as_(other, other.donors), taken.id))).toEqual([
+        "unknown_deed_submission",
+      ]);
+      await withFiles.stopFileScans();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves the review standing and says why when the server keeps no files", async () => {
+    await ready();
+    const w = await world();
+    const taken = ok(
+      await service.submitDeedForm(form(w), {
+        siteId: w.site,
+        templateId: w.templateId,
+        answers: answers(),
+      }),
+    );
+    const accession = ok(
+      await service.createAccession(as_(w, w.donors), {
+        number: { type: "accession_number", value: `2026.n${String(count)}` },
+        sourceAgent: { recordId: w.agentId, label: "Invented Ada Example" },
+        receivedOn: "2026-11-30",
+        method: "gift",
+        materials: "Invented family letters",
+        deedStatus: "missing",
+        records: [],
+      }),
+    ).accession.id;
+    const reviewed = ok(
+      await service.reviewDeedSubmission(as_(w, w.donors), taken.id, {
+        state: "reviewed",
+        accessionId: accession,
+      }),
+    );
+    expect(reviewed).toMatchObject({
+      state: "reviewed",
+      filing: { ok: false, code: "files_unavailable" },
+    });
+    const rejected = ok(
+      await service.reviewDeedSubmission(
+        as_(w, w.donors),
+        ok(
+          await service.submitDeedForm(form(w), {
+            siteId: w.site,
+            templateId: w.templateId,
+            answers: answers(),
+          }),
+        ).id,
+        { state: "rejected" },
+      ),
+    );
+    expect(rejected.filing).toBeUndefined();
   });
 });
