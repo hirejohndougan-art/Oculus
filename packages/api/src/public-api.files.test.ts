@@ -74,15 +74,15 @@ const asset = (title: string) => ({
   fields: { rights: { uri: INC } },
 });
 
-async function upload(record: string, body: Buffer, name: string): Promise<string> {
+async function upload(record: string, body: Buffer, name: string, as = token): Promise<string> {
   const r = await staff.inject({
     method: "POST",
     url: `/api/records/${record}/files`,
     headers: {
       host: "localhost",
       origin: ADMIN,
-      cookie: `${OCULUS_COOKIES.session}=${token}`,
-      [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+      cookie: `${OCULUS_COOKIES.session}=${as}`,
+      [CSRF_HEADER]: csrfTokenFor(as) ?? "",
       "content-type": "application/octet-stream",
       "if-match": '"v1"',
       [FILE_NAME_HEADER]: encodeURIComponent(name),
@@ -339,5 +339,119 @@ describe("a published asset's files on its public host", () => {
       SELECT public.public_record_files(${w.a}::uuid, ${w.a1}::uuid, ${ids.otherSite ?? ""}::uuid)
         AS files`);
     expect(other).toEqual([{ files: [] }]);
+  });
+
+  // T-058e: items shared in from another site list and send their files as
+  // their home site does, by its rules.
+  it("lists and sends a shared item's files from its home organization, by its rules", async () => {
+    const home = { organizationId: w.b, actor: actorOf(w.root) };
+    ok(
+      await w.service.saveDublinCoreMapping(
+        home,
+        "t-asset",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const tokenB = (await fullSession(w.db, w.root, w.b)).token;
+    const item = await makeAs(w, w.b, w.b1, asset("An invented library letter"));
+    const letter = Buffer.from("An invented letter from the library.");
+    const kept = await upload(item, letter, "Library private name.txt", tokenB);
+    const flagged = await upload(item, Buffer.from("Flagged at the library."), "x.txt", tokenB);
+    await publishAs(w, w.b, item);
+    await w.db.transaction(async (tx) => {
+      const sha = await shaOf(flagged);
+      await queueScan(tx, w.b, sha);
+      await recordScanResult(
+        tx,
+        w.b,
+        sha,
+        { state: "infected", signature: "Oculus.Invented.Marker" },
+        "system:virus-scan",
+        0,
+      );
+    });
+    const share = ok(
+      await w.service.offerRecord(
+        { ...home, siteId: w.b1 },
+        { recordId: item, targetOrganizationId: w.a, targetSiteId: w.a1 },
+      ),
+    );
+    // Offered but not accepted: nothing.
+    expect((await get(plain, `/records/${item}/files/${kept}`)).statusCode).toBe(404);
+    ok(
+      await w.service.acceptShare(
+        { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 },
+        share.id,
+      ),
+    );
+    const r = await get(plain, `/records/${item}`);
+    expect(r.statusCode, r.body).toBe(200);
+    const body = r.json<{ files?: Listed[]; sharedFrom?: unknown }>();
+    expect(body.sharedFrom).toBeDefined();
+    // The library has no public host here: the files are under this host's URL.
+    expect(body.files).toEqual([
+      {
+        id: kept,
+        url: `${PUBLIC}/records/${item}/files/${kept}`,
+        size: letter.length,
+        mediaType: "text/plain",
+      },
+    ]);
+    expect(r.body).not.toContain("Library private name");
+    const sent = await get(plain, `/records/${item}/files/${kept}`);
+    expect(sent.statusCode).toBe(200);
+    expect(sent.rawPayload.equals(letter)).toBe(true);
+    // The home organization's quarantine holds here too.
+    expect((await get(plain, `/records/${item}/files/${flagged}`)).statusCode).toBe(404);
+    // A file of the receiving organization's under the shared item's ID: never.
+    expect((await get(plain, `/records/${item}/files/${ids.clean ?? ""}`)).statusCode).toBe(404);
+    // Once the home site takes the share back, nothing.
+    ok(await w.service.withdrawShare({ ...home, siteId: w.b1 }, share.id));
+    expect((await get(plain, `/records/${item}/files/${kept}`)).statusCode).toBe(404);
+    expect((await get(plain, `/records/${item}`)).statusCode).toBe(404);
+  });
+
+  it("names a shared item's files under its home site's host when it has one", async () => {
+    const item = await makeAs(w, w.a, w.a2, asset("An invented letter from A2"));
+    const letter = Buffer.from("An invented letter from the second site.");
+    const file = await upload(item, letter, "a2-letter.txt");
+    await publishAs(w, w.a, item);
+    const share = ok(
+      await w.service.offerRecord(
+        { organizationId: w.a, actor: actorOf(w.root), siteId: w.a2 },
+        { recordId: item, targetOrganizationId: w.a, targetSiteId: w.a1 },
+      ),
+    );
+    ok(
+      await w.service.acceptShare(
+        { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 },
+        share.id,
+      ),
+    );
+    const PUBLIC2 = "http://[::1]";
+    const sites = await checkPublicSites(w.db, reader, [
+      { origin: PUBLIC, siteId: w.a1 },
+      { origin: PUBLIC2, siteId: w.a2 },
+    ]);
+    const both = await buildServer({
+      env: { OCULUS_ORIGINS: `${PUBLIC},${PUBLIC2}` },
+      logger: false,
+      routes: publicApiRoutes({ db: reader, sites, files: { store } }),
+    });
+    try {
+      const r = await get(both, `/records/${item}`);
+      expect(r.json<{ files?: Listed[] }>().files?.map((f) => f.url)).toEqual([
+        `${PUBLIC2}/records/${item}/files/${file}`,
+      ]);
+      // Sent by either host.
+      for (const host of ["127.0.0.1", "[::1]"]) {
+        const sent = await get(both, `/records/${item}/files/${file}`, host);
+        expect([host, sent.statusCode]).toEqual([host, 200]);
+        expect(sent.rawPayload.equals(letter)).toBe(true);
+      }
+    } finally {
+      await both.close();
+    }
   });
 });
