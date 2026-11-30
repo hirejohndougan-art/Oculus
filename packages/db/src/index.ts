@@ -633,3 +633,11 @@ export {
   readPendingChange,
 } from "./pending-changes.js";
 export type { PendingChange, PendingChangeState } from "./pending-changes.js";
+
+export {
+  EAD_IMPORT_TABLE_PRIVILEGES,
+  MAX_EAD_IMPORT_BYTES,
+  findEadImports,
+  insertEadImport,
+} from "./ead-imports.js";
+export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
