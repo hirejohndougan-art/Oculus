@@ -245,8 +245,9 @@ export interface PublishOptions {
    * of every ancestor, as they are in `records` now, is found again, and
    * output is refused if any differs from the one the view used
    * (`template_changed`): a field made staff since, the record's own or a
-   * parent's, would otherwise still publish its value. A template whose key
-   * isn't the record's `templateKey` is refused (`template_mismatch`).
+   * parent's, would otherwise still publish its value. The registry finds
+   * each template by the record's own `templateKey`, so a different template
+   * under that key is `template_changed` too.
    */
   readonly templateFor: TemplateRegistry;
   /**

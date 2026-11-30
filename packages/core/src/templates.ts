@@ -1170,8 +1170,8 @@ export interface TemplateCheckOptions {
  *
  * In place of the template, a registry from `indexTemplates` may be given:
  * the template is then the one the record's `templateKey` names
- * (`no_template_key` without one, `unknown_template` if the registry doesn't
- * have it). A template given directly must have the record's `templateKey`
+ * (`unknown_template` if the registry doesn't have it; a record with no
+ * `templateKey` is not a valid record, `invalid_record`). A template given directly must have the record's `templateKey`
  * as its key (`template_mismatch`).
  * The template must belong to the record's organization
  * (`wrong_organization`, D-030).
