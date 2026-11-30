@@ -23,6 +23,10 @@
  *   pair and the ratio); ones close to the line are saved and listed in
  *   `warnings`.
  *
+ * - `GET /api/themes/starters`: the starter themes (T-081c) not installed
+ *   yet, for those who may list themes. `POST /api/themes/starters/:key`
+ *   `{}`: installs one, as `POST /api/themes` installs a file (system
+ *   managers with a recent sign-in; the same checks).
  * - `GET /api/sites/:id/design`: the site's design drafts (T-084b, D-149):
  *   `{ draft: { theme } }`, `theme` null without a draft.
  * - `PUT /api/sites/:id/design/theme` `{ themeKey, adjustments }` (with
@@ -52,7 +56,7 @@
  * A theme is data only (D-132): nothing in a request or a reply here is
  * ever run, fetched or written into a page as markup.
  */
-import { issue } from "@oculus/core";
+import { issue, STARTER_THEMES, starterTheme } from "@oculus/core";
 import type { RecordService } from "@oculus/service";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
@@ -89,6 +93,35 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.listThemes(context);
         return result.ok ? { themes: result.value } : refused(result, reply, log);
+      }),
+    },
+    // The starter themes (T-081c): the ones not installed yet, and installing one.
+    {
+      method: "GET",
+      path: "/api/themes/starters",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listThemes(context);
+        if (!result.ok) return refused(result, reply, log);
+        const installed = new Set(result.value.map((t) => t.theme.key));
+        return { starters: STARTER_THEMES.filter((t) => !installed.has(t.key)) };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/themes/starters/:key",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        const theme = starterTheme(request.params.key ?? "");
+        if (theme === undefined) throw new Refusal(404, "not_found");
+        recentSignIn(session);
+        // The same check and permission as any theme file (D-132, D-135).
+        const result = await service.installTheme(context, theme, { expectedRevision: 0 });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        reply.header("etag", `"v${String(result.value.revision)}"`);
+        return result.value;
       }),
     },
     {

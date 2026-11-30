@@ -40,6 +40,7 @@ import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
+import { StarterThemes } from "./StarterThemes";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
 import {
@@ -150,6 +151,7 @@ export function SiteDesign() {
         )
       ) : known.path === "themes" ? (
         <ThemesTab
+          systemManager={me.systemAdmin}
           siteId={siteId}
           current={drafts.data.draft.theme?.settings ?? theme.data.settings}
           draft={drafts.data.draft.theme?.settings ?? null}
@@ -344,6 +346,8 @@ function ThemesTab(props: {
   readonly siteId: string;
   readonly current: SiteThemeView | null;
   readonly draft: SiteThemeView | null;
+  /** System managers also see the starter themes not installed yet (T-081c). */
+  readonly systemManager: boolean;
 }) {
   const themes = useQuery({
     queryKey: ["themes"],
@@ -368,58 +372,61 @@ function ThemesTab(props: {
     );
   }
   return (
-    <section className={records.panel} aria-labelledby="themes-title">
-      <h2 id="themes-title" className={records.sectionTitle}>
-        Themes
-      </h2>
-      <p className={records.meta}>
-        A theme sets the colours, fonts and shapes of the public pages. Your site&apos;s own colours
-        and fonts stay as they are when you change theme.
-      </p>
-      <ul className={styles.themeList}>
-        {themes.data.map(({ theme }) => {
-          const current = props.current?.themeKey === theme.key;
-          return (
-            <li key={theme.key} className={styles.themeCard}>
-              <div className={styles.swatches}>
-                {(["page", "surface", "accent", "headerBackground", "text"] as const).map((r) => (
-                  <Swatch key={r} color={theme.colors[r]} />
-                ))}
-              </div>
-              <h3 className={styles.themeName}>{theme.name}</h3>
-              <p className={records.meta}>
-                Version {theme.version}
-                {theme.description === undefined ? "" : `. ${theme.description}`}
-              </p>
-              {current ? (
-                <p className={styles.current}>This site&apos;s theme</p>
-              ) : (
-                <Button
-                  variant="secondary"
-                  isDisabled={save.isPending}
-                  onPress={() => {
-                    setChosen(theme.name);
-                    save.mutate({
-                      themeKey: theme.key,
-                      adjustments: props.current?.adjustments ?? {},
-                    });
-                  }}
-                >
-                  {`Use ${theme.name}`}
-                </Button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <Problems error={save.error} />
-      {save.isSuccess && chosen !== undefined ? (
-        <div aria-live="polite">
-          <Note tone="green">The site now uses {chosen}.</Note>
-        </div>
-      ) : null}
-      {save.data === undefined ? null : <Warnings view={save.data.settings} />}
-    </section>
+    <>
+      <section className={records.panel} aria-labelledby="themes-title">
+        <h2 id="themes-title" className={records.sectionTitle}>
+          Themes
+        </h2>
+        <p className={records.meta}>
+          A theme sets the colours, fonts and shapes of the public pages. Your site&apos;s own
+          colours and fonts stay as they are when you change theme.
+        </p>
+        <ul className={styles.themeList}>
+          {themes.data.map(({ theme }) => {
+            const current = props.current?.themeKey === theme.key;
+            return (
+              <li key={theme.key} className={styles.themeCard}>
+                <div className={styles.swatches}>
+                  {(["page", "surface", "accent", "headerBackground", "text"] as const).map((r) => (
+                    <Swatch key={r} color={theme.colors[r]} />
+                  ))}
+                </div>
+                <h3 className={styles.themeName}>{theme.name}</h3>
+                <p className={records.meta}>
+                  Version {theme.version}
+                  {theme.description === undefined ? "" : `. ${theme.description}`}
+                </p>
+                {current ? (
+                  <p className={styles.current}>This site&apos;s theme</p>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    isDisabled={save.isPending}
+                    onPress={() => {
+                      setChosen(theme.name);
+                      save.mutate({
+                        themeKey: theme.key,
+                        adjustments: props.current?.adjustments ?? {},
+                      });
+                    }}
+                  >
+                    {`Use ${theme.name}`}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <Problems error={save.error} />
+        {save.isSuccess && chosen !== undefined ? (
+          <div aria-live="polite">
+            <Note tone="green">The site now uses {chosen}.</Note>
+          </div>
+        ) : null}
+        {save.data === undefined ? null : <Warnings view={save.data.settings} />}
+      </section>
+      {props.systemManager ? <StarterThemes /> : null}
+    </>
   );
 }
 

@@ -52,7 +52,9 @@
  */
 import {
   contrastReport,
+  DEFAULT_STARTER_THEME_KEY,
   effectiveTheme,
+  starterTheme,
   isPageAddress,
   isRecordId,
   validateSiteHeaderFooter,
@@ -240,53 +242,28 @@ function menusOf(stored: PublicSiteLook): Look["menus"] {
   });
 }
 
+/** The starter a site with no theme draws with (T-081c): Reading Room. */
+function defaultTheme(): Theme {
+  const theme = starterTheme(DEFAULT_STARTER_THEME_KEY);
+  // Only a mistake in core's starters can get here; core's tests run every one.
+  if (theme === undefined) throw new Error("The default starter theme is missing.");
+  return theme;
+}
+const DEFAULT_THEME = defaultTheme();
+
 /**
  * The look of a site that has chosen no theme, or whose theme core no
- * longer accepts: plain, high contrast, system fonts. It passes D-132's
- * contrast check (tested).
+ * longer accepts: the default starter, Reading Room (T-081c), which passes
+ * D-132's contrast check with no pair near the line (core's tests).
  */
 export const DEFAULT_LOOK: Omit<Look, "siteName" | "logo"> = Object.freeze({
-  colors: Object.freeze({
-    page: "#ffffff",
-    surface: "#f6f6f4",
-    text: "#1b1b1b",
-    heading: "#111111",
-    muted: "#555555",
-    accent: "#1f4e79",
-    onAccent: "#ffffff",
-    highlight: "#8a3b00",
-    link: "#1f4e79",
-    border: "#c8c8c4",
-    inputBorder: "#6b6b6b",
-    inputBackground: "#ffffff",
-    headerBackground: "#1f2a36",
-    headerText: "#ffffff",
-    headerTitle: "#ffffff",
-    footerBackground: "#eeeeea",
-    footerText: "#1b1b1b",
-    placeholderBackground: "#e4e4df",
-    placeholderText: "#333333",
-  }),
-  fonts: Object.freeze({ heading: "system-serif", body: "system-sans", mono: "system-mono" }),
-  text: Object.freeze({
-    baseSize: 18,
-    headingWeight: 700,
-    headingCase: "none",
-    navigationCase: "none",
-  }),
-  shape: Object.freeze({ corner: 4, borderWidth: 1, shadow: "none", spacing: "regular" }),
-  header: Object.freeze({ style: "bar", rule: "none" }),
-  footer: Object.freeze({ rule: "thin" }),
-  layouts: Object.freeze({
-    item: "side",
-    collection: "list",
-    findingAid: "tree",
-    search: "list",
-    entity: "side",
-    notFound: "standard",
-    restricted: "standard",
-    password: "standard",
-  }),
+  colors: DEFAULT_THEME.colors,
+  fonts: DEFAULT_THEME.fonts,
+  text: DEFAULT_THEME.text,
+  shape: DEFAULT_THEME.shape,
+  header: DEFAULT_THEME.header,
+  footer: DEFAULT_THEME.footer,
+  layouts: DEFAULT_THEME.layouts,
 });
 
 /** Font stacks for D-132's closed list (the bundled fonts first, when served; system fonts after). */

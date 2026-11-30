@@ -4,10 +4,33 @@
 // values only; the layout escapes the site's name and the logo's text.
 // Every name is invented.
 import { describe, expect, it } from "vitest";
-import { contrastReport, THEME_COLOR_ROLES } from "@oculus/core";
+import { contrastReport, starterTheme, THEME_COLOR_ROLES } from "@oculus/core";
 import type { PublicSiteLook } from "@oculus/db";
 import { html } from "./pages.js";
 import { DEFAULT_LOOK, itemPage, layout, lookOf, notFoundPage, siteCss } from "./public-pages.js";
+
+/** A plain, high-contrast palette (the default look before T-081c). */
+const BASE_COLORS = {
+  page: "#ffffff",
+  surface: "#f6f6f4",
+  text: "#1b1b1b",
+  heading: "#111111",
+  muted: "#555555",
+  accent: "#1f4e79",
+  onAccent: "#ffffff",
+  highlight: "#8a3b00",
+  link: "#1f4e79",
+  border: "#c8c8c4",
+  inputBorder: "#6b6b6b",
+  inputBackground: "#ffffff",
+  headerBackground: "#1f2a36",
+  headerText: "#ffffff",
+  headerTitle: "#ffffff",
+  footerBackground: "#eeeeea",
+  footerText: "#1b1b1b",
+  placeholderBackground: "#e4e4df",
+  placeholderText: "#333333",
+};
 
 const theme = {
   format: "oculus-theme",
@@ -16,7 +39,7 @@ const theme = {
   name: "Invented Harbour",
   version: "1.0.0",
   license: "MIT",
-  colors: { ...DEFAULT_LOOK.colors, accent: "#003a70", link: "#003a70" },
+  colors: { ...BASE_COLORS, accent: "#003a70", link: "#003a70" },
   fonts: { heading: "roboto", body: "open-sans", mono: "system-mono" },
   text: { baseSize: 17, headingWeight: 600, headingCase: "uppercase", navigationCase: "none" },
   shape: { corner: 6, borderWidth: 2, shadow: "soft", spacing: "roomy" },
@@ -43,7 +66,8 @@ const stored = (extra: Partial<PublicSiteLook> = {}): PublicSiteLook => ({
 });
 
 describe("the look", () => {
-  it("defaults to a look that passes the contrast check", () => {
+  it("defaults to Reading Room, which passes the contrast check (T-081c)", () => {
+    expect(DEFAULT_LOOK.colors).toEqual(starterTheme("reading-room")?.colors);
     expect(contrastReport(DEFAULT_LOOK.colors).problems).toEqual([]);
     expect(Object.keys(DEFAULT_LOOK.colors).sort()).toEqual([...THEME_COLOR_ROLES].sort());
   });
