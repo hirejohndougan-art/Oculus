@@ -33,6 +33,7 @@
     "files:purge": "node packages/api/dist/files-cli.js purge",
     "desktop:database": "node packages/api/dist/desktop-database-cli.js",
     "desktop:password": "node packages/api/dist/desktop-password-cli.js",
+    "desktop:two-step-reset": "node packages/api/dist/desktop-two-step-reset-cli.js",
     "release": "node packages/api/dist/release-cli.js",
     "e2e": "npm run build && npm run e2e -w @oculus/admin"
   },

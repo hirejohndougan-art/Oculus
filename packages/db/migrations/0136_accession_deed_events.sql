@@ -1,5 +1,5 @@
 -- A deed of gift's status changes in the change log (T-066c, D-134).
--- Numbered 0078 (reserved in docs/SPRINT.md); built on T-066a's 0075.
+-- Numbered 0136 (built as 0078; reserved in docs/SPRINT.md), after T-066a's 0133.
 --
 -- Every save of an accession is already kept whole in accession_versions
 -- (0046), with who saved it. This log says, in one row per change, when

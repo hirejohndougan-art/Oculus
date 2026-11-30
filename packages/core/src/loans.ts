@@ -207,13 +207,24 @@ export interface LoanBook {
  * Where a loan stands. The agreement's `status` where it says everything
  * (`requested`, `declined`, `cancelled`, `closed`); for an agreed loan,
  * `on_loan` while any item is out (lent and not back, or borrowed and not
- * gone back), `returned` when every item that moved is back, `agreed` before
- * anything moved. `unknown` for any loan with problems (see
+ * gone back), `returned` when every item is settled and at least one moved,
+ * `part_returned` when every item that moved is back but another is still
+ * owed (not sent or arrived by any linked move, and not marked as never
+ * coming: S-013, so one returned item never makes the loan look over),
+ * `agreed` before anything moved. `unknown` for any loan with problems (see
  * `LoanState.problems`), whatever its status: its links don't fit the move
  * log, so it can't be shown as returned or not yet out.
  */
 export type LoanPhase =
-  "requested" | "agreed" | "on_loan" | "returned" | "declined" | "cancelled" | "closed" | "unknown";
+  | "requested"
+  | "agreed"
+  | "on_loan"
+  | "part_returned"
+  | "returned"
+  | "declined"
+  | "cancelled"
+  | "closed"
+  | "unknown";
 
 /** One item of a loan, with its moves. */
 export interface LoanItemState {
@@ -248,6 +259,15 @@ export interface LoanItemState {
    * `loan_out` move made by hand). Always true otherwise.
    */
   readonly dueMatchesLoan: boolean;
+  /**
+   * Its end move is linked, yet after it the record came into our care again
+   * (loan in) or went out on another `loan_out` (loan out) in a move no loan
+   * explains, and (loan in) no accession of ours names the record. Never a
+   * problem and never refused (D-118): it puts the loan on `overdueLoans`
+   * once past its end date, until a loan explains that move, so an item
+   * relinked to older moves can't make a record still here look gone back.
+   */
+  readonly movedSince: boolean;
 }
 
 export interface LoanState {
@@ -471,6 +491,8 @@ interface ItemData {
   readonly begun: boolean;
   readonly settledBy: SettledBy;
   readonly continues: LoanId | null;
+  /** See `LoanItemState.movedSince`. */
+  readonly movedSince: boolean;
 }
 
 /**
@@ -783,7 +805,9 @@ export function unexplainedArrivals(book: LoanBook): Validated<readonly StorageM
  * back, and borrowed items not yet gone back to their lender. A loan past
  * its end date with problems (phase `unknown`) is listed too, with its
  * problems, since a missing or stale link may hide an item still out.
- * Longest overdue first.
+ * So is an agreed or closed loan past its end date with an item whose record
+ * moved again after its linked end in a move no loan explains
+ * (`LoanItemState.movedSince`). Longest overdue first.
  */
 export function overdueLoans(book: LoanBook, today: unknown): Validated<readonly LoanState[]> {
   const data = bookData(book);
@@ -804,8 +828,15 @@ export function overdueLoans(book: LoanBook, today: unknown): Validated<readonly
     if (entry.loan.endOn >= today && !dueLate) continue;
     // D-118: an agreed loan is over only when every item is settled, by a
     // linked end move or an explicit, recorded way; dates alone never do it.
+    // Nor does an end link while the record has come back (or gone out
+    // again) in a move no loan explains, even on a closed loan (Stage 2
+    // review): listed until a loan explains that move.
+    const movedSince =
+      (entry.loan.status === "agreed" || entry.loan.status === "closed") &&
+      state.items.some((i) => i.movedSince);
     if (
       dueLate ||
+      movedSince ||
       state.phase === "unknown" ||
       (entry.loan.status === "agreed" && state.unsettled.length > 0)
     ) {
@@ -1232,7 +1263,9 @@ function buildBook(
     }
     if (endsIt(r)) return "departed";
     if (r.flagged) return "not_received";
-    if (r.keptBy !== null) return "kept";
+    // Kept only while an accession of ours names the record (Stage 2 review):
+    // a marker whose accession dropped it settles nothing (`not_kept`).
+    if (r.keptBy !== null && kept.get(r.keptBy)?.has(r.recordId) === true) return "kept";
     if (r.renewedBy !== null) return "renewed";
     return null;
   };
@@ -1321,6 +1354,25 @@ function buildBook(
     // blocked closing for good).
   }
 
+  // An end link after which the record came back (or went out again) in a
+  // move no loan explains (Stage 2 review): where the record is now decides.
+  // A record an accession of ours names is ours, so its arrival needs no loan.
+  const accessioned = new Set<string>();
+  for (const ids of kept.values()) for (const id of ids) accessioned.add(id);
+  const strayIds = new Set<string>([...strayArrivals, ...unexplainedOut].map((m) => m.id));
+  const movedSince = (r: Raw): boolean => {
+    if (r.end === null) return false;
+    if (r.loan.direction === "in" && accessioned.has(r.recordId)) return false;
+    const strayReason = r.loan.direction === "out" ? "loan_out" : undefined;
+    for (let k = r.end.index + 1; k < r.moves.length; k += 1) {
+      const m = r.moves[k];
+      if (m === undefined || !strayIds.has(m.id)) continue;
+      if (strayReason === undefined ? m.reason !== "loan_out" : m.reason === strayReason)
+        return true;
+    }
+    return false;
+  };
+
   const entries = new Map<LoanId, Entry>();
   const itemsOf = new Map<LoanId, ItemData[]>();
   for (const r of raw) {
@@ -1333,6 +1385,7 @@ function buildBook(
         begun: r.effectiveStart !== undefined,
         settledBy: settledOf(r),
         continues: r.continues,
+        movedSince: movedSince(r),
       }),
     );
     itemsOf.set(r.loan.id, list);
@@ -1593,6 +1646,7 @@ function stateOf(data: BookData, entry: Entry): LoanState {
       settledBy: item.settledBy,
       continues: item.continues,
       dueBack,
+      movedSince: item.movedSince,
       dueMatchesLoan: !(out && loan.direction === "out") || dueBack === loan.endOn,
     });
   });
@@ -1603,8 +1657,10 @@ function stateOf(data: BookData, entry: Entry): LoanState {
   if (entry.problems.length > 0) phase = "unknown";
   else if (loan.status !== "agreed") phase = loan.status;
   else if (states.some((s) => s.out)) phase = "on_loan";
-  else if (items.some((i) => i.begun)) phase = "returned";
-  else phase = "agreed";
+  else if (!items.some((i) => i.begun)) phase = "agreed";
+  // One item back never makes the loan look over while another is owed
+  // (S-013; Stage 2 review).
+  else phase = items.every((i) => i.settledBy !== null) ? "returned" : "part_returned";
   const owing = loan.status === "agreed" || loan.status === "closed";
   const unsettled = owing ? states.filter((s) => s.settledBy === null).map((s) => s.recordId) : [];
   return Object.freeze({

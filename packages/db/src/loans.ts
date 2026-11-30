@@ -1,6 +1,6 @@
 /**
  * Stored loans and condition checks (T-018b with T-018a and S-013, D-118):
- * the rows of `0070_loans.sql`. Core checks every loan against the whole
+ * the rows of `0119_loans.sql`. Core checks every loan against the whole
  * move log and every other loan (loans.ts: `indexLoans`, `withLoan`) and
  * every check (condition-checks.ts); who may do what is the service's
  * (packages/service `loans.ts`). These functions only read and write, each
@@ -280,4 +280,27 @@ export async function loanUses(
     agent: row?.agent === true,
     checks: row?.checks === true,
   };
+}
+
+/**
+ * Whether an agreed loan names the record, as an item or as its lender or
+ * borrower (Stage 2 review of T-018b): such a record keeps its home site,
+ * since a loan is shown only to people who may view every record it names.
+ */
+export async function onAgreedLoan(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return false;
+  const [row] = await db.rows<{ named: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1 FROM public.loans l
+      WHERE l.organization_id = ${organizationId}::uuid
+        AND l.definition ->> 'status' = 'agreed'
+        AND (l.agent_id = ${recordId}::uuid
+             OR EXISTS (SELECT 1 FROM public.loan_records r
+                        WHERE r.organization_id = l.organization_id AND r.loan_id = l.id
+                          AND r.record_id = ${recordId}::uuid))) AS named`);
+  return row?.named === true;
 }

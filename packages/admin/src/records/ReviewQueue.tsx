@@ -2,13 +2,15 @@
  * Waiting for review (T-046, D-082's approval queue): records sent for
  * review on the sites where the person may publish, a page at a time. Only
  * people who may publish get the list; the server decides, and anyone
- * else is told so.
+ * else is told so. Below it, the changes of published records waiting for
+ * approval (T-049, ProposalQueue.tsx).
  */
 import { useState } from "react";
 import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import type { SiteChoice } from "../types";
 import { KIND_LABELS, recordPath, whenText } from "./model";
+import { ProposalQueue } from "./ProposalQueue";
 import { useReviewQueue } from "./queries";
 import styles from "./Records.module.css";
 
@@ -114,6 +116,7 @@ export function ReviewQueue(props: {
           </Button>
         </nav>
       ) : null}
+      <ProposalQueue siteId={props.siteId} />
     </>
   );
 }

@@ -142,6 +142,33 @@ export async function listAccessions(
   return Object.freeze(rows.map(stored));
 }
 
+/**
+ * Every record named by the accessions whose source is `agentId` (the
+ * agent itself among them, when it has any): which sites a donor's contact
+ * details are connected to (S-059a, D-148). Read in one statement with no
+ * row limit, so a source of very many accessions is never cut short.
+ */
+export async function recordsNamedWithSource(
+  db: Queryable,
+  organizationId: OrganizationId,
+  agentId: RecordId,
+): Promise<readonly RecordId[]> {
+  if (!isOrganizationId(organizationId) || !isRecordId(agentId)) return [];
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT ${agentId}::uuid::text AS id
+    WHERE EXISTS (SELECT 1 FROM public.accessions
+                  WHERE organization_id = ${organizationId}::uuid
+                    AND source_agent_id = ${agentId}::uuid)
+    UNION
+    SELECT ar.record_id::text AS id
+    FROM public.accession_records ar
+    JOIN public.accessions a
+      ON a.organization_id = ar.organization_id AND a.id = ar.accession_id
+    WHERE a.organization_id = ${organizationId}::uuid
+      AND a.source_agent_id = ${agentId}::uuid`);
+  return Object.freeze(rows.map((r) => r.id).filter((id): id is RecordId => isRecordId(id)));
+}
+
 /** The accessions that produced `recordId`, oldest first. */
 export async function accessionsProducing(
   db: Queryable,

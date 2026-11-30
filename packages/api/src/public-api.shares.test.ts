@@ -14,10 +14,12 @@ import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
   insertTemplateVersion,
+  isDatabaseTimeout,
   openDatabase,
   readPublicRecord,
   readSharedPublicRecord,
   sql,
+  TimeLimitError,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -141,6 +143,12 @@ afterAll(async () => {
 const get = (host: string, url: string) => app.inject({ method: "GET", url, headers: { host } });
 
 const unknownBody = async () => (await get("127.0.0.1", "/no-such-path")).body;
+/** Every header a visitor sees, but the per-request ones (D-133: the same as an unknown path's). */
+const visible = (headers: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(headers).filter(([name]) => !["date", "x-request-id"].includes(name)),
+  );
+const unknownHeaders = async () => visible((await get("127.0.0.1", "/no-such-path")).headers);
 
 describe("items shared into a public site", () => {
   it("the public reader may call only its read path, the shared lookup included", async () => {
@@ -210,6 +218,7 @@ describe("items shared into a public site", () => {
     for (const id of [waiting.id, declined.id]) {
       const reply = await get("127.0.0.1", `/records/${id}`);
       expect([id, reply.statusCode, reply.body]).toEqual([id, 404, unknown]);
+      expect([id, visible(reply.headers)]).toEqual([id, await unknownHeaders()]);
     }
   });
 
@@ -225,6 +234,7 @@ describe("items shared into a public site", () => {
     for (const id of [withdrawn.id, removed.id]) {
       const reply = await get("127.0.0.1", `/records/${id}`);
       expect([id, reply.statusCode, reply.body]).toEqual([id, 404, unknown]);
+      expect([id, visible(reply.headers)]).toEqual([id, await unknownHeaders()]);
     }
   });
 
@@ -235,6 +245,7 @@ describe("items shared into a public site", () => {
     ok(await w.service.withdraw(as(w.b), item.id as never, { expectedVersion: now.version }));
     const reply = await get("127.0.0.1", `/records/${item.id}`);
     expect([reply.statusCode, reply.body]).toEqual([404, await unknownBody()]);
+    expect(visible(reply.headers)).toEqual(await unknownHeaders());
   });
 
   it("an item moved onto the site it was shared into is the site's own, never shown as shared", async () => {
@@ -396,6 +407,125 @@ describe("items shared into a public site", () => {
     ]);
     for (const r of refusals) {
       expect(r.ok ? [] : r.issues.map((i) => i.code)).toEqual(["not_available"]);
+    }
+  });
+
+  it("JS work between a read's statements past its limit is a time limit, the server's end of the idle connection too; the pool reads on (S-043b)", async () => {
+    const item = await sharedIntoA1(w.b, w.b1, "An invented slowly shown lantern");
+    /** `baseUrlFor` runs between two statements: JS work that holds the connection `ms`. */
+    const working = (ms: number) => () => {
+      const until = Date.now() + ms;
+      while (Date.now() < until) {
+        // Busy, as a long publicOutput would be: the event loop is held too.
+      }
+      return `${PUBLIC}/records/`;
+    };
+    const read = (ms: number) =>
+      readSharedPublicRecord(reader, w.a, w.a1, item.id as never, {
+        timeLimitMs: 200,
+        baseUrlFor: working(ms),
+      }).then(
+        (result) => result,
+        (thrown: unknown) => thrown,
+      );
+    // Past the limit but not the server's margin: refused before the next
+    // statement, on a connection that stays open.
+    const near = await read(500);
+    expect(near).toBeInstanceOf(TimeLimitError);
+    expect(isDatabaseTimeout(near)).toBe(true);
+    // Far past it: the server has ended the idle connection (limit plus
+    // IDLE_MARGIN_MS) by the time the read goes on; still a time limit, not a fault.
+    const far = await read(1_700);
+    expect(far).toBeInstanceOf(TimeLimitError);
+    expect(isDatabaseTimeout(far)).toBe(true);
+    // The pool gave a fresh connection back: the next reads answer, both pool connections.
+    const again = await Promise.all([read(0), read(0)]);
+    for (const result of again) {
+      expect(result).toMatchObject({ ok: true });
+    }
+    // The route reads it as usual.
+    const reply = await get("127.0.0.1", `/records/${item.id}`);
+    expect(reply.statusCode).toBe(200);
+  });
+
+  it("readPublicRecord's own gaps are bounded on its clock (S-043b)", async () => {
+    const item = await makeObject(w, w.a, w.a1, "An invented clocked lantern");
+    await publishAs(w, w.a, item.id);
+    // Each look at the clock after the third jumps far ahead: the gap
+    // before the read's second statement is past its limit.
+    let looks = 0;
+    const clock = () => (++looks > 3 ? 1_000_000 : 0);
+    const thrown = await readPublicRecord(reader, w.a, w.a1, item.id as never, {
+      baseUrl: `${PUBLIC}/records/`,
+      timeLimitMs: 200,
+      clock,
+    }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(thrown).toBeInstanceOf(TimeLimitError);
+    // With the real clock it answers.
+    const fine = await readPublicRecord(reader, w.a, w.a1, item.id as never, {
+      baseUrl: `${PUBLIC}/records/`,
+      timeLimitMs: 200,
+    });
+    expect(fine.ok).toBe(true);
+  });
+
+  it("a whole-read budget lowers the last statements' limit to what is left, then refuses (S-043b)", async () => {
+    const item = await makeObject(w, w.a, w.a1, "An invented budgeted lantern");
+    await publishAs(w, w.a, item.id);
+    let now = 0;
+    let jumpTo: number | undefined;
+    const seen: string[] = [];
+    const watched: Database = {
+      ...reader,
+      transaction: (work) =>
+        reader.transaction((tx) =>
+          work({
+            rows: async <R extends object>(query: Parameters<Queryable["rows"]>[0]) => {
+              const [setting] = await tx.rows<{ v: string }>(
+                sql`SELECT pg_catalog.current_setting('statement_timeout') AS v`,
+              );
+              seen.push(setting?.v ?? "");
+              const result = await tx.rows<R>(query);
+              // After the first statement, time moves on to `jumpTo`.
+              if (jumpTo !== undefined) now = jumpTo;
+              return result;
+            },
+            execute: (query) => tx.execute(query),
+          }),
+        ),
+    };
+    const read = () =>
+      readPublicRecord(watched, w.a, w.a1, item.id as never, {
+        baseUrl: `${PUBLIC}/records/`,
+        timeLimitMs: 200,
+        budgetMs: 1_000,
+        clock: () => now,
+      });
+    // 50 ms left of the budget after the first statement: the rest run under 50 ms.
+    jumpTo = 950;
+    const fine = await read();
+    expect(fine.ok).toBe(true);
+    expect(seen[0]).toBe("200ms");
+    expect(seen.slice(1).every((v) => v === "50ms")).toBe(true);
+    expect(seen.length).toBeGreaterThan(1);
+    // Nothing left: refused before the next statement.
+    now = 0;
+    jumpTo = 1_000;
+    const thrown = await read().then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(thrown).toBeInstanceOf(TimeLimitError);
+    // A budget it couldn't use is refused, as a bad time limit is.
+    for (const bad of [0, 1.5, 120_001]) {
+      const refused = await readPublicRecord(reader, w.a, w.a1, item.id as never, {
+        baseUrl: `${PUBLIC}/records/`,
+        budgetMs: bad,
+      });
+      expect(refused).toMatchObject({ ok: false, issues: [{ code: "invalid_options" }] });
     }
   });
 });
