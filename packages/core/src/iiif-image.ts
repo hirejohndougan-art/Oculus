@@ -378,3 +378,39 @@ export function iiifImageInformation(
     extraFeatures: Object.freeze(["regionByPct", "sizeByConfinedWh", "sizeByPct", "sizeByWh"]),
   });
 }
+
+/**
+ * Whether a rendering is one of those `iiifImageInformation` lists for the
+ * image: a listed size of the full image, or one of its tiles at a listed
+ * scale factor (a tile's size within a pixel of its region divided by the
+ * factor, as viewers round it). Only these are worth caching (T-058c2):
+ * a client asking for endless other sizes gets each one rendered, never
+ * kept.
+ */
+export function iiifListed(
+  rendering: IiifRendering,
+  image: ImageSize,
+  limits: IiifLimits = IIIF_OUTPUT_LIMITS,
+): boolean {
+  if (!validImage(image) || !validLimits(limits)) return false;
+  const { region, size } = rendering;
+  const full =
+    region.x === 0 && region.y === 0 && region.w === image.width && region.h === image.height;
+  const info = iiifImageInformation("https://cache.invalid/x", image, limits);
+  if (full && info.sizes.some((s) => s.width === size.width && s.height === size.height)) {
+    return true;
+  }
+  for (const factor of info.tiles[0]?.scaleFactors ?? []) {
+    const span = IIIF_TILE_WIDTH * factor;
+    if (region.x % span !== 0 || region.y % span !== 0) continue;
+    if (region.w !== Math.min(span, image.width - region.x)) continue;
+    if (region.h !== Math.min(span, image.height - region.y)) continue;
+    if (
+      Math.abs(size.width - region.w / factor) <= 1 &&
+      Math.abs(size.height - region.h / factor) <= 1
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
