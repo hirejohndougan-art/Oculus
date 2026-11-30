@@ -564,3 +564,13 @@ export {
   readOrganizationTimeZone,
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
+export {
+  listThemes,
+  readTheme,
+  writeTheme,
+  sitesUsingTheme,
+  siteOfOrganization,
+  readSiteTheme,
+  writeSiteTheme,
+} from "./themes.js";
+export type { StoredTheme, StoredSiteTheme } from "./themes.js";

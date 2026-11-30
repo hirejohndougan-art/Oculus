@@ -764,5 +764,19 @@ export {
   MIN_TEXT_CONTRAST,
   MIN_UI_CONTRAST,
   MAX_THEME_FILE_LENGTH,
+  validateThemeAdjustments,
+  effectiveTheme,
+  contrastReport,
+  WARN_TEXT_CONTRAST,
+  WARN_UI_CONTRAST,
 } from "./themes.js";
-export type { Theme, ThemeColorRole, ThemeFont, PageTemplate } from "./themes.js";
+export type {
+  Theme,
+  ThemeColorRole,
+  ThemeFont,
+  PageTemplate,
+  ThemeAdjustments,
+  EffectiveTheme,
+  ContrastFinding,
+  ContrastReport,
+} from "./themes.js";
