@@ -213,3 +213,34 @@ export function decideProposal(
     body: trimmed === "" ? {} : { reason: trimmed },
   });
 }
+
+/** A file change waiting for approval (S-082, D-181), as the API lists it. */
+export interface WaitingFile {
+  readonly id: string;
+  readonly recordId: string;
+  readonly recordTitle: string;
+  readonly siteId: string | null;
+  /** `attach`: not on the public site yet; `remove`: still there until approved. */
+  readonly change: "attach" | "remove";
+  readonly proposedAt: string;
+  readonly mayDecide: boolean;
+  readonly file: { readonly name: string; readonly size: number; readonly mediaType: string };
+}
+
+export const waitingFilesKey = ["file-holds"] as const;
+
+/** The file changes waiting for approval that the person may see. */
+export function useWaitingFiles(siteId: string) {
+  return useQuery({
+    queryKey: waitingFilesKey,
+    queryFn: () => api<{ holds: WaitingFile[] }>("/api/file-holds", { site: siteId }),
+  });
+}
+
+/** Approves or rejects one file change (the server checks the publish permission). */
+export function decideWaitingFile(siteId: string, holdId: string, decision: "approve" | "reject") {
+  return api(`/api/file-holds/${encodeURIComponent(holdId)}/${decision}`, {
+    site: siteId,
+    method: "POST",
+  });
+}

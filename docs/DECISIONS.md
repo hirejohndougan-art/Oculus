@@ -1968,7 +1968,8 @@ Extends D-140 (John, 2026-11-30: changes to published records are held for appro
 - **Shared items (D-111).** A receiving site shows what the home site shows: a file the home site adds later appears there too once it is public at home, so it is covered by the home organization's step, not the receiving one's. The screen where a share is accepted now says so.
 - **Admin.** The files panel marks waiting files, offers Approve and Reject to people who may publish and "Take back" to whoever asked, and tells anyone adding files to a published record that they go on its public site (at once, or after approval).
 - **A later migration that defines `public_record_files` again must keep the hold condition** (S-040a's does, for its released mark; the API tests attach a held file and read the record as a visitor, so the gate fails if it is dropped).
-- *Left for S-100:* waiting files in the review queue screen (T-049) and the audit trail; paging of `GET /api/file-holds` (it reads the oldest 200 before filtering, as `GET /api/proposals` does, S-086 item 2); holds whose asset was deleted stay in the table as waiting, listed nowhere.
+- **The review queue (T-049)** lists this site's waiting files below the proposed changes, each linking to its record (where the file can be looked at), with the same Approve and Reject; the section is left out when nothing waits.
+- *Left for S-100:* held file changes and their decisions in the audit trail; paging of `GET /api/file-holds` (it reads the oldest 200 before filtering, as `GET /api/proposals` does, S-086 item 2); holds whose asset was deleted stay in the table as waiting, listed nowhere.
 
 ## D-150 — The online deed form: abuse limits without outside services, what a signature record keeps as proof, donors' details staff-only (2026-11-30, T-067a, W5)
 

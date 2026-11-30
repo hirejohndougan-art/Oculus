@@ -34,13 +34,16 @@ export interface FileHold {
   readonly decidedAt: string | null;
 }
 
-/** A waiting hold with what the review queue shows of its file. */
+/** A waiting hold with what the review queue shows of its file and its asset. */
 export interface WaitingFileHold extends FileHold {
   readonly file: {
     readonly name: string;
     readonly size: number;
     readonly mediaType: string;
   };
+  /** The asset's title and home site, as the proposals list gives a record's. */
+  readonly recordTitle: string;
+  readonly siteId: string | null;
 }
 
 interface Row {
@@ -172,11 +175,21 @@ export async function listWaitingFileHolds(
   organizationId: OrganizationId,
 ): Promise<readonly WaitingFileHold[]> {
   checkOrganization(organizationId);
-  const rows = await db.rows<Row & { name: string; size: number; media_type: string }>(sql`
-    SELECT ${COLUMNS}, f.original_name AS name, f.byte_size::float8 AS size, f.media_type
+  const rows = await db.rows<
+    Row & {
+      name: string;
+      size: number;
+      media_type: string;
+      record_title: string;
+      site_id: string | null;
+    }
+  >(sql`
+    SELECT ${COLUMNS}, f.original_name AS name, f.byte_size::float8 AS size, f.media_type,
+      r.title AS record_title, r.site_id::text AS site_id
     FROM public.stored_file_holds h
     JOIN public.stored_files f ON f.organization_id = h.organization_id AND f.id = h.file_id
       AND f.record_id = h.record_id
+    JOIN public.records r ON r.organization_id = h.organization_id AND r.id = h.record_id
     WHERE h.organization_id = ${organizationId}::uuid AND h.state = 'pending'
     ORDER BY h.proposed_at, h.id
     LIMIT ${MAX_FILE_HOLD_LIST}::integer`);
@@ -185,6 +198,8 @@ export async function listWaitingFileHolds(
       Object.freeze({
         ...fromRow(row),
         file: Object.freeze({ name: row.name, size: row.size, mediaType: row.media_type }),
+        recordTitle: row.record_title,
+        siteId: row.site_id,
       }),
     ),
   );

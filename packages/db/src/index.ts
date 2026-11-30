@@ -624,7 +624,6 @@ export {
   readPendingChange,
 } from "./pending-changes.js";
 export type { PendingChange, PendingChangeState } from "./pending-changes.js";
-<<<<<<< HEAD
 export {
   FILE_HOLD_TABLE_PRIVILEGES,
   MAX_FILE_HOLD_LIST,
@@ -636,7 +635,6 @@ export {
   waitingFileHoldsOf,
 } from "./file-holds.js";
 export type { FileHold, FileHoldChange, FileHoldState, WaitingFileHold } from "./file-holds.js";
-=======
 
 export {
   EAD_IMPORT_TABLE_PRIVILEGES,
@@ -645,4 +643,3 @@ export {
   insertEadImport,
 } from "./ead-imports.js";
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
->>>>>>> main
