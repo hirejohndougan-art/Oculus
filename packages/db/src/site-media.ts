@@ -247,3 +247,21 @@ export async function insertSiteMediaEvent(
       ${media.siteId}::uuid, ${media.sha256}, ${media.size}::bigint, ${actor}, ${mtime}::bigint,
       ${touchFailed}::boolean)`);
 }
+
+/** Which of `ids` are not images of the site's media (to refuse a page block naming one). */
+export async function mediaNotOnSite(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  ids: readonly string[],
+): Promise<readonly string[]> {
+  check(organizationId, siteId);
+  const valid = ids.filter((id) => isRecordId(id));
+  if (valid.length === 0) return [...ids];
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT id::text AS id FROM public.site_media
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND id = ANY (${valid}::uuid[])`);
+  const found = new Set(rows.map((r) => r.id));
+  return ids.filter((id) => !found.has(id));
+}

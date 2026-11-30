@@ -67,3 +67,21 @@ describe("a site's header and footer", () => {
     expect(codes("no")).toEqual([":not_an_object"]);
   });
 });
+
+describe("site media in a header or footer (T-088e2)", () => {
+  it("is refused, as an image is", () => {
+    expect(
+      codes({
+        header: {
+          blocks: [
+            {
+              type: "media",
+              mediaId: "3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c",
+              description: "A banner",
+            },
+          ],
+        },
+      }),
+    ).toEqual(["header.blocks.0.type:not_here"]);
+  });
+});

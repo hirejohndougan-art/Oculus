@@ -525,6 +525,48 @@ describe("menus (T-084c)", () => {
   });
 });
 
+describe("site images on pages (T-088e2)", () => {
+  it("reads a site image block, edits it, and sends it back as one", async () => {
+    const MEDIA = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
+    const PAGE = {
+      id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+      title: "Visit",
+      address: "/visit",
+      blocks: [{ type: "media", mediaId: MEDIA, description: "The front door" }],
+    };
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [PAGE] }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/pages`);
+    const page = await screen.findByRole("group", { name: "Page: Visit" });
+    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    const block = screen.getByRole("group", { name: "Block 1: Site image" });
+    expect(
+      within(block).getByRole<HTMLInputElement>("textbox", { name: /site image's ID/ }).value,
+    ).toBe(MEDIA);
+    await userEvent.type(within(block).getByRole("textbox", { name: /Caption/ }), "Open daily");
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [
+        {
+          ...PAGE,
+          blocks: [
+            { type: "media", mediaId: MEDIA, description: "The front door", caption: "Open daily" },
+          ],
+        },
+      ],
+    });
+  });
+});
+
 describe("pages (T-084d2)", () => {
   const ABOUT = {
     id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",

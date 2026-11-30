@@ -36,6 +36,11 @@
  *   serve (T-058a: the same reads and the same scan check), with the
  *   block's description as its alternative text; an image block with no
  *   such image is left out, never named.
+ * - **Site media** (`GET /site/media/:mediaId`, T-088e2, D-171): one of the
+ *   site's own images, this site's only (another site's answers as a
+ *   missing one), sent `inline` under the logo's scan rules; a page's
+ *   `media` block draws it with the block's own description, and leaves it
+ *   out, never named, when it is gone or not served.
  * - **Page images** (`GET /site/images/:recordId/:fileId`, T-084d4): such
  *   a file sent `inline` so an `<img>` can show it (the download route
  *   sends every file as an attachment); only raster images the file
@@ -72,10 +77,12 @@ import {
   readPublicRecord,
   readPublicRecordFiles,
   readPublicSiteLook,
+  readPublicSiteMedia,
   readPublicSitePage,
   type Database,
   type PublicSiteLook,
   type PublicFile,
+  type PublicSiteMedia,
   type PublicSitePage,
 } from "@oculus/db";
 import { shownScanState, type FileStore } from "@oculus/service";
@@ -436,12 +443,21 @@ export interface PageImage {
   readonly fileId: string;
 }
 
+/** An image of the site's own media a page shows (T-088e2, D-171). */
+export interface PageMedia {
+  readonly mediaId: string;
+  readonly version: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /** One of the site's own pages (D-161), drawn from its checked blocks. */
 export function sitePage(
   look: Look,
   page: SitePage,
   found: PublicSitePage,
   images: ReadonlyMap<string, PageImage> = new Map(),
+  media: ReadonlyMap<string, PageMedia> = new Map(),
 ): PageReply {
   const records = new Set(found.publicRecords);
   const blocks = page.blocks.map((block) => {
@@ -457,6 +473,19 @@ export function sitePage(
           <img
             src="/site/images/${image.recordId}/${image.fileId}"
             alt="${block.description}"
+          />${block.caption === undefined ? "" : html`<figcaption>${block.caption}</figcaption>`}
+        </figure>`;
+      }
+      case "media": {
+        // Only an image of this site the public file rules serve; otherwise nothing, never named.
+        const shown = media.get(block.mediaId);
+        if (shown === undefined) return "";
+        return html`<figure class="page-image">
+          <img
+            src="/site/media/${shown.mediaId}?v=${shown.version}"
+            alt="${block.description}"
+            width="${shown.width}"
+            height="${shown.height}"
           />${block.caption === undefined ? "" : html`<figcaption>${block.caption}</figcaption>`}
         </figure>`;
       }
@@ -656,13 +685,16 @@ export function publicPages(options: PublicPageOptions): {
   const fonts = options.fonts ?? loadPublicFonts();
 
   /** Whether the logo may be sent and shown: as staff may open a file (D-113). */
-  const logoServed = (stored: PublicSiteLook): boolean => {
-    if (stored.logo === null || options.files === undefined) return false;
+  const logoServed = (stored: PublicSiteLook): boolean => imageServed(stored.logo);
+
+  /** Whether a site's image (its logo or media) may be sent and shown: as staff may open a file. */
+  const imageServed = (image: PublicSiteMedia | null | undefined): boolean => {
+    if (image === null || image === undefined || options.files === undefined) return false;
     const scanLimit = options.files.scanLimitBytes;
     const state = shownScanState(
       scanLimit !== undefined,
-      stored.logo.scan,
-      scanLimit === undefined ? undefined : { bytes: stored.logo.size, scanLimit },
+      image.scan,
+      scanLimit === undefined ? undefined : { bytes: image.size, scanLimit },
     );
     return (
       state === "clean" ||
@@ -752,6 +784,55 @@ export function publicPages(options: PublicPageOptions): {
       log({
         event: "service_error",
         operation: "pageImages",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
+  /**
+   * The site's media a page's media blocks show (T-088e2): each image of the
+   * site the public file rules serve, at most `MAX_PAGE_IMAGES` read.
+   */
+  const pageMedia = async (
+    site: PublicSite,
+    page: SitePage,
+  ): Promise<ReadonlyMap<string, PageMedia> | "unavailable"> => {
+    const out = new Map<string, PageMedia>();
+    if (options.files === undefined) return out;
+    const wanted = [
+      ...new Set(page.blocks.flatMap((b) => (b.type === "media" ? [b.mediaId] : []))),
+    ].slice(0, MAX_PAGE_IMAGES);
+    if (wanted.length === 0) return out;
+    if (!slots.take()) return "unavailable";
+    try {
+      for (const mediaId of wanted) {
+        const image = await readPublicSiteMedia(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          mediaId,
+          timeLimit,
+        );
+        if (image !== undefined && imageServed(image)) {
+          out.set(
+            mediaId,
+            Object.freeze({
+              mediaId,
+              version: image.version,
+              width: image.width,
+              height: image.height,
+            }),
+          );
+        }
+      }
+      return out;
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "pageMedia",
         name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
       });
       return "unavailable";
@@ -851,6 +932,52 @@ export function publicPages(options: PublicPageOptions): {
         },
       },
       {
+        // An image of the site's own media, shown inline (T-088e2, D-171):
+        // this site's only, by its ID, under the logo's scan rules.
+        method: "GET",
+        path: "/site/media/:mediaId",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const files = options.files;
+          if (files === undefined) throw new Refusal(404, "not_found");
+          const mediaId = request.params.mediaId ?? "";
+          if (!isRecordId(mediaId)) throw new Refusal(404, "not_found");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          let image: PublicSiteMedia | undefined;
+          try {
+            image = await readPublicSiteMedia(
+              options.db,
+              site.organizationId,
+              site.siteId,
+              mediaId,
+              timeLimit,
+            );
+          } catch (error) {
+            log({
+              event: "service_error",
+              operation: "publicMedia",
+              name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+            });
+            throw new Refusal(503, "unavailable");
+          } finally {
+            slots.give();
+          }
+          if (image === undefined || !imageServed(image)) throw new Refusal(404, "not_found");
+          const open = await files.store.openContent(site.organizationId, image.sha256, image.size);
+          if (open === undefined) {
+            log({ event: "service_error", operation: "publicMedia", name: "missing_copy" });
+            throw new Refusal(503, "unavailable");
+          }
+          return fileReply({
+            body: open,
+            size: image.size,
+            mediaType: image.mediaType,
+            fileName: "image",
+            disposition: "inline",
+          });
+        },
+      },
+      {
         // An image of a site's page, shown inline (T-084d4).
         method: "GET",
         path: "/site/images/:recordId/:fileId",
@@ -933,7 +1060,9 @@ export function publicPages(options: PublicPageOptions): {
           if (page.ok && page.value.address === address) {
             const images = await pageImages(site, page.value, found);
             if (images === "unavailable") return undefined;
-            return sitePage(look, page.value, found, images);
+            const media = await pageMedia(site, page.value);
+            if (media === "unavailable") return undefined;
+            return sitePage(look, page.value, found, images, media);
           }
         }
       }

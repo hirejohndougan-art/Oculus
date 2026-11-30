@@ -61,6 +61,7 @@ export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "heading", label: "Heading" },
   { id: "text", label: "Text" },
   { id: "image", label: "A record's image" },
+  { id: "media", label: "An image from the site's media" },
   { id: "links", label: "List of links" },
 ];
 
@@ -68,6 +69,7 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   heading: "Heading",
   text: "Text",
   image: "Image",
+  media: "Site image",
   links: "Links",
 };
 
@@ -115,6 +117,13 @@ export function blockRowOf(block: PageBlock): BlockRow {
         description: block.description,
         caption: block.caption ?? "",
       };
+    case "media":
+      return {
+        ...row,
+        recordId: block.mediaId,
+        description: block.description,
+        caption: block.caption ?? "",
+      };
     case "links":
       return { ...row, links: block.items.map(linkRowOf) };
   }
@@ -137,6 +146,13 @@ export function blockOf(row: BlockRow): PageBlock {
       return {
         type: "image",
         recordId: row.recordId.trim(),
+        description: row.description,
+        ...(row.caption.trim() === "" ? {} : { caption: row.caption }),
+      };
+    case "media":
+      return {
+        type: "media",
+        mediaId: row.recordId.trim(),
         description: row.description,
         ...(row.caption.trim() === "" ? {} : { caption: row.caption }),
       };
@@ -478,11 +494,16 @@ export function BlockFields(props: {
         />
       );
     case "image":
+    case "media":
       return (
         <>
           <TextInput
-            label="The digital asset's record ID"
-            help="Its first image shows while the asset is public on this site."
+            label={block.type === "media" ? "The site image's ID" : "The digital asset's record ID"}
+            help={
+              block.type === "media"
+                ? "One of this site's own images, by its ID."
+                : "Its first image shows while the asset is public on this site."
+            }
             value={block.recordId}
             isRequired
             onChange={(recordId) => {

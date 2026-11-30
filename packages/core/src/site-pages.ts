@@ -21,6 +21,9 @@
  *     shown only while the record is public on the site (D-080), with its
  *     required text description (1 to 250 characters) and an optional
  *     caption;
+ *   - `media` `{ mediaId, description, caption? }`: one image of the site's
+ *     own media (T-088e2, D-171) by its ID, with the image block's
+ *     description and caption rules; the service checks it is the site's;
  *   - `links` `{ items }`: 1 to 20 `{ label, link }`, links as the menus'
  *     (site-menus.ts: home, a record, a search, one of the site's pages, an
  *     http(s) address).
@@ -80,7 +83,13 @@ export const RESERVED_PAGE_SEGMENTS: ReadonlySet<string> = new Set([
   "unlock",
 ]);
 
-export const PAGE_BLOCK_TYPES = Object.freeze(["heading", "text", "image", "links"] as const);
+export const PAGE_BLOCK_TYPES = Object.freeze([
+  "heading",
+  "text",
+  "image",
+  "media",
+  "links",
+] as const);
 export type PageBlockType = (typeof PAGE_BLOCK_TYPES)[number];
 
 export type PageBlock =
@@ -89,6 +98,12 @@ export type PageBlock =
   | {
       readonly type: "image";
       readonly recordId: string;
+      readonly description: string;
+      readonly caption?: string;
+    }
+  | {
+      readonly type: "media";
+      readonly mediaId: string;
       readonly description: string;
       readonly caption?: string;
     }
@@ -208,12 +223,16 @@ export function checkBlock(
       if (paragraphs.length !== list.length) return undefined;
       return Object.freeze({ type: "text", paragraphs: Object.freeze(paragraphs) });
     }
-    case "image": {
-      onlyKeys(value, ["type", "recordId", "description", "caption"], path, issues);
-      const recordId = value.recordId;
+    case "image":
+    case "media": {
+      const key = value.type === "media" ? "mediaId" : "recordId";
+      onlyKeys(value, ["type", key, "description", "caption"], path, issues);
+      const recordId = value[key];
       if (!isRecordId(recordId)) {
         issues.push(
-          issue([...path, "recordId"], "invalid_record", "Show a record's image by its ID."),
+          key === "mediaId"
+            ? issue([...path, key], "invalid_media", "Show one of the site's images by its ID.")
+            : issue([...path, key], "invalid_record", "Show a record's image by its ID."),
         );
       }
       const description = checkPlainText(
@@ -235,12 +254,10 @@ export function checkBlock(
             );
       if (!isRecordId(recordId) || description === undefined) return undefined;
       if (value.caption !== undefined && caption === undefined) return undefined;
-      return Object.freeze({
-        type: "image",
-        recordId,
-        description,
-        ...(caption === undefined ? {} : { caption }),
-      });
+      const rest = { description, ...(caption === undefined ? {} : { caption }) };
+      return value.type === "media"
+        ? Object.freeze({ type: "media", mediaId: recordId, ...rest })
+        : Object.freeze({ type: "image", recordId, ...rest });
     }
     case "links": {
       onlyKeys(value, ["type", "items"], path, issues);
@@ -428,6 +445,15 @@ export function pageRecordIds(pages: SitePages): readonly string[] {
           if (item.link.type === "record") ids.add(item.link.recordId);
       }
     }
+  }
+  return [...ids];
+}
+
+/** The site media IDs the pages' media blocks show (each must be one of the site's, D-171). */
+export function pageMediaIds(pages: SitePages): readonly string[] {
+  const ids = new Set<string>();
+  for (const page of pages.pages) {
+    for (const block of page.blocks) if (block.type === "media") ids.add(block.mediaId);
   }
   return [...ids];
 }

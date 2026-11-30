@@ -637,8 +637,8 @@ export {
   writeSiteHeaderFooter,
 } from "./site-header-footers.js";
 export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
-export { readPublicSiteLook, readPublicSitePage } from "./public-look.js";
-export type { PublicSiteLook, PublicSitePage } from "./public-look.js";
+export { readPublicSiteLook, readPublicSiteMedia, readPublicSitePage } from "./public-look.js";
+export type { PublicSiteLook, PublicSiteMedia, PublicSitePage } from "./public-look.js";
 export { readPublicRecordFiles } from "./public-files.js";
 export type { PublicFile } from "./public-files.js";
 export {
@@ -653,6 +653,7 @@ export {
   insertSiteMediaEvent,
   isSiteMediaDescription,
   listSiteMedia,
+  mediaNotOnSite,
   readSiteMedia,
   updateSiteMediaDescription,
 } from "./site-media.js";

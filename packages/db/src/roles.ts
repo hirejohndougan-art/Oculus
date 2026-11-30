@@ -666,6 +666,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_page(uuid, uuid, text)",
   // T-058a (D-131): a published digital asset's files.
   "public.public_record_files(uuid, uuid, uuid)",
+  // T-088e2 (D-171): one image of a site's own media.
+  "public.public_site_media(uuid, uuid, uuid)",
 ]);
 
 /**

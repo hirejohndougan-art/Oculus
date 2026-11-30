@@ -21,7 +21,7 @@ export const HEADER_FOOTER_PARTS = Object.freeze(["header", "footer"] as const);
 export type HeaderFooterPart = (typeof HEADER_FOOTER_PARTS)[number];
 
 /** The blocks a header or footer may hold. */
-export type HeaderFooterBlock = Exclude<PageBlock, { readonly type: "image" }>;
+export type HeaderFooterBlock = Exclude<PageBlock, { readonly type: "image" | "media" }>;
 
 export type SiteHeaderFooter = Readonly<
   Record<HeaderFooterPart, { readonly blocks: readonly HeaderFooterBlock[] }>
@@ -77,7 +77,7 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
       }
       list.forEach((b: unknown, i) => {
         const path = [part, "blocks", i];
-        if (isPlainObject(b) && b.type === "image") {
+        if (isPlainObject(b) && (b.type === "image" || b.type === "media")) {
           issues.push(
             issue(
               [...path, "type"],
@@ -88,7 +88,9 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
           return;
         }
         const block = checkBlock(b, path, issues);
-        if (block !== undefined && block.type !== "image") out[part].push(block);
+        if (block !== undefined && block.type !== "image" && block.type !== "media") {
+          out[part].push(block);
+        }
       });
     }
     if (issues.length > 0) return { ok: false, issues };

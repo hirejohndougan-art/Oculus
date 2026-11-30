@@ -811,6 +811,7 @@ export {
   isPageAddress,
   pageAt,
   pageLinkIds,
+  pageMediaIds,
   pageRecordIds,
   validateSitePage,
   validateSitePages,
