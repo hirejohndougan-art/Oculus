@@ -178,6 +178,17 @@ export type AuditEntry =
       readonly kind: string;
       readonly siteId: string;
       readonly version: number;
+    }
+  | {
+      /** A site's public access set (T-080f4): open, password or restricted. */
+      readonly type: "site_public_access";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly access: string;
+      readonly siteId: string;
+      readonly version: number;
     };
 
 export interface AuditPage {

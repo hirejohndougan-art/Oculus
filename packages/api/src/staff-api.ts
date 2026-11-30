@@ -1700,6 +1700,42 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (site) => ({ site }));
       }),
     },
+    // A site's public access (T-080f4, D-152): open, password or restricted,
+    // for the site's managers and system managers (the service decides; any
+    // other site answers as missing). A change needs a recent sign-in and
+    // starts from the version read (If-None-Match: * when never set).
+    {
+      method: "GET",
+      path: "/api/sites/:id/public-access",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readSitePublicAccess(context, request.params.id ?? "");
+        return answer(result, reply, (value) => {
+          if (value.version > 0) reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/public-access",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["access"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        const result = await service.setSitePublicAccess(
+          context,
+          request.params.id ?? "",
+          body.access,
+          { expectedVersion: precondition === "new" ? 0 : Number(precondition.tag) },
+        );
+        return answer(result, reply, (value) => {
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
     // The public Subjects counts' staff view (S-038, D-106): when they were
     // made and how many public records were left out and why. For system
     // managers and the site's managers; any other site is not found.
