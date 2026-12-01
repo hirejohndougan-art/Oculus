@@ -3,7 +3,7 @@
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 ## 2026-12-01 01:12 CT — MT2 (merge train) — stopped: nothing left that MT2 can merge
-- Result: MT2 merged 66 branches in nine batches (train-MT2-1 to train-MT2-9), all of Phase 4's built branches and the others whose bases were on main; none held back.
+- Result: MT2 merged 76 branches in nine batches (train-MT2-1 to train-MT2-9), all of Phase 4's built branches and the others whose bases were on main; none held back.
 - Left: S-097b (base S-069b2, in MT1's open train-MT1-10) and T-089 (base the T-067d chain, MT1's) wait for MT1, which is still running; U-004 (Argon2id) is marked needs John and stays unmerged. No `Building` claim is live, so the switch to Stage 3 falls to MT1 once its batches land.
 - Migrations: MT2 used 0150 to 0159 and 0230 to 0243; 0160 to 0189 and 0244 to 0249 are released.
 - For the later review: docs/REVIEW-LATER.md has a line for each item with what the train changed while merging.
