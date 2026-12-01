@@ -56,15 +56,15 @@ export interface DeedPdf {
   readonly replaced: number;
 }
 
-const PAGE_WIDTH = 612;
-const PAGE_HEIGHT = 792;
-const MARGIN = 72;
-const BODY = 11;
-const SMALL = 11;
-const TITLE = 18;
-const SECTION = 14;
+export const PAGE_WIDTH = 612;
+export const PAGE_HEIGHT = 792;
+export const MARGIN = 72;
+export const BODY = 11;
+export const SMALL = 11;
+export const TITLE = 18;
+export const SECTION = 14;
 const LINE = 1.4;
-const INK = rgb(0.1, 0.1, 0.1);
+export const INK = rgb(0.1, 0.1, 0.1);
 
 /** What a blank merge field prints as. */
 const MERGE_LABELS: Readonly<Record<string, string>> = {
@@ -144,7 +144,8 @@ function widthOf(font: PDFFont, text: string, size: number): number {
   return (total * size) / 1000;
 }
 
-class Writer {
+/** Draws text and lines onto US Letter pages (shared with the signed form, T-067e). */
+export class Writer {
   page!: PDFPage;
   y = 0;
   replaced = 0;
@@ -411,7 +412,7 @@ function filled(text: string, values: DeedPdfValues): string {
  * template's own text before any value is filled in, so a value can't
  * write one and the paper agrees with the template's check.
  */
-function wording(text: string, values: DeedPdfValues): string {
+export function wording(text: string, values: DeedPdfValues): string {
   let out = "";
   let at = 0;
   for (const link of deedLinksIn(text)) {

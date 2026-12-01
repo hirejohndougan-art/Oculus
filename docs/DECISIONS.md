@@ -2650,3 +2650,13 @@ Builds T-067d's first part on D-150, D-151 and D-158. Migration `0207_deed_form_
 - **Staff routes.** `GET /api/deed-form-links` (newest first, never secrets; `donors.view`), `POST /api/deed-form-links` (`donors.edit`; 201 with the link and its path), `POST /api/deed-form-links/:id/revoke` (`donors.edit`; 409 `link_closed` for a used or revoked one). Another organization's link answers 404.
 - *Left for T-067d2:* the admin screen (make, copy, email when mail is set up, revoke) and tablet mode.
 - *Rejected:* the secret in the path (logged); keeping the secret so staff can copy the link again later (a stored secret is a key to a donor's form; staff make a new one instead); links that work more than once (a forwarded link would collect forms in the donor's name).
+
+## D-154 — The signed deed's fixed PDF: made from the stored record and the exact version signed, the same bytes every time, the digest on every page; no copy of a record that no longer matches (2026-11-30, T-067e, W5)
+
+Builds T-067e on D-150, D-151 and T-069g's PDF writer (D-143). `packages/service/src/signed-deed-pdf.ts`, `readSignedDeedPdf`.
+
+- **What it shows:** the template's title, "Signed online on <time> (UTC)", then section by section what the donor saw (core's `visibleDeedBlocks`; staff-only sections never) with each answer under its question: text as typed, a choice as its option's wording, an item list as numbered rows, uploaded files as a count (they are kept by staff), agreements as "[X] Agreed" or "[ ] Not agreed" with their wording; a drawn signature drawn from its strokes, a typed one as "/s/ name (typed)"; the receiving organization's signature line left for staff. Then the consent wording agreed to, the form and version, the record's ID and the SHA-256 digest on a line of its own, and on every page's footer the digest's first 16 characters with the page number. Wording has its merge fields as filled in when signed.
+- **Fixed:** made from the stored submission and the version it names, never from a newer version; the PDF's dates are the signing time, so the same record always gives the same bytes and can be made again whenever needed (nothing is regenerated from a changed template, as the brief requires).
+- **Refused when the record no longer matches** its digest (`digest_mismatch`): a copy would otherwise certify changed content.
+- **Text and lines only** (T-069g's writer, Helvetica, Windows-1252: English and Spanish print; other characters print as "?" and are counted).
+- *Moved to T-067f:* storing the PDF on the accession as a T-066 deed file when staff review the submission (it needs the file store's receive step), the staff routes and screen for signed forms, and the donor's emailed copy (D-085).
