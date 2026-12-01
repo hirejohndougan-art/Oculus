@@ -253,3 +253,4 @@ export type {
 } from "./site-news.js";
 export { isAssistantRequest } from "./assistant.js";
 export type { AssistantOperations, MyAssistant } from "./assistant.js";
+export type { ProblemOperations } from "./problems.js";

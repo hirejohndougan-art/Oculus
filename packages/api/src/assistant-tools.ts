@@ -27,6 +27,7 @@
 import { randomUUID } from "node:crypto";
 import type { RecordId } from "@oculus/core";
 import type { RecordService, ServiceContext, ServiceResult } from "@oculus/service";
+import { bugReportLink } from "./problems.js";
 
 export type ToolKind = "read" | "change" | "risky" | "upload";
 
@@ -429,6 +430,66 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         await service.removeFile(context, recordIdOf(input), str(input, "fileId"), {
           expectedVersion: num(input, "expectedVersion"),
         }),
+      ),
+  },
+
+  // -- Problems Oculus found in itself (T-107d, D-212; system managers) -------
+  {
+    name: "list_problems",
+    description:
+      "Errors, failed requests and failed checks Oculus recorded about itself (system managers). Each has where it happened, the error's name and code, code locations and how often. state: open (default list leaves out ignored), diagnosed, fixed, ignored or all.",
+    input_schema: schema({
+      state: { type: "string", enum: ["open", "diagnosed", "fixed", "ignored", "all"] },
+    }),
+    kind: "read",
+    summary: () => ({}),
+    run: async (service, context, input) =>
+      outcome(
+        await service.listProblems(
+          context,
+          typeof input.state === "string" ? { state: input.state } : {},
+        ),
+      ),
+  },
+  {
+    name: "read_problem",
+    description:
+      "One problem, with the GitHub issue text Oculus would send to its developers if it is a bug in Oculus's code (the person opens and sends it themselves).",
+    input_schema: schema({ problemId: { type: "string" } }, ["problemId"]),
+    kind: "read",
+    summary: (input) => ({ problemId: str(input, "problemId") }),
+    run: async (service, context, input) =>
+      outcome(await service.readProblem(context, str(input, "problemId")), (problem) => ({
+        problem,
+        bugReport: bugReportLink(problem),
+      })),
+  },
+  {
+    name: "update_problem",
+    description:
+      "Sets a problem's state (open, diagnosed, fixed, ignored) and note: what the cause is and what was done. Use the version read_problem gives.",
+    input_schema: schema(
+      {
+        problemId: { type: "string" },
+        state: { type: "string", enum: ["open", "diagnosed", "fixed", "ignored"] },
+        note: { type: "string" },
+        expectedVersion: { type: "integer" },
+      },
+      ["problemId", "state", "expectedVersion"],
+    ),
+    kind: "change",
+    summary: (input) => ({ problemId: str(input, "problemId"), state: str(input, "state") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.changeProblem(
+          context,
+          str(input, "problemId"),
+          {
+            state: input.state,
+            ...(typeof input.note === "string" ? { note: input.note } : {}),
+          },
+          { expectedVersion: num(input, "expectedVersion") },
+        ),
       ),
   },
 

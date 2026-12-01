@@ -233,6 +233,18 @@ export interface ServerOptions {
   /** Called once when the server closes, after requests have ended (background work, S-038). */
   readonly onClose?: () => Promise<void>;
   /**
+   * Told of every request that failed with a 5xx (T-107d, D-212): the
+   * route's pattern (never the path asked for), the reply's code, and the
+   * error's class name and stack, for the problem recorder, which keeps
+   * only code locations. Its own failure changes nothing.
+   */
+  readonly onFailure?: (failure: {
+    readonly route: string;
+    readonly code: string;
+    readonly name?: string;
+    readonly stack: string;
+  }) => void;
+  /**
    * A public host's page-not-found page (T-080a, D-147): asked for every
    * GET or HEAD no route answers; `undefined` keeps the JSON 404.
    */
@@ -1067,6 +1079,17 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           { failure: { status: statusCode, code: body.error, ...thrown } },
           "request failed",
         );
+        try {
+          const pattern = request.routeOptions.url;
+          options.onFailure?.({
+            route: `${request.method} ${typeof pattern === "string" && pattern !== "" ? pattern : "unrouted"}`,
+            code: body.error,
+            ...(thrown.name === "" ? {} : { name: thrown.name }),
+            stack: thrown.stack,
+          });
+        } catch {
+          // Recording a problem never changes the reply.
+        }
       }
       // Nothing the handler set (headers, cookies, Location) goes out with an error.
       for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
