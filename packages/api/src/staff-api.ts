@@ -1719,6 +1719,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // The descriptions the site's logos have had, newest first (S-108).
+      method: "GET",
+      path: "/api/sites/:siteId/logo/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.siteLogoHistory(context, request.params.siteId ?? "");
+        return answer(result, reply, (value) => ({ descriptions: value }));
+      }),
+    },
+    {
       method: "PUT",
       path: "/api/sites/:siteId/logo/description",
       handler: signedIn("write", true, async (request, reply, { context }) => {
@@ -1740,7 +1749,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/sites/:siteId/logo",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         if (request.body !== undefined) throw new Refusal(400, "bad_body");
-        const result = await service.removeSiteLogo(context, request.params.siteId ?? "");
+        // The version read (T-084a2a): never a logo someone else just saved.
+        const expectedVersion = ifMatchVersion(request);
+        const result = await service.removeSiteLogo(context, request.params.siteId ?? "", {
+          expectedVersion,
+        });
         return answer(result, reply, (value) => value);
       }),
     },

@@ -97,6 +97,9 @@ beforeAll(async () => {
       OCULUS_ADMIN_ORIGIN: ADMIN,
       OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
       OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+      // These tests publish a design and read the page at once; how long a
+      // look is kept (S-113, two seconds by default) has tests of its own.
+      OCULUS_PUBLIC_LOOK_CACHE_MS: "0",
       OCULUS_FILES_DIR: filesDir,
     },
     adminFiles: loadAdminFiles(dir),
