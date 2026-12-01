@@ -311,3 +311,4 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | migration 0110 | W8 | T-088e2 (0110 used, on autopilot/T-088e2; D-174 released, D-171 extended instead) |
 | migration 0112, D-176, T-088j1 to T-088j4 | W8 | T-088j (0112 and D-176 used, on autopilot/T-088j1) |
 | migration 0114 | W8 | T-088j2 (used, on autopilot/T-088j2) |
+| migration 0151 | W18 | S-071b: an organization's EAD settings and their change log |
