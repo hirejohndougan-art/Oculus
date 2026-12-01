@@ -345,6 +345,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0266, D-217, T-110a to T-110c, S-157, S-158 | O8 | T-110: all twenty designed themes (D-217 and 0266 used, merged; S-157 and S-158 released, unused) |
 | Q-27, Q-28, S-159, S-160 | O7 | S-143: questions for John (Q-27, Q-28) and follow-ups (S-159, S-160) from the updates-from-GitHub follow-ups; S-150 needs no new number (D-209 amended). Released if unused |
 | migration 0267, D-218, D-219, S-161, S-162 | O7 | T-108 (0267 the per-site setting, D-218 the footer line) and T-109 (D-219 the icon); S-161, S-162 follow-ups (released if unused) |
+| S-164, S-165 | O9 | S-090's merge: S-164 its follow-ups (tag the signed form too; the countersignature when the organization's donor-side signature is conditional); S-165 spare for a question for John (released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
