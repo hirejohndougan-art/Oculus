@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:22 CT — W18 — T-041g2 Custom role changes in the audit trail
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/T-041g2. `readAuditTrail` reads `custom_role_events` as a kind of its own, for system managers and the organization read, in the trail's paging and filters; the admin's Audit trail says each change in words with the permissions by name.
+- Decisions: D-121 amended
+- Review: none (Stage 2b)
+- Gate: not run (Stage 2b); the api custom-roles and people, service people, db audit and admin people tests passed; typecheck, lint, Prettier clean
+- Next: T-041g3 (a lock when making a role, batched deletes), or the next not-started task
+
 ## 2026-11-30 18:22 CT — build run — T-041g1 Admin: the custom roles screen
 - Result: built, not reviewed (Stage 2b)
 - What changed: on autopilot/T-041g1 (fa7fc03e): Settings › Custom roles (`CustomRoles.tsx`): the organization's roles with permissions and holders; make and change one, with D-121's confirmations asked in the page and sent back exactly; delete one, moving its holders to a chosen role. T-041a's routes only. T-041g split into g1 to g3 (g2: the audit trail; g3: the lock and batched deletes).
