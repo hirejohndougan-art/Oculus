@@ -1996,6 +1996,7 @@ Builds T-035's first half on D-075 (which left `publish` open from draft and wit
 - **Turning it on doesn't touch published records**; they stay published. Turning it off doesn't publish anything waiting for review.
 - **Left for T-035b:** holding edits and publish requests as pending versions until a reviewer approves or rejects them. **For Stage 2:** main's audit trail (0058) could show `approval_step_events` to system managers; T-034f's re-publish job (on its branch), if it publishes, must go through `changeWorkflowState` or meet the trigger.
 - **Renumbered at the merge (W13, 2026-11-30):** the migration was 0080 on its branch and is `0120_approval_step.sql` on main (main had reached 0117).
+- **Who reads it (S-085b, F3, 2026-11-30).** Everyone signed in to the organization reads whether the step is on: the record screens offer Publish by it (only for a record ready for review while it is on, with a line saying to send it for review first), and show the server's refusal and read the setting again if it went on meanwhile. Who changed it last and when are answered only to system managers (`changedBy` and `changedAt` are null for anyone else), as the time zone's read names nobody; the change log has it for those who may read that.
 
 ## D-139 — Deed of gift templates are data: sections of typed blocks, known merge fields, conditions on earlier choices, links to accession fields; shape checked on every save, more before approval (2026-11-30, T-069a, W5)
 

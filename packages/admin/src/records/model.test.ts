@@ -165,6 +165,16 @@ describe("workflow moves offered (the server still decides)", () => {
     expect(offeredMoves("published", { ...none, publish: true })).toEqual(["withdraw"]);
     expect(offeredMoves("withdrawn", none)).toEqual([]);
   });
+
+  it("leaves Publish out while the approval step is on, except from ready for review (S-085b)", () => {
+    const all = { ...none, edit: true, publish: true };
+    const on = { approvalRequired: true };
+    expect(offeredMoves("draft", all, on)).toEqual(["submit-for-review"]);
+    expect(offeredMoves("withdrawn", all, on)).toEqual(["submit-for-review", "return-to-draft"]);
+    expect(offeredMoves("ready_for_review", all, on)).toEqual(["return-to-draft", "publish"]);
+    expect(offeredMoves("published", all, on)).toEqual(["withdraw"]);
+    expect(offeredMoves("draft", all, { approvalRequired: false })).toContain("publish");
+  });
 });
 
 describe("links built from data", () => {
