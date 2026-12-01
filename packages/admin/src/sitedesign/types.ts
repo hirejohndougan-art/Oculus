@@ -181,6 +181,21 @@ export interface SiteLogo {
   readonly scan: string;
 }
 
+/** One of a site's own images (T-088e3, D-171). */
+export interface SiteMedia {
+  readonly id: string;
+  readonly size: number;
+  readonly mediaType: string;
+  readonly width: number;
+  readonly height: number;
+  readonly description: string;
+  /** Pass it as If-Match when changing the description. */
+  readonly version: number;
+  readonly setAt: string;
+  /** Its virus scan (D-113): shown only when "clean" or "not_scanned". */
+  readonly scan: string;
+}
+
 /** A draft of the site's theme settings (T-084b). */
 export interface ThemeDraftView {
   readonly settings: SiteThemeView;
@@ -231,18 +246,108 @@ export type PageBlock =
       readonly description: string;
       readonly caption?: string;
     }
-  | { readonly type: "links"; readonly items: readonly MenuItem[] };
+  | {
+      readonly type: "media";
+      readonly mediaId: string;
+      readonly description: string;
+      readonly caption?: string;
+    }
+  | { readonly type: "links"; readonly items: readonly MenuItem[] }
+  | CollectionBlock;
+
+/** The collection blocks' kinds (T-085). */
+export type CollectionBlockType =
+  | "search"
+  | "facets"
+  | "items"
+  | "tree"
+  | "featured"
+  | "recent"
+  // The theme blocks (T-086a).
+  | "decades"
+  | "filmstrip"
+  | "departures"
+  | "postcard"
+  | "map";
+
+/** A collection block (T-085, core's site-pages.ts): settings only; drawn by the public pages. */
+export type CollectionBlock =
+  | { readonly type: "search"; readonly label?: string }
+  | { readonly type: "facets"; readonly heading?: string }
+  | { readonly type: "items"; readonly recordId: string; readonly count: number }
+  | { readonly type: "tree"; readonly recordId: string }
+  | {
+      readonly type: "featured";
+      readonly recordId: string;
+      readonly description: string;
+      readonly caption?: string;
+    }
+  | { readonly type: "recent"; readonly heading?: string; readonly count: number }
+  // The theme blocks (T-086a).
+  | { readonly type: "decades"; readonly heading?: string }
+  | {
+      readonly type: "filmstrip";
+      readonly heading?: string;
+      readonly frames: readonly { readonly recordId: string }[];
+    }
+  | { readonly type: "departures"; readonly heading?: string; readonly count: number }
+  | {
+      readonly type: "postcard";
+      readonly recordId: string;
+      readonly description: string;
+      readonly message?: string;
+    }
+  // The map (T-086b1).
+  | {
+      readonly type: "map";
+      readonly heading?: string;
+      readonly places: readonly { readonly recordId: string }[];
+    };
+
+/** Core's limits for the collection and theme blocks (site-pages.ts). */
+export const MAX_SEARCH_LABEL = 60;
+export const MAX_GRID_ITEMS = 48;
+export const MAX_RECENT_ITEMS = 12;
+export const MAX_FILMSTRIP_ITEMS = 12;
+export const MAX_POSTCARD_MESSAGE = 500;
+export const MAX_MAP_PLACES = 50;
+
+/** A page block placing one of the site's global blocks (T-088f1, D-172). */
+export interface GlobalPlacement {
+  readonly type: "global";
+  readonly globalId: string;
+}
+
+/** A block on a page: a block, or a global block placed. */
+export type SitePageBlock = PageBlock | GlobalPlacement;
 
 export interface SitePage {
   readonly id: string;
   readonly title: string;
   readonly address: string;
-  readonly blocks: readonly PageBlock[];
+  readonly blocks: readonly SitePageBlock[];
+  /** A global block shown over the page in a closable box (T-088g, D-177). */
+  readonly popup?: { readonly globalId: string; readonly title: string };
 }
+
+export const MAX_POPUP_TITLE = 80;
 
 export interface SitePages {
   readonly pages: readonly SitePage[];
+  /** The site's global blocks (T-088f, D-172); left out when it has none. */
+  readonly globals?: readonly GlobalBlock[];
 }
+
+/** A named list of blocks, edited once and placed on many pages (T-088f, D-172). */
+export interface GlobalBlock {
+  readonly id: string;
+  readonly name: string;
+  readonly blocks: readonly PageBlock[];
+}
+
+export const MAX_GLOBAL_BLOCKS = 50;
+export const MAX_GLOBAL_BLOCK_BLOCKS = 20;
+export const MAX_GLOBAL_BLOCK_NAME = 80;
 
 export const MAX_PAGES = 50;
 
@@ -322,4 +427,40 @@ export interface SiteDesignDraft {
   readonly pages?: PagesDraftView | null;
   /** Absent from a server before T-084f. */
   readonly headerFooter?: HeaderFooterDraftView | null;
+  /** The field toggles (T-082); absent from a server before T-082a. */
+  readonly fieldDisplay?: FieldDisplayDraftView | null;
+}
+
+/** The fields a site's public pages leave out (T-082, D-164): template key → field keys. */
+export interface SiteFieldDisplay {
+  readonly hidden: Readonly<Record<string, readonly string[]>>;
+}
+
+/** A template's public field, as the toggles list it (staff fields never are). */
+export interface FieldDisplayField {
+  readonly key: string;
+  readonly label: string;
+  /** False for the rights statement, which always shows. */
+  readonly hideable: boolean;
+}
+
+export interface FieldDisplayTemplate {
+  readonly key: string;
+  readonly label: string;
+  readonly fields: readonly FieldDisplayField[];
+}
+
+/** `GET /api/sites/:id/field-display`: the live toggles and what may be hidden. */
+export interface SiteFieldDisplayView {
+  readonly display: SiteFieldDisplay;
+  readonly version: number;
+  readonly templates: readonly FieldDisplayTemplate[];
+}
+
+/** A draft of the toggles (the `page_templates` part). */
+export interface FieldDisplayDraftView {
+  readonly display: SiteFieldDisplay;
+  readonly version: number;
+  readonly basedOn: number;
+  readonly changedAt: string;
 }

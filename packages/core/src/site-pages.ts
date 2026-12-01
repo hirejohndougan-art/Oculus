@@ -21,9 +21,44 @@
  *     shown only while the record is public on the site (D-080), with its
  *     required text description (1 to 250 characters) and an optional
  *     caption;
+ *   - `media` `{ mediaId, description, caption? }`: one image of the site's
+ *     own media (T-088e2, D-171) by its ID, with the image block's
+ *     description and caption rules; the service checks it is the site's;
  *   - `links` `{ items }`: 1 to 20 `{ label, link }`, links as the menus'
  *     (site-menus.ts: home, a record, a search, one of the site's pages, an
- *     http(s) address).
+ *     http(s) address);
+ *   - the collection blocks (T-085), drawn on the server from public output
+ *     only, a record's block showing nothing while the record isn't public
+ *     on the site (D-080):
+ *     - `search` `{ label? }`: a search box sending to the site's `/search`
+ *       (the label at most 60 characters; "Search the collection" when
+ *       left out);
+ *     - `facets` `{ heading? }`: the site's browse facets as links to
+ *       searches;
+ *     - `items` `{ recordId, count }`: a grid of a collection's or a
+ *       fonds' published parts, 1 to 48;
+ *     - `tree` `{ recordId }`: a finding aid's published tree;
+ *     - `featured` `{ recordId, description, caption? }`: one record with
+ *       its image (the description required, D-027, as an image block's)
+ *       and its title, linking to it;
+ *     - `recent` `{ heading?, count }`: the site's most recently added or
+ *       changed records, 1 to 12;
+ *   - the theme blocks (T-086a), drawn the same way:
+ *     - `decades` `{ heading? }`: the site's decades as a bar of links to
+ *       searches (Timeline);
+ *     - `filmstrip` `{ frames, heading? }`: 1 to 12 chosen records
+ *       (`frames: [{ recordId }]`, each once), each shown by its first
+ *       image, in a row (Contact Sheet);
+ *     - `departures` `{ heading?, count }`: the newest records as a
+ *       departure board, 1 to 12 (Railroad Depot);
+ *     - `postcard` `{ recordId, description, message? }`: one record's image
+ *       (the description required, as an image block's) with its title and
+ *       a short message of at most 500 characters (Postcard);
+ *     - `map` `{ places, heading? }`: 1 to 50 chosen place records
+ *       (`places: [{ recordId }]`, each once) as pins on a map of the
+ *       install's tile provider, and as a list of links (Map Room, T-086b1,
+ *       D-179): a place shows only while public on the site, and only with
+ *       its coordinates.
  *
  * **Legal pages** (T-088d, D-170): the privacy notice, the terms of use and
  * the accessibility statement have fixed places, `LEGAL_PAGES`
@@ -31,6 +66,22 @@
  * addresses is that legal page: nothing else marks it, so there is nothing
  * more to store or check, and the public footer links to each one that is
  * live. Oculus supplies no wording for them (T-088d2, needs John).
+ *
+ * **Global blocks** (T-088f1, D-172): `globals`, at most 50
+ * `{ id, name, blocks }`, each a named list of 1 to 20 of the blocks above
+ * (a random UUID kept for its life; a name of 1 to 80 characters, never
+ * shared by two), edited once and placed on any number of pages by a
+ * page block `global` `{ globalId }`. A global block never holds another,
+ * and the header and footer don't place them. A page may place only one of
+ * the site's global blocks; a global block still placed can't be removed
+ * (`unknown_global` on the page that places it). They are drafted and
+ * published with the pages (D-149).
+ *
+ * **A popup** (T-088g, D-177): a page may have `popup` `{ globalId, title }`:
+ * one of the site's global blocks shown over the page in a non-modal box
+ * with its title (1 to 80 characters, its accessible name), closed with a
+ * button that needs no script. The global block must be the site's, as
+ * for a placement, so one shown as a popup can't be removed either.
  *
  * At most 50 pages a site. Plain text everywhere follows the menus' rule:
  * NFC, trimmed, no control or format characters. Nothing else is
@@ -53,6 +104,10 @@ export const MAX_IMAGE_DESCRIPTION = 250;
 export const MAX_IMAGE_CAPTION = 500;
 export const MAX_BLOCK_LINKS = 20;
 export const MAX_BLOCK_LINK_LABEL = 60;
+export const MAX_GLOBAL_BLOCKS = 50;
+export const MAX_GLOBAL_BLOCK_BLOCKS = 20;
+export const MAX_GLOBAL_BLOCK_NAME = 80;
+export const MAX_POPUP_TITLE = 80;
 
 /**
  * First segments a page's address may never use: the public pages' own
@@ -87,7 +142,31 @@ export const RESERVED_PAGE_SEGMENTS: ReadonlySet<string> = new Set([
   "unlock",
 ]);
 
-export const PAGE_BLOCK_TYPES = Object.freeze(["heading", "text", "image", "links"] as const);
+export const MAX_SEARCH_LABEL = 60;
+export const MAX_GRID_ITEMS = 48;
+export const MAX_RECENT_ITEMS = 12;
+export const MAX_FILMSTRIP_ITEMS = 12;
+export const MAX_POSTCARD_MESSAGE = 500;
+export const MAX_MAP_PLACES = 50;
+
+export const PAGE_BLOCK_TYPES = Object.freeze([
+  "heading",
+  "text",
+  "image",
+  "media",
+  "links",
+  "search",
+  "facets",
+  "items",
+  "tree",
+  "featured",
+  "recent",
+  "decades",
+  "filmstrip",
+  "departures",
+  "postcard",
+  "map",
+] as const);
 export type PageBlockType = (typeof PAGE_BLOCK_TYPES)[number];
 
 export type PageBlock =
@@ -99,17 +178,93 @@ export type PageBlock =
       readonly description: string;
       readonly caption?: string;
     }
-  | { readonly type: "links"; readonly items: readonly MenuItem[] };
+  | {
+      readonly type: "media";
+      readonly mediaId: string;
+      readonly description: string;
+      readonly caption?: string;
+    }
+  | { readonly type: "links"; readonly items: readonly MenuItem[] }
+  | { readonly type: "search"; readonly label?: string }
+  | { readonly type: "facets"; readonly heading?: string }
+  | { readonly type: "items"; readonly recordId: string; readonly count: number }
+  | { readonly type: "tree"; readonly recordId: string }
+  | {
+      readonly type: "featured";
+      readonly recordId: string;
+      readonly description: string;
+      readonly caption?: string;
+    }
+  | { readonly type: "recent"; readonly heading?: string; readonly count: number }
+  | { readonly type: "decades"; readonly heading?: string }
+  | {
+      readonly type: "filmstrip";
+      readonly frames: readonly { readonly recordId: string }[];
+      readonly heading?: string;
+    }
+  | { readonly type: "departures"; readonly heading?: string; readonly count: number }
+  | {
+      readonly type: "postcard";
+      readonly recordId: string;
+      readonly description: string;
+      readonly message?: string;
+    }
+  | {
+      readonly type: "map";
+      readonly places: readonly { readonly recordId: string }[];
+      readonly heading?: string;
+    };
+
+/** The collection blocks' kinds (T-085): drawn from public output, never in a header or footer. */
+export const COLLECTION_BLOCK_TYPES: ReadonlySet<PageBlockType> = new Set([
+  "search",
+  "facets",
+  "items",
+  "tree",
+  "featured",
+  "recent",
+  "decades",
+  "filmstrip",
+  "departures",
+  "postcard",
+  "map",
+]);
+
+/** A page block that places one of the site's global blocks (T-088f1). */
+export interface GlobalBlockPlacement {
+  readonly type: "global";
+  readonly globalId: string;
+}
+
+/** A block on a page: one of the blocks, or a global block placed. */
+export type SitePageBlock = PageBlock | GlobalBlockPlacement;
+
+/** A global block shown over a page in a closable box (T-088g). */
+export interface PagePopup {
+  readonly globalId: string;
+  readonly title: string;
+}
 
 export interface SitePage {
   readonly id: string;
   readonly title: string;
   readonly address: string;
+  readonly blocks: readonly SitePageBlock[];
+  /** Left out when the page has none. */
+  readonly popup?: PagePopup;
+}
+
+/** A named list of blocks, edited once and placed on many pages (T-088f1). */
+export interface GlobalBlock {
+  readonly id: string;
+  readonly name: string;
   readonly blocks: readonly PageBlock[];
 }
 
 export interface SitePages {
   readonly pages: readonly SitePage[];
+  /** The site's global blocks; left out when it has none. */
+  readonly globals?: readonly GlobalBlock[];
 }
 
 /** A site with no pages yet. */
@@ -167,6 +322,30 @@ function checkAddress(value: unknown, path: (string | number)[], issues: Issue[]
   return undefined;
 }
 
+function checkRecordId(
+  value: unknown,
+  path: (string | number)[],
+  issues: Issue[],
+): string | undefined {
+  if (isRecordId(value)) return value;
+  issues.push(issue(path, "invalid_record", "Name the record by its ID."));
+  return undefined;
+}
+
+/** A whole number from 1 to `max`. */
+function checkCount(
+  value: unknown,
+  max: number,
+  path: (string | number)[],
+  issues: Issue[],
+): number | undefined {
+  if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= max) {
+    return value;
+  }
+  issues.push(issue(path, "invalid_count", `Show from 1 to ${String(max)}.`));
+  return undefined;
+}
+
 /** One block, checked (site-header-footer.ts uses it too). */
 export function checkBlock(
   value: unknown,
@@ -215,12 +394,16 @@ export function checkBlock(
       if (paragraphs.length !== list.length) return undefined;
       return Object.freeze({ type: "text", paragraphs: Object.freeze(paragraphs) });
     }
-    case "image": {
-      onlyKeys(value, ["type", "recordId", "description", "caption"], path, issues);
-      const recordId = value.recordId;
+    case "image":
+    case "media": {
+      const key = value.type === "media" ? "mediaId" : "recordId";
+      onlyKeys(value, ["type", key, "description", "caption"], path, issues);
+      const recordId = value[key];
       if (!isRecordId(recordId)) {
         issues.push(
-          issue([...path, "recordId"], "invalid_record", "Show a record's image by its ID."),
+          key === "mediaId"
+            ? issue([...path, key], "invalid_media", "Show one of the site's images by its ID.")
+            : issue([...path, key], "invalid_record", "Show a record's image by its ID."),
         );
       }
       const description = checkPlainText(
@@ -242,12 +425,10 @@ export function checkBlock(
             );
       if (!isRecordId(recordId) || description === undefined) return undefined;
       if (value.caption !== undefined && caption === undefined) return undefined;
-      return Object.freeze({
-        type: "image",
-        recordId,
-        description,
-        ...(caption === undefined ? {} : { caption }),
-      });
+      const rest = { description, ...(caption === undefined ? {} : { caption }) };
+      return value.type === "media"
+        ? Object.freeze({ type: "media", mediaId: recordId, ...rest })
+        : Object.freeze({ type: "image", recordId, ...rest });
     }
     case "links": {
       onlyKeys(value, ["type", "items"], path, issues);
@@ -283,16 +464,299 @@ export function checkBlock(
       if (items.length !== list.length) return undefined;
       return Object.freeze({ type: "links", items: Object.freeze(items) });
     }
+    case "search": {
+      onlyKeys(value, ["type", "label"], path, issues);
+      if (value.label === undefined) return Object.freeze({ type: "search" });
+      const label = checkPlainText(
+        value.label,
+        MAX_SEARCH_LABEL,
+        [...path, "label"],
+        issues,
+        "A search box's label",
+      );
+      return label === undefined ? undefined : Object.freeze({ type: "search", label });
+    }
+    case "facets":
+    case "decades":
+    case "departures":
+    case "recent": {
+      const type = value.type;
+      const counted = type === "recent" || type === "departures";
+      onlyKeys(value, counted ? ["type", "heading", "count"] : ["type", "heading"], path, issues);
+      const heading =
+        value.heading === undefined
+          ? undefined
+          : checkPlainText(value.heading, MAX_HEADING, [...path, "heading"], issues, "A heading");
+      if (value.heading !== undefined && heading === undefined) return undefined;
+      const withHeading = heading === undefined ? {} : { heading };
+      if (!counted) return Object.freeze({ type, ...withHeading });
+      const count = checkCount(value.count, MAX_RECENT_ITEMS, [...path, "count"], issues);
+      return count === undefined ? undefined : Object.freeze({ type, ...withHeading, count });
+    }
+    case "items": {
+      onlyKeys(value, ["type", "recordId", "count"], path, issues);
+      const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
+      const count = checkCount(value.count, MAX_GRID_ITEMS, [...path, "count"], issues);
+      if (recordId === undefined || count === undefined) return undefined;
+      return Object.freeze({ type: "items", recordId, count });
+    }
+    case "tree": {
+      onlyKeys(value, ["type", "recordId"], path, issues);
+      const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
+      return recordId === undefined ? undefined : Object.freeze({ type: "tree", recordId });
+    }
+    case "filmstrip": {
+      onlyKeys(value, ["type", "frames", "heading"], path, issues);
+      const list = value.frames;
+      if (!Array.isArray(list) || list.length === 0 || list.length > MAX_FILMSTRIP_ITEMS) {
+        issues.push(
+          issue(
+            [...path, "frames"],
+            "invalid_frames",
+            `A film strip shows 1 to ${String(MAX_FILMSTRIP_ITEMS)} records.`,
+          ),
+        );
+        return undefined;
+      }
+      // Each frame is { recordId }, so the public reader's page lookup finds it.
+      const frames: { readonly recordId: string }[] = [];
+      const seen = new Set<string>();
+      list.forEach((frame: unknown, i) => {
+        const at = [...path, "frames", i];
+        if (!isPlainObject(frame)) {
+          issues.push(issue(at, "not_an_object", "A frame is { recordId }."));
+          return;
+        }
+        onlyKeys(frame, ["recordId"], at, issues);
+        const recordId = checkRecordId(frame.recordId, [...at, "recordId"], issues);
+        if (recordId === undefined) return;
+        if (seen.has(recordId)) {
+          issues.push(
+            issue([...at, "recordId"], "duplicate_record", "Each record shows once in a strip."),
+          );
+          return;
+        }
+        seen.add(recordId);
+        frames.push(Object.freeze({ recordId }));
+      });
+      const heading =
+        value.heading === undefined
+          ? undefined
+          : checkPlainText(value.heading, MAX_HEADING, [...path, "heading"], issues, "A heading");
+      if (frames.length !== list.length) return undefined;
+      if (value.heading !== undefined && heading === undefined) return undefined;
+      return Object.freeze({
+        type: "filmstrip",
+        frames: Object.freeze(frames),
+        ...(heading === undefined ? {} : { heading }),
+      });
+    }
+    case "map": {
+      onlyKeys(value, ["type", "places", "heading"], path, issues);
+      const list = value.places;
+      if (!Array.isArray(list) || list.length === 0 || list.length > MAX_MAP_PLACES) {
+        issues.push(
+          issue(
+            [...path, "places"],
+            "invalid_places",
+            `A map shows 1 to ${String(MAX_MAP_PLACES)} places.`,
+          ),
+        );
+        return undefined;
+      }
+      const places: { readonly recordId: string }[] = [];
+      const seen = new Set<string>();
+      list.forEach((place: unknown, i) => {
+        const at = [...path, "places", i];
+        if (!isPlainObject(place)) {
+          issues.push(issue(at, "not_an_object", "A place is { recordId }."));
+          return;
+        }
+        onlyKeys(place, ["recordId"], at, issues);
+        const recordId = checkRecordId(place.recordId, [...at, "recordId"], issues);
+        if (recordId === undefined) return;
+        if (seen.has(recordId)) {
+          issues.push(
+            issue([...at, "recordId"], "duplicate_record", "Each place shows once on a map."),
+          );
+          return;
+        }
+        seen.add(recordId);
+        places.push(Object.freeze({ recordId }));
+      });
+      const heading =
+        value.heading === undefined
+          ? undefined
+          : checkPlainText(value.heading, MAX_HEADING, [...path, "heading"], issues, "A heading");
+      if (places.length !== list.length) return undefined;
+      if (value.heading !== undefined && heading === undefined) return undefined;
+      return Object.freeze({
+        type: "map",
+        places: Object.freeze(places),
+        ...(heading === undefined ? {} : { heading }),
+      });
+    }
+    case "postcard": {
+      onlyKeys(value, ["type", "recordId", "description", "message"], path, issues);
+      const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
+      const description = checkPlainText(
+        value.description,
+        MAX_IMAGE_DESCRIPTION,
+        [...path, "description"],
+        issues,
+        "An image's description",
+      );
+      const message =
+        value.message === undefined
+          ? undefined
+          : checkPlainText(
+              value.message,
+              MAX_POSTCARD_MESSAGE,
+              [...path, "message"],
+              issues,
+              "A message",
+            );
+      if (recordId === undefined || description === undefined) return undefined;
+      if (value.message !== undefined && message === undefined) return undefined;
+      return Object.freeze({
+        type: "postcard",
+        recordId,
+        description,
+        ...(message === undefined ? {} : { message }),
+      });
+    }
+    case "featured": {
+      onlyKeys(value, ["type", "recordId", "description", "caption"], path, issues);
+      const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
+      const description = checkPlainText(
+        value.description,
+        MAX_IMAGE_DESCRIPTION,
+        [...path, "description"],
+        issues,
+        "An image's description",
+      );
+      const caption =
+        value.caption === undefined
+          ? undefined
+          : checkPlainText(
+              value.caption,
+              MAX_IMAGE_CAPTION,
+              [...path, "caption"],
+              issues,
+              "A caption",
+            );
+      if (recordId === undefined || description === undefined) return undefined;
+      if (value.caption !== undefined && caption === undefined) return undefined;
+      return Object.freeze({
+        type: "featured",
+        recordId,
+        description,
+        ...(caption === undefined ? {} : { caption }),
+      });
+    }
     default:
       issues.push(
         issue(
           [...path, "type"],
           "unknown_block",
-          "A block is a heading, text, an image or a list of links.",
+          "A block is a heading, text, an image, a list of links, one of the collection blocks (a search box, browse facets, an item grid, a finding-aid tree, a featured item, recent additions) or one of the theme blocks (a decade bar, a film strip, a departure board, a postcard, a map).",
         ),
       );
       return undefined;
   }
+}
+
+/** A page block placing a global block: `{ type: "global", globalId }`. */
+function checkPlacement(
+  value: Record<string, unknown>,
+  path: (string | number)[],
+  issues: Issue[],
+): GlobalBlockPlacement | undefined {
+  onlyKeys(value, ["type", "globalId"], path, issues);
+  const globalId = value.globalId;
+  if (!isRecordId(globalId)) {
+    issues.push(issue([...path, "globalId"], "invalid_global", "Place a global block by its ID."));
+    return undefined;
+  }
+  return Object.freeze({ type: "global", globalId });
+}
+
+/** One global block `{ id, name, blocks }`, its blocks checked as a page's (never another global block). */
+function checkGlobal(
+  value: unknown,
+  path: (string | number)[],
+  issues: Issue[],
+): GlobalBlock | undefined {
+  if (!isPlainObject(value)) {
+    issues.push(issue(path, "not_an_object", "A global block is { id, name, blocks }."));
+    return undefined;
+  }
+  onlyKeys(value, ["id", "name", "blocks"], path, issues);
+  const id = value.id;
+  if (!isRecordId(id)) {
+    issues.push(issue([...path, "id"], "invalid_id", "A global block's ID is a random UUID."));
+  }
+  const name = checkPlainText(
+    value.name,
+    MAX_GLOBAL_BLOCK_NAME,
+    [...path, "name"],
+    issues,
+    "A global block's name",
+  );
+  const list = value.blocks;
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_GLOBAL_BLOCK_BLOCKS) {
+    issues.push(
+      issue(
+        [...path, "blocks"],
+        "invalid_blocks",
+        `A global block holds 1 to ${String(MAX_GLOBAL_BLOCK_BLOCKS)} blocks.`,
+      ),
+    );
+    return undefined;
+  }
+  const blocks: PageBlock[] = [];
+  list.forEach((b: unknown, i) => {
+    const at = [...path, "blocks", i];
+    if (isPlainObject(b) && b.type === "global") {
+      issues.push(
+        issue([...at, "type"], "nested_global", "A global block can't hold another global block."),
+      );
+      return;
+    }
+    const block = checkBlock(b, at, issues);
+    if (block !== undefined) blocks.push(block);
+  });
+  if (!isRecordId(id) || name === undefined) return undefined;
+  if (blocks.length !== list.length) return undefined;
+  return Object.freeze({ id, name, blocks: Object.freeze(blocks) });
+}
+
+/** A page's popup `{ globalId, title }` (T-088g). */
+function checkPopup(
+  value: unknown,
+  path: (string | number)[],
+  issues: Issue[],
+): PagePopup | undefined {
+  if (!isPlainObject(value)) {
+    issues.push(issue(path, "not_an_object", "A popup is { globalId, title }."));
+    return undefined;
+  }
+  onlyKeys(value, ["globalId", "title"], path, issues);
+  const globalId = value.globalId;
+  if (!isRecordId(globalId)) {
+    issues.push(
+      issue([...path, "globalId"], "invalid_global", "A popup shows a global block, by its ID."),
+    );
+  }
+  const title = checkPlainText(
+    value.title,
+    MAX_POPUP_TITLE,
+    [...path, "title"],
+    issues,
+    "A popup's title",
+  );
+  if (!isRecordId(globalId) || title === undefined) return undefined;
+  return Object.freeze({ globalId, title });
 }
 
 function checkPage(
@@ -304,7 +768,7 @@ function checkPage(
     issues.push(issue(path, "not_an_object", "A page is { id, title, address, blocks }."));
     return undefined;
   }
-  onlyKeys(value, ["id", "title", "address", "blocks"], path, issues);
+  onlyKeys(value, ["id", "title", "address", "blocks", "popup"], path, issues);
   const id = value.id;
   if (!isRecordId(id)) {
     issues.push(issue([...path, "id"], "invalid_id", "A page's ID is a random UUID."));
@@ -322,14 +786,27 @@ function checkPage(
     );
     return undefined;
   }
-  const blocks: PageBlock[] = [];
+  const blocks: SitePageBlock[] = [];
   list.forEach((b: unknown, i) => {
-    const block = checkBlock(b, [...path, "blocks", i], issues);
+    const at = [...path, "blocks", i];
+    const block =
+      isPlainObject(b) && b.type === "global"
+        ? checkPlacement(b, at, issues)
+        : checkBlock(b, at, issues);
     if (block !== undefined) blocks.push(block);
   });
+  const popup =
+    value.popup === undefined ? undefined : checkPopup(value.popup, [...path, "popup"], issues);
   if (!isRecordId(id) || title === undefined || address === undefined) return undefined;
   if (blocks.length !== list.length) return undefined;
-  return Object.freeze({ id, title, address, blocks: Object.freeze(blocks) });
+  if (value.popup !== undefined && popup === undefined) return undefined;
+  return Object.freeze({
+    id,
+    title,
+    address,
+    blocks: Object.freeze(blocks),
+    ...(popup === undefined ? {} : { popup }),
+  });
 }
 
 /** Checks a site's pages (untrusted) and returns a frozen copy, or every problem. Never throws. */
@@ -340,9 +817,55 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
     const data = readPlainData(input, [], LIMITS, readIssues);
     if (data === undefined) return { ok: false, issues: readIssues.items };
     if (!isPlainObject(data)) {
-      return { ok: false, issues: [issue([], "not_an_object", "A site's pages are { pages }.")] };
+      return {
+        ok: false,
+        issues: [issue([], "not_an_object", "A site's pages are { pages, globals }.")],
+      };
     }
-    onlyKeys(data, ["pages"], [], issues);
+    onlyKeys(data, ["pages", "globals"], [], issues);
+    const globalList = data.globals ?? [];
+    if (!Array.isArray(globalList)) {
+      return { ok: false, issues: [issue(["globals"], "not_a_list", '"globals" is a list.')] };
+    }
+    if (globalList.length > MAX_GLOBAL_BLOCKS) {
+      return {
+        ok: false,
+        issues: [
+          issue(
+            ["globals"],
+            "too_many",
+            `A site holds at most ${String(MAX_GLOBAL_BLOCKS)} global blocks.`,
+          ),
+        ],
+      };
+    }
+    const globals: GlobalBlock[] = [];
+    const globalIds = new Set<string>();
+    const globalNames = new Set<string>();
+    globalList.forEach((g: unknown, i) => {
+      const global = checkGlobal(g, ["globals", i], issues);
+      if (global === undefined) return;
+      if (globalIds.has(global.id)) {
+        issues.push(
+          issue(["globals", i, "id"], "duplicate_id", "Two global blocks can't share an ID."),
+        );
+        return;
+      }
+      const nameKey = global.name.toLowerCase();
+      if (globalNames.has(nameKey)) {
+        issues.push(
+          issue(
+            ["globals", i, "name"],
+            "duplicate_name",
+            `Another global block is already named ${global.name}.`,
+          ),
+        );
+        return;
+      }
+      globalIds.add(global.id);
+      globalNames.add(nameKey);
+      globals.push(global);
+    });
     const list = data.pages ?? [];
     if (!Array.isArray(list)) {
       return { ok: false, issues: [issue(["pages"], "not_a_list", '"pages" is a list.')] };
@@ -378,15 +901,28 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
       pages.push(page);
     });
     if (issues.length > 0) return { ok: false, issues };
-    // A link to a page must be to one of these pages.
-    pages.forEach((page, p) => {
-      page.blocks.forEach((block, b) => {
+    // A link to a page must be to one of these pages; a placed global
+    // block must be one of these global blocks.
+    const linksIn = (blocks: readonly SitePageBlock[], at: (string | number)[]) => {
+      blocks.forEach((block, b) => {
+        if (block.type === "global") {
+          if (!globalIds.has(block.globalId)) {
+            issues.push(
+              issue(
+                [...at, b, "globalId"],
+                "unknown_global",
+                "This site has no such global block.",
+              ),
+            );
+          }
+          return;
+        }
         if (block.type !== "links") return;
         block.items.forEach((item, i) => {
           if (item.link.type === "page" && !ids.has(item.link.pageId)) {
             issues.push(
               issue(
-                ["pages", p, "blocks", b, "items", i, "link", "pageId"],
+                [...at, b, "items", i, "link", "pageId"],
                 "unknown_page",
                 "This site has no such page.",
               ),
@@ -394,9 +930,30 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
           }
         });
       });
+    };
+    pages.forEach((page, p) => {
+      linksIn(page.blocks, ["pages", p, "blocks"]);
+      if (page.popup !== undefined && !globalIds.has(page.popup.globalId)) {
+        issues.push(
+          issue(
+            ["pages", p, "popup", "globalId"],
+            "unknown_global",
+            "This site has no such global block.",
+          ),
+        );
+      }
+    });
+    globals.forEach((global, g) => {
+      linksIn(global.blocks, ["globals", g, "blocks"]);
     });
     if (issues.length > 0) return { ok: false, issues };
-    return { ok: true, value: Object.freeze({ pages: Object.freeze(pages) }) };
+    return {
+      ok: true,
+      value: Object.freeze({
+        pages: Object.freeze(pages),
+        ...(globals.length === 0 ? {} : { globals: Object.freeze(globals) }),
+      }),
+    };
   } catch {
     return {
       ok: false,
@@ -424,17 +981,68 @@ export function validateSitePage(input: unknown): Validated<SitePage> {
   }
 }
 
-/** The record IDs the pages use, in images and links (for the service to check they are the organization's). */
+/**
+ * Checks one stored global block (untrusted) on its own, as
+ * `validateSitePages` checks each, for the public pages (T-088f1): its
+ * links to pages aren't looked up. Never throws.
+ */
+export function validateGlobalBlock(input: unknown): Validated<GlobalBlock> {
+  try {
+    const readIssues = new IssueList(20);
+    const data = readPlainData(input, [], LIMITS, readIssues);
+    if (data === undefined) return { ok: false, issues: readIssues.items };
+    const issues: Issue[] = [];
+    const global = checkGlobal(data, [], issues);
+    if (global === undefined || issues.length > 0) return { ok: false, issues };
+    return { ok: true, value: global };
+  } catch {
+    return { ok: false, issues: [issue([], "unreadable", "This global block could not be read.")] };
+  }
+}
+
+/** The IDs of the global blocks a page places, in order, each once. */
+export function placedGlobalIds(page: SitePage): readonly string[] {
+  const ids = new Set<string>();
+  for (const block of page.blocks) if (block.type === "global") ids.add(block.globalId);
+  if (page.popup !== undefined) ids.add(page.popup.globalId);
+  return [...ids];
+}
+
+function recordIdsIn(blocks: readonly SitePageBlock[], ids: Set<string>): void {
+  for (const block of blocks) {
+    if (
+      block.type === "image" ||
+      block.type === "featured" ||
+      block.type === "items" ||
+      block.type === "tree" ||
+      block.type === "postcard"
+    ) {
+      ids.add(block.recordId);
+    }
+    if (block.type === "filmstrip") for (const f of block.frames) ids.add(f.recordId);
+    if (block.type === "map") for (const p of block.places) ids.add(p.recordId);
+    if (block.type === "links") {
+      for (const item of block.items) if (item.link.type === "record") ids.add(item.link.recordId);
+    }
+  }
+}
+
+/**
+ * The record IDs the pages and global blocks use, in images and links (for
+ * the service to check they are the organization's).
+ */
 export function pageRecordIds(pages: SitePages): readonly string[] {
   const ids = new Set<string>();
+  for (const page of pages.pages) recordIdsIn(page.blocks, ids);
+  for (const global of pages.globals ?? []) recordIdsIn(global.blocks, ids);
+  return [...ids];
+}
+
+/** The site media IDs the pages' media blocks show (each must be one of the site's, D-171). */
+export function pageMediaIds(pages: SitePages): readonly string[] {
+  const ids = new Set<string>();
   for (const page of pages.pages) {
-    for (const block of page.blocks) {
-      if (block.type === "image") ids.add(block.recordId);
-      if (block.type === "links") {
-        for (const item of block.items)
-          if (item.link.type === "record") ids.add(item.link.recordId);
-      }
-    }
+    for (const block of page.blocks) if (block.type === "media") ids.add(block.mediaId);
   }
   return [...ids];
 }
@@ -471,11 +1079,12 @@ export function legalPagesAmong(addresses: Iterable<string>): readonly LegalPage
   return LEGAL_PAGES.filter((l) => have.has(l.address));
 }
 
-/** The page IDs the pages' links blocks link to (each must be one of the site's pages). */
+/** The page IDs the pages' and global blocks' links blocks link to (each must be one of the site's pages). */
 export function pageLinkIds(pages: SitePages): readonly string[] {
   const ids = new Set<string>();
-  for (const page of pages.pages) {
-    for (const block of page.blocks) {
+  const blockLists = [...pages.pages, ...(pages.globals ?? [])].map((p) => p.blocks);
+  for (const blocks of blockLists) {
+    for (const block of blocks) {
       if (block.type !== "links") continue;
       for (const item of block.items) if (item.link.type === "page") ids.add(item.link.pageId);
     }

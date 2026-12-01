@@ -97,6 +97,8 @@ const ALL_TABLES = [
   "site_passwords",
   "site_public_access",
   "site_public_access_events",
+  "site_redirects",
+  "site_search_settings",
   "site_themes",
   "site_visitor_unlocks",
   "sites",

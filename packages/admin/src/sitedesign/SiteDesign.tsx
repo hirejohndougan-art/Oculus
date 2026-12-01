@@ -1,5 +1,5 @@
 /**
- * A site's Design (T-084a, D-025, D-132, D-135, D-138): one page with six
+ * A site's Design (T-084a, D-025, D-132, D-135, D-138): one page with seven
  * tabs, for the site's managers and system managers (the server decides:
  * anyone else's `GET /api/sites/:id/theme` is 404, and the page says so).
  *
@@ -15,12 +15,22 @@
  *   saved as a draft (`PUT /api/sites/:id/design/menus`); MenusTab.tsx.
  * - **Pages** (T-084d2, D-161): the site's own pages, from blocks, saved as
  *   a draft (`PUT /api/sites/:id/design/pages`); PagesTab.tsx.
- * - **Page templates** (T-084e): each kind of page's layout.
+ * - **Page templates** (T-084e): each kind of page's layout; and which of
+ *   each record template's public fields the site shows (T-082c, D-164),
+ *   saved as a draft (`PUT /api/sites/:id/design/field-display`);
+ *   FieldDisplay.tsx.
  * - **Headers and Footers** (T-084f1, D-161): the site's one header and
  *   one footer as blocks, saved as a draft; HeadersFootersTab.tsx.
  * - **The edit bar** (T-087a, D-166): "View the site with the edit bar"
  *   opens the public site in a new tab with the bar; its Edit page comes
  *   back to the Pages tab with that page open (`?page=<id>`); OpenSite.tsx.
+ * - **Redirects** (T-088a, D-167): old links sent on to new addresses on
+ *   the site, live as soon as saved (not drafted); RedirectsTab.tsx.
+ * - **Search and sharing** (T-088c3, D-169): whether search engines are
+ *   asked not to list the site, and its description; saved live, not
+ *   drafted; SearchTab.tsx.
+ * - **Media** (T-088e3, D-171): the site's own images, added, described and
+ *   removed at once (files, like the logo, aren't drafted); MediaTab.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
  *   the live settings; a bar above the tabs says what isn't published yet
@@ -48,6 +58,10 @@ import { StarterThemes } from "./StarterThemes";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
 import { OpenSiteButton } from "./OpenSite";
+import { FieldDisplay, siteFieldDisplayKey } from "./FieldDisplay";
+import { RedirectsTab } from "./RedirectsTab";
+import { SearchTab } from "./SearchTab";
+import { MediaTab } from "./MediaTab";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -78,6 +92,9 @@ export const TABS = [
   { path: "theme-settings", label: "Theme settings" },
   { path: "page-templates", label: "Page templates" },
   { path: "headers-footers", label: "Headers and Footers" },
+  { path: "redirects", label: "Redirects" },
+  { path: "search", label: "Search and sharing" },
+  { path: "media", label: "Media" },
 ] as const;
 
 export function siteThemeKey(siteId: string) {
@@ -175,14 +192,23 @@ export function SiteDesign() {
         />
       ) : known.path === "menus" ? (
         <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={linkPages} />
+      ) : known.path === "search" ? (
+        <SearchTab siteId={siteId} />
       ) : known.path === "pages" ? (
         <PagesTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
       ) : known.path === "page-templates" ? (
-        <PageTemplatesTab
-          siteId={siteId}
-          current={drafts.data.draft.theme?.settings ?? theme.data.settings}
-          draft={drafts.data.draft.theme?.settings ?? null}
-        />
+        <>
+          <PageTemplatesTab
+            siteId={siteId}
+            current={drafts.data.draft.theme?.settings ?? theme.data.settings}
+            draft={drafts.data.draft.theme?.settings ?? null}
+          />
+          <FieldDisplay siteId={siteId} draft={drafts.data.draft.fieldDisplay ?? null} />
+        </>
+      ) : known.path === "redirects" ? (
+        <RedirectsTab siteId={siteId} />
+      ) : known.path === "media" ? (
+        <MediaTab siteId={siteId} />
       ) : (
         <HeadersFootersTab
           siteId={siteId}
@@ -237,6 +263,7 @@ const PART_NAMES: Readonly<Record<string, string>> = {
   menus: "the menus",
   pages: "the pages",
   header_footer: "the header and footer",
+  page_templates: "the fields shown",
 };
 
 /** Says what is waiting to be published, and publishes or discards it. */
@@ -252,6 +279,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     await queries.invalidateQueries({ queryKey: siteMenusKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: sitePagesKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: siteHeaderFooterKey(props.siteId) });
+    await queries.invalidateQueries({ queryKey: siteFieldDisplayKey(props.siteId) });
   };
   const publish = useMutation({
     mutationFn: (confirm?: Confirmation["confirm"]) =>
@@ -293,6 +321,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     ...((props.draft.menus ?? null) === null ? [] : ["menus"]),
     ...((props.draft.pages ?? null) === null ? [] : ["pages"]),
     ...((props.draft.headerFooter ?? null) === null ? [] : ["header_footer"]),
+    ...((props.draft.fieldDisplay ?? null) === null ? [] : ["page_templates"]),
   ];
   return (
     <div aria-live="polite">

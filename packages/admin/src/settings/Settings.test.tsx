@@ -302,6 +302,36 @@ describe("sign-in rules", () => {
     expect(sent.filter((s) => s.method === "PUT")[1]?.headers["if-match"]).toBe('"v1"');
   });
 
+  it("sends the map provider back as it was read (T-086b1), never dropping it", async () => {
+    const mapTiles = {
+      template: "https://tiles.example.org/{z}/{x}/{y}.png",
+      attribution: "© Invented Maps",
+      maxZoom: 18,
+    };
+    const sent = server({
+      "GET /api/system-settings": [
+        200,
+        {
+          settings: { sessionIdleMinutes: 240, sessionAbsoluteMinutes: 720, mapTiles },
+          version: 3,
+        },
+      ],
+      "PUT /api/system-settings": (s) => [
+        200,
+        { settings: (s.body as { settings: unknown }).settings, version: 4 },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sign-in");
+    await user.click(await screen.findByRole("button", { name: "Save sign-in rules" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
+    });
+    expect(sent.find((s) => s.method === "PUT")?.body).toEqual({
+      settings: { sessionIdleMinutes: 240, sessionAbsoluteMinutes: 720, mapTiles },
+    });
+  });
+
   it("an edit made on an old copy says so and offers the latest", async () => {
     server({ "PUT /api/system-settings": [412, { error: "version_conflict", issues: [] }] });
     const user = userEvent.setup();
@@ -846,5 +876,65 @@ describe("saving a template needs a recent sign-in (S-060a)", () => {
     expect(puts).toHaveLength(2);
     expect(puts[1]?.body).toEqual(puts[0]?.body);
     expect(puts[1]?.headers["if-match"]).toBe('"v3"');
+  });
+});
+
+describe("maps (T-086b2)", () => {
+  const base = { sessionIdleMinutes: 240, sessionAbsoluteMinutes: 720 };
+  function mapServer(settings: Record<string, unknown>) {
+    return server({
+      "GET /api/system-settings": [200, { settings, version: 2 }],
+      "PUT /api/system-settings": (s) => [
+        200,
+        { settings: (s.body as { settings: unknown }).settings, version: 3 },
+      ],
+    });
+  }
+
+  it("sets another provider, keeping the sign-in rules as they were read", async () => {
+    const sent = mapServer(base);
+    const user = userEvent.setup();
+    renderAt("/settings/maps");
+    expect(await screen.findByText(/OpenStreetMap's own tile servers/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Map tiles/ }));
+    await user.click(await screen.findByRole("option", { name: "Another provider" }));
+    await user.type(
+      screen.getByRole("textbox", { name: /Tile address/ }),
+      "https://tiles.example.org/{{z}/{{x}/{{y}.png",
+    );
+    await user.type(screen.getByRole("textbox", { name: /Credit shown/ }), "© Invented Maps");
+    const zoom = screen.getByRole("textbox", { name: /Closest zoom/ });
+    await user.clear(zoom);
+    await user.type(zoom, "18");
+    await user.click(screen.getByRole("button", { name: "Save map settings" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.headers["if-match"]).toBe('"v2"');
+    expect(put?.body).toEqual({
+      settings: {
+        ...base,
+        mapTiles: {
+          template: "https://tiles.example.org/{z}/{x}/{y}.png",
+          attribution: "© Invented Maps",
+          maxZoom: 18,
+        },
+      },
+    });
+  });
+
+  it("turns maps off with null, and back to the default by leaving the key out", async () => {
+    const sent = mapServer({ ...base, mapTiles: null });
+    const user = userEvent.setup();
+    renderAt("/settings/maps");
+    await user.click(await screen.findByRole("button", { name: /Map tiles/ }));
+    expect(screen.getByRole("option", { name: "No maps" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    await user.click(screen.getByRole("option", { name: "OpenStreetMap (the default)" }));
+    await user.click(screen.getByRole("button", { name: "Save map settings" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
+    });
+    expect(sent.find((s) => s.method === "PUT")?.body).toEqual({ settings: base });
   });
 });
