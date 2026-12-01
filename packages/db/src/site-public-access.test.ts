@@ -8,6 +8,7 @@
 // invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  VISITOR_UNLOCK_SECONDS,
   hashPassword,
   hashVisitorToken,
   newOrganizationId,
@@ -302,6 +303,29 @@ describe("a visitor unlocking a site", () => {
           SELECT 1 FROM public.sign_in_throttles WHERE key = ${siteThrottlePublicKey(s.siteId)}`),
       ).toEqual([]);
     }
+  });
+
+  it("unlocks every time: the unlock's end is exactly seven days from its start", async () => {
+    // The end was once worked out from a second reading of the clock, a
+    // moment after the row's start, and the table's check refused it now
+    // and then (found by the merge train's gate).
+    const where = await place();
+    await givePassword(where.organizationId, where.siteId);
+    await setAccess(where, "password");
+    for (let i = 0; i < 25; i++) {
+      const unlocked = await unlockSiteForVisitor(db, {
+        ...where,
+        password: SITE_PASSWORD,
+        address: address(),
+      });
+      expect(unlocked.ok).toBe(true);
+    }
+    expect(
+      await db.rows(sql`
+        SELECT 1 FROM public.site_visitor_unlocks
+        WHERE site_id = ${where.siteId}::uuid
+          AND expires_at <> created_at + make_interval(secs => ${VISITOR_UNLOCK_SECONDS})`),
+    ).toEqual([]);
   });
 
   it("makes an address wait after five wrong tries, without touching staff's counter", async () => {
