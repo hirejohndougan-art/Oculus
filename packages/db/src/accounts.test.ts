@@ -9,6 +9,9 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  MAX_CONCURRENT_HASHES,
+  MAX_QUEUED_HASHES,
+  hashPassword,
   newInvitationToken,
   newOrganizationId,
   passwordWorkCount,
@@ -332,7 +335,8 @@ describe("invitations", () => {
     });
     const user = await db.rows<{ password_hash: string; system_admin: boolean }>(sql`
       SELECT password_hash, system_admin FROM public.users WHERE id = ${userId}::uuid`);
-    expect(user[0]?.password_hash).toMatch(/^\$scrypt\$ln=14,r=8,p=5\$/);
+    // Argon2id since U-004 (D-202).
+    expect(user[0]?.password_hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
     expect(user[0]?.system_admin).toBe(false);
   });
 
@@ -1141,6 +1145,75 @@ describe("known addresses: strangers can't keep anyone out where they sign in (S
     return rows[0];
   }
 
+  it("gives a try never checked (busy) back on the known address's counter, its time too (S-114)", async () => {
+    await ready();
+    const org = await organization();
+    const someone = await member(org);
+    const home = source();
+    expect(
+      await signInWhole({ email: someone.email, password: PASSWORD, source: home }),
+    ).toMatchObject({ ok: true });
+    // Three wrong passwords came from home; the last 40 minutes ago.
+    const account = throttleAccountKey(someone.email);
+    await db.execute(sql`
+      UPDATE public.sign_in_known_sources
+      SET failures = 3, last_failure_at = clock_timestamp() - interval '40 minutes'
+      WHERE account_key = ${account} AND source_key = ${throttleSourceKey(home)}`);
+    const known = async () => {
+      const [row] = await db.rows<{ failures: number; last: string | null }>(sql`
+        SELECT failures, last_failure_at::text AS last FROM public.sign_in_known_sources
+        WHERE account_key = ${account} AND source_key = ${throttleSourceKey(home)}`);
+      return row;
+    };
+    const before = await known();
+    // The password queue fills the moment the try has been counted (the
+    // counting transaction starts with a statement, not a read).
+    let flood: Promise<string>[] | undefined;
+    let countedAt: { failures: number; last: string | null } | undefined;
+    const busyAfterCounting: Database = {
+      rows: (query) => db.rows(query),
+      execute: (query) => db.execute(query),
+      close: () => db.close(),
+      transaction: async (work) => {
+        const seen = { first: true, counting: false };
+        const result = await db.transaction((tx) =>
+          work({
+            rows: (query) => {
+              seen.first = false;
+              return tx.rows(query);
+            },
+            execute: (query) => {
+              if (seen.first) seen.counting = true;
+              seen.first = false;
+              return tx.execute(query);
+            },
+          }),
+        );
+        if (seen.counting && flood === undefined) {
+          countedAt = await known();
+          flood = Array.from({ length: MAX_CONCURRENT_HASHES + MAX_QUEUED_HASHES }, () =>
+            hashPassword("filling the queue for a test"),
+          );
+        }
+        return result;
+      },
+    };
+    const r = await signIn(busyAfterCounting, {
+      email: someone.email,
+      password: PASSWORD,
+      source: home,
+    });
+    expect(r).toMatchObject({ ok: false, code: "busy" });
+    await Promise.all(flood ?? []);
+    // The try was counted on the known address's counter and stamped it...
+    expect(countedAt?.failures).toBe(4);
+    expect(countedAt?.last).not.toBe(before?.last);
+    // ...and is taken off again, the time with it.
+    const after = await known();
+    expect(after?.failures).toBe(3);
+    expect(after?.last?.slice(0, 19)).toBe(before?.last?.slice(0, 19));
+  }, 120_000);
+
   /** The account counter at its longest wait, just now, as a stranger guessing once per wait leaves it. */
   async function heldByStranger(address: string): Promise<void> {
     await signIn(db, { email: address, password: "stranger guess", source: source() });
@@ -1873,6 +1946,66 @@ describe("passwords at sign-in", () => {
         WHERE id = ${person.userId}::uuid`);
       await db.execute(sql`ALTER TABLE public.users ADD CONSTRAINT users_password_hash_check
         CHECK (public.password_hash_ok(password_hash))`);
+    }
+  });
+
+  it("moves a person with a scrypt hash from before U-004 to Argon2id at their next right sign-in (D-202)", async () => {
+    await ready();
+    const org = await organization();
+    const person = await member(org);
+    const { scrypt } = await import("node:crypto");
+    const salt = Buffer.alloc(16, 6);
+    const key = await new Promise<Buffer>((resolve, reject) => {
+      scrypt(PASSWORD, salt, 32, { N: 2 ** 14, r: 8, p: 5, maxmem: 64 * 1024 * 1024 }, (e, k) => {
+        if (e) reject(e);
+        else resolve(k);
+      });
+    });
+    const b64 = (b: Buffer) => b.toString("base64").replace(/=+$/, "");
+    const legacy = `$scrypt$ln=14,r=8,p=5$${b64(salt)}$${b64(key)}`;
+    // The database still stores the one scrypt setting every older hash has.
+    await db.execute(
+      sql`UPDATE public.users SET password_hash = ${legacy} WHERE id = ${person.userId}::uuid`,
+    );
+    const stored = async () =>
+      (
+        await db.rows<{ h: string }>(sql`
+          SELECT password_hash AS h FROM public.users WHERE id = ${person.userId}::uuid`)
+      )[0]?.h;
+    // A wrong password changes nothing, at the cost of anyone's failure.
+    const before = passwordWorkCount();
+    expect(
+      await signIn(db, { email: person.email, password: "not the password", source: source() }),
+    ).toEqual(INVALID_CREDENTIALS);
+    expect(passwordWorkCount() - before).toBe(1);
+    expect(await stored()).toBe(legacy);
+    // The right one signs in and leaves an Argon2id hash in its place.
+    expect(
+      await signIn(db, { email: person.email, password: PASSWORD, source: source() }),
+    ).toMatchObject({ ok: true, userId: person.userId });
+    const now = await stored();
+    expect(now).toMatch(
+      /^\$argon2id\$v=19\$m=19456,t=2,p=1\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}$/,
+    );
+    // ... which works next time, and isn't replaced again.
+    expect(
+      await signIn(db, { email: person.email, password: PASSWORD, source: source() }),
+    ).toMatchObject({ ok: true });
+    expect(await stored()).toBe(now);
+    // No way back: the database refuses a downgrade to other scrypt
+    // settings or another Argon2 form, as it refuses any other hash.
+    for (const bad of [
+      legacy.replace("ln=14", "ln=10"),
+      (now ?? "").replace("$argon2id$", "$argon2i$"),
+      (now ?? "").replace("m=19456", "m=8"),
+      (now ?? "").replace("t=2", "t=1"),
+      (now ?? "").slice(0, -1),
+    ]) {
+      await expect(
+        db.execute(
+          sql`UPDATE public.users SET password_hash = ${bad} WHERE id = ${person.userId}::uuid`,
+        ),
+      ).rejects.toMatchObject({ code: "23514" });
     }
   });
 

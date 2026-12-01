@@ -72,21 +72,28 @@
  *   to go back to; the right one sets `__Host-oculus_visitor` (7 days) and
  *   answers `303` to `safeReturnPath`; otherwise the password page says why.
  */
+import { createHash } from "node:crypto";
 import {
+  DEED_FORM_LIMITS,
+  normalizeEmail,
   VISITOR_UNLOCK_SECONDS,
+  cleanFileName,
   contrastReport,
   isRecordId,
   DEFAULT_STARTER_THEME_KEY,
   effectiveTheme,
   starterTheme,
+  FORM_FIELDS,
   isPageAddress,
   noticeRunning,
   legalPagesAmong,
   redirectFromPath,
   redirectTarget,
+  pageForm,
   validateSiteHeaderFooter,
   validateSiteMenus,
   validateGlobalBlock,
+  validateExhibit,
   validateSitePage,
   DEFAULT_MAP_TILES,
   MAP_WIDTH,
@@ -100,6 +107,11 @@ import {
   validateMapTiles,
   type MapPoint,
   type MapTiles,
+  validateNewsPost,
+  validateSiteEvent,
+  isNewsSlug,
+  type NewsPost,
+  type SiteEvent,
   validateTheme,
   validateThemeAdjustments,
   validateSiteSearchSettings,
@@ -115,6 +127,7 @@ import {
   type ThemeFont,
 } from "@oculus/core";
 import {
+  DEED_FORM_FILE_MAX_BYTES,
   MAX_PUBLIC_SEARCH_OFFSET,
   MAX_PUBLIC_SEARCH_QUERY,
   facetsOfSearch,
@@ -139,6 +152,10 @@ import {
   type PublicSearchFilters,
   type SearchFacets,
   readPublicSiteRedirect,
+  readPublicEvent,
+  readPublicEvents,
+  readPublicNews,
+  readPublicNewsPost,
   type Database,
   type PublicSiteLook,
   type ShownRecord,
@@ -150,14 +167,41 @@ import {
 } from "@oculus/db";
 import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
-import { shownScanState, type FileStore } from "@oculus/service";
+import {
+  DEED_FORM_ACTOR,
+  shownScanState,
+  PUBLIC_FORM_ACTOR,
+  type FileStore,
+  type RecordService,
+  type ServiceContext,
+} from "@oculus/service";
 import { StreamCounter } from "./download-limits.js";
+import {
+  FormSeal,
+  answersFromForm,
+  deedFormPage,
+  deedReceivedPage,
+  deedHandBackPage,
+  signScriptPath,
+  type DeedFormState,
+} from "./deed-form-page.js";
+import {
+  APPROVED_WORDINGS,
+  DEED_FORM_WORDINGS,
+  deedFormWords,
+  fileProblemWords,
+  problemWords,
+  type DeedFormWords,
+} from "./deed-form-words.js";
+import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
+import { ZOOM_SCRIPT } from "./zoom-script.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
 import {
   html,
   pageBodyWith,
   pageReply,
+  scriptAsset,
   wantsPage,
   redirectReply,
   type PageReply,
@@ -170,6 +214,7 @@ import {
   publicFileServed,
   ReadSlots,
   PUBLIC_POOL_SIZE,
+  type PublicImageService,
   type PublicItemView,
   type PublicPageHooks,
 } from "./public-api.js";
@@ -182,9 +227,32 @@ import {
   type PublicFonts,
 } from "./public-fonts.js";
 import type { PublicSite } from "./public-sites.js";
+import {
+  FORM_LIMITS,
+  FormCounter,
+  SubmissionSeal,
+  answersFromPost,
+  formHtml,
+  formSentPage,
+  type FormState,
+} from "./site-form-page.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
+import type { DeedCopyMailInput } from "./mail-messages.js";
+
+/** The drawing pad's script, made once. */
+const SIGN_ASSET = scriptAsset(SIGN_SCRIPT);
+/** The script in every other language there is wording for (T-089), by language. */
+const SIGN_ASSETS: Readonly<Record<string, ReturnType<typeof scriptAsset>>> = Object.freeze(
+  Object.fromEntries(
+    Object.entries(DEED_FORM_WORDINGS)
+      .filter(([language]) => language !== "en")
+      .map(([language, words]) => [language, scriptAsset(signScript(words.script))]),
+  ),
+);
+/** The item page's deep zoom (T-058d, D-163), made once. */
+const ZOOM_ASSET = scriptAsset(ZOOM_SCRIPT);
 
 /** A link as a public page draws it: its label and where it goes on (or off) the site. */
 export interface DrawnLink {
@@ -501,7 +569,7 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.no
   if (!theme.ok || !adjustments.ok) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const effective = effectiveTheme(theme.value, adjustments.value);
   // Never drawn below the contrast minimum, whatever was stored.
-  if (contrastReport(effective.colors).problems.length > 0) {
+  if (contrastReport(effective.colors, theme.value.header.style).problems.length > 0) {
     return Object.freeze({ ...DEFAULT_LOOK, ...base });
   }
   return Object.freeze({
@@ -526,6 +594,11 @@ const px = (value: number, min: number, max: number): string => {
   if (!Number.isInteger(value) || value < min || value > max) throw new Error("not a size");
   return `${String(value)}px`;
 };
+
+/** The admin server's `lookCacheMs` (S-113): a page with its stylesheet and logo is one read of the look. */
+export const PUBLIC_LOOK_CACHE_MS = 2_000;
+/** The longest a look may be kept: a change always shows within this long. */
+export const MAX_LOOK_CACHE_MS = 10_000;
 
 /** The site's stylesheet, from checked values only (never text a person typed). */
 export function siteCss(look: Look): string {
@@ -555,7 +628,10 @@ export function siteCss(look: Look): string {
     `code,pre{font-family:${font(look.fonts.mono)}}`,
     `.skip{position:absolute;left:-10000px;top:0;background:${color(c.accent)};color:${color(c.onAccent)};padding:${unit(0.5)}}`,
     ".skip:focus{left:0;z-index:1}",
-    `.site-header{background:${color(c.headerBackground)};color:${color(c.headerText)};padding:${unit(1)} ${unit(1.25)};border-bottom:${rule(look.header.rule)} ${color(c.border)};display:flex;gap:${unit(1)};align-items:center;${look.header.style === "centered" ? "justify-content:center;text-align:center" : ""}}`,
+    // `bar` draws the header on its own colour; `plain` on the page's (S-117;
+    // its text is checked on `page` for that style only); `centered` centres
+    // it; `sidebar` puts it beside the content on wide screens (below).
+    `.site-header{background:${look.header.style === "plain" ? "transparent" : color(c.headerBackground)};color:${color(c.headerText)};padding:${unit(1)} ${unit(1.25)};border-bottom:${rule(look.header.rule)} ${color(c.border)};display:flex;gap:${unit(1)};align-items:center;${look.header.style === "centered" ? "justify-content:center;text-align:center" : ""}}`,
     `.site-header a{color:${color(c.headerTitle)};text-decoration:none;font-family:${font(look.fonts.heading)};font-size:1.4rem;font-weight:${weight(look.text.headingWeight)}}`,
     ".site-logo{max-height:3.5rem;width:auto;height:auto}",
     `main{max-width:62rem;margin:0 auto;padding:${unit(2)} ${unit(1.25)}}`,
@@ -565,6 +641,9 @@ export function siteCss(look: Look): string {
     `.site-footer a{color:${color(c.footerText)}}`,
     ".site-header{flex-wrap:wrap}.site-header .site-blocks{flex-basis:100%}",
     `.site-blocks p{margin:${unit(0.25)} 0}`,
+    // News and events lists (T-088j2).
+    `.news-list{list-style:none;padding:0}.news-list li{margin:0 0 ${unit(1.25)}}.news-list h2{margin:0 0 ${unit(0.25)}}`,
+    `.pager{display:flex;gap:${unit(1.25)};margin-top:${unit(1.25)}}`,
     // The dated notice (T-088b): the text colour on the surface, a pair the contrast check holds at 4.5:1.
     `.site-notice{background:${color(c.surface)};color:${color(c.text)};border-bottom:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.highlight)};padding:${unit(0.5)} ${unit(1.25)};font-weight:600}`,
     ".site-notice p{margin:0;max-width:62rem}",
@@ -591,12 +670,29 @@ export function siteCss(look: Look): string {
     // A page's popup (T-088g): a box at the foot of the window, never over the whole page.
     `.site-popup{position:fixed;inset:auto ${unit(1)} ${unit(1)} auto;max-width:min(28rem,calc(100vw - 2rem));max-height:60vh;overflow:auto;margin:0;background:${color(c.surface)};color:${color(c.text)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
     `.site-popup h2{margin-top:0;font-size:1.2rem}`,
+    `.site-popup .popup-note{font-size:0.85rem;margin:${unit(0.75)} 0}`,
+    `.site-popup form{margin:0}`,
     `.site-popup button{font:inherit;padding:${unit(0.5)} ${unit(1)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
+    // Exhibits (T-088i1).
+    `.exhibit-of{color:${color(c.muted)}}.exhibit-menu,.exhibit-pager{margin:${unit(1.5)} 0}`,
+    `.exhibit-pager{display:flex;flex-wrap:wrap;justify-content:space-between;gap:${unit(1)}}`,
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
     `.item-body{display:grid;gap:${unit(1.5)}}`,
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
     `dl.fields{margin:0}dl.fields dt{font-weight:700;margin-top:${unit(0.75)}}dl.fields dd{margin:0}`,
     `.files{padding-left:${unit(1.25)}}`,
+    // The item page's images and their deep zoom (T-058d, D-163).
+    `.item-images{display:grid;gap:${unit(1.5)};margin-bottom:${unit(1.5)}}`,
+    "figure.zoom{margin:0}",
+    "figure.zoom>img{display:block;max-width:100%;height:auto}",
+    `figure.zoom figcaption{margin-top:${unit(0.5)}}`,
+    `.zoom-view{position:relative;overflow:hidden;width:100%;height:min(70vh,40rem);background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};touch-action:pan-y;cursor:grab;user-select:none}`,
+    ".zoom-view.zoomed{touch-action:none}",
+    `.zoom-view:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
+    ".zoom-under,.zoom-tile{position:absolute;max-width:none;pointer-events:none}",
+    ".zoom-layer{position:absolute;inset:0}",
+    `.zoom-tools{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:center;margin-top:${unit(0.5)}}`,
+    "@media (prefers-reduced-motion:no-preference){.zoom-tile{transition:opacity .15s}}",
     // Contents of an archival unit (T-080c): a list, a grid or a tree.
     `.contents.grid{list-style:none;padding:0;display:grid;gap:${unit(0.75)};grid-template-columns:repeat(auto-fill,minmax(14rem,1fr))}`,
     `.contents.grid li{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.75)}}`,
@@ -620,6 +716,51 @@ export function siteCss(look: Look): string {
     `.editor-bar a,.editor-bar button{color:${color(c.onAccent)};text-decoration:underline;font:inherit}`,
     `.editor-bar button{background:transparent;border:1px solid ${color(c.onAccent)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.125)} ${unit(0.5)};cursor:pointer}`,
     `.editor-bar a:focus-visible,.editor-bar button:focus-visible{outline:3px solid ${color(c.onAccent)};outline-offset:2px}`,
+    // Forms on a site's pages (T-088h2): the theme's checked input colours.
+    `.site-form{margin:${unit(1.25)} 0}.form-field{margin:0 0 ${unit(1)}}`,
+    `.form-field label{display:block;font-weight:700;margin-bottom:${unit(0.25)}}`,
+    `.form-field input,.form-field textarea{box-sizing:border-box;width:100%;max-width:40rem;font:inherit;color:${color(c.text)};background:${color(c.inputBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)}}`,
+    `.form-field input:focus-visible,.form-field textarea:focus-visible,.site-form button:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
+    `.site-form button{font:inherit;background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)} ${unit(1.25)};cursor:pointer}`,
+    `.problem{font-weight:700;border-left:4px solid ${color(c.accent)};padding-left:${unit(0.5)};margin:${unit(0.25)} 0}`,
+    ".trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}",
+    // The deed of gift form (T-067c1): fields, problems beside them, and the honeypot out of sight.
+    `.field{margin:${unit(1)} 0}.field label,.field legend{display:block;font-weight:700}`,
+    `.field input[type=text],.field input[type=email],.field input[type=tel],.field input[type=date],.field textarea,.items input{width:100%;max-width:40rem;box-sizing:border-box;padding:${unit(0.4)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};background:${color(c.inputBackground)};color:${color(c.text)};border-radius:${px(look.shape.corner, 0, 12)}}`,
+    // The signature pad (T-067c2a): as wide as the fields, never wider than the screen; drawing doesn't scroll.
+    `.sign-pad{display:block;width:100%;max-width:40rem;height:auto;aspect-ratio:10/3;box-sizing:border-box;touch-action:none;background:${color(c.inputBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)};margin:${unit(0.5)} 0}`,
+    // Steps and the language choice (T-067c2b).
+    `.step{margin:${unit(1)} 0}.step-count{font-weight:700}.step-nav{display:flex;gap:${unit(0.75)};margin-top:${unit(1)}}`,
+    `.languages ul{list-style:none;margin:0 0 ${unit(1)};padding:0;display:flex;flex-wrap:wrap;gap:${unit(1)}}.languages [aria-current]{font-weight:700;text-decoration:none}`,
+    "[hidden]{display:none!important}",
+    // Files sent with the form (T-067c2c2).
+    `.files input[type=file]{display:block;margin:${unit(0.5)} 0}.file-list{margin:${unit(0.5)} 0;padding-left:${unit(1.25)}}.file-list button{margin-left:${unit(0.5)};padding:${unit(0.2)} ${unit(0.6)}}.file-status{min-height:1.6em}`,
+    // Focus rings where the page colours aren't behind them (S-113): `accent`
+    // is never checked against the header or the footer, so a theme whose
+    // header is its accent colour hid the ring (WCAG 2.4.7, 1.4.11). Each is
+    // drawn in the text colour D-132's pairs already check on that ground.
+    // On the page and on panels the ring is the text colour (T-077a): checked
+    // at 4.5:1 on both and on a box's own background, where `accent` (a
+    // brand's colour, often bright) is checked against none of them.
+    `a:focus-visible,input:focus-visible,button:focus-visible{outline-color:${color(c.text)}}`,
+    `.site-header a:focus-visible{outline-color:${color(c.headerTitle)}}`,
+    // The sidebar header (S-117): a column beside the content from 48rem up.
+    // The page's order is unchanged (header, main, footer), so keyboards and
+    // screen readers read it as a bar would be read; only the grid moves it
+    // (on `.site-shell`, which holds the three; the notice and the edit bar
+    // stay above it, full width). Below 48rem it stays the bar above.
+    ...(look.header.style === "sidebar"
+      ? [
+          `@media (min-width:48rem){body.header-sidebar .site-shell{display:grid;min-height:100vh;grid-template-columns:16rem minmax(0,1fr);grid-template-rows:1fr auto;grid-template-areas:"header main" "header footer"}.header-sidebar .site-header{grid-area:header;flex-direction:column;align-items:flex-start;align-self:stretch;border-bottom:0;border-right:${rule(look.header.rule)} ${color(c.border)}}.header-sidebar main{grid-area:main;width:100%;box-sizing:border-box}.header-sidebar .site-footer{grid-area:footer}}`,
+        ]
+      : []),
+    `.site-footer a:focus-visible{outline-color:${color(c.footerText)}}`,
+    // The theme's shadow on what is drawn as a box (S-113): none, soft or offset.
+    ...(look.shape.shadow === "soft"
+      ? [".panel,.contents.grid li{box-shadow:0 1px 3px rgba(0,0,0,0.2)}"]
+      : look.shape.shadow === "offset"
+        ? [`.panel,.contents.grid li{box-shadow:4px 4px 0 ${color(c.border)}}`]
+        : []),
     "",
   ].join("\n");
 }
@@ -634,6 +775,14 @@ function nav(name: string, links: readonly DrawnLink[] | undefined): SafeHtml | 
   </nav>`;
 }
 
+/** The picture a page is shared with (T-088c4b): `og:image` and its size and text. */
+export interface SharedImage {
+  readonly url: string;
+  readonly width: number;
+  readonly height: number;
+  readonly alt: string;
+}
+
 /** A whole page on the site's layout. */
 export function layout(
   look: Look,
@@ -645,7 +794,20 @@ export function layout(
      * (canonical and `og:url`), and a description of its own (else the
      * site's).
      */
-    readonly share?: { readonly url?: string; readonly description?: string };
+    readonly share?: {
+      readonly url?: string;
+      readonly description?: string;
+      /**
+       * The picture shown when the page is shared (T-088c4b, D-169): an
+       * absolute address on the site's own host, its size and its text
+       * description. Only an item page's own public picture.
+       */
+      readonly image?: SharedImage;
+    };
+    /** The language of the page's own wording (T-089); English when left out. */
+    readonly lang?: string;
+    /** The skip link's words in that language. */
+    readonly skip?: string;
   },
 ): SafeHtml {
   const search = look.search ?? DEFAULT_SITE_SEARCH;
@@ -658,7 +820,16 @@ export function layout(
     <meta property="og:title" content="${page.title}" />
     <meta property="og:type" content="website" />
     ${url === undefined ? "" : html`<meta property="og:url" content="${url}" />`}
-    ${description === "" ? "" : html`<meta property="og:description" content="${description}" />`}`;
+    ${description === "" ? "" : html`<meta property="og:description" content="${description}" />`}
+    ${
+      page.share?.image === undefined
+        ? ""
+        : html`<meta property="og:image" content="${page.share.image.url}" />
+            <meta property="og:image:type" content="image/jpeg" />
+            <meta property="og:image:width" content="${page.share.image.width}" />
+            <meta property="og:image:height" content="${page.share.image.height}" />
+            <meta property="og:image:alt" content="${page.share.image.alt}" />`
+    }`;
   const logo =
     look.logo === undefined
       ? ""
@@ -670,7 +841,7 @@ export function layout(
           height="${look.logo.height}"
         />`;
   return html`<!doctype html>
-    <html lang="en">
+    <html lang="${page.lang ?? "en"}">
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -678,8 +849,8 @@ export function layout(
         ${head}
         <link rel="stylesheet" href="/site.css" />
       </head>
-      <body>
-        <a class="skip" href="#main">Skip to the main content</a>
+      <body class="header-${look.header.style}">
+        <a class="skip" href="#main">${page.skip ?? "Skip to the main content"}</a>
         <!--oculus-editor-bar-->
         ${
           look.notice === undefined
@@ -688,16 +859,18 @@ export function layout(
                 <p>${look.notice}</p>
               </aside>`
         }
-        <header class="site-header" role="banner">
-          ${logo}<a href="/">${look.siteName}</a>${nav("Main", look.menus?.main)}
-          ${blocksHtml(look.headerFooter?.header)}
-        </header>
-        <main id="main" tabindex="-1">${page.main}</main>
-        <footer class="site-footer" role="contentinfo">
-          ${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}
-          ${nav("Legal", look.legal)}
-          <p>${look.siteName}</p>
-        </footer>
+        <div class="site-shell">
+          <header class="site-header" role="banner">
+            ${logo}<a href="/">${look.siteName}</a>${nav("Main", look.menus?.main)}
+            ${blocksHtml(look.headerFooter?.header)}
+          </header>
+          <main id="main" tabindex="-1">${page.main}</main>
+          <footer class="site-footer" role="contentinfo">
+            ${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}
+            ${nav("Legal", look.legal)}
+            <p>${look.siteName}</p>
+          </footer>
+        </div>
       </body>
     </html> `;
 }
@@ -947,6 +1120,9 @@ export function sitePage(
   images: ReadonlyMap<string, PageImage> = new Map(),
   media: ReadonlyMap<string, PageMedia> = new Map(),
   collections: PageCollections = NO_COLLECTIONS,
+  form?: FormState,
+  status: 200 | 422 | 429 = 200,
+  closed: ReadonlySet<string> = new Set(),
 ): PageReply {
   const records = new Set(found.publicRecords);
   const draw = (block: PageBlock, index: number) => {
@@ -1122,20 +1298,33 @@ export function sitePage(
           ${unit.contents.cut ? html`<p class="muted">Not every part is shown here.</p>` : ""}
         </section>`;
       }
+      case "form":
+        // Drawn only where forms are taken (T-088h2, D-173), with its seal.
+        return form === undefined ? "" : formHtml(block, page.id, form);
     }
   };
   const blocks = pageBlocksWithGlobals(page, found).map(draw);
   // The page's popup (T-088g, D-177): a non-modal box after the page's own
-  // content, so it is read after it and covers nothing for screen readers;
-  // its Close button needs no script (`method="dialog"`).
+  // content, so it is read after it and covers nothing for screen readers.
+  // Its Close button posts a plain form (no script) that sets one small
+  // functional cookie, so the box isn't shown again to that visitor
+  // (T-088g2, D-203); the box says so, in a notice a visitor can read first.
   const shown = popupBlocks(page, found);
   const popup =
-    page.popup === undefined || shown.length === 0
+    page.popup === undefined || shown.length === 0 || closed.has(page.popup.globalId)
       ? ""
       : html`<dialog open class="site-popup" aria-labelledby="site-popup-title">
           <h2 id="site-popup-title">${page.popup.title}</h2>
           ${shown.map((block, i) => draw(block, blocks.length + i))}
-          <form method="dialog"><button type="submit">Close</button></form>
+          <p class="popup-note muted">
+            Closing this box saves one small cookie in your browser, so it doesn't come back. The
+            cookie holds only which boxes you closed, and is used for nothing else.
+          </p>
+          <form method="post" action="${POPUP_CLOSE_PATH}">
+            <input type="hidden" name="popup" value="${page.popup.globalId}" />
+            <input type="hidden" name="return" value="${page.address}" />
+            <button type="submit">Close</button>
+          </form>
         </dialog>`;
   // A page with a map may load images from the tile provider (T-086b1).
   const tiles = collections.map?.tiles;
@@ -1143,15 +1332,104 @@ export function sitePage(
     tiles !== undefined &&
     tiles !== null &&
     blocks.some((b) => b.toString().includes('class="map"'));
+  const exhibit = exhibitHtml(page, found);
   return pageReply(
-    200,
+    status,
     layout(look, {
       title: page.title,
       main: html`<h1>${page.title}</h1>
-        ${blocks}${popup}`,
+        ${exhibit.top} ${blocks} ${exhibit.bottom}${popup}`,
     }),
     { editPageId: page.id, ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}) },
   );
+}
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** "1 March 2026" for `2026-03-01`. */
+function dayWords(day: string): string {
+  const [y, m, d] = day.split("-");
+  return `${String(Number(d))} ${MONTHS[Number(m) - 1] ?? ""} ${y ?? ""}`;
+}
+
+/**
+ * A page's exhibit (T-088i1, D-175): on its cover, the summary, the days it
+ * is on view and the exhibit's own menu; on one of its pages, where it
+ * belongs and links to the page before and after. Nothing when the page is
+ * in no exhibit or core refuses the stored one.
+ */
+function exhibitHtml(
+  page: SitePage,
+  found: PublicSitePage,
+): { top: SafeHtml | string; bottom: SafeHtml | string } {
+  const none = { top: "", bottom: "" };
+  if (found.exhibit === undefined) return none;
+  const checked = validateExhibit(found.exhibit.exhibit);
+  if (!checked.ok) return none;
+  const exhibit = checked.value;
+  // Only addresses core would accept become links (never `javascript:` and the like).
+  const parts = found.exhibit.parts.filter((p) => isPageAddress(p.address));
+  const cover = parts.find((p) => p.id === exhibit.coverPageId);
+  const pages = exhibit.pageIds.flatMap((id) => {
+    const part = parts.find((p) => p.id === id);
+    return part === undefined ? [] : [part];
+  });
+  if (cover === undefined) return none;
+  const label = `Exhibit: ${exhibit.title}`;
+  if (page.id === exhibit.coverPageId) {
+    const days =
+      exhibit.opensOn !== undefined && exhibit.closesOn !== undefined
+        ? `On view ${dayWords(exhibit.opensOn)} to ${dayWords(exhibit.closesOn)}`
+        : exhibit.opensOn !== undefined
+          ? `On view from ${dayWords(exhibit.opensOn)}`
+          : exhibit.closesOn !== undefined
+            ? `On view until ${dayWords(exhibit.closesOn)}`
+            : undefined;
+    return {
+      top: html`${exhibit.summary === undefined ? "" : html`<p class="exhibit-summary">${exhibit.summary}</p>`}
+      ${days === undefined ? "" : html`<p class="muted">${days}</p>`}`,
+      bottom:
+        pages.length === 0
+          ? ""
+          : html`<nav class="exhibit-menu" aria-label="${label}">
+              <h2>In this exhibit</h2>
+              <ol>
+                ${pages.map((p) => html`<li><a href="${p.address}">${p.title}</a></li>`)}
+              </ol>
+            </nav>`,
+    };
+  }
+  const at = pages.findIndex((p) => p.id === page.id);
+  if (at === -1) return none;
+  const before = at === 0 ? cover : pages[at - 1];
+  const after = pages[at + 1];
+  return {
+    top: html`<p class="exhibit-of">
+      Part of the exhibit <a href="${cover.address}">${exhibit.title}</a>, page ${at + 1} of
+      ${pages.length}
+    </p>`,
+    bottom: html`<nav class="exhibit-pager" aria-label="${label}">
+      ${
+        before === undefined
+          ? ""
+          : html`<a href="${before.address}" rel="prev">Previous: ${before.title}</a>`
+      }
+      ${after === undefined ? "" : html`<a href="${after.address}" rel="next">Next: ${after.title}</a>`}
+    </nav>`,
+  };
 }
 
 /**
@@ -1170,6 +1448,226 @@ export function addressOf(url: string | undefined): string | undefined {
   const trimmed = decoded.length > 1 && decoded.endsWith("/") ? decoded.slice(0, -1) : decoded;
   const address = trimmed.toLowerCase();
   return isPageAddress(address) ? address : undefined;
+}
+
+/** What a news or events address asks for (T-088j2), or undefined when it isn't one. */
+export type NewsAddress =
+  | { readonly kind: "news"; readonly page: number }
+  | { readonly kind: "post"; readonly slug: string }
+  | { readonly kind: "events"; readonly page: number }
+  | { readonly kind: "event"; readonly id: string };
+
+/** The most pages of news or events reached by `?page=`. */
+export const MAX_NEWS_PAGES = 50;
+
+/**
+ * `/news`, `/news/<slug>`, `/events` and `/events/<id>` (a trailing slash
+ * ignored); the lists take `?page=N` (1 to `MAX_NEWS_PAGES`), once. Anything
+ * else under them, a malformed or repeated page, or a page on one item, is
+ * undefined: the same page-not-found page as every unknown path.
+ */
+export function newsAddressOf(url: string | undefined): NewsAddress | undefined {
+  if (url === undefined) return undefined;
+  const [rawPath = "", query = ""] = url.split("#", 1)[0]?.split("?", 2) ?? [];
+  let path: string;
+  try {
+    path = decodeURIComponent(rawPath);
+  } catch {
+    return undefined;
+  }
+  if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
+  const parts = path.split("/").slice(1);
+  if (parts[0] !== "news" && parts[0] !== "events") return undefined;
+  const params = new URLSearchParams(query);
+  const pages = params.getAll("page");
+  if (pages.length > 1) return undefined;
+  let page = 1;
+  if (pages.length === 1) {
+    const text = pages[0] ?? "";
+    if (!/^[1-9][0-9]{0,2}$/.test(text) || Number(text) > MAX_NEWS_PAGES) return undefined;
+    page = Number(text);
+  }
+  if (parts.length === 1) return { kind: parts[0] === "news" ? "news" : "events", page };
+  if (parts.length !== 2 || pages.length > 0) return undefined;
+  const item = parts[1] ?? "";
+  if (parts[0] === "news") return isNewsSlug(item) ? { kind: "post", slug: item } : undefined;
+  return isRecordId(item) ? { kind: "event", id: item } : undefined;
+}
+
+/** A post's day, written out ("1 December 2026"). */
+export function newsDay(date: string): string {
+  const p = partsOf(new Date(`${date}T00:00:00Z`), "UTC", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  return `${p.day ?? ""} ${p.month ?? ""} ${p.year ?? ""}`;
+}
+
+/** The parts of `date` in `zone` that `options` asks for, by type. */
+function partsOf(
+  date: Date,
+  zone: string,
+  options: Intl.DateTimeFormatOptions,
+): Partial<Record<Intl.DateTimeFormatPartTypes, string>> {
+  const out: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
+  for (const part of new Intl.DateTimeFormat("en-GB", { ...options, timeZone: zone }).formatToParts(
+    date,
+  )) {
+    out[part.type] = part.value;
+  }
+  return out;
+}
+
+/** "Thursday 10 December 2026" in `zone`, put together from parts (ICU's punctuation varies). */
+function dayIn(date: Date, zone: string): string {
+  const p = partsOf(date, zone, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  return `${p.weekday ?? ""} ${p.day ?? ""} ${p.month ?? ""} ${p.year ?? ""}`;
+}
+
+/** "18:00" in `zone`. */
+function timeIn(date: Date, zone: string): string {
+  const p = partsOf(date, zone, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return `${p.hour ?? ""}:${p.minute ?? ""}`;
+}
+
+/** An event's time in the organization's zone ("Thursday 10 December 2026, 12:00 to 13:30 CST"). */
+export function eventTime(event: SiteEvent, timeZone: string): string {
+  let zone = timeZone;
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: zone });
+  } catch {
+    zone = "UTC";
+  }
+  const start = new Date(event.startsAt);
+  const end = new Date(event.endsAt);
+  // The zone's short name as American English writes it ("CST"; British English gives "GMT-6").
+  const name =
+    new Intl.DateTimeFormat("en-US", { timeZoneName: "short", timeZone: zone })
+      .formatToParts(end)
+      .find((p) => p.type === "timeZoneName")?.value ?? zone;
+  const first = `${dayIn(start, zone)}, ${timeIn(start, zone)}`;
+  return dayIn(start, zone) === dayIn(end, zone)
+    ? `${first} to ${timeIn(end, zone)} ${name}`
+    : `${first} to ${dayIn(end, zone)}, ${timeIn(end, zone)} ${name}`;
+}
+
+function pager(base: string, page: number, more: boolean): SafeHtml | string {
+  if (page <= 1 && !more) return "";
+  return html`<nav class="pager" aria-label="Pages">
+    ${page > 1 ? html`<a href="${base}?page=${page - 1}" rel="prev">Newer</a>` : ""}
+    ${
+      more && page < MAX_NEWS_PAGES
+        ? html`<a href="${base}?page=${page + 1}" rel="next">Older</a>`
+        : ""
+    }
+  </nav>`;
+}
+
+/** The site's news (T-088j2): one page of published posts, newest first. */
+export function newsListPage(
+  look: Look,
+  list: { readonly posts: readonly NewsPost[]; readonly page: number; readonly more: boolean },
+): PageReply {
+  const items = list.posts.map(
+    (post) =>
+      html`<li>
+        <h2><a href="/news/${post.slug}">${post.title}</a></h2>
+        <p class="muted"><time datetime="${post.date}">${newsDay(post.date)}</time></p>
+        <p>${post.paragraphs[0] ?? ""}</p>
+      </li>`,
+  );
+  return pageReply(
+    200,
+    layout(look, {
+      title: "News",
+      main: html`<h1>News</h1>
+        ${
+          list.posts.length === 0
+            ? html`<p>There is no news yet.</p>`
+            : html`<ul class="news-list">
+                ${items}
+              </ul>`
+        }
+        ${pager("/news", list.page, list.more)}`,
+    }),
+  );
+}
+
+/** One published news post (T-088j2). */
+export function newsPostPage(look: Look, post: NewsPost): PageReply {
+  return pageReply(
+    200,
+    layout(look, {
+      title: post.title,
+      main: html`<article>
+        <h1>${post.title}</h1>
+        <p class="muted"><time datetime="${post.date}">${newsDay(post.date)}</time></p>
+        ${post.paragraphs.map((p) => html`<p>${p}</p>`)}
+        <p><a href="/news">All news</a></p>
+      </article>`,
+    }),
+  );
+}
+
+/** The site's coming events (T-088j2): published ones not yet over, soonest first. */
+export function eventsListPage(
+  look: Look,
+  list: {
+    readonly events: readonly { readonly id: string; readonly event: SiteEvent }[];
+    readonly page: number;
+    readonly more: boolean;
+    readonly timeZone: string;
+  },
+): PageReply {
+  const items = list.events.map(
+    ({ id, event }) =>
+      html`<li>
+        <h2><a href="/events/${id}">${event.title}</a></h2>
+        <p>
+          <time datetime="${event.startsAt}">${eventTime(event, list.timeZone)}</time>${
+            event.place === undefined ? "" : html`<br />${event.place}`
+          }
+        </p>
+      </li>`,
+  );
+  return pageReply(
+    200,
+    layout(look, {
+      title: "Events",
+      main: html`<h1>Events</h1>
+        ${
+          list.events.length === 0
+            ? html`<p>There are no events coming up.</p>`
+            : html`<ul class="news-list">
+                ${items}
+              </ul>`
+        }
+        ${pager("/events", list.page, list.more)}`,
+    }),
+  );
+}
+
+/** One published event (T-088j2), its time in the organization's zone. */
+export function eventPage(look: Look, event: SiteEvent, timeZone: string): PageReply {
+  return pageReply(
+    200,
+    layout(look, {
+      title: event.title,
+      main: html`<article>
+        <h1>${event.title}</h1>
+        <p><time datetime="${event.startsAt}">${eventTime(event, timeZone)}</time></p>
+        ${event.place === undefined ? "" : html`<p>${event.place}</p>`}
+        ${event.paragraphs.map((p) => html`<p>${p}</p>`)}
+        <p><a href="/events">All events</a></p>
+      </article>`,
+    }),
+  );
 }
 
 /** The page-not-found page (D-133): the same for every path nothing answers. */
@@ -1350,6 +1848,12 @@ export function itemPage(
   view: PublicItemView,
   contents?: UnitContents,
   naming?: EntityNaming,
+  /**
+   * The public host's own origin (`https://archive.example`), for the
+   * shared picture's absolute address (T-088c4b); left out, the page has
+   * no `og:image`.
+   */
+  origin?: string,
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -1371,6 +1875,7 @@ export function itemPage(
           )}
         </dl>`;
   const images = view.files.some((f) => MANIFEST_IMAGE_TYPES.has(f.mediaType));
+  const pictures = picturesOf(title, view);
   const files =
     view.files.length === 0
       ? html``
@@ -1397,11 +1902,14 @@ export function itemPage(
   const layoutName = look.layouts.item === "stack" ? "stack" : "side";
   // Shared and listed by its own address and description (T-088c2).
   const about = view.dublinCore.description?.find((v) => v.trim() !== "");
-  const share = /^https?:\/\//.test(view.id)
-    ? { url: view.id, ...(about === undefined ? {} : { description: about }) }
-    : about === undefined
-      ? undefined
-      : { description: about };
+  // Shared with its first picture (T-088c4b): the one the page shows first.
+  const image = origin === undefined ? undefined : sharedImageOf(origin, title, view);
+  const shareParts = {
+    ...(/^https?:\/\//.test(view.id) ? { url: view.id } : {}),
+    ...(about === undefined ? {} : { description: about }),
+    ...(image === undefined ? {} : { image }),
+  };
+  const share = Object.keys(shareParts).length === 0 ? undefined : shareParts;
   return pageReply(
     200,
     layout(look, {
@@ -1416,6 +1924,7 @@ export function itemPage(
                 Shared from ${view.sharedFrom.site}, ${view.sharedFrom.organization}
               </p>`
         }
+        ${pictures}
         <div class="item-body">
           <section class="panel" aria-labelledby="item-about">
             <h2 id="item-about">About this item</h2>
@@ -1425,9 +1934,102 @@ export function itemPage(
         </div>
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents)}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming)}
+        ${
+          view.files.some((f) => f.image !== undefined)
+            ? html`<script src="/site/zoom.js"></script>`
+            : ""
+        }
       </article>`,
     }),
+    { script: view.files.some((f) => f.image !== undefined) },
   );
+}
+
+/** The widest picture an item page shows before zooming (T-058d): a listed size. */
+export const PAGE_PICTURE_SIDE = 1200;
+
+/** The listed size an item page shows a picture at (T-058d): the largest within `PAGE_PICTURE_SIDE`. */
+function pictureSize(image: PublicImageService): { width: number; height: number } {
+  const fitting = image.sizes.filter(
+    (z) => z.width <= PAGE_PICTURE_SIDE && z.height <= PAGE_PICTURE_SIDE,
+  );
+  return fitting.at(-1) ?? image.sizes[0] ?? { width: 1, height: 1 };
+}
+
+/** The pictures an item page shows (T-058d): its files with an image service, in order. */
+function shownPictures(view: PublicItemView) {
+  return view.files.flatMap((f) => (f.image === undefined ? [] : [{ file: f, image: f.image }]));
+}
+
+/** A picture's text description: the item's title, numbered when there are several. */
+function pictureAlt(title: string, n: number, count: number): string {
+  return count === 1 ? title : `${title}, image ${String(n + 1)} of ${String(count)}`;
+}
+
+/**
+ * The picture an item page is shared with (T-088c4b, D-169): its first
+ * picture, exactly as the page shows it (the same size, from the same
+ * image service, with the same text description), at an absolute address
+ * on the site's own host. `view.files` holds only what the public may have
+ * (the public reader's files of a record public on the site, none waiting
+ * for approval, none a scan refused), and a picture only for the site's own
+ * items, so a private or unpublished file can't be the one; none when the
+ * page shows no picture.
+ */
+function sharedImageOf(
+  origin: string,
+  title: string,
+  view: PublicItemView,
+): SharedImage | undefined {
+  const shown = shownPictures(view);
+  const first = shown[0];
+  if (!first?.image.service.startsWith("/")) return undefined;
+  const size = pictureSize(first.image);
+  return {
+    url: `${origin}${first.image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`,
+    width: size.width,
+    height: size.height,
+    alt: pictureAlt(title, 0, shown.length),
+  };
+}
+
+/**
+ * The item's images (T-058d, D-163): each a plain picture from its IIIF
+ * image service (the largest listed size within `PAGE_PICTURE_SIDE`), which
+ * `/site/zoom.js` turns into a deep-zoom viewer. Its text description is the
+ * item's title (numbered when there are several): no file name ever shows.
+ */
+function picturesOf(title: string, view: PublicItemView): SafeHtml | "" {
+  const shown = shownPictures(view);
+  if (shown.length === 0) return "";
+  return html`<section class="item-images" aria-label="Images">
+    ${shown.map(({ file, image }, n) => {
+      const size = pictureSize(image);
+      const alt = pictureAlt(title, n, shown.length);
+      return html`<figure
+        class="zoom"
+        data-zoom="${image.service}"
+        data-width="${image.width}"
+        data-height="${image.height}"
+        data-tile="${image.tileWidth}"
+        data-factors="${image.scaleFactors.join(",")}"
+      >
+        <img
+          src="${image.service}/full/${size.width},${size.height}/0/default.jpg"
+          alt="${alt}"
+          width="${size.width}"
+          height="${size.height}"
+        />
+        <figcaption class="muted">
+          ${shown.length === 1 ? "" : `Image ${String(n + 1)} of ${String(shown.length)}. `}<a
+            href="${file.url}"
+            download
+            >Download the full-size image</a
+          >
+        </figcaption>
+      </figure>`;
+    })}
+  </section>`;
 }
 
 /** One record on the browse page: its address and public title. */
@@ -1839,10 +2441,73 @@ export function restrictedPage(look: Look): PageReply {
 /** Where the password page's form posts (D-152). */
 export const UNLOCK_PATH = "/site/unlock";
 
+/** Where a popup's Close button posts (T-088g2, D-203). */
+export const POPUP_CLOSE_PATH = "/site/popup/close";
+/** How long a closed popup stays closed: one year (the cookie's limit is 400 days). */
+export const POPUP_CLOSED_SECONDS = 365 * 24 * 60 * 60;
+/** The most closed popups the cookie remembers: 12 IDs of 36 characters and their separators fit its 512. */
+const POPUPS_REMEMBERED = 12;
+
+/**
+ * The popups a visitor has closed, from the cookie's value: record IDs
+ * joined by `_` (a UUID holds only hex digits and `-`, so the separator
+ * can't be inside one). Anything that isn't a record ID is dropped, so a
+ * cookie planted with other text closes nothing and leaks nothing into a page.
+ */
+export function closedPopups(value: string | undefined): ReadonlySet<string> {
+  if (value === undefined) return new Set();
+  return new Set(value.split("_").filter((id) => isRecordId(id)));
+}
+
+/** The cookie's value once `popupId` is closed too: the newest last, the oldest forgotten past the limit. */
+export function withClosedPopup(value: string | undefined, popupId: string): string {
+  const ids = [...closedPopups(value)].filter((id) => id !== popupId);
+  ids.push(popupId);
+  return ids.slice(-POPUPS_REMEMBERED).join("_");
+}
+
 /** A gate answer as a route's result: the page, or a fixed refusal with its JSON code. */
 function answerOf(answer: PublicGateAnswer): PageReply {
   if ("page" in answer) return answer.page;
   throw new Refusal(answer.status, answer.json.error);
+}
+
+/**
+ * Makes and queues the donor's copy of a form just taken (T-067f4b, D-157),
+ * in the background. Only the address the donor typed, normalized as an
+ * account's is (a malformed one sends nothing); nothing is logged but the
+ * message kind and a fixed code, never the address.
+ */
+function sendDeedCopy(
+  forms: Pick<RecordService, "deedCopyForDonor">,
+  deliver: (message: DeedCopyMailInput) => Promise<void>,
+  context: ServiceContext,
+  submissionId: string,
+  log: ((record: ApiLogRecord) => void) | undefined,
+): void {
+  const note = (code: string): void => {
+    try {
+      log?.({ event: "mail_refused", operation: "deed_copy", code });
+    } catch {
+      // Logging can't stop anything here.
+    }
+  };
+  void (async () => {
+    const copy = await forms.deedCopyForDonor(context, submissionId);
+    if (!copy.ok) {
+      note("no_copy");
+      return;
+    }
+    if (copy.value === null) return;
+    const email = normalizeEmail(copy.value.email.trim());
+    if (email === undefined) {
+      note("bad_address");
+      return;
+    }
+    await deliver({ ...copy.value, email });
+  })().catch(() => {
+    // The mailer has logged a refusal by its kind and code already.
+  });
 }
 
 export interface PublicPageOptions {
@@ -1876,6 +2541,14 @@ export interface PublicPageOptions {
    * `public` limit as record reads (D-147). Left out: one of its own.
    */
   readonly limiter?: SessionRateLimiter;
+  /**
+   * How long a site's look, once read, answers the requests that follow
+   * (S-113), in milliseconds: a page and the stylesheet and logo it loads
+   * then cost one read, not three. 0 (the default here) reads it every
+   * time; the admin server sets `PUBLIC_LOOK_CACHE_MS`. A change of theme,
+   * logo or site name shows on the public site within this long.
+   */
+  readonly lookCacheMs?: number;
   readonly timeLimitMs?: number;
   /** The public pool's read slots, shared with the record reads and OAI-PMH. */
   readonly slots?: ReadSlots;
@@ -1901,6 +2574,162 @@ export interface PublicPageOptions {
    * only.
    */
   readonly shownRecords?: (origin: string) => readonly string[] | null | undefined;
+  /**
+   * Forms on the site's pages (T-088h2, D-173): the service's
+   * `receivePublicSubmission`; without it forms are left out of pages.
+   */
+  readonly forms?: {
+    readonly submit: RecordService["receivePublicSubmission"];
+    readonly seal?: SubmissionSeal;
+    /** Milliseconds now, for the seal and the counts (tests). */
+    readonly clock?: () => number;
+  };
+  /**
+   * The online deed of gift form (T-067c1): the service's form operations,
+   * run as `system:deed-form`. Left out, no form is served.
+   */
+  readonly deedForms?: Pick<
+    RecordService,
+    | "deedFormForSite"
+    | "submitDeedForm"
+    | "mayAddDeedFormFile"
+    | "addDeedFormFile"
+    | "heldDeedFormFiles"
+    | "removeDeedFormFile"
+    | "deedFormForLink"
+    | "deedCopyForDonor"
+  >;
+  /**
+   * Queues the donor's emailed copy (T-067f4b, D-157): the mailer's
+   * `deliverDeedCopy` when mail is set up (D-085). Left out, no copy is sent.
+   */
+  readonly deliverDeedCopy?: (message: DeedCopyMailInput) => Promise<void>;
+  /** The form seal's key (tests); a fresh random key per process otherwise. */
+  readonly formSeal?: FormSeal;
+  /**
+   * Show the form's own wording in languages whose translation isn't
+   * approved yet (T-089): for reading a draft on a test install, never on a
+   * live one (`OCULUS_DEED_FORM_DRAFT_WORDING=on`).
+   */
+  readonly deedFormDraftWording?: boolean;
+}
+
+/** The header carrying the form page's seal on a file upload or removal (T-067c2c2). */
+export const FORM_SEAL_HEADER = "x-oculus-form-seal";
+/** The header naming the file block a file is sent to. */
+export const FILE_BLOCK_HEADER = "x-oculus-file-block";
+/** Files sent (or taken off) per client address per hour (D-158), counted here. */
+export const DEED_FORM_FILE_SENDS_PER_HOUR = 60;
+
+/** The key a form's held files are kept under: the SHA-256 of its page's seal (D-158). */
+export function formKeyOf(sealToken: string): string {
+  return createHash("sha256").update(sealToken).digest("hex");
+}
+
+/** A refusal the form's script shows as it is: a code and plain words. */
+function fileProblem(
+  reply: { status(code: number): unknown },
+  status: number,
+  code: string,
+  message: string,
+): { readonly error: string; readonly message: string } {
+  reply.status(status);
+  return { error: code, message };
+}
+
+/** A donor's link's secret, from `?t=` on the link's routes (T-067d1); `undefined` elsewhere. */
+function linkOf(request: OculusRequest): string | undefined {
+  const path = request.path;
+  if (path !== "/deed-of-gift/link" && !path.startsWith("/deed-of-gift/link/")) return undefined;
+  const value = request.query.t;
+  return typeof value === "string" ? value.slice(0, 64) : "";
+}
+
+/**
+ * Tablet mode (T-067d2): a donor's link opened with `&tablet=1` on a tablet
+ * staff hand over in person; after sending, the page asks for the tablet
+ * back and shows nothing of what was sent.
+ */
+function tabletOf(request: OculusRequest): boolean {
+  return linkOf(request) !== undefined && request.query.tablet === "1";
+}
+
+/** `{ link }` for a request on a link's routes, `{}` otherwise. */
+function linkPart(request: OculusRequest): { readonly link?: string } {
+  const link = linkOf(request);
+  return link === undefined ? {} : { link };
+}
+
+/** HTTP statuses for the service's file codes; anything else is 422. */
+const FILE_STATUS: Readonly<Record<string, number>> = {
+  not_permitted: 403,
+  unknown_deed_template: 404,
+  unknown_file: 404,
+  unknown_block: 400,
+  invalid_form: 400,
+  invalid_file_name: 400,
+  invalid_media_type: 400,
+  file_too_large: 413,
+  too_large_to_scan: 413,
+  too_many_files: 413,
+  form_files_too_large: 413,
+  file_type_not_accepted: 415,
+  files_unavailable: 503,
+  quota_exceeded: 507,
+  disk_full: 507,
+};
+
+/** The service's first problem, as `fileProblem` (its words are written for people), in the form's language where there are words for its code (T-089). */
+function serviceProblem(
+  reply: { status(code: number): unknown },
+  issues: readonly { readonly code: string; readonly message: string }[],
+  words: DeedFormWords,
+): { readonly error: string; readonly message: string } {
+  const first = issues[0];
+  const code = first?.code ?? "refused";
+  return fileProblem(
+    reply,
+    FILE_STATUS[code] ?? 422,
+    code,
+    fileProblemWords(words, code, first?.message ?? "Not taken."),
+  );
+}
+
+/** A sent file's name (`x-oculus-file-name`, percent-encoded UTF-8); "untitled" when unusable. */
+function fileNameOf(request: OculusRequest): string {
+  const raw = request.headers["x-oculus-file-name"];
+  if (typeof raw !== "string" || raw.length > 2048) return "untitled";
+  try {
+    return cleanFileName(decodeURIComponent(raw)) ?? "untitled";
+  } catch {
+    return "untitled";
+  }
+}
+
+/** Deed forms taken per client address per hour, and per site per day (D-150), counted here. */
+class DeedFormCounter {
+  readonly #counts = new Map<string, number[]>();
+  readonly #clock: () => number;
+  constructor(clock: () => number) {
+    this.#clock = clock;
+  }
+  /** Whether one more is allowed under `limit` in `windowMs`; counts it when it is. */
+  take(key: string, limit: number, windowMs: number): boolean {
+    const now = this.#clock();
+    const recent = (this.#counts.get(key) ?? []).filter((t) => now - t < windowMs);
+    if (recent.length >= limit) {
+      this.#counts.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    this.#counts.set(key, recent);
+    // Bounded: the oldest key goes when there are too many.
+    if (this.#counts.size > 50_000) {
+      const oldest = this.#counts.keys().next().value;
+      if (oldest !== undefined) this.#counts.delete(oldest);
+    }
+    return true;
+  }
 }
 
 /**
@@ -1917,6 +2746,8 @@ export function publicPages(options: PublicPageOptions): {
     readonly accept: string | undefined;
     readonly ip: string;
     readonly url?: string;
+    /** The Cookie header (T-088g2: the popups a visitor has closed). */
+    readonly cookie?: string;
   }) => Promise<PageReply | undefined>;
   /** The gate for `buildServer({ publicGate })` (T-080f3); `undefined` without `accessDb`. */
   readonly gate:
@@ -1935,6 +2766,9 @@ export function publicPages(options: PublicPageOptions): {
     options.limiter ??
     new SessionRateLimiter({ ...DEFAULT_RATE_LIMITS, ...options.rateLimits }, options.clock);
   const log = options.log ?? (() => undefined);
+  const clock = options.clock ?? Date.now;
+  const deedSeal = options.formSeal ?? new FormSeal();
+  const deedCounter = new DeedFormCounter(clock);
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
   const slots = options.slots ?? new ReadSlots(PUBLIC_POOL_SIZE);
   const logoLimits = options.files?.logoStreams;
@@ -1944,6 +2778,10 @@ export function publicPages(options: PublicPageOptions): {
     windowMs: logoLimits?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   });
   const fonts = options.fonts ?? loadPublicFonts();
+  const forms = options.forms;
+  const formClock = forms?.clock ?? Date.now;
+  const seal = forms?.seal ?? new SubmissionSeal();
+  const formCounts = new FormCounter(formClock);
   /** The clock the notice is shown by (T-088b); the rate limiter's too. */
   const now = (): number => (options.clock ?? Date.now)();
 
@@ -1967,12 +2805,32 @@ export function publicPages(options: PublicPageOptions): {
     );
   };
 
+  // Each site's look as last read, kept for `lookCacheMs` (S-113): one entry
+  // a site this server serves, so never more than `options.sites`. Timed by
+  // the process's own steady clock, never the wall clock or a test's.
+  const lookCacheMs = Math.max(0, Math.min(MAX_LOOK_CACHE_MS, options.lookCacheMs ?? 0));
+  const looks = new Map<string, { readonly at: number; readonly look: PublicSiteLook }>();
+
   /** The site's look; `undefined` when it can't be read now (no slot free, a fault). */
   const read = async (site: PublicSite): Promise<PublicSiteLook | undefined> => {
+    if (lookCacheMs > 0) {
+      const kept = looks.get(site.siteId);
+      if (kept !== undefined && performance.now() - kept.at < lookCacheMs) return kept.look;
+    }
     // A read slot or none at all: requests never queue behind slow reads (S-037).
     if (!slots.take()) return undefined;
     try {
-      return await readPublicSiteLook(options.db, site.organizationId, site.siteId, timeLimit);
+      const look = await readPublicSiteLook(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        timeLimit,
+      );
+      // Timed from when the answer came, so a slow read isn't served longer for it.
+      if (lookCacheMs > 0 && look !== undefined) {
+        looks.set(site.siteId, { at: performance.now(), look });
+      }
+      return look;
     } catch (error) {
       log({
         event: "service_error",
@@ -2551,6 +3409,97 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /**
+   * A news or events page (T-088j2): published posts and events only, each
+   * checked by core again (one core refuses is left out of a list, and its
+   * own address is the page-not-found page). `undefined`: nothing there.
+   */
+  const newsPage = async (
+    site: PublicSite,
+    look: Look,
+    address: NewsAddress,
+  ): Promise<PageReply | undefined | "unavailable"> => {
+    if (!slots.take()) return "unavailable";
+    try {
+      const at = { organizationId: site.organizationId, siteId: site.siteId };
+      switch (address.kind) {
+        case "news": {
+          const list = await readPublicNews(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            address.page,
+            timeLimit,
+          );
+          if (list === undefined) return undefined;
+          if (address.page > 1 && list.posts.length === 0) return undefined;
+          const posts = list.posts.flatMap((doc) => {
+            const post = validateNewsPost(doc);
+            return post.ok ? [post.value] : [];
+          });
+          return newsListPage(look, { posts, page: address.page, more: list.more });
+        }
+        case "post": {
+          const doc = await readPublicNewsPost(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            address.slug,
+            timeLimit,
+          );
+          const post = doc === undefined ? undefined : validateNewsPost(doc);
+          return post?.ok === true && post.value.slug === address.slug
+            ? newsPostPage(look, post.value)
+            : undefined;
+        }
+        case "events": {
+          const list = await readPublicEvents(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            new Date(now()),
+            address.page,
+            timeLimit,
+          );
+          if (list === undefined) return undefined;
+          if (address.page > 1 && list.events.length === 0) return undefined;
+          const events = list.events.flatMap(({ id, document }) => {
+            const event = validateSiteEvent(document);
+            return event.ok ? [{ id, event: event.value }] : [];
+          });
+          return eventsListPage(look, {
+            events,
+            page: address.page,
+            more: list.more,
+            timeZone: list.timeZone,
+          });
+        }
+        case "event": {
+          const found = await readPublicEvent(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            address.id,
+            timeLimit,
+          );
+          const event = found === undefined ? undefined : validateSiteEvent(found.document);
+          return found !== undefined && event?.ok === true
+            ? eventPage(look, event.value, found.timeZone)
+            : undefined;
+        }
+      }
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicNews",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
   /** The site's live page at `address`; "unavailable" when it can't be read now. */
   const readPage = async (
     site: PublicSite,
@@ -2629,6 +3578,329 @@ export function publicPages(options: PublicPageOptions): {
     return site;
   };
 
+  /** The form page's own wording for a template (T-089): its language's approved wording, else English. */
+  const wordsFor = (template: { readonly language: string }): DeedFormWords =>
+    deedFormWords(template.language, { drafts: options.deedFormDraftWording === true });
+
+  /**
+   * Where a file sent from the form goes (T-067c2c2): the site's offered
+   * form, a seal this server made for it (opened at most 24 hours ago; the
+   * 15-second wait applies to sending the form, not its files), the file
+   * block named, within the per-address limit. A problem as plain words.
+   */
+  const fileTarget = async (
+    request: OculusRequest,
+  ): Promise<
+    | {
+        readonly forms: NonNullable<PublicPageOptions["deedForms"]>;
+        readonly store: FileStore;
+        readonly context: ServiceContext;
+        readonly words: DeedFormWords;
+        readonly target: {
+          readonly siteId: string;
+          readonly templateId: string;
+          readonly formKey: string;
+          readonly blockId: string;
+          readonly link?: string;
+        };
+      }
+    | { readonly status: number; readonly error: string; readonly message: string }
+  > => {
+    const site = siteOf(request);
+    const forms = options.deedForms;
+    const store = options.files?.store;
+    if (forms === undefined) throw new Refusal(404, "not_found");
+    const context = { organizationId: site.organizationId, actor: DEED_FORM_ACTOR };
+    const form = await formOf(forms, context, site, request);
+    if (!form.ok) throw new Refusal(404, "not_found");
+    // Problems in the form's own language (T-089), by their code.
+    const words = wordsFor(form.value.template);
+    if (store === undefined) {
+      return {
+        status: 503,
+        error: "files_unavailable",
+        message: fileProblemWords(
+          words,
+          "files_unavailable",
+          "Files can't be taken here. Please send them to the organization separately.",
+        ),
+      };
+    }
+    const token = request.headers[FORM_SEAL_HEADER];
+    const sealed =
+      typeof token === "string"
+        ? deedSeal.check(
+            token,
+            {
+              siteId: site.siteId,
+              templateId: form.value.templateId,
+              version: form.value.approvedVersion,
+            },
+            clock(),
+          )
+        : "broken";
+    if (typeof token !== "string" || (sealed !== "ok" && sealed !== "too_soon")) {
+      return {
+        status: 403,
+        error: "form_expired",
+        message: fileProblemWords(
+          words,
+          "form_expired",
+          "This form was opened too long ago. Reload the page and add the files again.",
+        ),
+      };
+    }
+    if (
+      !deedCounter.take(`files:${clientKey(request.ip)}`, DEED_FORM_FILE_SENDS_PER_HOUR, 3_600_000)
+    ) {
+      return {
+        status: 429,
+        error: "too_many_files",
+        // The address's hourly limit; the service's own `too_many_files` is a form's count.
+        message: fileProblemWords(
+          words,
+          "too_many_sends",
+          "Too many files have been sent from here. Please send the rest separately.",
+        ),
+      };
+    }
+    return {
+      forms,
+      store,
+      context,
+      words,
+      target: {
+        siteId: site.siteId,
+        templateId: form.value.templateId,
+        formKey: formKeyOf(token),
+        blockId: (request.headers[FILE_BLOCK_HEADER] ?? "").slice(0, 40),
+        ...linkPart(request),
+      },
+    };
+  };
+
+  /**
+   * The form a request is for: a form the site offers (`/deed-of-gift/:templateId`)
+   * or the one a donor's link opens (`/deed-of-gift/link/:token`, T-067d1, D-160).
+   */
+  const formOf = (
+    forms: NonNullable<PublicPageOptions["deedForms"]>,
+    context: ServiceContext,
+    site: PublicSite,
+    request: OculusRequest,
+  ) =>
+    linkOf(request) === undefined
+      ? forms.deedFormForSite(context, site.siteId, request.params.templateId ?? "")
+      : forms.deedFormForLink(context, site.siteId, linkOf(request));
+
+  /** Where the form is sent: the address it was opened at. */
+  const actionOf = (request: OculusRequest, form: { readonly templateId: string }): string =>
+    linkOf(request) === undefined
+      ? `/deed-of-gift/${form.templateId}`
+      : `/deed-of-gift/link?t=${encodeURIComponent(linkOf(request) ?? "")}${tabletOf(request) ? "&tablet=1" : ""}`;
+
+  /** The form page (T-067c1); anything not offered is the page-not-found page (D-133). */
+  const showDeedForm = async (request: OculusRequest): Promise<unknown> => {
+    const site = siteOf(request);
+    const forms = options.deedForms;
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored), clock());
+    const form =
+      forms === undefined
+        ? undefined
+        : await formOf(
+            forms,
+            { organizationId: site.organizationId, actor: DEED_FORM_ACTOR },
+            site,
+            request,
+          );
+    // Anything not offered: the page-not-found page (D-133).
+    if (!form?.ok) return notFoundPage(look);
+    const now = clock();
+    const key = {
+      siteId: site.siteId,
+      templateId: form.value.templateId,
+      version: form.value.approvedVersion,
+    };
+    return deedFormPage(
+      look,
+      {
+        ...form.value,
+        seal: deedSeal.seal(key, now),
+        action: actionOf(request, form.value),
+        words: wordsFor(form.value.template),
+      },
+      new Date(now).toISOString().slice(0, 10),
+    );
+  };
+
+  /** The form sent: checked, then taken or shown again with its problems (D-150). */
+  const takeDeedForm = async (request: OculusRequest): Promise<unknown> => {
+    const site = siteOf(request);
+    const forms = options.deedForms;
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored), clock());
+    const context = { organizationId: site.organizationId, actor: DEED_FORM_ACTOR };
+    const form = forms === undefined ? undefined : await formOf(forms, context, site, request);
+    if (forms === undefined || !form?.ok) return notFoundPage(look);
+    const body = request.body;
+    const fields: Record<string, string> =
+      typeof body === "object" && body !== null && !Array.isArray(body)
+        ? Object.fromEntries(
+            Object.entries(body as Record<string, unknown>).filter(
+              (e): e is [string, string] => typeof e[1] === "string",
+            ),
+          )
+        : {};
+    const now = clock();
+    const today = new Date(now).toISOString().slice(0, 10);
+    const key = {
+      siteId: site.siteId,
+      templateId: form.value.templateId,
+      version: form.value.approvedVersion,
+    };
+    // The seal as sent, when it is good: the page shown again keeps it, so
+    // the files held for it (T-067c2c2, D-158) stay with the form.
+    const sealed = deedSeal.check(fields.seal, key, now);
+    const kept = sealed === "ok" || sealed === "too_soon" ? fields.seal : undefined;
+    const words = wordsFor(form.value.template);
+    const again = async (problems: Record<string, string[]>, status: 422 | 429 = 422) => {
+      const held =
+        kept === undefined ? undefined : await forms.heldDeedFormFiles(context, formKeyOf(kept));
+      const state: DeedFormState = {
+        ...form.value,
+        seal: kept ?? deedSeal.seal(key, now),
+        fields,
+        problems,
+        files: held?.ok === true ? held.value : [],
+        action: actionOf(request, form.value),
+        words,
+      };
+      return deedFormPage(look, state, today, status);
+    };
+    // The honeypot: a person never fills it in.
+    if ((fields.website ?? "") !== "") {
+      return again({ "": [words.notSent] });
+    }
+    if (sealed === "too_soon") {
+      return again({ "": [words.readFirst] });
+    }
+    if (sealed !== "ok") {
+      return again({ "": [words.openedTooLongAgo] });
+    }
+    if (
+      !deedCounter.take(
+        `client:${clientKey(request.ip)}`,
+        DEED_FORM_LIMITS.perAddressPerHour,
+        3_600_000,
+      ) ||
+      !deedCounter.take(`site:${site.siteId}`, DEED_FORM_LIMITS.perSitePerDay, 86_400_000)
+    ) {
+      return again({ "": [words.tooManyForms(form.value.organizationName)] }, 429);
+    }
+    const result = await forms.submitDeedForm(context, {
+      siteId: site.siteId,
+      templateId: form.value.templateId,
+      answers: answersFromForm(form.value.template, fields),
+      ...(kept === undefined ? {} : { formKey: formKeyOf(kept) }),
+      ...linkPart(request),
+      clientAddress: request.ip,
+      userAgent: (request.headers["user-agent"] ?? "").slice(0, 500),
+    });
+    if (!result.ok) {
+      const problems: Record<string, string[]> = {};
+      const blocks = form.value.template.sections.flatMap((s) => s.blocks);
+      for (const issue of result.issues) {
+        const block =
+          issue.path[0] === "answers" && typeof issue.path[1] === "string" ? issue.path[1] : "";
+        // In the form's own language, by the problem's code (T-089).
+        const said = problemWords(
+          words,
+          issue,
+          blocks.find((b) => b.id === block),
+        );
+        if (!(problems[block] ??= []).includes(said)) problems[block].push(said);
+      }
+      return again(problems);
+    }
+    // After the form is stored, off the reply's path: the donor's copy
+    // (T-067f4b). Nothing here can change or hold up the reply.
+    if (options.deliverDeedCopy !== undefined) {
+      sendDeedCopy(forms, options.deliverDeedCopy, context, result.value.id, log);
+    }
+    if (tabletOf(request)) return deedHandBackPage(look, form.value.organizationName, words);
+    return deedReceivedPage(
+      look,
+      { title: form.value.template.title, organizationName: form.value.organizationName },
+      result.value,
+      words,
+    );
+  };
+
+  /** One file sent from the form's script (T-067c2c2, D-158), as JSON. */
+  const takeFile = async (request: OculusRequest, reply: OculusReply): Promise<unknown> => {
+    const site = siteOf(request);
+    const sent = await fileTarget(request);
+    if ("error" in sent) return fileProblem(reply, sent.status, sent.error, sent.message);
+    const { forms, store, context, target, words } = sent;
+    const problem = (status: number, code: string, message: string) =>
+      fileProblem(reply, status, code, fileProblemWords(words, code, message));
+    const upload = request.upload;
+    if (upload === undefined) throw new Refusal(400, "bad_body");
+    const declared = upload.declaredBytes;
+    if (declared === 0) return problem(400, "empty_file", "The file is empty.");
+    const check = await forms.mayAddDeedFormFile(context, target, {
+      ...(declared === undefined ? {} : { declaredBytes: declared }),
+    });
+    if (!check.ok) return serviceProblem(reply, check.issues, words);
+    const received = await store.receive(site.organizationId, upload.chunks(), {
+      signal: request.signal,
+      usedBytes: check.value.usedBytes,
+      maxBytes: check.value.maxFileBytes,
+    });
+    if (!received.ok) {
+      switch (received.code) {
+        case "empty_file":
+          return problem(400, "empty_file", "The file is empty.");
+        case "quota_exceeded":
+        case "disk_full":
+          return problem(
+            507,
+            "no_room",
+            `Files can't be taken now. Please send them to the organization separately.`,
+          );
+        default:
+          return problem(413, "file_too_large", "Each file can be at most 25 MB.");
+      }
+    }
+    const result = await forms.addDeedFormFile(context, target, received.file, {
+      name: fileNameOf(request),
+      ...(typeof request.headers["x-oculus-file-type"] === "string"
+        ? { claimedType: request.headers["x-oculus-file-type"].slice(0, 255) }
+        : {}),
+      clientAddress: request.ip,
+    });
+    if (!result.ok) return serviceProblem(reply, result.issues, words);
+    reply.status(result.value.created ? 201 : 200);
+    const file = result.value.file;
+    return { file: { id: file.id, name: file.name, size: file.size } };
+  };
+
+  /** One held file taken off before the form is sent. */
+  const dropFile = async (request: OculusRequest, reply: OculusReply): Promise<unknown> => {
+    const sent = await fileTarget(request);
+    if ("error" in sent) return fileProblem(reply, sent.status, sent.error, sent.message);
+    const result = await sent.forms.removeDeedFormFile(
+      sent.context,
+      sent.target.formKey,
+      request.params.fileId ?? "",
+    );
+    if (!result.ok) return serviceProblem(reply, result.issues, sent.words);
+    return { removed: true };
+  };
+
   const editor = options.editor;
 
   /** The edit bar's page: a pass that can't be taken (run out, used, another site's). */
@@ -2650,6 +3922,126 @@ export function publicPages(options: PublicPageOptions): {
           </div>`,
       }),
     );
+  };
+
+  /**
+   * A form post on one of the site's live pages (T-088h2, D-173): the
+   * honeypot, the seal, the counts, then the service; refused, the page
+   * again with what was typed and why; taken, the thank-you page.
+   */
+  const takeForm = async (request: OculusRequest): Promise<PageReply> => {
+    const site = siteOf(request);
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored));
+    const pageId = request.params.pageId ?? "";
+    const addresses = stored.pageAddresses ?? {};
+    const address = Object.hasOwn(addresses, pageId) ? addresses[pageId] : undefined;
+    if (forms === undefined || address === undefined || !isPageAddress(address)) {
+      return notFoundPage(look);
+    }
+    const found = await readPage(site, address);
+    if (found === "unavailable") throw new Refusal(503, "unavailable");
+    const checked = found === undefined ? undefined : validateSitePage(found.page);
+    const page = checked?.ok === true && checked.value.id === pageId ? checked.value : undefined;
+    const block = page === undefined ? undefined : pageForm(page);
+    if (found === undefined || page === undefined || block === undefined) {
+      return notFoundPage(look);
+    }
+    const body = request.body;
+    const fields: Record<string, string> =
+      typeof body === "object" && body !== null && !Array.isArray(body)
+        ? Object.fromEntries(
+            Object.entries(body as Record<string, unknown>).filter(
+              (e): e is [string, string] => typeof e[1] === "string",
+            ),
+          )
+        : {};
+    const now = formClock();
+    const again = async (
+      problems: Record<string, readonly string[]>,
+      status: 422 | 429 = 422,
+    ): Promise<PageReply> => {
+      const images = await pageImages(site, page, found);
+      // The page's other blocks as a visit draws them (the site's media,
+      // T-088e2; the collection and theme blocks, T-085 and T-086).
+      const media = await pageMedia(site, page);
+      const collections = await pageCollections(site, page, found, look);
+      return sitePage(
+        look,
+        page,
+        found,
+        images === "unavailable" ? new Map() : images,
+        media === "unavailable" ? new Map() : media,
+        collections,
+        { token: seal.seal(site.siteId, page.id, now), fields, problems },
+        status,
+        closedPopups(request.cookies[OCULUS_COOKIES.popups]),
+      );
+    };
+    // The honeypot: a person never fills it in.
+    if ((fields.website ?? "") !== "") {
+      return again({ "": ["This form couldn't be sent. Try again."] });
+    }
+    const token = fields.t;
+    const sealed = seal.check(token, site.siteId, page.id, now);
+    if (sealed === "spent") return formSentPage(look, page, true);
+    if (sealed === "too_soon") {
+      return again({ "": ["Please check what you've written, then send it again."] });
+    }
+    if (sealed !== "ok" || token === undefined) {
+      return again({
+        "": ["This form was opened too long ago, or on another page. Check it and send it again."],
+      });
+    }
+    const client = `client:${clientKey(request.ip)}`;
+    const whole = `site:${site.siteId}`;
+    if (
+      !formCounts.allows(client, FORM_LIMITS.perAddressPerHour, 3_600_000) ||
+      !formCounts.allows(whole, FORM_LIMITS.perSitePerDay, 86_400_000)
+    ) {
+      return again(
+        {
+          "": [
+            `Too many messages have been sent from here. Please try again later, or contact ${look.siteName} another way.`,
+          ],
+        },
+        429,
+      );
+    }
+    const result = await forms.submit(
+      { organizationId: site.organizationId, actor: PUBLIC_FORM_ACTOR },
+      site.siteId,
+      page.id,
+      answersFromPost(fields),
+    );
+    if (!result.ok) {
+      if (result.issues.some((i) => i.code === "too_many_submissions")) {
+        return again(
+          {
+            "": [
+              `${look.siteName} has had as many messages as it can take today. Please try again tomorrow.`,
+            ],
+          },
+          429,
+        );
+      }
+      const problems: Record<string, string[]> = {};
+      for (const issue of result.issues) {
+        // By the field it concerns; anything else (a field the form hasn't) for the form.
+        const field = issue.path[0];
+        const key = FORM_FIELDS[block.kind].some((f) => f.key === field) ? String(field) : "";
+        (problems[key] ??= []).push(
+          key === "" ? "This form couldn't be sent. Try again." : issue.message,
+        );
+      }
+      return again(problems);
+    }
+    // Spent and counted only once taken.
+    seal.spend(token, now);
+    formCounts.count(client);
+    formCounts.count(whole);
+    return formSentPage(look, page);
   };
 
   return {
@@ -2710,6 +4102,13 @@ export function publicPages(options: PublicPageOptions): {
           reply.type("text/plain; charset=utf-8");
           return sitemapText(site.origin, Object.values(stored.pageAddresses ?? {}), records);
         },
+      },
+      {
+        // A form on one of the site's pages (T-088h2, D-173).
+        method: "POST",
+        path: "/site/forms/:pageId",
+        form: true,
+        handler: (request) => takeForm(request),
       },
       {
         method: "GET",
@@ -2899,6 +4298,31 @@ export function publicPages(options: PublicPageOptions): {
           }
         },
       },
+      {
+        // A popup's Close button (T-088g2, D-203): a small form post on the
+        // site's own host (the server's Origin check holds it to this
+        // origin). It adds the popup's ID to the host-only functional cookie
+        // and answers 303 to the page it came from (`safeReturnPath`). It
+        // reads nothing from the site and writes nothing but the cookie.
+        method: "POST" as const,
+        path: POPUP_CLOSE_PATH,
+        form: true,
+        credentials: true,
+        handler: (request: OculusRequest, reply: OculusReply) => {
+          siteOf(request);
+          const body = request.body as Record<string, unknown> | undefined;
+          const popup = body?.popup;
+          if (typeof popup === "string" && isRecordId(popup)) {
+            reply.setCookie(
+              OCULUS_COOKIES.popups,
+              withClosedPopup(request.cookies[OCULUS_COOKIES.popups], popup),
+              { maxAgeSeconds: POPUP_CLOSED_SECONDS },
+            );
+          }
+          reply.status(303).header("location", safeReturnPath(body?.return));
+          return undefined;
+        },
+      },
       ...(accessDb === undefined
         ? []
         : [
@@ -3047,6 +4471,91 @@ export function publicPages(options: PublicPageOptions): {
           });
         },
       },
+      // The drawing pad's script (T-067c2a): the only script a public page loads.
+      {
+        method: "GET",
+        path: "/deed-of-gift/sign.js",
+        handler: (request) => {
+          siteOf(request);
+          if (options.deedForms === undefined) throw new Refusal(404, "not_found");
+          return SIGN_ASSET;
+        },
+      },
+      // The same script with its words in another language (T-089): only a
+      // language whose wording a form here may use; any other is not found.
+      ...Object.keys(SIGN_ASSETS).map((language) => ({
+        method: "GET" as const,
+        path: signScriptPath(language),
+        handler: (request: OculusRequest) => {
+          siteOf(request);
+          if (
+            options.deedForms === undefined ||
+            !(APPROVED_WORDINGS.has(language) || options.deedFormDraftWording === true)
+          ) {
+            throw new Refusal(404, "not_found");
+          }
+          return SIGN_ASSETS[language];
+        },
+      })),
+      // Files sent with the online deed form (T-067c2c2, D-158): one at a
+      // time from the form's script, held for the page's seal, as JSON.
+      {
+        method: "POST",
+        path: "/deed-of-gift/:templateId/files",
+        upload: { maxBytes: DEED_FORM_FILE_MAX_BYTES },
+        handler: takeFile,
+      },
+      {
+        method: "DELETE",
+        path: "/deed-of-gift/:templateId/files/:fileId",
+        handler: dropFile,
+      },
+      // The item page's deep zoom (T-058d, D-163), loaded only by a page showing an image.
+      {
+        method: "GET",
+        path: "/site/zoom.js",
+        handler: (request) => {
+          siteOf(request);
+          return ZOOM_ASSET;
+        },
+      },
+      // The online deed of gift form (T-067c1, D-150): shown, then taken.
+      {
+        method: "GET",
+        path: "/deed-of-gift/:templateId",
+        handler: (request) => showDeedForm(request),
+      },
+      {
+        method: "POST",
+        path: "/deed-of-gift/:templateId",
+        form: true,
+        handler: (request) => takeDeedForm(request),
+      },
+      // The same form opened from a donor's link (T-067d1, D-160): shown,
+      // taken once, and its files. The link's secret is in the query string
+      // (`?t=`), which the server never logs, never in the path.
+      {
+        method: "GET",
+        path: "/deed-of-gift/link",
+        handler: (request) => showDeedForm(request),
+      },
+      {
+        method: "POST",
+        path: "/deed-of-gift/link",
+        form: true,
+        handler: (request) => takeDeedForm(request),
+      },
+      {
+        method: "POST",
+        path: "/deed-of-gift/link/files",
+        upload: { maxBytes: DEED_FORM_FILE_MAX_BYTES },
+        handler: takeFile,
+      },
+      {
+        method: "DELETE",
+        path: "/deed-of-gift/link/files/:fileId",
+        handler: dropFile,
+      },
     ],
     hooks: {
       async item(site, view) {
@@ -3063,7 +4572,7 @@ export function publicPages(options: PublicPageOptions): {
           view.sharedFrom === undefined && contents === undefined
             ? await entityNaming(site, view.recordId, view.contentsPage ?? 1)
             : undefined;
-        return itemPage(look, view, contents, naming);
+        return itemPage(look, view, contents, naming, site.origin);
       },
       async notFound(site) {
         const stored = await read(site);
@@ -3105,6 +4614,13 @@ export function publicPages(options: PublicPageOptions): {
       // The site's name can't be read: the plain JSON 404 rather than a half page.
       if (stored === undefined) return undefined;
       const look = lookOf(stored, logoServed(stored), now());
+      // The site's news and events (T-088j2, D-176)?
+      const news = newsAddressOf(request.url);
+      if (news !== undefined) {
+        const drawn = await newsPage(site, look, news);
+        if (drawn === "unavailable") return undefined;
+        return drawn ?? notFoundPage(look);
+      }
       // One of the site's own pages (T-084d3, D-161)?
       const address = addressOf(request.url);
       if (address !== undefined) {
@@ -3119,7 +4635,21 @@ export function publicPages(options: PublicPageOptions): {
             const media = await pageMedia(site, page.value);
             if (media === "unavailable") return undefined;
             const collections = await pageCollections(site, page.value, found, look);
-            return sitePage(look, page.value, found, images, media, collections);
+            const form =
+              forms !== undefined && pageForm(page.value) !== undefined
+                ? { token: seal.seal(site.siteId, page.value.id, formClock()) }
+                : undefined;
+            return sitePage(
+              look,
+              page.value,
+              found,
+              images,
+              media,
+              collections,
+              form,
+              200,
+              closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
+            );
           }
         }
       }

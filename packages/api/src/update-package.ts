@@ -49,7 +49,8 @@ export const SIGNATURE_NAME = "oculus-update.sig";
 /** Written into every release's root by the release command; the version the code is. */
 export const RELEASE_FILE = "oculus-release.json";
 export const PACKAGE_FORMAT = 1;
-const MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
+export const MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
+export const MAX_SIGNATURE_BYTES = 1024;
 const MAX_NOTES = 4000;
 const VERSION = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -309,6 +310,40 @@ function signatureOf(bytes: Buffer): { keyId: string; signature: Buffer } {
   return { keyId: parsed.keyId, signature };
 }
 
+/**
+ * The one place a manifest becomes trusted (D-092): its exact bytes must be
+ * signed by a key in `trusted`, checked **before** they are parsed, and the
+ * parsed manifest must have the exact shape. Used for the manifest inside a
+ * package and for the copy published beside a package on GitHub (T-106,
+ * D-207), so there is no second way for a release to be trusted. Throws
+ * `PackageError`.
+ */
+export function checkSignedManifest(
+  manifestBytes: Buffer,
+  signatureBytes: Buffer,
+  trusted: readonly TrustedKey[],
+): VerifiedPackage {
+  if (manifestBytes.length > MAX_MANIFEST_BYTES || signatureBytes.length > MAX_SIGNATURE_BYTES) {
+    throw new PackageError("bad_manifest", "The manifest is too large.");
+  }
+  const { keyId, signature } = signatureOf(signatureBytes);
+  const key = trusted.find((k) => k.keyId === keyId);
+  if (key === undefined) {
+    throw new PackageError("unknown_key", "The package wasn't signed by a key this server trusts.");
+  }
+  if (!verify(null, manifestBytes, key.key, signature)) {
+    throw new PackageError("bad_signature", "The package's signature isn't valid.");
+  }
+  // Only now, with the bytes known to be the publisher's, is the manifest parsed.
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(manifestBytes.toString("utf8"));
+  } catch {
+    throw new PackageError("bad_manifest", "The manifest can't be read.");
+  }
+  return Object.freeze({ manifest: checkManifest(parsed), keyId });
+}
+
 function asPackageError(error: unknown): PackageError {
   if (error instanceof PackageError) return error;
   if (error instanceof ZipError) return new PackageError(`zip_${error.code}`, error.message);
@@ -340,29 +375,14 @@ async function openVerified(
     if (manifestEntry === undefined || signatureEntry === undefined) {
       throw new PackageError("not_signed", "This isn't a signed Oculus update package.");
     }
-    if (manifestEntry.size > MAX_MANIFEST_BYTES || signatureEntry.size > 1024) {
+    if (manifestEntry.size > MAX_MANIFEST_BYTES || signatureEntry.size > MAX_SIGNATURE_BYTES) {
       throw new PackageError("bad_manifest", "The manifest is too large.");
     }
-    const manifestBytes = await zip.read(manifestEntry);
-    const { keyId, signature } = signatureOf(await zip.read(signatureEntry));
-    const key = trusted.find((k) => k.keyId === keyId);
-    if (key === undefined) {
-      throw new PackageError(
-        "unknown_key",
-        "The package wasn't signed by a key this server trusts.",
-      );
-    }
-    if (!verify(null, manifestBytes, key.key, signature)) {
-      throw new PackageError("bad_signature", "The package's signature isn't valid.");
-    }
-    // Only now, with the bytes known to be the publisher's, is the manifest parsed.
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(manifestBytes.toString("utf8"));
-    } catch {
-      throw new PackageError("bad_manifest", "The manifest can't be read.");
-    }
-    const manifest = checkManifest(parsed);
+    const { manifest, keyId } = checkSignedManifest(
+      await zip.read(manifestEntry),
+      await zip.read(signatureEntry),
+      trusted,
+    );
     const listed = new Set(manifest.files.map((f) => f.path));
     for (const name of byName.keys()) {
       if (name !== MANIFEST_NAME && name !== SIGNATURE_NAME && !listed.has(name)) {

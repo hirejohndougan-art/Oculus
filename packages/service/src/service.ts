@@ -111,7 +111,9 @@ import {
   findingAidFromUnits,
   MAX_EAD_EXPORT_BYTES,
   valueFitsField,
+  permits,
   writeEad,
+  withEadSettings,
   type EadExportField,
   type EadExportUnit,
   type EadVersion,
@@ -142,6 +144,8 @@ import {
   type Refusal,
 } from "./access.js";
 import { adminOperations, type AdminOperations } from "./admin.js";
+import { assistantOperations, type AssistantOperations } from "./assistant.js";
+import { problemOperations, type ProblemOperations } from "./problems.js";
 import { definitionOperations, type DefinitionOperations } from "./definitions.js";
 import type { FileStore, PlaceCheck, ReceivedFile } from "./file-store.js";
 import { fileScanQueue, type FileScanner, type FileScanQueueOptions } from "./file-scans.js";
@@ -160,23 +164,33 @@ import {
   findEadImports,
   planFromInput,
   readImportInput,
+  MAX_EAD_IMPORT_UNITS,
+  type CheckedImportInput,
+  type EadImportDone,
+  type EadImportHooks,
   type EadImportOperations,
 } from "./ead-import.js";
+import { createEadImportJobs } from "./ead-import-jobs.js";
 import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
+import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
+import { paperDeedOperations, type PaperDeedOperations } from "./paper-deed.js";
+import { deedSubmissionOperations, type DeedSubmissionOperations } from "./deed-submissions.js";
 import {
   sitePublicAccessOperations,
   type SitePublicAccessOperations,
 } from "./site-public-access.js";
+import { submissionOperations, type SubmissionOperations } from "./site-submissions.js";
 import { customRoleOperations, type CustomRoleOperations } from "./custom-roles.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";
 import { siteSearchOperations, type SiteSearchOperations } from "./site-search.js";
+import { siteNewsOperations, type SiteNewsOperations } from "./site-news.js";
 import {
   approvalRequired,
   changeWorkflowState,
@@ -204,9 +218,15 @@ import {
   organizationHasContent,
   queueScan,
   scanState,
+  readEadSettings,
+  insertEadImportEvent,
+  listEadImports as listEadImportsIn,
+  readEadImport,
   readEadImportContent,
   readEadImportTop,
+  removeEadImportOriginal as removeEadImportOriginalIn,
   sessionIsUsable,
+  staffOnlyMarks,
   staffOnlyReviewPending,
   underUnconfirmedStaffOnly,
   lockArrangement,
@@ -258,7 +278,7 @@ import {
   type RecordPosition,
   type RecordVersionSummary,
   type RecordVersion,
-  type SearchResults,
+  type SearchHit,
   type VersionComparison,
   type VersionConflict,
   type WriterRoleProblem,
@@ -307,6 +327,15 @@ export interface ServiceContext {
    * and commands, which no site password limits.
    */
   readonly sessionId?: SessionId | null;
+  /**
+   * The request is Claude's, made for the signed-in person (T-107a, D-210):
+   * `true` only. The transaction runner then marks the transaction
+   * (`oculus.assistant`), and db `loadAccess` cuts the person's access down
+   * to their Claude level in every operation: nothing at all when the
+   * connection is off or they have no level. Only a `user:` actor can have
+   * it. Left out: a person's own request.
+   */
+  readonly assistant?: boolean;
 }
 
 /** The context as read: the organization, the actor, the working site and the session. */
@@ -315,6 +344,8 @@ interface Who {
   readonly actor: string;
   readonly siteId: SiteId | null;
   readonly sessionId: SessionId | null;
+  /** Claude's request for the actor (D-210); left out for one built here for someone else. */
+  readonly assistant?: boolean;
 }
 
 /** A refusal: what is wrong, and for an edit conflict what changed since (names only, T-031). */
@@ -581,7 +612,7 @@ export interface ReadRecord {
    * it; `above`, a unit above it is such a unit. Either keeps it from
    * being published. Left out otherwise.
    */
-  readonly staffOnlyImport?: { readonly unit: boolean; readonly above: boolean };
+  readonly staffOnlyImport?: StaffOnlyImport;
 }
 
 /** What the person may do in the working site (T-046): which buttons the admin offers. */
@@ -590,6 +621,12 @@ export interface SiteAbilities {
   readonly createKinds: readonly string[];
   /** Whether they may publish anywhere, so the approval queue answers them. */
   readonly review: boolean;
+  /**
+   * Whether they may change the working site's look (`site.settings` on it,
+   * or a system manager): the admin's Design link is decided from this, not
+   * from whether the site's theme happened to load (T-084a2b2).
+   */
+  readonly design: boolean;
 }
 
 /** A page of the items list (T-046): records with their state, newest change first or by title. */
@@ -609,6 +646,24 @@ export interface ItemListEntry {
   readonly state: string;
   readonly version: number;
   readonly updatedAt: string;
+  /** As `ReadRecord.staffOnlyImport` (S-096b2): only to those who may edit or publish it. */
+  readonly staffOnlyImport?: StaffOnlyImport;
+}
+
+/** An imported staff-only unit not yet confirmed (`unit`), or a unit under one (`above`), D-188. */
+export interface StaffOnlyImport {
+  readonly unit: boolean;
+  readonly above: boolean;
+}
+
+/** A staff search hit, with the staff-only mark as in the items list (S-096b2). */
+export type StaffSearchHit = SearchHit & { readonly staffOnlyImport?: StaffOnlyImport };
+
+/** Staff search results (D-066), each hit marked as in the items list (S-096b2). */
+export interface StaffSearchResults {
+  readonly hits: readonly StaffSearchHit[];
+  /** Present when there are more hits: pass it as `after` for the next page. */
+  readonly next?: string;
 }
 
 /**
@@ -646,13 +701,20 @@ export interface RecordService
     StorageOperations,
     ThemeOperations,
     SitePublicAccessOperations,
+    SubmissionOperations,
     SiteLogoOperations,
+    SiteNewsOperations,
     SiteSearchOperations,
     SiteRedirectOperations,
     SiteMediaOperations,
     LoanOperations,
     EadImportOperations,
-    CustomRoleOperations {
+    CustomRoleOperations,
+    DeedTemplateOperations,
+    PaperDeedOperations,
+    DeedSubmissionOperations,
+    AssistantOperations,
+    ProblemOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -862,7 +924,7 @@ export interface RecordService
     context: ServiceContext,
     query: unknown,
     options?: unknown,
-  ): Promise<ServiceResult<SearchResults>>;
+  ): Promise<ServiceResult<StaffSearchResults>>;
   /**
    * The items list (T-046, D-083) of the working site: with `query`, staff
    * search narrowed by the filters (best match first); without, every
@@ -1053,12 +1115,15 @@ const WRONG_ORGANIZATION = "This names another organization than the one you are
 
 /** The context, read safely: the organization, actor and working site, or a refusal. */
 function readContext(context: unknown): ServiceResult<Who> {
-  const extra = keyBeyond(context, new Set(["organizationId", "actor", "siteId", "sessionId"]));
+  const extra = keyBeyond(
+    context,
+    new Set(["organizationId", "actor", "siteId", "sessionId", "assistant"]),
+  );
   if (extra !== undefined) {
     return refusal(
       ["context", extra],
       "unknown_property",
-      "The context is organizationId, actor, siteId and sessionId.",
+      "The context is organizationId, actor, siteId, sessionId and assistant.",
     );
   }
   const organizationId = ownValue(context, "organizationId");
@@ -1093,7 +1158,18 @@ function readContext(context: unknown): ServiceResult<Who> {
       "The session must be a lowercase version 4 UUID, or null.",
     );
   }
-  return { ok: true, value: { organizationId, actor, siteId, sessionId } };
+  const assistant = ownValue(context, "assistant");
+  if (assistant !== undefined && (assistant !== true || !actor.startsWith("user:"))) {
+    return refusal(
+      ["context", "assistant"],
+      "invalid_assistant",
+      "assistant is true, for a person's request only, or left out.",
+    );
+  }
+  return {
+    ok: true,
+    value: { organizationId, actor, siteId, sessionId, ...(assistant ? { assistant } : {}) },
+  };
 }
 
 /** Options read safely: only `allowed` keys, own data properties. */
@@ -2160,6 +2236,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           await tx.rows(
             sql`SELECT pg_catalog.set_config('oculus.session', ${who.value.sessionId ?? ""}, true)`,
           );
+          // Claude's request for the person (T-107a, D-210): db loadAccess
+          // cuts their access down to their level for the rest of the
+          // transaction. Always set, so nothing carries over on a reused
+          // connection (set_config's `true` is transaction-local anyway).
+          await tx.rows(
+            sql`SELECT pg_catalog.set_config('oculus.assistant', ${
+              who.value.assistant === true ? who.value.actor.slice("user:".length) : ""
+            }, true)`,
+          );
           const result = await work(tx, who.value);
           if (!result.ok) throw new Refused(result);
           return result;
@@ -2314,6 +2399,55 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
   ): Promise<RecordPlace | undefined> {
     if ((await lockRecord(tx, organizationId, recordId, mode)) === undefined) return undefined;
     return readRecordPlace(tx, organizationId, recordId);
+  }
+
+  /**
+   * A page of a list with the staff-only mark (S-096b2, D-188) added to
+   * each record that is an unconfirmed imported staff-only unit or sits
+   * under one, told only where the person may edit or publish that record
+   * (as `readRecord`): a read-only person learns nothing. Marked records
+   * are rare, so each one's place and the person's rights there are read
+   * only for those. Places are read without row locks: a list is a view
+   * at one moment, and publishing checks again for itself.
+   */
+  async function withStaffOnlyMarks<T extends { readonly recordId: RecordId }>(
+    tx: Queryable,
+    who: Who,
+    access: Access,
+    entries: readonly T[],
+  ): Promise<readonly (T & { readonly staffOnlyImport?: StaffOnlyImport })[]> {
+    const marks = await staffOnlyMarks(
+      tx,
+      who.organizationId,
+      entries.map((e) => e.recordId),
+    );
+    if (marks.size === 0) return Object.freeze(entries);
+    const checker = new RecordAccess(tx, who.organizationId, access, "read");
+    const told = new Map<RecordId, StaffOnlyImport>();
+    for (const [recordId, mark] of marks) {
+      const place = await readRecordPlace(tx, who.organizationId, recordId);
+      if (place === undefined) continue;
+      const target = await checker.target({
+        kind: place.kind,
+        id: recordId,
+        parentId: place.parentId,
+        represents: place.represents,
+        siteId: place.siteId,
+      });
+      if (
+        checker.allows(editPermissions(place.kind), target) ||
+        checker.allows(["records.publish"], target)
+      ) {
+        told.set(recordId, mark);
+      }
+    }
+    if (told.size === 0) return Object.freeze(entries);
+    return Object.freeze(
+      entries.map((e) => {
+        const mark = told.get(e.recordId);
+        return mark === undefined ? e : Object.freeze({ ...e, staffOnlyImport: mark });
+      }),
+    );
   }
 
   /**
@@ -3162,6 +3296,24 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     );
   }
 
+  /** S-097c: an import's original that a system manager removed. */
+  function originalRemoved(): ServiceRefusal {
+    return refusal(
+      ["importId"],
+      "original_removed",
+      "A system manager removed this import's original file. The import is still recorded.",
+    );
+  }
+
+  /** Refused (`not_permitted`) unless the actor is an active system manager. */
+  async function onlySystemManagers(tx: Queryable, who: Who): Promise<ServiceRefusal | undefined> {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    return access.value.systemManager
+      ? undefined
+      : refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+  }
+
   /**
    * `createRecord`'s work in the caller's transaction: makes the record from
    * `draftInput` with its identifiers, under every check `createRecord`
@@ -3243,6 +3395,195 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     const terms = await refreshTerms(tx, who.organizationId, record.id);
     if (terms) return terms;
     return { ok: true, value: Object.freeze({ record, version: 1, changed: true }) };
+  }
+
+  // T-067f1 files signed deeds through the accession file steps.
+  const files = fileOperations(
+    db,
+    run,
+    (tx, who, recordId, rowLock, all, any) =>
+      mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
+    options.files,
+    clock,
+    options.thumbnails,
+    options.thumbnailLimits,
+    options.thumbnailsEnabled,
+    scanQueue,
+    fileWarning,
+    // Deciding a held file change changes what the public sees (S-082).
+    (tx, who, recordId) => publicChangeRefused(tx, who, recordId, "publish"),
+  );
+  const eadJobs = createEadImportJobs({ clock });
+
+  /** How often (in units) an import checks that its session is still live. */
+  const EAD_SESSION_CHECK_EVERY = 250;
+
+  /**
+   * The import (see importEad), with hooks for the background job (S-097b,
+   * D-197): its stage, its progress, a cancel checked between units, and
+   * the cap on units.
+   */
+  async function importEadChecked(
+    context: unknown,
+    checked: CheckedImportInput,
+    hooks: EadImportHooks = {},
+  ): Promise<ServiceResult<EadImportDone>> {
+    // Who may import, and with a live session, before the scanner is
+    // asked anything (S-074); both are checked again in the import's own
+    // transaction below.
+    const may = await run("mayImportEad", context, async (tx, who) => {
+      const allowed = await accessFor(tx, who, "read");
+      if (!allowed.ok) return allowed;
+      if (checked.sessionId !== undefined) {
+        const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+        if (user === undefined || !(await sessionIsUsable(tx, checked.sessionId, user))) {
+          return refusal([], "no_session", "Sign in again.");
+        }
+      }
+      const denied = await mayImportHere(allowed.value, who);
+      return denied ?? { ok: true as const, value: who.organizationId };
+    });
+    if (!may.ok) return may;
+    // The original is kept, so it is scanned first, outside any
+    // transaction (S-074, D-142): infected or unanswered, nothing is
+    // imported and nothing stored.
+    hooks.stage?.("scanning");
+    const scan = await scanOriginal(checked.content);
+    if (!scan.ok) return scan;
+    // With a files store, the original also goes there (S-075): received
+    // into a temporary file now, placed last in the import's transaction.
+    const received = await receiveOriginal(may.value, checked.content);
+    if (!received.ok) return received;
+    const original = received.value;
+    hooks.stage?.("planning");
+    /** Whether the session the import was started from is still this person's and live. */
+    const sessionLive = async (tx: Queryable, who: Who): Promise<boolean> => {
+      if (checked.sessionId === undefined) return true;
+      const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+      return user !== undefined && (await sessionIsUsable(tx, checked.sessionId, user));
+    };
+    const imported = await run("importEad", context, async (tx, who) => {
+      const allowed = await accessFor(tx, who);
+      if (!allowed.ok) return allowed;
+      // The upload may have taken minutes: still this person's live
+      // session (S-060b, as attachFile; the person's row is held by now).
+      if (checked.sessionId !== undefined) {
+        const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+        if (user === undefined || !(await sessionIsUsable(tx, checked.sessionId, user))) {
+          return refusal([], "no_session", "Sign in again.");
+        }
+      }
+      const denied = await mayImportHere(allowed.value, who);
+      if (denied) return denied;
+      // Read and planned before the lock is taken: it costs a second or two
+      // for a large file, and everyone else's arrangement work waits on the lock.
+      const planned = await planFromInput(
+        tx,
+        who.organizationId,
+        checked,
+        hooks.maxUnits ?? MAX_EAD_IMPORT_UNITS,
+      );
+      if (!planned.ok) return planned;
+      // One import at a time per organization, so "imported before?" holds
+      // until COMMIT; units are made under it anyway (D-065).
+      await lockArrangement(tx, who.organizationId);
+      const earlier = await findEadImports(tx, who.organizationId, checked.sha256);
+      if (earlier.length > 0 && checked.asCopy !== true) {
+        // S-097c: say so when every earlier import's units were deleted since.
+        return refusal(
+          ["content"],
+          "already_imported",
+          earlier.every((e) => e.topRecordId === null)
+            ? "This file was imported before, and the units it made have been deleted since. Import it as a new copy to make them again."
+            : "This file was imported before. Import it as a new copy to make its units again.",
+        );
+      }
+      const plan = planned.value.plan;
+      if (plan.report.blocked) return { ok: false, issues: blockedIssues(plan) };
+      hooks.stage?.("making");
+      hooks.progress?.(0, plan.units.length);
+      const ids: RecordId[] = [];
+      const staffOnlyRecordIds: RecordId[] = [];
+      for (const [index, unit] of plan.units.entries()) {
+        // A person's cancel rolls the whole import back (all or nothing).
+        if (hooks.cancelled?.() === true) {
+          return refusal([], "cancelled", "The import was stopped, and nothing was made.");
+        }
+        // A background import runs for minutes after its request was
+        // answered: the session that started it must still be live, or it
+        // rolls back (MT1, with S-060b's rule for uploads).
+        if (index > 0 && index % EAD_SESSION_CHECK_EVERY === 0 && !(await sessionLive(tx, who))) {
+          return refusal([], "no_session", "Sign in again.");
+        }
+        const parentId = unit.parent === null ? undefined : ids[unit.parent];
+        if (unit.parent !== null && parentId === undefined) {
+          return refusal(["units", index], "unreadable", "The file's arrangement can't be read.");
+        }
+        const draft = {
+          kind: "archival_unit",
+          templateKey: planned.value.template.key,
+          level: unit.level,
+          title: unit.title,
+          fields: unit.fields,
+          ...(parentId === undefined ? {} : { parentId }),
+        };
+        const identifiers =
+          unit.identifiers.length === 0
+            ? undefined
+            : {
+                current: unit.identifiers.map((id, i) => ({ ...id, primary: i === 0 })),
+                former: [],
+              };
+        const made = await createOne(tx, who, draft, identifiers, "EAD import", allowed.value);
+        if (!made.ok) {
+          return {
+            ok: false,
+            issues: made.issues.map((i) => issue(["units", index, ...i.path], i.code, i.message)),
+          };
+        }
+        ids.push(made.value.record.id);
+        hooks.progress?.(ids.length, plan.units.length);
+        if (unit.staffOnly) staffOnlyRecordIds.push(made.value.record.id);
+      }
+      const [topRecordId] = ids;
+      if (topRecordId === undefined) {
+        return refusal(["content"], "unreadable", "The file holds no units.");
+      }
+      // The original into the files store first (S-075): its total is
+      // checked before the import's row names the content.
+      // And once more before anything is kept.
+      if (!(await sessionLive(tx, who))) return refusal([], "no_session", "Sign in again.");
+      hooks.stage?.("keeping");
+      if (original !== undefined) {
+        const kept = await keepInStore(tx, who, original);
+        if (kept) return kept;
+      }
+      const importId = await insertEadImport(tx, {
+        organizationId: who.organizationId,
+        fileId: storedFileId(plan.report.fileId),
+        sha256: checked.sha256,
+        content: checked.content,
+        originalName: checked.fileName,
+        unitCount: ids.length,
+        topRecordId,
+        staffOnlyRecordIds,
+        asCopy: checked.asCopy === true,
+        createdBy: who.actor,
+        scan: scan.value,
+        inStore: original !== undefined,
+      });
+      return {
+        ok: true,
+        value: Object.freeze({
+          importId,
+          topRecordId,
+          created: ids.length,
+          staffOnly: staffOnlyRecordIds.length,
+        }),
+      };
+    }).finally(() => original?.store.discard(original.file).catch(() => undefined));
+    if (imported.ok && original !== undefined) scanQueue?.kick();
+    return imported;
   }
 
   return Object.freeze({
@@ -4117,7 +4458,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             if (!made.ok) return made;
             const time = now();
             if (!time.ok) return time;
-            const written = writeEad(made.value.findingAid, { version, generatedAt: time.value });
+            // The organization's EAD settings and how the file was made (S-071b).
+            const stored = await readEadSettings(tx, who.organizationId);
+            const written = writeEad(
+              withEadSettings(made.value.findingAid, stored?.settings ?? {}, time.value),
+              { version, generatedAt: time.value },
+            );
             if (!written.ok) return written;
             if (Buffer.byteLength(written.value.xml, "utf8") > MAX_EAD_EXPORT_BYTES) {
               return refusal(
@@ -4409,7 +4755,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             ...(after === undefined ? {} : { after: after as string }),
             sites,
           });
-          return found;
+          if (!found.ok) return found;
+          const hits = await withStaffOnlyMarks(tx, who, access.value, found.value.hits);
+          return {
+            ok: true,
+            value: Object.freeze({
+              hits,
+              ...(found.value.next === undefined ? {} : { next: found.value.next }),
+            }),
+          };
         } catch (error) {
           if (sqlState(error) === "57014") {
             return refusal(
@@ -4483,7 +4837,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             return {
               ok: true,
               value: Object.freeze({
-                records: Object.freeze(
+                records: await withStaffOnlyMarks(
+                  tx,
+                  who,
+                  access.value,
                   found.value.hits.map((h) =>
                     Object.freeze({
                       recordId: h.recordId,
@@ -4520,7 +4877,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           return {
             ok: true,
             value: Object.freeze({
-              records: listed.value.records,
+              records: await withStaffOnlyMarks(tx, who, access.value, listed.value.records),
               ...(listed.value.next === undefined ? {} : { next: String(listed.value.next) }),
             }),
           };
@@ -4587,6 +4944,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             value: Object.freeze({
               createKinds: Object.freeze(kinds),
               review: holdsAnywhere(access.value, "records.publish"),
+              design:
+                site !== null &&
+                permits(access.value, "site.settings", { on: "site", siteId: site }),
             }),
           };
         },
@@ -4594,35 +4954,36 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     },
 
     ...adminOperations(run),
+    ...assistantOperations(run),
+    ...problemOperations(run),
     ...definitionOperations(run, { maxListedPublished: options.maxListedPublished }),
     ...peopleOperations(db, run, onError, searchTimeoutMs),
-    ...fileOperations(
-      db,
-      run,
-      (tx, who, recordId, rowLock, all, any) =>
-        mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
-      options.files,
-      clock,
-      options.thumbnails,
-      options.thumbnailLimits,
-      options.thumbnailsEnabled,
-      scanQueue,
-      fileWarning,
-      // Deciding a held file change changes what the public sees (S-082).
-      (tx, who, recordId) => publicChangeRefused(tx, who, recordId, "publish"),
-    ),
+    ...files,
     // A site's logo (T-079c, D-138): a file of its own, through the same queue.
     ...siteLogoOperations(run, options.files, scanQueue, fileWarning),
     ...siteMediaOperations(run, options.files, scanQueue, fileWarning),
     // A site's redirects from old links (T-088a, D-167).
     ...siteRedirectOperations(run),
+    ...siteNewsOperations(run),
     ...shareOperations(db, run, outside),
     ...accessionOperations(run, searchTimeoutMs),
     ...storageOperations(run),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
+    ...deedTemplateOperations(run),
+    // An approved template as a paper form, filled from an accession (T-073c3b, D-214).
+    ...paperDeedOperations(run),
+    ...deedSubmissionOperations(run, {
+      store: options.files,
+      mayAttach: (context, accessionId, check) =>
+        files.mayAttachAccessionFile(context, accessionId, check),
+      attach: (context, accessionId, received, attachOptions) =>
+        files.attachAccessionFile(context, accessionId, received, attachOptions),
+    }),
     // A site's search and sharing settings (T-088c1, D-169).
     ...siteSearchOperations(run),
+    // What visitors send through a site's forms (T-088h1, D-173).
+    ...submissionOperations(run, clock),
     ...loanOperations(run),
     ...customRoleOperations(run),
     submitForReview: workflowAction("submit_for_review"),
@@ -4661,130 +5022,53 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     async importEad(context, input) {
       const checked = readImportInput(input);
       if (!checked.ok) return checked;
-      // Who may import, and with a live session, before the scanner is
-      // asked anything (S-074); both are checked again in the import's own
-      // transaction below.
-      const may = await run("mayImportEad", context, async (tx, who) => {
-        const allowed = await accessFor(tx, who, "read");
+      return importEadChecked(context, checked.value);
+    },
+
+    async startEadImportJob(context, input) {
+      const checked = readImportInput(input);
+      if (!checked.ok) return checked;
+      const who = await run("startEadImportJob", context, async (tx, w) => {
+        const allowed = await accessFor(tx, w, "read");
         if (!allowed.ok) return allowed;
         if (checked.value.sessionId !== undefined) {
-          const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+          const user = w.actor.startsWith("user:") ? w.actor.slice(5) : undefined;
           if (user === undefined || !(await sessionIsUsable(tx, checked.value.sessionId, user))) {
             return refusal([], "no_session", "Sign in again.");
           }
         }
-        const denied = await mayImportHere(allowed.value, who);
-        return denied ?? { ok: true as const, value: who.organizationId };
+        const denied = await mayImportHere(allowed.value, w);
+        return (
+          denied ?? {
+            ok: true as const,
+            value: { organizationId: w.organizationId, actor: w.actor },
+          }
+        );
       });
-      if (!may.ok) return may;
-      // The original is kept, so it is scanned first, outside any
-      // transaction (S-074, D-142): infected or unanswered, nothing is
-      // imported and nothing stored.
-      const scan = await scanOriginal(checked.value.content);
-      if (!scan.ok) return scan;
-      // With a files store, the original also goes there (S-075): received
-      // into a temporary file now, placed last in the import's transaction.
-      const received = await receiveOriginal(may.value, checked.value.content);
-      if (!received.ok) return received;
-      const original = received.value;
-      const imported = await run("importEad", context, async (tx, who) => {
-        const allowed = await accessFor(tx, who);
-        if (!allowed.ok) return allowed;
-        // The upload may have taken minutes: still this person's live
-        // session (S-060b, as attachFile; the person's row is held by now).
-        if (checked.value.sessionId !== undefined) {
-          const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
-          if (user === undefined || !(await sessionIsUsable(tx, checked.value.sessionId, user))) {
-            return refusal([], "no_session", "Sign in again.");
-          }
-        }
-        const denied = await mayImportHere(allowed.value, who);
-        if (denied) return denied;
-        // Read and planned before the lock is taken: it costs a second or two
-        // for a large file, and everyone else's arrangement work waits on the lock.
-        const planned = await planFromInput(tx, who.organizationId, checked.value);
-        if (!planned.ok) return planned;
-        // One import at a time per organization, so "imported before?" holds
-        // until COMMIT; units are made under it anyway (D-065).
-        await lockArrangement(tx, who.organizationId);
-        const earlier = await findEadImports(tx, who.organizationId, checked.value.sha256);
-        if (earlier.length > 0 && checked.value.asCopy !== true) {
-          return refusal(
-            ["content"],
-            "already_imported",
-            "This file was imported before. Import it as a new copy to make its units again.",
-          );
-        }
-        const plan = planned.value.plan;
-        if (plan.report.blocked) return { ok: false, issues: blockedIssues(plan) };
-        const ids: RecordId[] = [];
-        const staffOnlyRecordIds: RecordId[] = [];
-        for (const [index, unit] of plan.units.entries()) {
-          const parentId = unit.parent === null ? undefined : ids[unit.parent];
-          if (unit.parent !== null && parentId === undefined) {
-            return refusal(["units", index], "unreadable", "The file's arrangement can't be read.");
-          }
-          const draft = {
-            kind: "archival_unit",
-            templateKey: planned.value.template.key,
-            level: unit.level,
-            title: unit.title,
-            fields: unit.fields,
-            ...(parentId === undefined ? {} : { parentId }),
-          };
-          const identifiers =
-            unit.identifiers.length === 0
-              ? undefined
-              : {
-                  current: unit.identifiers.map((id, i) => ({ ...id, primary: i === 0 })),
-                  former: [],
-                };
-          const made = await createOne(tx, who, draft, identifiers, "EAD import", allowed.value);
-          if (!made.ok) {
-            return {
-              ok: false,
-              issues: made.issues.map((i) => issue(["units", index, ...i.path], i.code, i.message)),
-            };
-          }
-          ids.push(made.value.record.id);
-          if (unit.staffOnly) staffOnlyRecordIds.push(made.value.record.id);
-        }
-        const [topRecordId] = ids;
-        if (topRecordId === undefined) {
-          return refusal(["content"], "unreadable", "The file holds no units.");
-        }
-        // The original into the files store first (S-075): its total is
-        // checked before the import's row names the content.
-        if (original !== undefined) {
-          const kept = await keepInStore(tx, who, original);
-          if (kept) return kept;
-        }
-        const importId = await insertEadImport(tx, {
-          organizationId: who.organizationId,
-          fileId: storedFileId(plan.report.fileId),
-          sha256: checked.value.sha256,
-          content: checked.value.content,
-          originalName: checked.value.fileName,
-          unitCount: ids.length,
-          topRecordId,
-          staffOnlyRecordIds,
-          asCopy: checked.value.asCopy === true,
-          createdBy: who.actor,
-          scan: scan.value,
-          inStore: original !== undefined,
-        });
-        return {
-          ok: true,
-          value: Object.freeze({
-            importId,
-            topRecordId,
-            created: ids.length,
-            staffOnly: staffOnlyRecordIds.length,
-          }),
-        };
-      }).finally(() => original?.store.discard(original.file).catch(() => undefined));
-      if (imported.ok && original !== undefined) scanQueue?.kick();
-      return imported;
+      if (!who.ok) return who;
+      return eadJobs.start(who.value, (hooks) => importEadChecked(context, checked.value, hooks));
+    },
+
+    async eadImportJob(context, jobId) {
+      const who = await run("eadImportJob", context, (_tx, w) =>
+        Promise.resolve({
+          ok: true as const,
+          value: { organizationId: w.organizationId, actor: w.actor },
+        }),
+      );
+      if (!who.ok) return who;
+      return eadJobs.status(who.value, jobId);
+    },
+
+    async cancelEadImportJob(context, jobId) {
+      const who = await run("cancelEadImportJob", context, (_tx, w) =>
+        Promise.resolve({
+          ok: true as const,
+          value: { organizationId: w.organizationId, actor: w.actor },
+        }),
+      );
+      if (!who.ok) return who;
+      return eadJobs.cancel(who.value, jobId);
     },
 
     async eadImportOriginal(context, importId) {
@@ -4796,6 +5080,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (found?.topRecordId === undefined || found.topRecordId === null) return unknown;
         const allowed = await mayChange(tx, who, found.topRecordId, "share", ["records.edit"]);
         if (!allowed.ok) return unknown;
+        // Removed by a system manager (S-097c): said so, to whoever may have had it.
+        if (found.originalRemoved) return originalRemoved();
         // Kept in the files store (S-075): its scan decides, as any upload's
         // (D-113), only after the person may have the file. An original
         // found infected later is never handed out.
@@ -4810,8 +5096,76 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (unscanned !== undefined) return unscanned;
         }
         const content = await readEadImportContent(tx, who.organizationId, importId);
-        if (content === undefined) return unknown;
+        if (content === undefined) return originalRemoved();
         return { ok: true, value: Object.freeze({ name: found.name, content }) };
+      });
+    },
+
+    async listEadImports(context, listOptions = {}) {
+      return run("listEadImports", context, async (tx, who) => {
+        const before = (listOptions as { readonly before?: unknown } | null)?.before;
+        if (before !== undefined && (typeof before !== "string" || !isRecordId(before))) {
+          return refusal(
+            ["before"],
+            "invalid_before",
+            "`before` is an import ID from the page before.",
+          );
+        }
+        const denied = await onlySystemManagers(tx, who);
+        if (denied) return denied;
+        const listed = await listEadImportsIn(
+          tx,
+          who.organizationId,
+          before === undefined ? {} : { before },
+        );
+        return { ok: true, value: listed };
+      });
+    },
+
+    async removeEadImportOriginal(context, importId, removeOptions = {}) {
+      const unknown = refusal(["importId"], "unknown_import", "There is no such import.");
+      return run("removeEadImportOriginal", context, async (tx, who) => {
+        if (typeof importId !== "string") return unknown;
+        const opts = readOptions(removeOptions, ["reason"]);
+        if (!opts.ok) return opts;
+        const reason = readReason(opts.value);
+        if (!reason.ok) return reason;
+        if (reason.value !== undefined && (reason.value.length < 1 || reason.value.length > 2000)) {
+          return refusal(
+            ["options", "reason"],
+            "invalid_reason",
+            "A reason is 1 to 2,000 characters.",
+          );
+        }
+        const denied = await onlySystemManagers(tx, who);
+        if (denied) return denied;
+        // Under the organization's file lock, as any removal of a stored
+        // file (S-052): an original also kept in the files store (S-075)
+        // stops being the import's, and its removal is logged with the
+        // copy's time so the purge can free the copy once nothing else
+        // holds that content.
+        await lockOrganizationFiles(tx, who.organizationId);
+        const found = await readEadImportTop(tx, who.organizationId, importId);
+        const removed = await removeEadImportOriginalIn(tx, who.organizationId, importId, {
+          by: who.actor,
+          reason: reason.value ?? null,
+        });
+        if (removed === "unknown" || found === undefined) return unknown;
+        if (removed === "already_removed") return originalRemoved();
+        const after = await readEadImport(tx, who.organizationId, importId);
+        if (after === undefined) return unknown;
+        if (found.inStore) {
+          const stamp = await options.files?.copyStamp(who.organizationId, found.sha256);
+          const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
+          await insertEadImportEvent(
+            tx,
+            who.organizationId,
+            { importId, sha256: found.sha256, size: after.byteSize },
+            who.actor,
+            mtime,
+          );
+        }
+        return { ok: true, value: after };
       });
     },
 

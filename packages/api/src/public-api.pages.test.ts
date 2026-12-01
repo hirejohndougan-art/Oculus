@@ -27,8 +27,10 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { pngOf } from "../../service/src/images.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
-import { buildAdminServer } from "./admin-server.js";
+import { buildAdminServer, lookCacheFromEnv } from "./admin-server.js";
 import { OCULUS_COOKIES } from "./cookies.js";
+import { checkPublicSites } from "./public-sites.js";
+import { buildServer } from "./server.js";
 import { CSRF_HEADER } from "./staff-api.js";
 import {
   INC,
@@ -41,7 +43,12 @@ import {
   publishAs,
   type World,
 } from "./staff-api.fixtures.js";
-import { DEFAULT_LOOK, publicPages } from "./public-pages.js";
+import {
+  DEFAULT_LOOK,
+  MAX_LOOK_CACHE_MS,
+  PUBLIC_LOOK_CACHE_MS,
+  publicPages,
+} from "./public-pages.js";
 
 const ADMIN = "http://localhost";
 const PUBLIC = "http://127.0.0.1";
@@ -100,6 +107,9 @@ beforeAll(async () => {
       OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
       OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
       OCULUS_FILES_DIR: filesDir,
+      // These tests change the look and read it at once; how long a look is
+      // kept has tests of its own below (S-113).
+      OCULUS_PUBLIC_LOOK_CACHE_MS: "0",
     },
     adminFiles: loadAdminFiles(dir),
     log: () => undefined,
@@ -436,6 +446,38 @@ describe("a public record's page", () => {
     expect(r.body).toContain(`href="/iiif/${ids.asset ?? ""}/manifest"`);
   });
 
+  it("shows an image from its IIIF service and loads the deep-zoom script (T-058d)", async () => {
+    const r = await get(`/records/${ids.asset ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    const service = `/records/${ids.asset ?? ""}/files/${ids.file ?? ""}/iiif`;
+    expect(r.body).toContain(`data-zoom="${service}"`);
+    expect(r.body).toContain('data-width="640"');
+    expect(r.body).toContain('data-height="480"');
+    expect(r.body).toContain('alt="An invented harbour photograph"');
+    expect(r.body.match(/<script[^>]*>/gi)).toEqual(['<script src="/site/zoom.js">']);
+    expect(String(r.headers["content-security-policy"])).toContain("script-src 'self'");
+    expect(r.body).not.toContain("Private");
+    // The picture the page shows is one the service answers.
+    const src = /<img\s+src="([^"]+)"/.exec(r.body.slice(r.body.indexOf('class="zoom"')))?.[1];
+    expect(src).toBe(`${service}/full/640,480/0/default.jpg`);
+    // (This fixture's pixels are a stub, so only its description is read here;
+    // public-api.iiif.test.ts renders real images.)
+    const info = await get(`${service}/info.json`);
+    expect(info.statusCode, info.body).toBe(200);
+    expect(info.json<{ sizes: unknown[] }>().sizes).toContainEqual({ width: 640, height: 480 });
+    // The script, from the public host only, as a script of the server's own.
+    const js = await get("/site/zoom.js");
+    expect(js.statusCode).toBe(200);
+    expect(js.headers["content-type"]).toBe("text/javascript; charset=utf-8");
+    expect(js.headers["x-content-type-options"]).toBe("nosniff");
+    expect(js.body).toContain("figure.zoom[data-zoom]");
+    expect((await get("/site/zoom.js", undefined, "localhost")).statusCode).not.toBe(200);
+    // A page with no image loads no script.
+    const object = await get(`/records/${ids.object ?? ""}`, BROWSER);
+    expect(object.body).not.toMatch(/<script/i);
+    expect(String(object.headers["content-security-policy"])).not.toContain("script-src");
+  });
+
   it("answers every 'not here' asked for as a page with the same page-not-found page", async () => {
     const unknown = await get("/no-such-page", BROWSER);
     for (const path of [
@@ -457,6 +499,122 @@ describe("a public record's page", () => {
 
 // T-080c: an archival unit's page lists its public parts: a page of them,
 // or a finding aid's tree; nothing unpublished named or counted.
+describe("the picture an item page is shared with (T-088c4b)", () => {
+  const step = async (on: boolean): Promise<void> => {
+    ok(await w.service.changeApprovalStep({ organizationId: w.a, actor: actorOf(w.root) }, on));
+  };
+  /** Uploads to an asset (version 1 before publishing, 2 after); its file ID and whether it is held. */
+  async function upload(
+    id: string,
+    body: Buffer | Uint8Array,
+    version: number,
+  ): Promise<{ file: string; held: boolean }> {
+    const r = await app.inject({
+      method: "POST",
+      url: `/api/records/${id}/files`,
+      headers: {
+        host: "localhost",
+        origin: ADMIN,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+        "content-type": "application/octet-stream",
+        "if-match": `"v${String(version)}"`,
+        "x-oculus-file-name": "Private%20donor%20snapshot.png",
+      },
+      payload: body,
+    });
+    expect([200, 201], r.body).toContain(r.statusCode);
+    const reply = r.json<{ file: { id: string }; held?: boolean }>();
+    return { file: reply.file.id, held: reply.held === true };
+  }
+  const image = (title: string) =>
+    makeAs(w, w.a, w.a1, {
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title,
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+  const shared = (body: string) =>
+    [...body.matchAll(/<meta property="(og:image[^"]*)" content="([^"]*)"/g)].map(
+      (m) => `${m[1] ?? ""}=${m[2] ?? ""}`,
+    );
+
+  it("is the first public picture, at its address on the site's host, with its size and description", async () => {
+    await step(false);
+    const id = await image("An invented pier at dawn");
+    const { file } = await upload(id, pngOf(640, 480, new Uint8Array([3])), 1);
+    await publishAs(w, w.a, id);
+    const r = await get(`/records/${id}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(shared(r.body)).toEqual([
+      `og:image=${PUBLIC}/records/${id}/files/${file}/iiif/full/640,480/0/default.jpg`,
+      "og:image:type=image/jpeg",
+      "og:image:width=640",
+      "og:image:height=480",
+      "og:image:alt=An invented pier at dawn",
+    ]);
+    // The address is one the public host answers.
+    const picture = await get(`/records/${id}/files/${file}/iiif/info.json`);
+    expect(picture.statusCode).toBe(200);
+    expect(r.body).not.toContain("Private");
+  });
+
+  it("is never a file waiting for approval, nor an unpublished record's picture", async () => {
+    await step(false);
+    // A published asset whose only public file isn't a picture, then a
+    // picture attached while the approval step is on: held, so not public.
+    const id = await image("An invented harbour wall");
+    const first = await upload(id, Buffer.from("An invented note about the wall."), 1);
+    await publishAs(w, w.a, id);
+    await step(true);
+    try {
+      const held = await upload(id, pngOf(800, 600, new Uint8Array([4])), 2);
+      expect(held.held).toBe(true);
+      const r = await get(`/records/${id}`, BROWSER);
+      expect(r.statusCode).toBe(200);
+      expect(shared(r.body)).toEqual([]);
+      expect(r.body).not.toContain(held.file);
+      expect(r.body).toContain(first.file);
+
+      // A published asset with a public picture keeps it as the shared one
+      // when a second picture waits: never the waiting one.
+      await step(false);
+      const both = await image("An invented lighthouse");
+      const pub = await upload(both, pngOf(320, 240, new Uint8Array([5])), 1);
+      await publishAs(w, w.a, both);
+      await step(true);
+      const waiting = await upload(both, pngOf(1000, 500, new Uint8Array([6])), 2);
+      expect(waiting.held).toBe(true);
+      const page = await get(`/records/${both}`, BROWSER);
+      expect(shared(page.body)[0]).toBe(
+        `og:image=${PUBLIC}/records/${both}/files/${pub.file}/iiif/full/320,240/0/default.jpg`,
+      );
+      expect(page.body).not.toContain(waiting.file);
+
+      // A draft (never published) asset with a picture: no page, no picture.
+      await step(false);
+      const draft = await image("An invented unpublished buoy");
+      const unpublished = await upload(draft, pngOf(640, 480, new Uint8Array([8])), 1);
+      const none = await get(`/records/${draft}`, BROWSER);
+      expect(none.statusCode).toBe(404);
+      expect(shared(none.body)).toEqual([]);
+      expect(none.body).not.toContain(unpublished.file);
+    } finally {
+      await step(false);
+    }
+  });
+
+  it("is left out of a page with no picture", async () => {
+    const rope = (await makeObject(w, w.a, w.a1, "An invented rope")).id;
+    await publishAs(w, w.a, rope);
+    const r = await get(`/records/${rope}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain('<meta property="og:title"');
+    expect(shared(r.body)).toEqual([]);
+  });
+});
+
 describe("an archival unit's contents", () => {
   const ids: Record<string, string> = {};
   const unit = async (title: string, level: string, parentId?: string) =>
@@ -740,6 +898,145 @@ describe("a site's search and sharing settings on its public host (T-088c2)", ()
     );
     expect((await get("/robots.txt")).body).toContain("Sitemap:");
     expect((await get("/sitemap.txt")).statusCode).toBe(200);
+  });
+});
+
+describe("how long a site's look is kept (S-113)", () => {
+  const rename = (name: string) =>
+    w.db.execute(sql`UPDATE public.sites SET name = ${name} WHERE id = ${w.a1}::uuid`);
+
+  async function serverKeeping(lookCacheMs: number | undefined) {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const pages = publicPages({
+      db: reader,
+      sites,
+      ...(lookCacheMs === undefined ? {} : { lookCacheMs }),
+    });
+    return buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      routes: pages.routes,
+      notFoundPage: pages.notFoundPage,
+    });
+  }
+  const page = (on: FastifyInstance) =>
+    on.inject({
+      method: "GET",
+      url: "/no-such-page",
+      headers: { host: "127.0.0.1", accept: "text/html" },
+    });
+
+  it("reads the look every time unless told to keep it", async () => {
+    const on = await serverKeeping(undefined);
+    try {
+      await rename("Invented name one");
+      expect((await page(on)).body).toContain("Invented name one");
+      await rename("Invented name two");
+      expect((await page(on)).body).toContain("Invented name two");
+    } finally {
+      await on.close();
+    }
+  });
+
+  it("answers a page, its stylesheet and what follows from one read, and shows a change once the time is up", async () => {
+    const on = await serverKeeping(150);
+    try {
+      await rename("Invented name three");
+      const first = await page(on);
+      expect(first.body).toContain("Invented name three");
+      // Changed in the database: requests inside the time still get the look as read.
+      await rename("Invented name four");
+      const css = await on.inject({
+        method: "GET",
+        url: "/site.css",
+        headers: { host: "127.0.0.1" },
+      });
+      expect(css.statusCode).toBe(200);
+      expect((await page(on)).body).toContain("Invented name three");
+      // Only the kept look answered them: the public reader made no further read.
+      await new Promise((resolve) => setTimeout(resolve, 220));
+      expect((await page(on)).body).toContain("Invented name four");
+    } finally {
+      await on.close();
+      await rename("Invented <Harbour> & Society");
+    }
+  });
+
+  it("a burst of pages costs one read of the look where it cost one each (the measure)", async () => {
+    // Every use of the public reader's pool, counted.
+    const counted = (db: Database) => {
+      let uses = 0;
+      const proxy = new Proxy(db, {
+        get(target, prop, receiver) {
+          const value: unknown = Reflect.get(target, prop, receiver);
+          if (typeof value !== "function") return value;
+          return (...args: unknown[]) => {
+            if (prop === "rows" || prop === "execute" || prop === "transaction") uses++;
+            return (value as (...a: unknown[]) => unknown).apply(target, args);
+          };
+        },
+      });
+      return { db: proxy, uses: () => uses };
+    };
+    const burst = async (lookCacheMs: number) => {
+      const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+      const pool = counted(reader);
+      const pages = publicPages({ db: pool.db, sites, lookCacheMs });
+      const on = await buildServer({
+        env: { OCULUS_ORIGINS: PUBLIC },
+        logger: false,
+        routes: pages.routes,
+        notFoundPage: pages.notFoundPage,
+      });
+      try {
+        const before = pool.uses();
+        for (let i = 0; i < 20; i++) {
+          const reply = await on.inject({
+            method: "GET",
+            url: `/no-such-page-${String(i)}`,
+            headers: { host: "127.0.0.1", accept: "text/html" },
+          });
+          expect(reply.statusCode).toBe(404);
+          const css = await on.inject({
+            method: "GET",
+            url: "/site.css",
+            headers: { host: "127.0.0.1" },
+          });
+          expect(css.statusCode).toBe(200);
+        }
+        return pool.uses() - before;
+      } finally {
+        await on.close();
+      }
+    };
+    const every = await burst(0);
+    const kept = await burst(10_000);
+    // Forty requests: forty reads of the look before, one with the look kept.
+    // An unknown path also looks for one of the site's own pages (T-084d3)
+    // and a redirect (T-088a), whatever the look's keeping: those reads are
+    // in both counts, so the look's saving is the difference.
+    expect(every).toBeGreaterThanOrEqual(40);
+    expect(every - kept).toBeGreaterThanOrEqual(39);
+    expect(kept).toBeGreaterThanOrEqual(1);
+  });
+
+  it("never keeps a look longer than the longest time allowed, whatever it is told", () => {
+    expect(MAX_LOOK_CACHE_MS).toBeLessThanOrEqual(10_000);
+    expect(PUBLIC_LOOK_CACHE_MS).toBeLessThanOrEqual(MAX_LOOK_CACHE_MS);
+    for (const [given, ms] of [
+      [{}, PUBLIC_LOOK_CACHE_MS],
+      [{ OCULUS_PUBLIC_LOOK_CACHE_MS: "" }, PUBLIC_LOOK_CACHE_MS],
+      [{ OCULUS_PUBLIC_LOOK_CACHE_MS: "0" }, 0],
+      [{ OCULUS_PUBLIC_LOOK_CACHE_MS: " 500 " }, 500],
+      [{ OCULUS_PUBLIC_LOOK_CACHE_MS: "10000" }, 10_000],
+    ] as const) {
+      expect([given, lookCacheFromEnv(given)]).toEqual([given, ms]);
+    }
+    for (const bad of ["10001", "-1", "1.5", "2s", "on", "00", "999999"]) {
+      expect(() => lookCacheFromEnv({ OCULUS_PUBLIC_LOOK_CACHE_MS: bad })).toThrow(
+        /OCULUS_PUBLIC_LOOK_CACHE_MS must be a whole number of milliseconds from 0 to 10000/,
+      );
+    }
   });
 });
 

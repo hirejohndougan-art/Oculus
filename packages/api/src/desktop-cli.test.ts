@@ -20,15 +20,20 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { request } from "node:http";
 import { privateTempFolder } from "./desktop-folder.fixtures.js";
 import type { UserId } from "@oculus/core";
-import { migrate, openDatabase, setUpFirstInstall, sql } from "@oculus/db";
+import { migrate, openDatabase, sql } from "@oculus/db";
 import {
   FAKE_TEST_SECRET_KEY,
   FAKE_TEST_SECRET_KEY_2,
   giveTestFactor,
   testKeyring,
 } from "../../db/src/second-factor.fixtures.js";
-import { freshDatabase, type TestDatabase } from "../../db/src/test-database.fixtures.js";
+import {
+  freshDatabase,
+  setUpFirstInstallAsBefore,
+  type TestDatabase,
+} from "../../db/src/test-database.fixtures.js";
 import { runDesktop, type DesktopOptions, type WindowProcess } from "./desktop-cli.js";
+import { databaseLabel, updateBackupTag } from "./desktop.js";
 
 const PASSWORD = "Invented-db-pw-4417";
 
@@ -43,7 +48,8 @@ async function setUpDatabase(dir?: string): Promise<{ database: TestDatabase; us
   await migrate({ connectionString: database.url, ...(dir === undefined ? {} : { dir }) });
   const db = openDatabase(database.url, { max: 1 });
   try {
-    const result = await setUpFirstInstall(db, {
+    // An older release's files store the hash that release made (U-004).
+    const result = await setUpFirstInstallAsBefore(db, {
       email: "root@example.org",
       displayName: "Invented Root",
       password: "Invented river bend lantern 2026",
@@ -405,7 +411,7 @@ describe("npm run desktop", () => {
       expect(said.indexOf("Backup saved")).toBeLessThan(said.indexOf("Updated the database"));
       const saved = readdirSync(join(folder, "backups"));
       expect(saved).toHaveLength(1);
-      expect(saved[0]).toMatch(/^before-update-.*\.oculus-backup$/);
+      expect(saved[0]).toMatch(/^before-update-.*-[0-9a-f]{12}\.oculus-backup$/);
       run.stop();
       expect(await run.done).toBe(0);
       const db = openDatabase(database.url, { max: 1 });
@@ -428,12 +434,20 @@ describe("npm run desktop", () => {
     const { database } = await setUpDatabase(older);
     const backups = join(folder, "backups");
     mkdirSync(backups, { mode: 0o700 });
+    // This database's backups carry its tag (S-088b); another database's,
+    // and untagged ones from before S-088b, are never counted or removed.
+    const tag = updateBackupTag(databaseLabel(database.url));
     const oldOnes = [
-      "before-update-2026-01-01T00-00-00-000Z.oculus-backup",
-      "before-update-2026-02-01T00-00-00-000Z.oculus-backup",
-      "before-update-2026-03-01T00-00-00-000Z.oculus-backup",
+      `before-update-2026-01-01T00-00-00-000Z-${tag}.oculus-backup`,
+      `before-update-2026-02-01T00-00-00-000Z-${tag}.oculus-backup`,
+      `before-update-2026-03-01T00-00-00-000Z-${tag}.oculus-backup`,
     ];
-    for (const name of [...oldOnes, "my-own.oculus-backup"]) {
+    const untouched = [
+      "my-own.oculus-backup",
+      "before-update-2025-01-01T00-00-00-000Z.oculus-backup",
+      `before-update-2025-02-01T00-00-00-000Z-${updateBackupTag("another database")}.oculus-backup`,
+    ];
+    for (const name of [...oldOnes, ...untouched]) {
       writeFileSync(join(backups, name), "invented", { mode: 0o600 });
     }
     writeFileSync(join(folder, "desktop.json"), JSON.stringify({ keepUpdateBackups: 2 }), {
@@ -450,12 +464,11 @@ describe("npm run desktop", () => {
       const left = readdirSync(backups).sort();
       // The update finished, so its note is gone and only backups are left.
       expect(left).not.toContain("update-not-finished");
-      expect(left).toHaveLength(3);
+      expect(left).toHaveLength(5);
       expect(left).toContain(oldOnes[2]);
-      expect(left).toContain("my-own.oculus-backup");
-      expect(left.filter((n) => !oldOnes.includes(n) && n !== "my-own.oculus-backup")).toHaveLength(
-        1,
-      );
+      for (const name of untouched) expect(left).toContain(name);
+      const made = left.filter((n) => !oldOnes.includes(n) && !untouched.includes(n));
+      expect(made).toEqual([expect.stringMatching(new RegExp(`-${tag}\\.oculus-backup$`))]);
     } finally {
       await database.drop();
     }

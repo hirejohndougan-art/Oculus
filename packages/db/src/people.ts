@@ -10,6 +10,7 @@
  * organization, stage, times and label only (as `listSessions`, D-069).
  */
 import {
+  DEED_STATUSES,
   isBuiltInRole,
   isCustomRoleKey,
   isOrganizationId,
@@ -17,6 +18,7 @@ import {
   isSiteId,
   isUserId,
   issue,
+  type DeedStatus,
   type OrganizationId,
   type SiteId,
   type UserId,
@@ -294,6 +296,8 @@ export async function memberSessions(
 export interface MemberSecondStep {
   /** A factor in use (confirmed and not revoked). */
   readonly inUse: boolean;
+  /** How (T-104c, D-215): an authenticator app or emailed codes; `null` when not in use. */
+  readonly method: "authenticator" | "email" | null;
   readonly enrolledAt: string | null;
   /** Rows of `second_step_alerts` in the last 30 days: someone typed wrong codes. */
   readonly recentAlerts: number;
@@ -318,11 +322,14 @@ export const MEMBER_ALERTS_LISTED = 10;
 export async function memberSecondStep(db: Queryable, userId: UserId): Promise<MemberSecondStep> {
   const [row] = await db.rows<{
     enrolled_at: string | null;
+    kind: string | null;
     alerts: number;
     last_alert: string | null;
   }>(sql`
     SELECT (SELECT to_char(f.confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') FROM public.second_factors f
             WHERE f.user_id = ${userId}::uuid AND f.state = 'active') AS enrolled_at,
+           (SELECT f.kind FROM public.second_factors f
+            WHERE f.user_id = ${userId}::uuid AND f.state = 'active') AS kind,
            (SELECT count(*)::int FROM public.second_step_alerts a
             WHERE a.user_id = ${userId}::uuid
               AND a.created_at > clock_timestamp() - interval '30 days') AS alerts,
@@ -339,6 +346,7 @@ export async function memberSecondStep(db: Queryable, userId: UserId): Promise<M
     LIMIT ${MEMBER_ALERTS_LISTED}`);
   return Object.freeze({
     inUse: row?.enrolled_at != null,
+    method: row?.enrolled_at == null ? null : row.kind === "email" ? "email" : "authenticator",
     enrolledAt: row?.enrolled_at ?? null,
     recentAlerts: row?.alerts ?? 0,
     lastAlertAt: row?.last_alert ?? null,
@@ -629,6 +637,32 @@ export type AuditEntry =
       readonly bytes: number;
     }
   | {
+      /**
+       * A held change of a published asset's file (S-082, D-181; in the
+       * trail since S-112, D-200): asked for (`asked`), then approved,
+       * rejected, withdrawn by whoever asked, or `closed` by the database
+       * when the asset was deleted (actor `automatic`). Scoped like file
+       * events.
+       */
+      readonly type: "file_hold";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly holdId: string;
+      readonly kind: FileHoldStep;
+      /** `attach`: a file added, held until approved; `remove`: its removal, held. */
+      readonly change: "attach" | "remove";
+      readonly recordId: string;
+      /** The record's title now; null once it has been deleted. */
+      readonly title: string | null;
+      readonly deleted: boolean;
+      readonly fileId: string;
+      /** The file's name while it is still on its record; null once it is gone. */
+      readonly fileName: string | null;
+      /** Why a closed hold closed (`record_deleted`); null otherwise. */
+      readonly reason: string | null;
+    }
+  | {
       /** A record moved to a storage location (T-018d). */
       readonly type: "move";
       readonly at: string;
@@ -649,6 +683,48 @@ export type AuditEntry =
       readonly accessionId: string;
       readonly version: number;
       readonly number: string | null;
+    }
+  | {
+      /**
+       * A deed scan attached to an accession or removed from it (S-095b1);
+       * like accession saves, only with `donors.view` on every site
+       * (scope.accessions), and by the accession's number only: never the
+       * file's name or the donor.
+       */
+      readonly type: "deed_scan";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "attached" | "removed";
+      readonly accessionId: string;
+      /** The accession's number now; null once the accession is gone. */
+      readonly number: string | null;
+      readonly fileId: string;
+      readonly bytes: number;
+    }
+  | {
+      /**
+       * A deed of gift's status or signing day changed (T-066c's log,
+       * S-095b2); like accession saves, only with `donors.view` on every
+       * site (scope.accessions), and by the accession's number only. A new
+       * accession whose deed is simply missing is no line: its save is one.
+       */
+      readonly type: "deed";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly accessionId: string;
+      /** The accession's version this change was saved as. */
+      readonly version: number;
+      /** The accession's number now. */
+      readonly number: string | null;
+      /** The status before; null on the accession's first save. */
+      readonly from: DeedStatus | null;
+      readonly to: DeedStatus;
+      /** The signing day the accession gave then (`YYYY-MM-DD`), if any. */
+      readonly signedOn: string | null;
     }
   | {
       /**
@@ -736,6 +812,28 @@ export type AuditEntry =
       readonly access: "open" | "password" | "restricted";
       readonly siteId: string;
       readonly version: number;
+    }
+  | {
+      /**
+       * One of the organization's own roles made, changed or deleted
+       * (T-041a's change log, D-121; in the trail since T-041g2). For
+       * system managers only, who alone manage custom roles.
+       */
+      readonly type: "custom_role";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "role_created" | "role_changed" | "role_deleted";
+      readonly roleKey: string;
+      /** The role's label after the change (its last, for a deletion). */
+      readonly label: string;
+      /** Its permissions after the change (its last, for a deletion). */
+      readonly permissions: readonly string[];
+      /** How many grants named it then. */
+      readonly grants: number;
+      /** For a deletion: the role its holders were moved to, if it had any. */
+      readonly movedTo: string | null;
     };
 
 /** The scan events the audit trail shows (S-072). */
@@ -755,6 +853,16 @@ export const DEFINITION_SUBJECTS = Object.freeze([
   "site_theme",
 ] as const);
 export type DefinitionSubject = (typeof DEFINITION_SUBJECTS)[number];
+
+/** The steps of a held file change the audit trail shows (S-112). */
+export const FILE_HOLD_STEPS = Object.freeze([
+  "asked",
+  "approved",
+  "rejected",
+  "withdrawn",
+  "closed",
+] as const);
+export type FileHoldStep = (typeof FILE_HOLD_STEPS)[number];
 
 export type ShareStep =
   "offered" | "accepted" | "declined" | "withdrawn" | "removed" | "deleted" | "moved";
@@ -793,9 +901,17 @@ export interface AuditPage {
   readonly next: string | null;
 }
 
-/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p><key>`, as `next` gives it. */
+/**
+ * `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c|k|g|o><key>`, as `next` gives it (`c`: a deed
+ * scan, S-095b1; `k`: a custom role's change, T-041g2; `g`: a deed change, S-095b2, and a site's
+ * public access, T-080f4; `o`: a held file change proposed or decided, S-112).
+ */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvp][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckg][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad]))$/;
+
+function deedStatus(value: unknown): DeedStatus | null {
+  return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
+}
 
 export function isAuditCursor(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 80) return false;
@@ -823,12 +939,16 @@ interface AuditRow {
     | "system"
     | "definition"
     | "file"
+    | "file_hold"
     | "move"
     | "accession"
+    | "deed_scan"
+    | "deed"
     | "share"
     | "scan"
     | "site_password"
-    | "site_public_access";
+    | "site_public_access"
+    | "custom_role";
   at: string;
   position: string;
   actor: string;
@@ -881,6 +1001,21 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         siteId: r.site_id ?? "",
         version: r.version ?? 0,
       });
+    case "custom_role":
+      return Object.freeze({
+        type: "custom_role" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind:
+          r.kind === "role_created" || r.kind === "role_deleted"
+            ? r.kind
+            : ("role_changed" as const),
+        roleKey: r.role ?? "",
+        label: r.title ?? "",
+        permissions: Object.freeze([...(r.changed_fields ?? [])]),
+        grants: r.file_count ?? 0,
+        movedTo: r.version_to,
+      });
     case "definition":
       return Object.freeze({
         type: "definition" as const,
@@ -906,6 +1041,22 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         fileId: text(detail.fileId) ?? "",
         bytes: r.byte_count ?? 0,
       });
+    case "file_hold":
+      return Object.freeze({
+        type: "file_hold" as const,
+        ...base,
+        holdId: r.event_id ?? "",
+        kind: (FILE_HOLD_STEPS as readonly string[]).includes(r.kind ?? "")
+          ? (r.kind as FileHoldStep)
+          : "asked",
+        change: r.action === "remove" ? ("remove" as const) : ("attach" as const),
+        recordId: r.record_id ?? "",
+        title: r.title,
+        deleted: r.deleted === true,
+        fileId: text(detail.fileId) ?? "",
+        fileName: text(detail.fileName),
+        reason: r.reason,
+      });
     case "move":
       return Object.freeze({
         type: "move" as const,
@@ -923,6 +1074,29 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         accessionId: r.event_id ?? "",
         version: r.version ?? 0,
         number: text(detail.number),
+      });
+    case "deed_scan":
+      return Object.freeze({
+        type: "deed_scan" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind: r.kind === "removed" ? ("removed" as const) : ("attached" as const),
+        accessionId: text(detail.accessionId) ?? "",
+        number: text(detail.number),
+        fileId: text(detail.fileId) ?? "",
+        bytes: r.byte_count ?? 0,
+      });
+    case "deed":
+      return Object.freeze({
+        type: "deed" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        accessionId: text(detail.accessionId) ?? "",
+        version: r.version ?? 0,
+        number: text(detail.number),
+        from: deedStatus(detail.from),
+        to: deedStatus(r.kind) ?? ("missing" as const),
+        signedOn: text(detail.signedOn),
       });
     case "share":
       return Object.freeze({
@@ -967,8 +1141,9 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
  * page's length never shows that hidden rows matched) and by `filter`.
  * Since S-064 (D-117) it also shows definitions made or changed, files
  * attached and removed, moves, accession saves and share steps, and since
- * S-072 (D-124) virus scan events for system managers, each scoped as its
- * own comment in the query says.
+ * S-072 (D-124) virus scan events for system managers, and since T-041g2
+ * the organization's custom role changes for system managers, each scoped
+ * as its own comment in the query says.
  * Names are given for actors and subjects who are members of the
  * organization or system admins; anyone else is an ID only.
  */
@@ -1070,7 +1245,8 @@ export async function readAuditTrail(
       -- for system managers (scope.system).
       SELECT 'system', s.occurred_at, 's' || s.id::text,
              CASE WHEN s.actor_id IS NOT NULL THEN 'user:' || s.actor_id::text
-                  WHEN s.source IN ('timer', 'lease') THEN s.source ELSE 'command_line' END,
+                  WHEN s.source IN ('timer', 'lease', 'automatic') THEN s.source
+                  ELSE 'command_line' END,
              NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
              s.id::text, s.kind, NULL, NULL, NULL, NULL, NULL, s.version, s.from_version,
              -- A key loss's count of set-ups travels in file_count (S-034g).
@@ -1127,6 +1303,49 @@ export async function readAuditTrail(
       `)}
       UNION ALL
       ${paged(sql`
+      -- Held file changes asked for (S-112, D-200; holds are S-082's,
+      -- D-181), scoped like file events: by the asset's site, and only for
+      -- whole-organization viewers once the asset is gone.
+      SELECT 'file_hold', h.proposed_at, 'o' || h.id::text || ':a', h.proposed_by,
+             h.record_id::text, NULL, h.change, r.title, r.kind, NULL, NULL, r.id IS NULL,
+             h.id::text, 'asked', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('fileId', h.file_id, 'fileName', f.original_name)
+      FROM public.stored_file_holds h
+      LEFT JOIN public.records r ON r.organization_id = h.organization_id AND r.id = h.record_id
+      LEFT JOIN public.stored_files f
+        ON f.organization_id = h.organization_id AND f.id = h.file_id AND f.record_id = h.record_id
+      WHERE ${wantRecords}::boolean
+        AND h.organization_id = ${organizationId}::uuid
+        AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${actor}::text IS NULL OR h.proposed_by = 'user:' || ${actor}::text)
+        AND (${filter.recordId ?? null}::uuid IS NULL OR h.record_id = ${filter.recordId ?? null}::uuid)
+        AND (${from}::timestamptz IS NULL OR h.proposed_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR h.proposed_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Their decisions (S-112): approved, rejected, withdrawn, or closed by
+      -- the database when the asset was deleted (no person: automatic).
+      SELECT 'file_hold', h.decided_at, 'o' || h.id::text || ':d',
+             coalesce(h.decided_by, 'automatic'),
+             h.record_id::text, NULL, h.change, r.title, r.kind, NULL, h.decision_reason,
+             r.id IS NULL, h.id::text, h.state, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             NULL, jsonb_build_object('fileId', h.file_id, 'fileName', f.original_name)
+      FROM public.stored_file_holds h
+      LEFT JOIN public.records r ON r.organization_id = h.organization_id AND r.id = h.record_id
+      LEFT JOIN public.stored_files f
+        ON f.organization_id = h.organization_id AND f.id = h.file_id AND f.record_id = h.record_id
+      WHERE ${wantRecords}::boolean
+        AND h.organization_id = ${organizationId}::uuid
+        AND h.decided_at IS NOT NULL
+        AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${actor}::text IS NULL OR h.decided_by = 'user:' || ${actor}::text)
+        AND (${filter.recordId ?? null}::uuid IS NULL OR h.record_id = ${filter.recordId ?? null}::uuid)
+        AND (${from}::timestamptz IS NULL OR h.decided_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR h.decided_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
       -- Moves to a storage location (T-018d), scoped like record versions.
       SELECT 'move', m.recorded_at, 'm' || m.id::text, 'user:' || m.recorded_by::text,
              m.record_id::text, NULL, NULL, r.title, r.kind, NULL, NULL, r.id IS NULL,
@@ -1160,6 +1379,50 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR a.saved_by = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR a.saved_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR a.saved_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Deed scans attached and removed (S-095b1): the same rule as accession
+      -- saves (scope.accessions), and only the accession's number: never the
+      -- file's name, its hash or the donor. The log outlives the accession.
+      SELECT 'deed_scan', c.occurred_at, 'c' || c.id::text, c.actor,
+             NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             c.id::text, c.kind, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, c.byte_size,
+             jsonb_build_object('fileId', c.file_id, 'accessionId', c.accession_id,
+                                'number', acc.definition #>> '{number,value}')
+      FROM public.accession_file_events c
+      LEFT JOIN public.accessions acc
+        ON acc.organization_id = c.organization_id AND acc.id = c.accession_id
+      WHERE ${scope.accessions === true && filter.recordId === undefined}::boolean
+        AND c.organization_id = ${organizationId}::uuid
+        AND c.kind IN ('attached', 'removed')
+        AND (${actor}::text IS NULL OR c.actor = 'user:' || ${actor}::text)
+        AND (${from}::timestamptz IS NULL OR c.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR c.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Deed status and signing-day changes (T-066c's log; S-095b2): the same
+      -- rule as accession saves (scope.accessions), so on a two-site
+      -- accession only someone with donors.view on every site sees who
+      -- recorded it. Only the accession's number, never the donor. A new
+      -- accession with no deed yet is no line (its save already is one).
+      SELECT 'deed', g.recorded_at, 'g' || g.id::text, 'user:' || g.recorded_by::text,
+             NULL, g.accession_version, NULL, NULL, NULL, NULL, NULL, NULL,
+             g.id::text, g.to_status, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('accessionId', g.accession_id,
+                                'number', acc.definition #>> '{number,value}',
+                                'from', g.from_status,
+                                'signedOn', to_char(g.signed_on, 'YYYY-MM-DD'))
+      FROM public.accession_deed_events g
+      LEFT JOIN public.accessions acc
+        ON acc.organization_id = g.organization_id AND acc.id = g.accession_id
+      WHERE ${scope.accessions === true && filter.recordId === undefined}::boolean
+        AND g.organization_id = ${organizationId}::uuid
+        AND NOT (g.from_status IS NULL AND g.to_status = 'missing')
+        AND (${actor}::uuid IS NULL OR g.recorded_by = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR g.recorded_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR g.recorded_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`
@@ -1302,6 +1565,24 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR g.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR g.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR g.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- The organization's own roles made, changed and deleted (T-041a,
+      -- D-121; T-041g2): for system managers only, who alone manage them.
+      -- The label travels in title, the permissions in changed_fields, the
+      -- role's key in role, the role its holders were moved to in
+      -- version_to and the count of grants in file_count.
+      SELECT 'custom_role', c.occurred_at, 'k' || c.id::text, 'user:' || c.actor_id::text,
+             NULL, NULL, NULL, c.label, NULL, c.permissions, NULL, NULL,
+             c.id::text, c.kind, NULL, c.role_key, NULL, NULL, NULL, c.moved_to, NULL,
+             c.grants, NULL, NULL
+      FROM public.custom_role_events c
+      WHERE ${wantSystem}::boolean
+        AND c.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR c.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR c.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR c.occurred_at < ${to}::timestamptz)
       `)}
     )
     SELECT x.type, to_char(x.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,

@@ -19,6 +19,11 @@
  * pages, edited once here and placed on any page as a "Global block"; one
  * still placed can't be removed (the pages that place it are named).
  *
+ * A form block (T-088h3b, D-173) puts one of the three forms on a page (a
+ * contact form, a research request or a donation offer, each with its
+ * fixed fields), with an optional introduction; a page holds at most one.
+ * What visitors send arrives in Public submissions.
+ *
  * The server checks the pages whole (core's `validateSitePages`): addresses
  * the public site already uses are refused, and so is any markup; its
  * reasons are shown by the page and block they are about. Every value is
@@ -34,7 +39,14 @@ import type { ListedRecord } from "../records/model";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
+import { usePublicAccess } from "../sitesettings/SiteSettings";
 import styles from "./SiteDesign.module.css";
+import {
+  LEGAL_FEATURES,
+  bracketsIn,
+  legalStarterBlocks,
+  type LegalFeature,
+} from "./legal-starters";
 import { LinkFields, linkItemOf, linkRowOf, newKey, reasonsAt, type LinkRow } from "./links";
 import {
   LEGAL_PAGES,
@@ -42,6 +54,8 @@ import {
   MAX_MAP_PLACES,
   MAX_GRID_ITEMS,
   MAX_POSTCARD_MESSAGE,
+  FORM_KINDS,
+  MAX_FORM_INTRO,
   MAX_MENU_LABEL,
   MAX_RECENT_ITEMS,
   MAX_SEARCH_LABEL,
@@ -54,6 +68,7 @@ import {
   MAX_GLOBAL_BLOCK_NAME,
   MAX_GLOBAL_BLOCKS,
   type GlobalBlock,
+  type FormKind,
   type PageBlock,
   type PagesDraftView,
   type SiteDesignDraft,
@@ -82,6 +97,8 @@ export interface BlockRow {
   readonly frames: readonly string[];
   /** A placed global block's ID (T-088f1), kept as it is. */
   readonly globalId: string;
+  /** A form block's kind (T-088h3b). */
+  readonly kind: FormKind;
 }
 
 interface PageRow {
@@ -100,6 +117,7 @@ export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "image", label: "A record's image" },
   { id: "media", label: "An image from the site's media" },
   { id: "links", label: "List of links" },
+  { id: "form", label: "A form" },
 ];
 
 /** The collection blocks (T-085): pages only, never headers and footers. */
@@ -123,6 +141,21 @@ export const THEME_CHOICES: readonly { id: BlockType; label: string }[] = [
 
 const PAGE_CHOICES = [...BLOCK_CHOICES, ...COLLECTION_CHOICES, ...THEME_CHOICES];
 
+/** The forms, as the Pages tab names them. */
+export const FORM_NAMES: Readonly<Record<FormKind, string>> = {
+  contact: "Contact form",
+  research_request: "Research request",
+  donation_offer: "Donation offer",
+};
+
+const FORM_HELP: Readonly<Record<FormKind, string>> = {
+  contact: "Asks for a name, an email address, an optional phone number and a message.",
+  research_request:
+    "Asks for a name, an email address, what they are researching, what they would like to see, and records they already know of.",
+  donation_offer:
+    "Asks for a name, an email address, what they would like to offer, and how they came to have it.",
+};
+
 export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   heading: "Heading",
   text: "Text",
@@ -141,6 +174,7 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   postcard: "Postcard",
   map: "Map",
   global: "Global block",
+  form: "Form",
 };
 
 export function sitePagesKey(siteId: string) {
@@ -173,6 +207,7 @@ export function emptyBlock(type: BlockType): BlockRow {
     count: type === "items" ? "12" : type === "recent" || type === "departures" ? "6" : "",
     frames: type === "filmstrip" || type === "map" ? [""] : [],
     globalId: "",
+    kind: "contact",
   };
 }
 
@@ -243,6 +278,8 @@ export function blockRowOf(block: SitePageBlock): BlockRow {
       };
     case "global":
       return { ...row, globalId: block.globalId };
+    case "form":
+      return { ...row, kind: block.kind, text: block.intro ?? "" };
   }
 }
 
@@ -325,6 +362,12 @@ export function blockOf(row: BlockRow): PageBlock {
       };
     case "global":
       throw new TypeError("A global block placed is sent by pageBlockOf.");
+    case "form":
+      return {
+        type: "form",
+        kind: row.kind,
+        ...(row.text.trim() === "" ? {} : { intro: row.text }),
+      };
   }
 }
 
@@ -379,11 +422,11 @@ const PAGE_AND_GLOBAL_CHOICES: readonly { id: BlockType; label: string }[] = [
 ];
 
 /**
- * What a global block may hold: the plain blocks. Not the site's media, nor
- * the collection and theme blocks, which the public host reads for a page's
+ * What a global block may hold: the plain blocks. Not the site's media, a
+ * form (one a page, T-088h1), nor the collection and theme blocks, which the public host reads for a page's
  * own blocks only (merge train, 2026-11-30; see REVIEW-LATER.md).
  */
-const GLOBAL_CHOICES = BLOCK_CHOICES.filter((c) => c.id !== "media");
+const GLOBAL_CHOICES = BLOCK_CHOICES.filter((c) => c.id !== "media" && c.id !== "form");
 
 /**
  * A list of blocks being edited (a page's or a global block's): each with
@@ -470,7 +513,11 @@ function BlockList(props: {
         />
         <Button
           variant="secondary"
-          isDisabled={blocks.length >= props.max}
+          isDisabled={
+            blocks.length >= props.max ||
+            // One form a page (T-088h3b).
+            (adding === "form" && blocks.some((b) => b.type === "form"))
+          }
           onPress={() => {
             const block = emptyBlock(adding);
             onChange([
@@ -533,6 +580,10 @@ function PagesForm(props: {
     return props.start.pages.some((p) => p.id === asked) ? (asked ?? undefined) : undefined;
   });
   const [saved, setSaved] = useState(false);
+  // The starter wording's "include only if" features (T-102): picked from
+  // what the site uses where the admin can tell, changed by the editor.
+  const access = usePublicAccess(siteId);
+  const [featureChoice, setFeatureChoice] = useState<Partial<Record<LegalFeature, boolean>>>({});
   const save = useMutation({
     mutationFn: async (body: SitePages) => {
       const reply = await api<{ pages: PagesDraftView }>(
@@ -563,10 +614,13 @@ function PagesForm(props: {
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setSaved(false);
+    // The exhibits go back as they were read (T-088i1): this tab doesn't edit them.
+    const exhibits = props.start.exhibits;
     save.mutate(
       {
         pages: pages.map(pageOf),
         ...(globals.length === 0 ? {} : { globals: globals.map(globalOf) }),
+        ...(exhibits === undefined ? {} : { exhibits }),
       },
       {
         onSuccess: () => {
@@ -599,6 +653,34 @@ function PagesForm(props: {
           p.popupGlobalId === id || p.blocks.some((b) => b.type === "global" && b.globalId === id),
       )
       .map((p) => (p.title.trim() === "" ? "A new page" : p.title));
+  const detected: Readonly<Record<LegalFeature, boolean>> = {
+    password: access.data?.access === "password",
+    popups: pages.some((p) => p.popupGlobalId !== ""),
+    maps: pages.some((p) => p.blocks.some((b) => b.type === "map")),
+    forms: pages.some((p) => p.blocks.some((b) => b.type === "form")),
+    // Which deed templates a site offers isn't in the design: the editor says.
+    deedForm: false,
+  };
+  const uses = (f: LegalFeature) => featureChoice[f] ?? detected[f];
+  const picked = LEGAL_FEATURES.filter((f) => detected[f.id]);
+  /** Adds legal page `legal` at its fixed place, empty or from the starter wording. */
+  function addLegal(legal: (typeof LEGAL_PAGES)[number], starter: boolean) {
+    const id = crypto.randomUUID();
+    const features = new Set(LEGAL_FEATURES.map((f) => f.id).filter(uses));
+    setSaved(false);
+    setPages((old) => [
+      ...old,
+      {
+        id,
+        title: legal.title,
+        address: legal.address,
+        blocks: starter ? legalStarterBlocks(legal.kind, features).map(blockRowOf) : [],
+        popupGlobalId: "",
+        popupTitle: "",
+      },
+    ]);
+    setEditing(id);
+  }
   const at = (...rest: (string | number)[]) => reasonsAt(save.error, ["pages", "pages", ...rest]);
   const atGlobal = (...rest: (string | number)[]) =>
     reasonsAt(save.error, ["pages", "globals", ...rest]);
@@ -680,8 +762,37 @@ function PagesForm(props: {
         <p className={records.meta}>
           The privacy notice, terms of use and accessibility statement each have a fixed address.
           While one is published, every public page links to it from the footer. Write their wording
-          yourself: Oculus doesn&apos;t supply any.
+          yourself, or start from Oculus&apos;s starter wording.
         </p>
+        <Note tone="amber">
+          The starter wording is a starting point, not legal advice. Fill in every word in [square
+          brackets] (the page can&apos;t be published while one is left), take out what doesn&apos;t
+          apply, and have your organization&apos;s own attorney check each page before you publish
+          it.
+        </Note>
+        <fieldset className={styles.legalFeatures}>
+          <legend className={records.meta}>
+            The starter wording describes these only when the site uses them. This site uses:
+          </legend>
+          {LEGAL_FEATURES.map((f) => (
+            <label key={f.id} className={styles.legalCheck}>
+              <input
+                type="checkbox"
+                checked={uses(f.id)}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setFeatureChoice((old) => ({ ...old, [f.id]: checked }));
+                }}
+              />
+              {f.label}
+            </label>
+          ))}
+          <p className={records.meta}>
+            {picked.length === 0
+              ? "Nothing was ticked from the site's settings and pages: tick what the site uses."
+              : `Ticked from the site's settings and pages: ${picked.map((f) => f.label).join("; ")}. Check the rest yourself, such as the online deed of gift form.`}
+          </p>
+        </fieldset>
         <ul className={styles.menuList}>
           {LEGAL_PAGES.map((legal) => {
             const there = pages.find((p) => p.address.trim() === legal.address);
@@ -692,28 +803,26 @@ function PagesForm(props: {
                   <span className={records.meta}>{legal.address}</span>
                 </span>
                 {there === undefined ? (
-                  <Button
-                    variant="secondary"
-                    isDisabled={pages.length >= MAX_PAGES}
-                    onPress={() => {
-                      const id = crypto.randomUUID();
-                      setSaved(false);
-                      setPages((old) => [
-                        ...old,
-                        {
-                          id,
-                          title: legal.title,
-                          address: legal.address,
-                          blocks: [],
-                          popupGlobalId: "",
-                          popupTitle: "",
-                        },
-                      ]);
-                      setEditing(id);
-                    }}
-                  >
-                    {`Add the ${legal.title.toLowerCase()}`}
-                  </Button>
+                  <div className={styles.legalButtons}>
+                    <Button
+                      variant="secondary"
+                      isDisabled={pages.length >= MAX_PAGES}
+                      onPress={() => {
+                        addLegal(legal, true);
+                      }}
+                    >
+                      {`Add the ${legal.title.toLowerCase()} from the starter wording`}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      isDisabled={pages.length >= MAX_PAGES}
+                      onPress={() => {
+                        addLegal(legal, false);
+                      }}
+                    >
+                      {`Add the ${legal.title.toLowerCase()}`}
+                    </Button>
+                  </div>
                 ) : (
                   <span className={records.meta}>
                     {`The page "${there.title.trim() === "" ? "A new page" : there.title}"`}
@@ -729,6 +838,7 @@ function PagesForm(props: {
           <legend className={records.sectionTitle}>
             {page.title.trim() === "" ? "A new page" : page.title}
           </legend>
+          <BracketsLeft page={page} />
           <TextInput
             label="Title"
             value={page.title}
@@ -903,6 +1013,33 @@ function PagesForm(props: {
  * A record chosen by its ID, or found by words in the staff list (at most
  * 10 shown) and chosen with Use.
  */
+/**
+ * A legal page's words still in [square brackets] (T-102), listed above
+ * its fields so they are easy to find: the starter wording's are to fill
+ * in, and publishing refuses a legal page that still holds one of them.
+ */
+function BracketsLeft(props: { readonly page: PageRow }) {
+  const { page } = props;
+  if (!LEGAL_PAGES.some((l) => l.address === page.address.trim())) return null;
+  const texts = [
+    page.title,
+    ...page.blocks.filter((b) => b.type === "heading" || b.type === "text").map((b) => b.text),
+  ];
+  const left = [...new Set(texts.flatMap((t) => bracketsIn(t, true)))];
+  if (left.length === 0) return null;
+  return (
+    <Note tone="amber">
+      {`Still in square brackets on this page (${String(left.length)}), to fill in or remove before publishing: `}
+      {left.map((b, i) => (
+        <span key={b}>
+          {i === 0 ? "" : "; "}
+          <mark>{b}</mark>
+        </span>
+      ))}
+    </Note>
+  );
+}
+
 function RecordChoice(props: {
   readonly label: string;
   readonly help: string;
@@ -990,7 +1127,9 @@ function PopupFields(props: {
       <legend className={records.sectionTitle}>Popup</legend>
       <p className={records.meta}>
         Show one of your global blocks in a box at the foot of this page, which visitors can close.
-        Keep it short: it appears every time the page is opened.
+        Keep it short. Once a visitor closes it, a small cookie on your public site keeps it from
+        coming back for a year (the box tells visitors so). To show it to everyone again, put the
+        text in a new global block.
       </p>
       <Choice
         label="Popup"
@@ -1101,6 +1240,33 @@ export function BlockFields(props: {
             maxLength={500}
             onChange={(caption) => {
               onChange({ ...block, caption });
+            }}
+          />
+        </>
+      );
+    case "form":
+      return (
+        <>
+          <Choice
+            label="Which form"
+            value={block.kind}
+            options={FORM_KINDS.map((id) => ({ id, label: FORM_NAMES[id] }))}
+            onChange={(value) => {
+              const kind = FORM_KINDS.find((k) => k === value) ?? "contact";
+              onChange({ ...block, kind });
+            }}
+          />
+          <p className={records.meta}>
+            {FORM_HELP[block.kind]} What visitors send arrives in Public submissions.
+          </p>
+          <TextInput
+            label="Introduction (optional)"
+            help="Plain text shown above the form."
+            multiline
+            value={block.text}
+            maxLength={MAX_FORM_INTRO}
+            onChange={(text) => {
+              onChange({ ...block, text });
             }}
           />
         </>

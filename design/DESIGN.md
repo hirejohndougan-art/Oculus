@@ -190,3 +190,12 @@ Each screen is listed with its mockup file name and the module it corresponds to
 - Records can carry any number of typed ID numbers. Old Omeka and PastPerfect numbers are kept as "former" IDs, and old Omeka links redirect.
 - Effective Record shows which fields a record inherits from its Fonds, Series and Collection.
 - Approving a public submission creates both a draft record and an accession, so the chain of custody starts right away.
+
+## 10. The icon
+
+Chosen by John on 2026-12-01 (option 20, "Midnight and sky"): sixteen pointed rays around a solid circle, light coming through the opening. Sky-blue rays `#85b7eb` on midnight blue `#042c53`, with the center in the Oculus orange `#f0792d`. The files are in [`icon/`](icon/), with a README saying which file goes where (browser tabs, phones, installed apps, print).
+
+- Use `icon/oculus-icon.svg` wherever it can scale; the PNGs and `favicon.ico` are for places that need fixed sizes.
+- On light paper use `icon/oculus-mark.svg` (no tile); for one ink, `icon/oculus-mark-one-color.svg`.
+- Keep the shape as drawn: don't recolor single rays, add a ring back around the center, or set the word "Oculus" inside the tile.
+

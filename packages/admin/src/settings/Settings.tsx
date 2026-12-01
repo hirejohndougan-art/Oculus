@@ -10,8 +10,12 @@
  *   (TemplateEditor.tsx).
  * - **ID numbers:** the session organization's identifier types
  *   (IdentifierTypes.tsx, T-047a).
+ * - **Custom roles:** the session organization's own roles (CustomRoles.tsx, T-041g1).
  * - **Sign-in rules:** how long a session may sit unused and how long it
  *   lasts at most (`/api/system-settings`, with the version it started from).
+ * - **Finding aids:** the session organization's EAD settings: its agency
+ *   and country codes, its name and the language of its descriptions
+ *   (EadSettings.tsx, S-071c).
  * - **Virus scanning:** whether uploads are scanned, and scanning every
  *   file again (FileScans.tsx, S-040).
  *
@@ -24,9 +28,16 @@ import { useState, type SubmitEvent } from "react";
 import { NavLink, Outlet, useLocation, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
-import { Button as AriaButton } from "react-aria-components";
+import {
+  Button as AriaButton,
+  Label,
+  RadioButton,
+  RadioField,
+  RadioGroup,
+} from "react-aria-components";
 import { Button, Note } from "../components/ui";
 import ui from "../components/ui.module.css";
+import choice from "../components/OrganizationPicker.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { ME_KEY } from "../frame/useMe";
 import { ViewPublicSite } from "../frame/ViewPublicSite";
@@ -128,9 +139,9 @@ export function SettingsLayout() {
         <ScanningOffWarning />
         <p className={records.lead}>
           Settings for the whole of Oculus, for every organization and site. Only system managers
-          see these. Adding or renaming a site, changing the sign-in rules or the time zone and
-          turning the review step on or off ask for your password again if you signed in a while
-          ago.
+          see these. Adding or renaming a site, changing the sign-in rules, the time zone or the
+          finding aid settings and turning the review step on or off ask for your password again if
+          you signed in a while ago.
         </p>
       </div>
       <nav aria-label="System settings">
@@ -148,6 +159,16 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/identifier-types">
               ID numbers
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/roles">
+              Custom roles
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/record-types">
+              Record types
             </NavLink>
           </li>
           <li>
@@ -171,6 +192,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/finding-aids">
+              Finding aids
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/files">
               Virus scanning
             </NavLink>
@@ -183,6 +209,16 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/removed-files">
               Removed files
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/claude">
+              Claude
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/problems">
+              Problems
             </NavLink>
           </li>
         </ul>
@@ -450,13 +486,24 @@ export interface StoredSettings {
     sessionAbsoluteMinutes: number;
     /** The map tile provider (T-086b1): not edited here, sent back as read. */
     mapTiles?: unknown;
+    /** The two-step rule (T-104a): not edited here, sent back as read. */
+    secondStepMethods?: unknown;
   };
   readonly version: number;
 }
 
 /** The settings this form doesn't edit, sent back exactly as they were read (T-086b1). */
-function kept(stored: StoredSettings): { mapTiles?: unknown } {
-  return "mapTiles" in stored.settings ? { mapTiles: stored.settings.mapTiles } : {};
+function kept(stored: StoredSettings): Record<string, unknown> {
+  // Every key but the two this form edits (T-104a: the two-step rule too, so
+  // saving the session limits never resets it).
+  return Object.fromEntries(
+    Object.entries(stored.settings).filter(
+      ([key]) =>
+        key !== "sessionIdleMinutes" &&
+        key !== "sessionAbsoluteMinutes" &&
+        key !== "secondStepMethods",
+    ),
+  );
 }
 
 export const SETTINGS_KEY = ["system-settings"] as const;
@@ -493,6 +540,16 @@ function SignInForm(props: {
   const queries = useQueryClient();
   const [idle, setIdleValue] = useState(String(stored.settings.sessionIdleMinutes));
   const [absolute, setAbsoluteValue] = useState(String(stored.settings.sessionAbsoluteMinutes));
+  // The two-step rule (T-104c, D-215): which methods people may set up.
+  const [methods, setMethodsValue] = useState<string>(
+    typeof stored.settings.secondStepMethods === "string"
+      ? stored.settings.secondStepMethods
+      : "either",
+  );
+  const setMethods = (v: string) => {
+    setEdited(true);
+    setMethodsValue(v);
+  };
   const [edited, setEdited] = useState(false);
   const saved = props.justSaved && !edited;
   const setIdle = (v: string) => {
@@ -509,12 +566,24 @@ function SignInForm(props: {
       stored.version === 0
         ? api<StoredSettings>("/api/system-settings", {
             method: "PUT",
-            body: { settings: { ...kept(stored), ...settingsBody(idle, absolute) } },
+            body: {
+              settings: {
+                ...kept(stored),
+                ...settingsBody(idle, absolute),
+                ...methodsBody(stored, methods),
+              },
+            },
             ifNoneMatch: true,
           })
         : api<StoredSettings>("/api/system-settings", {
             method: "PUT",
-            body: { settings: { ...kept(stored), ...settingsBody(idle, absolute) } },
+            body: {
+              settings: {
+                ...kept(stored),
+                ...settingsBody(idle, absolute),
+                ...methodsBody(stored, methods),
+              },
+            },
             ifMatch: stored.version,
           }),
     onSuccess: (reply) => {
@@ -557,6 +626,28 @@ function SignInForm(props: {
             help="60 to 1,440 minutes (24 hours)."
           />
         </div>
+        <RadioGroup className={choice.group} value={methods} onChange={setMethods}>
+          <Label className={choice.label}>Two-step sign-in: how people may get their code</Label>
+          {(
+            [
+              ["either", "An authenticator app or an emailed code (each person chooses)"],
+              ["authenticator", "An authenticator app only"],
+              ["email", "An emailed code only"],
+            ] as const
+          ).map(([value, text]) => (
+            <RadioField key={value} value={value}>
+              <RadioButton className={choice.choice}>
+                <span className={choice.dot} aria-hidden="true" />
+                {text}
+              </RadioButton>
+            </RadioField>
+          ))}
+        </RadioGroup>
+        <p className={records.meta}>
+          An emailed code is easier; an authenticator app is safer: anyone who can read a person's
+          email, or who has the database's password, can pass an emailed code. People already set up
+          keep their method. Emailed codes need Oculus's email to be set up.
+        </p>
         {conflict ? (
           <div role="alert">
             <Note tone="amber">
@@ -588,6 +679,13 @@ function SignInForm(props: {
       {reauth.form}
     </>
   );
+}
+
+/** The two-step rule as sent: left out while it is the default and was never stored (T-104c). */
+function methodsBody(stored: StoredSettings, methods: string): Record<string, string> {
+  return methods === "either" && !("secondStepMethods" in stored.settings)
+    ? {}
+    : { secondStepMethods: methods };
 }
 
 /** Whole numbers as numbers; anything else as typed, so the server says what's wrong with it. */

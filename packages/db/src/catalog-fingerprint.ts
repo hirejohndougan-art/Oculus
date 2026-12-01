@@ -43,7 +43,7 @@
  * Owners and grants aren't part of the fingerprint: role names are each
  * install's own. `otherOwnersAndOpenGrants` checks what needs no names (one
  * owner for everything; nothing granted to PUBLIC); what a named role other
- * than the owner holds is S-102. Not compared at all: comments, statistics
+ * than the owner holds is `namedRoleGrants`' (S-102). Not compared at all: comments, statistics
  * targets, storage and compression settings, and a sequence's current value.
  *
  * The texts PostgreSQL writes depend on the session, so the catalog is read
@@ -200,32 +200,55 @@ const QUERIES: Readonly<Record<FingerprintPart, Sql>> = {
      WHERE c.relnamespace = ${PUB}`,
 };
 
+/**
+ * Sets, for the rest of the transaction `tx` is in, what PostgreSQL's
+ * written texts depend on (expressions, definitions, types), so they read
+ * the same from any session; and `search_path` to `pg_catalog` alone, so no
+ * name in a query can resolve to something in `public`.
+ */
+export async function fixedCatalogSettings(tx: Queryable): Promise<void> {
+  await tx.rows(sql`
+    SELECT pg_catalog.set_config('search_path', 'pg_catalog', true),
+           pg_catalog.set_config('quote_all_identifiers', 'off', true),
+           pg_catalog.set_config('TimeZone', 'UTC', true),
+           pg_catalog.set_config('DateStyle', 'ISO, YMD', true),
+           pg_catalog.set_config('IntervalStyle', 'postgres', true),
+           pg_catalog.set_config('extra_float_digits', '1', true),
+           pg_catalog.set_config('bytea_output', 'hex', true)`);
+}
+
+/**
+ * `catalogLines` within a transaction the caller holds (S-102: setup's
+ * whole check is one transaction). Changes the transaction's settings
+ * (`fixedCatalogSettings`).
+ */
+export async function catalogLinesIn(tx: Queryable): Promise<Record<FingerprintPart, string[]>> {
+  await fixedCatalogSettings(tx);
+  const lines = {} as Record<FingerprintPart, string[]>;
+  for (const part of FINGERPRINT_PARTS) {
+    const rows = await tx.rows<{ line: string }>(QUERIES[part]);
+    // Sorted here, by code unit: the server's collation is the install's own.
+    lines[part] = rows.map((row) => row.line).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  }
+  return lines;
+}
+
 /** The lines of each part, sorted: what the hashes are made from (also for a test to show a difference). */
 export async function catalogLines(db: Database): Promise<Record<FingerprintPart, string[]>> {
-  return db.transaction(async (tx) => {
-    // Everything PostgreSQL writes back (expressions, definitions, types)
-    // must read the same from any session.
-    await tx.rows(sql`
-      SELECT pg_catalog.set_config('search_path', 'pg_catalog', true),
-             pg_catalog.set_config('quote_all_identifiers', 'off', true),
-             pg_catalog.set_config('TimeZone', 'UTC', true),
-             pg_catalog.set_config('DateStyle', 'ISO, YMD', true),
-             pg_catalog.set_config('IntervalStyle', 'postgres', true),
-             pg_catalog.set_config('extra_float_digits', '1', true),
-             pg_catalog.set_config('bytea_output', 'hex', true)`);
-    const lines = {} as Record<FingerprintPart, string[]>;
-    for (const part of FINGERPRINT_PARTS) {
-      const rows = await tx.rows<{ line: string }>(QUERIES[part]);
-      // Sorted here, by code unit: the server's collation is the install's own.
-      lines[part] = rows.map((row) => row.line).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    }
-    return lines;
-  });
+  return db.transaction(catalogLinesIn);
+}
+
+/** `catalogFingerprint` within a transaction the caller holds. */
+export async function catalogFingerprintIn(tx: Queryable): Promise<CatalogFingerprint> {
+  return fingerprintOf(await catalogLinesIn(tx));
 }
 
 /** The catalog's fingerprint: what is in `public`, as one hash per part. */
 export async function catalogFingerprint(db: Database): Promise<CatalogFingerprint> {
-  const lines = await catalogLines(db);
+  return fingerprintOf(await catalogLines(db));
+}
+
+function fingerprintOf(lines: Record<FingerprintPart, string[]>): CatalogFingerprint {
   const out = {} as Record<FingerprintPart, string>;
   for (const part of FINGERPRINT_PARTS) {
     out[part] = createHash("sha256").update(lines[part].join("\n"), "utf8").digest("hex");
@@ -260,10 +283,15 @@ export function catalogDifferences(is: CatalogFingerprint, expected: CatalogFing
  * migrations' (no rules, no foreign tables).
  */
 export async function tablesWithRows(db: Database): Promise<string[]> {
+  return db.transaction(tablesWithRowsIn);
+}
+
+/** `tablesWithRows` within a transaction the caller holds (S-102). */
+export async function tablesWithRowsIn(tx: Queryable): Promise<string[]> {
   // Table names can't be parameters, so the server builds each statement
   // itself (`format('%I')`) and hands back the names through a setting that
   // lasts for this transaction only.
-  const found = await db.transaction(async (tx) => {
+  const found = await (async () => {
     await tx.execute(sql`DO $$
       DECLARE
         t record;
@@ -290,7 +318,7 @@ export async function tablesWithRows(db: Database): Promise<string[]> {
       sql`SELECT pg_catalog.current_setting('oculus.tables_with_rows') AS found`,
     );
     return row?.found ?? "[]";
-  });
+  })();
   const names: unknown = JSON.parse(found);
   if (!Array.isArray(names)) throw new Error("tablesWithRows: unreadable answer.");
   return names
@@ -311,9 +339,9 @@ export async function tablesWithRows(db: Database): Promise<string[]> {
  * column or a sequence (roles.ts): a table's owner can read and change it
  * whatever else is checked, and a grant to PUBLIC opens it to every login on
  * the server. Functions and types keep PostgreSQL's default (EXECUTE and
- * USAGE to PUBLIC), which the migrations leave. Grants to named roles aren't
- * looked at here: the writer's and the public reader's are made before setup
- * on the desktop, under names only that install knows (S-102).
+ * USAGE to PUBLIC), which the migrations leave. Grants to named roles are
+ * `namedRoleGrants`' (S-102): the writer's and the public reader's are made
+ * before setup on the desktop, under names only that install knows.
  */
 export async function otherOwnersAndOpenGrants(db: Queryable): Promise<string[]> {
   const rows = await db.rows<{ found: string }>(sql`
@@ -379,5 +407,123 @@ export async function otherOwnersAndOpenGrants(db: Queryable): Promise<string[]>
       FROM pg_catalog.pg_namespace n
      CROSS JOIN LATERAL pg_catalog.aclexplode(n.nspacl) a
      WHERE n.nspname = 'public' AND a.grantee = 0 AND a.privilege_type = 'CREATE'`);
+  return rows.map((row) => row.found).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/** The roles setup is told about (S-102, D-205): their grants are expected. */
+export interface ExpectedRoles {
+  /** The writer (`grantWriterRole`): USAGE on `public`, SELECT on every table, and `writerPrivileges`. */
+  readonly writer?: string;
+  /** The public sites' reader (`grantPublicReaderRole`): USAGE on `public` and nothing else. */
+  readonly reader?: string;
+}
+
+/**
+ * What a named role other than the one owner holds or can do in this
+ * database (S-102, D-205), for setup: `otherOwnersAndOpenGrants` sees only
+ * owners and PUBLIC. Found, by role name:
+ * - `granted to <role>: <privilege> on <table>`: any privilege on a table,
+ *   view or sequence in `public`, except the writer's own (SELECT and
+ *   `writerPrivileges` for that table, without the grant option);
+ * - `granted to <role>: <privilege> on <table>.<column>`: any column grant;
+ * - `granted to <role>: EXECUTE on function <name>` and `… on type <name>`:
+ *   the migrations grant no function or type to a named role;
+ * - `granted to <role>: <privilege> on schema public`: anything on the
+ *   schema but its owner's and the writer's and reader's USAGE;
+ * - `member of the owner: <role>`: a role that can act as the owner
+ *   (`SET ROLE`, or inherit its rights), other than the role asking; and
+ *   `member of <writer or reader>: <role>`, which holds their rights;
+ * - `settings for <role> in this database`: an `ALTER ROLE … IN DATABASE
+ *   … SET` other than `allowedSettings` (time limits and the name shown).
+ * Roles that don't exist hold nothing. Run in a transaction whose
+ * `search_path` is `pg_catalog` (`fixedCatalogSettings`).
+ */
+export async function namedRoleGrants(
+  tx: Queryable,
+  roles: ExpectedRoles,
+  writerPrivileges: Readonly<Record<string, readonly string[]>>,
+  allowedSettings: readonly string[],
+): Promise<string[]> {
+  const writerMay = JSON.stringify(
+    Object.fromEntries(
+      Object.entries(writerPrivileges).map(([table, privileges]) => [
+        table,
+        ["SELECT", ...privileges],
+      ]),
+    ),
+  );
+  const rows = await tx.rows<{ found: string }>(sql`
+    WITH pub AS (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname = 'public'),
+         own AS (SELECT c.relowner AS owner FROM pg_catalog.pg_class c
+                  WHERE c.relnamespace = (SELECT oid FROM pub) AND c.relname = 'oculus_migrations'),
+         asking AS (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = current_user),
+         writer AS (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = ${roles.writer ?? null}),
+         reader AS (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = ${roles.reader ?? null}),
+         may AS (SELECT key AS rel, value AS privileges
+                   FROM pg_catalog.jsonb_each(${writerMay}::pg_catalog.jsonb))
+    SELECT DISTINCT 'granted to ' || pg_catalog.pg_get_userbyid(a.grantee) || ': '
+             || a.privilege_type || ' on ' || c.relname AS found
+      FROM pg_catalog.pg_class c
+     CROSS JOIN LATERAL pg_catalog.aclexplode(c.relacl) a
+     WHERE c.relnamespace = (SELECT oid FROM pub)
+       AND a.grantee <> 0
+       AND a.grantee IS DISTINCT FROM (SELECT owner FROM own)
+       AND NOT (COALESCE(a.grantee = (SELECT oid FROM writer), false)
+                AND NOT a.is_grantable
+                AND (a.privilege_type = 'SELECT'
+                     OR EXISTS (SELECT 1 FROM may
+                                 WHERE may.rel = c.relname::text
+                                   AND may.privileges ? a.privilege_type)))
+    UNION ALL
+    SELECT DISTINCT 'granted to ' || pg_catalog.pg_get_userbyid(a.grantee) || ': '
+             || a.privilege_type || ' on ' || c.relname || '.' || at.attname
+      FROM pg_catalog.pg_attribute at
+      JOIN pg_catalog.pg_class c ON c.oid = at.attrelid
+     CROSS JOIN LATERAL pg_catalog.aclexplode(at.attacl) a
+     WHERE c.relnamespace = (SELECT oid FROM pub)
+       AND a.grantee <> 0 AND a.grantee IS DISTINCT FROM (SELECT owner FROM own)
+    UNION ALL
+    SELECT DISTINCT 'granted to ' || pg_catalog.pg_get_userbyid(a.grantee) || ': '
+             || a.privilege_type || ' on function ' || p.proname
+      FROM pg_catalog.pg_proc p
+     CROSS JOIN LATERAL pg_catalog.aclexplode(p.proacl) a
+     WHERE p.pronamespace = (SELECT oid FROM pub)
+       AND a.grantee <> 0 AND a.grantee IS DISTINCT FROM (SELECT owner FROM own)
+    UNION ALL
+    SELECT DISTINCT 'granted to ' || pg_catalog.pg_get_userbyid(a.grantee) || ': '
+             || a.privilege_type || ' on type ' || t.typname
+      FROM pg_catalog.pg_type t
+     CROSS JOIN LATERAL pg_catalog.aclexplode(t.typacl) a
+     WHERE t.typnamespace = (SELECT oid FROM pub)
+       AND a.grantee <> 0 AND a.grantee IS DISTINCT FROM (SELECT owner FROM own)
+    UNION ALL
+    SELECT DISTINCT 'granted to ' || pg_catalog.pg_get_userbyid(a.grantee) || ': '
+             || a.privilege_type || ' on schema public'
+      FROM pg_catalog.pg_namespace n
+     CROSS JOIN LATERAL pg_catalog.aclexplode(n.nspacl) a
+     WHERE n.nspname = 'public'
+       AND a.grantee <> 0 AND a.grantee <> n.nspowner
+       AND NOT (a.grantee IN (SELECT oid FROM writer UNION ALL SELECT oid FROM reader)
+                AND a.privilege_type = 'USAGE' AND NOT a.is_grantable)
+    UNION ALL
+    SELECT DISTINCT 'member of the owner: ' || pg_catalog.pg_get_userbyid(m.member)
+      FROM pg_catalog.pg_auth_members m
+     WHERE m.roleid = (SELECT owner FROM own)
+       AND m.member IS DISTINCT FROM (SELECT oid FROM asking)
+    UNION ALL
+    -- A member of the writer or reader holds whatever they hold.
+    SELECT DISTINCT 'member of ' || pg_catalog.pg_get_userbyid(m.roleid) || ': '
+             || pg_catalog.pg_get_userbyid(m.member)
+      FROM pg_catalog.pg_auth_members m
+     WHERE m.roleid IN (SELECT oid FROM writer UNION ALL SELECT oid FROM reader)
+    UNION ALL
+    SELECT DISTINCT 'settings for ' || pg_catalog.pg_get_userbyid(s.setrole) || ' in this database'
+      FROM pg_catalog.pg_db_role_setting s
+     CROSS JOIN LATERAL pg_catalog.unnest(s.setconfig) AS setting(text)
+     WHERE s.setrole <> 0
+       AND s.setdatabase = (SELECT d.oid FROM pg_catalog.pg_database d
+                             WHERE d.datname = pg_catalog.current_database())
+       AND pg_catalog.lower(pg_catalog.split_part(setting.text, '=', 1))
+           <> ALL (${[...allowedSettings]}::pg_catalog.text[])`);
   return rows.map((row) => row.found).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }

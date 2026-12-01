@@ -22,11 +22,14 @@ import {
   checkAdminOrigin,
   escapeHtml,
   MailContentError,
+  MAX_DEED_COPY_BYTES,
+  renderDeedCopy,
   renderInvitation,
   renderPasswordChanged,
   renderPasswordReset,
   renderSecondStepAlert,
   renderTwoStepSetup,
+  renderTwoStepCode,
 } from "./mail-messages.js";
 import { classifyMailError, createOutbox, laneOf, MailRefusedError } from "./mail-outbox.js";
 import { parseMail, startFakeSmtp, type FakeSmtp } from "./smtp-server.fixtures.js";
@@ -123,6 +126,33 @@ describe("the messages", () => {
     expect(mail.text).toContain(`${ORIGIN}/sign-in`);
     for (const [, url] of mail.html.matchAll(/href="([^"]*)"/g)) {
       expect(url).not.toContain(TOKEN);
+    }
+  });
+
+  it("sends an emailed two-step code as text with what it is for, how long it lasts and who never asks (T-104b)", () => {
+    const mail = renderTwoStepCode(
+      { email: TO, code: "042917", expiresAt: LATER, purpose: "sign_in" },
+      ORIGIN,
+    );
+    expect(mail.kind).toBe("two_step_code");
+    expect(mail.subject).toBe("Your Oculus code");
+    expect(mail.text).toContain("\n\n042917\n\n");
+    expect(mail.text).toContain("to finish signing in");
+    expect(mail.text).toContain("10 minutes");
+    expect(mail.text).toContain("Nobody from your organization or from Oculus will ever ask you");
+    expect(mail.secrets).toEqual(["042917"]);
+    for (const [, url] of mail.html.matchAll(/href="([^"]*)"/g)) {
+      expect(url).not.toContain("042917");
+    }
+    expect(
+      renderTwoStepCode({ email: TO, code: "042917", expiresAt: LATER, purpose: "reauth" }, ORIGIN)
+        .text,
+    ).toContain("before a change");
+    expect(laneOf("two_step_code")).toBe("link");
+    for (const code of ["42917", "0429170", "04291a", ""]) {
+      expect(() =>
+        renderTwoStepCode({ email: TO, code, expiresAt: LATER, purpose: "sign_in" }, ORIGIN),
+      ).toThrow();
     }
   });
 
@@ -874,5 +904,121 @@ describe("the development sender", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the donor's copy of a signed deed (T-067f4a)", () => {
+  const PDF = Buffer.concat([
+    Buffer.from("%PDF-1.7\n% invented signed deed\n"),
+    Buffer.alloc(3000, 0x41),
+    Buffer.from("\n%%EOF\n"),
+  ]);
+  const copy = (over: Record<string, unknown> = {}) => ({
+    email: TO,
+    organizationName: "Invented Historical Society",
+    signedAt: "2026-11-29T15:04:00.000Z",
+    digest: "ab".repeat(32),
+    fileName: "signed-deed-2026-11-29-0123abcd.pdf",
+    pdf: new Uint8Array(PDF),
+    ...over,
+  });
+
+  it("thanks the donor, gives the digest, has no link, and attaches the PDF", () => {
+    const mail = renderDeedCopy(copy());
+    expect(mail.kind).toBe("deed_copy");
+    expect(mail.to).toBe(TO);
+    expect(mail.subject).toBe("Your signed deed of gift");
+    expect(mail.text).toContain("Thank you for your gift to Invented Historical Society.");
+    expect(mail.text).toContain("ab".repeat(32));
+    expect(mail.text).not.toMatch(/https?:/);
+    expect(mail.html).not.toContain("<a ");
+    expect(mail.secrets).toEqual([]);
+    expect(mail.attachments).toHaveLength(1);
+    expect(mail.attachments?.[0]?.fileName).toBe("signed-deed-2026-11-29-0123abcd.pdf");
+    expect(mail.attachments?.[0]?.contentType).toBe("application/pdf");
+    expect(Buffer.from(mail.attachments?.[0]?.content ?? []).equals(PDF)).toBe(true);
+    expect(laneOf("deed_copy")).toBe("notice");
+    // Every other message has none.
+    expect(renderPasswordChanged({ email: TO, changedAt: LATER }, ORIGIN).attachments).toBe(
+      undefined,
+    );
+  });
+
+  it("refuses a malformed address, name, digest, file name or PDF", () => {
+    const bad: Record<string, unknown>[] = [
+      { email: "Ada <ada@example.org>" },
+      { email: `${TO}\r\nBcc: spy@example.net` },
+      { organizationName: "Society\r\nBcc: x@example.net" },
+      { organizationName: "" },
+      { signedAt: "yesterday" },
+      { digest: "AB".repeat(32) },
+      { digest: "ab" },
+      { fileName: "../signed.pdf" },
+      { fileName: "signed deed.pdf" },
+      { fileName: "signed-deed.exe" },
+      { fileName: 'a".pdf' },
+      { pdf: new Uint8Array(Buffer.from("<html>not a pdf</html>")) },
+      { pdf: new Uint8Array(0) },
+      { pdf: "%PDF-1.7" },
+      { pdf: new Uint8Array(MAX_DEED_COPY_BYTES + 1).fill(0x25) },
+    ];
+    for (const over of bad) {
+      expect(() => renderDeedCopy(copy(over)), JSON.stringify(Object.keys(over))).toThrow(
+        MailContentError,
+      );
+    }
+  });
+
+  it("is sent over SMTP with the PDF as an attachment, and logs the kind only", async () => {
+    const m = mailer();
+    await m.deliverDeedCopy(copy());
+    await m.outbox.idle();
+    expect(smtp.messages).toHaveLength(1);
+    const raw = smtp.messages[0]?.data ?? "";
+    const parsed = parseMail(raw);
+    expect(parsed.headers.get("subject")).toBe("Your signed deed of gift");
+    expect(raw).toMatch(
+      /Content-Type: application\/pdf; name="?signed-deed-2026-11-29-0123abcd\.pdf/,
+    );
+    expect(raw.replace(/\r\n[ \t]+/g, " ")).toContain(
+      "Content-Disposition: attachment; filename=signed-deed-2026-11-29-0123abcd.pdf",
+    );
+    // The PDF's bytes, base64 in the message, come back whole.
+    const part = raw.split(/\r\n--/).find((p) => p.includes("application/pdf")) ?? "";
+    const body = part.slice(part.indexOf("\r\n\r\n") + 4);
+    expect(Buffer.from(body.replace(/\s+/g, ""), "base64").equals(PDF)).toBe(true);
+    expect(logs).toContainEqual({ event: "mail_sent", operation: "deed_copy" });
+    expect(JSON.stringify(logs)).not.toContain(TO);
+  });
+
+  it("is refused before queueing when it can't be built", async () => {
+    const m = mailer();
+    await expect(m.deliverDeedCopy(copy({ digest: "x" }))).rejects.toBeInstanceOf(MailContentError);
+    await m.outbox.idle();
+    expect(smtp.messages).toHaveLength(0);
+    expect(logs).toContainEqual({
+      event: "mail_refused",
+      operation: "deed_copy",
+      code: "bad_value",
+    });
+  });
+
+  it("is noted, not attached, by the development sender", async () => {
+    const written: string[] = [];
+    const dev = mailerFromEnv(
+      {
+        NODE_ENV: "development",
+        OCULUS_ADMIN_ORIGIN: "http://localhost",
+        OCULUS_DEV_MAIL_SHOW_TOKENS: "1",
+      },
+      { log, write: (t) => written.push(t) },
+    );
+    mailers.push(dev);
+    await dev.deliverDeedCopy(copy());
+    await dev.outbox.idle();
+    expect(written.join("")).toContain(
+      `[attached: signed-deed-2026-11-29-0123abcd.pdf, ${String(PDF.length)} bytes]`,
+    );
+    expect(written.join("")).not.toContain("%PDF-");
   });
 });

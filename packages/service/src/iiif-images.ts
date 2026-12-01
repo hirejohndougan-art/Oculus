@@ -11,12 +11,26 @@
  * - **The request** is checked by core (`iiifImageRequest`): the spec's
  *   400 or 501, before anything is read or decoded.
  * - **Rendering** is the thumbnail decoder process's (`renderRegion`): the
- *   same queue, time limit and memory cap, the job checked again there.
+ *   same queue, time limit and memory cap, the job checked again there. A
+ *   JPEG too large to decode whole is read at 1/2, 1/4 or 1/8 for a region
+ *   asked for at half its size or less (T-074b3); one asked for at more is
+ *   `unrenderable`.
  * - **The cache** keeps only renderings `info.json` lists (`iiifListed`:
  *   its sizes and tiles), by the content and the request's canonical form,
  *   beside the copies, moved to the trash with them (file-store.ts).
  *   Anything else is rendered every time it is asked for, and the decoder's
  *   queue (`busy`) bounds how often.
+ * - **Remembered in memory** (S-089b2), by organization, content and type
+ *   (content-addressed, so never stale), at most `REMEMBERED` of each: the
+ *   image's size, so `info.json` and each tile don't read the header again;
+ *   and a decode the decoder refused or that passed the memory cap twice
+ *   (no image service from then on, until the server restarts), or that
+ *   timed out or was killed by something else (`busy` for
+ *   `RETRY_FAILED_MS`, without decoding). A process crash or a full queue
+ *   is never remembered.
+ * - **A request that ends** (its client gone, or the handler's time up)
+ *   takes its job out of the decoder's queue if it hasn't started
+ *   (`signal`); one already decoding runs to its end.
  */
 import { closeSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -72,9 +86,50 @@ export type IiifResult<T> =
       readonly code: string;
     };
 
+/** How many sizes, and how many failed decodes, are remembered (each). */
+export const REMEMBERED = 2000;
+/** How long a decode that timed out or was killed by something else answers `busy` (1 hour). */
+export const RETRY_FAILED_MS = 60 * 60 * 1000;
+
+/** Sizes read from headers, by `memoKey` (oldest first). */
+const sizes = new Map<string, ImageSize>();
+/** Decodes that failed, by `memoKey`: for good (`unrenderable`), or until `until`. */
+const failures = new Map<string, { readonly until: number }>();
+
+const memoKey = (source: IiifSource): string =>
+  `${source.organizationId}/${source.sha256}/${source.mediaType}`;
+
+function remember<T>(map: Map<string, T>, key: string, value: T): void {
+  map.delete(key);
+  if (map.size >= REMEMBERED) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
+
+/** A remembered failed decode of this content, if any (an expired one is forgotten). */
+function failedBefore(source: IiifSource, now: number): IiifProblem | undefined {
+  const key = memoKey(source);
+  const failed = failures.get(key);
+  if (failed === undefined) return undefined;
+  if (failed.until === Infinity) return "unrenderable";
+  if (now < failed.until) return "busy";
+  failures.delete(key);
+  return undefined;
+}
+
+/** Tests only: forgets every remembered size and failure. */
+export function forgetIiifMemory(): void {
+  sizes.clear();
+  failures.clear();
+}
+
 /** The image's full size from its header, or why there is none. */
 async function sizeOf(store: FileStore, source: IiifSource): Promise<IiifResult<ImageSize>> {
   if (!THUMBNAIL_TYPES.has(source.mediaType)) return { ok: false, problem: "not_an_image" };
+  const known = sizes.get(memoKey(source));
+  if (known !== undefined) return { ok: true, value: known };
   const head = await store.readContent(
     source.organizationId,
     source.sha256,
@@ -87,7 +142,9 @@ async function sizeOf(store: FileStore, source: IiifSource): Promise<IiifResult<
     return { ok: false, problem: "not_an_image" };
   }
   if (!withinLimits(size, THUMBNAIL_LIMITS)) return { ok: false, problem: "too_large" };
-  return { ok: true, value: { width: size.width, height: size.height } };
+  const value = Object.freeze({ width: size.width, height: size.height });
+  remember(sizes, memoKey(source), value);
+  return { ok: true, value };
 }
 
 /** `info.json` for the file served at `id` (the image service's base URI). */
@@ -98,6 +155,11 @@ export async function iiifInformation(
 ): Promise<IiifResult<IiifImageInformation>> {
   const size = await sizeOf(store, source);
   if (!size.ok) return size;
+  // An image the decoder can't render has no image service (a viewer
+  // would ask for every tile in vain); one that timed out still has.
+  if (failedBefore(source, Date.now()) === "unrenderable") {
+    return { ok: false, problem: "unrenderable" };
+  }
   return { ok: true, value: iiifImageInformation(id, size.value, IIIF_OUTPUT_LIMITS) };
 }
 
@@ -120,12 +182,17 @@ export interface IiifImage {
   readonly cached: boolean;
 }
 
-/** Renders (or reads from the cache) one Image API request of the file. */
+/**
+ * Renders (or reads from the cache) one Image API request of the file.
+ * `signal`: the request ended, so a job still waiting for the decoder is
+ * taken out of its queue (`busy`).
+ */
 export async function iiifImage(
   store: FileStore,
   renderer: ThumbnailRenderer,
   source: IiifSource,
   request: IiifImageRequest,
+  signal?: AbortSignal,
 ): Promise<IiifResult<IiifImage>> {
   const size = await sizeOf(store, source);
   if (!size.ok) return size;
@@ -149,7 +216,11 @@ export async function iiifImage(
       return { ok: true, value: { jpeg: cached, canonical: rendering.canonical, cached: true } };
     }
   }
-  if (renderer.renderRegion === undefined) return { ok: false, problem: "busy" };
+  const failed = failedBefore(source, Date.now());
+  if (failed !== undefined) return { ok: false, problem: failed };
+  if (renderer.renderRegion === undefined || signal?.aborted === true) {
+    return { ok: false, problem: "busy" };
+  }
   const fd = await store.openContentDescriptor(source.organizationId, source.sha256, source.size);
   if (fd === undefined) return { ok: false, problem: "missing_copy" };
   let result: Awaited<ReturnType<NonNullable<ThumbnailRenderer["renderRegion"]>>>;
@@ -162,6 +233,7 @@ export async function iiifImage(
         width: rendering.size.width,
         height: rendering.size.height,
       },
+      signal,
     );
   } catch {
     result = { ok: false, code: "failed" };
@@ -169,10 +241,13 @@ export async function iiifImage(
     closeSync(fd);
   }
   if (!result.ok) {
-    return {
-      ok: false,
-      problem: result.code === "refused" || result.code === "killed" ? "unrenderable" : "busy",
-    };
+    const forGood = result.code === "refused" || result.code === "killed";
+    if (forGood || result.code === "timeout" || result.code === "lost") {
+      remember(failures, memoKey(source), {
+        until: forGood ? Infinity : Date.now() + RETRY_FAILED_MS,
+      });
+    }
+    return { ok: false, problem: forGood ? "unrenderable" : "busy" };
   }
   // Kept only while the disk has room above the uploads' reserve (S-079b):
   // a rendering is never worth an upload refused for space.

@@ -332,6 +332,60 @@ describe("sign-in rules", () => {
     });
   });
 
+  it("changes the two-step rule with the sign-in rules (T-104c)", async () => {
+    const sent = server({
+      "PUT /api/system-settings": (s) => [
+        200,
+        { settings: (s.body as { settings: unknown }).settings, version: 2 },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sign-in");
+    await user.click(await screen.findByRole("radio", { name: "An emailed code only" }));
+    expect(screen.getByText(/an authenticator app is safer/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save sign-in rules" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
+    });
+    expect(
+      (sent.find((s) => s.method === "PUT")?.body as { settings: Record<string, unknown> }).settings
+        .secondStepMethods,
+    ).toBe("email");
+  });
+
+  it("sends the two-step rule back as it was read (T-104a), so saving the limits never resets it", async () => {
+    const sent = server({
+      "GET /api/system-settings": [
+        200,
+        {
+          settings: {
+            sessionIdleMinutes: 240,
+            sessionAbsoluteMinutes: 720,
+            secondStepMethods: "authenticator",
+          },
+          version: 3,
+        },
+      ],
+      "PUT /api/system-settings": (s) => [
+        200,
+        { settings: (s.body as { settings: unknown }).settings, version: 4 },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sign-in");
+    await user.click(await screen.findByRole("button", { name: "Save sign-in rules" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
+    });
+    expect(sent.find((s) => s.method === "PUT")?.body).toEqual({
+      settings: {
+        sessionIdleMinutes: 240,
+        sessionAbsoluteMinutes: 720,
+        secondStepMethods: "authenticator",
+      },
+    });
+  });
+
   it("an edit made on an old copy says so and offers the latest", async () => {
     server({ "PUT /api/system-settings": [412, { error: "version_conflict", issues: [] }] });
     const user = userEvent.setup();
@@ -570,6 +624,11 @@ describe("templates", () => {
     expect(document.activeElement).toBe(second);
     await user.click(screen.getByRole("button", { name: "Save with these changes" }));
     expect(await screen.findByText("Saved.")).toBeTruthy();
+    // The form was made anew for the new version: focus is on the note, not lost (S-103b).
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute("role")).toBe("status");
+    });
+    expect(document.activeElement?.textContent).toContain("Saved.");
     const puts = sent
       .filter((s) => s.method === "PUT")
       .map((s) => s.body as Record<string, unknown>);

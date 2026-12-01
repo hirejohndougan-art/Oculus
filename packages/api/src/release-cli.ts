@@ -24,6 +24,7 @@
 import { lstat, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { realpathSync } from "node:fs";
+import { createPublicKey } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { openDatabase, type Database } from "@oculus/db";
 import { updateChangeLog } from "./update-change-log.js";
@@ -36,8 +37,8 @@ import {
   SIGNATURE_NAME,
   generateSigningKey,
   isVersion,
+  keyIdOf,
   migrationsIn,
-  parseTrustedKeys,
   readSigningKey,
   sha256Hex,
   signManifest,
@@ -45,6 +46,12 @@ import {
   type UpdateManifest,
 } from "./update-package.js";
 import { writeZip, zipNameProblem, type ZipInput } from "./update-zip.js";
+import {
+  UPDATE_KEYS_FILE_NAME,
+  parseUpdateKeysFile,
+  readUpdateKeysFile,
+  trustedUpdateKeys,
+} from "./update-keys-file.js";
 
 type Line = (line: string) => void;
 
@@ -211,6 +218,19 @@ export async function collectRelease(
         files.set(`${at}/${f}`, await readFile(join(base, f)));
       }
     }
+    // The publisher's public update keys (S-150): the installed copy reads
+    // them when OCULUS_UPDATE_KEYS is unset. Missing (a fork that removed
+    // it) is fine: that copy trusts nothing by default.
+    if (p === "api") {
+      try {
+        const bytes = await readFile(join(base, UPDATE_KEYS_FILE_NAME));
+        // The bytes shipped are the bytes checked: no private key, no bad line (S-150's review).
+        parseUpdateKeysFile(bytes.toString("utf8"));
+        files.set(`${at}/${UPDATE_KEYS_FILE_NAME}`, bytes);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+    }
     // The public sites' bundled fonts, their licenses and FONTS.json (T-081b).
     if (p === "api" && (await isDirectory(join(base, "fonts")))) {
       for (const f of await walk(join(base, "fonts"), base, false)) {
@@ -246,6 +266,24 @@ export function buildPackage(
     readonly key: string;
   },
 ): Buffer {
+  return buildRelease(files, options).zip;
+}
+
+/**
+ * The signed package and copies of its two control files (the manifest's
+ * exact bytes and its signature), which are published beside the package
+ * on GitHub so a server can check a release before downloading it (T-106,
+ * D-207).
+ */
+export function buildRelease(
+  files: readonly ZipInput[],
+  options: {
+    readonly version: string;
+    readonly builtAt: string;
+    readonly notes: string;
+    readonly key: string;
+  },
+): { readonly zip: Buffer; readonly manifest: Buffer; readonly signature: Buffer } {
   const privateKey = readSigningKey(options.key);
   const manifest: UpdateManifest = {
     format: PACKAGE_FORMAT,
@@ -257,11 +295,29 @@ export function buildPackage(
     files: files.map((f) => ({ path: f.name, size: f.data.length, sha256: sha256Hex(f.data) })),
   };
   const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 1) + "\n");
-  return writeZip([
+  const signature = signManifest(manifestBytes, privateKey);
+  const zip = writeZip([
     { name: MANIFEST_NAME, data: manifestBytes },
-    { name: SIGNATURE_NAME, data: signManifest(manifestBytes, privateKey) },
+    { name: SIGNATURE_NAME, data: signature },
     ...files,
   ]);
+  return { zip, manifest: manifestBytes, signature };
+}
+
+/**
+ * The two files published beside a package, in the package's folder and
+ * named for the version whatever the package is called, since servers look
+ * for exactly `oculus-<version>.update.json` and `.update.sig` (review).
+ */
+export function controlFileNames(
+  packageFile: string,
+  version: string,
+): { readonly manifest: string; readonly signature: string } {
+  const folder = dirname(packageFile);
+  return {
+    manifest: join(folder, `oculus-${version}.update.json`),
+    signature: join(folder, `oculus-${version}.update.sig`),
+  };
 }
 
 function flags(args: readonly string[]): { positional: string[]; named: Map<string, string> } {
@@ -284,7 +340,7 @@ function flags(args: readonly string[]): { positional: string[]; named: Map<stri
 const USAGE = [
   "Usage:",
   "  npm run release -- keygen --out <new key file>",
-  "  npm run release -- pack --key <key file> --version <x.y.z> [--notes <text>] [--out <file>]",
+  "  npm run release -- pack --key <key file> --version <x.y.z> [--notes <text>] [--out <file>] [--shipped-keys none]",
   "  npm run release -- verify <package>",
   "  npm run release -- install <package> --dir <updates folder>",
 ].join("\n");
@@ -309,7 +365,20 @@ export async function runReleaseCli(
   const { positional, named } = parsed;
   const base = env.INIT_CWD !== undefined && env.INIT_CWD !== "" ? env.INIT_CWD : process.cwd();
   const at = (p: string) => resolve(base, p);
-  const trusted = () => parseTrustedKeys(env[UPDATE_KEYS_ENV] ?? "");
+  // The variable, else the running copy's shipped file (S-150); never the package's own.
+  const trusted = () => {
+    const keys = trustedUpdateKeys(
+      env[UPDATE_KEYS_ENV],
+      join(root, "packages", "api", UPDATE_KEYS_FILE_NAME),
+    );
+    if (keys === undefined) {
+      throw new PackageError(
+        "bad_key",
+        `No update keys: set ${UPDATE_KEYS_ENV} or list them in packages/api/${UPDATE_KEYS_FILE_NAME}.`,
+      );
+    }
+    return keys;
+  };
   try {
     switch (command) {
       case "keygen": {
@@ -320,7 +389,9 @@ export async function runReleaseCli(
         out(
           `Private key written to ${at(file)}. Keep it off the server and out of the repository.`,
         );
-        out(`Public key (add to ${UPDATE_KEYS_ENV} on the server): ${key.publicKey}`);
+        out(
+          `Public key (add it to packages/api/${UPDATE_KEYS_FILE_NAME}, or to ${UPDATE_KEYS_ENV} on a server): ${key.publicKey}`,
+        );
         out(`Key ID: ${key.keyId}`);
         return 0;
       }
@@ -332,18 +403,64 @@ export async function runReleaseCli(
           err("The version must be MAJOR.MINOR.PATCH, e.g. 0.1.0.");
           return 2;
         }
+        // Servers refuse longer notes (D-092), so they are refused here first (T-106c's review).
+        if ((named.get("notes") ?? "").length > 4000) {
+          err("The notes must be at most 4000 characters.");
+          return 2;
+        }
+        const signingPem = await readFile(at(keyFile), "utf8");
+        // The shipped keys file becomes the next version's trust root (S-150,
+        // review): a malformed one would stop every server that installs it,
+        // one with no keys would leave servers relying on it trusting
+        // nothing, and one without the signing key would refuse the
+        // publisher's next release. Checked before anything is built.
+        const shippedOption = named.get("shipped-keys");
+        if (shippedOption !== undefined && shippedOption !== "none") {
+          err("--shipped-keys takes only none.");
+          return 2;
+        }
+        const shipped = readUpdateKeysFile(join(root, "packages", "api", UPDATE_KEYS_FILE_NAME));
+        if (shipped === undefined && shippedOption !== "none") {
+          err(
+            `packages/api/${UPDATE_KEYS_FILE_NAME} lists no update keys. Add your public keys there (docs/RELEASING.md), or pass --shipped-keys none for a release whose servers all set OCULUS_UPDATE_KEYS.`,
+          );
+          return 1;
+        }
+        if (shipped !== undefined) {
+          const signingId = keyIdOf(createPublicKey(readSigningKey(signingPem)));
+          if (!shipped.some((k) => k.keyId === signingId)) {
+            err(
+              `packages/api/${UPDATE_KEYS_FILE_NAME} doesn't list the public key of ${keyFile}: servers that install this release would refuse the next one signed with it.`,
+            );
+            return 1;
+          }
+        }
         const builtAt = new Date().toISOString();
         const files = await collectRelease(root, version, builtAt);
-        const zip = buildPackage(files, {
+        const release = buildRelease(files, {
           version,
           builtAt,
           notes: named.get("notes") ?? "",
-          key: await readFile(at(keyFile), "utf8"),
+          key: signingPem,
         });
         const file = at(named.get("out") ?? `oculus-${version}.zip`);
-        await writeFile(file, zip, { flag: "wx" });
+        const control = controlFileNames(file, version);
+        // Nothing is written when any of the three is already there (review).
+        for (const path of [file, control.manifest, control.signature]) {
+          if ((await lstat(path).catch(() => undefined)) !== undefined) {
+            err(`${path} already exists; nothing was written.`);
+            return 1;
+          }
+        }
+        await writeFile(file, release.zip, { flag: "wx" });
+        await writeFile(control.manifest, release.manifest, { flag: "wx" });
+        await writeFile(control.signature, release.signature, { flag: "wx" });
         out(
-          `Wrote ${file}: Oculus ${version}, ${String(files.length)} files, ${String(zip.length)} bytes.`,
+          `Wrote ${file}: Oculus ${version}, ${String(files.length)} files, ${String(release.zip.length)} bytes.`,
+        );
+        // T-106 (D-207): servers read these two before downloading the package.
+        out(
+          `Wrote ${control.manifest} and ${control.signature}. Attach all three files to the GitHub release (docs/RELEASING.md).`,
         );
         return 0;
       }

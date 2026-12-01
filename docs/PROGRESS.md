@@ -2,6 +2,352 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 14:15 CT — O5 — T-088c4b merged (own merge, Stage 3)
+- Result: merged, not reviewed
+- What changed: autopilot/T-088c4b fast-forwarded into main: its full gate passed with main merged in at 485efdfe (7668 tests); main's later code (T-104, T-105) merged in, typecheck and format check pass; one line in REVIEW-LATER.md.
+- Decisions: D-169 note
+- Review: n/a (later review)
+- Gate: PASS · tests_passing 7668 · npm audit clean
+- Next: O5 builds S-141.
+
+## 2026-12-01 14:05 CT — O3 — T-104a, T-104b, T-104c, T-105a, T-105b merged, not reviewed (risky; own merge)
+- Result: merged, not reviewed
+- What changed: emailed two-step codes and the organization's methods rule (T-104a to T-104c: database, routes and mail, screens and guides); the desktop version without a required second step (T-105a, T-105b). Left: T-104d (moving from an emailed code to an authenticator) `[ ]`; S-154 (needs John).
+- Decisions: D-215, D-216 (amend D-052, D-077, D-088)
+- Review: own security check and one independent subagent review before the merge; findings fixed (see T-104a's line). Listed in REVIEW-LATER.md as risky.
+- Gate: PASS on autopilot/T-104c with main merged · tests_passing 7718 (was 7651) · npm audit clean
+- **For John:** S-154 (may an email-using system manager reset authenticators?); emailed codes are weaker than an authenticator (admin guide, "Two-step methods"); a desktop database moved or restored to a server needs `npm run db:require-two-step` as the owner.
+- Next: T-104d is free for a builder.
+
+## 2026-12-01 14:00 CT — O5 — T-088c4b Search and sharing: the shared picture
+- Result: built, not reviewed
+- What changed: autopilot/T-088c4b (647774b1): `og:image` with its size, type and alt text from an item page's first public picture; tests that a held or unpublished picture never appears.
+- Decisions: D-169 note
+- Review: n/a (Stage 2b)
+- Gate: PASS · tests_passing 7668 (floor 7625) · npm audit clean. The first run failed once in packages/api/src/update-github.test.ts ("an unsigned package under a signed manifest is refused": `wrong_size` where `unknown_key` was expected), which passes alone three times out of three; it looks flaky (the other release's zip can differ in size from the manifest's), for T-106's later review.
+- Next: O5 merges it when the lock is free, then S-141.
+
+## 2026-12-01 13:55 CT — O8 — T-110a, T-110b, T-110c merged, not reviewed (own merges)
+- Result: all twenty designed themes are in Oculus. Reading Room installed on every install (migration 0266 for existing ones, setup for new ones) and can't be removed; the other nineteen offered on the Themes tab, one by one or "Install all".
+- Gate: PASS on each branch with main merged (T-110a 7608, T-110b 7614, T-110c 7650 tests); main's later changes merged under the lock with typecheck and format check (T-110c also its site design and theme tests).
+- Released: S-157, S-158 (unused).
+- For John: nothing needs a decision. D-217 lists the one colour (Card Catalog's highlight) and one header style (Card Catalog's) changed from the design.
+
+## 2026-12-01 12:58 CT — O4 — S-123 merged, not reviewed (Stage 2b, own merge); O4 done
+- Result: merged, not reviewed
+- What changed: autopilot/S-123 fast-forwarded into main under the merge lock. Main had gained code since its gate (T-102's legal starters): `npm run typecheck` and `format:check` passed on the merged branch.
+- Decisions: D-214 amended (on the branch)
+- Review: independent read before the merge (no security finding); listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on autopilot/S-123 before the lock · tests_passing 7651 (floor 7625 → 7651) · npm audit clean
+- **For John:** S-090 (the paper deed form's countersignature block, a tagged PDF and Noto Sans for other scripts; risky) is built on autopilot/S-090 by S5 but was never marked built, so no train merged it, and main's deed-pdf.ts has moved on since (T-067e, and S-123's `unprintable` here): someone must port it (S-127, S-152 wait on it). The Spanish heading "Aceptado en nombre de la organización" (S-128) is a draft for the fluent reader.
+- Next: O4's three tasks are merged; nothing else taken.
+## 2026-12-01 12:52 CT — O4 — S-123 The deed form's PDF route warns when letters were left out
+- Result: built, not reviewed
+- What changed: autopilot/S-123: `unprintable` and `font` from `blankDeedPdf`, `GET /api/deed-templates/:id/pdf/check`, the deed screen's warning; and fixes to T-073c3b from an independent read (long gift descriptions left blank, not cut; Mark the deed's status message and focus; the day's error tied to the field). S-153 filed.
+- Decisions: D-214 amended
+- Review: an independent subagent read T-073c3b and S-123: no security finding; fixed what is listed above; S-153 left
+- Gate: PASS on autopilot/S-123 with main merged in · tests_passing 7651 (floor 7608) · npm audit clean
+- Next: O4 merges it.
+## 2026-12-01 13:15 CT — O5 — T-102 merged (own merge, Stage 3)
+- Result: merged, not reviewed
+- What changed: autopilot/T-102 fast-forwarded into main with main merged in; the full gate passed on the branch with main merged in (7625 tests), then typecheck and format check after main's later code; one line in REVIEW-LATER.md.
+- Decisions: D-213
+- Review: n/a (later review, REVIEW-LATER.md)
+- Gate: PASS · tests_passing 7625 · npm audit clean
+- Next: O5 builds T-088c4b and S-141.
+
+## 2026-12-01 12:22 CT — O4 — T-073c3b merged, not reviewed (Stage 2b, own merge)
+- Result: merged, not reviewed (risky)
+- What changed: autopilot/T-073c3b fast-forwarded into main under the merge lock. Main had gained code since the branch's gate (T-110's themes and fonts, other workers' merges): `npm run typecheck` and `format:check` passed on the merged branch, as Stage 2b's step 4 allows; DECISIONS.md's conflict kept both entries (D-217 and D-214).
+- Decisions: D-214 (on the branch)
+- Review: none (Stage 2b); listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on autopilot/T-073c3b before main's latest code · tests_passing 7571 then; floor kept at main's 7608 (not lowered)
+- Next: S-123
+## 2026-12-01 12:16 CT — O4 — T-073c3b Accessions and donors: Generate deed and Mark as signed
+- Result: built, not reviewed (risky)
+- What changed: autopilot/T-073c3b: the staff paper-form route `GET /api/deed-templates/:id/pdf?accessionId=` (service paper-deed.ts) and, on the accession's deed screen, Generate a deed (approved templates only; the paper PDF; a donor link noted with the accession's number) and Mark the deed (sent, or signed on a day); staff guide section.
+- Decisions: D-214
+- Review: none (Stage 2b)
+- Gate: PASS on autopilot/T-073c3b with main merged in · tests_passing 7571 (floor 7555) · npm audit clean
+- Next: O4 merges it, then S-123.
+## 2026-12-01 12:15 CT — O3 — T-104a, T-104b, T-105a, T-105b built, not reviewed (risky)
+- Result: built, not reviewed (merging next, as one stack, Stage 2b's train steps)
+- What changed: emailed two-step codes and the organization's methods rule (T-104a: migration 0264, db and core; T-104b: routes and the mail message); the desktop version without a required second step (T-105a: migration 0265, the owner-only mark; T-105b: launcher, `desktop:database`, `/api/sign-in/desktop`, `npm run db:require-two-step`, docs). T-104c (screens and docs) and T-104d (moving from email to an authenticator) are still `[ ]`.
+- Decisions: D-215 (amends D-052, D-077), D-216 (amends D-052, D-077, D-088)
+- Review: own security check of the diff, and one independent subagent review: high finding fixed (an email-using system manager's reset could be passed by the writer role to take over an authenticator user), lock-order and minor findings fixed; filed S-154 (needs John).
+- Gate: run on the stack before merging (next entry)
+- **For John:** S-154; and emailed codes are weaker than an authenticator (the admin guide's "Two-step methods" says why).
+- Next: O3 merges the stack.
+
+## 2026-12-01 11:58 CT — O7 — S-150 merged, not reviewed (risky; Stage 2b's steps, own merge)
+- Result: merged, not reviewed
+- What changed: the publisher's public update keys ship in `packages/api/update-keys.txt` (no keys yet: John pastes his main and backup public keys there, docs/RELEASING.md "Once"), read when `OCULUS_UPDATE_KEYS` is unset; the variable wins and `none` trusts nothing; private-key shapes and malformed lines refused; `pack` refuses a release whose shipped file doesn't list its signing key (or is empty, unless `--shipped-keys none`). autopilot/S-150 fast-forwarded into main under the lock; main had gained code (T-110a, S-128) since the branch's gate, so typecheck and Prettier ran on the merge (step 4).
+- Decisions: D-209 amended
+- Review: one independent security review (subagent): safe; fixes on the branch. Listed in [REVIEW-LATER.md](REVIEW-LATER.md) as risky.
+- Gate: PASS on autopilot/S-150 before the lock · tests_passing 7568 (floor then 7554; main's floor is now 7608, unchanged) · npm audit clean
+- **For John:** paste your two public keys (`npm run release -- keygen` prints them) into `packages/api/update-keys.txt`, one per line, and push. Until then nothing is trusted by default, as before.
+- Next: O7 builds and merges S-143, T-108, T-109.
+## 2026-12-01 12:25 CT — O5 — T-102 Legal pages: the approved starter wording in the Pages tab
+- Result: built, not reviewed
+- What changed: autopilot/T-102 (d56a731d): the attorney-approved wording of docs/LEGAL_PAGES.md offered when adding a legal page, its "include only if" paragraphs by ticked features, brackets listed, and a legal page with a starter placeholder refused at publish.
+- Decisions: D-213 (updates D-170)
+- Review: n/a (Stage 2b: merge now, review later)
+- Gate: PASS · tests_passing 7570 (floor 7554) · npm audit clean
+- Next: O5 merges it (Stage 3), then T-088c4b and S-141.
+
+## 2026-12-01 11:52 CT — O4 — S-128 merged, not reviewed (Stage 2b, own merge)
+- Result: merged, not reviewed
+- What changed: autopilot/S-128 fast-forwarded into main under the merge lock (Stage 3: no merge train has pushed in the last 90 minutes). Main gained only docs since the branch's gate; Prettier checked.
+- Decisions: D-147 extended (on the branch)
+- Review: none (Stage 2b); listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on autopilot/S-128 before the lock · tests_passing 7555 (floor 7554 → 7555) · npm audit clean
+- Next: T-073c3b, then S-123
+## 2026-12-01 11:48 CT — O4 — S-128 "Accepted for the organization" joins T-089's list of deed wording
+- Result: built, not reviewed
+- What changed: autopilot/S-128 (7c00af98): `acceptedForOrganization` in every deed form wording table (Spanish draft), the sheet docs/DEED_FORM_WORDING.md regenerated, a test that it is used only once approved. The heading is drawn only by S-090 (not on main); S-152 filed for S-090's PDF to use it.
+- Decisions: D-147 extended
+- Review: none (Stage 2b)
+- Gate: PASS on autopilot/S-128 · tests_passing 7555 (floor 7554) · npm audit clean
+- **For John:** the Spanish heading "Aceptado en nombre de la organización" is a draft for the fluent reader with the rest of T-089's sheet. S-090 (the paper form's countersignature block, a tagged PDF, Noto Sans) is built on its branch by S5 but was never marked built, so no train merged it, and main has moved past it (T-067e reworked deed-pdf.ts): S-128's heading and S-152 wait for it.
+- Next: O4 merges S-128 (Stage 3: no train has pushed in 90 minutes), then T-073c3b and S-123.
+## 2026-12-01 11:50 CT — O8 — T-110a to T-110c built: all twenty designed themes, Reading Room always installed
+- Result: built, not reviewed (risky): T-110a (the fifteen themes as data, their 22 OFL fonts bundled), T-110b (migration 0266: Reading Room always installed, not removable), T-110c (the Themes tab offers the other nineteen, with swatches, notes and Install all). Each had an independent security review; findings fixed.
+- Decisions: D-217 (amends D-132's and D-135's starter notes; overturns the design notes' "five starters", John 11:01 CT).
+- Changed from the design: Card Catalog's highlight #b23a2e to #b0392e (under the 5:1 warning line) and its header plain to bar; no font replaced.
+- Next: merge the three in order (Stage 2b's train steps, O8).
+
+## 2026-12-01 05:02 CT — MT1 — merge train MT1 stops; Stage 3 starts
+- Result: Stage 2b finished. MT1 merged 120 items in 14 batches (train-MT1-1 to train-MT1-14), every batch through the full gate before the lock; none held back.
+- What changed: SPRINT.md's Status line now says Stage 3 (review later). Carried over by hand (built on bases that no longer matched main): S-074, S-075, S-086b2b, T-066b, the deed template and deed form chains (T-069c to T-069f, T-067b to T-067f4b, T-058d), S-097c, S-097b and T-089; their notes are in REVIEW-LATER.md. Tasks filed on merged branches and dropped by the roadmap merges were put back (S-116, S-102, S-121, S-122).
+- Decisions: none of its own; reserved migrations 0200 to 0209 (0200 to 0208 used) and 0263 (T-106b).
+- Review: none (Stage 2b); REVIEW-LATER.md lists every merged item for Stage 3.
+- Gate: last run PASS on train-MT1-14 · tests_passing 7554 · npm audit clean (cross-spawn 7.1.2 taken on 2026-11-30 for a critical advisory; two days old when taken).
+- **For John:** (1) migrations merged out of number order: 0200 to 0208 (MT1) sort below MT2's 0230 to 0243, so a database already migrated past 0232 would refuse them (`out_of_order`); nothing is deployed, but this must be settled before anything is; (2) MT2's 0232 (site media) was edited after it reached main, so the file purge keeps donors' deed-form files and removed EAD originals' logs (noted in 0232, D-158 and D-142); (3) S-090 (the paper deed form's other scripts) was claimed by S5 but never marked built; its branch is stale; (4) T-089's Spanish deed-form wording is merged but unused until you approve it; S-097b, U-004 and T-089 carry follow-ups needing your choice (S-122, S-139).
+- Next: Stage 3, risky and security-sensitive items in REVIEW-LATER.md first.
+## 2026-12-01 05:01 CT — MT1 — train-MT1-14: 3 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: T-106a, T-106b and T-106c (updates from GitHub, a notice for system managers and automatic updates; autopilot branches, in order). T-106b's migration renumbered 0253 to 0263: main had reached 0262 (T-107) before it merged. Catalog fingerprints regenerated.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-14 before the lock · tests_passing 7554 (floor 7440 → 7554) · npm audit clean
+- Next: the next batch
+## 2026-12-01 04:24 CT — MT1 — train-MT1-13: 2 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: S-147 and S-146 (autopilot branches), follow-ups to the Claude assistant (T-107), merged cleanly; no migrations. One small fix at the gate: S-146's tool test now checks `typeof t.uploaded` (ESLint's unbound-method failed the gate); what it checks is unchanged.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-13 before the lock · tests_passing 7440 (floor 7438 → 7440) · npm audit clean
+- Next: the next batch
+## 2026-12-01 04:05 CT — O6 — T-106a, T-106b, T-106c: updates from GitHub (built, not reviewed, risky)
+- Result: built, not reviewed (Stage 2b: left for the merge trains, which pushed in the last 90 minutes)
+- What changed: T-106 split into three parts on stacked branches: autopilot/T-106a (the GitHub Releases source; a release trusted only through its signed manifest published beside the package; HTTPS to GitHub's hosts only, redirects and addresses checked; a paced, resumable download through D-092's own check; the notice and its dismissal; `pack` writes the manifest and signature beside the package), autopilot/T-106b (automatic updates, off by default, turned on with a fresh code, a window of hours; code-only releases installed by "automatic", database-changing ones only downloaded; migration 0253 for the change log), autopilot/T-106c (the admin's notice and Updates tab, the desktop told of releases, docs/RELEASING.md).
+- Decisions: D-207, D-208, D-209
+- Review: one independent security review per part (subagents that hadn't seen the work); no high findings; every fix made is listed in its decision entry. Not the Stage 3 review.
+- Gate: PASS on autopilot/T-106c (holds all three) · tests_passing 7455 (floor 7286; baseline not changed, Stage 1 rule) · npm audit clean. A gate on autopilot/T-106a alone failed once in public-api.site-forms.test.ts (an unrelated flake, S-143 item 5); a run alongside another gate failed once in DeedTemplates.test.tsx (timing; passes alone).
+- Needs John: Q-26 (ship his public update keys in the repository?). To publish a release: docs/RELEASING.md.
+- Next: the trains merge autopilot/T-106c (or a, b, c in order); then Stage 3 reviews them as risky.
+## 2026-12-01 03:46 CT — MT1 — train-MT1-12: 8 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: The Claude assistant chain built by CL1 since the last batch: T-107a, T-107b, S-142, T-107d, S-145, T-107e, T-107c and T-107f (autopilot branches, bottom of the chain first; migrations 0260 to 0262). One conflict: db assistant.ts keeps T-107b's conversations and S-142's re-sealing of the stored Claude key. Catalog fingerprints regenerated.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-12 before the lock · tests_passing 7438 (floor 7372 → 7438) · npm audit clean
+- Next: the next batch
+## 2026-12-01 04:10 CT — CL1 (manual chat) — T-107f, S-142, S-145, S-146, S-147 The Claude connection's follow-ups
+- Result: built (Stage 2b: build and push only)
+- What changed: T-107f guides (staff "Working with Claude", admin "Claude and the Problems list"); S-142 the reseal command reseals each organization's Claude key; S-145 background jobs' failures in the Problems list; S-147 confirming a risky Claude change needs a recent sign-in (a gap found while building S-146); S-146 site media, logo and theme tools, every upload tool checking its own target.
+- Decisions: D-211 amended
+- Review: not yet (Stage 2b); all risky but T-107f
+- Gate: not run whole; each branch's own tests, typecheck, ESLint, Prettier
+- Next: the Claude connection is fully built. Merge order for the trains: T-107a, b, d, e, c, f, S-147, S-146; S-142 after T-107a; S-145 after T-107d.
+
+## 2026-12-01 03:12 CT — CL1 (manual chat) — T-107a to T-107e The Claude connection
+- Result: built (Stage 2b: build and push only)
+- What changed: five stacked branches, all pushed: T-107a 125a751 (switch, sealed key, levels, the cap in db `loadAccess`), T-107b 050e301 (the agent, tools, Confirm), T-107d 4410e4f (problems recorded with no private data, checks, GitHub bug-report links), T-107e fd17a5e (site-building tools), T-107c e5b6ed1 (admin: System settings › Claude and › Problems, the Claude panel, the admin's own error reports). Follow-ups S-142, S-145 and S-146 filed (S-143 is O6's).
+- Decisions: D-210 (John's exception to D-004), D-211, D-212
+- Review: not yet (Stage 2b); all five are risky, listed for the later review
+- Gate: not run whole; packages/core, db, service, api and admin test suites run in full against PostgreSQL 16 (ead-offthread's out-of-memory test fails here, as on main); typecheck, ESLint, Prettier clean on changed files
+- Next: T-107f (guides), CL1
+
+## 2026-12-01 02:42 CT — MT1 — train-MT1-11: 3 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: U-004 (autopilot/U-004: Argon2id passwords, migration 0252; both sides' upgrade tests kept), then S-097b and T-089, carried over by a helper session (branch port-final). S-097b (the EAD import as a background job) was combined with S-074, S-075 and S-097c: the scan, the original kept in the store and the temporary file's clean-up hold on the job's path, permission and the session are checked again inside the import's transaction, and (added at the merge) the job checks every 250 units that its session is still live; its decision is D-197, not D-196 (S5's loans decision already used D-196). T-089 was built on the old T-073 base: its own change only; its Spanish wording stays unused by any public form (APPROVED_WORDINGS is English only) until John approves. U-004's 0252 fingerprint was regenerated (it was computed before main's later migrations).
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-11 before the lock · tests_passing 7372 (floor 7286 → 7372) · npm audit clean
+- Next: the next batch
+## 2026-12-01 01:48 CT — MT1 — train-MT1-9: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: The rest of the deed chains: T-067d1, T-067d2, T-067e, T-067f1 (autopilot/T-067f), T-067f2, T-067f3, T-067f4a, T-067f4b and T-058d, and S-097c, carried over by a helper session as their own changes (branch port-deeds-2, built on train-MT1-10 with main merged). T-067d2's and T-067f3's screens on the old intake pages were rebuilt under admin/src/accessions/ (Donor links at /donor-links, Signed forms at /signed-forms; DonorNav links; DonorForms.module.css; a shared Refused.tsx); nothing of intake/ came in. Migrations: 0099 to 0207, 0149 to 0208. S-097c met S-074 and S-075 (EAD originals kept in the files store): removing an original now also takes it out of the store's views (in_store false), logs a `removed` event in a new append-only `ead_import_events` table so the purge can free the copy, and the quota counts only originals kept in their row alone. **0232 (MT2's site media) was edited again** to name ead_import_events in the file views, as for 0206. Incoming tests adapted, none weakened: T-067f1's (one bound files folder), T-067f2's (an accession connected to the donor's site, D-148), T-058d's (`script ?? false`), and the 0200/0201 upgrade test (0208's new columns). T-058d adds jsdom 31.0.1 to packages/api's development dependencies (already in the lockfile). Under the lock, main had gained S-076 (S4, D-198), which had already moved Donor links and Signed forms onto the accessions screens; main's versions were kept and the port's own copies of those two screens, their styles and a refusal helper dropped, so T-067d2's and T-067f3's screens on main are S-076's, served by the routes this batch brings.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-9 before the lock · tests_passing 7286 (floor 7286 → 7286) · npm audit clean · gated together with train-MT1-10 (see that entry)
+- Next: the next batch
+## 2026-12-01 01:48 CT — MT1 — train-MT1-10: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: T-074b2, T-074b3, S-069b2, S-088b, T-076b1, T-076b2, S-119, U-011c, U-012b1 and U-012b2 (autopilot branches), built on train-MT1-8. Conflicts kept both sides (App.tsx imports; package.json's db:fingerprints and reseal-secrets scripts); staff-api.ts already held T-076b1's loan routes. No migrations.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-10 before the lock · tests_passing 7286 (floor 7188 → 7286) · npm audit clean · train-MT1-10 and train-MT1-9 gated together (train-MT1-9 is built on train-MT1-10)
+- Next: the next batch
+## 2026-12-01 01:12 CT — MT2 (merge train) — stopped: nothing left that MT2 can merge
+- Result: MT2 merged 76 branches in nine batches (train-MT2-1 to train-MT2-9), all of Phase 4's built branches and the others whose bases were on main; none held back.
+- Left: S-097b (base S-069b2, in MT1's open train-MT1-10) and T-089 (base the T-067d chain, MT1's) wait for MT1, which is still running; U-004 (Argon2id) is marked needs John and stays unmerged. No `Building` claim is live, so the switch to Stage 3 falls to MT1 once its batches land.
+- Migrations: MT2 used 0150 to 0159 and 0230 to 0243; 0160 to 0189 and 0244 to 0249 are released.
+- For the later review: docs/REVIEW-LATER.md has a line for each item with what the train changed while merging.
+
+## 2026-12-01 01:10 CT — MT2 (merge train) — train-MT2-9: S-117, T-084a2b2, T-088g2, S-102
+- Result: merged, not reviewed (Stage 2b): four more built branches whose bases are on main
+- What changed: merged from autopilot/S-117, T-084a2b2, T-088g2 and S-102: the plain and sidebar header styles, the Site Design screen's last review items (a way out of an unreadable theme, the Design link from roles, the page in the e2e accessibility run), a popup shown once per visitor, and setup's check of named roles' grants. No migrations.
+- Fixed by the train: three of the four tips were merges of conflicting parents or had main merged after their work, so each was merged against the ordinary merge base and every line it adds checked present in the batch; DECISIONS.md merged entry by entry.
+- Decisions: none new here (they came with the branches; D-203 for the popup's cookie)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md. T-088g2's line asks that the starter privacy wording (docs/LEGAL_PAGES.md, held for John and his attorney) gains D-203's sentence about its cookie
+- Gate: PASS on the batch branch with main merged in · tests_passing 7,188 (floor was 7,108) · npm audit clean
+- Next: U-004 (Argon2id) is marked needs John and stays unmerged; S-097b and T-089 wait for MT1's chains
+
+## 2026-12-01 00:36 CT — MT2 (merge train) — train-MT2-8: S-078, S-112, S-076, S-120, T-001b, S-116
+- Result: merged, not reviewed (Stage 2b): six branches built after the Phase 4 batches, each with its base already on main
+- What changed: merged from autopilot/S-078, S-112, S-076, S-120, T-001b and S-116: imported events leave out locked sites, held file changes in the audit trail (migration 0251, as reserved), one set of accession screens with redirects from /intake, the desktop's lost-key reset and public-site notes, and the TypeScript 7 and Vite 8 revisit.
+- Fixed by the train: S-076's and S-116's tips were merges of conflicting parents, so they were merged against the ordinary merge base and every task commit checked to be in; catalog fingerprints written again; DECISIONS.md merged entry by entry; S-112's held file changes take the audit cursor letter 'o', since main's custom-role changes (T-041g2) took 'k' meanwhile.
+- Decisions: none new here (D-195, D-198, D-200 and D-201 came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md. S-112's line names a question for John (Q-20)
+- Gate: PASS on the batch branch with main merged in · tests_passing 7,092 on the batch; under the lock main (MT1's deed forms, migrations 0203 to 0206) was merged in and the type check, Prettier, the fingerprints and the migration, setup and file-kind tests passed; the floor stays main's 7,108 · npm audit clean
+- Next: whatever is built next; MT1 is still merging its chains
+
+## 2026-12-01 00:25 CT — MT1 — train-MT1-8: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: The deed template and deed form chains' first ten: T-069c, T-069d, T-069e, T-069f, T-067b, T-067c1 (autopilot/T-067c), T-067c2a, T-067c2b, T-067c2c1 and T-067c2c2. They were built on a base holding the old, never-merged accession screens of autopilot/T-073 and old copies of T-066a/b/c, so a helper session carried each over as its own change only (branch port-deeds, one merge commit per branch); nothing of admin/src/intake/ or accessions-api.ts came in. Migrations renumbered: 0084 to 0203, 0085 to 0204 (in the upgrade test, with a new test), 0089 to 0205, 0097 to 0206. **0232 (MT2's site media, already on main) was edited:** it rewrites the file jobs' views and runs after 0206, so without the edit the purge could delete files donors send with a signed deed; its four lists now name deed_form_files and deed_form_file_events (noted in 0232 and D-158). Other fixes made in the port: `holdsSomewhere` counts custom roles' permissions (it read built-in roles by name); T-069e's diff would have undone T-069c's date-format fix, kept; `pageReply` allows 422 and 429; one incoming admin test's waits raised to 5 s (it timed out under load). At the merge with main the deed form's script headers moved into main's pageSecurityHeaders, and its counter and seal were renamed (DeedFormCounter, deedSeal) beside main's site forms'; the deed form's address (`/deed-of-gift/...`)  is not on main's list of reserved page addresses (for the review).
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-8 before the lock · tests_passing 7108 (floor 7108 → 7108) · npm audit clean · gated together with train-MT1-7 (see that entry)
+- Next: the next batch
+## 2026-12-01 00:25 CT — MT1 — train-MT1-7: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: T-047b1, T-047b2, S-103b, S-103c, S-118, U-013a, U-013b, U-011a, U-011b and U-012a (autopilot branches). Conflicts kept both sides: the Custom roles and Record types settings tabs, routes and end-to-end steps (T-041g1 and T-047b2).
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-7 before the lock · tests_passing 7108 (floor 6933 → 7108) · npm audit clean · train-MT1-7 and train-MT1-8 gated together, on main as of 23:50 CT (a helper session merged main into them: the deed form's routes beside MT2's public-site work)
+- Next: the next batch
+## 2026-12-01 07:00 CT — S7 — S-097b EAD import as a background job with progress
+- Result: built, not reviewed (risky: review first)
+- What changed: autopilot/S-097b (3cc0373f), based on autopilot/S-069b2. The import runs as a job after the request (`POST /api/ead-imports/jobs`, poll `GET …/jobs/:jobId`, `POST …/cancel`), still all or nothing; progress and stage in memory; one job per organization; the job cap is 25,000 units (a request's is 5,000).
+- Decisions: D-196 (new). S-121 (admin screen) and S-122 (past 25,000 units: batches, needs John's choice) filed.
+- Review: n/a (Stage 2b; the later review takes it first)
+- Gate: PASS · tests_passing from the gate run on the branch · baseline untouched
+- Next: the merge trains merge autopilot/S-069b2 and then autopilot/S-097b
+
+## 2026-12-01 00:15 CT — O1 — S-102 Setup: named roles' grants, one snapshot, checked again under locks
+- Result: built, not reviewed (risky: review first)
+- What changed: autopilot/S-102 (632efcd1). Setup refuses grants, memberships and settings of roles it wasn't told about (the writer's and reader's own pass when named); the check is one read-only snapshot, and setup locks every table and checks again as it writes; three tables must be plain before they are read; the desktop says "can't reach" only when it can't. `npm run setup` takes OCULUS_WRITER_ROLE and OCULUS_PUBLIC_READER_ROLE.
+- Decisions: D-205 (D-190's "Left for S-102" points to it)
+- Review: n/a (Stage 2b); own security check of the diff done (found and fixed: a member of the writer or reader role holds their rights and wasn't refused)
+- Gate: full gate on the branch with main merged in: PASS · tests_passing 6923 · baseline untouched
+- Next: merging is the trains' (both active). Follow-up S-141.
+
+## 2026-12-01 00:01 CT — MT2 (merge train) — train-MT2-7: T-084a2a, T-084a2b1, S-108, S-113, T-077a, T-088d2
+- Result: merged, not reviewed (Stage 2b): Phase 4's follow-ups (the Site Design review's two fixes, the logo's description trail, the look's keeping and focus rings, the contrast pairs, the legal pages draft)
+- What changed: merged from autopilot/T-084a2a, T-084a2b1, S-108, S-113, T-077a and T-088d2. S-108's migration 0147 is now 0243.
+- Fixed by the train: the Design screen's reloads refetch the draft too (T-084b) and two review tests use the draft route; S-108's test takes the logo off with its version; S-113's measure separates the look's reads from the page and redirect lookups, and its palette names its own text on the accent; the site pages tests (T-084d3 and after) read the look fresh, as S-113's own tests do, since they publish and read at once.
+- Decisions: none new (D-132, D-138 and D-147 amended on the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md. T-088d2 is a draft held for John and his attorney, merged as a file only
+- Gate: PASS on the batch branch with main merged in · tests_passing 6,933 (floor was 6,920); under the lock main (MT1's EAD work, migrations 0195 and 0202) was merged in and the type check, Prettier, the fingerprints and the migration and setup tests passed · npm audit clean
+- Next: no Phase 4 branch is left built; MT2 waits for new ones as Stage 2b says
+
+## 2026-12-01 00:35 CT — S2 — T-088g2 Popups: shown once per visitor
+- Result: built, not reviewed (risky: a new cookie on the public sites; John approved it, with a notice)
+- What changed: autopilot/T-088g2 (4aa55bc2), on main. A popup's Close is a plain form post to `/site/popup/close` that sets the host-only cookie `__Host-oculus_popups` (the popups' record IDs, a year); the page leaves a closed popup out; the box says it will save one small cookie. No script, no migration.
+- Decisions: D-203 (D-177 notes it)
+- Review: n/a (Stage 2b)
+- Gate: PASS · full gate on the branch with main merged in, 6923 tests
+- Next: T-088c4b when T-058d is on main. For John: the starter privacy wording (T-088d2) must carry D-203's sentence about this cookie.
+
+## 2026-12-01 00:05 CT — S2 — S-117 Public pages: the header styles plain and sidebar
+- Result: built, not reviewed
+- What changed: autopilot/S-117 (48cd3153), on autopilot/T-077a (which holds S-113) with main merged in. `plain` draws the header on the page's colour; `sidebar` puts it in a column beside the content from 48rem up (same order, a bar below). `THEME_CONTRAST_PAIRS` pairs may name `headerStyles`: `headerText` and `headerTitle` are checked on `page` for `plain`, and on `headerBackground` for the other styles; a stored `plain` theme that fails is drawn as the default look.
+- Decisions: none (no migration)
+- Review: n/a (Stage 2b)
+- Gate: full gate on the branch with main merged in: tests 6923 passed, 6 failed, all in public-api.pages and public-api.site-pages and from S-113's look cache (a stale look after a menu, notice or legal page is published), not from this change; train-MT2-7 merges S-113 and must settle it
+- Next: T-088g2, then T-088c4b when T-058d is on main
+
+## 2026-11-30 23:45 CT — O1 — U-004 Argon2id password hashes
+- Result: built, not reviewed (risky: review first)
+- What changed: autopilot/U-004 (fcd9361b). New password hashes are Argon2id (m=19456, t=2, p=1) from hash-wasm in worker threads; scrypt hashes keep working and move over at the next right sign-in; migration 0252 widens `password_hash_ok` and `site_passwords`' check; every failed check costs the same whatever the stored hash.
+- Decisions: D-202 (D-052 and D-068 notes amended)
+- Review: n/a (Stage 2b); own security check of the diff done (found and fixed: a worker's place in the pool wasn't freed until its exit arrived, which could fail a sign-in with a 500 right after idle workers ended)
+- Gate: full gate on the branch with main merged in: PASS · tests_passing 6931 · baseline untouched
+- Next: S-102. For John: S-139 (when to stop accepting scrypt hashes).
+
+## 2026-12-01 05:45 CT — S7 — S-069b2 EAD reader and import: the rest of S-069b
+- Result: built, not reviewed (risky: review first)
+- What changed: autopilot/S-069b2 (6724e87f). Core reader notices for lost inline attributes, labels, empty names, link types, trimmed addresses and a title's cut punctuation; the plan lists losses first past its cap and names what each unit dropped; real refused text is tidied to fit; the service reads and plans uploads in a worker thread (own heap and time limits).
+- Decisions: D-110 and D-141 amended (places' URIs kept as built, decision (g)); no new decision number used.
+- Review: n/a (Stage 2b; the later review takes it first)
+- Gate: full gate run; all steps passed but `npm audit` (cross-spawn advisory, fixed on main) · tests_passing 6873 · baseline untouched
+- Next: S-097b (autopilot/S-097b, based on this branch)
+
+## 2026-11-30 23:37 CT — MT1 — train-MT1-6: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: T-076a, S-095a, S-095b1, S-095b2, S-095c, T-041g1, T-041g2, T-041g3, S-067 and T-073c3a (autopilot branches). The audit trail (db people.ts, admin Audit.tsx and types.ts) was changed by four of them and by MT2's T-080f4: all parts kept, S-095b1's deed scans paged like the others (S-066), cursor letters c (deed scans), k (custom roles) and g (deed changes) in the cursor's pattern. S-067's migration renumbered 0150 to 0202 (MT2's train had used 0150), references fixed, in the upgrade test; fingerprints regenerated. T-073c3a applied as its own change since autopilot/T-073c1. **For the later review:** T-080f4 (MT2's) gives a site's public access entries the cursor letter g but never added it to the cursor's pattern, so paging the audit trail past such an entry was refused; S-095b2 uses g too and adds it to the pattern, which lets both through, but two kinds now share a letter. At the gate two items met each other and were fixed small, each covered by an existing test: the Custom roles screen (T-041g1) now offers "Manage the site's people" with a confirmation, as S-067 added to core (its in-step test caught it), and S-095c's deed-files test uses its own accession number (2026.780; S-059b's test had 2026.778). Also: cross-spawn 7.0.6 to 7.1.2 in the lockfile (ESLint's only) for a critical advisory published this weekend (GHSA-ghv9-86vm-4v8m), which made npm audit fail the gate on main too; 7.1.2 is two days old and was read before taking it (the escaping fix only).
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-6 before the lock · tests_passing 6829 (floor 6920 → 6920) · npm audit clean · gated together with train-MT1-5 (see that entry)
+- Next: the next batch
+## 2026-11-30 23:37 CT — MT1 — train-MT1-5: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: S-069b1, S-089b2, T-074b1, S-096b2, S-098b, S-071b, S-071c, S-097a and S-114 (autopilot branches) and S-093 (integrate-S-093). Conflicts kept both sides: iiif-images.test.ts and service.ts imports; Frame.tsx, RecordEditor.tsx and records/queries.ts (S-098b, itself built on S-085b and S-086b2a, with S-099's, S-096b's, T-059c4's and MT2's Site settings and Design links); the migration lists (S-071b's 0195 before 0200); App.tsx and Settings.tsx (the Time zone and Finding aids tabs). Catalog fingerprints regenerated. S-097c was taken out: it meets S-074 and S-075 in six files and has to be carried over by hand. Also put back on main: S-116 and S-102, tasks filed on merged branches that the trains' roadmap merges had dropped (F3 had put S-112 back); each batch is now checked for that.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-5 before the lock · tests_passing 6829 (floor 6920 → 6920) · npm audit clean · train-MT1-5 passed alone (6643); after main's 0230 to 0232 it failed the quick checks (stored-content-kinds.test.ts had no row-makers for site media: fixed in the test, nothing else changed), so the lock was released and train-MT1-5 and train-MT1-6 were gated together: first run, 2 failures from the batch (fixed, see train-MT1-6); second run, 4 timing failures while a helper's tests loaded the machine (all 4 pass alone, unchanged); third run, alone, below
+- Next: the next batch
+## 2026-12-01 05:50 UTC — S6 — T-074b2 and T-074b3 (built, not reviewed; both risky)
+- Result: built, not reviewed (Stage 2b): large progressive JPEGs at 1/4 and 1/2 (autopilot/T-074b2, d23d2b18) and IIIF regions of large JPEGs through a scaled decode (autopilot/T-074b3, 6e41cbcd); both based on autopilot/T-074b1, which the trains still hold. Merge in that order.
+- What changed: the thumbnail decoder reads a progressive file's AC scans at 1/4 and 1/2 (lowest terms kept, nonzero history for refinements, strict order and band checks, a work limit); regions of JPEGs too large to decode whole are cut from the scaled decode through the scale factor when asked for at half their size or less.
+- Decisions: none new (D-097 amended twice)
+- Review: none (Sprint Stage 2b); both marked risky for the later review: decoder code reading untrusted files, and a public route's output
+- Gate: full gate on autopilot/T-074b3 (contains T-074b2): 6141 tests pass, build and end-to-end pass; the audit step failed only on cross-spawn GHSA-ghv9-86vm-4v8m, published during the run and fixed on main by MT2 (ca005922)
+- Next: the trains merge T-074b1, T-074b2 and T-074b3 in that order
+
+## 2026-12-01 00:12 CT — S1 — S-120 the lost-key reset checks that Oculus isn't running (built, not reviewed)
+- Result: built, not reviewed
+- What changed: branch autopilot/S-120 (670e0ba9; base main): `npm run desktop:two-step-reset` asks the launcher's lock (`probeLock`) first and refuses, changing nothing, while Oculus is running, starting or busy on this computer; a stale lock goes on. Two tests (starting; running, answering at its address) fail without the change; a third checks the stale lock. DESKTOP.md and D-129 say so.
+- Decisions: D-129 amended
+- Review: none (Stage 2b)
+- Gate: FAIL only in stored-content-kinds.test.ts (3 tests, S-077 and site media's tables, which main fails too: the trains' item) · tests 6724 passed · everything before and after the tests step not reached
+- Next: the trains merge it
+
+## 2026-11-30 23:09 CT — MT2 (merge train) — train-MT2-6: T-088h1, T-088h2, T-088h3a, T-088h3b, T-088i1, T-088i2, T-088j1, T-088j2, T-088j3, T-088j4
+- Result: merged, not reviewed (Stage 2b): forms and Public submissions, exhibits, news and events: the last of Phase 4's built branches
+- What changed: merged from autopilot/T-088h1, T-088h2, T-088h3a, T-088h3b, T-088i1, T-088i2, T-088j1, T-088j2, T-088j3 and T-088j4. Migrations renumbered: 0109 to 0239, 0111 to 0240, 0112 to 0241, 0114 to 0242; 0240's public_site_page keeps the global blocks and the popup beside the exhibit, as T-088i1's own note asked.
+- Fixed by the train: the form block in core's block list beside the collection and theme blocks; a refused form's page redrawn with all its blocks; the form statuses (422, 429) allowed at run time; fields and setup misplaced by merges put back (the exhibits list, the forms option); a test that the locked-site gate covers every public route built beside it (T-084d3's and T-084d4's notes); catalog fingerprints written again.
+- Decisions: none new (they came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
+- Gate: the full gate on the batch branch passed every step but the audit: a critical advisory for cross-spawn (GHSA-ghv9-86vm-4v8m, a dependency of ESLint) was published while it ran. `npm audit fix` moved cross-spawn 7.0.6 to 7.1.2 (the lock file only); then npm ci, lint, the audit (clean), the licence check and the baseline passed · tests_passing 6,920 (floor was 6,852)
+- Next: train-MT2-7 (Phase 4's follow-ups: T-084a2a, T-084a2b1, S-108, S-113, T-077a, T-088d2)
+
+## 2026-11-30 23:41 CT — O2 — S-088b Settings check: a narrower group rule, file systems without permissions, ACLs; update backups pruned per database
+- Result: built, not reviewed (RISKY: review first). Branch autopilot/S-088b (db95dfad).
+- What changed: group-only write refused with its own message; an administrator-only accept file (`/etc/oculus/desktop-settings-accept`, root's alone or ignored) lets exactly one named path through for its mode, said at every start of the four desktop commands; macOS access lists read and refused when they let someone else change a path; update backups named and pruned per database. DESKTOP.md "Who may change the settings".
+- Decisions: D-126 amended. For John: Q-25 (S-138): accept a person's own group, or a drive without permissions, without the administrator?
+- Review: n/a (Stage 2b); own security check: the accept file can't be written by the people the check guards against (tests try another owner, a group-writable file and folder, a link held by another account, a link as the file), never covers another account's path or an ACL, and is never silent.
+- Gate: PASS on the branch (6809 tests, floor 6800; with the cross-spawn 7.1.2 lockfile bump that main's npm audit needs).
+- Next: the trains merge S-112 (in train-MT2-8) and S-088b; John: Q-25.
+
+## 2026-11-30 23:08 CT — O2 — S-112 Held file changes: what S-082 left
+- Result: built, not reviewed (RISKY: review first). Branch autopilot/S-112 (d86877b5).
+- What changed: held file changes and their decisions in the audit trail; holds closed when their asset is deleted (migration 0251, state `closed`); `GET /api/file-holds` paged; Remove for an editor on someone else's waiting upload; a test of a held file on a receiving site; the review queue counts files added after a record was sent for review (item 6's decision).
+- Decisions: D-200 (D-181 points to it). Item 7 is Q-20 (John).
+- Review: n/a (Stage 2b); own security check of the diff: scope of the new trail lines, the trigger, the unlocked list, attack tests included.
+- Gate: PASS on the branch (6813 tests, floor 6800) after one fix: npm audit failed on main's cross-spawn 7.0.6 (critical, GHSA-ghv9-86vm-4v8m, eslint's, dev only); the branch carries the bump to 7.1.2, which main needs too (the trains: whichever branch merges first brings it).
+- Next: S-088b (O2).
+
+## 2026-12-01 ~00:40 CT — S5 — S-090, T-076b1, T-076b2
+- Result: built, not reviewed (all three RISKY: review first). S-090: branch autopilot/S-090 (e6b798b6, main merged in). T-076b1: autopilot/T-076b1 (dc1bfc34). T-076b2: autopilot/T-076b2 (9584ecea, includes T-076b1; both wait for T-076a, which is in train-MT1-6/7). T-076b split into b1 to b5; b2b and S-129 left `[ ]`; b5 closed (nothing to build after John's S-125 A).
+- What changed: S-090: the paper deed form prints a fixed "Accepted for the organization" block when the organization's signature sits in a staff-only section (nothing else of that section); the PDF is tagged (structure tree, artifacts, `/Lang`, title shown); Noto Sans (OFL) is bundled for Greek, Cyrillic, Vietnamese and Latin Extended, chosen only when the form needs it; `blankDeedPdf` now also returns `unprintable` and `font` (S-123 files the route's warning). T-076b1: loans are read whole only by people who may edit every record they name, others get them restricted (no lender or borrower, valuation, insurance, terms, note, authoriser), a check's loan and a fit warning's check never name a loan the reader can't see (the test found `fitToday.check` leaking it), ISO 4217 currencies, `kept` and `renewed` phases. T-076b2: the loan book, a loan, overdue, unexplained moves and the "never sent/received" mark.
+- Decisions: D-143 amended (S-090), D-196 (T-076b1). John's questions (S-124 to S-126) were answered 22:50 CT as built.
+- Review: n/a (Stage 2b: the later review takes these first). Subagent reviews were not run (unattended; the gate's tests include new ones for each point).
+- Gate: S-090: the full run failed only in stored-content-kinds.test.ts (main's S-077 test, fixed on main by 6b9fdab6 after my base); with main merged in that test, deed-pdf's 40, typecheck, Prettier, licenses and build pass. `npm audit` now fails on main too: cross-spawn 7.x (critical, GHSA-ghv9-86vm-4v8m), unrelated to these branches. T-076b2's full gate was started again after merging main; result is in its claim line if it finished. The Alfa end-to-end pass over the loan screens is S-129.
+- Next: the trains merge S-090 now; T-076b1 and b2 after T-076a; then T-076b2b, S-123 (after T-069d), S-129.
+
 ## 2026-11-30 22:43 CT — MT2 (merge train) — train-MT2-5: T-085a, T-085b, T-085c, T-086a, T-086c, T-086b1, T-086b2, T-088f1, T-088f2, T-088g
 - Result: merged, not reviewed (Stage 2b): collection blocks, theme blocks and the map, global blocks and popups
 - What changed: merged from autopilot/T-085a, T-085b, T-085c, T-086a, T-086c, T-086b1, T-086b2, T-088f, T-088f2 and T-088g. Migrations renumbered: 0108 to 0236, 0115 to 0237, 0116 to 0238.

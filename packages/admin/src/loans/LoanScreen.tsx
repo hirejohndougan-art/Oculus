@@ -1,0 +1,315 @@
+/**
+ * One loan (T-076b2): its period and state, each item with where it is and
+ * how it was settled, what the move log says no longer fits, fit-to-move
+ * warnings, its history, and for people who may change it the "never sent"
+ * and "never received" marks. A restricted loan (D-196) has no lender or
+ * borrower, valuation, insurance, terms or notes and says so. Only the
+ * server decides what a person may do: a refusal is shown in words.
+ */
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useParams } from "react-router";
+import { ApiError, problemText } from "../api";
+import { dayText } from "../accessions/model";
+import { Button, Note, TextLink } from "../components/ui";
+import frame from "../frame/Frame.module.css";
+import styles from "../records/Records.module.css";
+import { PhasePill, LOANS_NOT_PERMITTED } from "./Loans";
+import {
+  RESTRICTED_NOTE,
+  SETTLED_LABELS,
+  directionText,
+  valuationText,
+  type LoanBody,
+  type LoanDetail,
+  type LoanItem,
+  type LoanItemState,
+} from "./model";
+import {
+  LOANS_KEY,
+  OVERDUE_KEY,
+  loanHistoryKey,
+  loanKey,
+  saveLoan,
+  useLoan,
+  useLoanHistory,
+  useRecordTitles,
+} from "./queries";
+
+const NOT_THERE = "A record you can't open";
+
+/** The loan as the server takes it: without its own `id` and `organizationId`. */
+export function loanForSave(loan: LoanBody, items: readonly LoanItem[]): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(loan)) {
+    if (key === "id" || key === "organizationId" || key === "restricted") continue;
+    body[key] = value;
+  }
+  body.items = items;
+  return body;
+}
+
+/** The items with `recordId` marked never sent or never received. */
+export function markedNever(loan: LoanBody, recordId: string): readonly LoanItem[] {
+  return loan.items.map((item) =>
+    item.recordId !== recordId
+      ? item
+      : loan.direction === "out"
+        ? { ...item, notSent: true }
+        : { ...item, notReceived: true },
+  );
+}
+
+function Summary(props: {
+  readonly detail: LoanDetail;
+  readonly names: ReadonlyMap<string, string | null>;
+}) {
+  const { loan } = props.detail;
+  const rows: [string, string][] = [
+    ["Period", `${dayText(loan.beginOn)} to ${dayText(loan.endOn)}`],
+    ["Agreement", `${loan.status}, since ${dayText(loan.statusOn)}`],
+  ];
+  if (loan.purpose !== undefined) rows.push(["Purpose", loan.purpose]);
+  if (loan.restricted !== true) {
+    const who =
+      loan.agentId === undefined ? undefined : (props.names.get(loan.agentId) ?? NOT_THERE);
+    if (who !== undefined) rows.push([loan.direction === "in" ? "Lender" : "Borrower", who]);
+    if (loan.valuation !== undefined) rows.push(["Valued at", valuationText(loan.valuation)]);
+    if (loan.insurance !== undefined) rows.push(["Insurance", loan.insurance]);
+    if (loan.terms !== undefined) rows.push(["Terms", loan.terms]);
+    if (loan.authorisedBy !== undefined) {
+      rows.push([
+        "Authorised by",
+        `${loan.authorisedBy}${loan.authorisedOn === undefined ? "" : `, ${dayText(loan.authorisedOn)}`}`,
+      ]);
+    }
+    if (loan.note !== undefined) rows.push(["Note", loan.note]);
+  }
+  return (
+    <dl className={styles.panel}>
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function itemText(state: LoanItemState, direction: string): string {
+  if (state.settledBy !== null) return SETTLED_LABELS[state.settledBy] ?? state.settledBy;
+  if (state.out) {
+    return direction === "out"
+      ? `Out with the borrower${state.dueBack === null ? "" : `, due back ${dayText(state.dueBack)}`}`
+      : "Here, borrowed";
+  }
+  return direction === "out" ? "Not sent yet" : "Not arrived yet";
+}
+
+export function LoanScreen() {
+  const { loanId = "" } = useParams();
+  const loan = useLoan(loanId);
+  const [showHistory, setShowHistory] = useState(false);
+  const history = useLoanHistory(loanId, showHistory);
+  const detail = loan.data;
+  const titles = useRecordTitles([
+    ...(detail?.loan.items.map((i) => i.recordId) ?? []),
+    ...(detail?.loan.agentId === undefined ? [] : [detail.loan.agentId]),
+  ]);
+  const [asked, setAsked] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const queries = useQueryClient();
+
+  async function mark(recordId: string) {
+    if (detail === undefined) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await saveLoan(
+        loanId,
+        loanForSave(detail.loan, markedNever(detail.loan, recordId)),
+        detail.version,
+      );
+      setAsked(null);
+      await Promise.all([
+        queries.invalidateQueries({ queryKey: loanKey(loanId) }),
+        queries.invalidateQueries({ queryKey: loanHistoryKey(loanId) }),
+        queries.invalidateQueries({ queryKey: LOANS_KEY }),
+        queries.invalidateQueries({ queryKey: OVERDUE_KEY }),
+      ]);
+    } catch (error) {
+      setProblem(
+        error instanceof ApiError && error.status === 412
+          ? "Someone saved this loan since you opened it. Reload it and try again."
+          : problemText(error),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (detail === undefined) {
+    if (loan.error === null) return <p role="status">Loading…</p>;
+    const missing = loan.error instanceof ApiError && loan.error.status === 404;
+    return (
+      <>
+        <h1 className={frame.pageTitle}>Loan</h1>
+        <Note tone="amber" alert>
+          {missing
+            ? "There is no such loan, or it is one you can't see."
+            : loan.error instanceof ApiError && loan.error.status === 403
+              ? LOANS_NOT_PERMITTED
+              : problemText(loan.error)}
+        </Note>
+        <TextLink href="/loans">Back to the loan book</TextLink>
+      </>
+    );
+  }
+  const manages = !detail.restricted;
+  const whole = detail.loan;
+  return (
+    <>
+      <div className={styles.header}>
+        <div>
+          <h1 className={frame.pageTitle}>{`Loan ${whole.number}`}</h1>
+          <p className={frame.lead}>
+            {directionText(whole.direction)} <PhasePill phase={detail.state.phase} />
+          </p>
+        </div>
+        <TextLink href="/loans">Back to the loan book</TextLink>
+      </div>
+      {detail.restricted ? <Note tone="blue">{RESTRICTED_NOTE}</Note> : null}
+      {detail.state.problems.length > 0 ? (
+        <Note tone="amber">
+          {`This loan no longer fits the move log (${String(detail.state.problems.length)} ${detail.state.problems.length === 1 ? "problem" : "problems"}): ${detail.state.problems.map((p) => p.message).join(" ")}`}
+        </Note>
+      ) : null}
+      <Summary detail={detail} names={titles} />
+      {detail.fitWarnings.length > 0 ? (
+        <Note tone="amber">
+          {detail.fitWarnings
+            .map(
+              (w) =>
+                `${titles.get(w.recordId) ?? NOT_THERE}: ${
+                  w.because === "unfit"
+                    ? "its last condition check says it can't travel"
+                    : w.because === "stale"
+                      ? "its last condition check is out of date"
+                      : "it has no condition check"
+                }.`,
+            )
+            .join(" ")}
+        </Note>
+      ) : null}
+      {problem === null ? null : (
+        <Note tone="amber" alert>
+          {problem}
+        </Note>
+      )}
+      <h2 className={styles.sectionTitle}>Items</h2>
+      <div className={styles.tableWrap}>
+        <table className={styles.table}>
+          <caption>Items on this loan and how each stands</caption>
+          <thead>
+            <tr>
+              <th scope="col">Record</th>
+              <th scope="col">Where it stands</th>
+              <th scope="col">Moves</th>
+              {manages ? <th scope="col">Action</th> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {detail.state.items.map((item) => {
+              const name = titles.get(item.recordId) ?? NOT_THERE;
+              const never = whole.direction === "out" ? "never sent" : "never received";
+              const canMark = manages && item.settledBy === null && item.started === null;
+              return (
+                <tr key={item.recordId}>
+                  <td>{name}</td>
+                  <td>
+                    {itemText(item, whole.direction)}
+                    {item.movedSince ? (
+                      <div className={styles.meta}>
+                        It moved again after its end move was linked, in a move no loan explains.
+                      </div>
+                    ) : null}
+                    {!item.dueMatchesLoan ? (
+                      <div className={styles.meta}>
+                        Its due date in the move log differs from the loan's end date.
+                      </div>
+                    ) : null}
+                  </td>
+                  <td>
+                    {item.started === null ? "None yet" : dayText(item.started.movedOn)}
+                    {item.ended === null ? "" : `, then ${dayText(item.ended.movedOn)}`}
+                  </td>
+                  {manages ? (
+                    <td>
+                      {!canMark ? null : asked === item.recordId ? (
+                        <div className={styles.actions}>
+                          <Button
+                            variant="secondary"
+                            isDisabled={busy}
+                            onPress={() => void mark(item.recordId)}
+                          >
+                            {`Yes, mark ${name} as ${never}`}
+                          </Button>
+                          <Button
+                            variant="link"
+                            onPress={() => {
+                              setAsked(null);
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          variant="link"
+                          onPress={() => {
+                            setAsked(item.recordId);
+                          }}
+                        >
+                          {`Mark ${name} as ${never}`}
+                        </Button>
+                      )}
+                    </td>
+                  ) : null}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <h2 className={styles.sectionTitle}>History</h2>
+      {!showHistory ? (
+        <Button
+          variant="secondary"
+          onPress={() => {
+            setShowHistory(true);
+          }}
+        >
+          Show history
+        </Button>
+      ) : history.data === undefined ? (
+        history.error === null ? (
+          <p role="status">Loading…</p>
+        ) : (
+          <Note tone="amber" alert>
+            {problemText(history.error)}
+          </Note>
+        )
+      ) : (
+        <ol aria-label="Saved versions, oldest first">
+          {history.data.versions.map((v) => (
+            <li key={v.version}>
+              {`Version ${String(v.version)}: ${v.loan.status}, saved ${dayText(v.savedAt.slice(0, 10))}`}
+            </li>
+          ))}
+        </ol>
+      )}
+    </>
+  );
+}

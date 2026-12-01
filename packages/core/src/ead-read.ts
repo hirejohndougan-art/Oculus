@@ -108,6 +108,25 @@ const RENDER_ONLY: ReadonlySet<string> = new Set([
   "quote",
   "part",
 ]);
+/**
+ * Attributes of inline markup that hold appearance or XML plumbing only
+ * (S-069b2): a `render` hint or an `id` loses nothing a reader would miss.
+ * Any other attribute of inline markup (`abbr@expan`, `foreign@langcode`,
+ * the address of an `extref`) is lost when the markup is flattened to text,
+ * and is reported.
+ */
+const INLINE_PLUMBING: ReadonlySet<string> = new Set([
+  "render",
+  "altrender",
+  "id",
+  "audience",
+  "xlink:type",
+  "xml:space",
+  "xlink:show",
+  "xlink:actuate",
+]);
+/** Attributes that are the address of a link. */
+const INLINE_ADDRESS: ReadonlySet<string> = new Set(["href", "xlink:href", "target", "entityref"]);
 /** Elements whose staff-only mark the model keeps (`internal`), or passes to the units inside. */
 const CARRIES_AUDIENCE: ReadonlySet<string> = new Set([
   "eadheader",
@@ -309,6 +328,48 @@ class Reader {
     return out;
   }
 
+  /**
+   * The attributes of inline markup that flattening to text loses (S-069b2),
+   * each reported; an inline link's address is said with its own code. The
+   * value is shown cut and escaped, never trusted.
+   */
+  private inlineAttributesLost(child: XmlElement, childPath: Path): void {
+    for (const a of child.attributes) {
+      const key = isAudience(a.name) ? "audience" : this.attrKey(a.name, a.ns);
+      if (INLINE_PLUMBING.has(key)) continue;
+      if (INLINE_ADDRESS.has(key)) {
+        this.skip(
+          `${childPath}/@${key}`,
+          "inline_link_address_lost",
+          `The address ${shown(a.value)} of the inline ${shown(child.name)} isn't kept; only its text is.`,
+        );
+      } else {
+        this.skip(
+          `${childPath}/@${key}`,
+          "inline_attribute_lost",
+          `The attribute ${shown(key)} (${shown(a.value)}) of the inline ${shown(child.name)} isn't kept.`,
+        );
+      }
+    }
+  }
+
+  /**
+   * A display label (`label` on an origination, repository, physdesc or
+   * langmaterial) isn't part of the model: said, as a warning, so the
+   * sample's quiet `unmapped` list stays about structure (S-069b2).
+   */
+  private labelNotKept(el: XmlElement, path: Path): void {
+    for (const a of el.attributes) {
+      if (a.ns === "" && a.name === "label" && a.value.trim() !== "") {
+        this.warn(
+          `${path}/@label`,
+          "label_not_kept",
+          `The label ${shown(a.value)} on ${shown(el.name)} isn't kept.`,
+        );
+      }
+    }
+  }
+
   unknown(path: Path, el: XmlElement, where: string): void {
     this.skip(path, "unmapped_element", `The element ${shown(el.name)} in ${where} isn't kept.`);
   }
@@ -433,6 +494,7 @@ class Reader {
       } else if (!RENDER_ONLY.has(child.name)) {
         this.skip(childPath, "markup_flattened", `${shown(child.name)} was kept as plain text.`);
       }
+      if (this.isEad(child)) this.inlineAttributesLost(child, childPath);
       // Inline markup joins its text to the words around it ("Smith<emph>son</emph>'s");
       // only block-like elements inside a paragraph start a new word.
       const gap = BLOCK_LIKE.has(child.name) ? " " : "";
@@ -960,7 +1022,15 @@ class Reader {
               : [];
           // "Smith papers, <unitdate>1900</unitdate>": the comma belonged to the date.
           if (title !== undefined) {
-            optional.title = innerDates.length > 0 ? withoutTitleTail(title) || title : title;
+            const cut = innerDates.length > 0 ? withoutTitleTail(title) || title : title;
+            if (cut !== title && /[,;:]/.test(title.slice(cut.length))) {
+              this.warn(
+                p,
+                "title_punctuation_cut",
+                `The ${shown(title.slice(cut.length).trim())} before the date inside the title was taken off.`,
+              );
+            }
+            optional.title = cut;
           }
           {
             for (const { el: d, path: dp } of innerDates) {
@@ -997,6 +1067,7 @@ class Reader {
           break;
         case "origination":
           this.attrs(child, p, [], ["audience", "label"]);
+          this.labelNotKept(child, p);
           for (const { el: n, path: np } of this.children(child, p)) {
             if (!NAME_ELEMENTS.has(n.name)) {
               this.unknown(np, n, "origination");
@@ -1012,6 +1083,7 @@ class Reader {
           break;
         case "repository": {
           this.attrs(child, p, [], ["audience", "label"]);
+          this.labelNotKept(child, p);
           if (optional.repository !== undefined) {
             this.unknown(p, child, "did (a second repository)");
             break;
@@ -1052,7 +1124,10 @@ class Reader {
             ["audience"],
           );
           const value = this.textOf(child, p);
-          if (value === undefined) break;
+          if (value === undefined) {
+            this.emptyNameLost(child, p, a);
+            break;
+          }
           const type = a.get(this.version === "ead3" ? "localtype" : "type");
           u.containers.push(type === undefined ? { value } : { type, value });
           break;
@@ -1202,6 +1277,7 @@ class Reader {
 
   private physdesc(el: XmlElement, path: Path, extents: EadExtent[]): void {
     this.attrs(el, path, [], ["audience", "label"]);
+    this.labelNotKept(el, path);
     if (this.version === "ead3") {
       const text = this.textOf(el, path);
       if (text !== undefined) extents.push({ text });
@@ -1327,7 +1403,10 @@ class Reader {
       ["audience"],
     );
     const label = this.termText(el, path);
-    if (label === undefined) return undefined;
+    if (label === undefined) {
+      this.emptyNameLost(el, path, a);
+      return undefined;
+    }
     const n: {
       element: EadNameElement;
       label: string;
@@ -1347,8 +1426,24 @@ class Reader {
     return n;
   }
 
+  /**
+   * A name or access point with attributes and no text
+   * (`<persname authfilenumber="n123"/>`) is dropped whole: said, with what
+   * it carried (S-069b2). Its identifier is unchecked text and is only shown.
+   */
+  private emptyNameLost(el: XmlElement, path: Path, kept: Map<string, string>): void {
+    if (kept.size === 0) return;
+    const carried = [...kept.keys()].map((k) => shown(k)).join(", ");
+    this.warn(
+      path,
+      "name_without_text",
+      `The ${shown(el.name)} has no text, so it was left out with its ${carried}.`,
+    );
+  }
+
   private langmaterial(el: XmlElement, path: Path, languages: EadLanguage[]): void {
     this.attrs(el, path, [], ["audience", "label"]);
+    this.labelNotKept(el, path);
     const read = (l: XmlElement, p: Path): void => {
       if (!this.publicOnly(l, p)) return;
       const a = this.attrs(l, p, ["langcode"]);
@@ -1390,6 +1485,14 @@ class Reader {
       let label: string | undefined;
       if (this.version === "ead3") {
         const a = this.attrs(d, p, ["href", "linktitle"], ["daotype", "audience"]);
+        const daotype = d.attributes.find((x) => x.ns === "" && x.name === "daotype")?.value;
+        if (daotype !== undefined && normalizeEadText(daotype).toLowerCase() !== "unknown") {
+          this.skip(
+            `${p}/@daotype`,
+            "unmapped_attribute",
+            `The link type ${shown(daotype)} isn't kept; links are written as "unknown".`,
+          );
+        }
         url = a.get("href");
         label = a.get("linktitle");
       } else {
@@ -1432,6 +1535,13 @@ class Reader {
             : "href";
       const raw = d.attributes.find((a) => this.attrKey(a.name, a.ns) === usedKey)?.value;
       const rawBad = raw !== undefined && textProblem(raw) !== undefined;
+      if (raw !== undefined && raw !== url && !rawBad && normalizeEadText(raw) === url) {
+        this.warn(
+          `${p}/@${usedKey}`,
+          "link_trimmed",
+          "White space around or inside the address was removed.",
+        );
+      }
       const problem = webUrlProblem(url);
       if (problem !== undefined || textProblem(url) !== undefined || rawBad) {
         this.warn(
@@ -1645,7 +1755,10 @@ class Reader {
         if (!this.publicOnly(k, p)) continue;
         const a = this.attrs(k, p, [v3 ? "identifier" : "authfilenumber", "source"], ["audience"]);
         const label = this.termText(k, p);
-        if (label === undefined) continue;
+        if (label === undefined) {
+          this.emptyNameLost(k, p, a);
+          continue;
+        }
         const term: {
           element: EadAccessElement;
           label: string;

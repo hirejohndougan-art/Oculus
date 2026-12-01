@@ -4,7 +4,7 @@ John's instructions (2026-11-25 18:01 CT): from Monday 2026-11-30, 2:00 AM Centr
 
 While this file says the sprint is in force, its rules **override** AUTOPILOT.md where they differ (one task per run, deps all `[x]`, merging after each task). All of AUTOPILOT.md's "Rules that never change" still apply: never force-push or rewrite `main`, never weaken the gate, no secrets or private data (the repo is public), no copyleft code, no code from John's private repos, never touch a live site or server, never deploy, never decide a `(needs John)` item.
 
-**Status: IN FORCE. Stage 2b (merge train), started 2026-11-30 17:16 CT (John).** Stage 2's per-task reviews are paused; see the next section, which overrides Stage 2 and "The merge lock" wherever they differ.
+**Status: Stage 3 (review later), started 2026-12-01 05:02 CT (MT1).** Stage 2b's merge trains are done: no built branch was left unmerged and no Building claim was live (MT1 merged 120 items in 14 batches, MT2 76; S-090 was claimed by S5 but never marked built and its branch had no push for over six hours, so it is a stale claim and was not merged). Work through [REVIEW-LATER.md](REVIEW-LATER.md) as "Stage 3" below says, risky and security-sensitive items first. Stage 2b's text below is kept for the record.
 
 ## Stage 2b: merge now, review later (John, 2026-11-30 17:16 CT)
 
@@ -30,6 +30,46 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 **Stage 3 (review later):** one chat at a time, which is the 2-hour build run, works through docs/REVIEW-LATER.md from the top, **risky and security-sensitive items first** (logins, roles and permissions, donor data, file uploads and downloads, public pages, anything marked risky), then the rest. For each item: read its diff on main, do Stage 2's bug and security checks, fix what it finds (test, gate, merge), and tick the line in REVIEW-LATER.md with the date and what it found. Its open-ended bug and security checks follow when the list is done.
 
 **Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
+
+## John's answers (2026-12-01 00:10 CT)
+
+- **Two-step sign-in methods (new task T-104):** the organization chooses which methods its people use; an emailed code is one of them; nobody is forced to use an authenticator app. This replaces D-052's "TOTP for every staff account". Details and best guesses are on T-104's roadmap line (Phase 2); the builder records them in a decision entry.
+- **Desktop version (new task T-105):** when Oculus is installed as a desktop app, two-step sign-in isn't required. Details on T-105's line.
+- Both touch sign-in, so they count as "most serious first" for builders and as risky in docs/REVIEW-LATER.md. Reserved: T-104, T-105 (the builder reserves its migration and decision numbers at the claim).
+
+## John's answers (2026-12-01 02:09 CT)
+
+- **New: T-107, the Claude connection** (risky): an on/off switch, Claude uploading files, changing data, setting up sites and building the public sites, levels of access a system manager gives (whole system or chosen sites), and Oculus reporting its own errors and bugs for Claude to diagnose and fix. Built by its own Opus chat (CL1). Reserved: T-107a to T-107f, D-210 to D-212, migrations 0260 to 0262. John's exception to D-004, recorded in D-210.
+
+## John's answers (2026-12-01 14:15 CT)
+
+- **S-154: A, as built.** System managers aren't required to use an authenticator app; one on emailed codes still can't reset someone else's authenticator. New S-163: warn them at set-up (and when the role is granted) that emailed codes are less secure. Reserved: S-163.
+
+## John's answers (2026-12-01 11:01 CT)
+
+- **All twenty designed themes go into Oculus (T-110):** Reading Room is always installed and the default; the other nineteen (the four other starters and the fifteen from design/public-site-themes) are offered in the Themes tab, one by one or all at once. This overturns the design notes' "five starters". Built by O8 (Opus).
+
+## John's answers (2026-12-01 04:05 CT)
+
+- **Q-26: B.** Ship the publisher's public update keys in the repository so new installs trust John's releases out of the box; `OCULUS_UPDATE_KEYS` still overrides, and forks replace the file. Built as S-150 (reserved).
+
+## John's answers (2026-12-01 03:06 CT)
+
+- **EAD follow-ups deferred:** S-121 (the admin screen for a background import) and S-122 (files past 25,000 units) wait for a later build. Nobody takes them until John says so.
+
+## John's answers (2026-12-01 01:43 CT)
+
+- **New: T-106, updates from GitHub** (risky): the project's GitHub Releases as the update source, a notice for system managers when a newer signed release exists, and automatic updates they can turn on (code-only releases install automatically; database-changing ones are downloaded and checked, then wait for the command on the server). Built by its own Opus chat (O6). Reserved: T-106, D-207 to D-209.
+
+## John's answers (2026-12-01 01:18 CT)
+
+- **Loans deferred:** T-076b2b, T-076b3, T-076b4 and S-129 (the loan screens' remaining actions, extension and renewal, condition checks, the loans accessibility pass) wait for a later build, maybe in a few weeks. Nobody takes them until John says so. T-076b1 and T-076b2, already built, merge as usual.
+
+## John's answers (2026-12-01 00:08 CT)
+
+- **Q-25 / S-138:** A, the desktop settings folder keeps requiring the computer's administrator, as built. Both `[x]`.
+- **S-128:** A, translate "Accepted for the organization" with the rest of the deed wording (T-089's list). Now an ordinary task.
+- **S-139:** stop accepting scrypt hashes six months after the Society's cutover. Waits for that date; no worker takes it before.
 
 ## John's answers (2026-11-30 22:50 CT)
 
@@ -160,7 +200,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
-| D-195 | S3 | S-116 (decision on the desktop's IIIF cross-origin answers and shared localhost cookies) |
+| D-206 | S3 | S-116 (decision on the desktop's IIIF cross-origin answers and shared localhost cookies) |
 | Q-16 | W24 | Who reads a loan's valuation, insurance and lender (for John; used, on main) |
 | D-191, T-076a and T-076b | W24 | T-076a (the loans routes; D-191 used, on autopilot/T-076a; T-076b the screens) |
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
@@ -292,9 +332,19 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-196, S-123 to S-130, Q-21 to Q-23 | S5 | T-076b (D-196 the loans screens; S-123 to S-130 follow-ups and (needs John) questions filed from it; S-090 uses no new number: it amends D-143) |
 | migration 0250, D-196, D-197, S-121, S-122 | S7 | S-069b2 and S-097b (D-196: the EAD import job's all-or-nothing rule; 0250: its job table; D-197, S-121, S-122 spare, released if unused) |
 | D-198, D-199, S-131 to S-136, T-103, Q-24 | S4 | S-076 (D-198: which accession screens are kept) and T-073c3b (D-199); S-131 to S-136 follow-ups, T-103 and Q-24 only if a question for John comes up (released if unused) |
-| migration 0251, D-200, D-201, S-137, S-138, Q-25 | O2 | S-112 (0251 and D-200: held file changes in the audit trail, holds closed with their record; S-137 a follow-up if one is needed) and S-088b (D-201 or an amendment of D-126; S-138 and Q-25: the settings check's group and file-system question for John) |
-| migration 0252, D-202, S-139, S-140 | O1 | U-004 (0252: the CHECKs on `users` and `site_passwords` widened for Argon2id; D-202 the Argon2id decision; S-139 and S-140 follow-ups or a (needs John) question, released if unused) |
-| D-205, S-141, S-142 | O1 | S-102 (D-205: setup's checks of named roles' grants, in one locked transaction; S-141 and S-142 follow-ups or a (needs John) question, released if unused) |
+| migration 0251, D-200, S-138, Q-25 (D-201, S-137 released, unused) | O2 | S-112 (0251 and D-200 used, on autopilot/S-112: held file changes in the audit trail, holds closed with their record) and S-088b (D-126 amended, no new decision; S-138 and Q-25 used, on main: the settings check's group and file-system question for John) |
+| migration 0252, D-202, S-139, S-140 | O1 | U-004 (all used, on autopilot/U-004: 0252 widens the CHECKs on `users` and `site_passwords` for Argon2id; D-202 the decision; S-139 (needs John) when to stop accepting scrypt; S-140 `crypto.argon2` once the floor is Node 24.7) |
+| D-205, S-141 | O1 | S-102 (both used: D-205 on autopilot/S-102; S-141 its follow-up task. S-142 released, unused) |
+| T-104, T-105 | manual chat (John, 2026-12-01 00:10 CT) | Two-step methods chosen by the organization, with emailed codes (T-104); no two-step on the desktop version (T-105) |
+| migration 0253, D-207 to D-209, T-106a to T-106c, S-143, Q-26 | O6 | T-106: updates from GitHub (D-207 the source, check and notice; D-208 automatic updates and 0253 their change-log kinds; D-209 the admin and desktop, released if unused; S-143 T-106's follow-ups; Q-26 a question for John about update keys) |
+| migrations 0260 to 0262, D-210 to D-212, T-107a to T-107f, S-142, S-145 to S-147 | CL1 | T-107: the Claude connection (0260 levels and settings, 0261 conversations, 0262 problems; S-142 reseal the Claude key, S-145 job failures as problems, S-146 more site tools) |
+| migration 0263 | MT1 | T-106b's 0253 as merged: main had reached 0262 (T-107) before it, so it moves above (step 2's rule) |
+| D-213, S-151 | O5 | T-102: offering the approved legal-page wording (D-213 updates D-170; S-151 only if a question for John comes up, released if unused) |
+| D-214, S-152, S-153 | O4 | T-073c3b (D-214: Generate deed and Mark as signed from an accession, the staff blank-PDF route; all used: S-152 S-090's paper heading from T-089's list, from S-128; S-153 the paper form's failed download, from S-123's read) |
+| migrations 0264 and 0265, D-215, D-216, S-154 to S-156, T-104a to T-104d | O3 | T-104 (0264 and D-215: emailed codes and the methods setting; T-104a to T-104d its parts) and T-105 (0265 and D-216: the desktop mark); S-154 to S-156 follow-ups or questions for John (released if unused) |
+| migration 0266, D-217, T-110a to T-110c, S-157, S-158 | O8 | T-110: all twenty designed themes (D-217 and 0266 used, merged; S-157 and S-158 released, unused) |
+| Q-27, Q-28, S-159, S-160 | O7 | S-143: questions for John (Q-27, Q-28) and follow-ups (S-159, S-160) from the updates-from-GitHub follow-ups; S-150 needs no new number (D-209 amended). Released if unused |
+| migration 0267, D-218, D-219, S-161, S-162 | O7 | T-108 (0267 the per-site setting, D-218 the footer line) and T-109 (D-219 the icon); S-161, S-162 follow-ups (released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
@@ -333,7 +383,7 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | migration 0114 | W8 | T-088j2 (used, on autopilot/T-088j2) |
 | migration 0195 (0151 released, unused: MT2 counts up from 0150) | W18 | S-071b: an organization's EAD settings and their change log (used, on autopilot/S-071b) |
 | migrations 0150 to 0189 | MT2 | The Phase 4 chain as the train merges it: each branch's migration is renumbered above main's highest when its batch is built (0150 to 0155 used by train-MT2-1, 0156 to 0159 by train-MT2-2; from train-MT2-3 on MT2 counts up from 0230, see the next row; the branches' old numbers 0086 to 0116 are free). Unused ones are released when MT2 stops. |
-| migrations 0230 to 0249 | MT2 | The rest of the Phase 4 chain, above MT1's block: site media's migration rewrites the file jobs' views and must run after S-075's 0201, and the chain's later files build on it (0230 to 0232 used by train-MT2-3: built as 0102, 0103, 0107; 0233 to 0235 by train-MT2-4; 0236 to 0238 by train-MT2-5). 0160 to 0189 are released, unused. |
+| migrations 0230 to 0249 | MT2 | The rest of the Phase 4 chain, above MT1's block: site media's migration rewrites the file jobs' views and must run after S-075's 0201, and the chain's later files build on it (0230 to 0232 used by train-MT2-3: built as 0102, 0103, 0107; 0233 to 0235 by train-MT2-4; 0236 to 0238 by train-MT2-5; 0239 to 0242 by train-MT2-6; 0243 by train-MT2-7; 0244 to 0249 released, unused, when MT2 stopped at 07:10 UTC). 0160 to 0189 are released, unused. |
 | S-118 | W18 | S-103c's follow-up: a public ID number type more published records carry than can be listed, confirmed by count (used, on autopilot/S-118) |
 | S-117 | W18 | S-113's follow-up: the header styles `plain` and `sidebar` (S2 builds it, no number needed) |
 | S-112, Q-20 | F3 | S-082's follow-ups (S-112, filed again 2026-12-01: its line was lost when the train merged integrate-S-082) and its question for John (Q-20) |

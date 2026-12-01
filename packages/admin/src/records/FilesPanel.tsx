@@ -80,6 +80,22 @@ export interface FileHoldEntry {
   readonly own: boolean;
   /** The person reading may approve or reject it. */
   readonly mayDecide: boolean;
+  /**
+   * The person reading may remove the waiting upload at once (S-112): it
+   * was never public. Left out by servers before S-112.
+   */
+  readonly mayRemove?: boolean;
+}
+
+/**
+ * Whether the row offers Remove: a file with nothing waiting, or (S-112) a
+ * waiting upload the person may remove but neither asked for (Take back)
+ * nor may decide (Reject), which would otherwise offer them nothing.
+ */
+export function offersRemove(canUpload: boolean, hold: FileHoldEntry | undefined): boolean {
+  if (!canUpload) return false;
+  if (hold === undefined) return true;
+  return hold.change === "attach" && hold.mayRemove === true && !hold.own && !hold.mayDecide;
 }
 
 /** The pill of a file's waiting change. */
@@ -794,7 +810,7 @@ export function FilesPanel(props: Props) {
                                   </Button>
                                 ),
                               )}
-                        {props.canUpload && f.hold === undefined ? (
+                        {offersRemove(props.canUpload, f.hold) ? (
                           <Button
                             variant="link"
                             isDisabled={busy || removeBusy}

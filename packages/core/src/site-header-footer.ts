@@ -195,7 +195,9 @@ export function validateSiteHeaderFooter(input: unknown): Validated<SiteHeaderFo
             issue(
               [...path, "type"],
               "not_here",
-              "A header or footer holds headings, text and links; the logo is its picture, and collection blocks go on pages.",
+              b.type === "form"
+                ? "A header or footer holds headings, text and links; a form goes on a page."
+                : "A header or footer holds headings, text and links; the logo is its picture, and collection blocks go on pages.",
             ),
           );
           return;

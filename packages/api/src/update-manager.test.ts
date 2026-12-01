@@ -585,9 +585,15 @@ describe("settings", () => {
     expect(() =>
       updateManagerFromEnv({ OCULUS_UPDATE_DIR: "relative/path", OCULUS_UPDATE_KEYS: keys }),
     ).toThrow(/OCULUS_UPDATE_DIR/);
-    expect(() => updateManagerFromEnv({ OCULUS_UPDATE_DIR: "/srv/oculus" })).toThrow(
-      /OCULUS_UPDATE_KEYS/,
-    );
+    // No variable and no shipped keys (a missing keys file, so this doesn't
+    // change once the repository's packages/api/update-keys.txt lists keys, S-150).
+    expect(() =>
+      updateManagerFromEnv(
+        { OCULUS_UPDATE_DIR: "/srv/oculus" },
+        {},
+        "/nonexistent/update-keys.txt",
+      ),
+    ).toThrow(/OCULUS_UPDATE_KEYS/);
     expect(() =>
       updateManagerFromEnv({
         OCULUS_UPDATE_DIR: "/srv/oculus",

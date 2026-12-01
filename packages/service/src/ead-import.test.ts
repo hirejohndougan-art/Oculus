@@ -26,6 +26,8 @@ import {
   insertTemplateVersion,
   migrate,
   openDatabase,
+  organizationFileBytes,
+  purgeCandidates,
   readStoredRecord,
   sql,
   type Database,
@@ -116,6 +118,21 @@ async function ready(): Promise<void> {
 // (U-008). A failure stays in `setup`, so with no database each test still
 // fails on its own when it calls ready().
 beforeAll(() => ready().catch(() => undefined));
+
+/**
+ * The files folder of the database's one file store binding: every test
+ * here with a files store uses it (a second folder would be refused as
+ * another store, `marker_missing`).
+ */
+let filesDir: string | undefined;
+function filesFolder(): string {
+  filesDir ??= mkdtempSync(join(tmpdir(), "oculus-ead-store-"));
+  return filesDir;
+}
+
+afterAll(() => {
+  if (filesDir !== undefined) rmSync(filesDir, { recursive: true, force: true });
+});
 
 afterAll(async () => {
   const done = await setup?.catch(() => undefined);
@@ -447,8 +464,8 @@ describe("EAD import through the service", () => {
   it("keeps the original in the files store too, scanned and rescanned like any upload (S-075)", async () => {
     await ready();
     const w = await world();
-    const dir = mkdtempSync(join(tmpdir(), "oculus-ead-store-"));
-    try {
+    const dir = filesFolder();
+    {
       const store = await openFileStore({ dir, maxFileBytes: 4 * 1024 * 1024 });
       expect(await createService(s.owner, { files: store }).bindFileStore()).toEqual({ ok: true });
       let verdict: Awaited<ReturnType<FileScanner["scan"]>> = { ok: true, verdict: "clean" };
@@ -542,8 +559,6 @@ describe("EAD import through the service", () => {
         await full.stopFileScans();
         await tiny.stopFileScans();
       }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
@@ -863,17 +878,73 @@ describe("EAD import: the Stage 2 review's fixes", () => {
     expect(await markOf(w.cataloger, "Invented appraisal")).toEqual({ unit: true, above: false });
   });
 
-  it("refuses a file with more units than one import makes, before planning, and writes nothing", async () => {
+  it("marks unconfirmed staff-only units, and units under one, in the items list and search, only for those who may change or publish them (S-096b2)", async () => {
+    await ready();
+    const w = await world();
+    const content = xml(
+      `<dsc><c level="series" audience="internal"><did><unittitle>Invented donor file</unittitle></did><c level="file"><did><unittitle>Invented appraisal</unittitle></did></c></c><c level="file"><did><unittitle>Invented open letters</unittitle></did></c></dsc>`,
+    );
+    ok(await service.importEad(at(w, w.cataloger), input({ content })));
+    interface Marked {
+      readonly title: string;
+      readonly staffOnlyImport?: { readonly unit: boolean; readonly above: boolean };
+    }
+    const marksIn = (records: readonly Marked[]) =>
+      Object.fromEntries(
+        records
+          .filter((r) => r.title.startsWith("Invented"))
+          .map((r) => [r.title, r.staffOnlyImport ?? null]),
+      );
+    const expected = {
+      "Invented donor file": { unit: true, above: false },
+      "Invented appraisal": { unit: true, above: true },
+      "Invented open letters": null,
+      "Invented papers": null,
+    };
+    for (const who of [w.cataloger, w.root]) {
+      // The list without a query, sorted either way, and with one.
+      const listed = ok(await service.listItems(at(w, who), { limit: 100 }));
+      expect(marksIn(listed.records)).toEqual(expected);
+      const byTitle = ok(await service.listItems(at(w, who), { limit: 100, sort: "title" }));
+      expect(marksIn(byTitle.records)).toEqual(expected);
+      const searched = ok(await service.listItems(at(w, who), { query: "Invented" }));
+      expect(marksIn(searched.records)).toEqual(expected);
+      const found = ok(await service.searchRecords(at(w, who), "Invented"));
+      expect(marksIn(found.hits)).toEqual(expected);
+    }
+    // Someone who may only read them sees the same rows and no mark.
+    const plain = {
+      "Invented donor file": null,
+      "Invented appraisal": null,
+      "Invented open letters": null,
+      "Invented papers": null,
+    };
+    const listed = ok(await service.listItems(at(w, w.reader), { limit: 100 }));
+    expect(marksIn(listed.records)).toEqual(plain);
+    const searched = ok(await service.listItems(at(w, w.reader), { query: "Invented" }));
+    expect(marksIn(searched.records)).toEqual(plain);
+    const found = ok(await service.searchRecords(at(w, w.reader), "Invented"));
+    expect(marksIn(found.hits)).toEqual(plain);
+    for (const r of [...listed.records, ...searched.records, ...found.hits]) {
+      expect(Object.keys(r)).not.toContain("staffOnlyImport");
+    }
+  });
+
+  it("refuses a file with more units than one request imports, and writes nothing", async () => {
     await ready();
     const w = await world();
     const components = `<c level="file"><did><unittitle>F</unittitle></did></c>`.repeat(
       MAX_EAD_IMPORT_UNITS,
     );
     const content = xml(`<dsc>${components}</dsc>`);
-    const dry = await service.planEadImport(at(w, w.cataloger), input({ content }));
-    expect(codes(dry)).toEqual(["too_many_units"]);
+    // S-097b: the dry run reads files up to a background job's cap and says
+    // which way this one must go; one request's import still refuses it, and
+    // says a background import takes it.
+    const dry = ok(await service.planEadImport(at(w, w.cataloger), input({ content })));
+    expect(dry.needsJob).toBe(true);
     const done = await service.importEad(at(w, w.cataloger), input({ content }));
     expect(codes(done)).toEqual(["too_many_units"]);
+    expect(JSON.stringify(done)).toContain("in the background");
     expect(await recordCount(w.org)).toBe(0);
     const [row] = await s.owner.rows<{ n: number }>(sql`
       SELECT count(*)::int AS n FROM public.ead_imports WHERE organization_id = ${w.org}::uuid`);
@@ -914,5 +985,185 @@ describe("EAD import: the Stage 2 review's fixes", () => {
     expect(theirs.earlier[0]?.topRecordId).toBeNull();
     expect(theirs.earlier[0]?.createdBy).toBeNull();
     expect(JSON.stringify(theirs.earlier)).not.toContain(done.topRecordId);
+  });
+});
+
+// S-097c: the kept originals.
+describe("EAD import: the kept originals (S-097c)", () => {
+  const single = (title: string): Uint8Array =>
+    new TextEncoder().encode(
+      `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>s097c</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader><archdesc level="collection"><did><unittitle>${title}</unittitle></did></archdesc></ead>`,
+    );
+
+  it("a system manager removes an original: the import stays, the bytes go, once", async () => {
+    await ready();
+    const w = await world();
+    const done = ok(await service.importEad(at(w, w.cataloger), input()));
+    const bytesBefore = await s.owner.transaction((q) => organizationFileBytes(q, w.org));
+    expect(bytesBefore).toBe(FILE.byteLength);
+    // Not for anyone else, not even who imported it.
+    for (const user of [w.cataloger, w.reader]) {
+      expect(codes(await service.removeEadImportOriginal(at(w, user), done.importId))).toEqual([
+        "not_permitted",
+      ]);
+      expect(codes(await service.listEadImports(at(w, user)))).toEqual(["not_permitted"]);
+    }
+    const listed = ok(await service.listEadImports(at(w, w.root)));
+    expect(listed.map((i) => [i.id, i.originalName, i.byteSize, i.originalRemoved])).toEqual([
+      [done.importId, "example-family.xml", FILE.byteLength, false],
+    ]);
+    const removed = ok(
+      await service.removeEadImportOriginal(at(w, w.root), done.importId, {
+        reason: "Kept elsewhere.",
+      }),
+    );
+    expect(removed).toMatchObject({
+      id: done.importId,
+      originalRemoved: true,
+      originalRemovedBy: actorOf(w.root),
+      originalRemovalReason: "Kept elsewhere.",
+      unitCount: 5,
+      topRecordId: done.topRecordId,
+    });
+    expect(removed.originalRemovedAt).not.toBeNull();
+    // The units it made are untouched, the bytes are gone and no longer counted.
+    expect(await recordCount(w.org)).toBe(5);
+    const [row] = await s.owner.rows<{ gone: boolean; sha256: string }>(sql`
+      SELECT content IS NULL AS gone, sha256 FROM public.ead_imports
+      WHERE organization_id = ${w.org}::uuid`);
+    expect(row?.gone).toBe(true);
+    expect(await s.owner.transaction((q) => organizationFileBytes(q, w.org))).toBe(0);
+    // Its download, and a second removal, say so.
+    expect(codes(await service.eadImportOriginal(at(w, w.cataloger), done.importId))).toEqual([
+      "original_removed",
+    ]);
+    expect(codes(await service.removeEadImportOriginal(at(w, w.root), done.importId))).toEqual([
+      "original_removed",
+    ]);
+    // Still "imported before", with the original's removal told.
+    const dry = ok(await service.planEadImport(at(w, w.cataloger), input()));
+    expect(dry.earlier[0]).toMatchObject({ originalRemoved: true, unitsDeleted: false });
+    expect(codes(await service.importEad(at(w, w.cataloger), input()))).toEqual([
+      "already_imported",
+    ]);
+    expect(codes(await service.removeEadImportOriginal(at(w, w.root), newRecordId()))).toEqual([
+      "unknown_import",
+    ]);
+    expect(
+      codes(await service.removeEadImportOriginal(at(w, w.root), done.importId, { reason: "" })),
+    ).toEqual(["invalid_reason"]);
+  });
+
+  it("lets nothing else change a row: the bytes never come back, nothing else moves with the removal", async () => {
+    await ready();
+    const w = await world();
+    const done = ok(await service.importEad(at(w, w.cataloger), input()));
+    // The removal must be stamped now and say who.
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_imports SET content = NULL
+                          WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_imports
+        SET content = NULL, content_removed_at = now() - interval '1 day',
+            content_removed_by = 'system:test'
+        WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_imports
+        SET content = NULL, content_removed_at = clock_timestamp(),
+            content_removed_by = 'system:test', original_name = 'other.xml'
+        WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    ok(await service.removeEadImportOriginal(at(w, w.root), done.importId));
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_imports
+        SET content = ${Buffer.from(FILE)}, content_removed_at = NULL, content_removed_by = NULL
+        WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_imports SET content_removal_reason = 'Later.'
+                          WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    // A new import is recorded with its original.
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.ead_imports (organization_id, id, sha256, byte_size, content,
+          original_name, unit_count, top_record_id, as_copy, created_by,
+          content_removed_at, content_removed_by)
+        VALUES (${w.org}::uuid, gen_random_uuid(), ${"0".repeat(64)}, 3, NULL,
+          'x.xml', 1, ${done.topRecordId}::uuid, false, 'system:test',
+          clock_timestamp(), 'system:test')`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_new_content" });
+  });
+
+  it("says when the units an earlier import made were deleted since", async () => {
+    await ready();
+    const w = await world();
+    const content = single("Invented single papers");
+    const done = ok(await service.importEad(at(w, w.cataloger), input({ content })));
+    ok(
+      await service.deleteRecord(at(w, w.root), done.topRecordId as RecordId, {
+        expectedVersion: 1,
+      }),
+    );
+    const dry = ok(await service.planEadImport(at(w, w.cataloger), input({ content })));
+    expect(dry.earlier[0]).toMatchObject({ unitsDeleted: true, topRecordId: null });
+    const again = await service.importEad(at(w, w.cataloger), input({ content }));
+    expect(codes(again)).toEqual(["already_imported"]);
+    expect(again.ok ? "" : again.issues[0]?.message).toContain("deleted since");
+    // Pages of the list, newest first.
+    const copy = ok(await service.importEad(at(w, w.cataloger), input({ content, asCopy: true })));
+    const first = ok(await service.listEadImports(at(w, w.root)));
+    expect(first.map((i) => i.id)).toEqual([copy.importId, done.importId]);
+    const after = ok(await service.listEadImports(at(w, w.root), { before: copy.importId }));
+    expect(after.map((i) => i.id)).toEqual([done.importId]);
+    expect(codes(await service.listEadImports(at(w, w.root), { before: "x" }))).toEqual([
+      "invalid_before",
+    ]);
+  });
+  it("removing an original kept in the files store (S-075) leaves its copy to the purge", async () => {
+    await ready();
+    const w = await world();
+    const store = await openFileStore({ dir: filesFolder(), maxFileBytes: 4 * 1024 * 1024 });
+    const withStore = createService(s.writer, { files: store });
+    expect(await withStore.bindFileStore()).toEqual({ ok: true });
+    // Its own bytes, so no other test's copy of the sample holds the content.
+    const content = single("Invented papers kept in the store");
+    const sha = createHash("sha256").update(content).digest("hex");
+    const done = ok(await withStore.importEad(at(w, w.cataloger), input({ content })));
+    const kept = () =>
+      s.owner.rows<{ kept: boolean; held: number }>(sql`
+        SELECT public.stored_content_kept(${w.org}::uuid, ${sha}) AS kept,
+               (SELECT count(*)::int FROM public.stored_contents
+                WHERE organization_id = ${w.org}::uuid AND sha256 = ${sha}) AS held`);
+    expect(await kept()).toEqual([{ kept: true, held: 1 }]);
+    // Counted once, as the store's content (not again from its row).
+    expect(await s.owner.transaction((q) => organizationFileBytes(q, w.org))).toBe(
+      content.byteLength,
+    );
+    ok(await withStore.removeEadImportOriginal(at(w, w.root), done.importId));
+    // No longer the import's: neither counted nor kept, its removal logged with the copy's time.
+    expect(await kept()).toEqual([{ kept: false, held: 0 }]);
+    expect(await s.owner.transaction((q) => organizationFileBytes(q, w.org))).toBe(0);
+    const events = await s.owner.rows<{ kind: string; mtime: string | null; actor: string }>(sql`
+      SELECT kind, copy_mtime_ns::text AS mtime, actor FROM public.ead_import_events
+      WHERE organization_id = ${w.org}::uuid AND import_id = ${done.importId}::uuid`);
+    expect(events.map((e) => [e.kind, e.actor])).toEqual([["removed", actorOf(w.root)]]);
+    expect(events[0]?.mtime).toMatch(/^\d+$/);
+    // Once the removal is old enough, the purge takes the copy.
+    await s.owner.transaction(async (q) => {
+      await q.execute(
+        sql`ALTER TABLE public.ead_import_events DISABLE TRIGGER ead_import_events_append_only`,
+      );
+      await q.execute(sql`UPDATE public.ead_import_events
+        SET occurred_at = occurred_at - make_interval(days => 8)
+        WHERE organization_id = ${w.org}::uuid`);
+      await q.execute(
+        sql`ALTER TABLE public.ead_import_events ENABLE ALWAYS TRIGGER ead_import_events_append_only`,
+      );
+    });
+    const candidates = await s.owner.transaction((q) => purgeCandidates(q, w.org, null));
+    expect(candidates.map((c) => c.sha256)).toContain(sha);
   });
 });

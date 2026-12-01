@@ -1,0 +1,87 @@
+/* The accession register and the thank-you letter (T-073c3a): one screen
+   each, with the controls on screen only and the sheet laid out for paper. */
+.controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  padding: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.wide {
+  grid-column: 1 / -1;
+}
+.sheet {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 32px;
+  color: var(--ink);
+}
+.sheetTitle {
+  margin: 0 0 4px;
+  font: 700 22px var(--font-heading);
+}
+.sheetMeta {
+  margin: 0 0 16px;
+  font-size: var(--size-caption);
+  color: var(--text-muted);
+}
+.register {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-small);
+}
+.register th,
+.register td {
+  text-align: left;
+  vertical-align: top;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.register th {
+  font: 600 var(--size-caption) var(--font-body);
+  background: var(--surface-soft);
+}
+.letter {
+  max-width: 42rem;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.letterhead {
+  margin: 0 0 28px;
+  font: 700 20px var(--font-heading);
+}
+.letter p {
+  margin: 0 0 14px;
+}
+.lines {
+  white-space: pre-line;
+}
+.signature {
+  margin-top: 48px;
+}
+.staffOnly {
+  margin: 16px 0 0;
+  font-size: var(--size-caption);
+  color: var(--text-muted);
+}
+
+@media print {
+  .screenOnly {
+    display: none !important;
+  }
+  .sheet {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+  }
+  .register thead {
+    display: table-header-group;
+  }
+  .register tr {
+    break-inside: avoid;
+  }
+}

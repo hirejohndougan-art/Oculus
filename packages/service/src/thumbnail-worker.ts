@@ -21,10 +21,13 @@
  * - **The plan is not the last guard.** The decoder process is killed when
  *   its resident memory grows past `DECODE_MEMORY_CAP_BYTES`, or when it
  *   takes too long (thumbnails.ts).
- * - **Large JPEGs are decoded at 1/8** (T-074a, `decodeJpegDc`): one too
- *   large for the budget decoded whole is read for its DC terms only (a
- *   block's average), our own strict reader of the rebuilt file, so camera
- *   photographs and scans up to `THUMBNAIL_LIMITS` get thumbnails.
+ * - **Large JPEGs are decoded at a scale** (T-074a, T-074b1, `decodeJpegDc`):
+ *   one too large for the budget decoded whole is read by our own strict
+ *   reader of the rebuilt file, for its DC terms only (a block's average,
+ *   1/8 of each side) or its lowest terms (1/4 or 1/2, enough for the
+ *   medium thumbnail; a progressive file's from its AC scans, T-074b2), so
+ *   camera photographs and scans up to
+ *   `THUMBNAIL_LIMITS` get thumbnails.
  * - The output is always a baseline JPEG, transparency flattened onto
  *   white, scaled down (never up) to fit a square box. Originals (WebP
  *   included) are never changed.
@@ -92,6 +95,14 @@ interface Rgba {
   readonly width: number;
   readonly height: number;
   readonly data: Uint8Array;
+  /**
+   * A JPEG decoded at a scale (T-074b3): the divisor of each side (8, 4 or
+   * 2) and the full image's size, whose coordinates a region job is in.
+   * Absent for a decode at full size.
+   */
+  readonly scale?: number;
+  readonly fullWidth?: number;
+  readonly fullHeight?: number;
 }
 
 // The codecs are CommonJS without bundled types (but jpeg-js's): loaded
@@ -156,6 +167,8 @@ interface JpegLayout {
   readonly width: number;
   readonly height: number;
   readonly components: readonly JpegComponent[];
+  /** A progressive frame (SOF2): its AC terms come in scans of their own (T-074b1). */
+  readonly progressive?: boolean;
   /**
    * The file as jpeg-js is given it (T-072): SOI, every DQT, DHT, DRI, SOF
    * and SOS segment exactly as walked (each scan's entropy-coded data
@@ -220,7 +233,12 @@ function checkJpegSegment(
       }
       components.push({ id, h, v });
     }
-    return { height: u16be(b, data + 1), width: u16be(b, data + 3), components };
+    return {
+      height: u16be(b, data + 1),
+      width: u16be(b, data + 3),
+      components,
+      progressive: marker === 0xc2,
+    };
   }
   switch (marker) {
     case 0xda: {
@@ -1138,9 +1156,10 @@ export interface DecodePlan {
   readonly height: number;
   readonly bytes: number;
   /**
-   * `JPEG_DC_SCALE` when a JPEG too large to decode whole is decoded at
-   * 1/8 of each side from its DC terms (T-074a); the image decoded is then
-   * `ceil(width / 8)` × `ceil(height / 8)`.
+   * When a JPEG too large to decode whole is decoded at a scale: 8 (1/8 of
+   * each side, from its DC terms, T-074a), or 4 or 2 (a baseline file's
+   * lowest terms, T-074b1); the image decoded is then
+   * `ceil(width / scale)` × `ceil(height / scale)`.
    */
   readonly scale?: number;
 }
@@ -1191,9 +1210,10 @@ function jpegFrameBytes(layout: JpegLayout): number {
  * chroma block's lowest AC terms), at 4 bytes a block: a 50-megapixel
  * photograph needs some 10 MB instead of several GB. Baseline and extended
  * (SOF0, SOF1) scans are read in full, every AC coefficient decoded and
- * dropped; progressive (SOF2) DC scans are read and AC scans skipped
- * unread (a DC scan always comes before a component's AC scans, T.81
- * G.1.1.1.1). The reading is strict: a broken table, a code that isn't in
+ * dropped; progressive (SOF2) DC scans are read and, at 1/8, AC scans
+ * skipped unread (a DC scan always comes before a component's AC scans,
+ * T.81 G.1.1.1.1); at 1/4 and 1/2 the AC scans are read too, each block's
+ * lowest terms kept and a history of which terms are nonzero (T-074b2). The reading is strict: a broken table, a code that isn't in
  * its table, a coefficient past the block's end, a marker inside an
  * interval or data that runs out is refused, never guessed. Colours follow
  * jpeg-js's own conversion, so a thumbnail looks the same either way.
@@ -1224,6 +1244,36 @@ interface DcComponent {
   readonly dc: Int32Array;
   /** The DC quantizer, taken at the first scan that holds the component. */
   q0: number;
+  /** The whole quantizer table (zig-zag order), taken with `q0`; only for a scaled decode (T-074b1). */
+  qt: Int32Array | undefined;
+  /**
+   * A scaled progressive decode's AC terms (T-074b2): the lowest `n` × `n`
+   * terms of each block, `n * n` an entry, in natural order (the DC slot
+   * unused: the DC terms are in `dc`), before dequantization; each term
+   * with the point transform of the scans so far applied. Empty otherwise.
+   */
+  readonly coef: Int32Array;
+  /**
+   * A scaled progressive decode's nonzero history (T-074b2): two words a
+   * block, bit `k` of 0 to 63 set once the AC term of zig-zag index `k` has
+   * been made nonzero, whether it is kept or not: a refinement scan must
+   * know which terms it passes (T.81 G.1.2.3). Empty otherwise.
+   */
+  readonly seen: Uint32Array;
+  /**
+   * The point transform of the last AC scan to cover each zig-zag index,
+   * or -1 before its first (T.81 G.1.1.1.1: a refinement's Ah is that Al),
+   * so every term is coded at most once at each bit and the scans a file
+   * may hold are bounded (T-074b2).
+   */
+  readonly acAl: Int8Array;
+  /** How many blocks have each AC term (by zig-zag index) nonzero so far; a refinement with none in its band has nothing to read (T-074b2). */
+  readonly acCount: Int32Array;
+  /**
+   * A scaled decode's samples (T-074b1): `n` × `n` a block, `paddedW × n`
+   * a line, level-shifted and clamped; empty at 1/8.
+   */
+  readonly samples: Uint8Array;
   pred: number;
   /**
    * The DC point transform of the component's last DC scan, or -1 before
@@ -1267,8 +1317,18 @@ function dcHuffman(counts: Uint8Array, values: Uint8Array): DcHuffman {
  * Adobe APP14 and EOI) to RGBA at 1/8 of each side, rounded up. Throws
  * `ImageRefused` for anything it won't read.
  */
-export function decodeJpegDc(b: Uint8Array): { width: number; height: number; data: Uint8Array } {
+export function decodeJpegDc(
+  b: Uint8Array,
+  scale: number = JPEG_DC_SCALE,
+  workLimit: number = JPEG_AC_WORK_LIMIT,
+): { width: number; height: number; data: Uint8Array } {
+  if (!JPEG_SCALES.includes(scale)) dcRefuse("jpeg_scale");
+  // What the progressive AC scans have cost so far (T-074b2).
+  const work = { used: 0, limit: workLimit };
+  // Samples a block of each side: 1 at 1/8, 2 at 1/4, 4 at 1/2 (T-074b1).
+  const n = 8 / scale;
   const quant: (number | undefined)[] = [];
+  const tables: (Int32Array | undefined)[] = [];
   const dcTables: (DcHuffman | undefined)[] = [];
   const acTables: (DcHuffman | undefined)[] = [];
   let restart = 0;
@@ -1294,8 +1354,16 @@ export function decodeJpegDc(b: Uint8Array): { width: number; height: number; da
     if (marker === 0xdb) {
       for (let j = data; j < end;) {
         const spec = b[j] ?? 0;
-        // Only the DC quantizer (zig-zag index 0, the same in natural order) is used.
+        // The DC quantizer (zig-zag index 0, the same in natural order); a
+        // scaled decode also keeps the whole table (T-074b1).
         quant[spec & 0x0f] = spec >> 4 === 0 ? (b[j + 1] ?? 0) : u16be(b, j + 1);
+        if (n > 1) {
+          const table = new Int32Array(64);
+          for (let k = 0; k < 64; k++) {
+            table[k] = spec >> 4 === 0 ? (b[j + 1 + k] ?? 0) : u16be(b, j + 1 + 2 * k);
+          }
+          tables[spec & 0x0f] = table;
+        }
         j += 1 + 64 * ((spec >> 4) + 1);
       }
     } else if (marker === 0xc4) {
@@ -1342,7 +1410,13 @@ export function decodeJpegDc(b: Uint8Array): { width: number; height: number; da
         blocksW: Math.ceil(Math.ceil((width * c.h) / maxH) / 8),
         blocksH: Math.ceil(Math.ceil((height * c.v) / maxV) / 8),
         dc: new Int32Array(mcusX * c.h * mcusY * c.v),
+        samples: new Uint8Array(n > 1 ? mcusX * c.h * n * mcusY * c.v * n : 0),
         q0: -1,
+        qt: undefined,
+        coef: new Int32Array(progressive && n > 1 ? mcusX * c.h * mcusY * c.v * n * n : 0),
+        seen: new Uint32Array(progressive && n > 1 ? mcusX * c.h * mcusY * c.v * 2 : 0),
+        acAl: new Int8Array(64).fill(-1),
+        acCount: new Int32Array(64),
         pred: 0,
         dcAl: -1,
       }));
@@ -1384,11 +1458,30 @@ export function decodeJpegDc(b: Uint8Array): { width: number; height: number; da
               ? "dc_first"
               : "dc_refine"
             : dcRefuse("jpeg_scan")
-          : "skip"
+          : n > 1
+            ? ah === 0
+              ? "ac_first"
+              : "ac_refine"
+            : "skip"
         : ss === 0 && se === 63 && ah === 0 && al === 0
           ? "sequential"
           : dcRefuse("jpeg_scan");
-      if (mode !== "skip") {
+      if (mode === "ac_first" || mode === "ac_refine") {
+        // A progressive AC scan (T-074b2) holds one component and a band of
+        // the AC terms, at most once at each bit (T.81 G.1.1.1.1).
+        const only = scan[0];
+        if (scan.length !== 1 || only === undefined) dcRefuse("jpeg_scan");
+        if (se < ss || se > 63 || al > 13 || (ah !== 0 && ah !== al + 1)) dcRefuse("jpeg_scan");
+        const c = only.c;
+        // The DC terms (and so the quantizer) come first.
+        if (c.dcAl < 0 || c.qt === undefined) dcRefuse("jpeg_scan");
+        for (let k = ss; k <= se; k++) {
+          if (c.acAl[k] !== (mode === "ac_first" ? -1 : ah)) dcRefuse("jpeg_scan");
+        }
+        for (let k = ss; k <= se; k++) c.acAl[k] = al;
+        const table = only.acTable ?? dcRefuse("jpeg_table");
+        acScan(b, end, stop, c, table, mode === "ac_refine", ss, se, al, restart, n, work);
+      } else if (mode !== "skip") {
         // Each component's DC scans in T.81's order, each at most once: one
         // sequential scan, or a first scan then refinements whose Ah is the
         // last Al (so Al falls each time). Repeated scans would otherwise
@@ -1402,11 +1495,13 @@ export function decodeJpegDc(b: Uint8Array): { width: number; height: number; da
             const q = quant[s.c.tq];
             if (q === undefined) dcRefuse("jpeg_table");
             s.c.q0 = q;
+            s.c.qt = tables[s.c.tq];
+            if (n > 1 && s.c.qt === undefined) dcRefuse("jpeg_table");
           }
           if (mode !== "dc_refine" && s.dcTable === undefined) dcRefuse("jpeg_table");
           if (mode === "sequential" && s.acTable === undefined) dcRefuse("jpeg_table");
         }
-        dcScan(b, end, stop, scan, mode, al, restart, mcusX, mcusY);
+        dcScan(b, end, stop, scan, mode, al, restart, mcusX, mcusY, n);
       }
       i = stop;
       continue;
@@ -1414,25 +1509,22 @@ export function decodeJpegDc(b: Uint8Array): { width: number; height: number; da
     i = end;
   }
   if (components === undefined) dcRefuse("jpeg_marker");
-  return dcPixels(components, width, height, maxH, maxV, adobe);
+  // A progressive file's blocks are whole only now: their samples from the terms kept.
+  if (progressive && n > 1) progressiveSamples(components, n);
+  return dcPixels(components, width, height, maxH, maxV, adobe, n);
 }
 
-/** Reads one scan's DC terms (and, for a sequential scan, steps over its AC terms). */
-function dcScan(
+/** The bit reader of one scan's entropy-coded data, `start` to `stop` (strict: see `decodeJpegDc`). */
+function jpegBitReader(
   b: Uint8Array,
   start: number,
   stop: number,
-  scan: readonly {
-    c: DcComponent;
-    dcTable: DcHuffman | undefined;
-    acTable: DcHuffman | undefined;
-  }[],
-  mode: "sequential" | "dc_first" | "dc_refine",
-  al: number,
-  restart: number,
-  mcusX: number,
-  mcusY: number,
-): void {
+): {
+  bit: () => number;
+  bits: (count: number) => number;
+  symbol: (t: DcHuffman) => number;
+  restartAt: () => void;
+} {
   let pos = start;
   let byte = 0;
   let left = 0;
@@ -1452,9 +1544,9 @@ function dcScan(
     left--;
     return (byte >> left) & 1;
   };
-  const bits = (n: number): number => {
+  const bits = (count: number): number => {
     let v = 0;
-    for (let k = 0; k < n; k++) v = (v << 1) | bit();
+    for (let k = 0; k < count; k++) v = (v << 1) | bit();
     return v;
   };
   const symbol = (t: DcHuffman): number => {
@@ -1468,6 +1560,37 @@ function dcScan(
     if (at >= t.values.length) dcRefuse("jpeg_data");
     return t.values[at] ?? 0;
   };
+  // Byte-aligned, then a restart marker, which is stepped over.
+  const restartAt = (): void => {
+    left = 0;
+    const next = b[pos + 1] ?? 0;
+    if (pos + 1 >= stop || b[pos] !== 0xff || next < 0xd0 || next > 0xd7) dcRefuse("jpeg_data");
+    pos += 2;
+  };
+  return { bit, bits, symbol, restartAt };
+}
+
+/** Reads one scan's DC terms (and, for a sequential scan, steps over its AC terms). */
+function dcScan(
+  b: Uint8Array,
+  start: number,
+  stop: number,
+  scan: readonly {
+    c: DcComponent;
+    dcTable: DcHuffman | undefined;
+    acTable: DcHuffman | undefined;
+  }[],
+  mode: "sequential" | "dc_first" | "dc_refine",
+  al: number,
+  restart: number,
+  mcusX: number,
+  mcusY: number,
+  n = 1,
+): void {
+  // A scaled decode (T-074b1): each block's lowest n × n terms, dequantized.
+  const kept = new Float64Array(n * n);
+  const idct = n > 1 ? reducedIdct(n) : undefined;
+  const { bit, bits, symbol, restartAt } = jpegBitReader(b, start, stop);
   const diff = (t: DcHuffman | undefined): number => {
     const s = symbol(t ?? dcRefuse("jpeg_table"));
     // Difference categories run to 11 for 8-bit samples (T.81 F.1.2.1.1).
@@ -1489,6 +1612,11 @@ function dcScan(
     c.dc[at] = mode === "dc_first" ? c.pred * (1 << al) : c.pred;
     if (mode !== "sequential") return;
     const ac = s.acTable ?? dcRefuse("jpeg_table");
+    const qt = c.qt;
+    if (idct !== undefined) {
+      kept.fill(0);
+      kept[0] = c.pred * (qt?.[0] ?? 0);
+    }
     for (let k = 1; k < 64;) {
       const rs = symbol(ac);
       const run = rs >> 4;
@@ -1502,8 +1630,24 @@ function dcScan(
       if (size > 10) dcRefuse("jpeg_data");
       k += run;
       if (k > 63) dcRefuse("jpeg_data");
-      bits(size);
+      const v = bits(size);
+      if (idct !== undefined) {
+        // Kept only when its frequencies are among the lowest n of each direction.
+        const natural = JPEG_NATURAL_ORDER[k] ?? 0;
+        const u = natural & 7;
+        const w = natural >> 3;
+        if (u < n && w < n) {
+          const value = v < 1 << (size - 1) ? v - (1 << size) + 1 : v;
+          kept[w * n + u] = value * (qt?.[k] ?? 0);
+        }
+      }
       k++;
+    }
+    if (idct !== undefined) {
+      // The block's n × n samples, where block `at` sits in the component's plane.
+      const bx = at % c.paddedW;
+      const by = Math.floor(at / c.paddedW);
+      idct(kept, c.samples, by * n * (c.paddedW * n) + bx * n, c.paddedW * n);
     }
   };
   // A scan of one component covers that component's own blocks, one an
@@ -1516,10 +1660,7 @@ function dcScan(
   for (let m = 0; m < total; m++) {
     if (restart > 0 && m > 0 && m % restart === 0) {
       // Byte-aligned, then a restart marker; predictions start again.
-      left = 0;
-      const next = b[pos + 1] ?? 0;
-      if (b[pos] !== 0xff || next < 0xd0 || next > 0xd7) dcRefuse("jpeg_data");
-      pos += 2;
+      restartAt();
       for (const s of scan) s.c.pred = 0;
     }
     if (single) {
@@ -1539,7 +1680,300 @@ function dcScan(
   }
 }
 
+/**
+ * The most steps the AC scans of one progressive file may take (T-074b2):
+ * a step is a block a scan visits, plus a coefficient it passes or reads
+ * there. A real file stays far below (libjpeg's default ten scans take
+ * about 150 a block; a 50-megapixel 4:4:4 photograph some 350 million),
+ * but a file of a thousand scans over every block, each of a few bytes
+ * (an EOB run of thousands of blocks costs a few bits), would take
+ * minutes. Past it the file is refused (`jpeg_work`), within seconds.
+ */
+export const JPEG_AC_WORK_LIMIT = 2 ** 29;
+
+/** One progressive AC scan of one component, at a scale (T-074b2). */
+function acScan(
+  b: Uint8Array,
+  start: number,
+  stop: number,
+  c: DcComponent,
+  table: DcHuffman,
+  refine: boolean,
+  ss: number,
+  se: number,
+  al: number,
+  restart: number,
+  n: number,
+  work: { used: number; limit: number },
+): void {
+  const { bit, bits, symbol, restartAt } = jpegBitReader(b, start, stop);
+  const nn = n * n;
+  const p1 = 1 << al;
+  const m1 = -p1;
+  // The band as the two words of the history's bits.
+  let bandLo = 0;
+  let bandHi = 0;
+  for (let k = ss; k <= se; k++) {
+    if (k < 32) bandLo |= 1 << k;
+    else bandHi |= 1 << (k - 32);
+  }
+  /** Where zig-zag index `k` of block `at` is kept in `coef`, or -1 when its frequency is above the lowest n. */
+  const slot = (at: number, k: number): number => {
+    const natural = JPEG_NATURAL_ORDER[k] ?? 0;
+    const u = natural & 7;
+    const w = natural >> 3;
+    return u < n && w < n ? at * nn + w * n + u : -1;
+  };
+  const isSeen = (at: number, k: number): boolean =>
+    (((c.seen[at * 2 + (k >> 5)] ?? 0) >>> (k & 31)) & 1) === 1;
+  // The terms nonzero in this scan's band, in all blocks (new ones are made in the band only).
+  let bandCount = 0;
+  for (let k = ss; k <= se; k++) bandCount += c.acCount[k] ?? 0;
+  const mark = (at: number, k: number): void => {
+    c.seen[at * 2 + (k >> 5)] = (c.seen[at * 2 + (k >> 5)] ?? 0) | (1 << (k & 31));
+    c.acCount[k] = (c.acCount[k] ?? 0) + 1;
+    bandCount++;
+  };
+  /** A refinement's correction bit for a term that is already nonzero (T.81 G.1.2.3). */
+  const correct = (at: number, k: number): void => {
+    if (bit() === 0) return;
+    const i = slot(at, k);
+    if (i < 0) return;
+    const v = c.coef[i] ?? 0;
+    if ((v & p1) === 0) c.coef[i] = v >= 0 ? v + p1 : v + m1;
+  };
+  let eobrun = 0;
+  const firstBlock = (at: number): void => {
+    if (eobrun > 0) {
+      eobrun--;
+      work.used += 1;
+      return;
+    }
+    let k = ss;
+    for (; k <= se; k++) {
+      const rs = symbol(table);
+      const run = rs >> 4;
+      const size = rs & 0x0f;
+      if (size !== 0) {
+        k += run;
+        // A term past the band's end is a broken file (libjpeg writes past its block).
+        if (k > se) dcRefuse("jpeg_data");
+        // AC magnitudes run to 10 bits for 8-bit samples (T.81 F.1.2.2.1).
+        if (size > 10) dcRefuse("jpeg_data");
+        const v = bits(size);
+        const value = v < 1 << (size - 1) ? v - (1 << size) + 1 : v;
+        mark(at, k);
+        const i = slot(at, k);
+        if (i >= 0) c.coef[i] = value * p1;
+      } else if (run === 15) {
+        k += 15; // ZRL: sixteen zeros
+      } else {
+        // An EOB run: this block's end and the next blocks'.
+        eobrun = (1 << run) - 1;
+        if (run > 0) eobrun += bits(run);
+        break;
+      }
+    }
+    work.used += 1 + (Math.min(k, se + 1) - ss);
+  };
+  const refineBlock = (at: number): void => {
+    let k = ss;
+    if (eobrun === 0) {
+      for (; k <= se; k++) {
+        const rs = symbol(table);
+        let run = rs >> 4;
+        const size = rs & 0x0f;
+        let value = 0;
+        if (size !== 0) {
+          // A refinement's new term is always +1 or -1 at this bit.
+          if (size !== 1) dcRefuse("jpeg_data");
+          value = bit() === 1 ? p1 : m1;
+        } else if (run !== 15) {
+          eobrun = 1 << run;
+          if (run > 0) eobrun += bits(run);
+          break; // the band's end for this block and the blocks the run covers
+        }
+        // Past the terms already nonzero (each with its correction bit) and
+        // `run` still-zero ones, to where the new term, or the 16th zero of
+        // a ZRL, goes.
+        do {
+          if (isSeen(at, k)) {
+            correct(at, k);
+          } else if (--run < 0) {
+            break;
+          }
+          k++;
+        } while (k <= se);
+        if (value !== 0) {
+          if (k > se) dcRefuse("jpeg_data");
+          mark(at, k);
+          const i = slot(at, k);
+          if (i >= 0) c.coef[i] = value;
+        }
+      }
+    }
+    if (eobrun > 0) {
+      // The rest of the band: only the terms already nonzero have a bit.
+      const lo = (c.seen[at * 2] ?? 0) & bandLo;
+      const hi = (c.seen[at * 2 + 1] ?? 0) & bandHi;
+      for (let w = 0; w < 2; w++) {
+        let m = w === 0 ? lo : hi;
+        while (m !== 0) {
+          const low = m & -m;
+          const index = 31 - Math.clz32(low);
+          m ^= low;
+          const kk = w * 32 + index;
+          // From the point the block reached: terms before `k` were passed already.
+          if (kk >= k) correct(at, kk);
+        }
+      }
+      eobrun--;
+    }
+    work.used += 1 + (Math.min(k, se + 1) - ss);
+  };
+  const block = refine ? refineBlock : firstBlock;
+  // One component's AC scan covers that component's own blocks, one an MCU.
+  const total = c.blocksW * c.blocksH;
+  let m = 0;
+  while (m < total) {
+    if (restart > 0 && m > 0 && m % restart === 0) {
+      restartAt();
+      eobrun = 0;
+    }
+    if (work.used > work.limit) dcRefuse("jpeg_work");
+    if (eobrun > 0 && (!refine || bandCount === 0)) {
+      // An EOB run over blocks with nothing to read (a first scan's, or a
+      // refinement's with no term of the band nonzero anywhere): over them
+      // at once, to the run's end or the next restart marker.
+      let span = Math.min(eobrun, total - m);
+      if (restart > 0) span = Math.min(span, restart - (m % restart));
+      eobrun -= span;
+      m += span;
+      work.used += 1;
+      continue;
+    }
+    let row = Math.floor(m / c.blocksW);
+    let col = m % c.blocksW;
+    if (eobrun > 0) {
+      // A refinement's EOB run over blocks that have none of the band's
+      // terms nonzero: past them at once (a few steps each), to the first
+      // that has one, the run's end or the next restart marker.
+      let span = Math.min(eobrun, total - m);
+      if (restart > 0) span = Math.min(span, restart - (m % restart));
+      let skipped = 0;
+      while (skipped < span) {
+        const at = row * c.paddedW + col;
+        if (((c.seen[at * 2] ?? 0) & bandLo) !== 0 || ((c.seen[at * 2 + 1] ?? 0) & bandHi) !== 0)
+          break;
+        skipped++;
+        if (++col === c.blocksW) {
+          col = 0;
+          row++;
+        }
+      }
+      if (skipped > 0) {
+        eobrun -= skipped;
+        m += skipped;
+        work.used += (skipped >> 1) + 1;
+        continue;
+      }
+    }
+    block(row * c.paddedW + col);
+    m++;
+  }
+}
+
+/**
+ * The samples of a scaled progressive decode (T-074b2): every block's DC
+ * term and the lowest terms kept, dequantized, through the reduced inverse
+ * DCT (as `dcScan` does for each block of a baseline scan).
+ */
+function progressiveSamples(components: readonly DcComponent[], n: number): void {
+  const nn = n * n;
+  const kept = new Float64Array(nn);
+  const idct = reducedIdct(n);
+  for (const c of components) {
+    const qt = c.qt;
+    if (c.q0 < 0 || qt === undefined) continue;
+    const blocks = c.paddedW * c.paddedH;
+    for (let at = 0; at < blocks; at++) {
+      kept[0] = (c.dc[at] ?? 0) * (qt[0] ?? 0);
+      for (let w = 0; w < n; w++) {
+        for (let u = 0; u < n; u++) {
+          if (w === 0 && u === 0) continue;
+          kept[w * n + u] =
+            (c.coef[at * nn + w * n + u] ?? 0) * (qt[JPEG_ZIGZAG_OF[w * 8 + u] ?? 0] ?? 0);
+        }
+      }
+      const bx = at % c.paddedW;
+      const by = Math.floor(at / c.paddedW);
+      idct(kept, c.samples, by * n * (c.paddedW * n) + bx * n, c.paddedW * n);
+    }
+  }
+}
+
 const clamp8 = (v: number): number => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
+
+/**
+ * The scales a large JPEG may be decoded at, as the divisor of each side
+ * (T-074a's 1/8; T-074b1's 1/4 and 1/2 for baseline and extended files).
+ */
+export const JPEG_SCALES: readonly number[] = Object.freeze([8, 4, 2]);
+
+/** Zig-zag index to natural (row-major) index (ITU T.81 figure A.6). */
+const JPEG_NATURAL_ORDER = Uint8Array.from([
+  0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
+  13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52,
+  45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
+]);
+
+/** Natural (row-major) index to zig-zag index: the inverse of `JPEG_NATURAL_ORDER`. */
+const JPEG_ZIGZAG_OF = (() => {
+  const inverse = new Uint8Array(64);
+  JPEG_NATURAL_ORDER.forEach((natural, zigzag) => {
+    inverse[natural] = zigzag;
+  });
+  return inverse;
+})();
+
+/**
+ * An n-point inverse DCT of a block's lowest n × n terms (T-074b1), as
+ * libjpeg's reduced decodes (`jidctred.c`) make it: the 8-point inverse DCT
+ * (T.81 A.3.3) sampled at the centre of each group of 8/n samples, which is
+ * the n-point inverse DCT with the 8-point one's scaling,
+ * `C(u)/2 · cos((2x+1)uπ/2n)`. With only the DC term it gives DC/8 at every
+ * sample, as the 1/8 decode does. The result is level-shifted (+128),
+ * rounded and clamped into `out` at `at`, `stride` a line.
+ */
+function reducedIdct(
+  n: number,
+): (coefficients: Float64Array, out: Uint8Array, at: number, stride: number) => void {
+  const basis = new Float64Array(n * n);
+  for (let x = 0; x < n; x++) {
+    for (let u = 0; u < n; u++) {
+      const cu = u === 0 ? Math.SQRT1_2 : 1;
+      basis[x * n + u] = (cu / 2) * Math.cos(((2 * x + 1) * u * Math.PI) / (2 * n));
+    }
+  }
+  const rows = new Float64Array(n * n);
+  return (coefficients, out, at, stride) => {
+    // Along each line of frequencies (v), then down each column (x).
+    for (let v = 0; v < n; v++) {
+      for (let x = 0; x < n; x++) {
+        let sum = 0;
+        for (let u = 0; u < n; u++) sum += (basis[x * n + u] ?? 0) * (coefficients[v * n + u] ?? 0);
+        rows[v * n + x] = sum;
+      }
+    }
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        let sum = 0;
+        for (let v = 0; v < n; v++) sum += (basis[y * n + v] ?? 0) * (rows[v * n + x] ?? 0);
+        out[at + y * stride + x] = clamp8(sum + 128);
+      }
+    }
+  };
+}
 
 /**
  * The image at 1/8, RGBA: each output pixel is one luma block (the DC
@@ -1555,10 +1989,11 @@ function dcPixels(
   maxH: number,
   maxV: number,
   adobe: number | undefined,
+  n = 1,
 ): { width: number; height: number; data: Uint8Array } {
   if (components.length === 4 && adobe === undefined) dcRefuse("jpeg_header");
-  const outW = Math.ceil(width / JPEG_DC_SCALE);
-  const outH = Math.ceil(height / JPEG_DC_SCALE);
+  const outW = Math.ceil((width * n) / 8);
+  const outH = Math.ceil((height * n) / 8);
   const out = new Uint8Array(outW * outH * 4);
   const sample = new Float64Array(4);
   for (let y = 0; y < outH; y++) {
@@ -1568,6 +2003,12 @@ function dcPixels(
         if (c === undefined) continue;
         const bx = Math.floor((x * c.h) / maxH);
         const by = Math.floor((y * c.v) / maxV);
+        if (n > 1) {
+          // A scaled decode's own samples (T-074b1); a component no scan
+          // covered is mid-grey, as at 1/8 below.
+          sample[k] = c.q0 < 0 ? 128 : (c.samples[by * c.paddedW * n + bx] ?? 0);
+          continue;
+        }
         const q0 = c.q0 < 0 ? 0 : c.q0;
         sample[k] = clamp8(((c.dc[by * c.paddedW + bx] ?? 0) * q0) / 8 + 128);
       }
@@ -1621,16 +2062,46 @@ const JPEG_DC_FIXED_BYTES = 40 * 1024 * 1024;
  * of every component (whole MCUs), then the RGBA image at 1/8 and its
  * scaling, and the fixed part; the inputs are counted by the caller.
  */
-function jpegDcBytes(layout: JpegLayout): number {
+function jpegDcBytes(layout: JpegLayout, scale: number = JPEG_DC_SCALE): number {
   const { width, height, components } = layout;
   const maxH = Math.max(...components.map((c) => c.h));
   const maxV = Math.max(...components.map((c) => c.v));
   const mcusX = Math.ceil(width / 8 / maxH);
   const mcusY = Math.ceil(height / 8 / maxV);
+  // At 1/4 and 1/2 (T-074b1), each block's samples too: (8/scale)² bytes.
+  const n = 8 / scale;
+  const samples = n > 1 ? n * n : 0;
+  // A progressive file's kept AC terms (4 bytes each) and its nonzero
+  // history (8 bytes) a block as well (T-074b2).
+  const terms = n > 1 && layout.progressive === true ? 4 * n * n + 8 : 0;
   let bytes = JPEG_DC_FIXED_BYTES;
-  for (const c of components) bytes += mcusX * c.h * mcusY * c.v * 4;
-  const pixels = Math.ceil(width / JPEG_DC_SCALE) * Math.ceil(height / JPEG_DC_SCALE);
+  for (const c of components) bytes += mcusX * c.h * mcusY * c.v * (4 + samples + terms);
+  const pixels = Math.ceil(width / scale) * Math.ceil(height / scale);
   return bytes + pixels * (4 + SCALE_BYTES_PER_PIXEL);
+}
+
+/**
+ * The long side a JPEG too large to decode whole is decoded to at least,
+ * when it can be (T-074b1): the medium thumbnail's box, so it is never
+ * smaller than the box only because it was decoded at 1/8.
+ */
+export const JPEG_SCALED_MIN_SIDE = 480;
+
+/**
+ * The scales to try for a JPEG too large to decode whole, best first
+ * (T-074b1): the smallest decode whose long side still reaches
+ * `JPEG_SCALED_MIN_SIDE` (or 1/2, the largest, when none does), then the
+ * smaller ones, cheaper, if the budget can't take it. Baseline, extended
+ * and (T-074b2) progressive files alike; a progressive file costs more a
+ * block (its kept terms and history), so it more often falls back to 1/8.
+ */
+function jpegScalesFor(layout: JpegLayout): readonly number[] {
+  const side = Math.max(layout.width, layout.height);
+  const best =
+    JPEG_SCALES.find((s) => Math.ceil(side / s) >= JPEG_SCALED_MIN_SIDE) ??
+    JPEG_SCALES[JPEG_SCALES.length - 1] ??
+    JPEG_DC_SCALE;
+  return JPEG_SCALES.filter((s) => s >= best).sort((a, b) => a - b);
 }
 
 /** How much of a file's start the server reads before handing it to the decoder process (64 KiB). */
@@ -1667,9 +2138,18 @@ export function precheckThumbnail(format: string, head: Uint8Array, limits: Imag
  * and returns what decoding it will cost; throws `ImageRefused` otherwise.
  * It reads the whole file (a VP8L stream's sub-images included), so it
  * runs in the decoder process only (review of T-072, B2): the server
- * checks just the header (`precheckThumbnail`).
+ * checks just the header (`precheckThumbnail`). `scales` (T-074b3) are the
+ * only scales a JPEG too large to decode whole may be decoded at, best
+ * first (a region's: `regionScales`), instead of the thumbnail's choice;
+ * `extraBytes` is what the caller needs beyond the decode.
  */
-export function planDecode(format: string, bytes: Uint8Array, limits: ImageLimits): DecodePlan {
+export function planDecode(
+  format: string,
+  bytes: Uint8Array,
+  limits: ImageLimits,
+  scales?: readonly number[],
+  extraBytes = 0,
+): DecodePlan {
   if (!THUMBNAIL_TYPES.has(format)) throw new ImageRefused("format");
   let width: number;
   let height: number;
@@ -1746,12 +2226,16 @@ export function planDecode(format: string, bytes: Uint8Array, limits: ImageLimit
     Math.ceil((width * height * perPixel + extra + bytes.length) * PLAN_MARGIN);
   // The cheap estimate first: past the budget, nothing more is read.
   if (plan() > DECODE_BUDGET_BYTES) {
-    // A JPEG too large to decode whole is decoded from its DC terms, at
-    // 1/8 (T-074a): the input, its rebuilt copy and the DC decode.
+    // A JPEG too large to decode whole is decoded at a scale (T-074a: its
+    // DC terms at 1/8; T-074b1: a baseline file's lowest terms at 1/4 or
+    // 1/2): the input, its rebuilt copy and the scaled decode.
     if (jpegLayout !== undefined && jpegLayout.components.length !== 2) {
-      const scaled = Math.ceil((3 * bytes.length + jpegDcBytes(jpegLayout)) * PLAN_MARGIN);
-      if (scaled <= DECODE_BUDGET_BYTES) {
-        return { width, height, bytes: scaled, scale: JPEG_DC_SCALE };
+      for (const scale of scales ?? jpegScalesFor(jpegLayout)) {
+        // A region's output and its encoding (`extraBytes`) come on top (T-074b3).
+        const scaled = Math.ceil(
+          (3 * bytes.length + jpegDcBytes(jpegLayout, scale) + extraBytes) * PLAN_MARGIN,
+        );
+        if (scaled <= DECODE_BUDGET_BYTES) return { width, height, bytes: scaled, scale };
       }
     }
     throw new ImageRefused("too_large");
@@ -2018,9 +2502,12 @@ export async function decodeAny(
   bytes: Uint8Array,
   limits: ImageLimits,
   check: DecodeCheck = "planned",
-  scaled = true,
+  scales?: readonly number[],
+  extraBytes = 0,
 ): Promise<Rgba> {
-  if (format !== "image/webp") return decodeImage(format, bytes, limits, check, scaled);
+  if (format !== "image/webp") {
+    return decodeImage(format, bytes, limits, check, scales, extraBytes);
+  }
   const plan = check === "planned" ? planDecode(format, bytes, limits) : undefined;
   const body = check === "planned" ? walkWebp(bytes).body : bytes;
   let image: ReturnType<WebpDecode>;
@@ -2052,10 +2539,12 @@ export function decodeImage(
   bytes: Uint8Array,
   limits: ImageLimits,
   check: DecodeCheck = "planned",
-  scaled = true,
+  scales?: readonly number[],
+  extraBytes = 0,
 ): Rgba {
   if (format === "image/webp") throw new ImageRefused("format");
-  const size = check === "planned" ? planDecode(format, bytes, limits) : undefined;
+  const size =
+    check === "planned" ? planDecode(format, bytes, limits, scales, extraBytes) : undefined;
   const same = (width: number, height: number): boolean =>
     size === undefined || (width === size.width && height === size.height);
   try {
@@ -2064,18 +2553,17 @@ export function decodeImage(
       // the segments walked, each exactly as long as what it reads.
       const canonical = check === "planned" ? walkJpeg(bytes, true, true).canonical : undefined;
       if (check === "planned" && canonical === undefined) throw new ImageRefused("jpeg_marker");
-      // A region is in the full image's coordinates: no scaled decode for it.
-      if (size?.scale !== undefined && !scaled) throw new ImageRefused("too_large");
-      if (size?.scale === JPEG_DC_SCALE && canonical !== undefined) {
-        // Too large to decode whole: its DC terms, at 1/8 (T-074a).
-        const small = decodeJpegDc(canonical);
+      if (size?.scale !== undefined && canonical !== undefined) {
+        // Too large to decode whole: at 1/8 from its DC terms (T-074a), or
+        // at 1/4 or 1/2 from its lowest terms (T-074b1).
+        const small = decodeJpegDc(canonical, size.scale);
         if (
-          small.width !== Math.ceil(size.width / JPEG_DC_SCALE) ||
-          small.height !== Math.ceil(size.height / JPEG_DC_SCALE)
+          small.width !== Math.ceil(size.width / size.scale) ||
+          small.height !== Math.ceil(size.height / size.scale)
         ) {
           throw new ImageRefused("jpeg_header");
         }
-        return small;
+        return { ...small, scale: size.scale, fullWidth: size.width, fullHeight: size.height };
       }
       const input = canonical ?? bytes;
       const image = jpeg.decode(input, {
@@ -2296,6 +2784,74 @@ function reduceRegion(image: Rgba, job: RegionJob, kx: number, ky: number): Rgba
 }
 
 /**
+ * The scales a region of a JPEG too large to decode whole may be read at
+ * (T-074b3): those of `JPEG_SCALES` that leave at least the output's size
+ * on each side of the region (so the scaled decode is never upscaled, as
+ * the region never is), cheapest first. A region asked for at or above half
+ * its size has none: the full-size decode it needs doesn't fit, as before.
+ */
+export function regionScales(job: RegionJob): readonly number[] {
+  if (!wholeNumber(job.w, 1, THUMBNAIL_LIMITS.maxSide)) return [];
+  if (!wholeNumber(job.h, 1, THUMBNAIL_LIMITS.maxSide)) return [];
+  const ratio = Math.min(job.w / job.width, job.h / job.height);
+  return JPEG_SCALES.filter((scale) => scale <= ratio);
+}
+
+/** What a region's output and its encoding cost beyond the decode: 16 bytes a pixel, counted in the plan of a scaled decode. */
+const REGION_OUTPUT_BYTES_PER_PIXEL = 16;
+
+/**
+ * The box `x`, `y`, `w`, `h` (fractions of a pixel, in `image`'s own
+ * coordinates) averaged into `width` × `height` pixels, each the area-
+ * weighted mean of the pixels its share of the box covers, so a region cut
+ * from a scaled decode lands where it does in the full image (T-074b3: its
+ * edges fall between the scaled samples, not on them). The box is at least
+ * the output's size each way, and read only inside the image.
+ */
+function resampleBox(
+  image: Rgba,
+  box: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },
+  width: number,
+  height: number,
+): Rgba {
+  const out = new Uint8Array(width * height * 4);
+  const fw = box.w / width;
+  const fh = box.h / height;
+  const src = image.data;
+  const sums = new Float64Array(4);
+  for (let oy = 0; oy < height; oy++) {
+    const ya = box.y + oy * fh;
+    const yb = ya + fh;
+    const iy1 = Math.min(Math.ceil(yb), image.height);
+    for (let ox = 0; ox < width; ox++) {
+      const xa = box.x + ox * fw;
+      const xb = xa + fw;
+      const ix1 = Math.min(Math.ceil(xb), image.width);
+      sums.fill(0);
+      let weight = 0;
+      for (let y = Math.floor(ya); y < iy1; y++) {
+        const wy = Math.min(y + 1, yb) - Math.max(y, ya);
+        if (wy <= 0) continue;
+        for (let x = Math.floor(xa); x < ix1; x++) {
+          const wx = Math.min(x + 1, xb) - Math.max(x, xa);
+          if (wx <= 0) continue;
+          const w = wx * wy;
+          const i = (y * image.width + x) * 4;
+          sums[0] = (sums[0] ?? 0) + w * (src[i] ?? 0);
+          sums[1] = (sums[1] ?? 0) + w * (src[i + 1] ?? 0);
+          sums[2] = (sums[2] ?? 0) + w * (src[i + 2] ?? 0);
+          sums[3] = (sums[3] ?? 0) + w * (src[i + 3] ?? 0);
+          weight += w;
+        }
+      }
+      const o = (oy * width + ox) * 4;
+      for (let c = 0; c < 4; c++) out[o + c] = weight > 0 ? Math.round((sums[c] ?? 0) / weight) : 0;
+    }
+  }
+  return { width, height, data: out };
+}
+
+/**
  * A region of an image, scaled down (never up) to exactly the job's size,
  * as JPEG bytes (IIIF Image API, T-058c2, D-136). The job is checked
  * against the decoded image here, whatever the caller checked: whole
@@ -2303,6 +2859,12 @@ function reduceRegion(image: Rgba, job: RegionJob, kx: number, ky: number): Rgba
  * the region's and `REGION_OUTPUT_LIMITS`; anything else is
  * `ImageRefused("bad_region")`. Memory: the decode (planned, as a
  * thumbnail's), then at most twice the output size on each side.
+ *
+ * A JPEG too large to decode whole (T-074b3) is decoded at the coarsest
+ * scale that still leaves the output's size (`regionScales`: 1/2, 1/4 or
+ * 1/8), and the region, whose coordinates are the full image's, is cut from
+ * that decode through the scale factor (`resampleBox`): a region asked for
+ * at half its size or more still has no rendering (`too_large`).
  */
 export async function renderRegion(
   format: string,
@@ -2317,18 +2879,35 @@ export async function renderRegion(
   ) {
     throw new ImageRefused("bad_region");
   }
-  // Never the 1/8 decode of a large JPEG (T-074a): the job's coordinates
-  // are the full image's, so its region would be another part of it.
-  const image = flatten(await decodeAny(format, bytes, THUMBNAIL_LIMITS, check, false));
+  const image = flatten(
+    await decodeAny(
+      format,
+      bytes,
+      THUMBNAIL_LIMITS,
+      check,
+      regionScales(job),
+      REGION_OUTPUT_BYTES_PER_PIXEL * job.width * job.height,
+    ),
+  );
+  // The job is in the full image's coordinates, whatever the decode's scale.
+  const fullWidth = image.fullWidth ?? image.width;
+  const fullHeight = image.fullHeight ?? image.height;
   if (
-    !wholeNumber(job.x, 0, image.width - 1) ||
-    !wholeNumber(job.y, 0, image.height - 1) ||
-    !wholeNumber(job.w, 1, image.width - job.x) ||
-    !wholeNumber(job.h, 1, image.height - job.y) ||
+    !wholeNumber(job.x, 0, fullWidth - 1) ||
+    !wholeNumber(job.y, 0, fullHeight - 1) ||
+    !wholeNumber(job.w, 1, fullWidth - job.x) ||
+    !wholeNumber(job.h, 1, fullHeight - job.y) ||
     job.width > job.w ||
     job.height > job.h
   ) {
     throw new ImageRefused("bad_region");
+  }
+  const scale = image.scale ?? 1;
+  if (scale > 1) {
+    // `regionScales` kept the scaled region at least the output's size.
+    const box = { x: job.x / scale, y: job.y / scale, w: job.w / scale, h: job.h / scale };
+    if (box.w < job.width || box.h < job.height) throw new ImageRefused("too_large");
+    return jpeg.encode(resampleBox(image, box, job.width, job.height), QUALITY).data;
   }
   const { kx, ky } = regionBlocks(job);
   const reduced = reduceRegion(image, job, kx, ky);

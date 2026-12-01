@@ -27,7 +27,12 @@ import {
   Sql,
 } from "@oculus/db";
 import { runDesktop } from "./desktop-cli.js";
-import { READER_ONLY_FAILED, SETUP_LOCK, runDesktopDatabase } from "./desktop-database-cli.js";
+import {
+  READER_ONLY_FAILED,
+  SETUP_LOCK,
+  runDesktopDatabase,
+  sameServer,
+} from "./desktop-database-cli.js";
 import {
   addPgpassEntries,
   addressFor,
@@ -308,7 +313,9 @@ describe("npm run desktop:database, then npm run desktop", () => {
       body: JSON.stringify({ email: "root@example.org", password: ACCOUNT_PASSWORD }),
     });
     expect(reply.status).toBe(200);
-    expect(((await reply.json()) as { next?: string }).next).toBe("set_up");
+    // T-105b (D-216): desktop:database marked the database, so the launcher
+    // signs someone with no set-up in without a code (it was "set_up").
+    expect(((await reply.json()) as { next?: string }).next).toBe("desktop");
     // The site's public side (T-071): its own port on 127.0.0.1, as localhost.
     const line = out.find((l) => l.startsWith('Public site "Invented Archive": ')) ?? "";
     const publicAddress = line.slice('Public site "Invented Archive": '.length);
@@ -621,6 +628,76 @@ describe("npm run desktop:database, then npm run desktop", () => {
     ).toBe(0);
     expect(none.asked).toEqual([]);
   });
+
+  it("refuses to add the reader when the admin address and the owner's are different servers (S-116)", async () => {
+    const n = names("twoservers");
+    expect(
+      await runDesktopDatabase({
+        env: env(),
+        ask: answers([ADMIN_PASSWORD, ACCOUNT_PASSWORD, ACCOUNT_PASSWORD]).ask,
+        out: () => undefined,
+        err: () => undefined,
+        names: n,
+      }),
+    ).toBe(0);
+    const file = join(folder, "desktop.json");
+    const settings = JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
+    // As an earlier version left it: no publicDatabaseUrl.
+    const older: Record<string, string> = { ...settings };
+    delete older.publicDatabaseUrl;
+    writeFileSync(file, JSON.stringify(older));
+    process.env.PGPASSFILE = join(folder, "pgpass");
+
+    const adminUrl = new URL(server.url);
+    adminUrl.password = encodeURIComponent(ADMIN_PASSWORD);
+    const admin = openDatabase(adminUrl.href, { max: 1 });
+    try {
+      expect(await sameServer(admin, String(settings.ownerDatabaseUrl))).toBe(true);
+      expect(await sameServer(admin, "postgresql://nobody@127.0.0.1:1/nothing")).toBe(false);
+    } finally {
+      await admin.close();
+    }
+
+    // A second, separate server as the admin address.
+    const helper = (await import(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "..",
+        "..",
+        "..",
+        "scripts",
+        "test-database.mjs",
+      )
+    )) as {
+      findPostgresBin: () => string | undefined;
+      startTestDatabase: (o: { bin: string; log: () => void; password: string }) => {
+        url: string;
+        stop: () => void;
+      };
+    };
+    const other = helper.startTestDatabase({
+      bin: helper.findPostgresBin() ?? "",
+      log: () => undefined,
+      password: ADMIN_PASSWORD,
+    });
+    try {
+      const lines: string[] = [];
+      const again = answers([ADMIN_PASSWORD]);
+      const code = await runDesktopDatabase({
+        env: env({ OCULUS_DESKTOP_ADMIN_URL: other.url }),
+        ask: again.ask,
+        out: () => undefined,
+        err: (l) => lines.push(l),
+        names: n,
+      });
+      expect(code).toBe(READER_ONLY_FAILED);
+      expect(lines.join("\n")).toContain("different PostgreSQL servers");
+      const kept = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+      expect(kept.publicDatabaseUrl).toBeUndefined();
+    } finally {
+      other.stop();
+    }
+  }, 120_000);
 
   it("takes back the reader it made and granted when saving it fails, exits 5 and calls finished once (T-071)", async () => {
     const n = names("rollback");

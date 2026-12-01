@@ -123,6 +123,19 @@ export interface SiteThemeView {
   readonly unreadableAdjustments?: true;
 }
 
+/**
+ * The site's stored theme is missing or no longer readable (a theme file core
+ * now refuses, or one removed). Answered, not refused, with the stored
+ * version, so a manager can choose another theme and save over it instead of
+ * meeting a server error (point 3 of T-084a2, T-084a2b2).
+ */
+export interface SiteThemeUnreadable {
+  readonly unreadableTheme: true;
+  /** The theme key the site has stored. */
+  readonly themeKey: string;
+  readonly version: number;
+}
+
 export interface ThemeOperations {
   /** The installed themes, for a system manager or anyone who manages a site. */
   listThemes(context: unknown): Promise<ServiceResult<readonly InstalledTheme[]>>;
@@ -143,7 +156,10 @@ export interface ThemeOperations {
     }>
   >;
   /** The site's theme settings, or `null` while it hasn't chosen a theme. */
-  readSiteTheme(context: unknown, siteId: unknown): Promise<ServiceResult<SiteThemeView | null>>;
+  readSiteTheme(
+    context: unknown,
+    siteId: unknown,
+  ): Promise<ServiceResult<SiteThemeView | SiteThemeUnreadable | null>>;
   /** Chooses an installed theme for the site, with the site's own adjustments (`{}` for none). */
   saveSiteTheme(
     context: unknown,
@@ -862,7 +878,7 @@ export function themeOperations(run: Runner): ThemeOperations {
     version: number,
   ): { ok: true; value: SiteThemeView } | { ok: false; problems: readonly ContrastFinding[] } {
     const effective = effectiveTheme(theme, adjustments);
-    const report = contrastReport(effective.colors);
+    const report = contrastReport(effective.colors, theme.header.style);
     if (report.problems.length > 0) return { ok: false, problems: report.problems };
     return {
       ok: true,
@@ -906,7 +922,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (expected === undefined) return BAD_NUMBER("expectedRevision");
         const theme = validateTheme(input);
         if (!theme.ok) return { ok: false, issues: theme.issues };
-        const report = contrastReport(theme.value.colors);
+        const report = contrastReport(theme.value.colors, theme.value.header.style);
         if (expected > 0) {
           // A new version: every site using it, with its adjustments, must still pass.
           const stored = await readTheme(tx, theme.value.key, { lock: "update" });
@@ -927,7 +943,8 @@ export function themeOperations(run: Runner): ThemeOperations {
               theme.value,
               adjustments.ok ? adjustments.value : {},
             ).colors;
-            if (contrastReport(colors).problems.length > 0) failing.push(site.siteId);
+            if (contrastReport(colors, theme.value.header.style).problems.length > 0)
+              failing.push(site.siteId);
           }
           if (failing.length > 0) {
             return refusal(
@@ -961,42 +978,53 @@ export function themeOperations(run: Runner): ThemeOperations {
     },
 
     readSiteTheme(context, siteId) {
-      return run("readSiteTheme", context, async (tx, who) => {
-        const may = await accessOf(tx, who);
-        if (!may.ok) return may;
-        const site = await managedSite(tx, who.organizationId, may.access, siteId);
-        if (!site.ok) return site;
-        const stored = await readSiteTheme(tx, who.organizationId, site.siteId);
-        if (stored === undefined) return { ok: true, value: null };
-        const row = await readTheme(tx, stored.themeKey);
-        const theme = row === undefined ? undefined : checked(row.theme);
-        if (theme === undefined) return UNREADABLE();
-        const read = validateThemeAdjustments(stored.adjustments);
-        // Adjustments core no longer accepts are shown as none, with the
-        // stored version, so the next save can replace them.
-        const adjustments: { ok: true; value: ThemeAdjustments } = read.ok
-          ? read
-          : { ok: true, value: {} };
-        const unreadable = read.ok ? {} : { unreadableAdjustments: true as const };
-        const result = view(theme, adjustments.value, stored.version);
-        // Stored settings that now fail (a check made stricter since) are shown
-        // with their problems as warnings; the next save must fix them.
-        if (!result.ok) {
-          const effective = effectiveTheme(theme, adjustments.value);
-          return {
-            ok: true,
-            value: Object.freeze({
-              themeKey: theme.key,
-              adjustments: adjustments.value,
+      return run(
+        "readSiteTheme",
+        context,
+        async (tx, who): Promise<ServiceResult<SiteThemeView | SiteThemeUnreadable | null>> => {
+          const may = await accessOf(tx, who);
+          if (!may.ok) return may;
+          const site = await managedSite(tx, who.organizationId, may.access, siteId);
+          if (!site.ok) return site;
+          const stored = await readSiteTheme(tx, who.organizationId, site.siteId);
+          if (stored === undefined) return { ok: true, value: null };
+          const row = await readTheme(tx, stored.themeKey);
+          const theme = row === undefined ? undefined : checked(row.theme);
+          if (theme === undefined) {
+            const gone: SiteThemeUnreadable = {
+              unreadableTheme: true,
+              themeKey: stored.themeKey,
               version: stored.version,
-              effective,
-              warnings: Object.freeze([...result.problems]),
-              ...unreadable,
-            }),
-          };
-        }
-        return { ok: true, value: Object.freeze({ ...result.value, ...unreadable }) };
-      });
+            };
+            return { ok: true, value: Object.freeze(gone) };
+          }
+          const read = validateThemeAdjustments(stored.adjustments);
+          // Adjustments core no longer accepts are shown as none, with the
+          // stored version, so the next save can replace them.
+          const adjustments: { ok: true; value: ThemeAdjustments } = read.ok
+            ? read
+            : { ok: true, value: {} };
+          const unreadable = read.ok ? {} : { unreadableAdjustments: true as const };
+          const result = view(theme, adjustments.value, stored.version);
+          // Stored settings that now fail (a check made stricter since) are shown
+          // with their problems as warnings; the next save must fix them.
+          if (!result.ok) {
+            const effective = effectiveTheme(theme, adjustments.value);
+            return {
+              ok: true,
+              value: Object.freeze({
+                themeKey: theme.key,
+                adjustments: adjustments.value,
+                version: stored.version,
+                effective,
+                warnings: Object.freeze([...result.problems]),
+                ...unreadable,
+              }),
+            };
+          }
+          return { ok: true, value: Object.freeze({ ...result.value, ...unreadable }) };
+        },
+      );
     },
 
     saveSiteTheme(context, siteId, settings, options) {

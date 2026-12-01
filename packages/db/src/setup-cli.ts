@@ -39,6 +39,7 @@ import {
 import { migrate, MigrationError } from "./migrate.js";
 import { isKnownTimeZone } from "./organization-time-zone.js";
 import { DATABASE_URL_VARIABLE } from "./migrate-cli.js";
+import type { ExpectedRoles } from "./catalog-fingerprint.js";
 import { grantIdentityRead, identityGrantHint } from "./roles.js";
 import { sql } from "./sql.js";
 
@@ -56,6 +57,16 @@ const ANSWERS = [
 
 /** Where the organization's time zone can be given instead of typed. */
 export const SETUP_TIME_ZONE_VARIABLE = "OCULUS_SETUP_TIME_ZONE";
+
+/**
+ * The writer role `npm run db:grant` was given before setup ran (S-102,
+ * D-205): its grants are then expected. Any other role holding anything in
+ * the database, or this one holding more than the writer's grants, makes
+ * setup refuse.
+ */
+export const SETUP_WRITER_ROLE_VARIABLE = "OCULUS_WRITER_ROLE";
+/** The public sites' reader, if granted before setup (USAGE on `public` only). */
+export const SETUP_READER_ROLE_VARIABLE = "OCULUS_PUBLIC_READER_ROLE";
 /** How many times a time zone Oculus doesn't know is asked for again. */
 const TIME_ZONE_TRIES = 3;
 
@@ -91,6 +102,12 @@ export async function runSetupCli(
      * know it.
      */
     readonly systemTimeZone?: string;
+    /**
+     * The roles granted their rights before setup (S-102): the desktop
+     * passes the writer and reader it made. Without it, the names in
+     * `OCULUS_WRITER_ROLE` and `OCULUS_PUBLIC_READER_ROLE`, if set.
+     */
+    readonly roles?: ExpectedRoles;
   } = {},
 ): Promise<number> {
   const url = env[DATABASE_URL_VARIABLE];
@@ -114,13 +131,27 @@ export async function runSetupCli(
     err(`${DATABASE_URL_VARIABLE} is not a usable postgresql:// URL (its value is not shown).`);
     return 2;
   }
+  const given = (name: string): string | undefined => {
+    const value = env[name]?.trim();
+    return value === undefined || value === "" ? undefined : value;
+  };
+  const writerRole = given(SETUP_WRITER_ROLE_VARIABLE);
+  const readerRole = given(SETUP_READER_ROLE_VARIABLE);
+  const roles: ExpectedRoles = setupOptions.roles ?? {
+    ...(writerRole === undefined ? {} : { writer: writerRole }),
+    ...(readerRole === undefined ? {} : { reader: readerRole }),
+  };
   try {
     // Checked before migrating, so setup never changes a database it refuses.
     let before: "empty" | "set_up" | "other";
     let reason: string | undefined;
     let found: string[] = [];
     try {
-      ({ state: before, reason, found = [] } = await checkBeforeSetup(db));
+      ({
+        state: before,
+        reason,
+        found = [],
+      } = await checkBeforeSetup(db, undefined, undefined, { roles }));
     } catch (error) {
       err(`Setup stopped: could not check the database: ${messageOf(error)}`);
       return 1;
@@ -144,6 +175,11 @@ export async function runSetupCli(
       );
       // Names only (S-055): what in `public` this release's migrations don't make.
       if (found.length > 0) err(describeFound(found));
+      if (found.some((f) => f.startsWith("granted to ")) && setupOptions.roles === undefined) {
+        err(
+          `If you gave the writer its rights with \`npm run db:grant\` before setup, name it in ${SETUP_WRITER_ROLE_VARIABLE} (and the public sites' reader in ${SETUP_READER_ROLE_VARIABLE}) and run setup again.`,
+        );
+      }
       return 1;
     }
     try {
@@ -235,7 +271,8 @@ export async function runSetupCli(
       return 1;
     }
     finished?.();
-    const result = await setUpFirstInstall(db, { ...answers, password });
+    // Checked again as it writes, with every table locked (S-102).
+    const result = await setUpFirstInstall(db, { ...answers, password }, { check: { roles } });
     if (!result.ok) {
       const already = result.issues.some((i) => i.code === "already_set_up");
       err(already ? "Setup refused:" : "Setup stopped. Nothing was saved. Please fix:");

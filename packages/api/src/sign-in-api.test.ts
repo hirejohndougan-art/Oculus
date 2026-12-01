@@ -191,10 +191,14 @@ describe("POST /api/sign-in", () => {
     );
     expect(response.headers["cache-control"]).toBe("no-store");
     const body = response.json<Record<string, unknown>>();
+    // T-104b added how the code comes and the methods set-up may offer.
     expect(Object.keys(body).sort()).toEqual([
       "csrfToken",
       "expiresAt",
+      "method",
+      "methods",
       "next",
+      "sentTo",
       "setUpLinkRequired",
     ]);
     expect(body.next).toBe("code");

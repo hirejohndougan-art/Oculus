@@ -30,6 +30,7 @@ import {
   decodeImage,
   decodeJpegDc,
   JPEG_DC_SCALE,
+  JPEG_SCALED_MIN_SIDE,
   gifExtent,
   planDecode,
   viewDimensions,
@@ -51,6 +52,7 @@ import {
   alphBigTables,
   blockJpeg,
   decodeJpeg,
+  encodeJpeg,
   flatJpeg,
   gifFrameOutside,
   gifManyFrames,
@@ -81,6 +83,7 @@ import {
   zeroPng,
   webpHeader,
 } from "./images.fixtures.js";
+import { JPEG_DC_FIXTURES } from "./jpeg-dc.fixtures.js";
 
 const renderers: { close(): Promise<void> }[] = [];
 afterAll(async () => {
@@ -848,6 +851,160 @@ function segmentAt(b: Buffer, marker: number, nth = 0): number {
   throw new Error("no such segment");
 }
 
+describe("large baseline JPEGs at 1/4 and 1/2 (T-074b1)", () => {
+  /** Each output pixel against the average of the samples it stands for in jpeg-js's full decode. */
+  const againstAverages = (
+    whole: { width: number; height: number; data: Uint8Array },
+    small: { width: number; height: number; data: Uint8Array },
+    scale: number,
+    channels = 3,
+  ): { mean: number; worst: number } => {
+    let total = 0;
+    let count = 0;
+    let worst = 0;
+    // Whole groups only: the last line and column may be partial.
+    for (let y = 0; y < Math.floor(whole.height / scale); y++) {
+      for (let x = 0; x < Math.floor(whole.width / scale); x++) {
+        for (let c = 0; c < channels; c++) {
+          let sum = 0;
+          for (let yy = y * scale; yy < (y + 1) * scale; yy++) {
+            for (let xx = x * scale; xx < (x + 1) * scale; xx++) {
+              sum += whole.data[(yy * whole.width + xx) * 4 + c] ?? 0;
+            }
+          }
+          const d = Math.abs(
+            sum / (scale * scale) - (small.data[(y * small.width + x) * 4 + c] ?? 0),
+          );
+          total += d;
+          count++;
+          worst = Math.max(worst, d);
+        }
+      }
+    }
+    return { mean: total / count, worst };
+  };
+
+  it("decodes a photograph-like JPEG at each scale close to the full decode's averages", () => {
+    // Waves and gradients in every channel, encoded by jpeg-js (real AC terms).
+    const width = 403;
+    const height = 317;
+    const data = new Uint8Array(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        data[i] = Math.round(128 + 100 * Math.sin(x / 23) * Math.cos(y / 31));
+        data[i + 1] = Math.round((y / height) * 255);
+        data[i + 2] = Math.round((x / width) * 255);
+        data[i + 3] = 255;
+      }
+    }
+    const bytes = encodeJpeg({ width, height, data }, 90);
+    const whole = decodeJpeg(bytes);
+    for (const scale of [8, 4, 2]) {
+      const small = decodeJpegDc(bytes, scale);
+      expect({ width: small.width, height: small.height }, String(scale)).toEqual({
+        width: Math.ceil(width / scale),
+        height: Math.ceil(height / scale),
+      });
+      const { mean, worst } = againstAverages(whole, small, scale);
+      // Measured: a mean of 0.6–0.7 levels and at most 3.2 at every scale.
+      expect(mean, String(scale)).toBeLessThan(1.5);
+      expect(worst, String(scale)).toBeLessThan(8);
+    }
+    // 1/8 is the DC decode exactly as before.
+    expect(decodeJpegDc(bytes, 8).data).toEqual(decodeJpegDc(bytes).data);
+  });
+
+  it("reads subsampled, grey, CMYK and restart-marked baseline files at 1/4 and 1/2 as jpeg-js does", () => {
+    const variants: [string, Parameters<typeof blockJpeg>[3], number][] = [
+      ["4:4:4", {}, 3],
+      [
+        "4:2:0",
+        {
+          sampling: [
+            [2, 2],
+            [1, 1],
+            [1, 1],
+          ],
+        },
+        3,
+      ],
+      [
+        "4:2:2, one scan per component, restarts",
+        {
+          sampling: [
+            [2, 1],
+            [1, 1],
+            [1, 1],
+          ],
+          interleaved: false,
+          restart: 3,
+        },
+        3,
+      ],
+      ["grey", { sampling: [[1, 1]] }, 1],
+      [
+        "Adobe CMYK",
+        {
+          sampling: [
+            [1, 1],
+            [1, 1],
+            [1, 1],
+            [1, 1],
+          ],
+          adobe: 0,
+        },
+        3,
+      ],
+    ];
+    for (const [name, options, channels] of variants) {
+      const bytes = blockJpeg(96, 80, levels, options);
+      const whole = decodeJpeg(bytes);
+      for (const scale of [4, 2]) {
+        const small = decodeJpegDc(bytes, scale);
+        expect({ width: small.width, height: small.height }, name).toEqual({
+          width: 96 / scale,
+          height: 80 / scale,
+        });
+        // Flat blocks: every sample of a block is its level, at any scale.
+        const { worst } = againstAverages(whole, small, scale, channels);
+        expect(worst, `${name} at 1/${String(scale)}`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it("refuses an unknown scale, and decodes a progressive file at 1/4 as at 1/8 (T-074b2)", () => {
+    const progressive = blockJpeg(64, 64, levels, { progressive: true });
+    expect(() => decodeJpegDc(blockJpeg(64, 64, levels), 3)).toThrow("jpeg_scale");
+    expect(() => decodeJpegDc(progressive, 16)).toThrow("jpeg_scale");
+    expect(decodeJpegDc(progressive).width).toBe(8);
+    expect(decodeJpegDc(progressive, 4).width).toBe(16);
+  });
+
+  it("plans the medium box's size, not 1/8, for a large photograph whose 1/8 is smaller than the box", async () => {
+    // 3,600² baseline 4:4:4: too large for jpeg-js whole; 1/8 would be 450 pixels.
+    const big = blockJpeg(3600, 3600, levels);
+    const plan = planDecode("image/jpeg", big, THUMBNAIL_LIMITS);
+    expect(plan).toMatchObject({ width: 3600, height: 3600, scale: 4 });
+    expect(Math.ceil(3600 / 8)).toBeLessThan(JPEG_SCALED_MIN_SIDE);
+    expect(plan.bytes).toBeLessThanOrEqual(DECODE_BUDGET_BYTES);
+    const image = decodeImage("image/jpeg", big, THUMBNAIL_LIMITS);
+    expect({ width: image.width, height: image.height }).toEqual({ width: 900, height: 900 });
+    // The medium thumbnail now fills its box (it was 450² at 1/8).
+    const thumb = decodeJpeg(await renderThumbnail("image/jpeg", big, 480));
+    expect({ width: thumb.width, height: thumb.height }).toEqual({ width: 480, height: 480 });
+    // The same picture, progressive: at 1/4 too (T-074b2).
+    const progressive = blockJpeg(3600, 3600, levels, { progressive: true });
+    expect(planDecode("image/jpeg", progressive, THUMBNAIL_LIMITS).scale).toBe(4);
+    // A photograph large enough at 1/8 stays at 1/8 (the cheapest).
+    const larger = blockJpeg(7000, 5000, levels);
+    expect(planDecode("image/jpeg", larger, THUMBNAIL_LIMITS).scale).toBe(JPEG_DC_SCALE);
+    // A region still never takes a scaled decode (T-074b3).
+    const job = { x: 0, y: 0, w: 512, h: 512, width: 512, height: 512 };
+    await expect(renderRegion("image/jpeg", big, job)).rejects.toThrow("too_large");
+  });
+});
+
 describe("large JPEGs from their DC terms, at 1/8 (T-074a)", () => {
   it("reads every block's level as jpeg-js does: baseline, progressive, subsampled, restarts, grey, CMYK", () => {
     const variants: [string, Parameters<typeof blockJpeg>[3]][] = [
@@ -953,6 +1110,31 @@ describe("large JPEGs from their DC terms, at 1/8 (T-074a)", () => {
       }
     }
     expect(total / count).toBeLessThan(2);
+  });
+
+  it("matches libjpeg's own 1/8 decode of files with real AC data (S-093)", () => {
+    expect(JPEG_DC_FIXTURES.map((f) => f.name)).toHaveLength(7);
+    for (const f of JPEG_DC_FIXTURES) {
+      const small = decodeJpegDc(f.jpeg);
+      const outW = Math.ceil(f.width / 8);
+      const outH = Math.ceil(f.height / 8);
+      expect({ width: small.width, height: small.height }, f.name).toEqual({
+        width: outW,
+        height: outH,
+      });
+      expect(f.expected.length, f.name).toBe(outW * outH * 3);
+      let worst = 0;
+      for (let p = 0; p < outW * outH; p++) {
+        for (let c = 0; c < 3; c++) {
+          const want = f.expected[p * 3 + c] ?? 0;
+          const got = small.data[p * 4 + c] ?? 0;
+          worst = Math.max(worst, Math.abs(want - got));
+        }
+        expect(small.data[p * 4 + 3], f.name).toBe(255);
+      }
+      // libjpeg converts colour in fixed point, jpeg-js's formulas in floating point.
+      expect(worst, f.name).toBeLessThanOrEqual(1);
+    }
   });
 
   it("plans a JPEG too large to decode whole at 1/8, and decodes small ones whole as before", () => {
@@ -1650,6 +1832,25 @@ describe("peak memory of the largest images accepted (review B2, T-072)", () => 
             blockJpeg(8000, 6000, levels, {
               progressive: true,
               successive: 1,
+              sampling: [
+                [2, 2],
+                [1, 1],
+                [1, 1],
+              ],
+            }),
+        ],
+        // Progressive, at 1/4 with its kept terms and history (T-074b2).
+        [
+          "JPEG 3,600² progressive 4:4:4 (at 1/4)",
+          "image/jpeg",
+          () => blockJpeg(3600, 3600, levels, { progressive: true, successive: 1 }),
+        ],
+        [
+          "JPEG 3,800 × 3,600 progressive 4:2:0 (at 1/4)",
+          "image/jpeg",
+          () =>
+            blockJpeg(3800, 3600, levels, {
+              progressive: true,
               sampling: [
                 [2, 2],
                 [1, 1],

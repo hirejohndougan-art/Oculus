@@ -75,12 +75,59 @@ const COVERED = [
   // public_search_documents. That table is newer than the seed (0154): its
   // rows are written and upgraded by a test of their own below.
   "0155_public_search_facets.sql",
+  // 0195 (S-071b, W18) adds the EAD settings to organizations (the seed's
+  // organization): none set, at version 0.
+  "0195_ead_settings.sql",
   // 0200 (S-074; built as 0088) adds ead_imports.scan and scanned_at. That
   // table is newer than the seed (0127): its rows are written and upgraded
   // by a test of their own below.
   "0200_ead_import_scans.sql",
   // 0201 (S-075; built as 0090) adds ead_imports.in_store: the same test.
   "0201_ead_originals_in_store.sql",
+  // 0202 (S-067, W8; built as 0150) lets a custom role hold site.people: custom_roles'
+  // permissions check is dropped and added again, wider. custom_roles is
+  // newer than the seed (0143): its rows are written and upgraded by a test
+  // of their own below.
+  "0202_custom_roles_manage_people.sql",
+  // 0204 (T-069f; built as 0085) adds deed_templates.family_id and language,
+  // filled for templates already made. deed_templates is newer than the
+  // seed (0203): its rows are written and upgraded by a test of their own
+  // below.
+  "0204_deed_template_translations.sql",
+  // 0208 (S-097c, W8; built as 0149) lets an EAD import's original be
+  // removed: content nullable, three new columns and checks, both triggers
+  // rewritten. ead_imports is newer than the seed (0127): its rows are
+  // written and upgraded by a test of their own below.
+  "0208_ead_import_originals.sql",
+  // 0251 (S-112, O2) adds stored_file_holds.decision_reason and the state
+  // `closed`, and closes the holds of assets already deleted. That table is
+  // newer than the seed (0144): its rows are written and upgraded by a test
+  // of their own below.
+  "0251_file_holds_closed.sql",
+  // 0252 (U-004, O1) widens password_hash_ok for Argon2id and replaces
+  // site_passwords' hash check. Site passwords are newer than the seed
+  // (0072): their rows, and a user's scrypt hash, are written and upgraded
+  // by a test of their own below.
+  "0252_argon2id_passwords.sql",
+  // 0263 (T-106b, O6; built as 0253) rewrites system_events' kind, source and shape checks
+  // for automatic updates (the seed's events, which must still pass).
+  "0263_automatic_updates.sql",
+  // 0264 (T-104a, O3) gives second_factors a kind `email` (secret_box and
+  // ratchet_anchor nullable, an email column, a shape check) and passes a
+  // method `email`. Factors are newer than the seed (0014): a person's
+  // authenticator and recovery codes are written and upgraded by a test of
+  // their own below.
+  "0264_emailed_codes.sql",
+  // 0265 (T-105a, O3) makes second_step_passes.factor_id nullable for the
+  // desktop's pass and adds its method and a check. Passes are newer than
+  // the seed (0014): a person's pass is written and upgraded by a test of
+  // their own below.
+  "0265_desktop_mark.sql",
+  // 0266 (T-110b, O8) lets themes.installed_by be NULL (Oculus's own
+  // install) and installs Reading Room on an install that has people.
+  // themes is newer than the seed (0079): its rows are written and
+  // upgraded by a test of its own (reading-room-installed.test.ts).
+  "0266_reading_room_installed.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -348,6 +395,14 @@ describe("upgrading a database that holds data", () => {
                approval_changed_at::text AS at
         FROM public.organizations WHERE id = ${seeded.org}::uuid`),
     ).toEqual([{ on: false, by: null, at: null }]);
+    // …and (0195) no EAD settings, at version 0, changed by no one.
+    expect(
+      await db.rows(sql`
+        SELECT ead_agency_code AS agency, ead_country_code AS country, ead_agency_name AS name,
+               ead_language_name AS language, ead_settings_version AS version,
+               ead_settings_changed_by::text AS by
+        FROM public.organizations WHERE id = ${seeded.org}::uuid`),
+    ).toEqual([{ agency: null, country: null, name: null, language: null, version: 0, by: null }]);
     // …with 0050's new counts at zero.
     expect(
       await db.rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM public.second_step_throttles
@@ -465,7 +520,16 @@ describe("upgrading a database that holds data", () => {
 
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0128_theme_events.sql");
-    expect(await log()).toEqual(before);
+    // Every row kept; the one new row is 0266's install of Reading Room
+    // (T-110b: an install with people gets it, logged as Oculus's own).
+    const now = await log();
+    const added = now.filter((r) => !before.some((b) => b.id === r.id));
+    expect(added.map((r) => `${r.subject} ${r.action}`)).toEqual(["theme created"]);
+    expect(JSON.parse(added[0]?.row ?? "{}")).toMatchObject({
+      actor: "system:oculus",
+      subject_key: "reading-room",
+    });
+    expect(now.filter((r) => before.some((b) => b.id === r.id))).toEqual(before);
     expect(
       await db.rows<{ name: string }>(sql`
         SELECT conname AS name FROM pg_catalog.pg_constraint c
@@ -474,7 +538,7 @@ describe("upgrading a database that holds data", () => {
     ).toEqual([]);
     // And the old subjects still log through the replaced function.
     await db.execute(sql`UPDATE public.sites SET name = 'Archives again' WHERE id = ${site}::uuid`);
-    expect((await log()).length).toBe(before.length + 1);
+    expect((await log()).length).toBe(before.length + 2);
   });
 
   it("gives each record's latest version an identifier snapshot at 0123, and keeps the rest", async () => {
@@ -549,6 +613,176 @@ describe("upgrading a database that holds data", () => {
       db.execute(sql`UPDATE public.record_versions SET identifiers = NULL
         WHERE organization_id = ${org}::uuid`),
     ).rejects.toThrow();
+  });
+
+  it("keeps custom roles through 0202, which then may manage people", async () => {
+    const { db, url } = await migratedTo("0202");
+    const org = randomUUID();
+    const user = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${user}::uuid, 'upgrader@example.test', 'Upgrader', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+        VALUES (${org}::uuid, 'describer', 'Describer', ARRAY['records.view', 'records.edit'],
+                ${user}::uuid)`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(c) AS row FROM public.custom_roles c WHERE organization_id = ${org}::uuid`);
+    const before = await rows();
+    const coordinator = sql`
+      INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+      VALUES (${org}::uuid, 'coordinator', 'Coordinator', ARRAY['records.view', 'site.people'],
+              ${user}::uuid)`;
+    await expect(db.execute(coordinator)).rejects.toThrow();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0202_custom_roles_manage_people.sql");
+    expect(await rows()).toEqual(before);
+    await db.execute(coordinator);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+  });
+
+  it("keeps deed templates through 0204, each a family of one in its current version's language", async () => {
+    const { db, url } = await migratedTo("0204");
+    const org = randomUUID();
+    const user = randomUUID();
+    const draft = randomUUID();
+    const retired = randomUUID();
+    const definition = (language: string) =>
+      JSON.stringify({ format: "oculus-deed-template", language, title: "A deed" });
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${user}::uuid, 'upgrader@example.test', 'Upgrader', ${PLACEHOLDER_HASH}, true, true)`);
+      // A draft at version 1 in English; a template approved at version 1,
+      // saved again in Spanish and then retired.
+      await q.execute(sql`
+        INSERT INTO public.deed_templates
+          (organization_id, id, status, current_version, approved_version, created_by)
+        VALUES (${org}::uuid, ${draft}::uuid, 'draft', 1, NULL, ${user}::uuid),
+               (${org}::uuid, ${retired}::uuid, 'retired', 2, 1, ${user}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.deed_template_versions
+          (organization_id, template_id, version, definition, saved_by)
+        VALUES (${org}::uuid, ${draft}::uuid, 1, ${definition("en")}::jsonb, ${user}::uuid),
+               (${org}::uuid, ${retired}::uuid, 1, ${definition("en")}::jsonb, ${user}::uuid),
+               (${org}::uuid, ${retired}::uuid, 2, ${definition("es")}::jsonb, ${user}::uuid)`);
+    });
+    const rows = () =>
+      db.rows<{ id: string; row: Record<string, unknown> }>(sql`
+        SELECT id::text AS id, to_jsonb(t) AS row FROM public.deed_templates t
+        WHERE organization_id = ${org}::uuid ORDER BY id`);
+    const before = await rows();
+    expect(before).toHaveLength(2);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0204_deed_template_translations.sql");
+    const after = await rows();
+    // Nothing else changed; each is its own family, in its current version's language.
+    expect(
+      after.map(({ id, row }) => {
+        const { family_id: family, language, ...rest } = row;
+        return { id, rest, family, language };
+      }),
+    ).toEqual(
+      before.map(({ id, row }) => ({
+        id,
+        rest: row,
+        family: id,
+        language: id === retired ? "es" : "en",
+      })),
+    );
+    // The change check is on again, firing always: the retired one stays as it is.
+    expect(
+      await db.rows(sql`SELECT tgenabled::text AS mode FROM pg_catalog.pg_trigger
+        WHERE tgname = 'deed_templates_check_change'`),
+    ).toEqual([{ mode: "A" }]);
+    await expect(
+      db.execute(sql`UPDATE public.deed_templates SET changed_at = now()
+        WHERE organization_id = ${org}::uuid AND id = ${retired}::uuid`),
+    ).rejects.toThrow();
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+  });
+
+  it("keeps recorded EAD imports through 0208, and their originals can then be removed", async () => {
+    const { db, url } = await migratedTo("0208");
+    const org = randomUUID();
+    const id = randomUUID();
+    const kept = randomUUID();
+    const original = Buffer.from("<ead>");
+    const another = Buffer.from("<ead/>");
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      // One kept in its row only, one also in the files store (0201).
+      await q.execute(sql`
+        INSERT INTO public.ead_imports (organization_id, id, file_id, sha256, byte_size, content,
+          original_name, unit_count, top_record_id, as_copy, created_by, in_store)
+        VALUES (${org}::uuid, ${id}::uuid, 'invented-1', encode(sha256(${original}), 'hex'),
+          5, ${original}, 'invented.xml', 3, NULL, false, 'system:test', false),
+               (${org}::uuid, ${kept}::uuid, 'invented-2', encode(sha256(${another}), 'hex'),
+          6, ${another}, 'invented-2.xml', 1, NULL, false, 'system:test', true)`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(i) - 'content_removed_at' - 'content_removed_by'
+          - 'content_removal_reason' AS row
+        FROM public.ead_imports i WHERE organization_id = ${org}::uuid ORDER BY id`);
+    const before = await rows();
+    expect(before).toHaveLength(2);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0208_ead_import_originals.sql");
+    expect(await rows()).toEqual(before);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    await db.execute(sql`
+      UPDATE public.ead_imports SET content = NULL, content_removed_at = clock_timestamp(),
+        content_removed_by = 'system:test'
+      WHERE organization_id = ${org}::uuid AND id = ${id}::uuid`);
+    expect(
+      await db.rows<{ gone: boolean; size: number }>(sql`
+        SELECT content IS NULL AS gone, byte_size AS size FROM public.ead_imports
+        WHERE organization_id = ${org}::uuid AND id = ${id}::uuid`),
+    ).toEqual([{ gone: true, size: 5 }]);
+    // One in the files store leaves it as it goes, or not at all.
+    await expect(
+      db.execute(sql`
+        UPDATE public.ead_imports SET content = NULL, content_removed_at = clock_timestamp(),
+          content_removed_by = 'system:test'
+        WHERE organization_id = ${org}::uuid AND id = ${kept}::uuid`),
+    ).rejects.toThrow();
+    await db.execute(sql`
+      UPDATE public.ead_imports SET content = NULL, in_store = false,
+        content_removed_at = clock_timestamp(), content_removed_by = 'system:test'
+      WHERE organization_id = ${org}::uuid AND id = ${kept}::uuid`);
+    expect(
+      await db.rows<{ held: number }>(sql`
+        SELECT count(*)::int AS held FROM public.stored_contents
+        WHERE organization_id = ${org}::uuid`),
+    ).toEqual([{ held: 0 }]);
   });
 
   it("keeps scan results and their events through 0142's new columns and checks", async () => {
@@ -807,7 +1041,10 @@ describe("upgrading a database that holds data", () => {
     });
     const imports = () =>
       db.rows<{ row: Record<string, unknown> }>(sql`
-        SELECT to_jsonb(e) - 'scan' - 'scanned_at' - 'in_store' AS row FROM public.ead_imports e
+        SELECT to_jsonb(e) - 'scan' - 'scanned_at' - 'in_store'
+          -- 0208's columns (S-097c), which every later run adds too: null for these rows.
+          - 'content_removed_at' - 'content_removed_by' - 'content_removal_reason' AS row
+        FROM public.ead_imports e
         ORDER BY sha256`);
     const before = await imports();
     expect(before).toHaveLength(2);
@@ -822,6 +1059,10 @@ describe("upgrading a database that holds data", () => {
       await db.rows<{ scan: string; at: string | null; in_store: boolean }>(sql`
         SELECT DISTINCT scan, scanned_at::text AS at, in_store FROM public.ead_imports`),
     ).toEqual([{ scan: "not_scanned", at: null, in_store: false }]);
+    expect(
+      await db.rows<{ removed: boolean }>(sql`
+        SELECT DISTINCT content_removed_at IS NOT NULL AS removed FROM public.ead_imports`),
+    ).toEqual([{ removed: false }]);
     expect(
       await db.rows<{ n: number; kept: boolean }>(sql`
         SELECT (SELECT count(*)::int FROM public.stored_contents
@@ -925,6 +1166,313 @@ describe("upgrading a database that holds data", () => {
         { id: changes.withdrawn, state: "withdrawn", why: null },
       ].sort((a, b) => a.state.localeCompare(b.state)),
     );
+  });
+
+  it("keeps held file changes in every state through 0251, and closes those of deleted assets", async () => {
+    // Everything before 0251: holds as 0144 made them.
+    const { db, url } = await migratedTo("0251");
+    const org = randomUUID();
+    const site = randomUUID();
+    const actor = `user:${randomUUID()}`;
+    const holds = {
+      waiting: randomUUID(),
+      orphaned: randomUUID(),
+      approved: randomUUID(),
+      rejected: randomUUID(),
+      withdrawn: randomUUID(),
+    };
+    let record = "";
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.templates (organization_id, key) VALUES (${org}::uuid, 'item')`);
+      record = await insertRecord(q, org, site, "An invented lantern");
+      for (const [name, id] of Object.entries(holds)) {
+        // Only the first is of a record that exists; the rest name records
+        // gone or never there (no foreign key, 0144).
+        await q.execute(sql`
+          INSERT INTO public.stored_file_holds (organization_id, id, record_id, file_id, change,
+            proposed_by)
+          VALUES (${org}::uuid, ${id}::uuid, ${name === "waiting" ? record : randomUUID()}::uuid,
+            ${randomUUID()}::uuid, 'attach', ${actor})`);
+        if (name !== "waiting" && name !== "orphaned") {
+          await q.execute(sql`
+            UPDATE public.stored_file_holds SET state = ${name}, decided_by = ${actor}
+            WHERE id = ${id}::uuid`);
+        }
+      }
+    });
+    const rows = () =>
+      db.rows<{ id: string; state: string; why: string | null; decided: boolean }>(sql`
+        SELECT id::text AS id, state, decision_reason AS why, decided_at IS NOT NULL AS decided
+        FROM public.stored_file_holds ORDER BY id`);
+    const before = await db.rows<{ n: number }>(
+      sql`SELECT count(*)::integer AS n FROM public.stored_file_holds`,
+    );
+    expect(before).toEqual([{ n: 5 }]);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0251_file_holds_closed.sql");
+    const after = new Map((await rows()).map((r) => [r.id, r]));
+    expect(after.get(holds.waiting)).toMatchObject({ state: "pending", why: null, decided: false });
+    expect(after.get(holds.orphaned)).toMatchObject({
+      state: "closed",
+      why: "record_deleted",
+      decided: true,
+    });
+    for (const name of ["approved", "rejected", "withdrawn"] as const) {
+      expect(after.get(holds[name])).toMatchObject({ state: name, why: null, decided: true });
+    }
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+  });
+
+  it("keeps scrypt password hashes, a person's and a site's, through 0252, and takes Argon2id after it", async () => {
+    // Everything before 0252: hashes as 0009 and 0072 allowed them.
+    const { db, url } = await migratedTo("0252");
+    const org = randomUUID();
+    const admin = randomUUID();
+    const site = randomUUID();
+    const siteHash = "$scrypt$ln=14,r=8,p=5$" + "B".repeat(22) + "$" + "C".repeat(43);
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${admin}::uuid, 'admin@example.test', 'Admin', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.site_passwords (organization_id, site_id, password_hash, version, set_by)
+        VALUES (${org}::uuid, ${site}::uuid, ${siteHash}, 1, ${admin}::uuid)`);
+    });
+    const argon = "$argon2id$v=19$m=19456,t=2,p=1$" + "D".repeat(22) + "$" + "E".repeat(43);
+    // Not before 0252.
+    await expect(
+      db.execute(sql`UPDATE public.users SET password_hash = ${argon} WHERE id = ${admin}::uuid`),
+    ).rejects.toMatchObject({ code: "23514" });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(u) AS row FROM public.users u
+        UNION ALL SELECT to_jsonb(p) FROM public.site_passwords p ORDER BY 1`);
+    const before = await rows();
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0252_argon2id_passwords.sql");
+    expect(await rows()).toEqual(before);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // Argon2id with today's settings is stored now, for a person and a site.
+    await db.execute(
+      sql`UPDATE public.users SET password_hash = ${argon} WHERE id = ${admin}::uuid`,
+    );
+    await db.execute(sql`
+      UPDATE public.site_passwords
+      SET password_hash = ${argon}, version = version + 1, set_at = clock_timestamp()
+      WHERE site_id = ${site}::uuid`);
+    // Other Argon2 settings and forms still aren't.
+    for (const bad of [
+      argon.replace("m=19456", "m=8"),
+      argon.replace("$argon2id$", "$argon2i$"),
+      argon.replace("v=19", "v=16"),
+      argon + "A",
+    ]) {
+      await expect(
+        db.execute(sql`UPDATE public.users SET password_hash = ${bad} WHERE id = ${admin}::uuid`),
+      ).rejects.toMatchObject({ code: "23514" });
+    }
+    // And the scrypt setting every older hash has stays valid.
+    await db.execute(
+      sql`UPDATE public.users SET password_hash = ${PLACEHOLDER_HASH} WHERE id = ${admin}::uuid`,
+    );
+  });
+
+  it("keeps an authenticator and its recovery codes through 0264, and takes an email factor only in its own shape", async () => {
+    const { db, url } = await migratedTo("0264");
+    const admin = randomUUID();
+    const factor = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${admin}::uuid, 'admin@example.test', 'Admin', ${PLACEHOLDER_HASH}, true, true)`);
+      // As set-up leaves them, written by the owner with the guards off for
+      // this transaction only (as second-factor.fixtures.ts).
+      await q.execute(
+        sql`ALTER TABLE public.second_factors DISABLE TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_recovery_codes
+        DISABLE TRIGGER second_step_recovery_codes_check_new`);
+      await q.execute(sql`
+        INSERT INTO public.second_factors
+          (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation, chain_length,
+           last_step, enrol_session_id, created_at, confirmed_at, confirmed_xact)
+        VALUES (${factor}::uuid, ${admin}::uuid, 'totp', 'active', ${Buffer.alloc(60, 1)},
+                ${Buffer.alloc(32, 2)}, 3, 300, 5, gen_random_uuid(), clock_timestamp(),
+                clock_timestamp(), pg_current_xact_id())`);
+      await q.execute(sql`
+        INSERT INTO public.second_step_recovery_codes
+          (user_id, factor_id, set_id, code_hash, created_at, created_xact)
+        VALUES (${admin}::uuid, ${factor}::uuid, gen_random_uuid(), ${Buffer.alloc(32, 3)},
+                clock_timestamp(), pg_current_xact_id())`);
+      await q.execute(
+        sql`ALTER TABLE public.second_factors ENABLE ALWAYS TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_recovery_codes
+        ENABLE ALWAYS TRIGGER second_step_recovery_codes_check_new`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(f) - 'email' AS row FROM public.second_factors f
+        UNION ALL SELECT to_jsonb(c) FROM public.second_step_recovery_codes c ORDER BY 1`);
+    const before = await rows();
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0264_emailed_codes.sql");
+    expect(await rows()).toEqual(before);
+    expect(
+      await db.rows(sql`SELECT kind, email FROM public.second_factors WHERE id = ${factor}::uuid`),
+    ).toEqual([{ kind: "totp", email: null }]);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // An authenticator can't lose its secret or gain an address; an email
+    // factor can't carry a secret, a chain or no address.
+    await expect(
+      db.execute(
+        sql`UPDATE public.second_factors SET secret_box = NULL WHERE id = ${factor}::uuid`,
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    const emailFactor = (
+      box: Buffer | null,
+      anchor: Buffer | null,
+      email: string | null,
+      chain: number,
+    ) =>
+      sql`
+        INSERT INTO public.second_factors
+          (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation,
+           chain_length, last_step, enrol_session_id, created_at, email, revoked_at)
+        VALUES (gen_random_uuid(), ${admin}::uuid, 'email', 'revoked', ${box}::bytea,
+                ${anchor}::bytea, 0, ${chain}, -1, gen_random_uuid(), clock_timestamp(), ${email},
+                clock_timestamp())`;
+    await db.transaction(async (q) => {
+      // The set-up guard (sessions, the address) is tested elsewhere: off
+      // here, inside this transaction only, so the shape alone is checked
+      // (on revoked rows, which the one-live-factor index leaves alone).
+      await q.execute(
+        sql`ALTER TABLE public.second_factors DISABLE TRIGGER second_factors_check_new`,
+      );
+      for (const [box, anchor, email, chain] of [
+        [Buffer.alloc(60, 1), null, "admin@example.test", 1],
+        [null, Buffer.alloc(32, 2), "admin@example.test", 1],
+        [null, null, null, 1],
+        [null, null, "admin@example.test", 300],
+      ] as const) {
+        await q.execute(sql`SAVEPOINT shape`);
+        await expect(q.execute(emailFactor(box, anchor, email, chain))).rejects.toMatchObject({
+          code: "23514",
+        });
+        await q.execute(sql`ROLLBACK TO SAVEPOINT shape`);
+      }
+      // Its own shape is taken.
+      expect(await q.execute(emailFactor(null, null, "admin@example.test", 1))).toBe(1);
+      await q.execute(
+        sql`ALTER TABLE public.second_factors ENABLE ALWAYS TRIGGER second_factors_check_new`,
+      );
+    });
+  });
+
+  it("keeps passed second steps through 0265, and takes a desktop pass only without a factor", async () => {
+    const { db, url } = await migratedTo("0265");
+    const admin = randomUUID();
+    const factor = randomUUID();
+    const pass = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${admin}::uuid, 'admin@example.test', 'Admin', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(
+        sql`ALTER TABLE public.second_factors DISABLE TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        DISABLE TRIGGER second_step_passes_check_new`);
+      await q.execute(sql`
+        INSERT INTO public.second_factors
+          (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation, chain_length,
+           last_step, enrol_session_id, created_at, confirmed_at, confirmed_xact)
+        VALUES (${factor}::uuid, ${admin}::uuid, 'totp', 'active', ${Buffer.alloc(60, 1)},
+                ${Buffer.alloc(32, 2)}, 3, 300, 5, gen_random_uuid(), clock_timestamp(),
+                clock_timestamp(), pg_current_xact_id())`);
+      await q.execute(sql`
+        INSERT INTO public.second_step_passes
+          (id, user_id, factor_id, session_id, purpose, method, step, created_at, created_xact)
+        VALUES (${pass}::uuid, ${admin}::uuid, ${factor}::uuid, gen_random_uuid(), 'sign_in',
+                'totp', 5, clock_timestamp(), pg_current_xact_id())`);
+      await q.execute(
+        sql`ALTER TABLE public.second_factors ENABLE ALWAYS TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        ENABLE ALWAYS TRIGGER second_step_passes_check_new`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(p) AS row FROM public.second_step_passes p ORDER BY 1`);
+    const before = await rows();
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0265_desktop_mark.sql");
+    expect(await rows()).toEqual(before);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // A new database is no desktop install's: nothing marks it.
+    expect(await db.rows(sql`SELECT public.desktop_install_marked() AS marked`)).toEqual([
+      { marked: false },
+    ]);
+    // A desktop pass has no factor, and every other has one (the shape alone,
+    // with the guard off inside this transaction only).
+    await db.transaction(async (q) => {
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        DISABLE TRIGGER second_step_passes_check_new`);
+      for (const [method, factorId] of [
+        ["desktop", factor],
+        ["totp", null],
+      ] as const) {
+        await q.execute(sql`SAVEPOINT shape`);
+        await expect(
+          q.execute(sql`
+            INSERT INTO public.second_step_passes
+              (id, user_id, factor_id, session_id, purpose, method, step, created_at, created_xact)
+            VALUES (gen_random_uuid(), ${admin}::uuid, ${factorId}::uuid, gen_random_uuid(),
+                    'sign_in', ${method}, ${method === "totp" ? 6 : null}::bigint,
+                    clock_timestamp(), pg_current_xact_id())`),
+        ).rejects.toMatchObject({ code: "23514" });
+        await q.execute(sql`ROLLBACK TO SAVEPOINT shape`);
+      }
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        ENABLE ALWAYS TRIGGER second_step_passes_check_new`);
+    });
   });
 
   it("names every later migration that changes an existing table", () => {

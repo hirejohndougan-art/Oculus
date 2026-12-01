@@ -17,7 +17,11 @@ export const FILE_HOLD_TABLE_PRIVILEGES: Readonly<Record<string, readonly string
   });
 
 export type FileHoldChange = "attach" | "remove";
-export type FileHoldState = "pending" | "approved" | "rejected" | "withdrawn";
+/**
+ * `closed`: ended by the database, not by a person (0251, S-112): its asset
+ * was deleted (`decisionReason` says so).
+ */
+export type FileHoldState = "pending" | "approved" | "rejected" | "withdrawn" | "closed";
 
 /** One held change of a file. */
 export interface FileHold {
@@ -32,6 +36,8 @@ export interface FileHold {
   readonly state: FileHoldState;
   readonly decidedBy: string | null;
   readonly decidedAt: string | null;
+  /** Why a `closed` hold closed (`record_deleted`); null for every other state. */
+  readonly decisionReason: string | null;
 }
 
 /** A waiting hold with what the review queue shows of its file and its asset. */
@@ -56,6 +62,7 @@ interface Row {
   state: FileHoldState;
   decided_by: string | null;
   decided_at: string | null;
+  decision_reason: string | null;
 }
 
 const COLUMNS = sql`
@@ -63,7 +70,8 @@ const COLUMNS = sql`
   h.proposed_by,
   to_char(h.proposed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS proposed_at,
   h.state, h.decided_by,
-  to_char(h.decided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS decided_at`;
+  to_char(h.decided_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS decided_at,
+  h.decision_reason`;
 
 function fromRow(row: Row): FileHold {
   return Object.freeze({
@@ -76,6 +84,7 @@ function fromRow(row: Row): FileHold {
     state: row.state,
     decidedBy: row.decided_by,
     decidedAt: row.decided_at,
+    decisionReason: row.decision_reason,
   });
 }
 
@@ -167,14 +176,29 @@ export const MAX_FILE_HOLD_LIST = 200;
 
 /**
  * The organization's waiting file changes whose file is still on its asset,
- * oldest first (a hold whose file or record is gone waits for nothing and
- * isn't listed).
+ * oldest first, a batch at a time (S-112, as `listPendingChanges` since
+ * S-086 item 2): a hold whose file or record is gone waits for nothing and
+ * isn't listed. Nothing is locked. `after` is a hold's ID: only the holds
+ * after it (by when asked, then ID), whatever its state now (holds are never
+ * deleted, so a page goes on after one decided meanwhile); a cursor that
+ * isn't one of the organization's holds gives none.
  */
 export async function listWaitingFileHolds(
   db: Queryable,
   organizationId: OrganizationId,
+  options: {
+    readonly after?: string;
+    /** At most this many (at most `MAX_FILE_HOLD_LIST`, which is the default). */
+    readonly limit?: number;
+  } = {},
 ): Promise<readonly WaitingFileHold[]> {
   checkOrganization(organizationId);
+  if (options.after !== undefined && !isRecordId(options.after)) return [];
+  const limit = Math.max(
+    1,
+    Math.min(MAX_FILE_HOLD_LIST, Math.trunc(options.limit ?? MAX_FILE_HOLD_LIST)),
+  );
+  const after = options.after ?? null;
   const rows = await db.rows<
     Row & {
       name: string;
@@ -191,8 +215,11 @@ export async function listWaitingFileHolds(
       AND f.record_id = h.record_id
     JOIN public.records r ON r.organization_id = h.organization_id AND r.id = h.record_id
     WHERE h.organization_id = ${organizationId}::uuid AND h.state = 'pending'
+      AND (${after}::uuid IS NULL OR (h.proposed_at, h.id) > (
+        SELECT c.proposed_at, c.id FROM public.stored_file_holds c
+        WHERE c.organization_id = ${organizationId}::uuid AND c.id = ${after}::uuid))
     ORDER BY h.proposed_at, h.id
-    LIMIT ${MAX_FILE_HOLD_LIST}::integer`);
+    LIMIT ${limit}::integer`);
   return Object.freeze(
     rows.map((row) =>
       Object.freeze({

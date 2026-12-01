@@ -22,6 +22,7 @@
  * leaves nothing behind.
  */
 import {
+  DEFAULT_STARTER_THEME_KEY,
   PasswordWorkBusyError,
   checkNewPassword,
   hashPassword,
@@ -29,6 +30,7 @@ import {
   newOrganizationId,
   newSiteId,
   newUserId,
+  starterTheme,
   normalizeEmail,
   validateDisplayName,
   validateOrganization,
@@ -46,7 +48,7 @@ import {
   type Validated,
 } from "@oculus/core";
 import { contentsOf } from "./backup-catalog.js";
-import type { Database } from "./client.js";
+import type { Database, Queryable } from "./client.js";
 import { insertOrganization, insertTemplateVersion } from "./catalog.js";
 import { writeDublinCoreMapping } from "./dublin-core-mappings.js";
 import {
@@ -58,9 +60,12 @@ import {
 } from "./migrate.js";
 import {
   catalogDifferences,
-  catalogFingerprint,
+  catalogFingerprintIn,
+  fixedCatalogSettings,
+  namedRoleGrants,
   otherOwnersAndOpenGrants,
-  tablesWithRows,
+  tablesWithRowsIn,
+  type ExpectedRoles,
   type StoredFingerprint,
 } from "./catalog-fingerprint.js";
 import { CATALOG_FINGERPRINTS } from "./catalog-fingerprints.js";
@@ -71,6 +76,7 @@ import {
   writeOrganizationTimeZone,
 } from "./organization-time-zone.js";
 import { insertSite } from "./permissions.js";
+import { ALLOWED_ROLE_SETTINGS, WRITER_PRIVILEGES } from "./roles.js";
 import { inTransaction } from "./sessions.js";
 import { sql } from "./sql.js";
 
@@ -91,6 +97,27 @@ export interface FirstInstallResult {
   readonly organizationId: OrganizationId;
   readonly siteId: SiteId;
   readonly templateKey: string;
+}
+
+/**
+ * Installs the default theme (Reading Room, core's starter) as Oculus's own
+ * install (`installed_by` NULL, the change log's actor `system:oculus`),
+ * unless a theme with its key is already installed (T-110b, D-217). Only on
+ * a schema at 0266 or later, where `installed_by` may be NULL.
+ */
+export async function installDefaultTheme(tx: Queryable): Promise<void> {
+  const [column] = await tx.rows<{ nullable: boolean }>(sql`
+    SELECT NOT a.attnotnull AS nullable FROM pg_catalog.pg_attribute a
+    WHERE a.attrelid = pg_catalog.to_regclass('public.themes')
+      AND a.attname = 'installed_by' AND NOT a.attisdropped`);
+  if (column?.nullable !== true) return;
+  const theme = starterTheme(DEFAULT_STARTER_THEME_KEY);
+  if (theme === undefined) throw new Error("No default starter theme in core.");
+  await tx.rows(sql`SELECT pg_catalog.set_config('oculus.actor', 'system:oculus', true)`);
+  await tx.execute(sql`
+    INSERT INTO public.themes (key, revision, theme, installed_by)
+    VALUES (${theme.key}, 1, ${JSON.stringify(theme)}::jsonb, NULL)
+    ON CONFLICT (key) DO NOTHING`);
 }
 
 /** The starter template's key. */
@@ -280,8 +307,9 @@ export function describeFound(found: readonly string[] = []): string {
 export async function databaseBeforeSetup(
   db: Database,
   dir: string = defaultMigrationsDir(),
+  options: SetupCheckOptions = {},
 ): Promise<"empty" | "set_up" | "other"> {
-  return (await checkBeforeSetup(db, dir)).state;
+  return (await checkBeforeSetup(db, dir, CATALOG_FINGERPRINTS, options)).state;
 }
 
 /**
@@ -311,59 +339,173 @@ export async function checkBeforeSetup(
   db: Database,
   dir: string = defaultMigrationsDir(),
   fingerprints: Readonly<Record<string, StoredFingerprint>> = CATALOG_FINGERPRINTS,
+  options: SetupCheckOptions = {},
 ): Promise<BeforeSetup> {
-  const contents = await contentsOf(db);
-  const [row] = await db.rows<{ oculus: boolean; users: boolean; orgs: boolean }>(sql`
-    SELECT to_regclass('public.oculus_migrations') IS NOT NULL AS oculus,
-           to_regclass('public.users') IS NOT NULL AS users,
-           to_regclass('public.organizations') IS NOT NULL AS orgs`);
-  if (row === undefined) return { state: "other", reason: "not_oculus" };
-  if (!row.oculus) {
+  // One snapshot for the whole check (S-102): nothing another session
+  // commits meanwhile can make one part see a database the others don't.
+  // Read only: whatever the check runs can't write.
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await checkSettings(tx);
+    return checkBeforeSetupIn(tx, dir, fingerprints, options);
+  });
+}
+
+/** What `checkBeforeSetup` is told besides the database (S-102, D-205). */
+export interface SetupCheckOptions {
+  /**
+   * The roles granted their rights before setup: on the desktop, the
+   * writer and the public reader `npm run desktop:database` made; for
+   * `npm run setup`, those named in `OCULUS_WRITER_ROLE` and
+   * `OCULUS_PUBLIC_READER_ROLE` when `npm run db:grant` ran first. Any
+   * other role holding anything, or these holding more than their grants,
+   * makes the database `"other"`.
+   */
+  readonly roles?: ExpectedRoles;
+}
+
+/** The longest a check waits for a lock before failing (S-102). */
+export const SETUP_LOCK_TIMEOUT = "5s";
+
+/** The check's own settings, for the rest of its transaction. */
+async function checkSettings(tx: Queryable): Promise<void> {
+  await fixedCatalogSettings(tx);
+  await tx.rows(sql`SELECT pg_catalog.set_config('lock_timeout', ${SETUP_LOCK_TIMEOUT}, true)`);
+}
+
+/**
+ * The tables read by name before anything else is known about them
+ * (S-102): each must be a plain table (not a view, whose query runs as it
+ * is read, nor a foreign or partitioned table) with no row security (a
+ * policy runs as whoever reads), so reading it runs nothing of anyone's as
+ * the role asking. A rule on a plain table can't act on a read; any other
+ * rule is found later (`foreignPublicObjects`).
+ */
+const READ_FIRST = ["oculus_migrations", "users", "organizations"];
+
+/** `checkBeforeSetup`'s check in a transaction the caller holds, with `checkSettings` applied. */
+async function checkBeforeSetupIn(
+  tx: Queryable,
+  dir: string,
+  fingerprints: Readonly<Record<string, StoredFingerprint>>,
+  options: SetupCheckOptions,
+): Promise<BeforeSetup> {
+  const contents = await contentsOf(tx);
+  const present = await tx.rows<{ name: string; plain: boolean }>(sql`
+    SELECT c.relname::text AS name,
+           c.relkind = 'r' AND NOT c.relrowsecurity AND NOT c.relforcerowsecurity AS plain
+      FROM pg_catalog.pg_class c
+     WHERE c.relnamespace = (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname = 'public')
+       AND c.relname = ANY (${READ_FIRST}::pg_catalog.text[])`);
+  const has = (name: string): boolean => present.some((r) => r.name === name);
+  const notPlain = present.filter((r) => !r.plain).map((r) => `${r.name} is not a plain table`);
+  if (!has("oculus_migrations")) {
     return Object.keys(contents).length === 0
       ? { state: "empty" }
       : { state: "other", reason: "not_empty" };
   }
+  if (notPlain.length > 0) {
+    return { state: "other", reason: "not_from_migrations", found: notPlain.sort() };
+  }
   if (NEVER_OCULUS.some((kind) => (contents[kind] ?? 0) > 0)) {
     return { state: "other", reason: "not_oculus" };
   }
-  const rows = await db.rows<{ name: string; sha256: string | null }>(sql`
-    SELECT name, to_jsonb(m) ->> 'sha256' AS sha256 FROM public.oculus_migrations m`);
+  const rows = await tx.rows<{ name: string; sha256: string | null }>(sql`
+    SELECT name, pg_catalog.to_jsonb(m) ->> 'sha256' AS sha256 FROM public.oculus_migrations m`);
   const applied = new Set(rows.map((r) => r.name));
-  if (row.orgs && !applied.has("0002_catalog.sql")) {
+  if (has("organizations") && !applied.has("0002_catalog.sql")) {
     return { state: "other", reason: "not_oculus" };
   }
-  if (row.users && !applied.has("0009_users.sql")) {
+  if (has("users") && !applied.has("0009_users.sql")) {
     return { state: "other", reason: "not_oculus" };
   }
-  if (row.users && (await db.rows(sql`SELECT 1 FROM public.users LIMIT 1`)).length > 0) {
+  if (has("users") && (await tx.rows(sql`SELECT 1 FROM public.users LIMIT 1`)).length > 0) {
     return { state: "set_up" };
   }
-  if (row.orgs && (await db.rows(sql`SELECT 1 FROM public.organizations LIMIT 1`)).length > 0) {
+  if (
+    has("organizations") &&
+    (await tx.rows(sql`SELECT 1 FROM public.organizations LIMIT 1`)).length > 0
+  ) {
     return { state: "set_up" };
   }
   if (NOT_FROM_MIGRATIONS.some((kind) => (contents[kind] ?? 0) > 0)) {
     return { state: "other", reason: "not_from_migrations" };
   }
   // The table must be the one the first migration makes (its hash column included).
-  const [shape] = await db.rows<{ hashed: boolean }>(sql`
+  const [shape] = await tx.rows<{ hashed: boolean }>(sql`
     SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
-                   WHERE attrelid = 'public.oculus_migrations'::regclass
+                   WHERE attrelid = 'public.oculus_migrations'::pg_catalog.regclass
                      AND attname = 'sha256' AND NOT attisdropped) AS hashed`);
   if (shape?.hashed !== true) return { state: "other", reason: "migrations_mismatch" };
   const hashed = rows.map((r) => ({ name: r.name, sha256: r.sha256 ?? "" }));
   const files = await appliedFiles(hashed, dir);
   if (files === undefined) return { state: "other", reason: "migrations_mismatch" };
-  const found = await foreignPublicObjects(db, madeByMigrations(files.map((f) => f.text)));
+  const found = await foreignPublicObjects(tx, madeByMigrations(files.map((f) => f.text)));
   if (found.length > 0) return { state: "other", reason: "not_from_migrations", found };
   // What the migration files can't be read for (S-080): the catalog itself
   // against what these files were seen to leave, then rows nobody has made yet.
-  const changed = await catalogChanges(db, files, fingerprints);
+  const changed = await catalogChanges(tx, files, fingerprints);
   if (changed.length > 0) return { state: "other", reason: "not_from_migrations", found: changed };
-  const open = await otherOwnersAndOpenGrants(db);
+  const open = await otherOwnersAndOpenGrants(tx);
   if (open.length > 0) return { state: "other", reason: "not_from_migrations", found: open };
-  const rowsIn = await tablesWithRows(db);
+  // Named roles (S-102): only the ones setup was told about, holding no more
+  // than their own grants.
+  const named = await namedRoleGrants(
+    tx,
+    options.roles ?? {},
+    WRITER_PRIVILEGES,
+    ALLOWED_ROLE_SETTINGS,
+  );
+  if (named.length > 0) return { state: "other", reason: "not_from_migrations", found: named };
+  const rowsIn = await tablesWithRowsIn(tx);
   if (rowsIn.length > 0) return { state: "other", reason: "not_from_migrations", found: rowsIn };
   return { state: "empty" };
+}
+
+/**
+ * For setup's own transaction, before it writes anything (S-102): takes
+ * every table in `public` in SHARE ROW EXCLUSIVE mode (no other session can
+ * then change a table's definition, add a trigger or write a row until
+ * setup commits; setup's own writes are not blocked), waiting at most
+ * `SETUP_LOCK_TIMEOUT`, and runs `checkBeforeSetup`'s check again in the
+ * same transaction. So what setup checked is what it writes into. Changes
+ * the transaction's settings (`checkSettings`): call it first.
+ */
+export async function lockAndCheckBeforeSetup(
+  tx: Queryable,
+  options: SetupCheckOptions = {},
+  dir: string = defaultMigrationsDir(),
+  fingerprints: Readonly<Record<string, StoredFingerprint>> = CATALOG_FINGERPRINTS,
+): Promise<BeforeSetup> {
+  // The check's settings last for the transaction; setup's own writes
+  // after it get the session's back.
+  const [saved] = await tx.rows<Record<string, string>>(sql`
+    SELECT pg_catalog.current_setting('search_path') AS search_path,
+           pg_catalog.current_setting('quote_all_identifiers') AS quote_all_identifiers,
+           pg_catalog.current_setting('TimeZone') AS "TimeZone",
+           pg_catalog.current_setting('DateStyle') AS "DateStyle",
+           pg_catalog.current_setting('IntervalStyle') AS "IntervalStyle",
+           pg_catalog.current_setting('extra_float_digits') AS extra_float_digits,
+           pg_catalog.current_setting('bytea_output') AS bytea_output`);
+  await checkSettings(tx);
+  // Table names can't be parameters: the server quotes each (`%I`).
+  await tx.execute(sql`DO $$
+    DECLARE t record;
+    BEGIN
+      FOR t IN SELECT c.relname FROM pg_catalog.pg_class c
+                WHERE c.relnamespace = (SELECT oid FROM pg_catalog.pg_namespace
+                                         WHERE nspname = 'public')
+                  AND c.relkind IN ('r', 'p')
+                ORDER BY c.relname
+      LOOP
+        EXECUTE pg_catalog.format('LOCK TABLE public.%I IN SHARE ROW EXCLUSIVE MODE', t.relname);
+      END LOOP;
+    END $$`);
+  const result = await checkBeforeSetupIn(tx, dir, fingerprints, options);
+  for (const [name, value] of Object.entries(saved ?? {})) {
+    await tx.rows(sql`SELECT pg_catalog.set_config(${name}, ${value}, true)`);
+  }
+  return result;
 }
 
 /**
@@ -373,7 +515,7 @@ export async function checkBeforeSetup(
  * fingerprint was made from). Empty when the catalog is the migrations'.
  */
 async function catalogChanges(
-  db: Database,
+  db: Queryable,
   files: readonly MigrationFile[],
   fingerprints: Readonly<Record<string, StoredFingerprint>>,
 ): Promise<string[]> {
@@ -385,7 +527,7 @@ async function catalogChanges(
   }
   const expected = fingerprints[last.name];
   if (expected === undefined) return [`no catalog fingerprint for ${last.name}`];
-  return catalogDifferences(await catalogFingerprint(db), expected);
+  return catalogDifferences(await catalogFingerprintIn(db), expected);
 }
 
 /**
@@ -473,6 +615,14 @@ export async function isEmptyInstall(db: Database): Promise<boolean> {
 export async function setUpFirstInstall(
   db: Database,
   input: unknown,
+  /**
+   * `check` (S-102): before writing, in the same transaction, lock every
+   * table and run `checkBeforeSetup`'s check again with these options
+   * (`lockAndCheckBeforeSetup`); refused with `not_empty` (naming what was
+   * found) unless the database is still empty. `npm run setup` and the
+   * desktop's setup pass it; left out, only "already set up" is checked.
+   */
+  options: { readonly check?: SetupCheckOptions } = {},
 ): Promise<Validated<FirstInstallResult>> {
   // Each answer is read once, into a plain copy; any trap or getter that
   // throws on the way is a malformed request, not an exception.
@@ -603,6 +753,11 @@ export async function setUpFirstInstall(
   const organizationId = organization.value.id;
   try {
     await inTransaction(db, async (tx) => {
+      if (options.check !== undefined) {
+        const now = await lockAndCheckBeforeSetup(tx, options.check);
+        if (now.state === "set_up") throw new AlreadySetUp();
+        if (now.state !== "empty") throw new NoLongerEmpty(now.found ?? []);
+      }
       const any = await tx.rows(sql`
         SELECT 1 FROM public.users
         UNION ALL SELECT 1 FROM public.organizations
@@ -628,10 +783,29 @@ export async function setUpFirstInstall(
       const [table] = await tx.rows<{ present: boolean }>(sql`
         SELECT to_regclass('public.dublin_core_mappings') IS NOT NULL AS present`);
       if (table?.present === true) must(await writeDublinCoreMapping(tx, mapping, 0, userId));
+      // Reading Room, the default theme, always installed (T-110b, D-217):
+      // by Oculus itself, as migration 0266 installs it on an existing
+      // install. Last, as it sets the change log's actor for the rest of
+      // this transaction. A schema from before 0266 (installed_by still
+      // required) gets none, as the setup of that time installed none.
+      await installDefaultTheme(tx);
     });
   } catch (error) {
     if (error instanceof AlreadySetUp || sqlState(error) === "23505") {
       return refused("already_set_up", ALREADY_SET_UP);
+    }
+    if (error instanceof NoLongerEmpty) {
+      const found = describeFound(error.found);
+      return refused(
+        "not_empty",
+        `The database changed while setup ran, or holds things Oculus's migrations don't make. Nothing was saved.${found === "" ? "" : ` ${found}`}`,
+      );
+    }
+    if (sqlState(error) === "55P03") {
+      return refused(
+        "busy",
+        "Something else is using Oculus's database right now. Nothing was saved; try again in a moment.",
+      );
     }
     throw error;
   }
@@ -642,6 +816,12 @@ export async function setUpFirstInstall(
 }
 
 class AlreadySetUp extends Error {}
+
+class NoLongerEmpty extends Error {
+  constructor(readonly found: readonly string[]) {
+    super("The database is no longer empty.");
+  }
+}
 
 /** Every value here was checked above; a refusal now is a bug, so roll back. */
 function must(result: Validated<unknown>): void {

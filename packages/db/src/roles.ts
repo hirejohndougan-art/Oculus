@@ -28,9 +28,11 @@ import { SITE_DESIGN_TABLE_PRIVILEGES } from "./site-designs.js";
 import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
 import { SITE_REDIRECT_TABLE_PRIVILEGES } from "./site-redirects.js";
 import { SITE_PAGE_TABLE_PRIVILEGES } from "./site-pages.js";
+import { PUBLIC_SUBMISSION_TABLE_PRIVILEGES } from "./public-submissions.js";
 import { SITE_HEADER_FOOTER_TABLE_PRIVILEGES } from "./site-header-footers.js";
 import { SITE_FIELD_DISPLAY_TABLE_PRIVILEGES } from "./site-field-displays.js";
 import { SITE_SEARCH_TABLE_PRIVILEGES } from "./site-search-settings.js";
+import { SITE_NEWS_TABLE_PRIVILEGES } from "./site-news.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
@@ -44,11 +46,14 @@ import { FILE_SCAN_TABLE_PRIVILEGES } from "./file-scans.js";
 import { ACCESSION_TABLE_PRIVILEGES } from "./accessions.js";
 import { ACCESSION_FILE_TABLE_PRIVILEGES } from "./accession-files.js";
 import { SITE_LOGO_TABLE_PRIVILEGES } from "./site-logos.js";
+import { DEED_FORM_LINK_TABLE_PRIVILEGES } from "./deed-form-links.js";
 import { SITE_MEDIA_TABLE_PRIVILEGES } from "./site-media.js";
 import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
 import { FILE_HOLD_TABLE_PRIVILEGES } from "./file-holds.js";
 import { PENDING_CHANGE_TABLE_PRIVILEGES } from "./pending-changes.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
+import { ASSISTANT_TABLE_PRIVILEGES } from "./assistant.js";
+import { PROBLEM_TABLE_PRIVILEGES } from "./problems.js";
 import { CUSTOM_ROLE_TABLE_PRIVILEGES } from "./custom-roles.js";
 import { sql } from "./sql.js";
 
@@ -126,6 +131,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Storage (T-018d, D-115): levels and locations made and changed, never
   // deleted; moves insert only (a mistake is put right by a later move).
   ...STORAGE_TABLE_PRIVILEGES,
+  // The Claude connection (T-107a, D-210): settings saved and changed,
+  // levels set and removed; the change log and the action log only grow.
+  ...ASSISTANT_TABLE_PRIVILEGES,
+  // Problems Oculus finds in itself (T-107d, D-212): recorded and counted,
+  // their state and note changed; never deleted.
+  ...PROBLEM_TABLE_PRIVILEGES,
   // Loans and condition checks (T-018b, D-118): loans made and changed,
   // never deleted; checks insert only. A loan's records and history are the
   // migration's trigger's.
@@ -173,15 +184,38 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // A site's redirects from old links (T-088a, D-167): made, changed and removed.
   ...SITE_REDIRECT_TABLE_PRIVILEGES,
   ...SITE_PAGE_TABLE_PRIVILEGES,
+  // What visitors send through a site's forms (T-088h1, D-173): made, then only its status changed.
+  ...PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
   ...SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
   // A site's field toggles (T-082a, D-164): made and changed, never deleted.
   ...SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
   // A site's search and sharing settings (T-088c1, D-169): made and changed, never deleted.
   ...SITE_SEARCH_TABLE_PRIVILEGES,
+  // A site's news posts and events (T-088j1, D-176): written and deleted.
+  ...SITE_NEWS_TABLE_PRIVILEGES,
   // A site's logo (T-079c, D-138): set, described, replaced or taken off; its log append-only.
   ...SITE_LOGO_TABLE_PRIVILEGES,
   // A site's own media (T-088e1, D-171): added, described, removed; its log append-only.
   ...SITE_MEDIA_TABLE_PRIVILEGES,
+  // Deed of gift templates (T-069c, D-145): made and moved along (UPDATE
+  // also for their row lock), versions and events only ever added, a
+  // site's offered set replaced (DELETE then INSERT).
+  deed_templates: ["INSERT", "UPDATE"],
+  deed_template_versions: ["INSERT"],
+  deed_template_events: ["INSERT"],
+  deed_template_sites: ["INSERT", "DELETE"],
+  // Signed deed forms (T-067b, D-151): stored, then reviewed once; never
+  // deleted, and what was signed never changed (0205's trigger).
+  deed_submissions: ["INSERT", "UPDATE"],
+  // Photos and files sent with the online deed form (T-067c2c1, D-158): held
+  // for their form, joined to the signed form once (UPDATE), or deleted
+  // when their form expired unsent (0206's trigger keeps joined ones); the
+  // log append-only.
+  deed_form_files: ["INSERT", "UPDATE", "DELETE"],
+  deed_form_file_events: ["INSERT"],
+  // Links that open the deed form for one donor (T-067d1, D-160): made,
+  // then used or revoked once (0207's trigger); never deleted.
+  ...DEED_FORM_LINK_TABLE_PRIVILEGES,
 });
 
 /**
@@ -719,6 +753,11 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_search(uuid, uuid)",
   // T-088e2 (D-171): one image of a site's own media.
   "public.public_site_media(uuid, uuid, uuid)",
+  // T-088j2 (D-176): a site's published news posts and events.
+  "public.public_site_news(uuid, uuid, integer, integer)",
+  "public.public_site_news_post(uuid, uuid, text)",
+  "public.public_site_events(uuid, uuid, timestamp with time zone, integer, integer)",
+  "public.public_site_event(uuid, uuid, uuid)",
 ]);
 
 /**

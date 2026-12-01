@@ -48,6 +48,7 @@ import { join } from "node:path";
 import { normalizeEmail } from "@oculus/core";
 import type {
   EnrolmentDelivery,
+  EmailCodeDelivery,
   InvitationDelivery,
   PasswordChangedDelivery,
   PasswordResetDelivery,
@@ -61,10 +62,15 @@ import {
   checkHeaderValue,
   MailContentError,
   renderInvitation,
+  renderDeedCopy,
+  renderDeedFormLink,
+  type DeedCopyMailInput,
+  type DeedFormLinkMailInput,
   renderPasswordChanged,
   renderPasswordReset,
   renderSecondStepAlert,
   renderTwoStepSetup,
+  renderTwoStepCode,
   type MailKind,
   type RenderedMail,
 } from "./mail-messages.js";
@@ -241,6 +247,17 @@ export function smtpTransport(config: SmtpConfig, testing: SmtpTestingOptions = 
         subject: mail.subject,
         text: mail.text,
         html: mail.html,
+        // Bytes only (never a path or URL), each named and typed as built.
+        ...(mail.attachments === undefined
+          ? {}
+          : {
+              attachments: mail.attachments.map((a) => ({
+                filename: a.fileName,
+                content: Buffer.from(a.content),
+                contentType: a.contentType,
+                contentDisposition: "attachment" as const,
+              })),
+            }),
         disableFileAccess: true,
         disableUrlAccess: true,
         signal,
@@ -291,6 +308,9 @@ export function devTransport(options: DevTransportOptions): MailTransport {
       log({ event: "mail_dev", operation: mail.kind });
       if (dir === undefined && !show) return Promise.resolve();
       let body = `To: ${mail.to}\nSubject: ${mail.subject}\n\n${mail.text}`;
+      for (const a of mail.attachments ?? []) {
+        body += `[attached: ${a.fileName}, ${String(a.content.byteLength)} bytes]\n`;
+      }
       if (!show) {
         for (const secret of mail.secrets) body = body.replaceAll(secret, "[token hidden]");
       }
@@ -313,12 +333,21 @@ export interface Mailer {
   readonly deliverReset: PasswordResetDelivery;
   /** For `resetSecondFactor` (D-077): the one-time set-up code. */
   readonly deliverEnrolment: EnrolmentDelivery;
+  /** For `startEmailEnrolment` and `sendSecondStepCode` (T-104b, D-215): an emailed code. */
+  readonly deliverTwoStepCode: EmailCodeDelivery;
   /** For `createInvitation` (D-068). */
   readonly deliverInvitation: InvitationDelivery;
   /** For `completePasswordReset`'s `notifyChanged`: the notice after a reset. */
   readonly deliverPasswordChanged: PasswordChangedDelivery;
   /** For `sendSecondStepAlertNotices` (D-077): someone is guessing codes. */
   readonly deliverAlert: SecondStepAlertDelivery;
+  /** The donor's copy of a deed signed online (T-067f4a, D-157): queued, never awaited. */
+  readonly deliverDeedCopy: (message: DeedCopyMailInput) => Promise<void>;
+  /** A donor's one-time deed form link (T-067d2). */
+  readonly deliverDeedFormLink: (
+    message: DeedFormLinkMailInput,
+    signal?: AbortSignal,
+  ) => Promise<void>;
   readonly outbox: MailOutbox;
   /** Stops the outbox (drops what is waiting, aborts sends in progress). */
   close(): Promise<void>;
@@ -367,12 +396,17 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("password_reset", signal, () => renderPasswordReset(message, origin)),
     deliverEnrolment: (message) =>
       hand("two_step_setup", undefined, () => renderTwoStepSetup(message, origin)),
+    deliverTwoStepCode: (message) =>
+      hand("two_step_code", undefined, () => renderTwoStepCode(message, origin)),
     deliverInvitation: (message, signal) =>
       hand("invitation", signal, () => renderInvitation(message, origin)),
+    deliverDeedFormLink: (message, signal) =>
+      hand("deed_form_link", signal, () => renderDeedFormLink(message, options.production)),
     deliverPasswordChanged: (message) =>
       hand("password_changed", undefined, () => renderPasswordChanged(message, origin)),
     deliverAlert: (message) =>
       hand("two_step_alert", undefined, () => renderSecondStepAlert(message, origin)),
+    deliverDeedCopy: (message) => hand("deed_copy", undefined, () => renderDeedCopy(message)),
     outbox,
     close: () => outbox.close(),
   } satisfies Mailer);

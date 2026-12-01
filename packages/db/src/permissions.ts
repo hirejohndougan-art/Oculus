@@ -27,6 +27,7 @@
  * Nothing here checks who may call it: the service does (packages/service).
  */
 import {
+  capAccess,
   DEFAULT_SYSTEM_SETTINGS,
   CUSTOM_ROLE_PERMISSIONS,
   isBuiltInRole,
@@ -49,6 +50,7 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
+import { readAssistantCap } from "./assistant.js";
 import type { RecordPlace } from "./catalog.js";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
@@ -139,7 +141,7 @@ export async function loadAccess(
       }),
     );
   }
-  return Object.freeze({
+  const access: Access = Object.freeze({
     organizationId,
     systemManager: user.system_admin,
     grants: Object.freeze(
@@ -151,6 +153,13 @@ export async function loadAccess(
         : await withoutLockedSites(db, organizationId, userId, grants),
     ),
   });
+  // A request the service marked as Claude's for this person (T-107a,
+  // D-210): their access cut down to their level, in this same read, so
+  // every check of every operation sees no more than the person has and
+  // no more than the level allows. Someone else's rights, read in the same
+  // request, are not cut: the mark names the person it is for.
+  const cap = await readAssistantCap(db, organizationId, userId);
+  return cap === undefined ? access : capAccess(access, cap.level, cap.sites);
 }
 
 /**
@@ -708,6 +717,71 @@ export async function deleteRoleAssignment(
     WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid
     RETURNING 1`);
   return rows.length > 0;
+}
+
+/** How many grants one statement of `moveRoleAssignments` moves (T-041g3). */
+export const ROLE_MOVE_BATCH = 1000;
+
+/**
+ * Moves these grants of `from` to `to`, each at its own site and scope, as
+ * granted by `actor` (deleting a custom role, D-121), logging each revoke
+ * and each grant in `people_events`: a batch of `ROLE_MOVE_BATCH` grants in
+ * one statement (T-041g3), not four statements a grant. A grant of `to` the
+ * person already held there is kept, and no grant is logged for it.
+ * Returns how many grants were moved and how many were new. Every row goes
+ * through the usual triggers (who may grant, the role known, stamped now).
+ */
+export async function moveRoleAssignments(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  ids: readonly string[],
+  move: { readonly from: string; readonly to: string; readonly actor: UserId },
+  batchSize: number = ROLE_MOVE_BATCH,
+): Promise<{ readonly removed: number; readonly granted: number }> {
+  if (!isOrganizationId(organizationId) || !ids.every((id) => isRecordId(id))) {
+    throw new TypeError("moveRoleAssignments: malformed IDs.");
+  }
+  let removed = 0;
+  let granted = 0;
+  if (!Number.isInteger(batchSize) || batchSize < 1) throw new RangeError("A batch is 1 or more.");
+  for (let at = 0; at < ids.length; at += batchSize) {
+    const batch = [...ids.slice(at, at + batchSize)].sort();
+    const [row] = await tx.rows<{ removed: number; granted: number }>(sql`
+      WITH gone AS (
+        DELETE FROM public.role_assignments a
+        WHERE a.organization_id = ${organizationId}::uuid AND a.id = ANY(${batch}::uuid[])
+          AND a.role = ${move.from}
+        RETURNING a.user_id, a.site_id, a.scope_record_id
+      ), revoked AS (
+        INSERT INTO public.people_events
+          (organization_id, id, actor_id, subject_id, kind, role, site_id, scope_record_id)
+        SELECT ${organizationId}::uuid, gen_random_uuid(), ${move.actor}::uuid, g.user_id,
+               'role_revoked', ${move.from}, g.site_id, g.scope_record_id
+        FROM gone g
+        RETURNING 1
+      ), added AS (
+        INSERT INTO public.role_assignments
+          (organization_id, id, user_id, role, site_id, scope_record_id, granted_by)
+        SELECT ${organizationId}::uuid, gen_random_uuid(), g.user_id, ${move.to}, g.site_id,
+               g.scope_record_id, ${move.actor}::uuid
+        FROM gone g
+        ORDER BY g.user_id, g.site_id, g.scope_record_id
+        ON CONFLICT ON CONSTRAINT role_assignments_once DO NOTHING
+        RETURNING user_id, site_id, scope_record_id
+      ), logged AS (
+        INSERT INTO public.people_events
+          (organization_id, id, actor_id, subject_id, kind, role, site_id, scope_record_id)
+        SELECT ${organizationId}::uuid, gen_random_uuid(), ${move.actor}::uuid, n.user_id,
+               'role_granted', ${move.to}, n.site_id, n.scope_record_id
+        FROM added n
+        RETURNING 1
+      )
+      SELECT (SELECT count(*) FROM revoked)::integer AS removed,
+             (SELECT count(*) FROM logged)::integer AS granted`);
+    removed += row?.removed ?? 0;
+    granted += row?.granted ?? 0;
+  }
+  return Object.freeze({ removed, granted });
 }
 
 /** The most role assignments one page holds, and the default. */

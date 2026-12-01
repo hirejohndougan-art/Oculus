@@ -26,6 +26,7 @@ import { FIELD_KINDS, KIND_LABELS, RECORD_KINDS } from "../records/model";
 import records from "../records/Records.module.css";
 import type { SettingsContext } from "./Settings";
 import { useReauthenticated } from "../people/Reauth";
+import { RecordLinks } from "./RecordLinks";
 import { Problems, RowButton } from "./Settings";
 import {
   KIND_NAMES,
@@ -210,6 +211,12 @@ function TemplateForm(props: {
   const saved = props.justSaved === true && !edited;
   const key = stored?.key ?? newKey.trim();
   const leaving = useRef(false);
+  // After a save the form is made anew for the new version, which drops the
+  // focus: it goes to the "Saved." note, so the note is read out (S-103b).
+  const savedNote = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (saved) savedNote.current?.focus();
+  }, [saved]);
 
   // Leaving with unsaved changes: ask in the app; the browser asks on reload.
   const blocker = useBlocker(
@@ -277,6 +284,12 @@ function TemplateForm(props: {
               messages: next.confirm.length > 0 ? next.messages : sent.messages,
               publishedRecords:
                 next.publishedRecords > 0 ? next.publishedRecords : sent.publishedRecords,
+              ...((next.publishedRecords > 0 ? next.publishedIds : sent.publishedIds) === undefined
+                ? {}
+                : {
+                    publishedIds:
+                      (next.publishedRecords > 0 ? next.publishedIds : sent.publishedIds) ?? [],
+                  }),
             },
       );
     },
@@ -493,7 +506,7 @@ function TemplateForm(props: {
             <Problems error={error} />
           )}
           {saved ? (
-            <div aria-live="polite">
+            <div ref={savedNote} tabIndex={-1} role="status">
               <Note tone="green">Saved.</Note>
             </div>
           ) : null}
@@ -534,6 +547,7 @@ function TemplateForm(props: {
                 <li>
                   This change shows values at once on {asked.publishedRecords} published{" "}
                   {asked.publishedRecords === 1 ? "record" : "records"}.
+                  <RecordLinks ids={asked.publishedIds ?? []} label="Show these records" />
                 </li>
               ) : null}
             </ul>

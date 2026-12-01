@@ -1,0 +1,20 @@
+# Staff guide
+
+For staff and volunteers who catalog in Oculus. No technical knowledge needed.
+
+1. **[Signing in, finding and cataloging records](signing-in-and-cataloging.md)**: your account and two-step sign-in, choosing a site, finding records, the record editor, ID numbers, and adding photos, scans and other files.
+2. **[Publishing, review and history](publishing-review-and-history.md)**: the four statuses, what the publish check looks at, what becomes public and what never does, the review step, a record's history and restoring a version, the audit trail, and sharing an item with another site.
+3. **[Accessions, donors and deeds of gift](accessions-donors-and-deeds.md)**: logging an accession, donors and who sees them, deeds and scans, what holds records back, and (not in Oculus yet) the online deed form and loans.
+4. **[Finding aids: importing and exporting EAD](finding-aids-ead.md)**: reading an EAD file into draft units and writing a unit out as EAD.
+5. **[The public site: Design and Site settings](the-public-site-design.md)**: menus, pages, themes, logo, layouts, header and footer, redirects, search and sharing, media, and who may see the site.
+6. **[Working with Claude](working-with-claude.md)**: what Claude can do for you, why it can only do what you can, confirming its changes, and what to keep in mind.
+
+If something in Oculus doesn't match this guide, Oculus is right and the guide is out of date: tell whoever looks after your install.
+
+Words used here:
+
+- **Record**: one entry in the catalog. An object, a unit of an archive (a collection, a series, a file, an item), a digital file, a person or organization, a place, or an event.
+- **Site**: one public face of your organization, such as the archive or the library. Every record belongs to one site.
+- **Template**: the set of fields a kind of record has. Your organization sets these up.
+- **Publish**: put a record on the public site. Until then only staff can see it.
+- **System manager**: the person (or people) who can change everything in your install: sites, people, settings. "Your administrator" in Oculus's messages means them.

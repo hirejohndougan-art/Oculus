@@ -22,7 +22,9 @@
     "db:backup": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/backup-cli.js backup",
     "db:restore": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/backup-cli.js restore",
     "db:fingerprints": "node scripts/fingerprints.mjs",
+    "reseal-secrets": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/reseal-secrets-cli.js",
     "db:cleanup": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/cleanup-cli.js",
+    "db:require-two-step": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/require-two-step-cli.js",
     "setup": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/setup-cli.js",
     "audit": "npm audit --audit-level=high",
     "licenses": "node scripts/check-licenses.mjs",
@@ -35,6 +37,7 @@
     "holds": "node packages/api/dist/holds-cli.js",
     "desktop:database": "node packages/api/dist/desktop-database-cli.js",
     "desktop:password": "node packages/api/dist/desktop-password-cli.js",
+    "desktop:reseal-secrets": "node packages/api/dist/desktop-reseal-secrets-cli.js",
     "desktop:two-step-reset": "node packages/api/dist/desktop-two-step-reset-cli.js",
     "release": "node packages/api/dist/release-cli.js",
     "e2e": "npm run build && npm run e2e -w @oculus/admin"

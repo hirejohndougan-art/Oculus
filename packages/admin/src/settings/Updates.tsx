@@ -9,6 +9,12 @@
  *
  * The package goes up in parts of the size the server names, each as
  * base64 in an ordinary JSON request, with a progress bar.
+ *
+ * Updates from GitHub (T-106c, D-207 to D-209): the last check of the
+ * project's releases, "Check now", "Download and check" (into the same
+ * waiting update an upload makes), and automatic updates, turned on or
+ * off with the password and a code again. Release notes are shown as
+ * plain text.
  */
 import { useState, type ChangeEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,7 +27,7 @@ import { when } from "../people/types";
 export const UPDATE_KEY = ["system", "update"] as const;
 
 interface Job {
-  readonly kind: "verify" | "install" | "rollback";
+  readonly kind: "verify" | "download" | "install" | "rollback";
   readonly state: "running" | "failed" | "done";
   readonly step: string;
   readonly version?: string;
@@ -34,6 +40,41 @@ interface History {
   readonly version: string;
   readonly from: string | null;
   readonly at: string;
+  /** A user ID, `automatic` (T-106b), or the release command's name. */
+  readonly by?: string;
+}
+
+/** The last check of GitHub's releases (D-207). */
+export interface GitHubCheck {
+  readonly source: string;
+  readonly intervalHours: number;
+  readonly prereleases: boolean;
+  readonly runningVersion: string | null;
+  readonly lastCheckedAt: string | null;
+  readonly lastError: string | null;
+  readonly checking: boolean;
+  readonly available: {
+    readonly version: string;
+    readonly builtAt: string;
+    readonly notes: string;
+    readonly publishedAt: string | null;
+    readonly changesDatabase: boolean;
+  } | null;
+}
+
+/** Automatic updates (D-208). */
+export interface AutomaticStatus {
+  readonly enabled: boolean;
+  readonly windowStart: number;
+  readonly windowEnd: number;
+  readonly timeZone: string;
+  readonly changedAt: string | null;
+  readonly last: {
+    readonly at: string;
+    readonly version: string;
+    readonly outcome: "installed" | "waiting_for_command" | "failed";
+    readonly message?: string;
+  } | null;
 }
 
 export interface UpdateStatus {
@@ -60,6 +101,8 @@ export interface UpdateStatus {
   readonly rollback?: { readonly version: string; readonly allowed: boolean } | null;
   readonly history?: readonly History[];
   readonly variables?: readonly string[];
+  readonly github?: GitHubCheck | null;
+  readonly automatic?: AutomaticStatus | null;
 }
 
 /**
@@ -77,6 +120,7 @@ export function useUpdateStatus() {
 
 const STEPS: Readonly<Record<string, string>> = {
   starting: "Starting…",
+  downloading: "Downloading the new version from GitHub…",
   checking: "Checking the package's signature and files…",
   placing: "Unpacking the new version beside the running one…",
   backing_up: "Backing up the database…",
@@ -171,6 +215,13 @@ export function Updates() {
           <h2 className={styles.panelTitle}>Updates</h2>
           <p>This server is running {running}.</p>
         </div>
+        {s.github?.available === undefined || s.github.available === null ? null : (
+          <Note tone="blue">
+            Oculus {s.github.available.version} is available. Installing it needs the updates folder
+            set up below; on the desktop version, close Oculus and update its folder as
+            docs/DESKTOP.md says.
+          </Note>
+        )}
         <Note tone="blue">
           Updates aren't set up on this server yet. Set {(s.variables ?? []).join(", ")} in the
           server's settings (the updates folder and your public signing keys at least), then restart
@@ -293,6 +344,16 @@ export function Updates() {
 
       {reauth.form}
 
+      {s.github === undefined || s.github === null ? null : (
+        <GitHubSection
+          github={s.github}
+          pendingVersion={pending?.version}
+          working={working}
+          onProblem={setProblem}
+          refresh={refresh}
+        />
+      )}
+
       {pending === undefined ? null : (
         <section className={styles.panel} aria-labelledby="pending-title">
           <h2 id="pending-title" className={styles.panelTitle}>
@@ -302,7 +363,9 @@ export function Updates() {
             Checked and signed by key <code>{pending.keyId}</code>. Built {when(pending.builtAt)};{" "}
             {String(pending.files)} files, {size(pending.bytes)}.
           </p>
-          {pending.notes === "" ? null : <p className={styles.muted}>{pending.notes}</p>}
+          {pending.notes === "" ? null : (
+            <p className={`${styles.muted} ${styles.notes}`}>{pending.notes}</p>
+          )}
           <p>
             {pending.newMigrations.length === 0
               ? "It doesn't change the database, so you can go back to this version afterwards."
@@ -452,6 +515,17 @@ export function Updates() {
         </section>
       )}
 
+      {s.automatic === undefined || s.automatic === null ? null : (
+        <AutomaticSection
+          key={`${String(s.automatic.enabled)}-${String(s.automatic.windowStart)}-${String(s.automatic.windowEnd)}`}
+          automatic={s.automatic}
+          restart={s.restart ?? "none"}
+          run={reauth.run}
+          onProblem={setProblem}
+          refresh={refresh}
+        />
+      )}
+
       {(s.history ?? []).length === 0 ? null : (
         <section aria-labelledby="history-title">
           <h2 id="history-title" className={styles.panelTitle}>
@@ -471,6 +545,7 @@ export function Updates() {
                   <td>
                     {h.kind === "install" ? "Installed" : "Went back to"} {h.version}
                     {h.from === null ? "" : ` (from ${h.from})`}
+                    {h.by === "automatic" ? ", automatically" : ""}
                   </td>
                 </tr>
               ))}
@@ -495,4 +570,236 @@ function updateProblem(error: unknown): string {
   if (error.code === "not_permitted") return "Only system managers can update Oculus.";
   if (error.code === "updates_not_configured") return "Updates aren't set up on this server.";
   return problemText(error);
+}
+
+/** What a failed check's code means, in plain words. */
+const CHECK_PROBLEMS: Readonly<Record<string, string>> = {
+  development_build: "This is a development build, which has no version to compare with.",
+  github_unreachable: "GitHub couldn't be reached.",
+  github_unavailable: "GitHub didn't answer as expected.",
+  github_rate_limited: "GitHub asked Oculus to wait. It tries again later.",
+  github_not_found: "GitHub has no such repository.",
+  timed_out: "GitHub didn't answer in time.",
+  not_signed: "The newest release doesn't carry a signed package.",
+  unknown_key: "The newest release isn't signed by a key this server trusts.",
+  bad_signature: "The newest release's signature isn't valid.",
+  wrong_version: "The newest release's signed manifest is for another version.",
+  too_large: "The newest release is larger than Oculus accepts.",
+  not_github: "GitHub pointed Oculus outside GitHub, so it stopped.",
+  private_address: "GitHub's name led to an address that isn't public, so Oculus stopped.",
+};
+
+function GitHubSection(props: {
+  readonly github: GitHubCheck;
+  readonly pendingVersion: string | undefined;
+  readonly working: boolean;
+  readonly onProblem: (text: string | undefined) => void;
+  readonly refresh: () => Promise<void>;
+}) {
+  const { github, pendingVersion, working, onProblem, refresh } = props;
+  const [busy, setBusy] = useState(false);
+  const available = github.available;
+
+  async function run(path: string, body?: Record<string, unknown>) {
+    setBusy(true);
+    onProblem(undefined);
+    try {
+      await api(path, body === undefined ? { method: "POST" } : { body });
+    } catch (error) {
+      onProblem(updateProblem(error));
+    } finally {
+      setBusy(false);
+      await refresh();
+    }
+  }
+
+  return (
+    <section className={styles.panel} aria-labelledby="github-title">
+      <h2 id="github-title" className={styles.panelTitle}>
+        Updates from GitHub
+      </h2>
+      <p className={styles.muted}>
+        Oculus {github.runningVersion === null ? "" : `${github.runningVersion} `}looks for newer
+        releases of <code>{github.source}</code> about every{" "}
+        {github.intervalHours === 1 ? "hour" : `${String(github.intervalHours)} hours`}, and offers
+        one only when it is signed by a key this server trusts.{" "}
+        {github.lastCheckedAt === null
+          ? "It hasn't looked yet."
+          : `It last looked ${when(github.lastCheckedAt)}.`}
+      </p>
+      {github.lastError === null ? null : (
+        <Note tone="amber">
+          {CHECK_PROBLEMS[github.lastError] ?? `The last check failed (${github.lastError}).`}
+        </Note>
+      )}
+      {available === null ? (
+        <p>No newer release is available.</p>
+      ) : (
+        <>
+          <p>
+            <strong>Oculus {available.version}</strong> is available, built{" "}
+            {when(available.builtAt)}.{" "}
+            {available.changesDatabase
+              ? "It changes the database, so it is installed with npm run release -- install on the server after it is downloaded and checked."
+              : "It doesn't change the database."}
+          </p>
+          {available.notes === "" ? null : (
+            <p className={`${styles.muted} ${styles.notes}`}>{available.notes}</p>
+          )}
+        </>
+      )}
+      <div className={styles.actions}>
+        <Button
+          variant="secondary"
+          isDisabled={busy || github.checking}
+          onPress={() => void run("/api/system/update/check")}
+        >
+          Check now
+        </Button>
+        {available === null || pendingVersion === available.version ? null : (
+          <Button
+            variant="primary"
+            isDisabled={busy || working}
+            onPress={() => void run("/api/system/update/download", { version: available.version })}
+          >
+            Download and check {available.version}
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
+
+function hourText(h: number): string {
+  return `${String(h).padStart(2, "0")}:00`;
+}
+
+function AutomaticSection(props: {
+  readonly automatic: AutomaticStatus;
+  readonly restart: "exit" | "none";
+  readonly run: (work: () => Promise<void>) => Promise<void>;
+  readonly onProblem: (text: string | undefined) => void;
+  readonly refresh: () => Promise<void>;
+}) {
+  const { automatic, restart, run, onProblem, refresh } = props;
+  const [enabled, setEnabled] = useState(automatic.enabled);
+  const [start, setStart] = useState(automatic.windowStart);
+  const [end, setEnd] = useState(automatic.windowEnd);
+  const [busy, setBusy] = useState(false);
+  const changed =
+    enabled !== automatic.enabled || start !== automatic.windowStart || end !== automatic.windowEnd;
+  const last = automatic.last;
+
+  async function save() {
+    setBusy(true);
+    onProblem(undefined);
+    try {
+      await run(async () => {
+        try {
+          await api("/api/system/update/automatic", {
+            method: "PUT",
+            body: { enabled, windowStart: start, windowEnd: end },
+          });
+        } catch (error) {
+          if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
+          onProblem(updateProblem(error));
+        } finally {
+          await refresh();
+        }
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className={styles.panel} aria-labelledby="automatic-title">
+      <h2 id="automatic-title" className={styles.panelTitle}>
+        Automatic updates
+      </h2>
+      <p>
+        Automatic updates are <strong>{automatic.enabled ? "on" : "off"}</strong>. When on, a new
+        release that doesn&apos;t change the database is downloaded, checked and installed in the
+        hours you choose.{" "}
+        {restart === "exit"
+          ? "Oculus then restarts by itself, so staff may be signed out."
+          : "The new version starts the next time Oculus is restarted from your host's control panel."}{" "}
+        A release that changes the database is never installed automatically: it is downloaded and
+        checked, and waits for <code>npm run release -- install</code> on the server.
+      </p>
+      {last === null ? null : (
+        <p className={styles.muted}>
+          Last automatic step, {when(last.at)}:{" "}
+          {last.outcome === "installed"
+            ? `installed Oculus ${last.version}.`
+            : last.outcome === "waiting_for_command"
+              ? `downloaded and checked Oculus ${last.version}, which waits for the command on the server.`
+              : `an update to Oculus ${last.version} failed${last.message === undefined || last.message === "" ? "." : `: ${last.message}`}`}
+        </p>
+      )}
+      <div className={styles.label}>
+        <label>
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={(event: ChangeEvent<HTMLInputElement>) => {
+              setEnabled(event.target.checked);
+            }}
+          />{" "}
+          Install updates automatically
+        </label>
+      </div>
+      <div className={styles.label}>
+        <label htmlFor="automatic-start">From ({automatic.timeZone})</label>
+        <select
+          id="automatic-start"
+          aria-describedby="automatic-window-problem"
+          value={start}
+          onChange={(event: ChangeEvent<HTMLSelectElement>) => {
+            setStart(Number(event.target.value));
+          }}
+        >
+          {HOURS.map((h) => (
+            <option key={h} value={h}>
+              {hourText(h)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className={styles.label}>
+        <label htmlFor="automatic-end">Until</label>
+        <select
+          id="automatic-end"
+          aria-describedby="automatic-window-problem"
+          value={end}
+          onChange={(event: ChangeEvent<HTMLSelectElement>) => {
+            setEnd(Number(event.target.value));
+          }}
+        >
+          {HOURS.map((h) => (
+            <option key={h} value={h}>
+              {hourText(h)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div aria-live="polite" id="automatic-window-problem">
+        {start === end ? (
+          <Note tone="amber">The window must start and end at different hours.</Note>
+        ) : null}
+      </div>
+      <div className={styles.actions}>
+        <Button
+          variant="primary"
+          isDisabled={busy || !changed || start === end}
+          onPress={() => void save()}
+        >
+          Save
+        </Button>
+      </div>
+      <p className={styles.muted}>Saving asks for your password and a code again.</p>
+    </section>
+  );
 }

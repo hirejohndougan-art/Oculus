@@ -49,6 +49,8 @@ import { randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
 import {
   cleanFileName,
+  DEED_FORM_LIMITS,
+  validateDeedTemplate,
   isClaimedMediaType,
   isRecordId,
   isSha256Hex,
@@ -63,8 +65,9 @@ import {
 import {
   approvalRequired,
   decideFileHold,
+  MAX_FILE_HOLD_LIST,
   accessionFileById,
-  accessionProducing,
+  accessionsProducing,
   countAccessionFiles,
   deleteAccessionFile,
   findAccessionFile,
@@ -76,6 +79,19 @@ import {
   readDeedEvents,
   type AccessionFile,
   type DeedEvent,
+  DEED_FORM_FILE_MAX_BYTES,
+  DEED_FORM_FILE_TYPES,
+  deleteHeldDeedFormFile,
+  insertDeedFormFile,
+  insertDeedFormFileEvent,
+  isFormKey,
+  listExpiredDeedFormFiles,
+  listHeldDeedFormFiles,
+  listSubmissionFiles,
+  readDeedFormSource,
+  readLinkedDeedFormSource,
+  submissionFileById,
+  type DeedFormFile,
   deleteStoredFile,
   insertFileRemovalHold,
   listWaitingFileHolds,
@@ -123,15 +139,10 @@ import {
   type StoredFile,
   type WaitingFileHold,
 } from "@oculus/db";
-import {
-  editPermissions,
-  notPermitted,
-  readAccess,
-  type RecordAccess,
-  type Refusal,
-} from "./access.js";
+import { editPermissions, notPermitted, readAccess, RecordAccess, type Refusal } from "./access.js";
 import type { Runner } from "./admin.js";
 import { accessionConnected, donorSites, holdsDonorPermission } from "./accessions.js";
+import { DEED_FORM_ACTOR, isLinkToken, linkTokenHash } from "./deed-submissions.js";
 import {
   LeaseLockBusy,
   type FileStore,
@@ -212,7 +223,29 @@ export interface ListedFileHold {
   readonly own: boolean;
   /** Whether the person reading may approve or reject it. */
   readonly mayDecide: boolean;
+  /**
+   * Whether the person reading may remove the file at once (S-112 item 4):
+   * a waiting upload was never public, so removing it ends its hold;
+   * `records.edit` at the asset removes anyone's, a Scanner only their own.
+   * False for a waiting removal.
+   */
+  readonly mayRemove: boolean;
 }
+
+/** One page of the waiting file changes (S-112, as the proposals list pages, S-086 item 2). */
+export interface FileHoldPage {
+  readonly holds: readonly (WaitingFileHold & {
+    readonly own: boolean;
+    readonly mayDecide: boolean;
+  })[];
+  /** The last hold read: ask again with it as `after` for more; null when the list is done. */
+  readonly next: string | null;
+}
+
+/** The most waiting file changes one page shows. */
+export const FILE_HOLD_PAGE = 50;
+/** The most batches of `MAX_FILE_HOLD_LIST` holds one page reads. */
+const FILE_HOLD_BATCHES_READ = 5;
 
 /** What a decision on a held file change answers. */
 export interface DecidedFileHold {
@@ -451,11 +484,8 @@ export interface FileOperations {
    */
   listFileHolds(
     context: ServiceContext,
-  ): Promise<
-    ServiceResult<
-      readonly (WaitingFileHold & { readonly own: boolean; readonly mayDecide: boolean })[]
-    >
-  >;
+    options?: { readonly after?: unknown },
+  ): Promise<ServiceResult<FileHoldPage>>;
   /**
    * Approves a waiting file change: a held attach becomes public (once it
    * scans clean), a held removal takes the file off its asset. Needs the
@@ -648,7 +678,98 @@ export interface FileOperations {
     context: ServiceContext,
     accessionId: string,
   ): Promise<ServiceResult<readonly DeedEvent[]>>;
+  /**
+   * The public deed form's files (T-067c2c1, D-158), as `system:deed-form`
+   * only: whether one more file may be sent for this opening of the form
+   * (`form.formKey`, its seal's SHA-256) to this file block, within the
+   * per-form limits and the caps, and the largest it may be.
+   */
+  mayAddDeedFormFile(
+    context: ServiceContext,
+    form: DeedFormFileTarget,
+    check: { readonly declaredBytes?: number },
+  ): Promise<ServiceResult<{ readonly maxFileBytes: number; readonly usedBytes: number }>>;
+  /**
+   * Holds received bytes for the form as a donor's file: the same file
+   * lock, quota, virus scan and purge rules as `attachAccessionFile`, and
+   * only photos, PDFs and plain text (sniffed, D-158). The same content sent
+   * twice to one block of one form is held once. Always discards the
+   * temporary file.
+   */
+  addDeedFormFile(
+    context: ServiceContext,
+    form: DeedFormFileTarget,
+    received: ReceivedFile,
+    options: {
+      readonly name: string;
+      readonly claimedType?: string;
+      readonly clientAddress?: string;
+    },
+  ): Promise<ServiceResult<{ readonly file: HeldDeedFormFile; readonly created: boolean }>>;
+  /** The files held for this opening of a form (as `system:deed-form`), to show the donor. */
+  heldDeedFormFiles(
+    context: ServiceContext,
+    formKey: string,
+  ): Promise<ServiceResult<readonly HeldDeedFormFile[]>>;
+  /** Takes one held file off a form before it is sent (as `system:deed-form`). */
+  removeDeedFormFile(
+    context: ServiceContext,
+    formKey: string,
+    fileId: string,
+  ): Promise<ServiceResult<{ readonly removed: true }>>;
+  /**
+   * Deletes held files whose form ran out unsent (older than
+   * `DEED_FORM_FILE_HOLD_MS`), across organizations, each logged as removed
+   * for the purge. Returns how many went.
+   */
+  expireDeedFormFiles(): Promise<number>;
+  /** STAFF ONLY: the files sent with a signed form, each with its virus scan (`donors.view`). */
+  listDeedSubmissionFiles(
+    context: ServiceContext,
+    submissionId: string,
+  ): Promise<ServiceResult<readonly ListedDeedFormFile[]>>;
+  /** STAFF ONLY: one of them, as `accessionFileContent` (`donors.view`). */
+  deedSubmissionFileContent(
+    context: ServiceContext,
+    submissionId: string,
+    fileId: string,
+    use: FileUse,
+  ): Promise<ServiceResult<{ readonly file: DeedFormFile; readonly open: () => Readable }>>;
 }
+
+/** Which form, and which of its file blocks, a donor's file is sent to. */
+export interface DeedFormFileTarget {
+  readonly siteId: string;
+  readonly templateId: string;
+  /** The SHA-256 of the form page's seal (one opening of the form). */
+  readonly formKey: string;
+  readonly blockId: string;
+  /** A donor's link's secret, when the form was opened from one (T-067d1, D-160). */
+  readonly link?: string;
+}
+
+/** A held file as the donor sees it again: its name, size and type, nothing else. */
+export interface HeldDeedFormFile {
+  readonly id: string;
+  readonly blockId: string;
+  readonly name: string;
+  readonly size: number;
+  readonly mediaType: string;
+}
+
+/** A donor's file as staff see it, with its virus scan. */
+export type ListedDeedFormFile = DeedFormFile & {
+  readonly scan: FileScanState;
+  readonly scanQueued: boolean;
+  readonly scanStalled: boolean;
+};
+
+/** At most this many files one opening of the form holds (D-158; core's per-block limit too). */
+export const DEED_FORM_FILES_PER_FORM = 20;
+/** At most this many bytes one opening of the form holds (D-158): 100 MiB. */
+export const DEED_FORM_BYTES_PER_FORM = 100 * 1024 * 1024;
+/** How long a held file waits for its form: the seal's life and an hour more (D-150, D-158). */
+export const DEED_FORM_FILE_HOLD_MS = (DEED_FORM_LIMITS.maxFillHours + 1) * 3_600_000;
 
 /** An accession's file as listed, with its virus scan. */
 export type ListedAccessionFile = AccessionFile & {
@@ -686,16 +807,19 @@ function listedHold(
   hold: FileHold | undefined,
   actor: string,
   mayDecide: boolean,
+  mayEdit: boolean,
 ): { readonly hold?: ListedFileHold } {
   if (hold === undefined) return {};
+  const own = hold.proposedBy === actor;
   return {
     hold: Object.freeze({
       id: hold.id,
       change: hold.change,
       proposedBy: hold.proposedBy,
       proposedAt: hold.proposedAt,
-      own: hold.proposedBy === actor,
+      own,
       mayDecide,
+      mayRemove: hold.change === "attach" && (mayEdit || own),
     }),
   };
 }
@@ -1007,7 +1131,12 @@ export function fileOperations(
    * the organization's. Checked in
    * this order, so someone without the permission learns nothing of which
    * accessions exist; another organization's is the same `unknown_accession`
-   * as a missing or malformed one.
+   * as a missing or malformed one. For `donors.edit` (an upload or a
+   * removal) the accession's row is held `FOR SHARE` until the transaction
+   * ends (S-095a), so a save that disconnects it from the person's sites
+   * can't land while the change waits on the file lock. Accession saves
+   * take only that row (`FOR UPDATE`) and never the file lock, so the
+   * order can't deadlock.
    */
   async function accessionAllowed(
     tx: Queryable,
@@ -1019,7 +1148,12 @@ export function fileOperations(
     if (!access.ok) return access;
     if (!holdsDonorPermission(access.value, permission)) return notPermitted();
     if (!isRecordId(accessionId)) return unknownAccession();
-    const stored = await readStoredAccession(tx, who.organizationId, accessionId);
+    const stored = await readStoredAccession(
+      tx,
+      who.organizationId,
+      accessionId,
+      permission === "donors.edit" ? { lock: "share" } : {},
+    );
     if (stored === undefined) return unknownAccession();
     // Only an accession connected to the person's sites (S-059b, D-148;
     // John, Q-13: deed scans follow the donor register's rule).
@@ -1030,12 +1164,124 @@ export function fileOperations(
     return undefined;
   }
 
-  /** Lists files with their scans, as `listFiles` does. */
-  async function withScans(
+  /**
+   * The public form's file target, as `system:deed-form` only (T-067c2c1):
+   * an approved, offered, online form (as `submitDeedForm` takes) and one of
+   * its file blocks a donor sees; `undefined` when it may be sent to.
+   */
+  async function deedFormTarget(
+    tx: Queryable,
+    who: { readonly organizationId: OrganizationId; readonly actor: string },
+    form: DeedFormFileTarget,
+  ): Promise<ServiceRefusal | undefined> {
+    if (who.actor !== DEED_FORM_ACTOR) return notPermitted();
+    // Checked as it comes, whatever the type says: the route builds it from a request.
+    if (!isFormKey((form as Partial<DeedFormFileTarget> | null)?.formKey)) {
+      return refusal(["formKey"], "invalid_form", "This form can't take files.");
+    }
+    const notOffered = refusal(
+      ["templateId"],
+      "unknown_deed_template",
+      "This form isn't offered here.",
+    );
+    if (!isRecordId(form.siteId) || !isRecordId(form.templateId)) return notOffered;
+    // A form opened from a donor's link takes files for the link's template (D-160).
+    const source =
+      form.link === undefined
+        ? await readDeedFormSource(tx, who.organizationId, form.siteId as never, form.templateId)
+        : isLinkToken(form.link)
+          ? await readLinkedDeedFormSource(
+              tx,
+              who.organizationId,
+              form.siteId,
+              linkTokenHash(form.link),
+            )
+          : undefined;
+    if (source?.templateId !== form.templateId) return notOffered;
+    const template = validateDeedTemplate(source.definition);
+    if (!template.ok || template.value.paperOnly === true) return notOffered;
+    const block = template.value.sections
+      .filter((section) => section.staffOnly !== true)
+      .flatMap((section) => section.blocks)
+      .find((b) => b.id === form.blockId && b.type === "file");
+    if (block === undefined) {
+      return refusal(["blockId"], "unknown_block", "This form asks for no such file.");
+    }
+    return undefined;
+  }
+
+  /** Whether one more file of `bytes` fits the form's held files (D-158). */
+  function heldFormRoom(
+    count: number,
+    heldBytes: number,
+    bytes: number,
+  ): ServiceRefusal | undefined {
+    if (count >= DEED_FORM_FILES_PER_FORM) {
+      return refusal(
+        ["files"],
+        "too_many_files",
+        `A form takes at most ${String(DEED_FORM_FILES_PER_FORM)} files.`,
+      );
+    }
+    if (heldBytes + bytes > DEED_FORM_BYTES_PER_FORM) {
+      return refusal(
+        ["files"],
+        "form_files_too_large",
+        "The files sent with one form can be 100 MB in all.",
+      );
+    }
+    return undefined;
+  }
+
+  function donorFileTooLarge(): ServiceRefusal {
+    return refusal(["files"], "file_too_large", "Each file can be at most 25 MB.");
+  }
+
+  function heldView(file: DeedFormFile): HeldDeedFormFile {
+    return Object.freeze({
+      id: file.id,
+      blockId: file.blockId,
+      name: file.name,
+      size: file.size,
+      mediaType: file.mediaType,
+    });
+  }
+
+  /** A held file gone: logged as removed with the copy's time, for the purge (S-052). */
+  async function logDonorFileRemoved(
     tx: Queryable,
     organizationId: OrganizationId,
-    files: readonly AccessionFile[],
-  ): Promise<readonly ListedAccessionFile[]> {
+    file: DeedFormFile,
+    actor: string,
+  ): Promise<void> {
+    const stamp = await store?.copyStamp(organizationId, file.sha256);
+    const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
+    await insertDeedFormFileEvent(tx, organizationId, "removed", file, actor, mtime);
+  }
+
+  /** Staff who may see donors (`donors.view`, D-036). */
+  async function donorStaff(
+    tx: Queryable,
+    who: { readonly organizationId: OrganizationId; readonly actor: string },
+  ): Promise<ServiceRefusal | undefined> {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    if (!holdsDonorPermission(access.value, "donors.view")) return notPermitted();
+    return undefined;
+  }
+
+  /** Lists files with their scans, as `listFiles` does. */
+  async function withScans<F extends { readonly sha256: string; readonly size: number }>(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    files: readonly F[],
+  ): Promise<
+    readonly (F & {
+      readonly scan: FileScanState;
+      readonly scanQueued: boolean;
+      readonly scanStalled: boolean;
+    })[]
+  > {
     const results = await scanStates(
       tx,
       organizationId,
@@ -1259,6 +1505,22 @@ export function fileOperations(
       siteId: place.siteId,
     });
     return allowed.checker.allows(["records.publish"], target);
+  }
+
+  /** As `showsDecision`, for `records.edit` (removing anyone's file, S-112 item 4). */
+  async function showsEdit(
+    allowed: { readonly place: RecordPlace; readonly checker: RecordAccess },
+    recordId: RecordId,
+  ): Promise<boolean> {
+    const place = allowed.place;
+    const target = await allowed.checker.target({
+      kind: place.kind,
+      id: recordId,
+      parentId: place.parentId,
+      represents: place.represents,
+      siteId: place.siteId,
+    });
+    return allowed.checker.allows(["records.edit"], target);
   }
 
   return {
@@ -1538,32 +1800,75 @@ export function fileOperations(
       });
     },
 
-    async listFileHolds(context) {
-      return run("listFileHolds", context, async (tx, who) => {
-        const access = await readAccess(tx, who.organizationId, who.actor);
-        if (!access.ok) return access;
-        const all = await listWaitingFileHolds(tx, who.organizationId);
-        const shown: (WaitingFileHold & { readonly own: boolean; readonly mayDecide: boolean })[] =
-          [];
-        const deciders = new Map<string, boolean>();
-        for (const hold of all) {
-          const recordId = hold.recordId as RecordId;
-          // Only for assets the person may edit or publish, as proposed
-          // record changes are listed (D-140).
-          const seen = await mayChange(tx, who, recordId, "share", [], (kind) => [
-            ...editPermissions(kind),
-            "records.publish",
-          ]);
-          if (!seen.ok) continue;
-          let mayDecide = deciders.get(recordId);
-          if (mayDecide === undefined) {
-            mayDecide = await showsDecision(seen, recordId);
-            deciders.set(recordId, mayDecide);
+    async listFileHolds(context, listOptions = {}) {
+      return run(
+        "listFileHolds",
+        context,
+        async (tx, who): Promise<ServiceResult<FileHoldPage>> => {
+          const after = (listOptions as { readonly after?: unknown } | null)?.after;
+          if (after !== undefined && (typeof after !== "string" || !isRecordId(after))) {
+            return refusal(
+              ["after"],
+              "invalid_after",
+              "`after` is a hold ID from the page before.",
+            );
           }
-          shown.push(Object.freeze({ ...hold, own: hold.proposedBy === who.actor, mayDecide }));
-        }
-        return { ok: true, value: Object.freeze(shown) };
-      });
+          const access = await readAccess(tx, who.organizationId, who.actor);
+          if (!access.ok) return access;
+          const checker = new RecordAccess(tx, who.organizationId, access.value, "read");
+          // Before any record's place is read (D-065's lock order).
+          await checker.settle();
+          // S-112 item 2, as the proposals list since S-086 item 2: read the
+          // waiting holds a batch at a time after the cursor and keep the ones
+          // on assets the person may edit or publish (D-140's readers), each
+          // batch checked in one statement with no record row locked, until
+          // a page is full or the reading stops; `next` goes on where it
+          // stopped. A decision checks again under the locks.
+          const shown: (WaitingFileHold & {
+            readonly own: boolean;
+            readonly mayDecide: boolean;
+          })[] = [];
+          let cursor: string | undefined = after;
+          let next: string | null = null;
+          for (let batch = 0; batch < FILE_HOLD_BATCHES_READ; batch += 1) {
+            const read = await listWaitingFileHolds(tx, who.organizationId, {
+              ...(cursor === undefined ? {} : { after: cursor }),
+            });
+            const ids = [...new Set(read.map((hold) => hold.recordId as RecordId))];
+            const visible = await checker.allowedAmongUnlocked(ids, [], (kind) => [
+              ...editPermissions(kind),
+              "records.publish",
+            ]);
+            // Approve and Reject are offered by the roles (the decision itself
+            // asks `mayChangePublicOutput`, as before).
+            const deciders = await checker.allowedAmongUnlocked(
+              ids.filter((id) => visible.has(id)),
+              ["records.publish"],
+            );
+            let full = false;
+            for (const hold of read) {
+              cursor = hold.id;
+              const recordId = hold.recordId as RecordId;
+              if (!visible.has(recordId)) continue;
+              shown.push(
+                Object.freeze({
+                  ...hold,
+                  own: hold.proposedBy === who.actor,
+                  mayDecide: deciders.has(recordId),
+                }),
+              );
+              if (shown.length === FILE_HOLD_PAGE) {
+                full = true;
+                break;
+              }
+            }
+            // More may follow a full page, or a batch that wasn't the list's last.
+            next = full || read.length === MAX_FILE_HOLD_LIST ? (cursor ?? null) : null;
+            if (full || read.length < MAX_FILE_HOLD_LIST) break;
+          }
+          return { ok: true, value: Object.freeze({ holds: Object.freeze(shown), next }) };
+        },
+      );
     },
 
     async approveFileHold(context, holdId) {
@@ -1909,6 +2214,7 @@ export function fileOperations(
           (await waitingFileHoldsOf(tx, who.organizationId, recordId)).map((h) => [h.fileId, h]),
         );
         const mayDecide = waiting.size > 0 && (await showsDecision(allowed, recordId));
+        const mayEdit = waiting.size > 0 && (await showsEdit(allowed, recordId));
         const results = await scanStates(
           tx,
           who.organizationId,
@@ -1926,7 +2232,7 @@ export function fileOperations(
               ),
               // No row yet: the next pass queues it.
               scanQueued: scanning && stored?.nextAttemptAt !== null,
-              ...listedHold(waiting.get(f.id), who.actor, mayDecide),
+              ...listedHold(waiting.get(f.id), who.actor, mayDecide, mayEdit),
               scanStalled: scanStalled(scanning, stored),
             });
           }),
@@ -2212,6 +2518,310 @@ export function fileOperations(
       return { ok: true, value: Object.freeze({ file, open }) };
     },
 
+    async mayAddDeedFormFile(context, form, check) {
+      return run("mayAddDeedFormFile", context, async (tx, who) => {
+        if (store === undefined) return NO_STORE;
+        const refused = await deedFormTarget(tx, who, form);
+        if (refused) return refused;
+        const held = await listHeldDeedFormFiles(tx, who.organizationId, form.formKey);
+        const heldBytes = held.reduce((sum, f) => sum + f.size, 0);
+        const room = heldFormRoom(held.length, heldBytes, check.declaredBytes ?? 0);
+        if (room) return room;
+        const cap = Math.min(
+          uploadLimit() ?? store.maxFileBytes,
+          DEED_FORM_FILE_MAX_BYTES,
+          DEED_FORM_BYTES_PER_FORM - heldBytes,
+        );
+        const declared = check.declaredBytes;
+        const used = await organizationFileBytes(tx, who.organizationId);
+        if (declared !== undefined) {
+          if (declared > cap) return donorFileTooLarge();
+          if (used + declared > store.maxOrganizationBytes) return overQuota();
+        }
+        if (await store.lowOnSpace(declared ?? 0)) return diskFull();
+        return { ok: true, value: Object.freeze({ maxFileBytes: cap, usedBytes: used }) };
+      });
+    },
+
+    async addDeedFormFile(context, form, received, options) {
+      try {
+        const fileId = randomUUID();
+        if (received.size > DEED_FORM_FILE_MAX_BYTES) return donorFileTooLarge();
+        if (scanning && received.size > scans.maxBytes) return tooLargeToScan();
+        const mediaType = sniffMediaType(received.head);
+        if (!DEED_FORM_FILE_TYPES.has(mediaType)) {
+          return refusal(
+            ["files"],
+            "file_type_not_accepted",
+            "Only photos (JPEG, PNG, GIF, WebP, HEIC, AVIF, TIFF), PDFs and plain-text lists can be sent.",
+          );
+        }
+        // The intent, committed before any copy is placed, as attachAccessionFile's.
+        const intent = await run(
+          "deedFormFileIntent",
+          context,
+          async (tx, who): Promise<ServiceResult<true>> => {
+            if (store === undefined) return NO_STORE;
+            if (received.organizationId !== who.organizationId) {
+              return refusal(
+                ["files"],
+                "wrong_organization",
+                "The file was received for another organization.",
+              );
+            }
+            const refused = await deedFormTarget(tx, who, form);
+            if (refused) return refused;
+            const touched = await store.touch(who.organizationId, received.sha256);
+            await insertDeedFormFileEvent(
+              tx,
+              who.organizationId,
+              "placing",
+              { id: fileId, sha256: received.sha256, size: received.size },
+              who.actor,
+              undefined,
+              untouchable(touched),
+            );
+            return { ok: true, value: true };
+          },
+        );
+        if (!intent.ok) return intent;
+        const prior = await store?.inspect(received).catch(() => undefined);
+        const added = await run(
+          "addDeedFormFile",
+          context,
+          async (
+            tx,
+            who,
+          ): Promise<
+            ServiceResult<{ readonly file: HeldDeedFormFile; readonly created: boolean }>
+          > => {
+            if (store === undefined) return NO_STORE;
+            if (received.organizationId !== who.organizationId) {
+              return refusal(
+                ["files"],
+                "wrong_organization",
+                "The file was received for another organization.",
+              );
+            }
+            const name = cleanFileName(options.name);
+            if (name === undefined) {
+              return refusal(
+                ["name"],
+                "invalid_file_name",
+                "The file name can't be kept as it is.",
+              );
+            }
+            const claimed =
+              options.claimedType === undefined ? null : options.claimedType.toLowerCase();
+            if (claimed !== null && !isClaimedMediaType(claimed)) {
+              return refusal(["claimedType"], "invalid_media_type", "Not a media type.");
+            }
+            const refused = await deedFormTarget(tx, who, form);
+            if (refused) return refused;
+            await lockOrganizationFiles(tx, who.organizationId);
+            const back = await store.restoreFromTrash(who.organizationId, received.sha256);
+            if (back !== "none") {
+              await insertSystemEvent(tx, {
+                actorId: null,
+                kind: "files_restored",
+                files: 1,
+                bytes: received.size,
+              });
+            }
+            // Counted again under the file lock: two uploads at once can't both pass.
+            const held = await listHeldDeedFormFiles(tx, who.organizationId, form.formKey);
+            const same = held.find(
+              (f) => f.blockId === form.blockId && f.sha256 === received.sha256,
+            );
+            if (same !== undefined) {
+              let touched = await store.touch(who.organizationId, received.sha256);
+              if (touched === "missing") {
+                await store.place(received, prior);
+                touched = await store.touch(who.organizationId, received.sha256);
+              }
+              if (untouchable(touched)) {
+                await insertDeedFormFileEvent(
+                  tx,
+                  who.organizationId,
+                  "placing",
+                  { id: fileId, sha256: received.sha256, size: received.size },
+                  who.actor,
+                  undefined,
+                  true,
+                );
+              }
+              if (scanning) await queueScan(tx, who.organizationId, received.sha256);
+              return { ok: true, value: Object.freeze({ file: heldView(same), created: false }) };
+            }
+            const room = heldFormRoom(
+              held.length,
+              held.reduce((sum, f) => sum + f.size, 0),
+              received.size,
+            );
+            if (room) return room;
+            if (!(await organizationHasContent(tx, who.organizationId, received.sha256))) {
+              const used = await organizationFileBytes(tx, who.organizationId);
+              if (used + received.size > store.maxOrganizationBytes) return overQuota();
+            }
+            const address = options.clientAddress?.slice(0, 64);
+            const file = await insertDeedFormFile(tx, {
+              organizationId: who.organizationId,
+              id: fileId,
+              siteId: form.siteId,
+              templateId: form.templateId,
+              blockId: form.blockId,
+              formKey: form.formKey,
+              sha256: received.sha256,
+              size: received.size,
+              mediaType,
+              claimedType: claimed,
+              name,
+              clientAddress: address === undefined || address === "" ? null : address,
+              createdAt: new Date(Math.floor(clock().getTime())),
+            });
+            if (scanning) await queueScan(tx, who.organizationId, received.sha256);
+            await store.place(received, prior);
+            const touched = await store.touch(who.organizationId, received.sha256);
+            await insertDeedFormFileEvent(
+              tx,
+              who.organizationId,
+              "attached",
+              file,
+              who.actor,
+              undefined,
+              untouchable(touched),
+            );
+            return { ok: true, value: Object.freeze({ file: heldView(file), created: true }) };
+          },
+        );
+        if (added.ok) scans?.kick();
+        return added;
+      } finally {
+        await store?.discard(received).catch(() => undefined);
+      }
+    },
+
+    async heldDeedFormFiles(context, formKey) {
+      return run("heldDeedFormFiles", context, async (tx, who) => {
+        if (who.actor !== DEED_FORM_ACTOR) return notPermitted();
+        if (!isFormKey(formKey)) return { ok: true, value: Object.freeze([]) };
+        const held = await listHeldDeedFormFiles(tx, who.organizationId, formKey);
+        return { ok: true, value: Object.freeze(held.map(heldView)) };
+      });
+    },
+
+    async removeDeedFormFile(context, formKey, fileId) {
+      return run(
+        "removeDeedFormFile",
+        context,
+        async (tx, who): Promise<ServiceResult<{ readonly removed: true }>> => {
+          if (who.actor !== DEED_FORM_ACTOR) return notPermitted();
+          await lockOrganizationFiles(tx, who.organizationId);
+          const file = await deleteHeldDeedFormFile(tx, who.organizationId, formKey, fileId);
+          if (file === undefined) {
+            return refusal(["fileId"], "unknown_file", "This form holds no such file.");
+          }
+          await logDonorFileRemoved(tx, who.organizationId, file, who.actor);
+          return { ok: true, value: Object.freeze({ removed: true as const }) };
+        },
+      );
+    },
+
+    async expireDeedFormFiles() {
+      const before = new Date(clock().getTime() - DEED_FORM_FILE_HOLD_MS);
+      let expired = 0;
+      // A batch at a time; each file in its own transaction under its organization's file lock.
+      for (let round = 0; round < 20; round++) {
+        const due = await listExpiredDeedFormFiles(db, before, 500);
+        if (due.length === 0) break;
+        for (const file of due) {
+          const gone = await db.transaction(async (tx) => {
+            await lockOrganizationFiles(tx, file.organizationId);
+            const deleted = await deleteHeldDeedFormFile(
+              tx,
+              file.organizationId,
+              file.formKey,
+              file.id,
+            );
+            if (deleted === undefined) return false;
+            await logDonorFileRemoved(tx, file.organizationId, deleted, DEED_FORM_ACTOR);
+            return true;
+          });
+          if (gone) expired++;
+        }
+        if (due.length < 500) break;
+      }
+      return expired;
+    },
+
+    async listDeedSubmissionFiles(context, submissionId) {
+      return run("listDeedSubmissionFiles", context, async (tx, who) => {
+        const refused = await donorStaff(tx, who);
+        if (refused) return refused;
+        const files = await listSubmissionFiles(tx, who.organizationId, submissionId);
+        return { ok: true, value: await withScans(tx, who.organizationId, files) };
+      });
+    },
+
+    async deedSubmissionFileContent(context, submissionId, fileId, use) {
+      if (store === undefined) return NO_STORE;
+      if (!(["download", "view"] as unknown[]).includes(use)) {
+        return refusal(["use"], "invalid_use", "A file is read to download or to view.");
+      }
+      const found = await run(
+        "deedSubmissionFileContent",
+        context,
+        async (
+          tx,
+          who,
+        ): Promise<
+          ServiceResult<{ readonly file: DeedFormFile; readonly organizationId: OrganizationId }>
+        > => {
+          const refused = await donorStaff(tx, who);
+          if (refused) return refused;
+          const file = await submissionFileById(tx, who.organizationId, submissionId, fileId);
+          if (file === undefined) {
+            return refusal(["fileId"], "unknown_file", "The signed form has no such file.");
+          }
+          // Only after the person may see the file: its scan (S-040, D-113).
+          const unscanned = scanRefusal(
+            shownScanState(
+              scanning,
+              await scanState(tx, who.organizationId, file.sha256),
+              scans === undefined ? undefined : { bytes: file.size, scanLimit: scans.maxBytes },
+            ),
+          );
+          if (unscanned !== undefined) return unscanned;
+          return { ok: true, value: { file, organizationId: who.organizationId } };
+        },
+      );
+      if (!found.ok) return found;
+      const { file, organizationId } = found.value;
+      if (use === "view") {
+        // Shown in the browser only as accession files are: a plain image or PDF within limits.
+        if (!VIEW_TYPES.has(file.mediaType)) {
+          return refusal(["fileId"], "not_viewable", "This file can only be downloaded.");
+        }
+        const gif = file.mediaType === "image/gif";
+        if (gif && file.size > VIEW_GIF_BYTES) {
+          return refusal(["fileId"], "not_viewable", "This file can only be downloaded.");
+        }
+        const head = await store.readContent(
+          organizationId,
+          file.sha256,
+          file.size,
+          gif ? VIEW_GIF_BYTES : VIEW_HEADER_BYTES,
+        );
+        if (head === undefined) return missingCopy();
+        if (!withinLimits(viewDimensions(file.mediaType, head, file.size), VIEW_LIMITS)) {
+          return refusal(["fileId"], "not_viewable", "This file can only be downloaded.");
+        }
+      }
+      const open = await store.openContent(organizationId, file.sha256, file.size);
+      if (open === undefined) return missingCopy();
+      return { ok: true, value: Object.freeze({ file, open }) };
+    },
+
     async deedOfGift(context, recordId) {
       return run(
         "deedOfGift",
@@ -2232,21 +2842,24 @@ export function fileOperations(
           const access = await readAccess(tx, who.organizationId, who.actor);
           if (!access.ok) return access;
           if (!holdsDonorPermission(access.value, "donors.view")) return notPermitted();
-          const producing = await accessionProducing(tx, who.organizationId, recordId);
-          // The producing accession's deed only if it is connected to the
-          // person's donor sites (S-059b, D-148).
-          if (producing !== undefined) {
-            const stored = await readStoredAccession(tx, who.organizationId, producing.accessionId);
-            if (
-              stored === undefined ||
-              !(await accessionConnected(
-                tx,
-                who.organizationId,
-                donorSites(access.value, "donors.view"),
-                stored.definition,
-              ))
-            ) {
-              return notPermitted();
+          // The oldest producing accession the person may see: one
+          // connected to their donor sites (S-059b, D-148). One they may not
+          // see is passed over, and with none the panel answers as for a
+          // record no accession produced, so it never tells them one exists
+          // (S-095a).
+          let producing:
+            { readonly accessionId: string; readonly deedStatus: string | null } | undefined;
+          const sites = donorSites(access.value, "donors.view");
+          for (const stored of await accessionsProducing(tx, who.organizationId, recordId)) {
+            const definition = stored.definition as { id?: unknown; deedStatus?: unknown };
+            if (typeof definition.id !== "string") continue;
+            if (await accessionConnected(tx, who.organizationId, sites, stored.definition)) {
+              producing = {
+                accessionId: definition.id,
+                deedStatus:
+                  typeof definition.deedStatus === "string" ? definition.deedStatus : null,
+              };
+              break;
             }
           }
           if (producing === undefined) {

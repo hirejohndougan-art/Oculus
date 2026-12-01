@@ -55,12 +55,12 @@ import {
   compareVersions,
   isVersion,
   migrationsIn,
-  parseTrustedKeys,
   unpackPackage,
   type TrustedKey,
   type UpdateManifest,
 } from "./update-package.js";
 import { reservedRoleName } from "@oculus/db";
+import { UPDATE_KEYS_FILE, trustedUpdateKeys } from "./update-keys-file.js";
 import { DEFAULT_ZIP_LIMITS } from "./update-zip.js";
 
 export const UPDATE_DIR_ENV = "OCULUS_UPDATE_DIR";
@@ -77,6 +77,12 @@ export const UPDATE_BACKUP_ENV = "OCULUS_UPDATE_BACKUP";
 export const UPDATE_MIGRATE_URL_ENV = "OCULUS_UPDATE_MIGRATE_DATABASE_URL";
 /** The writer role re-granted after migrations, so new tables get its privileges. */
 export const UPDATE_WRITER_ROLE_ENV = "OCULUS_UPDATE_WRITER_ROLE";
+
+/**
+ * The `by` of what automatic updates do (T-106b, D-208): never a person's
+ * ID, written to the change log as the source `automatic`.
+ */
+export const AUTOMATIC = "automatic";
 
 /** Raw bytes per uploaded part: well under the API's 1 MiB body limit once in base64. */
 export const UPLOAD_PART_BYTES = 512 * 1024;
@@ -126,7 +132,8 @@ interface StoredState {
 }
 
 export interface JobStatus {
-  readonly kind: "verify" | "install" | "rollback";
+  /** `download`: a release fetched from GitHub, then checked as an upload is (T-106, D-207). */
+  readonly kind: "verify" | "download" | "install" | "rollback";
   readonly state: "running" | "failed" | "done";
   readonly step: string;
   readonly version?: string;
@@ -257,7 +264,8 @@ export async function releaseVersion(root: string): Promise<string | null> {
   return null;
 }
 
-async function migrationsOf(root: string): Promise<string[]> {
+/** The migration file names a release folder carries, sorted. */
+export async function migrationsOf(root: string): Promise<string[]> {
   try {
     const names = await readdir(join(root, "packages", "db", "migrations"));
     return migrationsIn(names.map((n) => `packages/db/migrations/${n}`));
@@ -271,9 +279,35 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
+ * The trusted update keys: `OCULUS_UPDATE_KEYS` when it is set (`none`
+ * trusts nothing), otherwise the publisher's keys shipped in
+ * `packages/api/update-keys.txt` (S-150); `undefined` when neither lists
+ * any. Throws, naming the variable or the file but never its value, when
+ * either is malformed.
+ */
+export function updateKeysFromEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  keysFile: string = UPDATE_KEYS_FILE,
+): readonly TrustedKey[] | undefined {
+  try {
+    return trustedUpdateKeys(env[UPDATE_KEYS_ENV], keysFile);
+  } catch (error) {
+    // Neither message carries a key or a line's text.
+    if (error instanceof PackageError && error.code !== "bad_key") {
+      throw new Error(error.message, { cause: error });
+    }
+    throw new Error(`${UPDATE_KEYS_ENV} must list the update signing keys (ed25519:…).`, {
+      cause: error,
+    });
+  }
+}
+
+/**
  * Builds the manager from the environment, or `undefined` when updates
  * aren't set up (`OCULUS_UPDATE_DIR` unset). Throws, naming the variable but
- * never its value, for a malformed setting.
+ * never its value, for a malformed setting. The keys come from
+ * `updateKeysFromEnv` (the variable, else the shipped file); with none,
+ * an updates folder is refused, as before.
  */
 export function updateManagerFromEnv(
   env: Readonly<Record<string, string | undefined>>,
@@ -281,17 +315,18 @@ export function updateManagerFromEnv(
     UpdateManagerOptions,
     "home" | "keys" | "restart" | "backups" | "migrateUrl" | "writerRole"
   > = {},
+  keysFile: string = UPDATE_KEYS_FILE,
 ): UpdateManager | undefined {
   const home = env[UPDATE_DIR_ENV]?.trim();
   if (home === undefined || home === "") return undefined;
   if (!home.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(home)) {
     throw new Error(`${UPDATE_DIR_ENV} must be an absolute path.`);
   }
-  let keys: readonly TrustedKey[];
-  try {
-    keys = parseTrustedKeys(env[UPDATE_KEYS_ENV] ?? "");
-  } catch {
-    throw new Error(`${UPDATE_KEYS_ENV} must list the update signing keys (ed25519:…).`);
+  const keys = updateKeysFromEnv(env, keysFile);
+  if (keys === undefined) {
+    throw new Error(
+      `${UPDATE_KEYS_ENV} must list the update signing keys (ed25519:…), or packages/api/update-keys.txt must.`,
+    );
   }
   const restartText = env[UPDATE_RESTART_ENV]?.trim() ?? "none";
   if (restartText !== "exit" && restartText !== "none") {
@@ -598,6 +633,8 @@ export class UpdateManager {
     for (const name of await readdir(this.path("uploads"))) {
       await rm(this.path("uploads", name), { force: true, recursive: true });
     }
+    // A download or check may have started while this waited (review).
+    this.assertIdle();
     const uploadId = randomBytes(16).toString("hex");
     const handle = await open(this.uploadFile(uploadId), "wx", 0o600);
     await handle.close();
@@ -685,8 +722,58 @@ export class UpdateManager {
     });
   }
 
+  /**
+   * Fetches a package with `download` (T-106, D-207: from GitHub), then
+   * checks it exactly as an uploaded one (`verifyInto`), as one background
+   * job. `version` is what the package must turn out to be: a package that
+   * says it is another version is refused and nothing is kept. The file is
+   * `downloads/github-<version>.part`; it is kept after a failed download so
+   * the next one can resume, and removed once it has been checked.
+   * (The file is in `downloads/`, not `uploads/`.)
+   */
+  startDownload(
+    version: unknown,
+    download: (file: string, step: (name: string) => void) => Promise<void>,
+  ): void {
+    this.assertIdle();
+    if (!isVersion(version)) {
+      throw new UpdateRefusal("invalid_version", 422, "Name the version to download.");
+    }
+    if (this.upload !== undefined) {
+      throw new UpdateRefusal("busy", 409, "A package is being uploaded. Finish or stop it first.");
+    }
+    this.startJob("download", version, async (step) => {
+      await mkdir(this.path("downloads"), { recursive: true, mode: 0o700 });
+      // Other versions' partial downloads are of no further use.
+      for (const name of await readdir(this.path("downloads"))) {
+        if (name !== `github-${version}.part`) {
+          await rm(this.path("downloads", name), { force: true, recursive: true });
+        }
+      }
+      const file = this.downloadFile(version);
+      step("downloading");
+      await download(file, step);
+      try {
+        await this.verifyInto(file, step, { expectVersion: version });
+      } finally {
+        await rm(file, { force: true });
+      }
+    });
+  }
+
+  /** Where a download from GitHub is written while it arrives. */
+  downloadFile(version: string): string {
+    // Its own folder, so a new upload (which clears `uploads/`) never throws
+    // away a download that can resume (review).
+    return this.path("downloads", `github-${version}.part`);
+  }
+
   /** Verifies a package file and unpacks it as the waiting release (also used by release-cli.ts). */
-  async verifyInto(file: string, step: (name: string) => void = () => undefined): Promise<string> {
+  async verifyInto(
+    file: string,
+    step: (name: string) => void = () => undefined,
+    options: { readonly expectVersion?: string } = {},
+  ): Promise<string> {
     const unlock = await this.lock();
     try {
       await this.removeLeftovers();
@@ -708,6 +795,13 @@ export class UpdateManager {
       const { manifest, keyId } = verified;
       try {
         step("placing");
+        if (options.expectVersion !== undefined && manifest.version !== options.expectVersion) {
+          throw new UpdateRefusal(
+            "wrong_version",
+            422,
+            `The downloaded package is version ${manifest.version}, not ${options.expectVersion}, so it was refused.`,
+          );
+        }
         const running = await releaseVersion(this.runningRoot);
         if (running !== null && compareVersions(manifest.version, running) <= 0) {
           throw new UpdateRefusal(
@@ -868,6 +962,15 @@ export class UpdateManager {
       // they were started by, so a link anywhere in the folder's path would
       // make them do nothing (review).
       const target = await realpath(this.releasePath(version));
+      // Automatic updates never change the database (T-106b, D-208), decided
+      // here under the lock from the waiting release itself (review).
+      if (by === AUTOMATIC && pending.newMigrations.length > 0) {
+        throw new UpdateRefusal(
+          "automatic_needs_command",
+          409,
+          "This update changes the database, so it is never installed automatically. Install it with npm run release -- install on the server.",
+        );
+      }
       if (pending.newMigrations.length > 0) {
         const ownerUrl = this.migrateUrl ?? options.fallbackUrl;
         if (ownerUrl === undefined) {
@@ -1078,7 +1181,11 @@ export class UpdateManager {
       try {
         await work(step);
         this.job = { ...base, state: "done", step: "done", endedAt: this.now() };
-        if (kind !== "verify" && this.restart === "exit" && this.requestRestart !== undefined) {
+        if (
+          (kind === "install" || kind === "rollback") &&
+          this.restart === "exit" &&
+          this.requestRestart !== undefined
+        ) {
           const restart = this.requestRestart;
           this.log("update_restarting", { kind });
           setTimeout(restart, 1500).unref();

@@ -1,0 +1,77 @@
+// The item page's pictures (T-058d, D-163): each image with an IIIF image
+// service is shown as a listed size within the page's width, described by
+// the item's title, and the page loads the deep-zoom script; a page with no
+// such image loads none. The viewer itself is tested in zoom-script.test.ts.
+// The record and image are invented.
+import { describe, expect, it } from "vitest";
+import { iiifImageInformation } from "@oculus/core";
+import type { PublicImageService } from "./public-api.js";
+import { DEFAULT_LOOK, PAGE_PICTURE_SIDE, itemPage } from "./public-pages.js";
+
+const RECORD = "0b0e0c4a-1111-4222-8333-444455556666";
+const FILE = "1c1e1d4b-2222-4333-8444-555566667777";
+const SERVICE = `/records/${RECORD}/files/${FILE}/iiif`;
+const look = { ...DEFAULT_LOOK, siteName: "Invented Harbour Society", logo: undefined };
+
+function serviceOf(width: number, height: number): PublicImageService {
+  const info = iiifImageInformation(`http://127.0.0.1${SERVICE}`, { width, height });
+  const tile = info.tiles[0];
+  if (tile === undefined) throw new Error("no tiles");
+  return {
+    service: SERVICE,
+    width,
+    height,
+    tileWidth: tile.width,
+    scaleFactors: [...tile.scaleFactors],
+    sizes: info.sizes.map((z) => ({ width: z.width, height: z.height })),
+  };
+}
+
+function pageOf(image: PublicImageService | undefined, count = 1) {
+  return itemPage(look, {
+    id: `http://127.0.0.1/records/${RECORD}`,
+    recordId: RECORD,
+    dublinCore: { title: ["An invented <harbour> photograph"] },
+    files: Array.from({ length: count }, () => ({
+      id: FILE,
+      url: `http://127.0.0.1/records/${RECORD}/files/${FILE}`,
+      size: 1234,
+      mediaType: "image/jpeg",
+      ...(image === undefined ? {} : { image }),
+    })),
+  });
+}
+
+describe("the item page's pictures (T-058d)", () => {
+  it("shows a listed size within the page width, described by the title, and loads the viewer", () => {
+    const page = pageOf(serviceOf(1300, 700));
+    expect(page.script).toBe(true);
+    expect(page.body).toContain(`src="${SERVICE}/full/650,350/0/default.jpg"`);
+    expect(page.body).toContain('alt="An invented &lt;harbour&gt; photograph"');
+    expect(page.body).toContain(`data-zoom="${SERVICE}"`);
+    expect(page.body).toContain('data-width="1300"');
+    expect(page.body).toContain('data-factors="1,2,4"');
+    expect(page.body).toContain("Download the full-size image");
+    expect(page.body.match(/<script[^>]*>/gi)).toEqual(['<script src="/site/zoom.js">']);
+  });
+
+  it("never shows more than the page width, and only a size the service lists", () => {
+    const big = serviceOf(5000, 2000);
+    const shown = /full\/(\d+),(\d+)\//.exec(pageOf(big).body);
+    expect(Number(shown?.[1])).toBeLessThanOrEqual(PAGE_PICTURE_SIDE);
+    expect(Number(shown?.[2])).toBeLessThanOrEqual(PAGE_PICTURE_SIDE);
+    expect(big.sizes).toContainEqual({ width: Number(shown?.[1]), height: Number(shown?.[2]) });
+  });
+
+  it("numbers several images, and needs no script without an image service", () => {
+    expect(pageOf(serviceOf(1300, 700), 2).body).toContain(
+      'alt="An invented &lt;harbour&gt; photograph, image 2 of 2"',
+    );
+    const plain = pageOf(undefined);
+    // A page without a script carries no `script` mark at all (pages.ts).
+    expect(plain.script ?? false).toBe(false);
+    expect(plain.body).not.toMatch(/<script/i);
+    expect(plain.body).not.toContain('class="zoom"');
+    expect(plain.body).toContain("Download file 1");
+  });
+});

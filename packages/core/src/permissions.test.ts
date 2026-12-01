@@ -14,6 +14,7 @@ import {
   holdsForWholeCatalog,
   isBuiltInRole,
   isPermission,
+  mayManageRole,
   permits,
   type Access,
   type BuiltInRole,
@@ -207,6 +208,59 @@ describe("permits", () => {
     const odd = access([{ role: "curator", siteId: null, scope: null }]);
     expect(permits(odd, "records.view", { on: "catalog", site: siteA })).toBe(false);
     expect(holdsAnywhere(odd, "records.view")).toBe(false);
+  });
+});
+
+describe("who may grant a role (mayManageRole, S-067)", () => {
+  const coordinator = (siteId: RoleGrant["siteId"] = siteA, scope: RoleGrant["scope"] = null) =>
+    ({
+      role: "coordinator",
+      siteId,
+      scope,
+      permissions: ["records.view", "records.edit", "site.people"],
+    }) as RoleGrant;
+  const read = ROLE_PERMISSIONS.read_only;
+
+  it("a system manager any role anywhere; a site manager any but their own, on their sites only", () => {
+    expect(
+      mayManageRole(access([], true), "site_manager", ROLE_PERMISSIONS.site_manager, null),
+    ).toBe(true);
+    const manager = access([g("site_manager")]);
+    expect(mayManageRole(manager, "reviewer", ROLE_PERMISSIONS.reviewer, siteA)).toBe(true);
+    expect(mayManageRole(manager, "coordinator", ["records.view", "site.people"], siteA)).toBe(
+      true,
+    );
+    expect(mayManageRole(manager, "site_manager", ROLE_PERMISSIONS.site_manager, siteA)).toBe(
+      false,
+    );
+    expect(mayManageRole(manager, "read_only", read, siteB)).toBe(false);
+    expect(mayManageRole(manager, "read_only", read, null)).toBe(false);
+  });
+
+  it("a custom role that manages people grants only roles that manage no one, within its own", () => {
+    const holder = access([coordinator(), g("donor_relations")]);
+    expect(mayManageRole(holder, "read_only", read, siteA)).toBe(true);
+    expect(mayManageRole(holder, "editor", ["records.view", "records.edit"], siteA)).toBe(true);
+    // Their donor role on A counts too: their whole-site grants there.
+    expect(mayManageRole(holder, "donor_relations", ROLE_PERMISSIONS.donor_relations, siteA)).toBe(
+      true,
+    );
+    expect(mayManageRole(holder, "cataloger", ROLE_PERMISSIONS.cataloger, siteA)).toBe(false);
+    expect(mayManageRole(holder, "coordinator", ["records.view", "site.people"], siteA)).toBe(
+      false,
+    );
+    expect(mayManageRole(holder, "read_only", read, siteB)).toBe(false);
+    // On every site: everywhere but grants on every site.
+    const everywhere = access([coordinator(null)]);
+    expect(mayManageRole(everywhere, "read_only", read, siteB)).toBe(true);
+    expect(mayManageRole(everywhere, "read_only", read, null)).toBe(false);
+    // Scoped to a unit: managing people counts for no site.
+    expect(mayManageRole(access([coordinator(siteA, fonds)]), "read_only", read, siteA)).toBe(
+      false,
+    );
+    // A permission held only below a unit isn't the manager's to hand out.
+    const partly = access([coordinator(), g("cataloger", siteA, series)]);
+    expect(mayManageRole(partly, "cataloger", ROLE_PERMISSIONS.cataloger, siteA)).toBe(false);
   });
 });
 

@@ -9,6 +9,7 @@ import {
   MAX_THEME_FILE_LENGTH,
   PAGE_TEMPLATES,
   THEME_COLOR_ROLES,
+  THEME_CONTRAST_PAIRS,
   contrastProblems,
   contrastRatio,
   parseTheme,
@@ -212,12 +213,33 @@ describe("validateTheme (T-077, D-132)", () => {
     expect(result.issues[0]?.message).toMatch(
       /"link" \(#7fa6c4\) on "page" \(#e5e9ef\) has a contrast of 2\.\d\d:1; it needs at least 4\.5:1/,
     );
-    // An input border needs only 3:1 (WCAG 1.4.11): the design's #8b939c
-    // passes on white (3.11:1); #a0a7ae (2.43:1) doesn't.
+    // An input border needs only 3:1 (WCAG 1.4.11), on every ground a box is
+    // drawn on: the box's own background, a panel and the page itself
+    // (T-077a). #a0a7ae (2.43:1 on white) fails on all three.
     expect(codes(validateTheme(theme({ colors: { ...base, inputBorder: "#a0a7ae" } })))).toEqual([
       "colors.inputBorder:low_contrast",
       "colors.inputBorder:low_contrast",
+      "colors.inputBorder:low_contrast",
     ]);
+    // The design guide's #8b939c passes on white (3.11:1) but not on its own
+    // page grey (2.57:1), where a search box stands: refused, naming the pair.
+    const guide = validateTheme(theme({ colors: { ...base, inputBorder: "#8b939c" } }));
+    expect(codes(guide)).toEqual(["colors.inputBorder:low_contrast"]);
+    if (guide.ok) throw new Error("accepted");
+    expect(guide.issues[0]?.message).toMatch(
+      /"inputBorder" \(#8b939c\) on "page" \(#e5e9ef\) has a contrast of 2\.5\d:1; it needs at least 3:1/,
+    );
+    // A problem box's edge (the highlight) is checked on the box's own background.
+    expect(
+      codes(
+        validateTheme(theme({ colors: { ...base, inputBackground: "#8a5a3a", text: "#ffffff" } })),
+      ),
+    ).toContain("colors.highlight:low_contrast");
+    // The accent needs no contrast with the page: no ring is drawn in it (T-077a).
+    expect(validateTheme(theme({ colors: { ...base, accent: "#f0c05a" } })).ok).toBe(true);
+    expect(
+      THEME_CONTRAST_PAIRS.filter((p) => p.foreground === "accent" || p.background === "accent"),
+    ).toEqual([{ foreground: "onAccent", background: "accent", minimum: 4.5 }]);
     expect(codes(validateTheme(theme({ colors: { ...base, onAccent: "#ffffff" } })))).toEqual([
       "colors.onAccent:low_contrast",
     ]);
@@ -343,10 +365,15 @@ describe("a site's adjustments (T-079a, D-135)", () => {
       "muted/page",
       "muted/surface",
     ]);
-    // An input border between 3:1 and 3.3:1 warns; under 3:1 fails.
+    // An input border between 3:1 and 3.3:1 warns; under 3:1 fails. The
+    // design guide's #8b939c warns on white and fails on the page grey (T-077a).
     const border = contrastReport(effectiveTheme(t, { colors: { inputBorder: "#8b939c" } }).colors);
-    expect(border.problems).toEqual([]);
-    expect(border.warnings.map((f) => f.foreground)).toContain("inputBorder");
+    expect(border.problems.map((f) => `${f.foreground}/${f.background}`)).toEqual([
+      "inputBorder/page",
+    ]);
+    expect(border.warnings.map((f) => `${f.foreground}/${f.background}`)).toContain(
+      "inputBorder/surface",
+    );
   });
 });
 
@@ -370,6 +397,45 @@ describe("review fixes (Stage 2, W9)", () => {
         "formatVersion:invalid_format_version",
       ]);
     }
+  });
+
+  it("checks the header's text and title on the page's colour only for the plain header (S-117)", () => {
+    // White header text on a white page: fine on a bar (its own colour), unreadable with no bar.
+    const colors = {
+      ...(theme().colors as Record<string, string>),
+      page: "#ffffff",
+      headerText: "#ffffff",
+      headerTitle: "#ffffff",
+    };
+    expect(validateTheme(theme({ colors })).ok).toBe(true);
+    expect(validateTheme(theme({ colors, header: { style: "centered", rule: "none" } })).ok).toBe(
+      true,
+    );
+    expect(validateTheme(theme({ colors, header: { style: "sidebar", rule: "none" } })).ok).toBe(
+      true,
+    );
+    expect(
+      codes(validateTheme(theme({ colors, header: { style: "plain", rule: "none" } }))),
+    ).toEqual(["colors.headerText:low_contrast", "colors.headerTitle:low_contrast"]);
+    // Dark text on the page passes for the plain header.
+    expect(
+      validateTheme(
+        theme({
+          colors: { ...colors, headerText: "#1b1b1b", headerTitle: "#1b1b1b" },
+          header: { style: "plain", rule: "none" },
+        }),
+      ).ok,
+    ).toBe(true);
+    // The report and the problems list take the style the same way.
+    const all = colors as unknown as Parameters<typeof contrastReport>[0];
+    expect(contrastReport(all).problems).toEqual([]);
+    expect(contrastReport(all, "bar").problems).toEqual([]);
+    expect(contrastReport(all, "plain").problems.map((p) => p.foreground)).toEqual([
+      "headerText",
+      "headerTitle",
+    ]);
+    expect(contrastProblems({ page: "#ffffff", headerText: "#ffffff" }, "plain")).toHaveLength(1);
+    expect(contrastProblems({ page: "#ffffff", headerText: "#ffffff" })).toEqual([]);
   });
 
   it("checks contrast without throwing on colours not yet checked", () => {

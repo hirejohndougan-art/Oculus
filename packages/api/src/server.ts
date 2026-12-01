@@ -139,7 +139,15 @@ import {
 } from "./file-replies.js";
 import { SECURITY_HEADERS } from "./headers.js";
 import { PUBLIC_HOME_SECURITY_HEADERS, publicHomePages, type PublicHome } from "./public-home.js";
-import { isPageReply, pageBodyWith, pageSecurityHeaders, type PageReply } from "./pages.js";
+import {
+  isPageReply,
+  isScriptAsset,
+  pageBodyWith,
+  pageSecurityHeaders,
+  SCRIPT_SECURITY_HEADERS,
+  type PageReply,
+  type ScriptAsset,
+} from "./pages.js";
 import { failsOriginCheck, originsFromEnv } from "./origin.js";
 import { RouteTable, pathOf, pathProblem } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
@@ -225,6 +233,18 @@ export interface ServerOptions {
   /** Called once when the server closes, after requests have ended (background work, S-038). */
   readonly onClose?: () => Promise<void>;
   /**
+   * Told of every request that failed with a 5xx (T-107d, D-212): the
+   * route's pattern (never the path asked for), the reply's code, and the
+   * error's class name and stack, for the problem recorder, which keeps
+   * only code locations. Its own failure changes nothing.
+   */
+  readonly onFailure?: (failure: {
+    readonly route: string;
+    readonly code: string;
+    readonly name?: string;
+    readonly stack: string;
+  }) => void;
+  /**
    * A public host's page-not-found page (T-080a, D-147): asked for every
    * GET or HEAD no route answers; `undefined` keeps the JSON 404.
    */
@@ -235,6 +255,8 @@ export interface ServerOptions {
     readonly ip: string;
     /** The request's path and query (T-084d3: a site's own page may be there). */
     readonly url?: string;
+    /** The Cookie header, for a page that depends on a cookie (T-088g2: closed popups); read only through cookies.ts. */
+    readonly cookie?: string;
   }) => Promise<PageReply | undefined>;
   /**
    * A page's body as sent (T-087a, D-166: the edit bar on a public host);
@@ -411,6 +433,9 @@ function logLateFailure(request: FastifyRequest, fresh: Refusal, thrown: unknown
  */
 export const ADMIN_HSTS = "max-age=31536000";
 
+/** The replies of an image service route that carry CORS besides its image and information (S-089b2). */
+const IMAGE_SERVICE_CORS_STATUSES: ReadonlySet<number> = new Set([303, 400, 501]);
+
 /** Requests answered with a file (M-001, D-089): they get `FILE_SECURITY_HEADERS` in onSend. */
 const fileReplies = new WeakSet<FastifyRequest>();
 /** Replies made by `iiifImageReply`/`iiifInfoReply` (T-058c3): `IIIF_SECURITY_HEADERS`. */
@@ -418,6 +443,8 @@ const iiifReplies = new WeakSet<FastifyRequest>();
 
 /** Requests answered with a server-built page (T-080a, D-147): `PAGE_SECURITY_HEADERS` in onSend. */
 const pageReplies = new WeakMap<FastifyRequest, PageReply>();
+/** Requests answered with a script of Oculus's own (T-067c2a): `SCRIPT_SECURITY_HEADERS`. */
+const scriptReplies = new WeakSet<FastifyRequest>();
 
 /**
  * The upload view of an upload route's body (routes.ts `OculusUpload`): the
@@ -588,6 +615,7 @@ function addRoute(
       let body: unknown;
       let file: FileReply | undefined;
       let page: PageReply | undefined;
+      let script: ScriptAsset | undefined;
       try {
         const result: unknown = await handler(
           oculusRequest(request, controller.signal, upload),
@@ -595,6 +623,7 @@ function addRoute(
         );
         if (isFileReply(result)) file = result;
         else if (isPageReply(result)) page = result;
+        else if (isScriptAsset(result)) script = result;
         // Copied as plain data before Fastify sees it: a Response, stream or
         // Buffer would skip the header checks below (routes.ts).
         else body = resultBody(result);
@@ -624,6 +653,12 @@ function addRoute(
         pageReplies.set(request, page);
         if (page.location !== undefined) void reply.header("location", page.location);
         return reply.code(page.status).send(pageBody(request, page));
+      }
+      if (script !== undefined) {
+        // A script of Oculus's own (pages.ts): exactly the script headers.
+        for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
+        scriptReplies.add(request);
+        return reply.code(200).send(script.code);
       }
       if (file !== undefined) {
         // Whatever throws between here and the reply being handed over
@@ -990,7 +1025,9 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
             ? FILE_SECURITY_HEADERS
             : pageReplies.has(request)
               ? pageSecurityHeaders(pageReplies.get(request))
-              : SECURITY_HEADERS;
+              : scriptReplies.has(request)
+                ? SCRIPT_SECURITY_HEADERS
+                : SECURITY_HEADERS;
     // Whatever this reply was before (a failure after an earlier pass
     // through here), CORS comes only from the two places below: the IIIF
     // Image API's own header set (T-058c3) and a marked route's success.
@@ -1002,6 +1039,14 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       request.routeOptions.config.oculus?.anyOrigin === true &&
       reply.statusCode >= 200 &&
       reply.statusCode < 300
+    ) {
+      void reply.header("access-control-allow-origin", "*");
+    }
+    // A IIIF image service's redirect and the spec's refusals (S-089b2):
+    // sent only for a file already found public, never a 404, 429 or 503.
+    if (
+      request.routeOptions.config.oculus?.imageService === true &&
+      IMAGE_SERVICE_CORS_STATUSES.has(reply.statusCode)
     ) {
       void reply.header("access-control-allow-origin", "*");
     }
@@ -1034,12 +1079,24 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           { failure: { status: statusCode, code: body.error, ...thrown } },
           "request failed",
         );
+        try {
+          const pattern = request.routeOptions.url;
+          options.onFailure?.({
+            route: `${request.method} ${typeof pattern === "string" && pattern !== "" ? pattern : "unrouted"}`,
+            code: body.error,
+            ...(thrown.name === "" ? {} : { name: thrown.name }),
+            stack: thrown.stack,
+          });
+        } catch {
+          // Recording a problem never changes the reply.
+        }
       }
       // Nothing the handler set (headers, cookies, Location) goes out with an error.
       for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
       fileReplies.delete(request);
       homeReplies.delete(request);
       pageReplies.delete(request);
+      scriptReplies.delete(request);
       iiifReplies.delete(request);
       return reply.code(statusCode).type("application/json; charset=utf-8").send(body);
     } catch {
@@ -1095,6 +1152,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
         accept: request.headers.accept,
         ip: request.ip,
         url: request.url,
+        ...(typeof request.headers.cookie === "string" ? { cookie: request.headers.cookie } : {}),
       }).then(
         (page) => {
           if (page === undefined || !isPageReply(page)) {

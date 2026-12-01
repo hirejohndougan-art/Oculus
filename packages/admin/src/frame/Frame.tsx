@@ -21,16 +21,18 @@ import { endSession, isSessionEnded } from "../session";
 import { Button, Note } from "../components/ui";
 import { AdminNav } from "../people/AdminNav";
 import { DonorNav } from "../accessions/DonorNav";
+import { LoanNav } from "../loans/LoanNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
-import { useSiteTheme } from "../sitedesign/SiteDesign";
 import { ViewPublicSite } from "./ViewPublicSite";
+import { ClaudeLauncher } from "../assistant/ClaudePanel";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { KeptPromptPlace } from "./kept";
 import { usePublicAccess } from "../sitesettings/SiteSettings";
-import { useSiteAbilities } from "../records/queries";
+import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
+import { UpdateNotice } from "./UpdateNotice";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
 
@@ -100,13 +102,14 @@ export function Frame() {
   // Where a kept screen's own question shows while the screen is hidden.
   const [promptPlace, setPromptPlace] = useState<HTMLElement | null>(null);
   const abilities = useSiteAbilities(locked === false ? here?.siteId : undefined);
+  const approval = useApprovalStep();
   // The Site settings link for those who may change them (T-080f4): the
   // server answers the site's public access only to them.
   const siteSettings = usePublicAccess(locked === false ? here?.siteId : undefined);
-  // The Design link for those who may change the site's look (T-084a): the
-  // server answers its theme settings only to them. Not asked for a site
-  // waiting behind its password (T-019d3).
-  const design = useSiteTheme(locked === false ? here?.siteId : undefined);
+  // The Design link is for those who may change the site's look: decided
+  // from what the server says the person may do here (`design`, from their
+  // roles; T-084a2b2), not from whether the site's theme settings loaded, so
+  // it is there after a failed load and gone once the right is taken away.
   const [status, setStatus] = useState<{
     tone: "green" | "amber";
     text: string;
@@ -259,14 +262,26 @@ export function Frame() {
                 </NavLink>
               </li>
             ) : null}
-            {design.data !== undefined ? (
+            {abilities.data?.design === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/design`}>
                   Design
                 </NavLink>
               </li>
             ) : null}
-            {abilities.data?.review === true ? (
+            {abilities.data?.design === true ? (
+              // Its managers read what visitors sent (T-088h3a), as they change its design.
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/submissions`}>
+                  Public submissions
+                </NavLink>
+              </li>
+            ) : null}
+            {/* People who may publish; and, while changes of published records are
+                reviewed, people who catalog here: their own proposed changes wait
+                on that page, where they can withdraw one (S-098b). */}
+            {abilities.data?.review === true ||
+            (approval.data?.required === true && (abilities.data?.createKinds.length ?? 0) > 0) ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/review`}>
                   Waiting for review
@@ -276,6 +291,7 @@ export function Frame() {
           </ul>
         )}
         <DonorNav />
+        <LoanNav />
         <AdminNav />
         {person.systemAdmin ? (
           <div className={styles.navGroup}>
@@ -292,6 +308,8 @@ export function Frame() {
       </nav>
       <div className={styles.body}>
         <header className={styles.topbar}>
+          {/* Claude, for people who have it (T-107c, D-210). */}
+          <ClaudeLauncher />
           <MenuTrigger>
             <AriaButton className={styles.account} aria-label={`Account: ${person.displayName}`}>
               <span className={styles.initials} aria-hidden="true">
@@ -322,6 +340,8 @@ export function Frame() {
           </MenuTrigger>
         </header>
         <main id="main" className={styles.content} tabIndex={-1}>
+          {/* A newer Oculus, for system managers only (T-106c). */}
+          {person.systemAdmin ? <UpdateNotice /> : null}
           {person.secondStepAlerts !== undefined && person.secondStepAlerts.recent > 0 ? (
             <Note tone="amber">
               Someone typed wrong two-step codes for your account{" "}

@@ -22,6 +22,7 @@ export {
   typeParsers,
   ConnectionLostError,
   IdleLimitError,
+  isDatabaseFailure,
   isDatabaseTimeout,
   TimeLimitError,
   createDatabase,
@@ -221,9 +222,11 @@ export type {
 } from "./vocabularies.js";
 export {
   listTemplates,
+  readRecordsOfRecordType,
   readRecordsUsingTemplate,
   publishedAmong,
   publishedHoldingType,
+  countPublishedHoldingType,
   lockIdentifierType,
   identifierKeyInUse,
   organizationSiteIds,
@@ -296,6 +299,8 @@ export {
   insertRoleAssignment,
   readRoleAssignment,
   deleteRoleAssignment,
+  moveRoleAssignments,
+  ROLE_MOVE_BATCH,
   listRoleAssignments,
   isAssignmentCursor,
   MAX_ASSIGNMENT_PAGE,
@@ -380,6 +385,10 @@ export {
   secondFactorStatus,
   resetSecondFactor,
   resealSecondFactorSecrets,
+  sendSecondStepCode,
+  startEmailEnrolment,
+  completeDesktopSignIn,
+  desktopInstall,
   SecondStepDatabaseError,
   SECOND_FACTOR_TABLE_PRIVILEGES,
   DEFAULT_TOTP_ISSUER,
@@ -398,7 +407,11 @@ export type {
   ResealResult,
   EnrolmentMessage,
   EnrolmentDelivery,
+  EmailCodeDelivery,
+  EmailCodeMessage,
+  EmailCodeSent,
 } from "./second-factor.js";
+export { markDesktopInstall, unmarkDesktopInstall } from "./desktop-install.js";
 export {
   secondFactorKeyUse,
   revokeLostKeySecondFactors,
@@ -526,6 +539,7 @@ export {
   MEMBER_ALERTS_LISTED,
   MAX_AUDIT_PAGE,
   DEFAULT_AUDIT_PAGE,
+  FILE_HOLD_STEPS,
 } from "./people.js";
 export type {
   Member,
@@ -539,6 +553,7 @@ export type {
   AuditEntry,
   DefinitionSubject,
   ShareStep,
+  FileHoldStep,
   ScanEventKind,
   AuditPage,
 } from "./people.js";
@@ -549,9 +564,17 @@ export {
   databaseBeforeSetup,
   describeFound,
   isEmptyInstall,
+  lockAndCheckBeforeSetup,
   setUpFirstInstall,
+  SETUP_LOCK_TIMEOUT,
 } from "./first-setup.js";
-export type { BeforeSetup, FirstInstall, FirstInstallResult } from "./first-setup.js";
+export type {
+  BeforeSetup,
+  FirstInstall,
+  FirstInstallResult,
+  SetupCheckOptions,
+} from "./first-setup.js";
+export type { ExpectedRoles } from "./catalog-fingerprint.js";
 export {
   SHARE_STATES,
   SHARE_TABLE_PRIVILEGES,
@@ -663,8 +686,21 @@ export {
   SYSTEM_EVENT_TABLE_PRIVILEGES,
   insertSystemEvent,
 } from "./system-events.js";
-export type { NewFilePurgeEvent, NewSystemEvent, SystemEventKind } from "./system-events.js";
+export type {
+  NewAutomaticSettingEvent,
+  NewAutomaticUpdateEvent,
+  NewFilePurgeEvent,
+  NewSystemEvent,
+  SystemEventKind,
+} from "./system-events.js";
 export { runSetupCli, terminalAsk } from "./setup-cli.js";
+export {
+  runReseal,
+  runResealCli,
+  resealUntilDone,
+  MAX_RESEAL_PASSES,
+} from "./reseal-secrets-cli.js";
+export type { ResealOptions, ResealReport } from "./reseal-secrets-cli.js";
 export type { Ask } from "./setup-cli.js";
 export { backup, BackupError } from "./backup.js";
 export {
@@ -694,6 +730,8 @@ export {
 } from "./access-holds.js";
 export { approvalRequired, readApprovalStep, writeApprovalStep } from "./approval-step.js";
 export type { ApprovalStep } from "./approval-step.js";
+export { readEadSettings, writeEadSettings } from "./ead-settings.js";
+export type { StoredEadSettings } from "./ead-settings.js";
 export {
   listThemes,
   readTheme,
@@ -753,11 +791,13 @@ export {
   insertSiteLogo,
   insertSiteLogoEvent,
   isLogoDescription,
+  listSiteLogoDescriptions,
+  MAX_LOGO_DESCRIPTIONS,
   nextSiteLogoVersion,
   readSiteLogo,
   updateSiteLogoDescription,
 } from "./site-logos.js";
-export type { SiteLogo } from "./site-logos.js";
+export type { SiteLogo, SiteLogoDescription } from "./site-logos.js";
 
 export {
   MAX_PUBLIC_FINDING_AID_UNITS,
@@ -770,15 +810,23 @@ export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.
 export {
   EAD_IMPORT_TABLE_PRIVILEGES,
   MAX_EAD_IMPORT_BYTES,
+  MAX_EAD_IMPORT_LIST,
   confirmStaffOnlyReview,
   findEadImports,
   insertEadImport,
+  insertEadImportEvent,
+  listEadImports,
+  readEadImport,
   readEadImportContent,
   readEadImportTop,
+  removeEadImportOriginal,
   staffOnlyReviewPending,
+  staffOnlyMarks,
+  MAX_STAFF_ONLY_MARKS,
+  type StaffOnlyMark,
   underUnconfirmedStaffOnly,
 } from "./ead-imports.js";
-export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
+export type { EadImportEntry, EadImportListed, NewEadImport } from "./ead-imports.js";
 export { readPublicSiteLook } from "./public-look.js";
 export type { PublicSiteLook } from "./public-look.js";
 export {
@@ -813,6 +861,18 @@ export {
 } from "./site-menus.js";
 export type { StoredSiteMenus } from "./site-menus.js";
 export { SITE_PAGE_TABLE_PRIVILEGES, readSitePages, writeSitePages } from "./site-pages.js";
+export {
+  PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
+  SUBMISSION_STATUSES,
+  countRecentSubmissions,
+  insertSubmission,
+  isSubmissionStatus,
+  listSubmissions,
+  lockSiteSubmissions,
+  readSubmission,
+  setSubmissionStatus,
+} from "./public-submissions.js";
+export type { StoredSubmission, SubmissionCursor, SubmissionStatus } from "./public-submissions.js";
 export type { StoredSitePages } from "./site-pages.js";
 export {
   SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
@@ -820,12 +880,15 @@ export {
   writeSiteHeaderFooter,
 } from "./site-header-footers.js";
 export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
-export { readPublicMapTiles, readPublicPlacePoints, type PublicPlacePoint } from "./public-look.js";
 export {
+  readPublicMapTiles,
+  readPublicPlacePoints,
   readPublicSitePage,
   readPublicSiteMedia,
+  type PublicPlacePoint,
   type PublicSitePage,
   type PublicSiteMedia,
+  type ExhibitPart,
 } from "./public-look.js";
 export {
   SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
@@ -848,8 +911,61 @@ export {
   mediaNotOnSite,
   readSiteMedia,
   updateSiteMediaDescription,
+  type SiteMedia,
 } from "./site-media.js";
-export type { SiteMedia } from "./site-media.js";
+export {
+  listDeedTemplates,
+  readDeedTemplateRow,
+  readDeedTemplateVersion,
+  insertDeedTemplate,
+  saveDeedTemplateVersion,
+  changeDeedTemplateStatus,
+  readSiteDeedTemplates,
+  replaceSiteDeedTemplates,
+  listDeedTemplateFamily,
+} from "./deed-templates.js";
+export type { StoredDeedTemplate, DeedTemplateStatus } from "./deed-templates.js";
+export {
+  readDeedFormSource,
+  listDeedFormLanguages,
+  deedSigningTime,
+  insertDeedSubmission,
+  listDeedSubmissions,
+  readDeedSubmission,
+  reviewDeedSubmissionRow,
+  accessionOfOrganization,
+} from "./deed-submissions.js";
+export type {
+  DeedFormLanguage,
+  StoredDeedSubmission,
+  DeedSubmissionState,
+  DeedFormSource,
+} from "./deed-submissions.js";
+export {
+  DEED_FORM_FILE_MAX_BYTES,
+  DEED_FORM_FILE_TYPES,
+  deleteHeldDeedFormFile,
+  insertDeedFormFile,
+  insertDeedFormFileEvent,
+  isFormKey,
+  joinDeedFormFiles,
+  listExpiredDeedFormFiles,
+  listHeldDeedFormFiles,
+  listSubmissionFiles,
+  submissionFileById,
+} from "./deed-form-files.js";
+export type { DeedFormFile, NewDeedFormFile } from "./deed-form-files.js";
+export {
+  DEED_FORM_LINK_TABLE_PRIVILEGES,
+  MAX_LISTED_DEED_FORM_LINKS,
+  insertDeedFormLink,
+  listDeedFormLinks,
+  readDeedFormLink,
+  readLinkedDeedFormSource,
+  revokeDeedFormLink,
+  useDeedFormLink,
+} from "./deed-form-links.js";
+export type { DeedFormLink, LinkedDeedFormSource } from "./deed-form-links.js";
 export {
   MAX_REDIRECT_PAGE,
   SITE_REDIRECT_TABLE_PRIVILEGES,
@@ -859,12 +975,83 @@ export {
   readPublicSiteRedirect,
   readSiteRedirect,
   writeSiteRedirect,
+  type StoredSiteRedirect,
 } from "./site-redirects.js";
-export type { StoredSiteRedirect } from "./site-redirects.js";
 export {
   SITE_SEARCH_TABLE_PRIVILEGES,
   readPublicSiteSearch,
   readSiteSearch,
   writeSiteSearch,
+  type StoredSiteSearch,
 } from "./site-search-settings.js";
-export type { StoredSiteSearch } from "./site-search-settings.js";
+export {
+  IMPORTABLE_EVENTS_LIMIT,
+  SITE_NEWS_LIST_LIMIT,
+  SITE_NEWS_TABLE_PRIVILEGES,
+  deleteNewsItem,
+  listImportableEvents,
+  listNewsItems,
+  readImportableEvent,
+  readNewsItem,
+  writeNewsPost,
+  writeSiteEvent,
+} from "./site-news.js";
+export type { NewsKind, NewsState, StoredNewsItem, ImportableEvent } from "./site-news.js";
+export {
+  PUBLIC_NEWS_PAGE,
+  readPublicEvent,
+  readPublicEvents,
+  readPublicNews,
+  readPublicNewsPost,
+  type PublicEvent,
+  type PublicEventRead,
+  type PublicEventsPage,
+  type PublicNewsPage,
+} from "./public-news.js";
+export {
+  ASSISTANT_SETTING,
+  ASSISTANT_TABLE_PRIVILEGES,
+  createConversation,
+  deleteConversation,
+  listConversations,
+  MAX_CONVERSATIONS_PER_PERSON,
+  readConversation,
+  saveConversation,
+  listAssistantActions,
+  listAssistantLevels,
+  logAssistantAction,
+  openAssistantApiKey,
+  organizationSites,
+  readAssistantCap,
+  readAssistantLevel,
+  readAssistantSettings,
+  writeAssistantLevel,
+  writeAssistantSettings,
+} from "./assistant.js";
+export type {
+  AssistantAction,
+  AssistantWriteResult,
+  ListedAssistantLevel,
+  ListedConversation,
+  StoredConversation,
+  StoredAssistantSettings,
+} from "./assistant.js";
+export {
+  changeProblem,
+  cleanProblem,
+  listProblems,
+  MAX_PROBLEMS,
+  PROBLEM_SOURCES,
+  PROBLEM_STATES,
+  PROBLEM_TABLE_PRIVILEGES,
+  problemFingerprint,
+  readProblem,
+  recordProblem,
+} from "./problems.js";
+export type {
+  CleanProblem,
+  Problem,
+  ProblemReport,
+  ProblemSource,
+  ProblemState,
+} from "./problems.js";

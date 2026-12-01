@@ -260,7 +260,14 @@ describe("GET /api/record-types and /api/working-site", () => {
     const r = await get("/api/record-types", "reader");
     expect(r.status).toBe(200);
     expect(r.json.recordTypes).toEqual([
-      { key: "lantern", label: "Lantern", kind: "object", defaultTemplateKey: "t-object" },
+      // With the version an edit starts from, since T-047b1.
+      {
+        key: "lantern",
+        label: "Lantern",
+        kind: "object",
+        defaultTemplateKey: "t-object",
+        version: 1,
+      },
     ]);
     expect((await get("/api/record-types", "stranger")).json.recordTypes).toEqual([]);
     expect((await get("/api/record-types", "donor")).status).toBe(403);
@@ -268,13 +275,14 @@ describe("GET /api/record-types and /api/working-site", () => {
 
   it("says what each role may do in the working site", async () => {
     const all = ["object", "archival_unit", "digital_asset", "agent", "place", "event"];
-    const expected: Record<string, { createKinds: string[]; review: boolean }> = {
-      root: { createKinds: all, review: true },
-      manager: { createKinds: all, review: true },
-      reviewer: { createKinds: all, review: true },
-      cataloger: { createKinds: all, review: false },
-      scanner: { createKinds: ["digital_asset"], review: false },
-      reader: { createKinds: [], review: false },
+    const expected: Record<string, { createKinds: string[]; review: boolean; design: boolean }> = {
+      // `design`: may change the site's look (`site.settings`, T-084a2b2).
+      root: { createKinds: all, review: true, design: true },
+      manager: { createKinds: all, review: true, design: true },
+      reviewer: { createKinds: all, review: true, design: false },
+      cataloger: { createKinds: all, review: false, design: false },
+      scanner: { createKinds: ["digital_asset"], review: false, design: false },
+      reader: { createKinds: [], review: false, design: false },
     };
     for (const [who, abilities] of Object.entries(expected)) {
       const r = await get("/api/working-site", who, w.a1);

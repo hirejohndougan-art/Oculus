@@ -64,6 +64,14 @@ export function gradient(width: number, height: number, alpha = false): Uint8Arr
   return data;
 }
 
+/** Encodes RGBA pixels as a baseline JPEG with jpeg-js (T-074b1's tests). */
+export function encodeJpeg(
+  image: { width: number; height: number; data: Uint8Array },
+  quality: number,
+): Buffer {
+  return jpeg.encode(image, quality).data;
+}
+
 export function makeJpeg(width: number, height: number): Buffer {
   return jpeg.encode({ width, height, data: gradient(width, height) }, 85).data;
 }
@@ -1231,4 +1239,141 @@ export function noiseJpeg(width: number, height: number): Buffer {
         : Math.round(((seed >> 16) & 255) * 0.4 + ((i >> 2) % width) * (150 / width));
   }
   return jpeg.encode({ width, height, data }, 95).data;
+}
+
+/** One scan of `rawProgressiveJpeg`: its components (by index), band, bit positions and entropy-coded data. */
+export interface RawScan {
+  readonly comps: readonly number[];
+  readonly ss: number;
+  readonly se: number;
+  readonly ah: number;
+  readonly al: number;
+  /**
+   * The data as '0' and '1' (spaces ignored); 'R' pads to a byte with
+   * ones and writes the next restart marker. The last byte is padded
+   * with ones; 0xFF bytes are stuffed.
+   */
+  readonly bits: string;
+}
+
+/** The DC Huffman code of a difference category 0 to 11 in `rawProgressiveJpeg` (ITU T.81 K.3's table). */
+export function rawDcCode(category: number): string {
+  // Lengths of categories 0..11: 2, 3 (five times), 4, 5, 6, 7, 8, 9.
+  const lengths = [2, 3, 3, 3, 3, 3, 4, 5, 6, 7, 8, 9];
+  let code = 0;
+  let previous = 0;
+  for (let k = 0; k <= category; k++) {
+    const length = lengths[k] ?? 0;
+    code = k === 0 ? 0 : (code + 1) << (length - previous);
+    previous = length;
+  }
+  return code.toString(2).padStart(lengths[category] ?? 0, "0");
+}
+
+/** The AC Huffman symbols of `rawProgressiveJpeg`: every run 0 to 15 of size 0 (EOB runs, ZRL) and 1 to 10, one 8-bit code each. */
+const RAW_AC_SYMBOLS: readonly number[] = (() => {
+  const out: number[] = [];
+  for (let size = 0; size <= 10; size++) {
+    for (let run = 0; run < 16; run++) out.push((run << 4) | size);
+  }
+  return out.sort((a, b) => a - b);
+})();
+
+/** The AC code of run and size (size 0: EOB run `run`, or ZRL at run 15) in `rawProgressiveJpeg`. */
+export function rawAcCode(run: number, size: number): string {
+  const at = RAW_AC_SYMBOLS.indexOf((run << 4) | size);
+  if (at < 0) throw new Error("no such symbol");
+  return at.toString(2).padStart(8, "0");
+}
+
+/** The `size` bits that follow a code for `value` (T.81 F.1.2.1.1: negatives as value - 1 + 2^size). */
+export function rawBits(value: number, size: number): string {
+  if (size === 0) return "";
+  return (value < 0 ? value - 1 + (1 << size) : value).toString(2).padStart(size, "0");
+}
+
+/**
+ * A progressive JPEG whose scans are written out bit by bit (T-074b2's
+ * tests of what a progressive decode accepts and refuses): the DHT holds
+ * `rawDcCode`'s and `rawAcCode`'s tables, every quantizer is `quant`, the
+ * frame is progressive (SOF2), 8-bit, with the sampling given. The scans
+ * may be anything, valid or not. Invented content only.
+ */
+export function rawProgressiveJpeg(options: {
+  readonly width: number;
+  readonly height: number;
+  readonly sampling?: readonly (readonly [number, number])[];
+  readonly quant?: number;
+  readonly restart?: number;
+  /** Leaves out the AC Huffman table. */
+  readonly noAcTable?: boolean;
+  readonly scans: readonly RawScan[];
+}): Buffer {
+  const sampling = options.sampling ?? [[1, 1]];
+  const seg = (marker: number, body: readonly number[]): Buffer => {
+    const out = Buffer.alloc(4 + body.length);
+    out[0] = 0xff;
+    out[1] = marker;
+    out.writeUInt16BE(2 + body.length, 2);
+    Buffer.from(body).copy(out, 4);
+    return out;
+  };
+  const parts: Buffer[] = [Buffer.from([0xff, 0xd8])];
+  parts.push(seg(0xdb, [0x00, ...Array.from({ length: 64 }, () => options.quant ?? 64)]));
+  const dcCounts = [0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0];
+  parts.push(seg(0xc4, [0x00, ...dcCounts, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]));
+  if (options.noAcTable !== true) {
+    const counts = Array.from({ length: 16 }, (_, l) => (l === 7 ? RAW_AC_SYMBOLS.length : 0));
+    parts.push(seg(0xc4, [0x10, ...counts, ...RAW_AC_SYMBOLS]));
+  }
+  if ((options.restart ?? 0) > 0) {
+    parts.push(seg(0xdd, [(options.restart ?? 0) >> 8, (options.restart ?? 0) & 0xff]));
+  }
+  parts.push(
+    seg(0xc2, [
+      8,
+      options.height >> 8,
+      options.height & 0xff,
+      options.width >> 8,
+      options.width & 0xff,
+      sampling.length,
+      ...sampling.flatMap(([h, v], k) => [k + 1, (h << 4) | v, 0]),
+    ]),
+  );
+  for (const scan of options.scans) {
+    parts.push(
+      seg(0xda, [
+        scan.comps.length,
+        ...scan.comps.flatMap((k) => [k + 1, 0x00]),
+        scan.ss,
+        scan.se,
+        (scan.ah << 4) | scan.al,
+      ]),
+    );
+    const out: number[] = [];
+    let acc = 0;
+    let count = 0;
+    let rst = 0;
+    const push = (bit: number): void => {
+      acc = (acc << 1) | bit;
+      if (++count === 8) {
+        out.push(acc);
+        if (acc === 0xff) out.push(0x00);
+        acc = 0;
+        count = 0;
+      }
+    };
+    for (const ch of scan.bits) {
+      if (ch === "0" || ch === "1") {
+        push(ch === "1" ? 1 : 0);
+      } else if (ch === "R") {
+        while (count !== 0) push(1);
+        out.push(0xff, 0xd0 + (rst++ % 8));
+      }
+    }
+    while (count !== 0) push(1);
+    parts.push(Buffer.from(out));
+  }
+  parts.push(Buffer.from([0xff, 0xd9]));
+  return Buffer.concat(parts);
 }

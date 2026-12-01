@@ -97,6 +97,10 @@
  * the changes also need a recent sign-in (`403 reauthentication_required`).
  * `GET`/`PUT /api/organization/time-zone` read the organization's time
  * zone and local day, and set it (system managers, recent sign-in; T-034e).
+ * `GET`/`PUT /api/organization/ead-settings` read and replace its EAD
+ * settings (S-071b: agency and country codes, its name in EAD files, the
+ * language of its descriptions; system managers, recent sign-in, the
+ * version as the ETag like the sign-in rules).
  * Proposed changes (T-035b2, D-140): while the approval step is on,
  * `POST /api/records/:id/proposals` (the body `PUT /api/records/:id` takes,
  * `If-Match` the version it starts from) proposes an edit of a published
@@ -121,7 +125,8 @@
  * asset while the step is on answers `"held": true` and isn't public until
  * approved; `DELETE` of a public file of such an asset answers `202` with
  * `{ "removed": false, "hold": … }` and the file stays until approved.
- * `GET /api/file-holds` lists the waiting ones; `POST
+ * `GET /api/file-holds` lists the waiting ones, a page at a time
+ * (`?after=`, `next`; S-112); `POST
  * /api/file-holds/:holdId/approve`, `/reject` (the publish permission) and
  * `/withdraw` (whoever asked) decide, with no body.
  * `GET`/`PUT /api/organization/approval-step` read and turn on or off the
@@ -156,13 +161,27 @@
  * transfer at a time and the process `MAX_EAD_TRANSFERS` (`429
  * too_many_imports`); a session that ends while the file arrives makes
  * nothing (`401`).
+ * A file of more units than one request imports (`needsJob` in the dry
+ * run) is imported in the background (S-097b, D-197): `POST
+ * /api/ead-imports/jobs`, the same upload and query as the import, answers
+ * `202` with `{ jobId }` once who may import, the session and the input are
+ * checked; `GET /api/ead-imports/jobs/:jobId` reads its stage, its units made
+ * and in all, and its end (the import's answer, or why nothing was made),
+ * and `POST /api/ead-imports/jobs/:jobId/cancel` asks it to stop. Only the
+ * person who started a job reads or stops it (anyone else: `404 not_found`);
+ * a second job for the organization is `409 import_running`, too many in
+ * the process `429 busy`.
  * `GET /api/ead-imports/:id/original` downloads the original file, always
  * as an attachment, for those who may edit its top unit; anyone else, and
  * an import that doesn't exist, get the same `404 not_found`. With a files
  * store the original is kept there too (S-075) and its virus scan decides,
  * as any file's: `409 scan_pending`, `409 scan_failed`, `423 quarantined`;
  * an import the store can't take is `413 payload_too_large`,
- * `413 quota_exceeded` or `507 disk_full`.
+ * `413 quota_exceeded` or `507 disk_full`. System managers list the
+ * imports (`GET /api/ead-imports`, newest first, 100 a page, `?before=`)
+ * and remove an original (`DELETE /api/ead-imports/:id/original`,
+ * `{ "reason" }` optional, recent sign-in; S-097c): the import stays
+ * recorded, and its original is then `410 original_removed`.
  *
  * Not here: signing in, the second step, password reset and signing out
  * (T-045 adds those routes beside these, with `credentials: true` for the
@@ -212,7 +231,16 @@ import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
+import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import { assistantApiRoutes, type AssistantApiOptions } from "./assistant-api.js";
+import { problemsApiRoutes, type ProblemsApiOptions } from "./problems-api.js";
+import { deedFormLinkApiRoutes } from "./deed-form-links-api.js";
+import type { DeedFormLinkMailInput } from "./mail-messages.js";
+import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
+import { deedTemplateApiRoutes } from "./deed-templates-api.js";
+import { submissionsApiRoutes } from "./submissions-api.js";
+import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 
@@ -281,11 +309,29 @@ export interface StaffApiOptions {
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
   readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
   /**
+   * For donors' deed form links (T-067d2): each public site's origin, and
+   * the mailer's sender for emailing a link.
+   */
+  readonly deedFormLinks?: {
+    readonly siteOrigin?: (siteId: string) => string | undefined;
+    readonly deliver?: (message: DeedFormLinkMailInput) => Promise<void>;
+  };
+  /**
    * The edit bar (T-087a, D-166): the passes `POST /api/sites/:id/editor-pass`
    * makes, and the public hosts they open. Without it the route answers
    * `409 no_public_host`.
    */
   readonly editor?: EditorPassOptions;
+  /** The Claude connection (T-107a, D-210): the keyring that seals its key. */
+  readonly assistant?: AssistantApiOptions;
+  /** Problems Oculus finds in itself (T-107d, D-212). */
+  readonly problems?: ProblemsApiOptions;
+  /**
+   * Whether email really goes out (SMTP set up). The two-step rule "emailed
+   * code only" is refused without it (T-104b, D-215: the rule never leaves
+   * nobody a way to set up).
+   */
+  readonly mailAvailable?: boolean;
 }
 
 /** Files streamed at once per session (M-003). */
@@ -313,6 +359,8 @@ const UNNAMED_FILE = "untitled";
 export const CSRF_HEADER = "x-oculus-csrf";
 /** The header naming the working site. */
 export const SITE_HEADER = "x-oculus-site";
+/** `1` marks a request as Claude's for the signed-in person (T-107b, D-211): their access is capped. */
+export const ASSISTANT_HEADER = "x-oculus-assistant";
 /**
  * The header that marks a read as background (T-062, D-098): `1` on a GET
  * the admin sends without the person doing anything (polling, a check of
@@ -594,7 +642,7 @@ function claimedType(request: OculusRequest, contentType: string): string | unde
 }
 
 /** The file codes of the service, as HTTP refusals; `undefined` for anything else. */
-function fileRefusal(result: ServiceRefusal): Refusal | undefined {
+export function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   const codes = new Set(result.issues.map((i) => i.code));
   // A file the asset doesn't have: the same reply as a missing record.
   if (codes.has("unknown_file")) return new Refusal(404, "not_found");
@@ -639,6 +687,9 @@ const SERVER_FAULTS: ReadonlySet<string> = new Set([
   "unreadable_types",
   // A stored theme core no longer accepts (T-079a): the server's, never the request's.
   "unreadable_theme",
+  // Stored loans, moves or condition checks core no longer accepts (T-076a).
+  "unreadable_loans",
+  "unreadable_checks",
   "invalid_time",
 ]);
 const CONTEXT_CODES: ReadonlySet<string> = new Set([
@@ -679,15 +730,25 @@ export function refused(
         // sight, or a missing one alike (S-082).
         ((i.code === "unknown_hold" || i.code === "unknown_file") && onPath(i, "holdId")) ||
         (i.code === "unknown_share" && onPath(i, "shareId")) ||
+        // Another organization's loan, one naming a record out of sight and
+        // a missing one alike (T-076a).
+        (i.code === "unknown_loan" && onPath(i, "loanId")) ||
         // An EAD import that isn't there or isn't the person's to read (T-059c3).
         (i.code === "unknown_import" && onPath(i, "importId")) ||
+        // A background import that isn't there or isn't this person's (S-097b).
+        (i.code === "unknown_job" && onPath(i, "jobId")) ||
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
+        // Another site's submission and a missing one alike (T-088h3a).
+        (i.code === "unknown_submission" && onPath(i, "submissionId")) ||
         // A site with no logo (T-079c): as any missing thing.
         (i.code === "no_logo" && onPath(i, "siteId")) ||
         // Another site's image and a missing one alike (T-088e1).
         (i.code === "unknown_media" && onPath(i, "mediaId")) ||
         // A site with no redirect from that old link (T-088a).
         (i.code === "unknown_redirect" && onPath(i, "from")) ||
+        // Another site's news post or event and a missing one alike (T-088j1).
+        (i.code === "unknown_post" && onPath(i, "postId")) ||
+        (i.code === "unknown_event" && onPath(i, "eventId")) ||
         // A share offered to a site that doesn't exist (or to its own home
         // site): the same 404 as any other unknown site (S-050).
         (i.code === "unknown_site" && onPath(i, "targetSiteId")) ||
@@ -698,6 +759,8 @@ export function refused(
     throw new Refusal(404, "not_found");
   }
   if (codes.has("not_permitted")) throw new Refusal(403, "not_permitted");
+  // An EAD import's original that a system manager removed (S-097c).
+  if (codes.has("original_removed")) throw new Refusal(410, "original_removed");
   if (issues.some((i) => CONTEXT_CODES.has(i.code) && i.path[0] === "context")) {
     // The session's organization or person is gone or unusable.
     throw new Refusal(403, "not_permitted");
@@ -818,9 +881,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           issues: [issue(["context", "siteId"], "invalid_site", "The working site is a site ID.")],
         };
       }
+      // A request the admin's Claude panel sends for Claude (T-107b, D-211:
+      // an upload the person confirmed): the service then cuts the person's
+      // access to their Claude level. It can only ever take rights away, so
+      // it needs no proof beyond the session's own.
+      const claude = request.headers[ASSISTANT_HEADER];
+      if (claude !== undefined && claude !== "1") throw new Refusal(400, "bad_request");
       const context: ServiceContext = {
         ...contextFromSession(session),
         ...(siteHeader === undefined ? {} : { siteId: siteHeader }),
+        ...(claude === "1" ? { assistant: true } : {}),
       };
       return handler(request, reply, { session, context });
     };
@@ -1223,6 +1293,50 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       ),
     },
     {
+      // The import as a background job (S-097b, D-197): all or nothing as
+      // the import is, run after this request is answered.
+      method: "POST",
+      path: "/api/ead-imports/jobs",
+      upload: { maxBytes: MAX_EAD_IMPORT_BYTES },
+      handler: signedIn("import", true, (request, reply, { session, context }) =>
+        oneEadTransfer(session, async () => {
+          const read = await eadInput(request, reply, session, context);
+          if ("refusal" in read) return read.refusal;
+          const result = await service.startEadImportJob(context, read.input);
+          if (!result.ok && result.issues.some((i) => i.code === "no_session")) {
+            throw new Refusal(401, "unauthenticated");
+          }
+          if (!result.ok && result.issues.some((i) => i.code === "import_running")) {
+            reply.status(409);
+            return { error: "import_running", issues: result.issues };
+          }
+          if (!result.ok && result.issues.some((i) => i.code === "busy")) {
+            throw new Refusal(429, "busy");
+          }
+          return answer(result, reply, (value) => {
+            reply.status(202).header("location", `/api/ead-imports/jobs/${value.jobId}`);
+            return value;
+          });
+        }),
+      ),
+    },
+    {
+      method: "GET",
+      path: "/api/ead-imports/jobs/:jobId",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.eadImportJob(context, request.params.jobId ?? "");
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/ead-imports/jobs/:jobId/cancel",
+      handler: signedIn("import", true, async (request, reply, { context }) => {
+        const result = await service.cancelEadImportJob(context, request.params.jobId ?? "");
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
       // The original file (D-142), for those who may edit its top unit:
       // always a download, never shown inline (it is XML and holds what the
       // file marked staff-only).
@@ -1247,6 +1361,43 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           });
         }),
       ),
+    },
+    {
+      // The organization's EAD imports, newest first (S-097c): system
+      // managers only, without the files; `?before=` the last of the page before.
+      method: "GET",
+      path: "/api/ead-imports",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const before = queryText(request, "before");
+        const result = await service.listEadImports(
+          context,
+          before === undefined ? {} : { before },
+        );
+        return answer(result, reply, (value) => ({ imports: value }));
+      }),
+    },
+    {
+      // Remove an import's original file (S-097c): system managers only,
+      // after a recent sign-in; the import stays recorded with who, when and
+      // why (`{ "reason" }` optional). Removed already: 410 original_removed.
+      method: "DELETE",
+      path: "/api/ead-imports/:id/original",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        let reason: unknown;
+        if (request.body !== undefined) {
+          const body = objectBody(request);
+          const extra = onlyKeys(body, ["reason"], reply);
+          if (extra) return extra;
+          reason = body.reason;
+        }
+        recentSignIn(session);
+        const result = await service.removeEadImportOriginal(
+          context,
+          request.params.id ?? "",
+          reason === undefined ? {} : { reason: reason as string },
+        );
+        return answer(result, reply, (value) => ({ import: value }));
+      }),
     },
     {
       // Attach a file to a digital asset (M-002, D-086): the body is the
@@ -1362,12 +1513,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     },
     {
       // Held file changes (S-082, D-181): the waiting ones on assets the
-      // person may edit or publish, oldest first.
+      // person may edit or publish, oldest first, a page at a time (S-112:
+      // `?after=<the last page's next>`; `next` is null at the end).
       method: "GET",
       path: "/api/file-holds",
-      handler: signedIn("read", false, async (_request, reply, { context }) => {
-        const result = await service.listFileHolds(context);
-        return answer(result, reply, (value) => ({ holds: value }));
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const after = queryText(request, "after");
+        const result = await service.listFileHolds(context, after === undefined ? {} : { after });
+        return answer(result, reply, (value) => ({ holds: value.holds, next: value.next }));
       }),
     },
     ...(["approve", "reject", "withdraw"] as const).map((move): OculusRoute => ({
@@ -1700,6 +1853,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // The descriptions the site's logos have had, newest first (S-108).
+      method: "GET",
+      path: "/api/sites/:siteId/logo/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.siteLogoHistory(context, request.params.siteId ?? "");
+        return answer(result, reply, (value) => ({ descriptions: value }));
+      }),
+    },
+    {
       method: "PUT",
       path: "/api/sites/:siteId/logo/description",
       handler: signedIn("write", true, async (request, reply, { context }) => {
@@ -1721,7 +1883,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/sites/:siteId/logo",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         if (request.body !== undefined) throw new Refusal(400, "bad_body");
-        const result = await service.removeSiteLogo(context, request.params.siteId ?? "");
+        // The version read (T-084a2a): never a logo someone else just saved.
+        const expectedVersion = ifMatchVersion(request);
+        const result = await service.removeSiteLogo(context, request.params.siteId ?? "", {
+          expectedVersion,
+        });
         return answer(result, reply, (value) => value);
       }),
     },
@@ -2423,6 +2589,32 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       signedIn,
       ...(options.editor === undefined ? {} : { editor: options.editor }),
     }),
+    // Loans and condition checks (T-076a, D-191).
+    ...loanApiRoutes({ service, log, signedIn }),
+    // The Claude connection's settings, levels and action log (T-107a, D-210).
+    ...assistantApiRoutes(options.assistant ?? {}, { service, log, signedIn }),
+    // Problems Oculus finds in itself, and the admin's own error reports (T-107d, D-212).
+    ...problemsApiRoutes(options.problems ?? {}, { service, log, signedIn }),
+    // Deed of gift templates (T-069d, D-145).
+    ...deedTemplateApiRoutes({ service, log, signedIn }),
+    // Signed deed forms for staff (T-067f2, D-157).
+    ...deedSubmissionApiRoutes({ service, log, signedIn }),
+    // Links that open the deed form for one donor (T-067d1, D-160).
+    ...deedFormLinkApiRoutes({
+      service,
+      log,
+      signedIn,
+      db,
+      ...(options.deedFormLinks?.siteOrigin === undefined
+        ? {}
+        : { siteOrigin: options.deedFormLinks.siteOrigin }),
+      ...(options.deedFormLinks?.deliver === undefined
+        ? {}
+        : { deliver: options.deedFormLinks.deliver }),
+    }),
+    // A site's Public submissions (T-088h3a, D-173): staff-only.
+    ...submissionsApiRoutes({ service, log, signedIn }),
+    ...newsApiRoutes({ service, log, signedIn }),
     {
       method: "GET",
       path: "/api/templates",
@@ -2476,6 +2668,50 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(body.confirmPublished === undefined
               ? {}
               : { confirmPublished: body.confirmPublished }),
+          },
+        );
+        return answer(result, reply, (value) => {
+          if (precondition === "new") reply.status(201);
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    // Saving a record type (T-047b1, D-037): those who may change
+    // definitions, from the version the edit started from (`If-Match: "v<n>"`,
+    // or `If-None-Match: *` for a new key). A change of kind that strands
+    // records answers 409 `confirmation_required` until `confirm` names it.
+    {
+      method: "PUT",
+      path: "/api/record-types/:key",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["recordType", "confirm"], reply);
+        if (extra) return extra;
+        // As templates: a definition change wants a recent sign-in (S-060a).
+        recentSignIn(session);
+        const recordType = body.recordType;
+        const key = request.params.key;
+        if (typeof recordType !== "object" || recordType === null || Array.isArray(recordType)) {
+          throw new Refusal(400, "bad_body");
+        }
+        const named = (recordType as Record<string, unknown>).key;
+        if (named !== undefined && named !== key) {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [
+              issue(["recordType", "key"], "wrong_key", "The record type's key is the path's."),
+            ],
+          };
+        }
+        const result = await service.saveRecordType(
+          context,
+          { ...(recordType as Record<string, unknown>), key },
+          {
+            expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+            ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
           },
         );
         return answer(result, reply, (value) => {
@@ -2550,7 +2786,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(
           body,
-          ["identifierType", "confirm", "confirmPublished", "confirmDropped"],
+          [
+            "identifierType",
+            "confirm",
+            "confirmPublished",
+            "confirmPublishedCount",
+            "confirmDropped",
+          ],
           reply,
         );
         if (extra) return extra;
@@ -2583,6 +2825,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(body.confirmPublished === undefined
               ? {}
               : { confirmPublished: body.confirmPublished }),
+            // Past the list's limit, the count confirms instead (S-118, as S-039).
+            ...(body.confirmPublishedCount === undefined
+              ? {}
+              : { confirmPublishedCount: body.confirmPublishedCount }),
             ...(body.confirmDropped === undefined ? {} : { confirmDropped: body.confirmDropped }),
           },
         );
@@ -2860,11 +3106,53 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const extra = onlyKeys(body, ["settings"], reply);
         if (extra) return extra;
         recentSignIn(session);
+        // T-104b (D-215): "emailed code only" needs mail that really goes out.
+        const asked: unknown = body.settings;
+        if (
+          options.mailAvailable !== true &&
+          typeof asked === "object" &&
+          asked !== null &&
+          Object.getOwnPropertyDescriptor(asked, "secondStepMethods")?.value === "email"
+        ) {
+          throw new Refusal(409, "mail_not_set_up");
+        }
         const result = await service.changeSystemSettings(context, body.settings, {
           expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
         });
         return answer(result, reply, (value) => {
           reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // S-071b: the organization's EAD settings (its agency and country
+      // codes, its name in EAD files, the language of its descriptions).
+      // System managers; the version is the ETag, 0 before the first change.
+      method: "GET",
+      path: "/api/organization/ead-settings",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.readEadSettings(context);
+        return answer(result, reply, (value) => {
+          if (value.version > 0) reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/organization/ead-settings",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["settings"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        const result = await service.changeEadSettings(context, body.settings, {
+          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+        });
+        return answer(result, reply, (value) => {
+          if (value.version > 0) reply.header("etag", `"v${String(value.version)}"`);
           return value;
         });
       }),

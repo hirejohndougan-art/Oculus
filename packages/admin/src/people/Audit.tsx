@@ -13,7 +13,7 @@ import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
 import styles from "./People.module.css";
 import { grantText, refused, siteNames, usePeople } from "./shared";
-import { when, type AuditEntry, type AuditPage } from "./types";
+import { PERMISSION_NAMES, ROLE_NAMES, when, type AuditEntry, type AuditPage } from "./types";
 
 interface Filter {
   readonly person: string;
@@ -115,6 +115,38 @@ function recordName(title: string | null): string {
   return title === null ? "a deleted record" : `“${title}”`;
 }
 
+/**
+ * A held file change's step (S-112): what was asked, or what was decided,
+ * for which file on which record.
+ */
+export function fileHoldText(entry: Extract<AuditEntry, { type: "file_hold" }>): string {
+  const file = entry.fileName === null ? "a file" : `“${entry.fileName}”`;
+  const record = recordName(entry.title);
+  const adding = entry.change !== "remove";
+  switch (entry.kind) {
+    case "asked":
+      return adding
+        ? `Added ${file} to ${record}, held for approval`
+        : `Asked to remove ${file} from ${record}, held for approval`;
+    case "approved":
+      return adding
+        ? `Approved adding ${file} to ${record}`
+        : `Approved removing ${file} from ${record}`;
+    case "rejected":
+      return adding
+        ? `Rejected adding ${file} to ${record}`
+        : `Rejected removing ${file} from ${record}: it stays`;
+    case "withdrawn":
+      return adding
+        ? `Took back adding ${file} to ${record}`
+        : `Took back removing ${file} from ${record}`;
+    case "closed":
+      return `Closed the waiting ${adding ? "addition" : "removal"} of ${file}: the record was deleted`;
+    default:
+      return `Changed the held file ${file} on ${record}`;
+  }
+}
+
 function definitionText(
   entry: Extract<AuditEntry, { type: "definition" }>,
   sites: ReadonlyMap<string, string>,
@@ -162,6 +194,42 @@ function scanText(entry: Extract<AuditEntry, { type: "scan" }>): string {
     : `Quarantined ${file}: the virus scanner found ${entry.signature ?? "something"}`;
 }
 
+/** A custom role made, changed or deleted (T-041g2), in words. */
+function customRoleText(entry: Extract<AuditEntry, { type: "custom_role" }>): string {
+  const role = `the role “${entry.label}”`;
+  if (entry.kind === "role_deleted") {
+    if (entry.grants === 0) return `Deleted ${role}, which nobody held`;
+    const moved = `${String(entry.grants)} grant${entry.grants === 1 ? "" : "s"} of it`;
+    return `Deleted ${role}; moved ${moved} to ${entry.movedTo === null ? "another role" : `the role ${ROLE_NAMES[entry.movedTo] ?? `“${entry.movedTo}”`}`}`;
+  }
+  const held =
+    entry.grants === 0
+      ? "nobody held it"
+      : `held through ${String(entry.grants)} grant${entry.grants === 1 ? "" : "s"}`;
+  return `${entry.kind === "role_created" ? "Made" : "Changed"} ${role} (${held})`;
+}
+
+const DEED_NOW: Readonly<Record<string, string>> = {
+  missing: "missing",
+  sent: "sent to the donor",
+  signed: "signed",
+  not_needed: "not needed",
+};
+
+/** "Marked the deed of gift for accession 2026.014 signed (signed on 2026-03-20; it was sent to the donor)". */
+function deedText(entry: Extract<AuditEntry, { type: "deed" }>): string {
+  const number = entry.number === null ? "an accession" : `accession ${entry.number}`;
+  const to = DEED_NOW[entry.to] ?? entry.to;
+  const day = entry.signedOn === null ? null : `signed on ${entry.signedOn}`;
+  // The status stayed: only the signing day was corrected or taken off.
+  if (entry.from === entry.to) {
+    return `Changed the signing day of the deed of gift for ${number} (${day ?? "no day now"})`;
+  }
+  const was = entry.from === null ? null : `it was ${DEED_NOW[entry.from] ?? entry.from}`;
+  const notes = [day, was].filter((n) => n !== null);
+  return `Marked the deed of gift for ${number} ${to}${notes.length === 0 ? "" : ` (${notes.join("; ")})`}`;
+}
+
 function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "definition") return definitionText(entry, sites);
   if (entry.type === "site_public_access") {
@@ -171,10 +239,12 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "site_password") {
     return `${SITE_PASSWORD_EVENTS[entry.kind] ?? entry.kind} ${sites.get(entry.siteId) ?? "a site"}`;
   }
+  if (entry.type === "custom_role") return customRoleText(entry);
   if (entry.type === "file") {
     const kb = Math.max(1, Math.round(entry.bytes / 1024));
     return `${entry.kind === "removed" ? "Removed a file from" : "Attached a file to"} ${recordName(entry.title)} (${String(kb)} KB)`;
   }
+  if (entry.type === "file_hold") return fileHoldText(entry);
   if (entry.type === "move") {
     return `Moved ${recordName(entry.title)} to ${entry.locationName === null ? "a location" : `“${entry.locationName}”`}`;
   }
@@ -182,6 +252,12 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     const number = entry.number === null ? "an accession" : `accession ${entry.number}`;
     return `${entry.version === 1 ? "Added" : "Saved"} ${number} (version ${String(entry.version)})`;
   }
+  if (entry.type === "deed_scan") {
+    const kb = Math.max(1, Math.round(entry.bytes / 1024));
+    const number = entry.number === null ? "an accession" : `accession ${entry.number}`;
+    return `${entry.kind === "removed" ? "Removed a deed scan from" : "Attached a deed scan to"} ${number} (${String(kb)} KB)`;
+  }
+  if (entry.type === "deed") return deedText(entry);
   if (entry.type === "scan") return scanText(entry);
   if (entry.type === "share") {
     const site =
@@ -204,6 +280,15 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     return `Reset two-step sign-in for everyone after the secret key was lost: ${String(n)} set-up${n === 1 ? "" : "s"} revoked`;
   }
   if (entry.type === "system") {
+    // Automatic updates (T-106b, D-208).
+    if (entry.kind === "automatic_updates_on") return "Turned automatic updates on";
+    if (entry.kind === "automatic_updates_off") return "Turned automatic updates off";
+    if (entry.kind === "update_downloaded") {
+      return `Downloaded and checked Oculus ${entry.version}, which changes the database: it waits for the command on the server`;
+    }
+    if (entry.kind === "update_failed") {
+      return `An automatic update to Oculus ${entry.version} failed`;
+    }
     const label = Object.hasOwn(SYSTEM_EVENTS, entry.kind) ? SYSTEM_EVENTS[entry.kind] : undefined;
     const before = entry.fromVersion ?? "a development build";
     return `${label ?? entry.kind} ${entry.version} (from ${before})`;
@@ -230,6 +315,8 @@ function rowKey(e: AuditEntry): string {
       return `a${e.accessionId}:${String(e.version)}`;
     case "share":
       return `h${e.shareId}:${e.kind}`;
+    case "file_hold":
+      return `k${e.holdId}:${e.kind === "asked" ? "a" : "d"}`;
     default:
       return `${e.type}:${e.eventId}`;
   }
@@ -396,7 +483,9 @@ export function Audit() {
                       ? `Changed: ${e.changes.join(", ")}`
                       : e.type === "scan" && e.reason !== null
                         ? `Reason: ${e.reason}`
-                        : ""}
+                        : e.type === "custom_role"
+                          ? `${e.kind === "role_deleted" ? "It allowed" : "It allows"}: ${e.permissions.map((p) => PERMISSION_NAMES[p] ?? p).join(", ")}`
+                          : ""}
                 </td>
               </tr>
             ))}

@@ -45,6 +45,8 @@ import {
   grantPublicReaderRole,
   grantWriterRole,
   identityGrantHint,
+  isDatabaseFailure,
+  markDesktopInstall,
   migrate,
   openDatabase,
   runSetupCli,
@@ -52,6 +54,7 @@ import {
   terminalAsk,
   type Ask,
   type Database,
+  type ExpectedRoles,
 } from "@oculus/db";
 import {
   checkSettingsFolder,
@@ -272,7 +275,8 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
   try {
     folder = settingsFolder(platform, env, home);
     ensureSettingsFolder(folder);
-    checkSettingsFolder(folder, platform, options.uid);
+    // An acceptance by the computer's administrator is said at every start (S-088b).
+    for (const note of checkSettingsFolder(folder, platform, options.uid)) err(note);
     const settings = readDesktopSettings(folder);
     if (settings.ownerDatabaseUrl !== undefined) {
       // Made by an earlier run: finish its setup questions if they weren't.
@@ -289,6 +293,8 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
           : out,
         err,
         finished,
+        // The roles the earlier run made, as desktop.json names them (S-102).
+        expectedRoles(settings.databaseUrl, settings.publicDatabaseUrl),
       );
       if (code !== 0 || settings.publicDatabaseUrl !== undefined) {
         options.finished?.();
@@ -516,7 +522,29 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
     out,
     err,
     options.finished,
+    { writer: names.writer, reader: names.reader },
   );
+}
+
+/** The user an address names, if it names one. */
+function userOf(address: string | undefined): string | undefined {
+  if (address === undefined) return undefined;
+  try {
+    const user = decodeURIComponent(new URL(address).username);
+    return user === "" ? undefined : user;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The writer and reader desktop.json's addresses name (S-102). */
+function expectedRoles(writerAddress?: string, readerAddress?: string): ExpectedRoles {
+  const writer = userOf(writerAddress);
+  const reader = userOf(readerAddress);
+  return {
+    ...(writer === undefined ? {} : { writer }),
+    ...(reader === undefined ? {} : { reader }),
+  };
 }
 
 /** The first-time setup questions (T-055), as the owner. */
@@ -527,6 +555,7 @@ async function firstSetup(
   out: Line,
   err: Line,
   finished: (() => void) | undefined,
+  roles: ExpectedRoles,
 ): Promise<number> {
   out("");
   out(
@@ -539,9 +568,14 @@ async function firstSetup(
     err,
     finished,
     undefined,
-    // The writer got its grant above; the owner doesn't need one.
-    { identityGrant: false },
+    // The writer got its grant above; the owner doesn't need one. Its
+    // grants and the reader's are expected (S-102); anyone else's are not.
+    { identityGrant: false, roles },
   );
+  // A desktop install's database (T-105b, D-216): two-step sign-in is
+  // optional here. Only the owner can make this mark; setup and a server
+  // install never do. After setup, whose check wants the tables empty.
+  if (code === 0 && (await markDesktop(ownerUrl, err)) === undefined) return 1;
   out("");
   out(
     code === 0
@@ -559,6 +593,7 @@ async function resume(
   out: Line,
   err: Line,
   finished: (() => void) | undefined,
+  roles: ExpectedRoles,
 ): Promise<number> {
   let owner: Database;
   try {
@@ -571,16 +606,33 @@ async function resume(
   let reason: string | undefined;
   let found: string[];
   try {
-    ({ state, reason, found = [] } = await checkBeforeSetup(owner));
-  } catch {
+    ({
+      state,
+      reason,
+      found = [],
+    } = await checkBeforeSetup(owner, undefined, undefined, {
+      roles,
+    }));
+  } catch (error) {
+    // Only a failure to reach it is "can't reach" (S-102).
     err(
-      "Can't reach Oculus's database. Check that PostgreSQL is running and that your pgpass file still has the oculus_owner line.",
+      isDatabaseFailure(error)
+        ? "Can't reach Oculus's database. Check that PostgreSQL is running and that your pgpass file still has the oculus_owner line."
+        : `Checking Oculus's database failed: ${error instanceof Error ? error.message : "unknown error"}. Nothing was changed.`,
     );
     return 1;
   } finally {
     await owner.close();
   }
   if (state === "set_up") {
+    // A desktop database made before T-105b: it gets the mark now (D-216).
+    const marked = await markDesktop(ownerAddress, err);
+    if (marked === undefined) return 1;
+    if (marked) {
+      out(
+        "Two-step sign-in is now optional on this computer: people who haven't set it up sign in with their password alone. Anyone who set it up keeps using it until they turn it off.",
+      );
+    }
     out(ALREADY_SET_UP);
     return 0;
   }
@@ -595,7 +647,34 @@ async function resume(
     return 1;
   }
   out("Oculus's database is made, but the first-time setup wasn't finished.");
-  return firstSetup(ownerAddress, env, ask, out, err, finished);
+  return firstSetup(ownerAddress, env, ask, out, err, finished, roles);
+}
+
+/**
+ * Marks the database desktop.json names as a desktop install's (T-105b,
+ * D-216), as its owner: true if the mark is new, false if it was there,
+ * undefined (said) if the database couldn't be reached.
+ */
+async function markDesktop(ownerAddress: string, err: Line): Promise<boolean | undefined> {
+  let owner: Database;
+  try {
+    owner = openDatabase(ownerAddress, { applicationName: "oculus-desktop-database", max: 1 });
+  } catch {
+    err('"ownerDatabaseUrl" in desktop.json is not a usable postgresql:// address.');
+    return undefined;
+  }
+  try {
+    return await markDesktopInstall(owner);
+  } catch (error) {
+    err(
+      isDatabaseFailure(error)
+        ? "Can't reach Oculus's database. Check that PostgreSQL is running and that your pgpass file still has the oculus_owner line."
+        : `Marking Oculus's database as this computer's failed: ${error instanceof Error ? error.message : "unknown error"}.`,
+    );
+    return undefined;
+  } finally {
+    await owner.close();
+  }
 }
 
 /**
@@ -692,7 +771,11 @@ async function leftoverProblems(
         max: 1,
       });
       try {
-        const state = await databaseBeforeSetup(inside);
+        // An earlier run of this command grants the writer and reader
+        // their rights before it stops (S-102): those are expected.
+        const state = await databaseBeforeSetup(inside, undefined, {
+          roles: { writer: names.writer, reader: names.reader },
+        });
         if (state !== "empty") problems.push(`the database "${names.database}" isn't empty`);
       } catch {
         problems.push(`the database "${names.database}" couldn't be checked`);
@@ -737,6 +820,26 @@ async function undo(
     err(
       `Couldn't remove what was made. In pgAdmin, remove the database "${names.database}" and the roles "${names.owner}", "${names.writer}" and "${names.reader}" before trying again.`,
     );
+  }
+}
+
+/**
+ * Whether `admin` and the database at `ownerAddress` are on the same running
+ * PostgreSQL server (same port and start time; the database may differ).
+ * A connection that can't be made counts as "no".
+ */
+export async function sameServer(admin: Database, ownerAddress: string): Promise<boolean> {
+  let owner: Database | undefined;
+  try {
+    owner = openDatabase(ownerAddress, { applicationName: "oculus-desktop-database", max: 1 });
+    const where = sql`SELECT pg_postmaster_start_time()::text AS t, current_setting('port') AS p`;
+    const [x] = await admin.rows<{ t: string; p: string }>(where);
+    const [y] = await owner.rows<{ t: string; p: string }>(where);
+    return x?.t !== undefined && x.t === y?.t && x.p === y.p;
+  } catch {
+    return false;
+  } finally {
+    await owner?.close();
   }
 }
 
@@ -811,6 +914,15 @@ async function addPublicReader(input: {
     } catch {
       err(
         `Couldn't sign in to PostgreSQL as "${adminUser}". Check the password, and that PostgreSQL is running. Nothing was changed.`,
+      );
+      return READER_ONLY_FAILED;
+    }
+    // S-116: roles belong to the server they are made on, and the grants go through
+    // the owner's address. If the two reach different servers, the role would be made
+    // in one and granted in the other, and the saved password wouldn't match.
+    if (!(await sameServer(admin, input.ownerAddress))) {
+      err(
+        `${ADMIN_URL_VARIABLE} and "ownerDatabaseUrl" in desktop.json reach different PostgreSQL servers. Nothing was changed; Oculus works as before, without public sites. Point ${ADMIN_URL_VARIABLE} at the server Oculus's database is on, then run this again.`,
       );
       return READER_ONLY_FAILED;
     }

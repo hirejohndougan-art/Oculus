@@ -47,6 +47,8 @@ export interface PersonDetail {
   readonly sessions?: readonly SessionRow[];
   readonly secondStep?: {
     readonly inUse: boolean;
+    /** T-104c: how; absent from older servers. */
+    readonly method?: "authenticator" | "email" | null;
     readonly enrolledAt: string | null;
     readonly recentAlerts: number;
     readonly lastAlertAt: string | null;
@@ -138,6 +140,26 @@ export type AuditEntry =
       readonly bytes: number;
     }
   | {
+      /**
+       * A held change of a published asset's file (S-112): asked, then
+       * approved, rejected, withdrawn, or closed when the asset was deleted
+       * (actor `automatic`).
+       */
+      readonly type: "file_hold";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly holdId: string;
+      readonly kind: string;
+      readonly change: string;
+      readonly recordId: string;
+      readonly title: string | null;
+      readonly deleted: boolean;
+      readonly fileId: string;
+      readonly fileName: string | null;
+      readonly reason: string | null;
+    }
+  | {
       readonly type: "move";
       readonly at: string;
       readonly actor: string;
@@ -156,6 +178,33 @@ export type AuditEntry =
       readonly accessionId: string;
       readonly version: number;
       readonly number: string | null;
+    }
+  | {
+      /** A deed scan attached to an accession or removed from it (S-095b1). */
+      readonly type: "deed_scan";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "attached" | "removed";
+      readonly accessionId: string;
+      readonly number: string | null;
+      readonly fileId: string;
+      readonly bytes: number;
+    }
+  | {
+      /** A deed of gift's status or signing day changed (S-095b2). */
+      readonly type: "deed";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly accessionId: string;
+      readonly version: number;
+      readonly number: string | null;
+      readonly from: string | null;
+      readonly to: string;
+      readonly signedOn: string | null;
     }
   | {
       readonly type: "share";
@@ -212,6 +261,20 @@ export type AuditEntry =
       readonly access: string;
       readonly siteId: string;
       readonly version: number;
+    }
+  | {
+      /** One of the organization's own roles made, changed or deleted (T-041g2). */
+      readonly type: "custom_role";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: string;
+      readonly roleKey: string;
+      readonly label: string;
+      readonly permissions: readonly string[];
+      readonly grants: number;
+      readonly movedTo: string | null;
     };
 
 export interface AuditPage {

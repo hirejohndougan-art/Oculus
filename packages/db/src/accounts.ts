@@ -1004,7 +1004,12 @@ async function decideAttempt(
 
 /** Which counters an attempt let through was counted on, to give it back. */
 interface Counted {
-  readonly known: boolean;
+  /**
+   * The known address's own counter, when the attempt was counted on it:
+   * the time stamped and the time it held before, for a `busy` try's
+   * give-back (S-114), as `CountedOn` keeps them for the other two.
+   */
+  readonly known: { readonly stampedAt: number; readonly previousAt: number | null } | undefined;
   readonly account: CountedOn;
   readonly source: CountedOn;
 }
@@ -1114,7 +1119,13 @@ async function decideSignInAttemptRows(
     }
     return {
       allowed: true,
-      known: decided.known !== undefined,
+      known:
+        decided.known === undefined
+          ? undefined
+          : {
+              stampedAt: now,
+              previousAt: knownRow?.last_ms ?? null,
+            },
       account: {
         key: accountKey,
         stampedAt: now,
@@ -1144,9 +1155,15 @@ async function giveBackAttempt(
     )) {
       await giveBack(tx, one);
     }
-    if (counted.known) {
+    if (counted.known !== undefined) {
+      // Its time too (S-114), unless a later try has stamped it since.
       await tx.execute(sql`
-        UPDATE public.sign_in_known_sources SET failures = greatest(failures - 1, 0)
+        UPDATE public.sign_in_known_sources
+        SET failures = greatest(failures - 1, 0),
+            last_failure_at = CASE
+              WHEN last_failure_at = to_timestamp(${counted.known.stampedAt}::float8 / 1000)
+                THEN to_timestamp(${counted.known.previousAt}::float8 / 1000)
+              ELSE last_failure_at END
         WHERE account_key = ${accountKey} AND source_key = ${sourceKey}`);
     }
   });

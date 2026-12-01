@@ -40,7 +40,9 @@ import {
   readMigrations,
   type AppliedMigration,
   checkBeforeSetup,
+  isDatabaseFailure,
   describeFound,
+  desktopInstall,
   grantWriterRole,
   identityGrantHint,
   migrate,
@@ -62,6 +64,7 @@ import {
   appWindowArgs,
   chooseDatabaseUrl,
   defaultOpenDefault,
+  tryOpenDefault,
   defaultOpenWindow,
   openOnRunning,
   type WindowProcess,
@@ -73,6 +76,7 @@ import {
   DEFAULT_KEEP_UPDATE_BACKUPS,
   finishUpdateBackups,
   noteUpdateBackup,
+  updateBackupName,
   ensureSettingsFolder,
   findAppBrowser,
   INSTANCE_PATH,
@@ -220,8 +224,8 @@ export async function backupBeforeUpdate(
   }
   if (pending === 0) return true;
   const dir = join(folder, "backups");
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const file = join(dir, `before-update-${stamp}.oculus-backup`);
+  // Named with its database's tag (S-088b), so each database keeps its own count.
+  const file = join(dir, updateBackupName(new Date(), databaseLabel(connectionString)));
   out(`This update changes Oculus's database (${String(pending)} change(s)). Backing it up first…`);
   // Ctrl+C or closing the console stops the backup cleanly (no partial file,
   // no private folder left behind); nothing is migrated then.
@@ -348,7 +352,8 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     const warning = windowsSettingsWarning(platform, env);
     if (warning !== undefined) err(warning);
     ensureSettingsFolder(folder);
-    checkSettingsFolder(folder, platform, options.uid);
+    // An acceptance by the computer's administrator is said at every start (S-088b).
+    for (const note of checkSettingsFolder(folder, platform, options.uid)) err(note);
     const settings = readDesktopSettings(folder);
     url = chooseDatabaseUrl(env, settings, folder);
     // The owner's address goes with the settings' writer address only: an
@@ -469,11 +474,31 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
         err(RESTORE_UNFINISHED_MESSAGE);
         return 1;
       }
-      ({ state, reason, found = [] } = await checkBeforeSetup(checker));
+      // The writer (this server's own role) and the public reader got their
+      // grants before setup on the desktop: expected, anyone else's not (S-102).
+      let roles = {};
+      if (ownerDb !== undefined) {
+        const [me] = await db.rows<{ name: string }>(sql`SELECT current_user::text AS name`);
+        const reader = userOfAddress(publicUrl);
+        roles = {
+          ...(me === undefined ? {} : { writer: me.name }),
+          ...(reader === undefined ? {} : { reader }),
+        };
+      }
+      ({
+        state,
+        reason,
+        found = [],
+      } = await checkBeforeSetup(checker, undefined, undefined, {
+        roles,
+      }));
       if (state === "set_up") sealedWith = await sealingKeyIds(checker);
-    } catch {
+    } catch (error) {
+      // Only a failure to reach it is "can't reach" (S-102).
       err(
-        "Can't reach the database. Check that PostgreSQL is running and that the address and pgpass password are right.",
+        isDatabaseFailure(error)
+          ? "Can't reach the database. Check that PostgreSQL is running and that the address and pgpass password are right."
+          : `Checking the database failed: ${error instanceof Error ? error.message : "unknown error"}. Nothing was changed.`,
       );
       return 1;
     }
@@ -609,6 +634,19 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       out("Access restrictions couldn't be checked; they'll be checked at the next start.");
     }
 
+    // T-105b (D-216): whether two-step sign-in is optional here. Without the
+    // owner's mark (a database desktop:database didn't make, or one made
+    // before this release) it stays required, and the way to change that is said.
+    try {
+      if (!(await desktopInstall(db))) {
+        out(
+          "Two-step sign-in is required on this database. To make it optional on this computer, close Oculus and run `npm run desktop:database` once more (on Windows, `node packages\\api\\dist\\desktop-database-cli.js`).",
+        );
+      }
+    } catch {
+      // Said at the next start; signing in still works, with a code.
+    }
+
     const port = await choosePort(wantedPort);
     const origin = `http://127.0.0.1:${String(port)}`;
     // Uploaded files (M-002, D-086): OCULUS_FILES_DIR if set, else a folder
@@ -704,6 +742,9 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       return buildAdminServer({
         db: writer,
         env: serverEnv,
+        // T-105b (D-216): no code for someone without a set-up, on a
+        // database carrying the owner's desktop mark (checked again there).
+        desktop: true,
         extraRoutes: withPublic
           ? [
               instanceRoute,
@@ -711,7 +752,11 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
                 db: writer,
                 ownHost,
                 origins: new Map(sites.map((s) => [s.siteId, s.origin])),
-                open: openDefault,
+                open: (address) => {
+                  if (options.openDefault === undefined) return tryOpenDefault(address);
+                  options.openDefault(address);
+                  return true;
+                },
                 log: (code) => {
                   err(`Opening a public site failed (${code}).`);
                 },
@@ -846,4 +891,15 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
     },
   });
   process.exitCode = code;
+}
+
+/** The user a postgresql:// address names, if it names one (S-102). */
+function userOfAddress(address: string | undefined): string | undefined {
+  if (address === undefined) return undefined;
+  try {
+    const user = decodeURIComponent(new URL(address).username);
+    return user === "" ? undefined : user;
+  } catch {
+    return undefined;
+  }
 }

@@ -34,7 +34,22 @@ import { normalizeEmail } from "@oculus/core";
 
 /** Which message: also the log's `operation` (never the address or token). */
 export type MailKind =
-  "password_reset" | "password_changed" | "two_step_setup" | "two_step_alert" | "invitation";
+  | "password_reset"
+  | "password_changed"
+  | "two_step_setup"
+  | "two_step_code"
+  | "two_step_alert"
+  | "invitation"
+  | "deed_form_link"
+  | "deed_copy";
+
+/** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
+export interface MailAttachment {
+  /** A plain name: lower-case letters, digits, dots and hyphens, ending `.pdf`. */
+  readonly fileName: string;
+  readonly contentType: "application/pdf";
+  readonly content: Uint8Array;
+}
 
 /** A message ready to send. */
 export interface RenderedMail {
@@ -52,6 +67,8 @@ export interface RenderedMail {
   readonly secrets: readonly string[];
   /** Milliseconds since the epoch after which sending is pointless (the link has expired). */
   readonly notAfter: number;
+  /** Files sent with it (the donor's copy only); absent for every other message. */
+  readonly attachments?: readonly MailAttachment[];
 }
 
 /** Why a message can't be built. The message names the rule, never the value. */
@@ -230,6 +247,79 @@ function build(
   });
 }
 
+/** The largest PDF sent as a donor's copy (bytes): mail servers commonly take 10 MB or more. */
+export const MAX_DEED_COPY_BYTES = 5 * 1024 * 1024;
+const DEED_COPY_NAME = /^[a-z0-9][a-z0-9.-]{0,95}\.pdf$/;
+const DIGEST = /^[0-9a-f]{64}$/;
+
+/** What `renderDeedCopy` needs: the signed form's PDF (D-154) and who to thank. */
+export interface DeedCopyMailInput {
+  /** The address the donor gave on the form (the answer linked to `donor.email`). */
+  readonly email: string;
+  readonly organizationName: string;
+  /** When the form was received (core's ISO form). */
+  readonly signedAt: string;
+  /** The SHA-256 digest printed on every page of the PDF. */
+  readonly digest: string;
+  readonly fileName: string;
+  readonly pdf: Uint8Array;
+}
+
+/**
+ * The donor's copy of the deed they signed online (T-067f4a, D-157): the
+ * fixed PDF attached, with nothing in the message a donor didn't see on the
+ * form (no staff-only wording, no address or browser). No link: nothing to
+ * click, so nothing to imitate.
+ */
+export function renderDeedCopy(input: DeedCopyMailInput): RenderedMail {
+  const to = checkAddress(input.email);
+  const organization = checkName(input.organizationName);
+  const at = checkExpiry(input.signedAt);
+  if (typeof input.digest !== "string" || !DIGEST.test(input.digest)) {
+    throw new MailContentError("bad_value");
+  }
+  if (typeof input.fileName !== "string" || !DEED_COPY_NAME.test(input.fileName)) {
+    throw new MailContentError("bad_value");
+  }
+  const pdf = input.pdf;
+  if (
+    !(pdf instanceof Uint8Array) ||
+    pdf.byteLength < 5 ||
+    pdf.byteLength > MAX_DEED_COPY_BYTES ||
+    Buffer.from(pdf.buffer, pdf.byteOffset, 5).toString("latin1") !== "%PDF-"
+  ) {
+    throw new MailContentError("bad_value");
+  }
+  const mail = build(
+    "deed_copy",
+    to,
+    "Your signed deed of gift",
+    [
+      {
+        text: `Thank you for your gift to ${organization}. Attached is a copy of the deed of gift you signed online, received at ${expiryText(at)}.`,
+      },
+      {
+        text: `Each page of the copy ends with the start of its digest, a fingerprint of what you signed: ${input.digest}. Keep this email with your papers.`,
+      },
+      {
+        text: `If you didn't sign this form, tell ${organization}. Nothing more is needed otherwise.`,
+      },
+    ],
+    [],
+    Date.now() + NOTICE_LIFE_MS,
+  );
+  return Object.freeze({
+    ...mail,
+    attachments: Object.freeze([
+      Object.freeze({
+        fileName: input.fileName,
+        contentType: "application/pdf" as const,
+        content: Uint8Array.from(pdf),
+      }),
+    ]),
+  });
+}
+
 /** What `renderPasswordReset` needs: D-078's `PasswordResetMessage`. */
 export interface PasswordResetMailInput {
   readonly email: string;
@@ -298,7 +388,7 @@ export function renderTwoStepSetup(input: TwoStepSetupMailInput, origin: string)
       },
       { text: token },
       {
-        text: `The code works once and stops working at ${expiryText(at)}. Then you set up your authenticator app again. Sign in here:`,
+        text: `The code works once and stops working at ${expiryText(at)}. Then you set up two-step sign-in again. Sign in here:`,
       },
       { link: `${origin}/sign-in` },
       {
@@ -306,6 +396,59 @@ export function renderTwoStepSetup(input: TwoStepSetupMailInput, origin: string)
       },
     ],
     [token],
+    at,
+  );
+}
+
+/** What `renderTwoStepCode` needs: `@oculus/db`'s `EmailCodeMessage` (T-104b, D-215). */
+export interface TwoStepCodeMailInput {
+  readonly email: string;
+  /** The 6 digits. Secret to the person: in this message only. */
+  readonly code: string;
+  readonly expiresAt: string;
+  readonly purpose: "sign_in" | "reauth" | "recovery_codes" | "admin_reset";
+}
+
+const EMAIL_CODE = /^[0-9]{6}$/;
+
+/** What each purpose's code is for, in the message. */
+const CODE_PURPOSES: Readonly<Record<TwoStepCodeMailInput["purpose"], string>> = {
+  sign_in: "to finish signing in to Oculus",
+  reauth: "to confirm it's you before a change in Oculus",
+  recovery_codes: "to make new recovery codes in Oculus",
+  admin_reset: "to reset someone's two-step sign-in in Oculus",
+};
+
+/**
+ * An emailed two-step code (T-104b, D-215): what it is, what it is for, how
+ * long it lasts, and that nobody from the organization will ask for it. The
+ * code is shown as text to type, never put in a link.
+ */
+export function renderTwoStepCode(input: TwoStepCodeMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  if (typeof input.code !== "string" || !EMAIL_CODE.test(input.code)) {
+    throw new MailContentError("bad_token");
+  }
+  const code = input.code;
+  const at = checkExpiry(input.expiresAt);
+  const purpose = CODE_PURPOSES[input.purpose] as string | undefined;
+  if (purpose === undefined) throw new MailContentError("bad_token");
+  return build(
+    "two_step_code",
+    to,
+    "Your Oculus code",
+    [
+      { text: `This is your two-step sign-in code ${purpose}:` },
+      { text: code },
+      {
+        text: `It works once, only on the screen that asked for it, and stops working at ${expiryText(at)} (10 minutes).`,
+      },
+      {
+        text: "Nobody from your organization or from Oculus will ever ask you for this code. If you didn't just sign in or ask for it, someone may know your password: change it, and tell your administrator.",
+      },
+      { link: `${origin}/sign-in` },
+    ],
+    [code],
     at,
   );
 }
@@ -337,6 +480,50 @@ export function renderInvitation(input: InvitationMailInput, origin: string): Re
         text: `The link works once, only for this email address, and stops working at ${expiryText(at)}.`,
       },
       { text: "If you weren't expecting this, ignore this email." },
+    ],
+    [token],
+    at,
+  );
+}
+
+/** What `renderDeedFormLink` needs (T-067d2): a donor's one-time deed form link. */
+export interface DeedFormLinkMailInput {
+  readonly email: string;
+  readonly token: string;
+  /** The site's public origin, where the form opens (never the admin's). */
+  readonly siteOrigin: string;
+  readonly organizationName: string;
+  readonly siteName: string;
+  readonly expiresAt: string;
+}
+
+/**
+ * A donor's deed of gift link (T-067d2, D-160): the site's own address with
+ * the one-time secret in the query string, as staff would copy it. Says
+ * nothing about the gift itself: the form shows that.
+ */
+export function renderDeedFormLink(
+  input: DeedFormLinkMailInput,
+  production: boolean,
+): RenderedMail {
+  const to = checkAddress(input.email);
+  const token = checkToken(input.token);
+  const at = checkExpiry(input.expiresAt);
+  const organization = checkName(input.organizationName);
+  const site = checkName(input.siteName);
+  const origin = checkAdminOrigin(input.siteOrigin, production);
+  return build(
+    "deed_form_link",
+    to,
+    `Your deed of gift for ${organization}`,
+    [
+      {
+        text: `${organization} has asked you to fill in and sign a deed of gift for the materials you are giving. Open this link to read it and sign it online (${site}):`,
+      },
+      { link: `${origin}/deed-of-gift/link?t=${token}` },
+      {
+        text: `The link works once and stops working at ${expiryText(at)}. If you would rather sign on paper, or weren't expecting this, contact ${organization}.`,
+      },
     ],
     [token],
     at,

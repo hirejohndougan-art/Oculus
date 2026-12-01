@@ -1,0 +1,848 @@
+/**
+ * The tools Claude may use (T-107b, D-211): a fixed, tested list, each a
+ * thin call of one service operation **with the context marked as
+ * Claude's** (`assistant: true`), so the service cuts the person's access
+ * down to their level in every check (D-210). No tool reads or writes the
+ * database itself, opens a file, or reaches the network; none can change
+ * the Claude settings or a level (the service refuses those for Claude).
+ *
+ * Every tool runs through the service's `run`, whose transaction carries
+ * the mark (`oculus.assistant`); operations that open transactions of
+ * their own outside it (the shared-items views) have no tool. A test
+ * (assistant-tools.test.ts) keeps this list and each tool's kind in step.
+ *
+ * **Kinds** decide when the person is asked first (D-211):
+ * - `read`: never asked;
+ * - `change`: asked when the organization says "every change";
+ * - `risky`: always asked (publishing, withdrawing, deleting, removing a
+ *   file, site settings and public pages, people, System settings);
+ * - `upload`: always asked, and run by the person's browser with the file
+ *   they added to the conversation (the bytes never pass through Claude):
+ *   the browser sends it to the ordinary upload route marked as Claude's
+ *   (`X-Oculus-Assistant: 1`), so the same cap applies.
+ *
+ * A tool's `summary` is what the action log keeps: IDs, kinds and field
+ * names, never field values (D-210).
+ */
+import { randomUUID } from "node:crypto";
+import type { RecordId } from "@oculus/core";
+import type { RecordService, ServiceContext, ServiceResult } from "@oculus/service";
+import { bugReportLink } from "./problems.js";
+
+export type ToolKind = "read" | "change" | "risky" | "upload";
+
+/** What a tool gives back to Claude: a value, or a refusal's codes and messages. */
+export type ToolOutcome =
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly code: string; readonly issues: readonly unknown[] };
+
+export interface AssistantTool {
+  readonly name: string;
+  readonly description: string;
+  /** JSON Schema for the input, as the Messages API takes it. */
+  readonly input_schema: Readonly<Record<string, unknown>>;
+  readonly kind: ToolKind;
+  /** What the action log keeps of an input: no values. */
+  summary(input: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
+  /**
+   * For `upload` tools: what the target holds under the ID the browser
+   * reported, read as Claude for the person, or `undefined` when it holds
+   * no such thing (so a report can't claim an upload that didn't happen).
+   */
+  uploaded?(
+    service: RecordService,
+    context: ServiceContext,
+    input: Readonly<Record<string, unknown>>,
+    id: string,
+  ): Promise<unknown>;
+  /** Runs it, as Claude for the person. Not called for `upload` (the browser runs those). */
+  run(
+    service: RecordService,
+    context: ServiceContext,
+    input: Readonly<Record<string, unknown>>,
+  ): Promise<ToolOutcome>;
+}
+
+/** The context a tool runs in: the person's, marked as Claude's. */
+export function claudeContext(context: ServiceContext): ServiceContext {
+  return { ...context, assistant: true };
+}
+
+function outcome<T>(result: ServiceResult<T>, shape?: (value: T) => unknown): ToolOutcome {
+  if (result.ok)
+    return { ok: true, value: shape === undefined ? result.value : shape(result.value) };
+  return {
+    ok: false,
+    code: result.issues[0]?.code ?? "refused",
+    issues: result.issues
+      .slice(0, 20)
+      .map((i) => ({ path: i.path, code: i.code, message: i.message })),
+  };
+}
+
+const str = (input: Readonly<Record<string, unknown>>, key: string): string =>
+  typeof input[key] === "string" ? input[key] : "";
+const num = (input: Readonly<Record<string, unknown>>, key: string): number =>
+  typeof input[key] === "number" ? input[key] : Number.NaN;
+const recordIdOf = (input: Readonly<Record<string, unknown>>): RecordId =>
+  str(input, "recordId") as RecordId;
+const reasonOf = (input: Readonly<Record<string, unknown>>) =>
+  typeof input.reason === "string" ? { reason: input.reason } : {};
+/** The keys of a draft's fields (no values) for the log. */
+const draftShape = (draft: unknown): Record<string, unknown> => {
+  if (typeof draft !== "object" || draft === null) return {};
+  const d = draft as Record<string, unknown>;
+  return {
+    ...(typeof d.kind === "string" ? { kind: d.kind } : {}),
+    ...(typeof d.templateKey === "string" ? { templateKey: d.templateKey } : {}),
+    ...(typeof d.fields === "object" && d.fields !== null
+      ? { fields: Object.keys(d.fields).slice(0, 50) }
+      : {}),
+  };
+};
+
+const RECORD_ID = { type: "string", description: "A record's ID (a UUID)." };
+const SITE_ID = { type: "string", description: "A site's ID (a UUID), from list_sites." };
+const VERSION = {
+  type: "integer",
+  description:
+    "The record's version as last read (read_record gives it). Changes are refused if someone changed it since.",
+};
+const REASON = { type: "string", description: "Why, for the change log (optional)." };
+const DRAFT = {
+  type: "object",
+  description:
+    "The whole record as Oculus stores it: kind (object, archival_unit, digital_asset, agent, place, event), title, templateKey, fields (keyed by the template's field keys), and for units level and parentId, for digital assets representsId. read_record and read_template show the shapes; check_record tries a draft without saving.",
+};
+
+const schema = (
+  properties: Record<string, unknown>,
+  required: readonly string[] = [],
+): Readonly<Record<string, unknown>> => ({
+  type: "object",
+  properties,
+  required: [...required],
+  additionalProperties: false,
+});
+
+/** The tools, by name. */
+export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
+  // -- Reading ---------------------------------------------------------------
+  {
+    name: "my_access",
+    description:
+      "What you (Claude) may do for this person right now: whether you act as a system manager, and on which sites with which permissions. Ask this first if unsure.",
+    input_schema: schema({}),
+    kind: "read",
+    summary: () => ({}),
+    run: async (service, context) => outcome(await service.myAccess(context)),
+  },
+  {
+    name: "list_sites",
+    description: "The sites you may work on, with their IDs and names.",
+    input_schema: schema({}),
+    kind: "read",
+    summary: () => ({}),
+    run: async (service, context) => outcome(await service.listMySites(context)),
+  },
+  {
+    name: "search_records",
+    description:
+      "Searches the staff catalog (titles, descriptions, ID numbers) on the sites you may see. Returns record IDs, titles and kinds; read_record gives a whole record.",
+    input_schema: schema(
+      {
+        query: { type: "string", description: "Words to search for." },
+        limit: { type: "integer", minimum: 1, maximum: 50 },
+      },
+      ["query"],
+    ),
+    kind: "read",
+    summary: () => ({}),
+    run: async (service, context, input) =>
+      outcome(
+        await service.searchRecords(context, str(input, "query"), {
+          limit: Number.isInteger(input.limit) ? input.limit : 20,
+        }),
+      ),
+  },
+  {
+    name: "list_items",
+    description:
+      "Lists one site's records, last changed first, optionally filtered by state (draft, ready, published, withdrawn).",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        state: { type: "string", enum: ["draft", "ready", "published", "withdrawn"] },
+        after: { type: "string", description: "The previous page's next marker." },
+      },
+      ["siteId"],
+    ),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.listItems(
+          { ...context, siteId: str(input, "siteId") as never },
+          {
+            limit: 50,
+            ...(typeof input.state === "string" ? { state: input.state } : {}),
+            ...(typeof input.after === "string" ? { after: input.after } : {}),
+          },
+        ),
+      ),
+  },
+  {
+    name: "read_record",
+    description: "One record, whole, with its version (needed for any change to it).",
+    input_schema: schema({ recordId: RECORD_ID }, ["recordId"]),
+    kind: "read",
+    summary: (input) => ({ recordId: str(input, "recordId") }),
+    run: async (service, context, input) =>
+      outcome(await service.readRecord(context, recordIdOf(input))),
+  },
+  {
+    name: "record_history",
+    description: "A record's past versions (who changed it and when).",
+    input_schema: schema({ recordId: RECORD_ID }, ["recordId"]),
+    kind: "read",
+    summary: (input) => ({ recordId: str(input, "recordId") }),
+    run: async (service, context, input) =>
+      outcome(await service.listVersions(context, recordIdOf(input))),
+  },
+  {
+    name: "list_templates",
+    description: "The organization's templates: which fields each kind of record has.",
+    input_schema: schema({}),
+    kind: "read",
+    summary: () => ({}),
+    run: async (service, context) => outcome(await service.listTemplates(context)),
+  },
+  {
+    name: "list_record_types",
+    description: "The organization's record types.",
+    input_schema: schema({}),
+    kind: "read",
+    summary: () => ({}),
+    run: async (service, context) => outcome(await service.listRecordTypes(context)),
+  },
+  {
+    name: "list_files",
+    description: "The files attached to a digital asset record.",
+    input_schema: schema({ recordId: RECORD_ID }, ["recordId"]),
+    kind: "read",
+    summary: (input) => ({ recordId: str(input, "recordId") }),
+    run: async (service, context, input) =>
+      outcome(await service.listFiles(context, recordIdOf(input))),
+  },
+  {
+    name: "check_record",
+    description:
+      "Tries a draft against today's checks without saving anything, and lists what would be refused. Give recordId to check an edit of that record.",
+    input_schema: schema({ draft: DRAFT, recordId: RECORD_ID, siteId: SITE_ID }, ["draft"]),
+    kind: "read",
+    summary: (input) => draftShape(input.draft),
+    run: async (service, context, input) =>
+      outcome(
+        await service.checkRecord(
+          {
+            ...context,
+            ...(typeof input.siteId === "string" ? { siteId: input.siteId as never } : {}),
+          },
+          input.draft,
+          typeof input.recordId === "string" ? { recordId: input.recordId } : {},
+        ),
+      ),
+  },
+  {
+    name: "review_queue",
+    description: "Records sent for review where you may publish.",
+    input_schema: schema({}),
+    kind: "read",
+    summary: () => ({}),
+    run: async (service, context) => outcome(await service.reviewQueue(context)),
+  },
+
+  // -- Changing records ------------------------------------------------------
+  {
+    name: "create_record",
+    description:
+      "Makes a new record on a site, as a draft (it isn't public until published). Use check_record first if unsure of the fields.",
+    input_schema: schema({ siteId: SITE_ID, draft: DRAFT }, ["siteId", "draft"]),
+    kind: "change",
+    summary: (input) => ({ siteId: str(input, "siteId"), ...draftShape(input.draft) }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.createRecord(
+          { ...context, siteId: str(input, "siteId") as never },
+          input.draft,
+        ),
+        (saved) => ({ recordId: saved.record.id, version: saved.version, record: saved.record }),
+      ),
+  },
+  {
+    name: "update_record",
+    description:
+      "Replaces a record's description with the draft given (the whole record: read it first and change only what you mean to). If the record is published and the approval step is on, the change waits for a reviewer.",
+    input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, draft: DRAFT }, [
+      "recordId",
+      "expectedVersion",
+      "draft",
+    ]),
+    kind: "change",
+    summary: (input) => ({ recordId: str(input, "recordId"), ...draftShape(input.draft) }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.updateRecord(context, recordIdOf(input), input.draft, {
+          expectedVersion: num(input, "expectedVersion"),
+        }),
+        (saved) => ({ recordId: saved.record.id, version: saved.version, changed: saved.changed }),
+      ),
+  },
+  {
+    name: "submit_for_review",
+    description: "Sends a draft record for review.",
+    input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, reason: REASON }, [
+      "recordId",
+      "expectedVersion",
+    ]),
+    kind: "change",
+    summary: (input) => ({ recordId: str(input, "recordId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.submitForReview(context, recordIdOf(input), {
+          expectedVersion: num(input, "expectedVersion"),
+          ...reasonOf(input),
+        }),
+      ),
+  },
+  {
+    name: "return_to_draft",
+    description: "Returns a record in review to draft.",
+    input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, reason: REASON }, [
+      "recordId",
+      "expectedVersion",
+    ]),
+    kind: "change",
+    summary: (input) => ({ recordId: str(input, "recordId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.returnToDraft(context, recordIdOf(input), {
+          expectedVersion: num(input, "expectedVersion"),
+          ...reasonOf(input),
+        }),
+      ),
+  },
+  {
+    name: "publish_record",
+    description: "Publishes a record on the public sites, after Oculus's publish check.",
+    input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, reason: REASON }, [
+      "recordId",
+      "expectedVersion",
+    ]),
+    kind: "risky",
+    summary: (input) => ({ recordId: str(input, "recordId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.publish(context, recordIdOf(input), {
+          expectedVersion: num(input, "expectedVersion"),
+          ...reasonOf(input),
+        }),
+      ),
+  },
+  {
+    name: "withdraw_record",
+    description: "Takes a published record off the public sites.",
+    input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, reason: REASON }, [
+      "recordId",
+      "expectedVersion",
+    ]),
+    kind: "risky",
+    summary: (input) => ({ recordId: str(input, "recordId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.withdraw(context, recordIdOf(input), {
+          expectedVersion: num(input, "expectedVersion"),
+          ...reasonOf(input),
+        }),
+      ),
+  },
+  {
+    name: "delete_record",
+    description:
+      "Deletes a record (its history stays, and it can be restored from it). A published record must be withdrawn first.",
+    input_schema: schema({ recordId: RECORD_ID, expectedVersion: VERSION, reason: REASON }, [
+      "recordId",
+      "expectedVersion",
+    ]),
+    kind: "risky",
+    summary: (input) => ({ recordId: str(input, "recordId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.deleteRecord(context, recordIdOf(input), {
+          expectedVersion: num(input, "expectedVersion"),
+          ...reasonOf(input),
+        }),
+      ),
+  },
+  {
+    name: "restore_version",
+    description: "Makes an old version of a record its current one (as a new version).",
+    input_schema: schema(
+      {
+        recordId: RECORD_ID,
+        version: { type: "integer", description: "The old version to restore." },
+        expectedVersion: VERSION,
+      },
+      ["recordId", "version", "expectedVersion"],
+    ),
+    kind: "change",
+    summary: (input) => ({ recordId: str(input, "recordId"), version: num(input, "version") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.restoreVersion(context, recordIdOf(input), num(input, "version"), {
+          expectedVersion: num(input, "expectedVersion"),
+        }),
+      ),
+  },
+
+  // -- Files -----------------------------------------------------------------
+  {
+    name: "upload_file",
+    description:
+      "Uploads a file the person added to this conversation (by its attachment name, like a1) to a digital asset record. Make the digital asset first with create_record (kind digital_asset, representsId the record it shows) if there isn't one. The person's browser sends the file when they confirm.",
+    input_schema: schema(
+      {
+        attachment: {
+          type: "string",
+          description: "The attachment's name in the conversation, like a1.",
+        },
+        recordId: { ...RECORD_ID, description: "The digital asset record to attach it to." },
+      },
+      ["attachment", "recordId"],
+    ),
+    kind: "upload",
+    summary: (input) => ({
+      recordId: str(input, "recordId"),
+      attachment: str(input, "attachment"),
+    }),
+    uploaded: async (service, context, input, id) => {
+      const listed = await service.listFiles(context, recordIdOf(input));
+      return listed.ok ? listed.value.find((f) => f.id === id) : undefined;
+    },
+    run: () => Promise.resolve({ ok: false, code: "runs_in_browser", issues: [] }),
+  },
+  {
+    name: "upload_site_media",
+    description:
+      "Adds an image the person added to this conversation (a1, a2…) to a site's media, for use on its pages, with a text description for people who can't see it. The person's browser sends it when they confirm.",
+    input_schema: schema(
+      {
+        attachment: { type: "string" },
+        siteId: SITE_ID,
+        description: { type: "string", description: "What the image shows, for screen readers." },
+      },
+      ["attachment", "siteId", "description"],
+    ),
+    kind: "upload",
+    summary: (input) => ({ siteId: str(input, "siteId"), attachment: str(input, "attachment") }),
+    uploaded: async (service, context, input, id) => {
+      const listed = await service.listSiteMedia(context, str(input, "siteId"));
+      return listed.ok ? listed.value.find((m) => m.id === id) : undefined;
+    },
+    run: () => Promise.resolve({ ok: false, code: "runs_in_browser", issues: [] }),
+  },
+  {
+    name: "set_site_logo",
+    description:
+      "Makes an image the person added to this conversation a site's logo, with a text description. The person's browser sends it when they confirm. The new logo shows on the public site at once.",
+    input_schema: schema(
+      { attachment: { type: "string" }, siteId: SITE_ID, description: { type: "string" } },
+      ["attachment", "siteId", "description"],
+    ),
+    kind: "upload",
+    summary: (input) => ({ siteId: str(input, "siteId"), attachment: str(input, "attachment") }),
+    uploaded: async (service, context, input, id) => {
+      const logo = await service.readSiteLogo(context, str(input, "siteId"));
+      return logo.ok && logo.value?.id === id ? logo.value : undefined;
+    },
+    run: () => Promise.resolve({ ok: false, code: "runs_in_browser", issues: [] }),
+  },
+  {
+    name: "install_theme",
+    description:
+      "Installs a new theme (system managers only): its key, name, colours and text styles as list_themes shows them. Sites can then choose it.",
+    input_schema: schema({ theme: { type: "object" } }, ["theme"]),
+    kind: "risky",
+    summary: (input) => {
+      const key =
+        typeof input.theme === "object" && input.theme !== null
+          ? (input.theme as Record<string, unknown>).key
+          : undefined;
+      return { key: typeof key === "string" ? key.slice(0, 64) : "" };
+    },
+    run: async (service, context, input) =>
+      outcome(await service.installTheme(context, input.theme, { expectedRevision: 0 })),
+  },
+  {
+    name: "remove_file",
+    description: "Removes one file from a digital asset (list_files gives the file IDs).",
+    input_schema: schema(
+      { recordId: RECORD_ID, fileId: { type: "string" }, expectedVersion: VERSION },
+      ["recordId", "fileId", "expectedVersion"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ recordId: str(input, "recordId"), fileId: str(input, "fileId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.removeFile(context, recordIdOf(input), str(input, "fileId"), {
+          expectedVersion: num(input, "expectedVersion"),
+        }),
+      ),
+  },
+
+  // -- Building the public sites (T-107e): the Design screen's operations ---
+  // Design changes are saved as the site's draft (nobody outside sees them)
+  // until publish_site_design, which always asks first. Search settings,
+  // redirects and news posts are live at once, so they always ask too.
+  {
+    name: "list_themes",
+    description: "The installed themes a site can use.",
+    input_schema: schema({}),
+    kind: "read",
+    summary: () => ({}),
+    run: async (service, context) => outcome(await service.listThemes(context)),
+  },
+  {
+    name: "read_site_design",
+    description:
+      "A site's unpublished design draft (theme, menus, pages, header and footer, field display), what differs from what is live.",
+    input_schema: schema({ siteId: SITE_ID }, ["siteId"]),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(await service.readSiteDesignDraft(context, str(input, "siteId"))),
+  },
+  ...(
+    [
+      [
+        "read_site_theme",
+        "readSiteTheme",
+        "A site's theme and its colours and text styles, as live, with the version.",
+      ],
+      ["read_site_menus", "readSiteMenus", "A site's menus, live and draft, with the version."],
+      [
+        "read_site_pages",
+        "readSitePages",
+        "A site's pages and their blocks, live and draft, with the version.",
+      ],
+      [
+        "read_site_header_footer",
+        "readSiteHeaderFooter",
+        "A site's header and footer, with the version.",
+      ],
+      [
+        "read_site_field_display",
+        "readSiteFieldDisplay",
+        "Which public fields the site's record pages hide.",
+      ],
+      [
+        "read_site_search",
+        "readSiteSearch",
+        "A site's search-engine and sharing settings, with the version.",
+      ],
+      ["list_site_news", "listSiteNews", "A site's news posts."],
+      [
+        "list_site_redirects",
+        "listSiteRedirects",
+        "A site's redirects from old links (such as old Omeka addresses).",
+      ],
+    ] as const
+  ).map(([name, operation, description]): AssistantTool => ({
+    name,
+    description,
+    input_schema: schema({ siteId: SITE_ID }, ["siteId"]),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await (
+          service[operation] as (c: unknown, s: unknown) => Promise<ServiceResult<unknown>>
+        ).call(service, context, str(input, "siteId")),
+      ),
+  })),
+  ...(
+    [
+      [
+        "save_site_theme_draft",
+        "saveSiteThemeDraft",
+        "settings",
+        "Saves a site's theme choice and colours as its draft (read_site_theme for the shape).",
+      ],
+      [
+        "save_site_menus_draft",
+        "saveSiteMenusDraft",
+        "menus",
+        "Saves a site's menus as its draft (read_site_menus for the shape).",
+      ],
+      [
+        "save_site_pages_draft",
+        "saveSitePagesDraft",
+        "pages",
+        "Saves a site's pages and their blocks as its draft: the whole set of pages (read_site_pages first, change what you mean to).",
+      ],
+      [
+        "save_site_header_footer_draft",
+        "saveSiteHeaderFooterDraft",
+        "document",
+        "Saves a site's header and footer as its draft.",
+      ],
+      [
+        "save_site_field_display_draft",
+        "saveSiteFieldDisplayDraft",
+        "document",
+        "Saves which public fields the site's record pages hide, as its draft.",
+      ],
+    ] as const
+  ).map(([name, operation, key, description]): AssistantTool => ({
+    name,
+    description: `${description} Nothing changes on the public site until publish_site_design.`,
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        [key]: {
+          type: "object",
+          description: "The whole draft part, in the shape the matching read tool shows.",
+        },
+        expectedVersion: {
+          type: "integer",
+          description: "The draft's version as read (0 when there is no draft yet).",
+        },
+      },
+      ["siteId", key, "expectedVersion"],
+    ),
+    kind: "change",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await (
+          service[operation] as (
+            c: unknown,
+            s: unknown,
+            d: unknown,
+            o: { expectedVersion: unknown },
+          ) => Promise<ServiceResult<unknown>>
+        ).call(service, context, str(input, "siteId"), input[key], {
+          expectedVersion: input.expectedVersion,
+        }),
+      ),
+  })),
+  {
+    name: "discard_site_design_draft",
+    description: "Throws away a site's unpublished design draft (what is live stays).",
+    input_schema: schema({ siteId: SITE_ID }, ["siteId"]),
+    kind: "change",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(await service.discardSiteDesignDraft(context, str(input, "siteId"))),
+  },
+  {
+    name: "publish_site_design",
+    description:
+      "Publishes a site's design draft: everyone sees it at once. Oculus's accessibility check runs first; serious problems stop it. Pass confirm only to accept the warnings Oculus reported on the last try.",
+    input_schema: schema({ siteId: SITE_ID, confirm: { type: "object" } }, ["siteId"]),
+    kind: "risky",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.publishSiteDesign(
+          context,
+          str(input, "siteId"),
+          input.confirm === undefined ? {} : { confirm: input.confirm },
+        ),
+      ),
+  },
+  {
+    name: "save_site_search",
+    description: "Saves a site's search-engine and sharing settings (live at once).",
+    input_schema: schema(
+      { siteId: SITE_ID, settings: { type: "object" }, expectedVersion: { type: "integer" } },
+      ["siteId", "settings", "expectedVersion"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.saveSiteSearch(context, str(input, "siteId"), input.settings, {
+          expectedVersion: input.expectedVersion,
+        }),
+      ),
+  },
+  {
+    name: "save_site_redirect",
+    description:
+      "Adds a redirect from an old link to a new address on the site (mode create), or changes where one goes (mode replace). Live at once.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        from: { type: "string" },
+        to: { type: "string" },
+        mode: { type: "string", enum: ["create", "replace"] },
+      },
+      ["siteId", "from", "to", "mode"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.saveSiteRedirect(
+          context,
+          str(input, "siteId"),
+          { from: input.from, to: input.to },
+          { mode: input.mode === "replace" ? "replace" : "create" },
+        ),
+      ),
+  },
+  {
+    name: "save_news_post",
+    description:
+      "Saves a site news post: a new one (postId omitted, expectedVersion 0) or the next version of one. Its state decides whether it is public.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        postId: { type: "string" },
+        post: {
+          type: "object",
+          description: "The post's fields and its state, as list_site_news shows them.",
+        },
+        expectedVersion: { type: "integer" },
+      },
+      ["siteId", "post", "expectedVersion"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ siteId: str(input, "siteId"), postId: str(input, "postId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.saveNewsPost(
+          context,
+          str(input, "siteId"),
+          typeof input.postId === "string" ? input.postId : null,
+          input.post,
+          { expectedVersion: input.expectedVersion },
+        ),
+      ),
+  },
+
+  // -- Problems Oculus found in itself (T-107d, D-212; system managers) -------
+  {
+    name: "list_problems",
+    description:
+      "Errors, failed requests and failed checks Oculus recorded about itself (system managers). Each has where it happened, the error's name and code, code locations and how often. state: open (default list leaves out ignored), diagnosed, fixed, ignored or all.",
+    input_schema: schema({
+      state: { type: "string", enum: ["open", "diagnosed", "fixed", "ignored", "all"] },
+    }),
+    kind: "read",
+    summary: () => ({}),
+    run: async (service, context, input) =>
+      outcome(
+        await service.listProblems(
+          context,
+          typeof input.state === "string" ? { state: input.state } : {},
+        ),
+      ),
+  },
+  {
+    name: "read_problem",
+    description:
+      "One problem, with the GitHub issue text Oculus would send to its developers if it is a bug in Oculus's code (the person opens and sends it themselves).",
+    input_schema: schema({ problemId: { type: "string" } }, ["problemId"]),
+    kind: "read",
+    summary: (input) => ({ problemId: str(input, "problemId") }),
+    run: async (service, context, input) =>
+      outcome(await service.readProblem(context, str(input, "problemId")), (problem) => ({
+        problem,
+        bugReport: bugReportLink(problem),
+      })),
+  },
+  {
+    name: "update_problem",
+    description:
+      "Sets a problem's state (open, diagnosed, fixed, ignored) and note: what the cause is and what was done. Use the version read_problem gives.",
+    input_schema: schema(
+      {
+        problemId: { type: "string" },
+        state: { type: "string", enum: ["open", "diagnosed", "fixed", "ignored"] },
+        note: { type: "string" },
+        expectedVersion: { type: "integer" },
+      },
+      ["problemId", "state", "expectedVersion"],
+    ),
+    kind: "change",
+    summary: (input) => ({ problemId: str(input, "problemId"), state: str(input, "state") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.changeProblem(
+          context,
+          str(input, "problemId"),
+          {
+            state: input.state,
+            ...(typeof input.note === "string" ? { note: input.note } : {}),
+          },
+          { expectedVersion: num(input, "expectedVersion") },
+        ),
+      ),
+  },
+
+  // -- Sites (System settings: system managers' only, as for people) --------
+  {
+    name: "create_site",
+    description: "Makes a new site in the organization (system managers only).",
+    input_schema: schema({ name: { type: "string" } }, ["name"]),
+    kind: "risky",
+    summary: () => ({}),
+    run: async (service, context, input) =>
+      outcome(
+        await service.createSite(context, {
+          organizationId: context.organizationId,
+          name: str(input, "name"),
+        }),
+      ),
+  },
+  {
+    name: "rename_site",
+    description: "Renames a site (system managers only).",
+    input_schema: schema({ siteId: SITE_ID, name: { type: "string" } }, ["siteId", "name"]),
+    kind: "risky",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.renameSite(context, {
+          organizationId: context.organizationId,
+          siteId: str(input, "siteId"),
+          name: str(input, "name"),
+        }),
+      ),
+  },
+] satisfies AssistantTool[]);
+
+export const TOOLS_BY_NAME: ReadonlyMap<string, AssistantTool> = new Map(
+  ASSISTANT_TOOLS.map((t) => [t.name, t]),
+);
+
+/** Whether the person must press Confirm before this tool runs. */
+export function needsConfirm(kind: ToolKind, mode: "every_change" | "risky_only"): boolean {
+  if (kind === "read") return false;
+  if (kind === "change") return mode === "every_change";
+  return true;
+}
+
+/** The tool list as the Messages API takes it. */
+export function toolDefinitions(tools: readonly AssistantTool[] = ASSISTANT_TOOLS): unknown[] {
+  return tools.map((t) => ({
+    name: t.name,
+    description: t.description,
+    input_schema: t.input_schema,
+  }));
+}
+
+/** A new proposal's ID. */
+export const proposalId = (): string => randomUUID();

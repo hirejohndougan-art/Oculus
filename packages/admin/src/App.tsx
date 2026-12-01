@@ -28,6 +28,7 @@ import { setSessionEnding } from "./idle/unsaved";
 import { announceSignedOut } from "./idle/channel";
 import { ME_KEY } from "./frame/useMe";
 import type { Me } from "./types";
+import { DeedTemplateList, DeedTemplateScreen } from "./deeds/DeedTemplates";
 import { Frame } from "./frame/Frame";
 import { Home } from "./frame/Home";
 import {
@@ -42,11 +43,18 @@ import {
 import { AccessionList } from "./accessions/AccessionList";
 import { AccessionScreen } from "./accessions/AccessionForm";
 import { DeedScreen, Deeds } from "./accessions/Deeds";
+import { DonorLinks } from "./accessions/DonorLinks";
+import { SignedForm, SignedForms } from "./accessions/SignedForms";
 import { DonorScreen, Donors } from "./accessions/Donors";
+import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
+import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
+import { LoanScreen } from "./loans/LoanScreen";
+import { LoanBook, OverdueLoans, UnexplainedMoves } from "./loans/Loans";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
 import { SiteDesign } from "./sitedesign/SiteDesign";
+import { SiteSubmissions } from "./submissions/Submissions";
 import { Invite } from "./people/Invite";
 import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
@@ -58,10 +66,15 @@ import { MapSettings } from "./settings/MapSettings";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { PublishingSettings } from "./settings/Publishing";
+import { EadSettings } from "./settings/EadSettings";
+import { ClaudeSettings } from "./settings/ClaudeSettings";
+import { SystemProblems } from "./settings/SystemProblems";
 import { TimeZoneSettings } from "./settings/TimeZone";
 import { DublinCoreScreen } from "./settings/DublinCoreEditor";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
+import { CustomRoleList, CustomRoleScreen } from "./settings/CustomRoles";
+import { RecordTypeList, RecordTypeScreen } from "./settings/RecordTypes";
 import { AcceptInvitation } from "./screens/AcceptInvitation";
 import { ResetComplete } from "./screens/ResetComplete";
 import { ResetRequest } from "./screens/ResetRequest";
@@ -173,20 +186,38 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
           // Edit mode for one page, from the public site's edit bar (T-087b).
           { path: "sites/:siteId/design/pages/:pageId", element: <PageEditor /> },
+          { path: "sites/:siteId/submissions", element: <SiteSubmissions /> },
           // Accessions, deeds and donors, for Donor relations (T-073b).
           { path: "accessions", element: <AccessionList /> },
           { path: "accessions/new", element: <AccessionScreen isNew /> },
+          // The printed register and thank-you letter (T-073c3a).
+          { path: "accessions/register", element: <AccessionRegister /> },
           { path: "accessions/:accessionId", element: <AccessionScreen /> },
           { path: "accessions/:accessionId/deed", element: <DeedScreen /> },
+          { path: "accessions/:accessionId/thank-you", element: <ThankYouLetter /> },
           { path: "deeds", element: <Deeds /> },
           { path: "donors", element: <Donors /> },
           { path: "donors/:agentId", element: <DonorScreen /> },
+          // Loans in and out (T-076b2).
+          { path: "loans", element: <LoanBook /> },
+          { path: "loans/overdue", element: <OverdueLoans /> },
+          { path: "loans/unexplained", element: <UnexplainedMoves /> },
+          { path: "loans/:loanId", element: <LoanScreen /> },
+          // Donor links (T-067d2) and signed forms (T-067f3), moved here from Intake (S-076).
+          { path: "donor-links", element: <DonorLinks /> },
+          { path: "signed-forms", element: <SignedForms /> },
+          { path: "signed-forms/:submissionId", element: <SignedForm /> },
+          // The older Intake addresses lead to the kept screens (S-076, D-198).
+          ...intakeRedirectRoutes,
           // People, roles and the audit trail (T-048).
           { path: "people", element: <PeopleList /> },
           { path: "people/invite", element: <Invite /> },
           { path: "people/:userId", element: <Person /> },
           { path: "roles", element: <Roles /> },
           { path: "audit", element: <Audit /> },
+          // Deed of gift templates (T-069e).
+          { path: "deed-templates", element: <DeedTemplateList /> },
+          { path: "deed-templates/:id", element: <DeedTemplateScreen /> },
           {
             path: "settings",
             element: <SettingsLayout />,
@@ -201,9 +232,21 @@ export const ROUTES: RouteObject[] = [
               { path: "identifier-types", element: <IdentifierTypeList /> },
               { path: "identifier-types/:key", element: <IdentifierTypeScreen /> },
               { path: "new-identifier-type", element: <IdentifierTypeScreen isNew /> },
+              // The organization's own roles (T-041g1).
+              { path: "roles", element: <CustomRoleList /> },
+              { path: "roles/:key", element: <CustomRoleScreen /> },
+              { path: "new-role", element: <CustomRoleScreen isNew /> },
+              { path: "record-types", element: <RecordTypeList /> },
+              { path: "record-types/:key", element: <RecordTypeScreen /> },
+              { path: "new-record-type", element: <RecordTypeScreen isNew /> },
               { path: "sign-in", element: <SignInSettings /> },
               // The review step (S-085a).
               { path: "publishing", element: <PublishingSettings /> },
+              // The organization's EAD settings (S-071c).
+              { path: "finding-aids", element: <EadSettings /> },
+              // The Claude connection and the Problems list (T-107c, T-107d).
+              { path: "claude", element: <ClaudeSettings /> },
+              { path: "problems", element: <SystemProblems /> },
               { path: "maps", element: <MapSettings /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },

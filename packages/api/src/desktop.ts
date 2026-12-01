@@ -21,8 +21,8 @@
  *   does. Losing it loses every two-step sign-in set-up (D-077), so it must
  *   be backed up with the database backups.
  */
-import { spawn as nodeSpawn } from "node:child_process";
-import { createHmac, randomBytes } from "node:crypto";
+import { execFileSync, spawn as nodeSpawn } from "node:child_process";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import {
   closeSync,
   existsSync,
@@ -40,6 +40,7 @@ import {
   writeSync,
 } from "node:fs";
 import { createServer } from "node:net";
+import { userInfo } from "node:os";
 import { dirname, join, parse, resolve, sep, win32 } from "node:path";
 import { loadSecretKeyring, SECRET_KEY_VARIABLE } from "@oculus/db";
 
@@ -139,11 +140,38 @@ export function changeableByOthers(path: string, uid: number): string | undefine
   if (found === undefined) return undefined;
   return found.why === "owner"
     ? `${found.path} belongs to another account on this computer`
-    : `${found.path} can be changed by other people on this computer`;
+    : found.why === "acl"
+      ? `${found.path} has an access list (ACL) that lets other people on this computer change it`
+      : `${found.path} can be changed by other people on this computer`;
 }
 
-/** `changeableByOthers`' finding: which path, and whether its owner or its mode is the problem. */
-type Exposure = { readonly path: string; readonly why: "owner" | "mode" } | undefined;
+/**
+ * `changeableByOthers`' finding: which path, and whether its owner, its
+ * mode or (macOS, S-088b) an access list entry is the problem. For `mode`,
+ * whether only its group may write (`groupOnly`: no write for others).
+ */
+type Exposure =
+  | {
+      readonly path: string;
+      readonly why: "owner" | "mode" | "acl";
+      readonly groupOnly?: boolean;
+    }
+  | undefined;
+
+/**
+ * What else the check of one path is told (S-088b):
+ * - `accepted`: a path whose write bits the computer's administrator has
+ *   accepted (`readSettingsAcceptances`): its mode is not a problem, though
+ *   its owner and everything else on the way still are;
+ * - `aclWriter`: on macOS, who other than this person an access list entry
+ *   lets change the path (undefined: nobody). POSIX ACLs on Linux need no
+ *   reader of their own: an entry that lets anyone else write shows as the
+ *   group's write bit (the ACL mask), which the mode rule refuses.
+ */
+interface ExposureOptions {
+  readonly accepted?: (path: string, mode: number) => boolean;
+  readonly aclWriter?: (path: string) => string | undefined;
+}
 
 /**
  * Judges `start` (a path with no symbolic link in it) and every folder
@@ -151,7 +179,12 @@ type Exposure = { readonly path: string; readonly why: "owner" | "mode" } | unde
  * to at all; otherwise it is a folder holding something, which others may
  * write to only if it has the sticky bit.
  */
-function exposedAbove(start: string, uid: number, own: boolean): Exposure {
+function exposedAbove(
+  start: string,
+  uid: number,
+  own: boolean,
+  options: ExposureOptions = {},
+): Exposure {
   let current = start;
   let first = own;
   for (;;) {
@@ -159,7 +192,14 @@ function exposedAbove(start: string, uid: number, own: boolean): Exposure {
     if (info.uid !== uid && info.uid !== 0) return { path: current, why: "owner" };
     const othersWrite = (info.mode & 0o022) !== 0;
     const sticky = (info.mode & 0o1000) !== 0;
-    if (othersWrite && (first || !sticky)) return { path: current, why: "mode" };
+    if (othersWrite && (first || !sticky) && options.accepted?.(current, info.mode) !== true) {
+      return { path: current, why: "mode", groupOnly: (info.mode & 0o002) === 0 };
+    }
+    // An access list entry is judged as a write bit for others would be
+    // (macOS, S-088b): a folder above may have one only with the sticky bit.
+    if ((first || !sticky) && options.aclWriter?.(current) !== undefined) {
+      return { path: current, why: "acl" };
+    }
     const parent = dirname(current);
     if (parent === current) return undefined;
     current = parent;
@@ -192,7 +232,7 @@ function firstLink(path: string): { readonly link: string; readonly rest: string
  * else could change, can be pointed somewhere new after this check, however
  * safe the place it points to today.
  */
-function exposure(path: string, uid: number): Exposure {
+function exposure(path: string, uid: number, options: ExposureOptions = {}): Exposure {
   let current = resolve(path);
   for (let followed = 0; ; followed++) {
     const found = firstLink(current);
@@ -204,11 +244,113 @@ function exposure(path: string, uid: number): Exposure {
     // A link's own mode means nothing; whoever owns it can replace it.
     if (info.uid !== uid && info.uid !== 0) return { path: found.link, why: "owner" };
     // Nothing above the first link is a link, so its folder is where it says.
-    const holder = exposedAbove(dirname(found.link), uid, false);
+    const holder = exposedAbove(dirname(found.link), uid, false, options);
     if (holder !== undefined) return holder;
     current = resolve(dirname(found.link), readlinkSync(found.link), ...found.rest);
   }
-  return exposedAbove(current, uid, true);
+  return exposedAbove(current, uid, true, options);
+}
+
+/**
+ * Where the computer's administrator may accept a settings folder the
+ * check would refuse for its mode (S-088b): a folder on a file system
+ * without permissions (FAT, exFAT, a Windows drive under WSL), or one only
+ * the person's own group may write to. Only root can make it: the file and
+ * every folder above it must belong to root and be writable by nobody else,
+ * or it is ignored.
+ */
+export const SETTINGS_ACCEPT_FILE = "/etc/oculus/desktop-settings-accept";
+
+/** One accepted path: exactly this path (no folder below or above it), and for what. */
+export interface SettingsAcceptance {
+  readonly path: string;
+  /**
+   * `group`: its group may write to it, others may not; `no-permissions`:
+   * any write bits (a file system that has no permissions of its own shows
+   * every file as writable by all).
+   */
+  readonly kind: "group" | "no-permissions";
+}
+
+/**
+ * The administrator's acceptances (S-088b), from `file`: one per line,
+ * `group <absolute path>` or `no-permissions <absolute path>`, `#` for a
+ * comment. Nothing when the file is missing, or isn't root's alone (it, a
+ * folder above it, or a link on the way belongs to someone else or can be
+ * changed by others), so the people the check guards against can't write
+ * one; a line it can't read is skipped.
+ */
+export function readSettingsAcceptances(
+  file: string = SETTINGS_ACCEPT_FILE,
+  judge: (path: string, uid: number) => Exposure = exposure,
+): readonly SettingsAcceptance[] {
+  try {
+    if (!lstatSync(file).isFile()) return [];
+    // As root (uid 0): only root may own or change it, or anything above it.
+    if (judge(file, 0) !== undefined) return [];
+    if (statSync(file).size > 65_536) return [];
+    const found: SettingsAcceptance[] = [];
+    for (const raw of readFileSync(file, "utf8").split("\n")) {
+      const line = raw.trim();
+      if (line === "" || line.startsWith("#")) continue;
+      const match = /^(group|no-permissions)\s+(\/.*)$/.exec(line);
+      if (match?.[1] === undefined || match[2] === undefined) continue;
+      found.push({
+        kind: match[1] === "group" ? "group" : "no-permissions",
+        path: resolve(match[2].trim()),
+      });
+    }
+    return found;
+  } catch {
+    return [];
+  }
+}
+
+/** The rights an access list entry can give that let someone change a file or folder (macOS `ls -le`). */
+const ACL_WRITE_RIGHTS = new Set([
+  "write",
+  "append",
+  "add_file",
+  "add_subdirectory",
+  "delete",
+  "delete_child",
+  "writeattr",
+  "writeextattr",
+  "writesecurity",
+  "chown",
+]);
+
+/**
+ * Who other than `me` an access list entry allows to change the path, from
+ * macOS's `ls -lde` output (S-088b): the first `allow` entry with a right
+ * that changes something, for any principal but `user:<me>`. Deny entries
+ * (such as the home folder's `group:everyone deny delete`) take nothing
+ * away from the check. Undefined when there is none.
+ */
+export function aclWriterIn(listing: string, me: string): string | undefined {
+  for (const line of listing.split("\n")) {
+    const match = /^\s*\d+:\s+(\S+)\s+(?:inherited\s+)?(allow|deny)\s+(\S+)/.exec(line);
+    if (match?.[2] !== "allow") continue;
+    const who = match[1] ?? "";
+    if (who === `user:${me}`) continue;
+    const rights = (match[3] ?? "").split(",");
+    if (rights.some((right) => ACL_WRITE_RIGHTS.has(right))) return who;
+  }
+  return undefined;
+}
+
+/**
+ * macOS's reader of a path's access list: `/bin/ls -lde`, which shows the
+ * entries below the path's line. A listing that can't be made is refused
+ * as unchecked by the caller (it throws).
+ */
+function macAclWriter(path: string): string | undefined {
+  const listing = execFileSync("/bin/ls", ["-lde", "--", path], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: 10_000,
+  });
+  return aclWriterIn(listing, userInfo().username);
 }
 
 /**
@@ -223,21 +365,50 @@ function exposure(path: string, uid: number): Exposure {
  * (`settings_unchecked`), not passed with an unexplained error. The message names the path
  * that is the problem (it may be a folder above the settings) and the
  * remedy that fits it.
+ *
+ * S-088b: on macOS an access list entry that lets someone else change a
+ * path is refused as a write bit is; and a path whose mode would be refused
+ * passes only when the computer's administrator has accepted exactly that
+ * path in `acceptFile` (`readSettingsAcceptances`): `group` for one only its
+ * group may write to, `no-permissions` for a file system without
+ * permissions. Each acceptance used comes back as a line to show at every
+ * start, so it is never silent. Never for another account's path, nor for
+ * an access list.
  */
 export function checkSettingsFolder(
   folder: string,
   platform: NodeJS.Platform,
   uid: number | undefined = currentUid(),
   /** The check of one path (tests give one that fails as a file system can). */
-  judge: (path: string, uid: number) => Exposure = exposure,
-): void {
-  if (platform === "win32" || uid === undefined || !existsSync(folder)) return;
+  judge: (path: string, uid: number, options?: ExposureOptions) => Exposure = exposure,
+  /** The administrator's acceptances (tests give their own file). */
+  acceptFile: string = SETTINGS_ACCEPT_FILE,
+  /** macOS's access list reader (tests give their own). */
+  aclWriter: ((path: string) => string | undefined) | undefined = platform === "darwin"
+    ? macAclWriter
+    : undefined,
+): readonly string[] {
+  if (platform === "win32" || uid === undefined || !existsSync(folder)) return [];
   const elsewhere = `or set ${DESKTOP_HOME_VARIABLE} to a folder only you can change, and start Oculus again`;
+  const acceptances = readSettingsAcceptances(acceptFile);
+  const used = new Map<string, SettingsAcceptance>();
+  const accepted = (path: string, mode: number): boolean => {
+    const real = resolve(path);
+    const found = acceptances.find(
+      (a) => a.path === real && (a.kind === "no-permissions" || (mode & 0o002) === 0),
+    );
+    if (found !== undefined) used.set(real, found);
+    return found !== undefined;
+  };
+  const options: ExposureOptions = {
+    ...(acceptances.length > 0 ? { accepted } : {}),
+    ...(aclWriter === undefined ? {} : { aclWriter }),
+  };
   for (const path of [folder, join(folder, SETTINGS_FILE), join(folder, KEY_FILE)]) {
     if (!existsSync(path)) continue;
     let problem: Exposure;
     try {
-      problem = judge(path, uid);
+      problem = judge(path, uid, options);
     } catch (error) {
       // Gone since the look above: nothing to refuse.
       if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
@@ -253,9 +424,18 @@ export function checkSettingsFolder(
       "settings_exposed",
       problem.why === "owner"
         ? `${problem.path} belongs to another account on this computer, so they could change Oculus's settings or secret key (${path}). Make it yours (an administrator can, with \`chown\`), ${elsewhere}.`
-        : `${problem.path} can be changed by other people on this computer, so they could change Oculus's settings or secret key (${path}). Make it writable only by its owner (\`chmod go-w ${quoted}\`; if it isn't yours, an administrator must), ${elsewhere}.`,
+        : problem.why === "acl"
+          ? `${problem.path} has an access list entry (ACL) that lets other people on this computer change it, so they could change Oculus's settings or secret key (${path}). Remove that entry (\`ls -le ${quoted}\` shows it; \`chmod -N ${quoted}\` removes every entry), ${elsewhere}.`
+          : problem.groupOnly === true
+            ? `${problem.path} can be changed by the members of its group, so they could change Oculus's settings or secret key (${path}). Make it writable only by its owner (\`chmod g-w ${quoted}\`; if it isn't yours, an administrator must), ${elsewhere}. If it is on a drive that has no permissions of its own (FAT or exFAT, or a Windows drive under WSL), or its group is yours alone, your computer's administrator can accept this one folder in ${SETTINGS_ACCEPT_FILE} (see DESKTOP.md).`
+            : `${problem.path} can be changed by other people on this computer, so they could change Oculus's settings or secret key (${path}). Make it writable only by its owner (\`chmod go-w ${quoted}\`; if it isn't yours, an administrator must), ${elsewhere}. If it is on a drive that has no permissions of its own (FAT or exFAT, or a Windows drive under WSL), your computer's administrator can accept this one folder in ${SETTINGS_ACCEPT_FILE} (see DESKTOP.md).`,
     );
   }
+  return [...used.values()].map((a) =>
+    a.kind === "group"
+      ? `Warning: ${a.path} can be changed by the members of its group. Your computer's administrator accepted that in ${acceptFile}, so Oculus starts anyway. Anyone in that group could change Oculus's settings or secret key.`
+      : `Warning: ${a.path} has no permissions of its own (a drive such as FAT or exFAT), so anyone who can reach it could change Oculus's settings or secret key. Your computer's administrator accepted that in ${acceptFile}, so Oculus starts anyway.`,
+  );
 }
 
 export interface DesktopSettings {
@@ -571,17 +751,37 @@ export function defaultOpenWindow(command: string, args: readonly string[]): Win
   return nodeSpawn(command, args, { stdio: "ignore", windowsHide: false });
 }
 
-/** Opens `url` (always our own `http://127.0.0.1:<port>/`) in the default browser. */
-export function defaultOpenDefault(url: string): void {
+/**
+ * Opens `url` (always our own `http://127.0.0.1:<port>/`) in the default
+ * browser and says whether the opener started (S-116): `false` when the
+ * command is missing (no `xdg-open`, say), so the caller can say so.
+ */
+export function tryOpenDefault(url: string): Promise<boolean> {
   const [command, args] =
     process.platform === "win32"
       ? ["explorer.exe", [url]]
       : process.platform === "darwin"
         ? ["open", [url]]
         : ["xdg-open", [url]];
-  const child = nodeSpawn(command, args, { stdio: "ignore", detached: true });
-  child.on("error", () => undefined);
-  child.unref();
+  return new Promise((resolve) => {
+    try {
+      const child = nodeSpawn(command, args, { stdio: "ignore", detached: true });
+      child.once("error", () => {
+        resolve(false);
+      });
+      child.once("spawn", () => {
+        child.unref();
+        resolve(true);
+      });
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+/** Opens `url` (always our own `http://127.0.0.1:<port>/`) in the default browser. */
+export function defaultOpenDefault(url: string): void {
+  void tryOpenDefault(url);
 }
 
 /**
@@ -970,9 +1170,31 @@ export function databaseLabel(url: string): string {
 
 /** How many backups made before desktop updates are kept by default (S-034c). */
 export const DEFAULT_KEEP_UPDATE_BACKUPS = 5;
-/** The name the launcher gives a backup before an update: `before-update-<ISO time, : and . as ->`. */
+/**
+ * The name the launcher gives a backup before an update:
+ * `before-update-<ISO time, : and . as ->-<database tag>.oculus-backup`
+ * (S-088b: the tag says which database it is, `updateBackupTag`). Backups
+ * made before S-088b have no tag; they are still the launcher's own, but
+ * which database they hold isn't known, so they are never pruned.
+ */
 const UPDATE_BACKUP_NAME =
-  /^before-update-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.oculus-backup$/;
+  /^before-update-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z(?:-([0-9a-f]{12}))?\.oculus-backup$/;
+
+/**
+ * A short tag for a database (S-088b): the first 12 hex digits of the
+ * SHA-256 of its `databaseLabel` (no password, and not readable back into
+ * an address), so one settings folder's backups of two databases are told
+ * apart and each keeps its own `keepUpdateBackups`.
+ */
+export function updateBackupTag(database: string): string {
+  return createHash("sha256").update(database, "utf8").digest("hex").slice(0, 12);
+}
+
+/** The file name of a backup made at `at` before an update of `database` (its `databaseLabel`). */
+export function updateBackupName(at: Date, database: string): string {
+  const stamp = at.toISOString().replace(/[:.]/g, "-");
+  return `before-update-${stamp}-${updateBackupTag(database)}.oculus-backup`;
+}
 
 /**
  * Removes the oldest of the launcher's `before-update-*` backups in `dir`
@@ -982,13 +1204,21 @@ const UPDATE_BACKUP_NAME =
  * touched, nor is anything that isn't a file (a symbolic link included).
  * `justMade` and the names in `alsoKeep` are always kept. Returns the names
  * removed; a file that can't be removed is left and skipped.
+ *
+ * Per database (S-088b): with `database` (its `databaseLabel`), only that
+ * database's backups (by the tag in their names) are counted and pruned, so
+ * one settings folder used with several databases keeps `keep` of each;
+ * untagged backups from before S-088b are left alone. Without it, every
+ * backup of the launcher's counts, as before.
  */
 export function pruneUpdateBackups(
   dir: string,
   keep: number,
   justMade?: string,
   alsoKeep: readonly string[] = [],
+  database?: string,
 ): string[] {
+  const tag = database === undefined ? undefined : updateBackupTag(database);
   let names: string[];
   try {
     names = readdirSync(dir);
@@ -996,7 +1226,10 @@ export function pruneUpdateBackups(
     return [];
   }
   const ours = names
-    .filter((name) => UPDATE_BACKUP_NAME.test(name))
+    .filter((name) => {
+      const match = UPDATE_BACKUP_NAME.exec(name);
+      return match !== null && (tag === undefined || match[1] === tag);
+    })
     .filter((name) => {
       try {
         return lstatSync(join(dir, name)).isFile();
@@ -1110,16 +1343,18 @@ export function finishUpdateBackups(
   const note = join(dir, UNFINISHED_UPDATE_FILE);
   const found = readUpdateNote(dir);
   if (found.state === "none") {
-    return justMade === undefined ? [] : pruneUpdateBackups(dir, keep, justMade);
+    return justMade === undefined ? [] : pruneUpdateBackups(dir, keep, justMade, [], database);
   }
   if (found.state === "unusable") {
     clearUpdateNote(note);
     return [];
   }
   if (found.database !== database) {
-    return justMade === undefined ? [] : pruneUpdateBackups(dir, keep, justMade, [found.name]);
+    return justMade === undefined
+      ? []
+      : pruneUpdateBackups(dir, keep, justMade, [found.name], database);
   }
-  const removed = pruneUpdateBackups(dir, keep, justMade, [found.name]);
+  const removed = pruneUpdateBackups(dir, keep, justMade, [found.name], database);
   clearUpdateNote(note);
   return removed;
 }

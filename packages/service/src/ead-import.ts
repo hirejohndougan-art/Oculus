@@ -26,14 +26,13 @@
  * `fillMissing` and `asCopy`.
  */
 import { createHash } from "node:crypto";
+import type { EadImportJobStarted, EadImportJobStatus } from "./ead-import-jobs.js";
+import { runEadPlan } from "./ead-offthread.js";
 import {
   cleanFileName,
-  eadUnits,
   isPlainObject,
   isTemplateKey,
   issue,
-  planEadImport,
-  readEad,
   type ArchivalLevel,
   type EadImportPlan,
   type EadImportReport,
@@ -45,6 +44,7 @@ import {
   findEadImports,
   readTemplate,
   type EadImportEntry,
+  type EadImportListed,
   type Queryable,
 } from "@oculus/db";
 import type { OrganizationId } from "@oculus/core";
@@ -82,6 +82,8 @@ export interface EadImportDryRun {
   readonly units: readonly EadImportUnitSummary[];
   /** Earlier imports of the same file (by content); empty if none. */
   readonly earlier: readonly EadImportEarlier[];
+  /** True when the file has more units than one request imports: start it as a background import (D-197). */
+  readonly needsJob: boolean;
 }
 
 /**
@@ -98,6 +100,13 @@ export interface EadImportEarlier {
   readonly createdAt: string;
   readonly topRecordId: string | null;
   readonly createdBy: string | null;
+  /**
+   * Whether its top unit was deleted since (S-097c): a unit with units under
+   * it can't be deleted, so the units it made are gone (or were moved out).
+   */
+  readonly unitsDeleted: boolean;
+  /** Whether a system manager removed its original file (S-097c). */
+  readonly originalRemoved: boolean;
 }
 
 /** The longest file identifier kept with an import (the table's check). */
@@ -121,13 +130,35 @@ export interface EadImportDone {
 }
 
 /**
- * The most units one import makes. Each unit is made by `createRecord`'s
- * own work inside one transaction that holds the organization's
- * arrangement lock (about 17 ms a unit on a small machine), so a file of
- * EAD's own maximum (100,000 components) would hold that lock, and one
- * request, for half an hour. Larger files wait for S-097 (a background job).
+ * The most units one import makes in one request. Each unit is made by
+ * `createRecord`'s own work inside one transaction that holds the
+ * organization's arrangement lock (about 12 ms a unit, D-142 amended by
+ * S-097a), so a request that waits for it is kept to what a person will
+ * wait for. A larger file is imported as a background job
+ * (`MAX_EAD_JOB_UNITS`, D-197).
  */
 export const MAX_EAD_IMPORT_UNITS = 5000;
+
+/**
+ * The most units one background import makes (S-097b, D-197): still one
+ * transaction under the arrangement lock, so at about 12 ms a unit the lock
+ * is held for about five minutes at most, and other staff's arrangement
+ * work at the organization waits that long. Past this, split the file.
+ */
+export const MAX_EAD_JOB_UNITS = 25_000;
+
+/** What a background import reports and obeys while it runs (S-097b, D-197). */
+export interface EadImportHooks {
+  /** The most units this import may make; default `MAX_EAD_IMPORT_UNITS`. */
+  readonly maxUnits?: number;
+  readonly stage?: (stage: EadImportStage) => void;
+  /** After each unit: how many are made of how many. */
+  readonly progress?: (made: number, total: number) => void;
+  /** Asked before each unit: true rolls the whole import back. */
+  readonly cancelled?: () => boolean;
+}
+
+export type EadImportStage = "queued" | "scanning" | "planning" | "making" | "keeping";
 
 /** An import's original file, as uploaded. */
 export interface EadImportOriginal {
@@ -152,6 +183,38 @@ export interface EadImportOperations {
    * one and one the person may not have are all `unknown_import`.
    */
   eadImportOriginal(context: unknown, importId: string): Promise<ServiceResult<EadImportOriginal>>;
+  /**
+   * The organization's imports, newest first, a page at a time (S-097c):
+   * system managers only, without the files' bytes. `options.before` is the
+   * last import of the page before.
+   */
+  listEadImports(
+    context: unknown,
+    options?: { readonly before?: string },
+  ): Promise<ServiceResult<readonly EadImportListed[]>>;
+  /**
+   * Removes an import's original file (S-097c): system managers only. The
+   * import stays recorded, with who removed the file, when and why
+   * (`options.reason`, optional, 1 to 2,000 characters); the units it made
+   * are untouched. A removed original is `original_removed` from then on.
+   */
+  removeEadImportOriginal(
+    context: unknown,
+    importId: string,
+    options?: { readonly reason?: string },
+  ): Promise<ServiceResult<EadImportListed>>;
+  /**
+   * Starts the same import as a background job (S-097b, D-197): who may
+   * import, the session and the input are checked now; the scan, the plan
+   * and the units follow in the background, still all or nothing, up to
+   * `MAX_EAD_JOB_UNITS`. Answers the job's ID at once. One job at a time
+   * per organization (`import_running`), a few in the process (`busy`).
+   */
+  startEadImportJob(context: unknown, input: unknown): Promise<ServiceResult<EadImportJobStarted>>;
+  /** A job's state, for the person who started it only; anyone else gets `unknown_job`. */
+  eadImportJob(context: unknown, jobId: string): Promise<ServiceResult<EadImportJobStatus>>;
+  /** Asks a job to stop: before its units are made it makes nothing; while they are made it rolls back. */
+  cancelEadImportJob(context: unknown, jobId: string): Promise<ServiceResult<EadImportJobStatus>>;
 }
 
 export interface CheckedImportInput extends EadImportInput {
@@ -242,33 +305,38 @@ export async function planFromInput(
   tx: Queryable,
   organizationId: OrganizationId,
   input: CheckedImportInput,
+  maxUnits: number = MAX_EAD_JOB_UNITS,
 ): Promise<ServiceResult<{ plan: EadImportPlan; template: FieldTemplate }>> {
   const stored = await readTemplate(tx, organizationId, input.templateKey);
   if (!stored?.ok) {
     return refusal(["templateKey"], "unknown_template", "The organization has no such template.");
   }
-  const read = readEad(input.content);
-  if (!read.ok) {
-    return {
-      ok: false,
-      issues: read.issues.map((i) => issue(["content", ...i.path], i.code, i.message)),
-    };
-  }
-  // Counted before planning: the plan itself costs time per unit.
-  const unitCount = eadUnits(read.value.findingAid).length;
-  if (unitCount > MAX_EAD_IMPORT_UNITS) {
+  // Read and planned off this thread (S-069b2): a large file takes seconds
+  // and hundreds of megabytes, and this is the thread every request uses.
+  const result = await runEadPlan({
+    content: input.content,
+    maxUnits,
+    options: {
+      template: stored.value.template,
+      ...(input.identifierType === undefined ? {} : { identifierType: input.identifierType }),
+      ...(input.fillMissing === true ? { fillMissing: true } : {}),
+    },
+  });
+  if ("tooManyUnits" in result) {
     return refusal(
       ["content"],
       "too_many_units",
-      `This file describes ${String(unitCount)} units; one import can make at most ${String(MAX_EAD_IMPORT_UNITS)}. Split the file (for example, one file per series) and import the parts.`,
+      `This file describes ${String(result.tooManyUnits)} units; one import can make at most ${String(maxUnits)}. Split the file (for example, one file per series) and import the parts.${maxUnits < MAX_EAD_JOB_UNITS ? ` An import in the background takes up to ${String(MAX_EAD_JOB_UNITS)} units.` : ""}`,
     );
   }
-  const plan = planEadImport(read.value, {
-    template: stored.value.template,
-    ...(input.identifierType === undefined ? {} : { identifierType: input.identifierType }),
-    ...(input.fillMissing === true ? { fillMissing: true } : {}),
-  });
-  if (!plan.ok) return plan;
+  if (!result.ok) {
+    if (result.stage === "plan") return { ok: false, issues: [...result.issues] };
+    return {
+      ok: false,
+      issues: result.issues.map((i) => issue(["content", ...i.path], i.code, i.message)),
+    };
+  }
+  const plan = { ok: true as const, value: result.plan };
   return { ok: true, value: { plan: plan.value, template: stored.value.template } };
 }
 
@@ -278,6 +346,7 @@ export function dryRunOf(
   hidden: ReadonlySet<string>,
 ): EadImportDryRun {
   return Object.freeze({
+    needsJob: plan.units.length > MAX_EAD_IMPORT_UNITS,
     report: plan.report,
     units: Object.freeze(
       plan.units.map((u) =>
@@ -303,6 +372,8 @@ export function dryRunOf(
           createdAt: e.createdAt,
           topRecordId: seen ? e.topRecordId : null,
           createdBy: seen ? e.createdBy : null,
+          unitsDeleted: e.topRecordId === null,
+          originalRemoved: e.originalRemoved,
         });
       }),
     ),

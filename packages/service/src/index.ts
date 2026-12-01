@@ -171,6 +171,12 @@ export {
   applyAccessHolds,
 } from "./access-holds.js";
 export type { AccessHoldsOptions, AccessHoldsReport } from "./access-holds.js";
+export {
+  MAX_SUBMISSIONS_LISTED,
+  MAX_SUBMISSIONS_PER_SITE_PER_DAY,
+  PUBLIC_FORM_ACTOR,
+} from "./site-submissions.js";
+export type { SubmissionList, SubmissionOperations, SubmissionView } from "./site-submissions.js";
 export type {
   FieldDisplayDraftView,
   FieldDisplayField,
@@ -179,6 +185,7 @@ export type {
   SiteDesignDraft,
   SiteFieldDisplayView,
   SiteThemeView,
+  SiteThemeUnreadable,
   ThemeDraftView,
   ThemeOperations,
 } from "./themes.js";
@@ -190,21 +197,61 @@ export type {
   EadImportEarlier,
   EadImportUnitSummary,
 } from "./ead-import.js";
-export { MAX_EAD_IMPORT_UNITS } from "./ead-import.js";
+export { MAX_EAD_IMPORT_UNITS, MAX_EAD_JOB_UNITS } from "./ead-import.js";
+export type { EadImportJobStarted, EadImportJobStatus, EadJobState } from "./ead-import-jobs.js";
+export type {
+  DeedTemplateOperations,
+  DeedTemplateSummary,
+  DeedTemplateView,
+  StarterSummary,
+} from "./deed-templates.js";
+export { MAX_SITE_DEED_TEMPLATES } from "./deed-templates.js";
+export type { PaperDeedForm, PaperDeedOperations } from "./paper-deed.js";
+export type {
+  DeedSubmissionOperations,
+  DeedSubmissionSummary,
+  DeedSubmissionView,
+  DeedFormView,
+  ReviewedDeedSubmission,
+  DonorDeedCopy,
+  SignedDeedFiling,
+} from "./deed-submissions.js";
+export {
+  DEED_FORM_ACTOR,
+  DEED_FORM_LINK_DAYS,
+  fillMergeFields,
+  isLinkToken,
+  linkTokenHash,
+} from "./deed-submissions.js";
 export type {
   LoanDetail,
   LoanOperations,
   LoanVersion,
   LoanView,
+  RestrictedLoan,
+  RestrictedLoanState,
   UnexplainedLoanMoves,
 } from "./loans.js";
+export { LOAN_FIELDS_FOR_MANAGERS, isRestrictedLoan } from "./loans.js";
 export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
 export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
 export { blankDeedPdf } from "./deed-pdf.js";
+export { signedDeedPdf } from "./signed-deed-pdf.js";
+export type { SignedDeedSource } from "./signed-deed-pdf.js";
 export type { DeedPdf, DeedPdfValues } from "./deed-pdf.js";
 export type { SiteLogoContent, SiteLogoOperations, SiteLogoView } from "./site-logos.js";
+export { logoMotion } from "./site-logos.js";
 export type { EadImportOriginal } from "./ead-import.js";
 export type { SitePublicAccessOperations } from "./site-public-access.js";
 export type { SiteMediaContent, SiteMediaOperations, SiteMediaView } from "./site-media.js";
 export type { SiteRedirectOperations, SiteRedirectPage } from "./site-redirects.js";
 export type { SiteSearchOperations, SiteSearchView } from "./site-search.js";
+export type {
+  NewsPostView,
+  SiteEventView,
+  SiteNewsOperations,
+  ImportableEventView,
+} from "./site-news.js";
+export { isAssistantRequest } from "./assistant.js";
+export type { AssistantOperations, MyAssistant } from "./assistant.js";
+export type { ProblemOperations } from "./problems.js";

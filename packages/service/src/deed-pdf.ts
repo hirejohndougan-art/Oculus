@@ -80,15 +80,15 @@ export interface DeedPdf {
 /** How many different replaced characters `DeedPdf.unprintable` lists. */
 export const MAX_UNPRINTABLE = 20;
 
-const PAGE_WIDTH = 612;
-const PAGE_HEIGHT = 792;
-const MARGIN = 72;
-const BODY = 11;
-const SMALL = 11;
-const TITLE = 18;
-const SECTION = 14;
+export const PAGE_WIDTH = 612;
+export const PAGE_HEIGHT = 792;
+export const MARGIN = 72;
+export const BODY = 11;
+export const SMALL = 11;
+export const TITLE = 18;
+export const SECTION = 14;
 const LINE = 1.4;
-const INK = rgb(0.1, 0.1, 0.1);
+export const INK = rgb(0.1, 0.1, 0.1);
 
 /** What a blank merge field prints as. */
 const MERGE_LABELS: Readonly<Record<string, string>> = {
@@ -130,7 +130,7 @@ const COLUMNS: Readonly<Record<string, string>> = {
 };
 
 /** The longest merge value drawn (an organization's name or address, not a document). */
-const MAX_VALUE_LENGTH = 500;
+export const MAX_VALUE_LENGTH = 500;
 /** How much of an over-long word is measured at a time when it is cut to fit. */
 const CUT_WINDOW = 300;
 
@@ -148,7 +148,7 @@ const CP1252_EXTRA = new Set([
  * character taken from the first subset that has it. A character none of
  * them has prints as "?" and is counted.
  */
-interface Face {
+export interface Face {
   /** The font that draws this code point, or undefined when none can. */
   pick(code: number): PDFFont | undefined;
 }
@@ -173,8 +173,8 @@ function isCp1252(code: number): boolean {
   return (code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) || CP1252_EXTRA.has(code);
 }
 
-/** The standard fonts: one font, Windows-1252. */
-function standardFace(font: PDFFont): Face {
+/** The standard fonts: one font, Windows-1252 (also the signed form's, T-067e). */
+export function standardFace(font: PDFFont): Face {
   return { pick: (code) => (isCp1252(code) ? font : undefined) };
 }
 
@@ -251,7 +251,8 @@ interface StructNode {
   readonly kids: (StructNode | { readonly pageIndex: number; readonly mcid: number })[];
 }
 
-class Writer {
+/** Draws text and lines onto US Letter pages, tagged (shared with the signed form, T-067e). */
+export class Writer {
   page!: PDFPage;
   y = 0;
   replaced = 0;
@@ -599,7 +600,7 @@ function filled(text: string, values: DeedPdfValues): string {
  * template's own text before any value is filled in, so a value can't
  * write one and the paper agrees with the template's check.
  */
-function wording(text: string, values: DeedPdfValues): string {
+export function wording(text: string, values: DeedPdfValues): string {
   let out = "";
   let at = 0;
   for (const link of deedLinksIn(text)) {

@@ -71,6 +71,8 @@
  * Production is anything but `NODE_ENV=development` or `test`, so a missing
  * `NODE_ENV` gets the strict checks.
  */
+import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
+import { createProblemRecorder, errorFacts, framesOf, jobProblemLogger } from "./problems.js";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import {
@@ -114,7 +116,7 @@ import {
   ReadSlots,
   SlowReads,
 } from "./public-api.js";
-import { publicPages } from "./public-pages.js";
+import { MAX_LOOK_CACHE_MS, PUBLIC_LOOK_CACHE_MS, publicPages } from "./public-pages.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import { PublicSubjects, publicSubjectsRoutes } from "./public-subjects.js";
 import {
@@ -132,8 +134,11 @@ import {
   staffApiRoutes,
   type ApiLogRecord,
 } from "./staff-api.js";
-import { updateChangeLog } from "./update-change-log.js";
-import { updateManagerFromEnv, type UpdateManager } from "./update-manager.js";
+import { automaticChangeLog, updateChangeLog } from "./update-change-log.js";
+import { AutomaticUpdates } from "./update-automatic.js";
+import { updateManagerFromEnv, updateKeysFromEnv, type UpdateManager } from "./update-manager.js";
+import { updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
+import { DEFAULT_ZIP_LIMITS } from "./update-zip.js";
 
 export { isProduction };
 
@@ -144,6 +149,28 @@ export const FILES_TOTAL_MAX_ENV = "OCULUS_FILES_TOTAL_MAX_MIB";
 export const FILES_MIN_FREE_ENV = "OCULUS_FILES_MIN_FREE_MIB";
 /** `on` runs one purge step every 25 hours (S-052); default `off`: nothing purges on a timer. */
 export const FILES_AUTO_PURGE_ENV = "OCULUS_FILES_AUTO_PURGE";
+
+/** How long the public pages keep a site's look, in milliseconds (S-113). */
+export const PUBLIC_LOOK_CACHE_ENV = "OCULUS_PUBLIC_LOOK_CACHE_MS";
+
+/**
+ * `OCULUS_PUBLIC_LOOK_CACHE_MS`: how long a site's look answers the public
+ * requests that follow one read of it (`PUBLIC_LOOK_CACHE_MS`, two seconds,
+ * when unset; 0 reads it every time; at most `MAX_LOOK_CACHE_MS`). A theme,
+ * logo or site name change shows on the public site within this long.
+ * Anything else refuses to start, naming the variable.
+ */
+export function lookCacheFromEnv(env: Readonly<Record<string, string | undefined>>): number {
+  const value = env[PUBLIC_LOOK_CACHE_ENV]?.trim() ?? "";
+  if (value === "") return PUBLIC_LOOK_CACHE_MS;
+  const ms = /^(0|[1-9][0-9]{0,4})$/.test(value) ? Number(value) : -1;
+  if (ms < 0 || ms > MAX_LOOK_CACHE_MS) {
+    throw new Error(
+      `refusing to start: ${PUBLIC_LOOK_CACHE_ENV} must be a whole number of milliseconds from 0 to ${String(MAX_LOOK_CACHE_MS)}.`,
+    );
+  }
+  return ms;
+}
 
 /**
  * Whether the automatic purge is turned on: only `on` turns it on; unset,
@@ -332,14 +359,32 @@ export interface AdminServerOptions {
    * its own `extraRoutes`; the admin is told so in `GET /api/me`.
    */
   readonly desktopOpensPublicSites?: boolean;
+  /**
+   * Started by the desktop launcher (T-105b, D-216): someone with no
+   * two-step set-up signs in without a code on a database carrying the
+   * owner's desktop mark. Only `npm run desktop` sets it.
+   */
+  readonly desktop?: boolean;
   /** Passed on to the sign-in routes (tests). */
   readonly signIn?: Pick<SignInApiOptions, "rateLimits" | "clock" | "resetOptions">;
+  /** The public forms' clock in milliseconds, for their seal and counts (T-088h2; tests). */
+  readonly formClock?: () => number;
+  /** The running Oculus version, stamped on recorded problems (T-107d). */
+  readonly version?: string;
+  /** How the Claude agent reaches Anthropic (tests pass a fake); default: HTTPS to Anthropic's API (D-211). */
+  readonly assistantTransport?: ClaudeTransport;
   /**
    * Software updates (T-060, D-092). Default: built from `OCULUS_UPDATE_DIR`
    * and the other `OCULUS_UPDATE_*` variables (none set: the screen says how
    * to set it up). `null` turns the routes off (tests).
    */
   readonly updates?: UpdateManager | null;
+  /**
+   * Updates from GitHub (T-106, D-207). Default: built from
+   * `OCULUS_UPDATE_SOURCE`, `OCULUS_UPDATE_KEYS` and the other variables;
+   * `null` turns the check off (tests).
+   */
+  readonly updateChecker?: UpdateChecker | null;
   /** Asked for after an install or rollback when `OCULUS_UPDATE_RESTART=exit` (admin-cli.ts). */
   readonly requestRestart?: () => void;
   /**
@@ -423,6 +468,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     }
     deliverReset = mailer.deliverReset;
   }
+  // Whether email really goes out (SMTP set up, not the development sender
+  // that only logs): emailed two-step codes need it (T-104b, D-215).
+  const realMail = mailer !== undefined && (env[MAIL_ENV.host]?.trim() ?? "") !== "";
   const deliverInvitation = options.deliverInvitation ?? mailer?.deliverInvitation;
   const deliverEnrolment = options.deliverEnrolment ?? mailer?.deliverEnrolment;
 
@@ -507,6 +555,71 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           },
         }));
 
+  // The keys the check trusts (S-150): the variable, else the shipped file.
+  // A broken shipped file doesn't stop a server without an updates folder
+  // (S-150's review): it trusts nothing and says so in the log. A malformed
+  // variable still stops the start, and with an updates folder
+  // updateManagerFromEnv has already refused a broken file.
+  const updateKeysForChecker = () => {
+    try {
+      return updateKeysFromEnv(env);
+    } catch (error) {
+      if ((env.OCULUS_UPDATE_KEYS?.trim() ?? "") !== "" || updates !== undefined) throw error;
+      log({ event: "startup_warning", code: "update_keys_file" });
+      return undefined;
+    }
+  };
+
+  // Updates from GitHub (T-106, D-207): checked in the background once the
+  // server is up, only when update keys are set (nothing else could be
+  // trusted) and OCULUS_UPDATE_SOURCE isn't off. A malformed setting stops
+  // the start, naming the variable only.
+  const updateChecker =
+    updates === null || options.updateChecker === null
+      ? undefined
+      : (options.updateChecker ??
+        updateCheckerFromEnv(env, {
+          keys: updateKeysForChecker(),
+          ...(updates === undefined ? {} : { home: updates.home }),
+          maxPackageBytes: updates?.maxPackageBytes ?? DEFAULT_ZIP_LIMITS.maxFileBytes,
+          log: (event, fields) => {
+            log({
+              event: "update_event",
+              operation: event,
+              // The version in `code`, the reason (a fixed word) in `name` (review).
+              ...(fields.version === undefined ? {} : { code: fields.version }),
+              ...(fields.code === undefined
+                ? {}
+                : fields.version === undefined
+                  ? { code: fields.code }
+                  : { name: fields.code }),
+            });
+          },
+        }));
+
+  // Automatic updates (T-106b, D-208): only with both the updates folder
+  // and the check; off until a system manager turns them on.
+  const automaticUpdates =
+    updates === null || updates === undefined || updateChecker === undefined
+      ? undefined
+      : new AutomaticUpdates({
+          manager: updates,
+          checker: updateChecker,
+          changeLog: automaticChangeLog(options.db),
+          log: (event, fields) => {
+            log({
+              event: "update_event",
+              operation: event,
+              ...(fields.version === undefined ? {} : { code: fields.version }),
+              ...(fields.code === undefined
+                ? {}
+                : fields.version === undefined
+                  ? { code: fields.code }
+                  : { name: fields.code }),
+            });
+          },
+        });
+
   // Public Subjects counts (S-038, D-106): counted in the background on their
   // own pool, served from memory, stopped when the server closes.
   const publicSubjects =
@@ -554,8 +667,22 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // Its own decoder process and queue (8 waiting): a viewer asks for many
   // tiles at once, and visitors must never hold up staff thumbnails.
   const iiifRenderer = thumbnailsOn ? createThumbnailRenderer({ maxQueued: 8 }) : undefined;
+  // Problems Oculus finds in itself (T-107d, D-212): errors counted with no
+  // private data, written in batches; stopped with the server.
+  const problems = createProblemRecorder({
+    db: options.db,
+    ...(options.version === undefined ? {} : { version: options.version }),
+  });
+  const logServiceError = serviceErrorLogger(log);
   const service = createService(options.db, {
-    onError: serviceErrorLogger(log),
+    onError: (error, operation) => {
+      logServiceError(error, operation);
+      problems.report({
+        source: "server",
+        place: /^[A-Za-z][A-Za-z0-9_]{0,60}$/.test(operation) ? operation : "unknown",
+        ...errorFacts(error, redactedError),
+      });
+    },
     files,
     thumbnailsEnabled: thumbnailsOn,
     ...(thumbnails === undefined ? {} : { thumbnails }),
@@ -583,6 +710,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           log,
           slots: publicSlots,
           limiter: publicLimiter,
+          // The online deed of gift form (T-067c1, D-150), as system:deed-form.
+          deedForms: service,
+          // The donor's emailed copy (T-067f4b), when mail is set up (D-085).
+          ...(mailer === undefined ? {} : { deliverDeedCopy: mailer.deliverDeedCopy }),
+          // T-089: read a translation's draft on a test install before John approves it.
+          deedFormDraftWording: env.OCULUS_DEED_FORM_DRAFT_WORDING === "on",
+          // A page, its stylesheet and its logo share one read of the look (S-113).
+          lookCacheMs: lookCacheFromEnv(env),
           files: {
             store: files,
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
@@ -592,13 +727,27 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           ...(publicSubjects === undefined
             ? {}
             : { shownRecords: (origin: string) => publicSubjects.shownFor(origin) }),
+          // Forms on the sites' pages (T-088h2, D-173), taken through the service.
+          forms: {
+            submit: (context, siteId, pageId, answers) =>
+              service.receivePublicSubmission(context, siteId, pageId, answers),
+            ...(options.formClock === undefined ? {} : { clock: options.formClock }),
+          },
         });
+  // The Claude agent (T-107b, D-211): its API key is sealed with the same keyring.
+  const agent = createAgent({
+    db: options.db,
+    service,
+    keyring: keys,
+    ...(options.assistantTransport === undefined ? {} : { transport: options.assistantTransport }),
+  });
   const routes = [
     ...staffApiRoutes({
       db: options.db,
       service,
       log,
       files,
+      mailAvailable: realMail,
       people: {
         keys,
         deliverReset,
@@ -606,11 +755,60 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         ...(deliverInvitation === undefined ? {} : { deliverInvitation }),
         ...(deliverEnrolment === undefined ? {} : { deliverEnrolment }),
       },
-      ...(updates === null ? {} : { updates: { manager: updates } }),
+      ...(updates === null
+        ? {}
+        : {
+            updates: {
+              manager: updates,
+              ...(updateChecker === undefined ? {} : { checker: updateChecker }),
+              ...(automaticUpdates === undefined ? {} : { automatic: automaticUpdates }),
+            },
+          }),
       ...(publicSubjects === undefined ? {} : { publicSubjects }),
+      // The Claude connection (T-107a, D-210): its API key is sealed with the same keyring.
+      assistant: { keyring: keys, agent },
+      problems: {
+        recorder: problems,
+        agent,
+        // Oculus's checks on itself (T-107d, D-212), in plain words.
+        checks: async () => {
+          const role = await service.checkConnection();
+          return [
+            {
+              check: "database role",
+              ok: role.length === 0,
+              detail:
+                role.length === 0
+                  ? "The server connects to the database with the writer role, as it should."
+                  : `The database role is wrong for writing: ${role.map((p) => p.code).join(", ")}. See the admin guide's settings page.`,
+            },
+            {
+              check: "virus scanning",
+              ok: scanning !== undefined,
+              detail:
+                scanning === undefined
+                  ? "No virus scanner is set up, so uploads aren't scanned. Oculus keeps running (John's decision); set up ClamAV when you can."
+                  : "Uploads are scanned.",
+            },
+            {
+              check: "old secret key",
+              ok: (env.OCULUS_SECRET_KEY_PREVIOUS ?? "") === "",
+              detail:
+                (env.OCULUS_SECRET_KEY_PREVIOUS ?? "") === ""
+                  ? "No old secret key is still set."
+                  : "An old secret key is still set (OCULUS_SECRET_KEY_PREVIOUS). Run npm run reseal-secrets, then remove it.",
+            },
+          ];
+        },
+      },
       ...(editorPasses === undefined
         ? {}
         : { editor: { passes: editorPasses.passes, sites: publicSites } }),
+      // Donors' deed form links (T-067d2): the site's own address, and the mailer.
+      deedFormLinks: {
+        siteOrigin: (siteId: string) => publicSites.find((p) => p.siteId === siteId)?.origin,
+        ...(mailer === undefined ? {} : { deliver: mailer.deliverDeedFormLink }),
+      },
     }),
     ...signInRoutes({
       db: options.db,
@@ -618,11 +816,15 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       service,
       deliverReset,
       ...(mailer === undefined ? {} : { deliverPasswordChanged: mailer.deliverPasswordChanged }),
+      // Emailed two-step codes (T-104b, D-215): only with a real sender.
+      ...(mailer === undefined ? {} : { deliverTwoStepCode: mailer.deliverTwoStepCode }),
+      mailAvailable: realMail,
       log,
       warnSharedAddress: production,
       // The "View public site" button (T-070, D-109): checked origins only.
       publicOrigins: publicOriginsBySite(publicSites),
       ...(options.desktopOpensPublicSites === true ? { desktopOpensPublicSites: true } : {}),
+      ...(options.desktop === true ? { desktop: true } : {}),
       ...options.signIn,
     }),
     ...(publicDb === undefined || publicSites.length === 0
@@ -714,22 +916,31 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     // folder (or, when busy, the renewal tried again within a minute).
     log({ event: "startup_warning", code: bound.warning });
   }
+  // Background jobs' failures go to the Problems list too (S-145, D-212):
+  // the job's name and the error's class and code only, as logged.
+  const jobLog = jobProblemLogger(log, problems);
   const renew = async (): Promise<void> => {
     try {
       if (!(await service.renewFileLease())) {
         log({ event: "startup_warning", code: "files_shared_or_restored" });
       }
     } catch (error) {
-      log({ event: "service_error", operation: "renewFileLease", ...redactedError(error) });
+      jobLog({ event: "service_error", operation: "renewFileLease", ...redactedError(error) });
     }
   };
   const sweep = async (): Promise<void> => {
     try {
       const swept = await service.sweepFiles(INCOMING_MAX_AGE_MS);
       if (swept.failed > 0)
-        log({ event: "service_error", operation: "sweepFiles", code: "partial" });
+        jobLog({ event: "service_error", operation: "sweepFiles", code: "partial" });
     } catch (error) {
-      log({ event: "service_error", operation: "sweepFiles", ...redactedError(error) });
+      jobLog({ event: "service_error", operation: "sweepFiles", ...redactedError(error) });
+    }
+    // Files sent with deed forms that ran out unsent (T-067c2c2, D-158).
+    try {
+      await service.expireDeedFormFiles();
+    } catch (error) {
+      jobLog({ event: "service_error", operation: "expireDeedFormFiles", ...redactedError(error) });
     }
   };
   await sweep();
@@ -737,7 +948,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     try {
       await service.scanQueuedFiles();
     } catch (error) {
-      log({ event: "service_error", operation: "scanQueuedFiles", ...redactedError(error) });
+      jobLog({ event: "service_error", operation: "scanQueuedFiles", ...redactedError(error) });
     }
   };
   // The background jobs (S-063), started once the server is built and
@@ -762,8 +973,21 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(pages?.gate === undefined ? {} : { publicGate: pages.gate }),
       // Stopped before the server's close finishes: the public counts and
       // the scans running now (S-040 review L5).
+      // A request that failed with a 5xx (T-107d): its route's pattern and the error's facts.
+      onFailure: (failure) => {
+        problems.report({
+          source: "request",
+          place: failure.route,
+          ...(failure.name === undefined ? {} : { errorName: failure.name }),
+          errorCode: failure.code,
+          frames: framesOf(failure.stack),
+        });
+      },
       onClose: async () => {
+        await problems.stop();
         await publicSubjects?.stop();
+        await automaticUpdates?.stop();
+        await updateChecker?.stop();
         await service.stopFileScans();
         await Promise.allSettled([cleanup?.stop(), notices?.stop()]);
         await ownMailer?.close();
@@ -775,6 +999,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   }
   // Started once the server is built, so a start that fails counts nothing.
   publicSubjects?.start();
+  // A few minutes after the start, never delaying it (T-106).
+  updateChecker?.start();
+  automaticUpdates?.start();
   const timer = setInterval(() => void sweep(), FILE_SWEEP_EVERY_MS);
   timer.unref();
   const lease = setInterval(() => void renew(), FILE_LEASE_EVERY_MS);
@@ -790,7 +1017,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       const purged = await service.purgeFiles({ apply: true, via: "timer" });
       if (!purged.ok) log({ event: "startup_warning", code: `files_purge_${purged.problem}` });
     } catch (error) {
-      log({ event: "service_error", operation: "purgeFiles", ...redactedError(error) });
+      jobLog({ event: "service_error", operation: "purgeFiles", ...redactedError(error) });
     }
   };
   const purgeTimer = automaticPurge
@@ -815,7 +1042,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       typeof options.housekeeping === "object" ? options.housekeeping : {};
     cleanup = startCleanup({
       db: options.db,
-      log,
+      log: jobLog,
       ...(times.cleanupFirstAfterMs === undefined
         ? {}
         : { firstAfterMs: times.cleanupFirstAfterMs }),
@@ -831,7 +1058,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       notices = startAlertNotices({
         db: options.db,
         deliver: mailer.deliverAlert,
-        log,
+        log: jobLog,
         room: () => outbox.room("notice"),
         ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
       });
