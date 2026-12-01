@@ -161,6 +161,11 @@ export function SettingsLayout() {
             </NavLink>
           </li>
           <li>
+            <NavLink className={styles.tab} to="/settings/maps">
+              Maps
+            </NavLink>
+          </li>
+          <li>
             <NavLink className={styles.tab} to="/settings/time-zone">
               Time zone
             </NavLink>
@@ -439,12 +444,22 @@ export function SitesSettings() {
   );
 }
 
-interface StoredSettings {
-  readonly settings: { sessionIdleMinutes: number; sessionAbsoluteMinutes: number };
+export interface StoredSettings {
+  readonly settings: {
+    sessionIdleMinutes: number;
+    sessionAbsoluteMinutes: number;
+    /** The map tile provider (T-086b1): not edited here, sent back as read. */
+    mapTiles?: unknown;
+  };
   readonly version: number;
 }
 
-const SETTINGS_KEY = ["system-settings"] as const;
+/** The settings this form doesn't edit, sent back exactly as they were read (T-086b1). */
+function kept(stored: StoredSettings): { mapTiles?: unknown } {
+  return "mapTiles" in stored.settings ? { mapTiles: stored.settings.mapTiles } : {};
+}
+
+export const SETTINGS_KEY = ["system-settings"] as const;
 
 /** Settings › Sign-in rules. */
 export function SignInSettings() {
@@ -494,12 +509,12 @@ function SignInForm(props: {
       stored.version === 0
         ? api<StoredSettings>("/api/system-settings", {
             method: "PUT",
-            body: { settings: settingsBody(idle, absolute) },
+            body: { settings: { ...kept(stored), ...settingsBody(idle, absolute) } },
             ifNoneMatch: true,
           })
         : api<StoredSettings>("/api/system-settings", {
             method: "PUT",
-            body: { settings: settingsBody(idle, absolute) },
+            body: { settings: { ...kept(stored), ...settingsBody(idle, absolute) } },
             ifMatch: stored.version,
           }),
     onSuccess: (reply) => {

@@ -180,6 +180,8 @@ import {
 import { customRoleOperations, type CustomRoleOperations } from "./custom-roles.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
+import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";
+import { siteSearchOperations, type SiteSearchOperations } from "./site-search.js";
 import {
   approvalRequired,
   changeWorkflowState,
@@ -650,6 +652,8 @@ export interface RecordService
     ThemeOperations,
     SitePublicAccessOperations,
     SiteLogoOperations,
+    SiteSearchOperations,
+    SiteRedirectOperations,
     SiteMediaOperations,
     LoanOperations,
     EadImportOperations,
@@ -4768,11 +4772,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // A site's logo (T-079c, D-138): a file of its own, through the same queue.
     ...siteLogoOperations(run, options.files, scanQueue, fileWarning),
     ...siteMediaOperations(run, options.files, scanQueue, fileWarning),
+    // A site's redirects from old links (T-088a, D-167).
+    ...siteRedirectOperations(run),
     ...shareOperations(db, run, outside),
     ...accessionOperations(run, searchTimeoutMs),
     ...storageOperations(run),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
+    // A site's search and sharing settings (T-088c1, D-169).
+    ...siteSearchOperations(run),
     ...loanOperations(run),
     ...customRoleOperations(run),
     submitForReview: workflowAction("submit_for_review"),
