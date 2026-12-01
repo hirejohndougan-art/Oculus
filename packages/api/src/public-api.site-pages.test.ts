@@ -360,3 +360,54 @@ describe("image blocks on the public host (T-084d4)", () => {
     );
   });
 });
+
+describe("the header and footer on the public host (T-084f2)", () => {
+  it("draws them on every page, as text, with only the links that may be shown", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as,
+        w.a1,
+        {
+          header: { blocks: [{ type: "text", paragraphs: ["Since <1909> & before"] }] },
+          footer: {
+            blocks: [
+              { type: "heading", level: 3, text: "Visit us" },
+              {
+                type: "links",
+                items: [
+                  { label: "Our lantern", link: { type: "record", recordId: shown } },
+                  { label: "A secret lantern", link: { type: "record", recordId: hidden } },
+                  { label: "About", link: { type: "page", pageId: ABOUT } },
+                ],
+              },
+            ],
+          },
+        },
+        { expectedVersion: draft.headerFooter?.version ?? 0 },
+      ),
+    );
+    // A draft isn't shown.
+    expect((await get("/about", BROWSER)).body).not.toContain("Since");
+    ok(await w.service.publishSiteDesign(as, w.a1));
+    for (const [path, status] of [
+      ["/about", 200],
+      ["/no-such-page", 404],
+    ] as const) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode]).toEqual([path, status]);
+      expect(r.body).toContain('<div class="site-blocks"><p>Since &lt;1909&gt; &amp; before</p>');
+      expect(r.body).toContain("<h3>Visit us</h3>");
+      expect(r.body).toContain(`href="/records/${shown}"`);
+      expect(r.body).not.toContain(hidden);
+      expect(r.body).not.toContain("secret lantern");
+      // The header's blocks are in the banner, the footer's in the footer.
+      const footer = r.body.slice(r.body.indexOf("<footer"));
+      expect(footer).toContain("Visit us");
+      expect(footer).not.toContain("Since");
+    }
+    const css = (await get("/site.css")).body;
+    expect(css).toContain(".site-header .site-blocks h2");
+  });
+});
