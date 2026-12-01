@@ -5,7 +5,8 @@ For whoever runs an Oculus install: the person who sets up the server (or the on
 Parts:
 
 1. **[Settings, limits and security](settings.md)**: every setting Oculus reads when it starts, the request limits and sign-in waits people can meet, and the security settings to get right before staff use it.
-2. **The rest** (U-012b, not written yet): hosting needs, installing on a server and on one computer, PostgreSQL setup, sites, users and roles, backups and restoring them, updates, virus scanning, fixity and troubleshooting. Until it is written, `README.md` has the commands in one long paragraph and `docs/DESKTOP.md` is the step-by-step guide for one Windows computer.
+2. **[People, roles and custom roles](people.md)**: the system manager and site managers, the built-in roles and where each reaches, inviting people, and the organization's own roles.
+3. **The rest** (U-012b, not written yet): hosting needs, installing on a server and on one computer, PostgreSQL setup, sites, backups and restoring them, updates, virus scanning, fixity and troubleshooting. Until it is written, `README.md` has the commands in one long paragraph and `docs/DESKTOP.md` is the step-by-step guide for one Windows computer.
 
 Two things to know before anything else:
 
