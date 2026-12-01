@@ -45,6 +45,8 @@ import {
   terminalAsk,
   type Ask,
   type Database,
+  RESTORE_UNFINISHED_MESSAGE,
+  restoreUnfinished,
 } from "@oculus/db";
 import { backupBeforeUpdate, sameDatabase } from "./desktop-cli.js";
 import {
@@ -190,6 +192,10 @@ export async function runTwoStepReset(options: TwoStepResetOptions): Promise<num
     return 1;
   }
   try {
+    if (await restoreUnfinished(db).catch(() => false)) {
+      err(RESTORE_UNFINISHED_MESSAGE);
+      return 1;
+    }
     let lostFactors = 0;
     let lostPeople = 0;
     try {

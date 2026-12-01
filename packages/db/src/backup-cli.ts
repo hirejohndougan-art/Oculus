@@ -225,6 +225,11 @@ if (command !== undefined && import.meta.url === pathToFileURL(command).href) {
         "pg_restore has already committed, so the restore can't be undone; finishing the check of the restored database before exiting. Signal again to exit without the check.",
       );
     };
+    // A restore cut off here can't take its mark off the target (S-094a).
+    const markNote =
+      verb === "restore"
+        ? " The target database may be left marked as an unfinished restore: drop it and create a new empty one before restoring again."
+        : "";
     for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
       process.on(name, () => {
         if (finished) return;
@@ -233,7 +238,7 @@ if (command !== undefined && import.meta.url === pathToFileURL(command).href) {
         if (committed) {
           if (stopAsked) {
             console.error(
-              `Stopping at once (${name}): the backup was restored but NOT checked, and the sign-ins and password reset links it holds were NOT ended. Do not use the database: drop it and restore again.`,
+              `Stopping at once (${name}): the backup was restored but NOT checked, and the sign-ins and password reset links it holds were NOT ended. The database stays marked as an unfinished restore, and Oculus will not start on it: drop it and restore again.`,
             );
             process.exit(3);
           }
@@ -242,14 +247,14 @@ if (command !== undefined && import.meta.url === pathToFileURL(command).href) {
           return;
         }
         if (stopAsked) {
-          console.error(`Stopping at once (${name}).`);
+          console.error(`Stopping at once (${name}).${markNote}`);
           process.exit(1);
         }
         stopAsked = true;
         console.error(`Stopping (${name})...`);
         controller.abort();
         graceTimer = setTimeout(() => {
-          console.error("Stopping took too long; exiting.");
+          console.error(`Stopping took too long; exiting.${markNote}`);
           process.exit(1);
         }, grace);
         graceTimer.unref();

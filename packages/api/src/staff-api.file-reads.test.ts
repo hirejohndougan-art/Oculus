@@ -1037,9 +1037,12 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
         req.end();
       });
     // A paused client doesn't notice the server cutting it off; the
-    // server's log says so (by code only), as for one too slow.
-    const cutOff = () => serverLog.filter((l) => l.includes("file_stream_storage")).length;
+    // server's log says so (by code only), with its own event, not as a
+    // storage fault (S-094b).
+    const cutOff = () => serverLog.filter((l) => l.includes("file_stream_session")).length;
+    const faults = () => serverLog.filter((l) => l.includes("file_stream_storage")).length;
     const before = cutOff();
+    const faultsBefore = faults();
     const cut = await start(ending);
     const kept = await start(staying);
     expect([cut.status, kept.status]).toEqual([200, 200]);
@@ -1057,6 +1060,7 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
     expect(cutOff()).toBe(before + 1);
     await new Promise((r) => setTimeout(r, 1_000));
     expect(cutOff()).toBe(before + 1);
+    expect(faults()).toBe(faultsBefore);
     // The signed-out one ended short; the other one comes whole.
     expect(await cut.read()).toBeLessThan(body.length);
     expect(await kept.read()).toBe(body.length);

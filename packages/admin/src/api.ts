@@ -209,10 +209,13 @@ export function waitText(seconds: number): string {
 }
 
 export interface UploadOptions {
-  /** The record's version the upload starts from: `If-Match: "v<n>"` (none for a site's logo). */
+  /**
+   * The record's version the upload starts from: `If-Match: "v<n>"`. Left
+   * out where the route takes none (an accession's deed files, T-066a; a site's logo, T-079c).
+   */
   readonly ifMatch?: number;
-  /** The working site (`X-Oculus-Site`). */
-  readonly site: string;
+  /** The working site (`X-Oculus-Site`); left out for the organization's accessions. */
+  readonly site?: string;
   /** Called as bytes go out. */
   readonly onProgress?: (sent: number, total: number) => void;
   /** Aborting cancels the upload (`ApiError` with code `cancelled`). */
@@ -240,7 +243,7 @@ export function uploadFile<T>(path: string, file: File, options: UploadOptions):
     if (options.ifMatch !== undefined) {
       xhr.setRequestHeader("if-match", `"v${String(options.ifMatch)}"`);
     }
-    xhr.setRequestHeader("x-oculus-site", options.site);
+    if (options.site !== undefined) xhr.setRequestHeader("x-oculus-site", options.site);
     xhr.setRequestHeader("x-oculus-file-name", encodeURIComponent(file.name));
     const type = file.type.toLowerCase();
     if (SIMPLE_TYPE.test(type)) xhr.setRequestHeader("x-oculus-file-type", type);

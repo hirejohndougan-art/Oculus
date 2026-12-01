@@ -228,6 +228,31 @@ describe("Settings › ID numbers", () => {
     expect(puts[1]?.confirmPublished).toBeUndefined();
   });
 
+  it("says a change to a public type shows on the published records that carry its numbers (S-103a)", async () => {
+    server({
+      "PUT /api/identifier-types/box": [
+        409,
+        {
+          error: "confirmation_required",
+          issues: [
+            { path: ["confirmPublished"], code: "publishes_records", message: "x" },
+            { path: ["publishedRecords", "r1"], code: "published_record_affected", message: "x" },
+            { path: ["publishedRecords", "r2"], code: "published_record_affected", message: "x" },
+          ],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/identifier-types/box");
+    await user.type(await screen.findByRole("textbox", { name: /^Format/ }), "B-###");
+    await user.click(screen.getByRole("button", { name: "Save ID number type" }));
+    expect(
+      await screen.findByText(
+        "This change shows at once on 2 published records that carry numbers of this type.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("each time the server asks again, focus goes to what it now asks (Stage 2 review)", async () => {
     let calls = 0;
     const ask = (issue: Record<string, unknown>): Reply => [
