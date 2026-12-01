@@ -1,5 +1,5 @@
 -- A site's global blocks on its public pages (T-088f1, D-172). Numbered
--- 0166, reserved in docs/SPRINT.md.
+-- 0236, reserved in docs/SPRINT.md.
 --
 -- Global blocks live in the same pages document as the pages (0158's
 -- site_pages, `pages -> 'globals'`), drafted and published with them
