@@ -109,3 +109,49 @@ Format: `- [ ] <id> · <title> · branch · risky or not · merged by, batch · 
 - [ ] T-088j2 · News and events on the public host · autopilot/T-088j2 · risky · MT2, train-MT2-6 · never reviewed; news and events on the public host; migration 0114 is now 0242
 - [ ] T-088j3 · Events: importing another site's published events (D-028) · autopilot/T-088j3 · risky · MT2, train-MT2-6 · never reviewed; importing other sites' published events (the one cross-organization read: check it reads only what the other site publishes)
 - [ ] T-088j4 · News and events in the admin · autopilot/T-088j4 · not risky · MT2, train-MT2-6 · never reviewed; the News and Events tabs
+- [ ] S-069b1 · EAD import plan: the template checked once per plan · autopilot/S-069b1 · not risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-089b2 · IIIF routes: cancelling queued decodes, remembering failed renderings, caching headers for tiles, CORS on the redirect · autopilot/S-089b2 · risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-093 · Tests that decode real AC data in subsampled and progressive JPEGs at 1/8 · integrate-S-093 · not risky · MT1, train-MT1-5 · tests only; its light review and gate were done
+- [ ] T-074b1 · Large baseline JPEGs' thumbnails at 1/4 or 1/2 · autopilot/T-074b1 · risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-096b2 · Imported staff-only units: the mark in lists, and confirming without publishing · autopilot/S-096b2 · not risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-098b · Review queue: a Propose button in the editor, withdrawing one's own proposal, and "more than these" · autopilot/S-098b · not risky · MT1, train-MT1-5 · never reviewed; combined by hand in Frame.tsx and RecordEditor.tsx
+- [ ] S-071b · The organization's EAD settings and their use in every export · autopilot/S-071b · risky · MT1, train-MT1-5 · never reviewed (migration 0195)
+- [ ] S-071c · Admin: the EAD settings screen · autopilot/S-071c · not risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-097a · EAD import: what a unit costs, and a higher cap · autopilot/S-097a · risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-114 · Counters: the second step's address counter after right codes, and right site passwords that end unrecorded · autopilot/S-114 · not risky · MT1, train-MT1-5 · never reviewed
+- [ ] T-076a · Loans and condition checks: staff API routes · autopilot/T-076a · risky · MT1, train-MT1-6 · never reviewed
+- [ ] S-095a · Deed scans: the access check holds the accession, the panel's 403 and its choice of accession · autopilot/S-095a · risky · MT1, train-MT1-6 · never reviewed
+- [ ] S-095b1 · Deed scans attached and removed in the audit trail · autopilot/S-095b1 · risky · MT1, train-MT1-6 · never reviewed; its audit trail part wrapped in the paging by hand; accession_file_events has no (organization, time) index for it
+- [ ] S-095b2 · Deed changes in the audit trail · autopilot/S-095b2 · risky · MT1, train-MT1-6 · never reviewed; shares the cursor letter g with T-080f4's site access entries
+- [ ] S-095c · Removing a two-site accession's deed scan: a manager of either site may (John, 2026-11-30 17:43 CT) · autopilot/S-095c · not risky · MT1, train-MT1-6 · never reviewed
+- [ ] T-041g1 · Admin: the custom roles screen (list, make, change, delete) · autopilot/T-041g1 · risky · MT1, train-MT1-6 · never reviewed
+- [ ] T-041g2 · Custom role changes in the audit trail · autopilot/T-041g2 · risky · MT1, train-MT1-6 · never reviewed
+- [ ] T-041g3 · Custom roles: a lock when making one, and batched deletes · autopilot/T-041g3 · risky · MT1, train-MT1-6 · never reviewed
+- [ ] S-067 · Custom roles that manage people · autopilot/S-067 · risky · MT1, train-MT1-6 · never reviewed: custom roles that manage people (migration 0202, built as 0150)
+- [ ] T-073c3a · Accessions and donors: a thank-you letter and the printed accession register · autopilot/T-073c3a · risky · MT1, train-MT1-6 · never reviewed; merged as its own change only
+- [ ] T-084a2a · Site Design: taking the logo off asks first and carries its version; contrast refusals on their fields · autopilot/T-084a2a · risky · MT2, train-MT2-7 · never reviewed (W19's follow-up to T-084a's review): taking the logo off asks first and needs its version; contrast refusals on their fields. Train kept the draft reload (T-084b) beside its contrast note
+- [ ] T-084a2b1 · Site Design: focus kept when a control goes, a failed reload said, a waiting logo checked again, the theme's swatch, and the missing tests · autopilot/T-084a2b1 · not risky · MT2, train-MT2-7 · never reviewed: focus, a failed reload said, the logo checked again. Train made its reloads refetch the draft as well as the live settings, and moved two of its tests to the draft route
+- [ ] S-108 · Site logo follow-ups: a trail for description changes, and animated WebP · autopilot/S-108 · not risky · MT2, train-MT2-7 · never reviewed: a trail of a logo's descriptions and animated WebP; migration 0147 is now 0243. Its test now takes the logo off with its version (T-084a2a)
+- [ ] S-113 · Public pages: what a page costs, and the focus ring on the header · autopilot/S-113 · risky · MT2, train-MT2-7 · never reviewed: the site's look kept up to two seconds (OCULUS_PUBLIC_LOOK_CACHE_MS) and the header's and footer's focus rings. Train: its measure now counts the look's reads apart from the page and redirect lookups an unknown path also makes; its test palette names its own text on the accent (DEFAULT_LOOK is Reading Room's since T-081c)
+- [ ] T-077a · Theme contrast pairs for where inputs, the accent and focus rings are drawn · autopilot/T-077a · risky · MT2, train-MT2-7 · never reviewed: theme contrast pairs for inputs, the accent and focus rings (the starter themes' colours may need a design choice, per its line)
+- [ ] T-088d2 · Legal pages: starter wording · autopilot/T-088d2 · not risky · MT2, train-MT2-7 · docs only: docs/LEGAL_PAGES.md, a draft held for John and his attorney; nothing in the product offers it (D-170). Merged as a file only; whether to use it is John's
+- [ ] T-047b1 · Record types: the service operation and the staff API route · autopilot/T-047b1 · risky · MT1, train-MT1-7 · never reviewed
+- [ ] T-047b2 · Record types: the Settings screen · autopilot/T-047b2 · not risky · MT1, train-MT1-7 · never reviewed
+- [ ] S-103b · ID number and template screens: focus and "Saved." after a save, and errors by field · autopilot/S-103b · not risky · MT1, train-MT1-7 · never reviewed
+- [ ] S-103c · ID number and template screens: links to the records a change touches, the cached list, and renaming a much-used public type · autopilot/S-103c · not risky · MT1, train-MT1-7 · never reviewed
+- [ ] S-118 · A public ID number type that more published records carry than can be listed: confirm by count · autopilot/S-118 · not risky · MT1, train-MT1-7 · never reviewed
+- [ ] U-013a · Developer handbook: how Oculus is put together · autopilot/U-013a · not risky · MT1, train-MT1-7 · never reviewed
+- [ ] U-013b · Developer handbook: how to change Oculus · autopilot/U-013b · not risky · MT1, train-MT1-7 · never reviewed
+- [ ] U-011a · Staff guide: signing in, finding and cataloging records · autopilot/U-011a · not risky · MT1, train-MT1-7 · never reviewed
+- [ ] U-011b · Staff guide: publishing, review and history · autopilot/U-011b · not risky · MT1, train-MT1-7 · never reviewed
+- [ ] U-012a · Admin guide: the environment settings, rate limits and security settings · autopilot/U-012a · not risky · MT1, train-MT1-7 · never reviewed
+- [ ] T-069c · Deed templates: storage and service · port-deeds (from autopilot/T-069c) · risky · MT1, train-MT1-8 · never reviewed; carried over by hand (migration 0203, built as 0084); `holdsSomewhere` changed in the port to count custom roles; approving and retiring templates still checks only donor_relations or a system manager
+- [ ] T-069d · Deed templates: staff API routes · port-deeds (from autopilot/T-069d) · risky · MT1, train-MT1-8 · never reviewed; carried over by hand
+- [ ] T-069e · Deed templates: the builder screen · port-deeds (from autopilot/T-069e) · risky · MT1, train-MT1-8 · never reviewed; carried over by hand
+- [ ] T-069f · Deed templates: translations · port-deeds (from autopilot/T-069f) · risky · MT1, train-MT1-8 · never reviewed; carried over by hand (migration 0204, built as 0085)
+- [ ] T-067b · Online deed form: storage and service · port-deeds (from autopilot/T-067b) · risky · MT1, train-MT1-8 · never reviewed; carried over by hand (migration 0205, built as 0089): deed_submissions stores donors' names, signatures, IP and user agent; check the public reader has no privileges on them; `fillMergeFields` looks up inherited properties (`{{constructor}}`)
+- [ ] T-067c1 · Online deed form: the page without script · port-deeds (from autopilot/T-067c) · risky · MT1, train-MT1-8 · never reviewed; the public deed form, carried over by hand into the reviewed public pages: rate limits in memory per process; one seal may send more than one form?
+- [ ] T-067c2a · Online deed form: a drawn signature · port-deeds (from autopilot/T-067c2a) · risky · MT1, train-MT1-8 · never reviewed; the only public script (sign.js) and its CSP
+- [ ] T-067c2b · Online deed form: steps on small screens and the language choice · port-deeds (from autopilot/T-067c2b) · risky · MT1, train-MT1-8 · never reviewed; carried over by hand
+- [ ] T-067c2c1 · Online deed form files: storage and service · port-deeds (from autopilot/T-067c2c1) · risky · MT1, train-MT1-8 · never reviewed; public file uploads to a deed form (25 MB, types by sniffing, a seal younger than 15 s accepted for uploads, a seal holder may list and remove its form's files); migration 0206 (built as 0097) and the edit of 0232
+- [ ] T-067c2c2 · Online deed form files: the page and the upload route · port-deeds (from autopilot/T-067c2c2) · risky · MT1, train-MT1-8 · never reviewed; carried over by hand

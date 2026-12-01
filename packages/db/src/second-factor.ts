@@ -444,8 +444,23 @@ interface Who {
   readonly signIn?: true;
 }
 
+/**
+ * A counter with a wait (the person's or the address's) that an attempt was
+ * counted on (S-114): the time the attempt stamped on it and the time it
+ * held before, in milliseconds by the database's clock, so the attempt can
+ * be taken off again without leaving its time behind (as accounts.ts's
+ * `giveBack` does for sign-in, D-068's amendment).
+ */
+interface Stamp {
+  readonly key: string;
+  readonly stampedAt: number;
+  readonly previousAt: number | null;
+}
+
 interface Counted {
   readonly keys: readonly string[];
+  /** What the attempt stamped on its `user:` and `source:` counters (S-114). */
+  readonly stamps: readonly Stamp[];
   readonly sessionFailures: number;
   /** The person's unexplained wrong-code counter (S-045), always locked; never a wait. */
   readonly wrongKey: string;
@@ -538,6 +553,7 @@ async function takeCodeAttempt(
       const now = clock[0]?.now_ms;
       if (now === undefined) throw new Error("The database gave no time.");
       const decisions: { key: string; next: number | ThrottleDecision }[] = [];
+      const stamps: Stamp[] = [];
       let wait = 0;
       let sessionFailures = 0;
       let unexplained = 0;
@@ -567,6 +583,13 @@ async function takeCodeAttempt(
           now,
         );
         if (!d.allowed) wait = Math.max(wait, d.retryAfterSeconds);
+        else {
+          stamps.push({
+            key: row.key,
+            stampedAt: now,
+            previousAt: row.last_ms,
+          });
+        }
         decisions.push({ key: row.key, next: d });
       }
       if (wait > 0) return { allowed: false, retryAfterSeconds: wait };
@@ -672,6 +695,7 @@ async function takeCodeAttempt(
       return {
         allowed: true,
         keys,
+        stamps,
         sessionFailures,
         wrongKey,
         signInSessionKey,
@@ -747,12 +771,38 @@ async function clearCodeAttempts(db: Queryable, counted: Counted): Promise<void>
       WHERE key = ANY(${personal}::text[]) ORDER BY key FOR UPDATE
     )
     DELETE FROM public.second_step_throttles t USING locked WHERE t.key = locked.key`);
+  await takeOff(db, sources, counted);
+}
+
+/**
+ * Takes the attempt off `keys` (locked in key order first, S-054a, as
+ * takeCodeAttempt locks them): one failure fewer, and, on a counter the
+ * attempt stamped, the time it held before, unless a later attempt has
+ * stamped it since (S-114). Without the time, an address many people sign
+ * in from, once past its free failures, would keep its wait and its hour
+ * going for as long as right codes kept arriving. A session's counter has
+ * no wait and keeps its time.
+ */
+async function takeOff(db: Queryable, keys: readonly string[], counted: Counted): Promise<void> {
+  const stamps = counted.stamps.filter((s) => keys.includes(s.key));
   await db.execute(sql`
     WITH locked AS (
       SELECT key FROM public.second_step_throttles
-      WHERE key = ANY(${sources}::text[]) ORDER BY key FOR UPDATE
+      WHERE key = ANY(${[...keys]}::text[]) ORDER BY key FOR UPDATE
+    ), stamps AS (
+      SELECT * FROM unnest(
+        ${stamps.map((s) => s.key)}::text[],
+        ${stamps.map((s) => s.stampedAt)}::float8[],
+        ${stamps.map((s) => s.previousAt)}::float8[]
+      ) AS s (key, stamped_ms, previous_ms)
     )
-    UPDATE public.second_step_throttles t SET failures = greatest(t.failures - 1, 0)
+    UPDATE public.second_step_throttles t
+    SET failures = greatest(t.failures - 1, 0),
+        last_failure_at = CASE
+          WHEN t.last_failure_at = (SELECT to_timestamp(s.stamped_ms / 1000) FROM stamps s
+                                    WHERE s.key = t.key)
+            THEN (SELECT to_timestamp(s.previous_ms / 1000) FROM stamps s WHERE s.key = t.key)
+          ELSE t.last_failure_at END
     FROM locked WHERE t.key = locked.key`);
 }
 
@@ -765,14 +815,7 @@ async function clearCodeAttempts(db: Queryable, counted: Counted): Promise<void>
  */
 async function giveBackCodeAttempt(db: Queryable, counted: Counted): Promise<void> {
   await dropCodeCheck(db, counted);
-  // Locked in key order first (S-054a), as takeCodeAttempt locks them.
-  await db.execute(sql`
-    WITH locked AS (
-      SELECT key FROM public.second_step_throttles
-      WHERE key = ANY(${counted.keys}::text[]) ORDER BY key FOR UPDATE
-    )
-    UPDATE public.second_step_throttles t SET failures = greatest(t.failures - 1, 0)
-    FROM locked WHERE t.key = locked.key`);
+  await takeOff(db, counted.keys, counted);
 }
 
 /**
@@ -946,6 +989,7 @@ async function checkCode(
       ok: true,
       pass: verified.pass,
       keys: attempt.keys,
+      stamps: attempt.stamps,
       sessionFailures: attempt.sessionFailures,
       wrongKey: attempt.wrongKey,
       signInSessionKey: attempt.signInSessionKey,

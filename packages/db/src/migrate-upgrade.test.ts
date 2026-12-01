@@ -75,12 +75,25 @@ const COVERED = [
   // public_search_documents. That table is newer than the seed (0154): its
   // rows are written and upgraded by a test of their own below.
   "0155_public_search_facets.sql",
+  // 0195 (S-071b, W18) adds the EAD settings to organizations (the seed's
+  // organization): none set, at version 0.
+  "0195_ead_settings.sql",
   // 0200 (S-074; built as 0088) adds ead_imports.scan and scanned_at. That
   // table is newer than the seed (0127): its rows are written and upgraded
   // by a test of their own below.
   "0200_ead_import_scans.sql",
   // 0201 (S-075; built as 0090) adds ead_imports.in_store: the same test.
   "0201_ead_originals_in_store.sql",
+  // 0202 (S-067, W8; built as 0150) lets a custom role hold site.people: custom_roles'
+  // permissions check is dropped and added again, wider. custom_roles is
+  // newer than the seed (0143): its rows are written and upgraded by a test
+  // of their own below.
+  "0202_custom_roles_manage_people.sql",
+  // 0204 (T-069f; built as 0085) adds deed_templates.family_id and language,
+  // filled for templates already made. deed_templates is newer than the
+  // seed (0203): its rows are written and upgraded by a test of their own
+  // below.
+  "0204_deed_template_translations.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -348,6 +361,14 @@ describe("upgrading a database that holds data", () => {
                approval_changed_at::text AS at
         FROM public.organizations WHERE id = ${seeded.org}::uuid`),
     ).toEqual([{ on: false, by: null, at: null }]);
+    // …and (0195) no EAD settings, at version 0, changed by no one.
+    expect(
+      await db.rows(sql`
+        SELECT ead_agency_code AS agency, ead_country_code AS country, ead_agency_name AS name,
+               ead_language_name AS language, ead_settings_version AS version,
+               ead_settings_changed_by::text AS by
+        FROM public.organizations WHERE id = ${seeded.org}::uuid`),
+    ).toEqual([{ agency: null, country: null, name: null, language: null, version: 0, by: null }]);
     // …with 0050's new counts at zero.
     expect(
       await db.rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM public.second_step_throttles
@@ -549,6 +570,113 @@ describe("upgrading a database that holds data", () => {
       db.execute(sql`UPDATE public.record_versions SET identifiers = NULL
         WHERE organization_id = ${org}::uuid`),
     ).rejects.toThrow();
+  });
+
+  it("keeps custom roles through 0202, which then may manage people", async () => {
+    const { db, url } = await migratedTo("0202");
+    const org = randomUUID();
+    const user = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${user}::uuid, 'upgrader@example.test', 'Upgrader', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+        VALUES (${org}::uuid, 'describer', 'Describer', ARRAY['records.view', 'records.edit'],
+                ${user}::uuid)`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(c) AS row FROM public.custom_roles c WHERE organization_id = ${org}::uuid`);
+    const before = await rows();
+    const coordinator = sql`
+      INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+      VALUES (${org}::uuid, 'coordinator', 'Coordinator', ARRAY['records.view', 'site.people'],
+              ${user}::uuid)`;
+    await expect(db.execute(coordinator)).rejects.toThrow();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0202_custom_roles_manage_people.sql");
+    expect(await rows()).toEqual(before);
+    await db.execute(coordinator);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+  });
+
+  it("keeps deed templates through 0204, each a family of one in its current version's language", async () => {
+    const { db, url } = await migratedTo("0204");
+    const org = randomUUID();
+    const user = randomUUID();
+    const draft = randomUUID();
+    const retired = randomUUID();
+    const definition = (language: string) =>
+      JSON.stringify({ format: "oculus-deed-template", language, title: "A deed" });
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${user}::uuid, 'upgrader@example.test', 'Upgrader', ${PLACEHOLDER_HASH}, true, true)`);
+      // A draft at version 1 in English; a template approved at version 1,
+      // saved again in Spanish and then retired.
+      await q.execute(sql`
+        INSERT INTO public.deed_templates
+          (organization_id, id, status, current_version, approved_version, created_by)
+        VALUES (${org}::uuid, ${draft}::uuid, 'draft', 1, NULL, ${user}::uuid),
+               (${org}::uuid, ${retired}::uuid, 'retired', 2, 1, ${user}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.deed_template_versions
+          (organization_id, template_id, version, definition, saved_by)
+        VALUES (${org}::uuid, ${draft}::uuid, 1, ${definition("en")}::jsonb, ${user}::uuid),
+               (${org}::uuid, ${retired}::uuid, 1, ${definition("en")}::jsonb, ${user}::uuid),
+               (${org}::uuid, ${retired}::uuid, 2, ${definition("es")}::jsonb, ${user}::uuid)`);
+    });
+    const rows = () =>
+      db.rows<{ id: string; row: Record<string, unknown> }>(sql`
+        SELECT id::text AS id, to_jsonb(t) AS row FROM public.deed_templates t
+        WHERE organization_id = ${org}::uuid ORDER BY id`);
+    const before = await rows();
+    expect(before).toHaveLength(2);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0204_deed_template_translations.sql");
+    const after = await rows();
+    // Nothing else changed; each is its own family, in its current version's language.
+    expect(
+      after.map(({ id, row }) => {
+        const { family_id: family, language, ...rest } = row;
+        return { id, rest, family, language };
+      }),
+    ).toEqual(
+      before.map(({ id, row }) => ({
+        id,
+        rest: row,
+        family: id,
+        language: id === retired ? "es" : "en",
+      })),
+    );
+    // The change check is on again, firing always: the retired one stays as it is.
+    expect(
+      await db.rows(sql`SELECT tgenabled::text AS mode FROM pg_catalog.pg_trigger
+        WHERE tgname = 'deed_templates_check_change'`),
+    ).toEqual([{ mode: "A" }]);
+    await expect(
+      db.execute(sql`UPDATE public.deed_templates SET changed_at = now()
+        WHERE organization_id = ${org}::uuid AND id = ${retired}::uuid`),
+    ).rejects.toThrow();
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
   });
 
   it("keeps scan results and their events through 0142's new columns and checks", async () => {

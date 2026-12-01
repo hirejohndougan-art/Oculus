@@ -188,6 +188,22 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_LOGO_TABLE_PRIVILEGES,
   // A site's own media (T-088e1, D-171): added, described, removed; its log append-only.
   ...SITE_MEDIA_TABLE_PRIVILEGES,
+  // Deed of gift templates (T-069c, D-145): made and moved along (UPDATE
+  // also for their row lock), versions and events only ever added, a
+  // site's offered set replaced (DELETE then INSERT).
+  deed_templates: ["INSERT", "UPDATE"],
+  deed_template_versions: ["INSERT"],
+  deed_template_events: ["INSERT"],
+  deed_template_sites: ["INSERT", "DELETE"],
+  // Signed deed forms (T-067b, D-151): stored, then reviewed once; never
+  // deleted, and what was signed never changed (0205's trigger).
+  deed_submissions: ["INSERT", "UPDATE"],
+  // Photos and files sent with the online deed form (T-067c2c1, D-158): held
+  // for their form, joined to the signed form once (UPDATE), or deleted
+  // when their form expired unsent (0206's trigger keeps joined ones); the
+  // log append-only.
+  deed_form_files: ["INSERT", "UPDATE", "DELETE"],
+  deed_form_file_events: ["INSERT"],
 });
 
 /**

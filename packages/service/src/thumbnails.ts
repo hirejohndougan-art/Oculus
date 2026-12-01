@@ -119,7 +119,13 @@ export interface ThumbnailRenderer {
    * Renders a region of the file scaled to an exact size (IIIF, T-058c2),
    * in the same decoder processes, queue, limits and memory cap.
    */
-  renderRegion?(format: string, source: ThumbnailSource, region: RegionJob): Promise<RenderResult>;
+  renderRegion?(
+    format: string,
+    source: ThumbnailSource,
+    region: RegionJob,
+    /** Aborted while the job still waits: it leaves the queue, answered `busy` (S-089b2). */
+    signal?: AbortSignal,
+  ): Promise<RenderResult>;
   /** How many decoder processes it has started (one a job, two for a job killed once). */
   processesStarted(): number;
   /** Kills the decoder process; jobs still waiting are answered `busy`. */
@@ -411,16 +417,30 @@ export function createThumbnailRenderer(options: ThumbnailRendererOptions = {}):
       format: string,
       source: ThumbnailSource,
       region: RegionJob,
+      signal?: AbortSignal,
     ): Promise<RenderResult> {
-      if (closed || queue.length >= maxQueued || now() < pausedUntil) {
+      if (closed || queue.length >= maxQueued || now() < pausedUntil || signal?.aborted === true) {
         return Promise.resolve({ ok: false, code: "busy" } as const);
       }
       return new Promise<RenderResult>((resolve) => {
-        queue.push({
+        const pending: Pending = {
           job: { id: nextId++, format, box: 0, region: Object.freeze({ ...region }) },
           source,
-          done: resolve,
-        });
+          done: (result) => {
+            signal?.removeEventListener("abort", leave);
+            resolve(result);
+          },
+        };
+        // Its client gone before the job started: out of the queue, so the
+        // decoder never spends its time on it (a started job runs on).
+        function leave(): void {
+          const at = queue.indexOf(pending);
+          if (at < 0) return;
+          queue.splice(at, 1);
+          pending.done({ ok: false, code: "busy" });
+        }
+        signal?.addEventListener("abort", leave, { once: true });
+        queue.push(pending);
         next();
       });
     },

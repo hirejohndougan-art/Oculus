@@ -439,6 +439,72 @@ describe("the audit trail", () => {
     expect(screen.getByText("Entered the password of Invented archive site")).toBeTruthy();
   });
 
+  it("says in words when a custom role was made, changed or deleted (T-041g2)", async () => {
+    const role = {
+      type: "custom_role",
+      actor: "user:y",
+      actorName: "Root Invented",
+      roleKey: "describer",
+    };
+    fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/people": [200, { people: [person()], truncated: false, rights: SYSTEM }],
+      "GET /api/audit?limit=1": [200, { entries: [], next: null }],
+      "GET /api/audit?limit=50": [
+        200,
+        {
+          entries: [
+            {
+              ...role,
+              at: "2026-11-30T12:00:00.000Z",
+              eventId: GRANT,
+              kind: "role_deleted",
+              label: "Describer, senior",
+              permissions: ["records.view", "records.edit"],
+              grants: 2,
+              movedTo: "cataloger",
+            },
+            {
+              ...role,
+              at: "2026-11-30T11:00:00.000Z",
+              eventId: PERSON,
+              kind: "role_changed",
+              label: "Describer, senior",
+              permissions: ["records.view", "records.edit"],
+              grants: 1,
+              movedTo: null,
+            },
+            {
+              ...role,
+              at: "2026-11-30T10:00:00.000Z",
+              eventId: SITE_1,
+              kind: "role_created",
+              label: "Describer",
+              permissions: ["records.view"],
+              grants: 0,
+              movedTo: null,
+            },
+          ],
+          next: null,
+        },
+      ],
+    });
+    renderAt("/audit");
+    expect(
+      await screen.findByText(
+        "Deleted the role “Describer, senior”; moved 2 grants of it to the role Cataloger",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Changed the role “Describer, senior” (held through 1 grant)"),
+    ).toBeTruthy();
+    expect(screen.getByText("Made the role “Describer” (nobody held it)")).toBeTruthy();
+    // The permissions in the admin's own words, never their codes.
+    expect(screen.getByText("It allows: See records")).toBeTruthy();
+    expect(screen.getAllByText(/^It allow(s|ed): See records, /)).toHaveLength(2);
+    expect(screen.queryByText(/records\.view/)).toBeNull();
+  });
+
   it("shows installs and rollbacks of Oculus and purge steps, from the admin and the command line", async () => {
     fakeServer({
       "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
@@ -581,6 +647,64 @@ describe("the audit trail", () => {
               number: "2026.014",
             },
             {
+              type: "deed_scan",
+              at: "2026-11-25T05:30:00.000Z",
+              ...by,
+              eventId: id(13),
+              kind: "removed",
+              accessionId: id(5),
+              number: "2026.014",
+              fileId: id(14),
+              bytes: 20480,
+            },
+            {
+              type: "deed",
+              at: "2026-11-25T05:28:00.000Z",
+              ...by,
+              eventId: id(21),
+              accessionId: id(5),
+              version: 3,
+              number: "2026.014",
+              from: "sent",
+              to: "signed",
+              signedOn: "2026-11-20",
+            },
+            {
+              type: "deed",
+              at: "2026-11-25T05:26:00.000Z",
+              ...by,
+              eventId: id(22),
+              accessionId: id(5),
+              version: 4,
+              number: "2026.014",
+              from: "signed",
+              to: "signed",
+              signedOn: "2026-11-21",
+            },
+            {
+              type: "deed",
+              at: "2026-11-25T05:24:00.000Z",
+              ...by,
+              eventId: id(23),
+              accessionId: id(5),
+              version: 1,
+              number: null,
+              from: null,
+              to: "not_needed",
+              signedOn: null,
+            },
+            {
+              type: "deed_scan",
+              at: "2026-11-25T05:20:00.000Z",
+              ...by,
+              eventId: id(15),
+              kind: "attached",
+              accessionId: id(16),
+              number: null,
+              fileId: id(17),
+              bytes: 100,
+            },
+            {
               type: "share",
               at: "2026-11-25T05:00:00.000Z",
               actor: "automatic",
@@ -673,6 +797,19 @@ describe("the audit trail", () => {
     expect(screen.getByText("Removed a file from “Invented quilt” (2 KB)")).toBeTruthy();
     expect(screen.getByText("Moved “Invented quilt” to “Shelf A”")).toBeTruthy();
     expect(screen.getByText("Saved accession 2026.014 (version 2)")).toBeTruthy();
+    expect(screen.getByText("Removed a deed scan from accession 2026.014 (20 KB)")).toBeTruthy();
+    expect(screen.getByText("Attached a deed scan to an accession (1 KB)")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Marked the deed of gift for accession 2026.014 signed (signed on 2026-11-20; it was sent to the donor)",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Changed the signing day of the deed of gift for accession 2026.014 (signed on 2026-11-21)",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Marked the deed of gift for an accession not needed")).toBeTruthy();
     expect(screen.getByText("Ended the share (record deleted) of a deleted record")).toBeTruthy();
     expect(screen.getByText("Installed the theme “Invented Reading Room”")).toBeTruthy();
     expect(

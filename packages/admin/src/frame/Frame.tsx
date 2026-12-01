@@ -29,7 +29,7 @@ import { ViewPublicSite } from "./ViewPublicSite";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { KeptPromptPlace } from "./kept";
 import { usePublicAccess } from "../sitesettings/SiteSettings";
-import { useSiteAbilities } from "../records/queries";
+import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
@@ -100,6 +100,7 @@ export function Frame() {
   // Where a kept screen's own question shows while the screen is hidden.
   const [promptPlace, setPromptPlace] = useState<HTMLElement | null>(null);
   const abilities = useSiteAbilities(locked === false ? here?.siteId : undefined);
+  const approval = useApprovalStep();
   // The Site settings link for those who may change them (T-080f4): the
   // server answers the site's public access only to them.
   const siteSettings = usePublicAccess(locked === false ? here?.siteId : undefined);
@@ -274,7 +275,11 @@ export function Frame() {
                 </NavLink>
               </li>
             ) : null}
-            {abilities.data?.review === true ? (
+            {/* People who may publish; and, while changes of published records are
+                reviewed, people who catalog here: their own proposed changes wait
+                on that page, where they can withdraw one (S-098b). */}
+            {abilities.data?.review === true ||
+            (approval.data?.required === true && (abilities.data?.createKinds.length ?? 0) > 0) ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/review`}>
                   Waiting for review

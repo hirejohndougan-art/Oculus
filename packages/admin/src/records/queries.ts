@@ -4,7 +4,7 @@
  * `X-Oculus-Site` (D-079). Record content lives only in the Query cache, in
  * memory, never in storage; signing out clears it.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { useMe } from "../frame/useMe";
 import type {
@@ -185,17 +185,59 @@ export interface Proposal {
   readonly siteId: string | null;
   readonly baseVersion: number;
   readonly reason: string | null;
+  /** Who proposed it (a user ID): that person may withdraw it (S-098b). */
+  readonly proposedBy?: string;
   readonly proposedAt: string;
   readonly state: string;
 }
 
 export const proposalsKey = ["proposals"] as const;
 
-/** The changes waiting for approval that the person may see (T-049). */
+/**
+ * The changes waiting for approval that the person may see (T-049), oldest
+ * first, a page at a time (S-098b; S-086's paging): `next` names the page
+ * after, and `fetchNextPage` reads it. Reading the list again reads every
+ * page already shown.
+ */
 export function useProposals(siteId: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: proposalsKey,
-    queryFn: () => api<{ changes: Proposal[] }>("/api/proposals", { site: siteId }),
+    queryFn: ({ pageParam }) =>
+      api<{ changes: Proposal[]; next?: string | null }>(
+        `/api/proposals${pageParam === "" ? "" : `?after=${encodeURIComponent(pageParam)}`}`,
+        { site: siteId },
+      ),
+    initialPageParam: "",
+    getNextPageParam: (last) =>
+      typeof last.next === "string" && last.next !== "" ? last.next : undefined,
+  });
+}
+
+/** Withdraws one's own waiting change (the server checks it is the proposer's). */
+export function withdrawProposal(siteId: string, changeId: string) {
+  return api<{ change: Proposal }>(`/api/proposals/${encodeURIComponent(changeId)}/withdraw`, {
+    site: siteId,
+    method: "POST",
+  });
+}
+
+/**
+ * Proposes an edit of a published record for review (T-035b2, D-140): the
+ * record as `PUT /api/records/:id` takes it, from the version it started at.
+ */
+export function proposeChange(
+  siteId: string,
+  recordId: string,
+  record: unknown,
+  version: number,
+  reason: string,
+) {
+  const trimmed = reason.trim();
+  return api<{ change: Proposal }>(`/api/records/${encodeURIComponent(recordId)}/proposals`, {
+    site: siteId,
+    method: "POST",
+    body: trimmed === "" ? { record } : { record, reason: trimmed },
+    ifMatch: version,
   });
 }
 

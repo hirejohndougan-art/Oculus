@@ -221,9 +221,11 @@ export type {
 } from "./vocabularies.js";
 export {
   listTemplates,
+  readRecordsOfRecordType,
   readRecordsUsingTemplate,
   publishedAmong,
   publishedHoldingType,
+  countPublishedHoldingType,
   lockIdentifierType,
   identifierKeyInUse,
   organizationSiteIds,
@@ -296,6 +298,8 @@ export {
   insertRoleAssignment,
   readRoleAssignment,
   deleteRoleAssignment,
+  moveRoleAssignments,
+  ROLE_MOVE_BATCH,
   listRoleAssignments,
   isAssignmentCursor,
   MAX_ASSIGNMENT_PAGE,
@@ -694,6 +698,8 @@ export {
 } from "./access-holds.js";
 export { approvalRequired, readApprovalStep, writeApprovalStep } from "./approval-step.js";
 export type { ApprovalStep } from "./approval-step.js";
+export { readEadSettings, writeEadSettings } from "./ead-settings.js";
+export type { StoredEadSettings } from "./ead-settings.js";
 export {
   listThemes,
   readTheme,
@@ -753,11 +759,13 @@ export {
   insertSiteLogo,
   insertSiteLogoEvent,
   isLogoDescription,
+  listSiteLogoDescriptions,
+  MAX_LOGO_DESCRIPTIONS,
   nextSiteLogoVersion,
   readSiteLogo,
   updateSiteLogoDescription,
 } from "./site-logos.js";
-export type { SiteLogo } from "./site-logos.js";
+export type { SiteLogo, SiteLogoDescription } from "./site-logos.js";
 
 export {
   MAX_PUBLIC_FINDING_AID_UNITS,
@@ -776,6 +784,9 @@ export {
   readEadImportContent,
   readEadImportTop,
   staffOnlyReviewPending,
+  staffOnlyMarks,
+  MAX_STAFF_ONLY_MARKS,
+  type StaffOnlyMark,
   underUnconfirmedStaffOnly,
 } from "./ead-imports.js";
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
@@ -865,6 +876,48 @@ export {
   updateSiteMediaDescription,
   type SiteMedia,
 } from "./site-media.js";
+export {
+  listDeedTemplates,
+  readDeedTemplateRow,
+  readDeedTemplateVersion,
+  insertDeedTemplate,
+  saveDeedTemplateVersion,
+  changeDeedTemplateStatus,
+  readSiteDeedTemplates,
+  replaceSiteDeedTemplates,
+  listDeedTemplateFamily,
+} from "./deed-templates.js";
+export type { StoredDeedTemplate, DeedTemplateStatus } from "./deed-templates.js";
+export {
+  readDeedFormSource,
+  listDeedFormLanguages,
+  deedSigningTime,
+  insertDeedSubmission,
+  listDeedSubmissions,
+  readDeedSubmission,
+  reviewDeedSubmissionRow,
+  accessionOfOrganization,
+} from "./deed-submissions.js";
+export type {
+  DeedFormLanguage,
+  StoredDeedSubmission,
+  DeedSubmissionState,
+  DeedFormSource,
+} from "./deed-submissions.js";
+export {
+  DEED_FORM_FILE_MAX_BYTES,
+  DEED_FORM_FILE_TYPES,
+  deleteHeldDeedFormFile,
+  insertDeedFormFile,
+  insertDeedFormFileEvent,
+  isFormKey,
+  joinDeedFormFiles,
+  listExpiredDeedFormFiles,
+  listHeldDeedFormFiles,
+  listSubmissionFiles,
+  submissionFileById,
+} from "./deed-form-files.js";
+export type { DeedFormFile, NewDeedFormFile } from "./deed-form-files.js";
 export {
   MAX_REDIRECT_PAGE,
   SITE_REDIRECT_TABLE_PRIVILEGES,

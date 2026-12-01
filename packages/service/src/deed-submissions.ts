@@ -1,0 +1,488 @@
+/**
+ * Signed deed forms through the service (T-067b, D-151, on D-150; core:
+ * deed-submissions.ts; storage: migration 0205).
+ *
+ * **Taking a form** (`submitDeedForm`) is the public form's (T-067c), run
+ * as the job `system:deed-form`, never by a signed-in person: the template
+ * must be approved and offered on the site (itself or a member of its
+ * family, D-146), its approved version is the one checked and stored, the
+ * answers pass core's `validateDeedAnswers`, and the record keeps D-150's
+ * proof: the merge fields as filled in, the consent wording agreed to, the
+ * database's time, the client address and user agent, and the digest. The
+ * reply holds only the submission's ID, digest and time: nothing a donor
+ * typed is echoed by the service.
+ *
+ * **Staff** with `donors.view` (a whole-catalog grant on any site, as
+ * accessions, D-114) list and read submissions; with `donors.edit` they
+ * review each once: `reviewed` with the accession it belongs to, or
+ * `rejected`. Answers linked to accession fields (D-139) are shown to staff
+ * with the submission; nothing is written into an accession or an agent
+ * record here. Another organization's submission answers like a missing one.
+ */
+import {
+  deedSubmissionDigest,
+  grantPermissions,
+  issue,
+  newRecordId,
+  validateDeedAnswers,
+  validateDeedTemplate,
+  type Access,
+  type DeedAnswers,
+  type DeedTemplate,
+  type OrganizationId,
+  type RolePermission,
+  type UserId,
+} from "@oculus/core";
+import {
+  accessionOfOrganization,
+  deedSigningTime,
+  insertDeedSubmission,
+  isFormKey,
+  joinDeedFormFiles,
+  listDeedFormLanguages,
+  listDeedSubmissions,
+  listHeldDeedFormFiles,
+  lockOrganizationFiles,
+  readDeedFormSource,
+  readDeedSubmission,
+  readDeedTemplateVersion,
+  reviewDeedSubmissionRow,
+  type DeedSubmissionState,
+  type Queryable,
+} from "@oculus/db";
+import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { hasOnly, own, type Runner } from "./admin.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
+
+/** The job the public deed form runs as (D-063's `system:` actors). */
+export const DEED_FORM_ACTOR = "system:deed-form";
+
+export interface DeedSubmissionSummary {
+  readonly id: string;
+  readonly siteId: string;
+  readonly templateId: string;
+  readonly templateVersion: number;
+  readonly signedAt: string;
+  readonly state: DeedSubmissionState;
+  readonly accessionId: string | null;
+  /** The donor's name as they gave it (the answer linked to donor.name). */
+  readonly donorName: string;
+}
+
+export interface DeedSubmissionView extends DeedSubmissionSummary {
+  readonly template: DeedTemplate | null;
+  readonly merged: Readonly<Record<string, string>>;
+  readonly answers: DeedAnswers;
+  readonly consentText: string;
+  readonly clientAddress: string | null;
+  readonly userAgent: string | null;
+  readonly digest: string;
+  /** The digest worked out again from what is stored: false means the record was changed. */
+  readonly digestMatches: boolean;
+  /** Answers linked to accession and donor fields (D-139), for staff to apply after review. */
+  readonly linked: Readonly<Record<string, unknown>>;
+}
+
+/** What the public form page shows (T-067c1): the approved wording, and the names it fills in. */
+export interface DeedFormView {
+  readonly templateId: string;
+  readonly approvedVersion: number;
+  readonly template: DeedTemplate;
+  readonly organizationName: string;
+  readonly siteName: string;
+  /**
+   * The languages the form is offered in here (T-067c2b, D-146): the family's
+   * approved, online members, itself included, by language tag.
+   */
+  readonly languages: readonly { readonly templateId: string; readonly language: string }[];
+}
+
+export interface DeedSubmissionOperations {
+  /**
+   * The form a site offers, for its public page (as `system:deed-form`): the
+   * approved version of an approved, offered, online template; anything
+   * else `unknown_deed_template`, like a missing one (D-133).
+   */
+  deedFormForSite(
+    context: unknown,
+    siteId: unknown,
+    templateId: unknown,
+  ): Promise<ServiceResult<DeedFormView>>;
+  /** The public form's submit (as `system:deed-form`). */
+  submitDeedForm(
+    context: unknown,
+    input: unknown,
+  ): Promise<
+    ServiceResult<{ readonly id: string; readonly digest: string; readonly signedAt: string }>
+  >;
+  listDeedSubmissions(context: unknown): Promise<ServiceResult<readonly DeedSubmissionSummary[]>>;
+  readDeedSubmission(
+    context: unknown,
+    submissionId: unknown,
+  ): Promise<ServiceResult<DeedSubmissionView>>;
+  /** `{ state: "reviewed", accessionId }` or `{ state: "rejected" }`, once. */
+  reviewDeedSubmission(
+    context: unknown,
+    submissionId: unknown,
+    review: unknown,
+  ): Promise<ServiceResult<DeedSubmissionView>>;
+}
+
+type Refusal = ServiceRefusal;
+
+function refusal(path: (string | number)[], code: string, message: string): Refusal {
+  return { ok: false, issues: [issue(path, code, message)] };
+}
+
+const NOT_PERMITTED = (): Refusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+const UNKNOWN = (): Refusal =>
+  refusal(["submissionId"], "unknown_deed_submission", "There is no such signed form here.");
+const NOT_OFFERED = (): Refusal =>
+  refusal(["templateId"], "unknown_deed_template", "This form isn't offered here.");
+
+function holdsSomewhere(access: Access, permission: RolePermission): boolean {
+  if (access.systemManager) return true;
+  // A built-in or custom role's permissions (custom roles came after T-067b).
+  return access.grants.some((g) => g.scope === null && grantPermissions(g).includes(permission));
+}
+
+/** `{{field}}`s filled from `merged` (unknown or empty ones as nothing). */
+export function fillMergeFields(text: string, merged: Readonly<Record<string, string>>): string {
+  return text.replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (_m, field: string) => merged[field] ?? "");
+}
+
+/** The answers to blocks linked to an accession or donor field, by field. */
+function linkedAnswers(template: DeedTemplate, answers: DeedAnswers): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const block of template.sections.flatMap((s) => s.blocks)) {
+    if (block.linkTo !== undefined && answers[block.id] !== undefined)
+      out[block.linkTo] = answers[block.id];
+  }
+  return out;
+}
+
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations {
+  async function staff(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    permission: RolePermission,
+  ): Promise<{ ok: true; userId: UserId } | Refusal> {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    if (!holdsSomewhere(access.value, permission)) return NOT_PERMITTED();
+    return { ok: true, userId: access.userId };
+  }
+
+  async function view(
+    tx: Queryable,
+    org: OrganizationId,
+    id: string,
+  ): Promise<{ ok: true; value: DeedSubmissionView } | Refusal> {
+    const row = await readDeedSubmission(tx, org, id);
+    if (row === undefined) return UNKNOWN();
+    const checked = validateDeedTemplate(
+      await readDeedTemplateVersion(tx, org, row.templateId, row.templateVersion),
+    );
+    const template = checked.ok ? checked.value : null;
+    const merged = (row.merged ?? {}) as Record<string, string>;
+    const answers = (row.answers ?? {}) as DeedAnswers;
+    const digestMatches =
+      template !== null &&
+      deedSubmissionDigest({
+        organizationId: org,
+        templateId: row.templateId,
+        templateVersion: row.templateVersion,
+        template,
+        merged,
+        answers,
+        consentText: row.consentText,
+        signedAt: row.signedAt,
+      }) === row.digest;
+    return {
+      ok: true,
+      value: Object.freeze({
+        id: row.id,
+        siteId: row.siteId,
+        templateId: row.templateId,
+        templateVersion: row.templateVersion,
+        signedAt: row.signedAt,
+        state: row.state,
+        accessionId: row.accessionId,
+        donorName: textOf(merged["donor.name"]),
+        template,
+        merged,
+        answers,
+        consentText: row.consentText,
+        clientAddress: row.clientAddress,
+        userAgent: row.userAgent,
+        digest: row.digest,
+        digestMatches,
+        linked: template === null ? {} : linkedAnswers(template, answers),
+      }),
+    };
+  }
+
+  return {
+    deedFormForSite(context, siteId, templateId) {
+      return run("deedFormForSite", context, async (tx, who) => {
+        if (who.actor !== DEED_FORM_ACTOR) return NOT_PERMITTED();
+        if (typeof siteId !== "string" || typeof templateId !== "string") return NOT_OFFERED();
+        const source = await readDeedFormSource(
+          tx,
+          who.organizationId,
+          siteId as never,
+          templateId,
+        );
+        if (source === undefined) return NOT_OFFERED();
+        const template = validateDeedTemplate(source.definition);
+        // A paper-only form, or one core no longer accepts, isn't offered online.
+        if (!template.ok || template.value.paperOnly === true) return NOT_OFFERED();
+        const languages = (
+          await listDeedFormLanguages(tx, who.organizationId, siteId as never, templateId)
+        ).flatMap((member) => {
+          const checked = validateDeedTemplate(member.definition);
+          return checked.ok && checked.value.paperOnly !== true
+            ? [Object.freeze({ templateId: member.templateId, language: member.language })]
+            : [];
+        });
+        return {
+          ok: true,
+          value: Object.freeze({
+            templateId: source.templateId,
+            approvedVersion: source.approvedVersion,
+            template: template.value,
+            organizationName: source.organizationName,
+            siteName: source.siteName,
+            languages: Object.freeze(languages),
+          }),
+        };
+      });
+    },
+
+    submitDeedForm(context, input) {
+      return run("submitDeedForm", context, async (tx, who) => {
+        if (who.actor !== DEED_FORM_ACTOR) return NOT_PERMITTED();
+        if (
+          !hasOnly(input, [
+            "siteId",
+            "templateId",
+            "answers",
+            "clientAddress",
+            "userAgent",
+            "formKey",
+          ])
+        ) {
+          return refusal([], "invalid_request", "A form is { siteId, templateId, answers }.");
+        }
+        const siteId = own(input, "siteId");
+        const templateId = own(input, "templateId");
+        if (typeof siteId !== "string" || typeof templateId !== "string") return NOT_OFFERED();
+        const source = await readDeedFormSource(
+          tx,
+          who.organizationId,
+          siteId as never,
+          templateId,
+        );
+        if (source === undefined) return NOT_OFFERED();
+        const template = validateDeedTemplate(source.definition);
+        if (!template.ok) return NOT_OFFERED();
+        if (template.value.paperOnly === true) {
+          return refusal(["templateId"], "paper_only", "This form is for signing on paper.");
+        }
+        const answers = validateDeedAnswers(template.value, own(input, "answers"));
+        if (!answers.ok) {
+          return {
+            ok: false,
+            issues: answers.issues.map((i) => issue(["answers", ...i.path], i.code, i.message)),
+          };
+        }
+        // Files answered (T-067c2c1, D-158): each one held for this opening of
+        // the form (its seal's key), this site, template and file block.
+        const formKey = own(input, "formKey");
+        const fileIds: string[] = [];
+        // Under the file lock, so a held file can't expire or be taken off meanwhile.
+        if (isFormKey(formKey)) await lockOrganizationFiles(tx, who.organizationId);
+        const held = isFormKey(formKey)
+          ? await listHeldDeedFormFiles(tx, who.organizationId, formKey)
+          : [];
+        for (const block of template.value.sections.flatMap((s) => s.blocks)) {
+          if (block.type !== "file") continue;
+          const ids = answers.value[block.id];
+          if (!Array.isArray(ids)) continue;
+          for (const fileId of ids as unknown[]) {
+            const found = held.find(
+              (f) =>
+                f.id === fileId &&
+                f.blockId === block.id &&
+                f.siteId === siteId &&
+                f.templateId === templateId,
+            );
+            if (found === undefined) {
+              return refusal(
+                ["answers", block.id],
+                "unknown_file",
+                "A file sent with this form has expired or was taken off. Send it again.",
+              );
+            }
+            fileIds.push(found.id);
+          }
+        }
+        const signedAt = await deedSigningTime(tx);
+        const linked = linkedAnswers(template.value, answers.value);
+        const merged: Record<string, string> = {
+          "organization.name": source.organizationName,
+          "site.name": source.siteName,
+          today: signedAt.slice(0, 10),
+          "gift.date": signedAt.slice(0, 10),
+          "donor.name": textOf(linked["donor.name"]),
+          "donor.address": textOf(linked["donor.address"]),
+          "donor.email": textOf(linked["donor.email"]),
+          "donor.phone": textOf(linked["donor.phone"]),
+        };
+        const consent = template.value.sections
+          .flatMap((s) => s.blocks)
+          .find((b) => b.type === "agreement" && b.clause === "electronic-signature-consent");
+        if (consent?.text === undefined) {
+          return refusal(
+            ["templateId"],
+            "no_signature_consent",
+            "This form can't be signed online.",
+          );
+        }
+        const consentText = fillMergeFields(consent.text, merged);
+        const address = own(input, "clientAddress");
+        const agent = own(input, "userAgent");
+        const id = newRecordId();
+        const content = {
+          organizationId: who.organizationId,
+          templateId,
+          templateVersion: source.approvedVersion,
+          template: template.value,
+          merged,
+          answers: answers.value,
+          consentText,
+          signedAt,
+        };
+        const digest = deedSubmissionDigest(content);
+        await insertDeedSubmission(tx, who.organizationId, {
+          id,
+          siteId,
+          templateId,
+          templateVersion: source.approvedVersion,
+          merged,
+          answers: answers.value,
+          consentText,
+          signedAt,
+          clientAddress: typeof address === "string" ? address.slice(0, 64) : null,
+          userAgent: typeof agent === "string" ? agent.slice(0, 500) : null,
+          digest,
+        });
+        if (fileIds.length > 0 && isFormKey(formKey)) {
+          const joined = await joinDeedFormFiles(tx, who.organizationId, {
+            formKey,
+            siteId,
+            templateId,
+            submissionId: id,
+            fileIds,
+          });
+          // Checked above under the file lock: a mismatch is a bug, not a race.
+          if (joined !== fileIds.length) throw new Error("A donor's file couldn't be joined.");
+        }
+        return { ok: true, value: Object.freeze({ id, digest, signedAt }) };
+      });
+    },
+
+    listDeedSubmissions(context) {
+      return run("listDeedSubmissions", context, async (tx, who) => {
+        const may = await staff(tx, who, "donors.view");
+        if (!may.ok) return may;
+        const rows = await listDeedSubmissions(tx, who.organizationId);
+        return {
+          ok: true,
+          value: Object.freeze(
+            rows.map((r) =>
+              Object.freeze({
+                id: r.id,
+                siteId: r.siteId,
+                templateId: r.templateId,
+                templateVersion: r.templateVersion,
+                signedAt: r.signedAt,
+                state: r.state,
+                accessionId: r.accessionId,
+                donorName: textOf((r.merged as Record<string, unknown> | null)?.["donor.name"]),
+              }),
+            ),
+          ),
+        };
+      });
+    },
+
+    readDeedSubmission(context, submissionId) {
+      return run("readDeedSubmission", context, async (tx, who) => {
+        const may = await staff(tx, who, "donors.view");
+        if (!may.ok) return may;
+        if (typeof submissionId !== "string") return UNKNOWN();
+        return view(tx, who.organizationId, submissionId);
+      });
+    },
+
+    reviewDeedSubmission(context, submissionId, review) {
+      return run("reviewDeedSubmission", context, async (tx, who) => {
+        const may = await staff(tx, who, "donors.view");
+        if (!may.ok) return may;
+        if (typeof submissionId !== "string") return UNKNOWN();
+        const row = await readDeedSubmission(tx, who.organizationId, submissionId, { lock: true });
+        if (row === undefined) return UNKNOWN();
+        const edit = await staff(tx, who, "donors.edit");
+        if (!edit.ok) return edit;
+        const state = own(review, "state");
+        const accessionId = own(review, "accessionId");
+        if (
+          state === "rejected"
+            ? !hasOnly(review, ["state"])
+            : !(state === "reviewed" && hasOnly(review, ["state", "accessionId"]))
+        ) {
+          return refusal(
+            ["review"],
+            "invalid_request",
+            'A review is { state: "reviewed", accessionId } or { state: "rejected" }.',
+          );
+        }
+        if (
+          state === "reviewed" &&
+          (typeof accessionId !== "string" ||
+            !(await accessionOfOrganization(tx, who.organizationId, accessionId)))
+        ) {
+          return refusal(
+            ["review", "accessionId"],
+            "unknown_accession",
+            "Choose one of the organization's accessions.",
+          );
+        }
+        if (row.state !== "waiting_review") {
+          return refusal(
+            ["submissionId"],
+            "already_reviewed",
+            "This signed form was reviewed already.",
+          );
+        }
+        const done = await reviewDeedSubmissionRow(tx, who.organizationId, row.id, {
+          state: state === "reviewed" ? "reviewed" : "rejected",
+          accessionId: state === "reviewed" ? (accessionId as string) : null,
+          by: edit.userId,
+        });
+        if (!done)
+          return refusal(
+            ["submissionId"],
+            "already_reviewed",
+            "This signed form was reviewed already.",
+          );
+        return view(tx, who.organizationId, row.id);
+      });
+    },
+  };
+}

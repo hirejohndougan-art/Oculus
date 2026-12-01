@@ -92,6 +92,11 @@ ALTER TABLE public.site_media_events ENABLE ALWAYS TRIGGER site_media_events_no_
 --    ("not made by Oculus's migrations: function stored_content_kept").
 --    A later migration that adds a kind of file writes all of them out
 --    again, this one's included (D-171's note).
+--    Merge train MT1 (2026-12-01): donors' deed form files (T-067c2c1,
+--    0206, D-158) were numbered in MT1's block, below this file, so this
+--    file runs after 0206 and its lists are the last word: they name
+--    deed_form_files and deed_form_file_events too, or this file would
+--    drop them and the purge could free a file sent with a signed deed.
 CREATE OR REPLACE VIEW public.stored_contents AS
   SELECT organization_id, sha256, byte_size FROM public.stored_files
   UNION ALL
@@ -100,6 +105,8 @@ CREATE OR REPLACE VIEW public.stored_contents AS
   SELECT organization_id, sha256, byte_size FROM public.site_logos
   UNION ALL
   SELECT organization_id, sha256, byte_size::bigint FROM public.ead_imports WHERE in_store
+  UNION ALL
+  SELECT organization_id, sha256, byte_size FROM public.deed_form_files
   UNION ALL
   SELECT organization_id, sha256, byte_size FROM public.site_media;
 
@@ -112,6 +119,9 @@ CREATE OR REPLACE VIEW public.stored_content_events AS
   UNION ALL
   SELECT organization_id, id, kind, sha256, byte_size, occurred_at, copy_mtime_ns, touch_failed
   FROM public.site_logo_events
+  UNION ALL
+  SELECT organization_id, id, kind, sha256, byte_size, occurred_at, copy_mtime_ns, touch_failed
+  FROM public.deed_form_file_events
   UNION ALL
   SELECT organization_id, id, kind, sha256, byte_size, occurred_at, copy_mtime_ns, touch_failed
   FROM public.site_media_events;
@@ -129,6 +139,8 @@ AS $$
                  WHERE l.organization_id = organization AND l.sha256 = content)
       OR EXISTS (SELECT 1 FROM public.ead_imports e
                  WHERE e.organization_id = $1 AND e.sha256 = $2 AND e.in_store)
+      OR EXISTS (SELECT 1 FROM public.deed_form_files d
+                 WHERE d.organization_id = organization AND d.sha256 = content)
       OR EXISTS (SELECT 1 FROM public.site_media m
                  WHERE m.organization_id = organization AND m.sha256 = content)
       OR EXISTS (SELECT 1 FROM public.file_scans s
@@ -154,6 +166,9 @@ AS $$
      AND NOT EXISTS (SELECT 1 FROM public.ead_imports e
                      WHERE e.organization_id = $1 AND e.sha256 = $2 AND e.in_store
                        AND e.byte_size <> $3)
+     AND NOT EXISTS (SELECT 1 FROM public.deed_form_files d
+                     WHERE d.organization_id = organization AND d.sha256 = content
+                       AND d.byte_size <> bytes)
      AND NOT EXISTS (SELECT 1 FROM public.site_media m
                      WHERE m.organization_id = organization AND m.sha256 = content
                        AND m.byte_size <> bytes)

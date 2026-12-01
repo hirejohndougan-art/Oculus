@@ -27,6 +27,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import type { SettingsContext } from "./Settings";
+import { RecordLinks } from "./RecordLinks";
 import { Problems } from "./Settings";
 import {
   NUMBERING_NAMES,
@@ -149,6 +150,9 @@ export function IdentifierTypeScreen(props: { readonly isNew?: boolean }) {
   const { key = "" } = useParams();
   const known = props.isNew !== true && TYPE_KEY.test(key);
   const [savedAs, setSavedAs] = useState<{ tag: string; dropped: readonly string[] }>();
+  /** The stored type the form was made from, and whether it has unsaved edits. */
+  const [opened, setOpened] = useState<TaggedType>();
+  const [edited, setEdited] = useState(false);
   // Types are read as a list (there is no single-type route); the one asked for is picked out.
   const list = useQuery({
     queryKey: typesKey(me.organizationId),
@@ -159,6 +163,24 @@ export function IdentifierTypeScreen(props: { readonly isNew?: boolean }) {
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
   });
+  const latest = list.data?.find((t) => keyOf(t) === key);
+  // The version the form shows (S-103c): the one it opened with, while it
+  // holds unsaved edits and a newer one arrives from elsewhere (an old
+  // cached list read again, another manager's save). Making the form anew
+  // for the new tag would drop what was typed; the page says so instead and
+  // offers the latest. This person's own save, and a form with nothing
+  // typed, take the latest at once.
+  const own = latest !== undefined && savedAs?.tag === latest.tag;
+  const keep =
+    latest !== undefined &&
+    opened !== undefined &&
+    keyOf(opened) === key &&
+    opened.tag !== latest.tag &&
+    edited &&
+    !own;
+  const stored = keep ? opened : latest;
+  // Set while rendering, not in an effect: the form below is made from it at once.
+  if (!keep && latest !== undefined && opened !== latest) setOpened(latest);
   if (props.isNew === true) {
     return (
       <TypeForm
@@ -170,7 +192,6 @@ export function IdentifierTypeScreen(props: { readonly isNew?: boolean }) {
       />
     );
   }
-  const stored = list.data?.find((t) => keyOf(t) === key);
   if (!known || (list.data !== undefined && stored === undefined)) {
     return (
       <Note tone="amber">
@@ -183,17 +204,36 @@ export function IdentifierTypeScreen(props: { readonly isNew?: boolean }) {
     return list.error === null ? <p role="status">Loading…</p> : <Problems error={list.error} />;
   }
   return (
-    <TypeForm
-      key={`${key}-${stored.tag}`}
-      organizationId={me.organizationId}
-      typeKey={key}
-      stored={stored}
-      justSaved={savedAs?.tag === stored.tag}
-      dropped={savedAs?.tag === stored.tag ? savedAs.dropped : []}
-      onSaved={(tag, dropped) => {
-        setSavedAs({ tag, dropped });
-      }}
-    />
+    <>
+      {keep ? (
+        <div role="alert">
+          <Note tone="amber">
+            This ID number type was changed somewhere else since this page read it. What you have
+            typed is still here, but it can't be saved over the newer version.{" "}
+            <Button
+              variant="link"
+              onPress={() => {
+                setEdited(false);
+              }}
+            >
+              Load the latest version and discard my changes
+            </Button>
+          </Note>
+        </div>
+      ) : null}
+      <TypeForm
+        key={`${key}-${stored.tag}`}
+        organizationId={me.organizationId}
+        typeKey={key}
+        stored={stored}
+        justSaved={savedAs?.tag === stored.tag}
+        dropped={savedAs?.tag === stored.tag ? savedAs.dropped : []}
+        onSaved={(tag, dropped) => {
+          setSavedAs({ tag, dropped });
+        }}
+        onEdited={setEdited}
+      />
+    </>
   );
 }
 
@@ -221,6 +261,8 @@ function TypeForm(props: {
   /** Published records the save just took off public sites (S-033). */
   readonly dropped?: readonly string[];
   readonly onSaved?: (tag: string, dropped: readonly string[]) => void;
+  /** Told whether the form holds unsaved edits, each time that changes (S-103c). */
+  readonly onEdited?: (edited: boolean) => void;
 }) {
   const { stored, organizationId } = props;
   const navigate = useNavigate();
@@ -234,10 +276,20 @@ function TypeForm(props: {
   const [asks, setAsks] = useState(0);
   const [edited, setEdited] = useState(false);
   const saved = props.justSaved === true && !edited;
+  const { onEdited } = props;
+  useEffect(() => {
+    onEdited?.(edited);
+  }, [edited, onEdited]);
   const dropped = props.dropped ?? [];
   const key = props.typeKey ?? newKey.trim();
   const leaving = useRef(false);
   const sentKey = useRef("");
+  // After a save the form is made anew for the new tag, which drops the
+  // focus: it goes to the "Saved." note, so the note is read out (S-103b).
+  const savedNote = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (saved) savedNote.current?.focus();
+  }, [saved]);
 
   // Leaving with unsaved changes: ask in the app; the browser asks on reload.
   const blocker = useBlocker(
@@ -270,7 +322,12 @@ function TypeForm(props: {
             ? {}
             : {
                 ...(confirmation.confirm.length > 0 ? { confirm: confirmation.confirm } : {}),
-                ...(confirmation.publishedRecords > 0 ? { confirmPublished: true } : {}),
+                ...(confirmation.publishedRecords > 0
+                  ? confirmation.counted === true
+                    ? // Too many to list: the count itself is what is confirmed (S-118).
+                      { confirmPublishedCount: confirmation.publishedRecords }
+                    : { confirmPublished: true }
+                  : {}),
                 ...(confirmation.dropped.length > 0
                   ? { confirmDropped: confirmation.dropped }
                   : {}),
@@ -340,10 +397,16 @@ function TypeForm(props: {
   }
 
   // `too_many_records`: more records use the type than a change may check at once.
-  const lines =
+  const issues =
     error instanceof ApiError && (error.code === "invalid" || error.code === "too_many_records")
-      ? issuesOf(error.body).map((i) => i.message)
+      ? issuesOf(error.body)
       : [];
+  const lines = issues.map((i) => i.message);
+  // Each problem is also put on the field it names, so the field says so itself (S-103b).
+  const problemsOf = (name: string): string[] | undefined => {
+    const found = issues.filter((i) => i.path.includes(name)).map((i) => i.message);
+    return found.length > 0 ? found : undefined;
+  };
 
   return (
     <form className={records.layout} onSubmit={submit} aria-label="ID number type">
@@ -368,7 +431,7 @@ function TypeForm(props: {
               isRequired
               maxLength={64}
               help="Records name the type of each number by this. It can't change later."
-              errors={keyProblem === undefined ? undefined : [keyProblem]}
+              errors={keyProblem === undefined ? problemsOf("key") : [keyProblem]}
             />
           ) : null}
           <TextInput
@@ -379,6 +442,7 @@ function TypeForm(props: {
               change({ label: v });
             }}
             isRequired
+            errors={problemsOf("label")}
             maxLength={200}
             help="What staff see, such as Accession number."
           />
@@ -390,6 +454,7 @@ function TypeForm(props: {
               change({ pattern: v });
             }}
             maxLength={100}
+            errors={problemsOf("pattern")}
             help="Optional. # is a digit, @ a letter, * either; {4} repeats the one before. For example ####.### or DHS-#{4}."
           />
           <Choice
@@ -430,6 +495,7 @@ function TypeForm(props: {
                 change({ prefix: v });
               }}
               isRequired
+              errors={problemsOf("prefix")}
               maxLength={20}
             />
           ) : null}
@@ -442,6 +508,7 @@ function TypeForm(props: {
                 change({ digits: v });
               }}
               isRequired
+              errors={problemsOf("digits")}
               maxLength={1}
               help="How many digits the running number has (1 to 9), with leading zeros."
             />
@@ -479,6 +546,8 @@ function TypeForm(props: {
               <Button
                 variant="link"
                 onPress={() => {
+                  // Asked for: what was typed goes, so the latest isn't held back (S-103c).
+                  setEdited(false);
                   void queries.invalidateQueries({ queryKey: typesKey(organizationId) });
                 }}
               >
@@ -501,13 +570,14 @@ function TypeForm(props: {
           <Problems error={error} />
         )}
         {saved ? (
-          <div aria-live="polite">
+          <div ref={savedNote} tabIndex={-1} role="status">
             <Note tone="green">
               Saved.
               {dropped.length > 0
                 ? ` ${String(dropped.length)} published ${dropped.length === 1 ? "record shows" : "records show"} as not available on public sites until ${dropped.length === 1 ? "its number is" : "their numbers are"} fixed.`
                 : ""}
             </Note>
+            <RecordLinks ids={dropped} label="Show the records to fix" />
           </div>
         ) : null}
         <ConfirmPanel
@@ -550,6 +620,10 @@ function TypeForm(props: {
                 This change shows at once on {asked.publishedRecords} published{" "}
                 {asked.publishedRecords === 1 ? "record" : "records"} that{" "}
                 {asked.publishedRecords === 1 ? "carries a number" : "carry numbers"} of this type.
+                {asked.counted === true
+                  ? " That is too many to list one by one: saving confirms that number, and asks again if it has changed meanwhile."
+                  : null}
+                <RecordLinks ids={asked.publishedIds ?? []} label="Show these records" />
               </li>
             ) : null}
             {asked !== undefined && asked.dropped.length > 0 ? (
@@ -560,6 +634,7 @@ function TypeForm(props: {
                 {asked.dropped.length === 1
                   ? "Now: 1 published record would show as not available on public sites until its number is fixed."
                   : `Now: ${String(asked.dropped.length)} published records would show as not available on public sites until their numbers are fixed.`}
+                <RecordLinks ids={asked.dropped} label="Show the records this takes off" />
               </li>
             ) : null}
           </ul>

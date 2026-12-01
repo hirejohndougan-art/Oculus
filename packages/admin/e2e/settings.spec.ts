@@ -3,8 +3,9 @@
 // settings from the sidebar, adds a site, sets and removes its password
 // (T-019d3), opens the templates and one
 // template's fields and its Dublin Core mapping (T-050e), the ID number
-// types and a new one (T-047a), the sign-in rules, Publishing (S-085a) and
-// the time zone (T-034g).
+// types and a new one (T-047a), the organization's roles and a new one
+// (T-041g1), the record types and a new one's form (T-047b2), the sign-in
+// rules, Publishing (S-085a) and the time zone (T-034g).
 // Siteimprove Alfa's rules run on
 // each screen; no CSP refusal or script error may happen on the way.
 import { expect, test, type Page } from "@playwright/test";
@@ -82,6 +83,47 @@ test("a system manager adds a site and reads the templates and the sign-in rules
   await press(page, "Create ID number type");
   await expect(page.getByRole("heading", { name: "Invented box label" })).toBeVisible();
   await expect(page.getByText("Key invented_box")).toBeVisible();
+
+  // The organization's own roles (T-041g1): the list, a new one by
+  // keyboard, then the role and its delete section.
+  await press(page, "Custom roles", "link");
+  await expect(page.getByRole("heading", { name: /^Custom roles of / })).toBeVisible();
+  await accessible(page, "System settings: Custom roles");
+  await press(page, "+ New custom role", "link");
+  await page.getByLabel("Key").focus();
+  await page.keyboard.type("invented_helper");
+  await page.getByLabel("Name").focus();
+  await page.keyboard.type("Invented helper");
+  await page.getByRole("checkbox", { name: "See records" }).focus();
+  await page.keyboard.press("Space");
+  await accessible(page, "System settings: a new role");
+  await press(page, "Make the role");
+  await expect(page.getByRole("heading", { name: "Invented helper" })).toBeVisible();
+  await expect(page.getByText("Nobody holds this role.")).toBeVisible();
+  await accessible(page, "System settings: a role");
+
+  // Record types (T-047b2): the list, then a new type's form, left without
+  // saving (a new type would show in the other tests' record screens).
+  await press(page, "Record types", "link");
+  await expect(page.getByRole("heading", { name: /^Record types of / })).toBeVisible();
+  await accessible(page, "System settings: Record types");
+  await press(page, "+ New record type", "link");
+  await page.getByLabel("Key").focus();
+  await page.keyboard.type("invented-lantern");
+  await page.getByLabel("Name").focus();
+  await page.keyboard.type("Invented lantern slide");
+  // The template for the kind, chosen by keyboard.
+  await page.getByRole("button", { name: /Starts from template/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Create record type" })).toBeEnabled();
+  await accessible(page, "System settings: a new record type");
+  await press(page, "Back to the record types", "link");
+  await expect(page.getByRole("heading", { name: "Leave without saving?" })).toBeVisible();
+  await accessible(page, "System settings: leaving a new record type");
+  await press(page, "Leave and discard my changes");
+  await expect(page.getByRole("heading", { name: /^Record types of / })).toBeVisible();
 
   // The sign-in rules.
   await press(page, "Sign-in rules", "link");

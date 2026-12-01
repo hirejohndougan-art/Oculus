@@ -198,6 +198,20 @@ export type {
 } from "./ead-import.js";
 export { MAX_EAD_IMPORT_UNITS } from "./ead-import.js";
 export type {
+  DeedTemplateOperations,
+  DeedTemplateSummary,
+  DeedTemplateView,
+  StarterSummary,
+} from "./deed-templates.js";
+export { MAX_SITE_DEED_TEMPLATES } from "./deed-templates.js";
+export type {
+  DeedSubmissionOperations,
+  DeedSubmissionSummary,
+  DeedSubmissionView,
+  DeedFormView,
+} from "./deed-submissions.js";
+export { DEED_FORM_ACTOR, fillMergeFields } from "./deed-submissions.js";
+export type {
   LoanDetail,
   LoanOperations,
   LoanVersion,
@@ -209,6 +223,7 @@ export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-imag
 export { blankDeedPdf } from "./deed-pdf.js";
 export type { DeedPdf, DeedPdfValues } from "./deed-pdf.js";
 export type { SiteLogoContent, SiteLogoOperations, SiteLogoView } from "./site-logos.js";
+export { logoMotion } from "./site-logos.js";
 export type { EadImportOriginal } from "./ead-import.js";
 export type { SitePublicAccessOperations } from "./site-public-access.js";
 export type { SiteMediaContent, SiteMediaOperations, SiteMediaView } from "./site-media.js";

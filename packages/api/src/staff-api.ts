@@ -97,6 +97,10 @@
  * the changes also need a recent sign-in (`403 reauthentication_required`).
  * `GET`/`PUT /api/organization/time-zone` read the organization's time
  * zone and local day, and set it (system managers, recent sign-in; T-034e).
+ * `GET`/`PUT /api/organization/ead-settings` read and replace its EAD
+ * settings (S-071b: agency and country codes, its name in EAD files, the
+ * language of its descriptions; system managers, recent sign-in, the
+ * version as the ETag like the sign-in rules).
  * Proposed changes (T-035b2, D-140): while the approval step is on,
  * `POST /api/records/:id/proposals` (the body `PUT /api/records/:id` takes,
  * `If-Match` the version it starts from) proposes an edit of a published
@@ -212,7 +216,9 @@ import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
+import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
 import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
@@ -641,6 +647,9 @@ const SERVER_FAULTS: ReadonlySet<string> = new Set([
   "unreadable_types",
   // A stored theme core no longer accepts (T-079a): the server's, never the request's.
   "unreadable_theme",
+  // Stored loans, moves or condition checks core no longer accepts (T-076a).
+  "unreadable_loans",
+  "unreadable_checks",
   "invalid_time",
 ]);
 const CONTEXT_CODES: ReadonlySet<string> = new Set([
@@ -681,6 +690,9 @@ export function refused(
         // sight, or a missing one alike (S-082).
         ((i.code === "unknown_hold" || i.code === "unknown_file") && onPath(i, "holdId")) ||
         (i.code === "unknown_share" && onPath(i, "shareId")) ||
+        // Another organization's loan, one naming a record out of sight and
+        // a missing one alike (T-076a).
+        (i.code === "unknown_loan" && onPath(i, "loanId")) ||
         // An EAD import that isn't there or isn't the person's to read (T-059c3).
         (i.code === "unknown_import" && onPath(i, "importId")) ||
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
@@ -1707,6 +1719,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // The descriptions the site's logos have had, newest first (S-108).
+      method: "GET",
+      path: "/api/sites/:siteId/logo/history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.siteLogoHistory(context, request.params.siteId ?? "");
+        return answer(result, reply, (value) => ({ descriptions: value }));
+      }),
+    },
+    {
       method: "PUT",
       path: "/api/sites/:siteId/logo/description",
       handler: signedIn("write", true, async (request, reply, { context }) => {
@@ -1728,7 +1749,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/sites/:siteId/logo",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         if (request.body !== undefined) throw new Refusal(400, "bad_body");
-        const result = await service.removeSiteLogo(context, request.params.siteId ?? "");
+        // The version read (T-084a2a): never a logo someone else just saved.
+        const expectedVersion = ifMatchVersion(request);
+        const result = await service.removeSiteLogo(context, request.params.siteId ?? "", {
+          expectedVersion,
+        });
         return answer(result, reply, (value) => value);
       }),
     },
@@ -2430,6 +2455,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       signedIn,
       ...(options.editor === undefined ? {} : { editor: options.editor }),
     }),
+    // Loans and condition checks (T-076a, D-191).
+    ...loanApiRoutes({ service, log, signedIn }),
+    // Deed of gift templates (T-069d, D-145).
+    ...deedTemplateApiRoutes({ service, log, signedIn }),
     // A site's Public submissions (T-088h3a, D-173): staff-only.
     ...submissionsApiRoutes({ service, log, signedIn }),
     ...newsApiRoutes({ service, log, signedIn }),
@@ -2486,6 +2515,50 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(body.confirmPublished === undefined
               ? {}
               : { confirmPublished: body.confirmPublished }),
+          },
+        );
+        return answer(result, reply, (value) => {
+          if (precondition === "new") reply.status(201);
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    // Saving a record type (T-047b1, D-037): those who may change
+    // definitions, from the version the edit started from (`If-Match: "v<n>"`,
+    // or `If-None-Match: *` for a new key). A change of kind that strands
+    // records answers 409 `confirmation_required` until `confirm` names it.
+    {
+      method: "PUT",
+      path: "/api/record-types/:key",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["recordType", "confirm"], reply);
+        if (extra) return extra;
+        // As templates: a definition change wants a recent sign-in (S-060a).
+        recentSignIn(session);
+        const recordType = body.recordType;
+        const key = request.params.key;
+        if (typeof recordType !== "object" || recordType === null || Array.isArray(recordType)) {
+          throw new Refusal(400, "bad_body");
+        }
+        const named = (recordType as Record<string, unknown>).key;
+        if (named !== undefined && named !== key) {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [
+              issue(["recordType", "key"], "wrong_key", "The record type's key is the path's."),
+            ],
+          };
+        }
+        const result = await service.saveRecordType(
+          context,
+          { ...(recordType as Record<string, unknown>), key },
+          {
+            expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+            ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
           },
         );
         return answer(result, reply, (value) => {
@@ -2560,7 +2633,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(
           body,
-          ["identifierType", "confirm", "confirmPublished", "confirmDropped"],
+          [
+            "identifierType",
+            "confirm",
+            "confirmPublished",
+            "confirmPublishedCount",
+            "confirmDropped",
+          ],
           reply,
         );
         if (extra) return extra;
@@ -2593,6 +2672,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(body.confirmPublished === undefined
               ? {}
               : { confirmPublished: body.confirmPublished }),
+            // Past the list's limit, the count confirms instead (S-118, as S-039).
+            ...(body.confirmPublishedCount === undefined
+              ? {}
+              : { confirmPublishedCount: body.confirmPublishedCount }),
             ...(body.confirmDropped === undefined ? {} : { confirmDropped: body.confirmDropped }),
           },
         );
@@ -2875,6 +2958,38 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
         return answer(result, reply, (value) => {
           reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // S-071b: the organization's EAD settings (its agency and country
+      // codes, its name in EAD files, the language of its descriptions).
+      // System managers; the version is the ETag, 0 before the first change.
+      method: "GET",
+      path: "/api/organization/ead-settings",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.readEadSettings(context);
+        return answer(result, reply, (value) => {
+          if (value.version > 0) reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/organization/ead-settings",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["settings"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        const result = await service.changeEadSettings(context, body.settings, {
+          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+        });
+        return answer(result, reply, (value) => {
+          if (value.version > 0) reply.header("etag", `"v${String(value.version)}"`);
           return value;
         });
       }),

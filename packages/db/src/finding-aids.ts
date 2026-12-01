@@ -26,6 +26,7 @@ import {
   isRecordId,
   isSiteId,
   type EadExport,
+  type EadSettings,
   type EadExportField,
   type EadExportUnit,
   type Issue,
@@ -38,6 +39,7 @@ import {
   type ArchivalLevel,
 } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
+import { readEadSettings } from "./ead-settings.js";
 import { sql } from "./sql.js";
 import {
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
@@ -58,7 +60,8 @@ const NOT_AVAILABLE: readonly Issue[] = Object.freeze([
 export interface PublicFindingAidOptions {
   /**
    * The server's staff connection: only the list of candidate units' IDs is
-   * read through it (`listPublicFindingAidUnits`), never a value.
+   * read through it (`listPublicFindingAidUnits`), never a record's value;
+   * and the organization's EAD settings (S-071b), which every export carries.
    */
   readonly staffDb: Database;
   /** The public URL records are published under, as `readPublicRecord` takes it. */
@@ -84,6 +87,11 @@ function isLevel(level: unknown): level is ArchivalLevel {
   return (ARCHIVAL_LEVELS as readonly unknown[]).includes(level);
 }
 
+/** A public finding aid with the organization's EAD settings for its header (`withEadSettings`). */
+export interface PublicFindingAid extends EadExport {
+  readonly settings: EadSettings;
+}
+
 /**
  * The public finding aid of `rootId` on a site, as `findingAidFromUnits`
  * makes it for the public: only what that site shows. Refused
@@ -97,7 +105,7 @@ export async function readPublicFindingAid(
   siteId: SiteId,
   rootId: RecordId,
   options: PublicFindingAidOptions,
-): Promise<Validated<EadExport>> {
+): Promise<Validated<PublicFindingAid>> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(rootId)) {
     return { ok: false, issues: NOT_AVAILABLE };
   }
@@ -204,7 +212,9 @@ export async function readPublicFindingAid(
       });
     }
     const made = findingAidFromUnits(rootId, units, { audience: "public", fileId: rootId });
-    return made.ok ? made : { ok: false, issues: NOT_AVAILABLE };
+    return made.ok
+      ? { ok: true, value: { ...made.value, settings: listed.settings ?? {} } }
+      : { ok: false, issues: NOT_AVAILABLE };
   });
 }
 
@@ -242,7 +252,7 @@ async function listPublicFindingAidUnits(
   siteId: SiteId,
   rootId: RecordId,
   timeLimitMs: number,
-): Promise<{ tooMany?: boolean; units?: UnitRow[] } | null> {
+): Promise<{ tooMany?: boolean; units?: UnitRow[]; settings?: EadSettings } | null> {
   return staffDb.transaction(async (tx) => {
     await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
     await tx.execute(
@@ -269,7 +279,14 @@ async function listPublicFindingAidUnits(
       SELECT id::text, parent_id::text, level FROM limited ORDER BY depth, id`);
     if (rows.length === 0) return null;
     if (rows.length > MAX_PUBLIC_FINDING_AID_UNITS) return { tooMany: true };
-    return { units: rows.map((r) => ({ id: r.id, parentId: r.parent_id, level: r.level })) };
+    // The organization's EAD settings (S-071b): the header's codes and name,
+    // which every export carries; read here because the public reader has
+    // no privilege on the organization's row.
+    const stored = await readEadSettings(tx, organizationId);
+    return {
+      units: rows.map((r) => ({ id: r.id, parentId: r.parent_id, level: r.level })),
+      settings: stored?.settings ?? {},
+    };
   });
 }
 

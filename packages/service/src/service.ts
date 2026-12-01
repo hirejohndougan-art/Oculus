@@ -112,6 +112,7 @@ import {
   MAX_EAD_EXPORT_BYTES,
   valueFitsField,
   writeEad,
+  withEadSettings,
   type EadExportField,
   type EadExportUnit,
   type EadVersion,
@@ -168,6 +169,8 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
+import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
+import { deedSubmissionOperations, type DeedSubmissionOperations } from "./deed-submissions.js";
 import {
   sitePublicAccessOperations,
   type SitePublicAccessOperations,
@@ -206,9 +209,11 @@ import {
   organizationHasContent,
   queueScan,
   scanState,
+  readEadSettings,
   readEadImportContent,
   readEadImportTop,
   sessionIsUsable,
+  staffOnlyMarks,
   staffOnlyReviewPending,
   underUnconfirmedStaffOnly,
   lockArrangement,
@@ -260,7 +265,7 @@ import {
   type RecordPosition,
   type RecordVersionSummary,
   type RecordVersion,
-  type SearchResults,
+  type SearchHit,
   type VersionComparison,
   type VersionConflict,
   type WriterRoleProblem,
@@ -583,7 +588,7 @@ export interface ReadRecord {
    * it; `above`, a unit above it is such a unit. Either keeps it from
    * being published. Left out otherwise.
    */
-  readonly staffOnlyImport?: { readonly unit: boolean; readonly above: boolean };
+  readonly staffOnlyImport?: StaffOnlyImport;
 }
 
 /** What the person may do in the working site (T-046): which buttons the admin offers. */
@@ -611,6 +616,24 @@ export interface ItemListEntry {
   readonly state: string;
   readonly version: number;
   readonly updatedAt: string;
+  /** As `ReadRecord.staffOnlyImport` (S-096b2): only to those who may edit or publish it. */
+  readonly staffOnlyImport?: StaffOnlyImport;
+}
+
+/** An imported staff-only unit not yet confirmed (`unit`), or a unit under one (`above`), D-188. */
+export interface StaffOnlyImport {
+  readonly unit: boolean;
+  readonly above: boolean;
+}
+
+/** A staff search hit, with the staff-only mark as in the items list (S-096b2). */
+export type StaffSearchHit = SearchHit & { readonly staffOnlyImport?: StaffOnlyImport };
+
+/** Staff search results (D-066), each hit marked as in the items list (S-096b2). */
+export interface StaffSearchResults {
+  readonly hits: readonly StaffSearchHit[];
+  /** Present when there are more hits: pass it as `after` for the next page. */
+  readonly next?: string;
 }
 
 /**
@@ -656,7 +679,9 @@ export interface RecordService
     SiteMediaOperations,
     LoanOperations,
     EadImportOperations,
-    CustomRoleOperations {
+    CustomRoleOperations,
+    DeedTemplateOperations,
+    DeedSubmissionOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -866,7 +891,7 @@ export interface RecordService
     context: ServiceContext,
     query: unknown,
     options?: unknown,
-  ): Promise<ServiceResult<SearchResults>>;
+  ): Promise<ServiceResult<StaffSearchResults>>;
   /**
    * The items list (T-046, D-083) of the working site: with `query`, staff
    * search narrowed by the filters (best match first); without, every
@@ -2318,6 +2343,55 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
   ): Promise<RecordPlace | undefined> {
     if ((await lockRecord(tx, organizationId, recordId, mode)) === undefined) return undefined;
     return readRecordPlace(tx, organizationId, recordId);
+  }
+
+  /**
+   * A page of a list with the staff-only mark (S-096b2, D-188) added to
+   * each record that is an unconfirmed imported staff-only unit or sits
+   * under one, told only where the person may edit or publish that record
+   * (as `readRecord`): a read-only person learns nothing. Marked records
+   * are rare, so each one's place and the person's rights there are read
+   * only for those. Places are read without row locks: a list is a view
+   * at one moment, and publishing checks again for itself.
+   */
+  async function withStaffOnlyMarks<T extends { readonly recordId: RecordId }>(
+    tx: Queryable,
+    who: Who,
+    access: Access,
+    entries: readonly T[],
+  ): Promise<readonly (T & { readonly staffOnlyImport?: StaffOnlyImport })[]> {
+    const marks = await staffOnlyMarks(
+      tx,
+      who.organizationId,
+      entries.map((e) => e.recordId),
+    );
+    if (marks.size === 0) return Object.freeze(entries);
+    const checker = new RecordAccess(tx, who.organizationId, access, "read");
+    const told = new Map<RecordId, StaffOnlyImport>();
+    for (const [recordId, mark] of marks) {
+      const place = await readRecordPlace(tx, who.organizationId, recordId);
+      if (place === undefined) continue;
+      const target = await checker.target({
+        kind: place.kind,
+        id: recordId,
+        parentId: place.parentId,
+        represents: place.represents,
+        siteId: place.siteId,
+      });
+      if (
+        checker.allows(editPermissions(place.kind), target) ||
+        checker.allows(["records.publish"], target)
+      ) {
+        told.set(recordId, mark);
+      }
+    }
+    if (told.size === 0) return Object.freeze(entries);
+    return Object.freeze(
+      entries.map((e) => {
+        const mark = told.get(e.recordId);
+        return mark === undefined ? e : Object.freeze({ ...e, staffOnlyImport: mark });
+      }),
+    );
   }
 
   /**
@@ -4121,7 +4195,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             if (!made.ok) return made;
             const time = now();
             if (!time.ok) return time;
-            const written = writeEad(made.value.findingAid, { version, generatedAt: time.value });
+            // The organization's EAD settings and how the file was made (S-071b).
+            const stored = await readEadSettings(tx, who.organizationId);
+            const written = writeEad(
+              withEadSettings(made.value.findingAid, stored?.settings ?? {}, time.value),
+              { version, generatedAt: time.value },
+            );
             if (!written.ok) return written;
             if (Buffer.byteLength(written.value.xml, "utf8") > MAX_EAD_EXPORT_BYTES) {
               return refusal(
@@ -4413,7 +4492,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             ...(after === undefined ? {} : { after: after as string }),
             sites,
           });
-          return found;
+          if (!found.ok) return found;
+          const hits = await withStaffOnlyMarks(tx, who, access.value, found.value.hits);
+          return {
+            ok: true,
+            value: Object.freeze({
+              hits,
+              ...(found.value.next === undefined ? {} : { next: found.value.next }),
+            }),
+          };
         } catch (error) {
           if (sqlState(error) === "57014") {
             return refusal(
@@ -4487,7 +4574,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             return {
               ok: true,
               value: Object.freeze({
-                records: Object.freeze(
+                records: await withStaffOnlyMarks(
+                  tx,
+                  who,
+                  access.value,
                   found.value.hits.map((h) =>
                     Object.freeze({
                       recordId: h.recordId,
@@ -4524,7 +4614,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           return {
             ok: true,
             value: Object.freeze({
-              records: listed.value.records,
+              records: await withStaffOnlyMarks(tx, who, access.value, listed.value.records),
               ...(listed.value.next === undefined ? {} : { next: String(listed.value.next) }),
             }),
           };
@@ -4626,6 +4716,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...storageOperations(run),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
+    ...deedTemplateOperations(run),
+    ...deedSubmissionOperations(run),
     // A site's search and sharing settings (T-088c1, D-169).
     ...siteSearchOperations(run),
     // What visitors send through a site's forms (T-088h1, D-173).

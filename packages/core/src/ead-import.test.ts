@@ -630,4 +630,67 @@ describe("planEadImport: the Stage 2 review's fixes", () => {
       expect(codes(p)).not.toContain("level_adjusted");
     });
   });
+
+  // S-069b1: the template is checked once per plan, not once per unit.
+  describe("a template with thousands of list options", () => {
+    const big = ok(
+      validateTemplate({
+        ...DACS,
+        fields: [
+          ...DACS.fields,
+          ...Array.from({ length: 19 }, (_, f) => ({
+            key: `pick_${String(f)}`,
+            label: `Pick ${String(f)}`,
+            kind: "list",
+            options: Array.from({ length: 500 }, (_, o) => ({
+              value: `v${String(f)}_${String(o)}`,
+              label: `Option ${String(f)} ${String(o)}`,
+            })),
+            repeatable: false,
+            required: false,
+            visibility: "staff",
+            inherited: false,
+          })),
+        ],
+      }),
+    );
+    const components = Array.from(
+      { length: 400 },
+      (_, n) =>
+        `<c level="file"><did><unittitle>File ${String(n)}</unittitle><unitid>F${String(n)}</unitid></did></c>`,
+    ).join("");
+    const read = ok(
+      readEad(
+        `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>x</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader><archdesc level="collection"><did><unittitle>Invented papers</unittitle></did><dsc>${components}</dsc></archdesc></ead>`,
+      ),
+    );
+
+    it("plans 400 units in well under the time 400 template checks took", () => {
+      // One validation of this template takes tens of milliseconds; 401
+      // units each checked twice (fill, then check again) took about 20 s.
+      const once = performance.now();
+      ok(validateTemplate(big));
+      const oneCheck = performance.now() - once;
+      const started = performance.now();
+      const p = ok(
+        planEadImport(read, { template: big, identifierType: "legacy_code", fillMissing: true }),
+      );
+      const took = performance.now() - started;
+      expect(p.units).toHaveLength(401);
+      // Far less than one template check per unit, whatever the machine.
+      expect(took).toBeLessThan(Math.max(2000, oneCheck * 100));
+    });
+
+    it("gives the same plan as before for the sample file", () => {
+      const p = ok(plan(SAMPLE, { fillMissing: true }));
+      expect(p.units).toHaveLength(5);
+      expect(unitAt(p, []).fields.reference_code).toEqual({ type: "legacy_code", value: "MS-001" });
+    });
+
+    it("still refuses a template that isn't valid", () => {
+      const r = planEadImport(read, { template: { ...DACS, fields: "none" } as never });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.issues[0]?.code).toBe("invalid_template");
+    });
+  });
 });

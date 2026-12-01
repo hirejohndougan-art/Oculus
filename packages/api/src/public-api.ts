@@ -86,8 +86,12 @@
  * (`{"error": <reason>}`), decided before anything is decoded; a busy
  * decoder is `503 busy`, and an address already waiting for
  * `MAX_PUBLIC_IIIF_RENDERINGS` renderings is `429 too_many_downloads`
- * (the decoder is shared by every visitor). Replies go out through `iiifImageReply` and
- * `iiifInfoReply`, which another site may load (CORS, D-136). An item
+ * (the decoder is shared by every visitor), as is one with
+ * `MAX_PUBLIC_IIIF_READS` IIIF requests already reading the record
+ * (S-089b2). Replies go out through `iiifImageReply` and `iiifInfoReply`,
+ * which another site may load (CORS, D-136) and a viewer's browser may keep
+ * for five minutes; the routes are marked `imageService`, so their 303 and
+ * the spec's 400 and 501 carry CORS too (S-089b2). An item
  * shared in from another site has its image service here too, read by its
  * home site's rules as its download is (S-089a: both go through
  * `publicFile`), named under its home site's host when that is one of
@@ -97,6 +101,7 @@ import {
   isRecordId,
   MAX_EAD_EXPORT_BYTES,
   writeEad,
+  withEadSettings,
   type DublinCoreValues,
   type RecordId,
 } from "@oculus/core";
@@ -261,6 +266,8 @@ export interface PublicApiOptions {
       readonly hungChecks?: number;
       /** IIIF renderings one client address may be waiting for at once (default 4); tests change it. */
       readonly iiifPerClient?: number;
+      /** IIIF requests one client address may have reading the record at once (default 2); tests change it. */
+      readonly iiifReadsPerClient?: number;
       readonly minBytes?: number;
       readonly windowMs?: number;
     };
@@ -602,6 +609,15 @@ export const PUBLIC_FILE_OPEN_MS = 10_000;
  * cached could keep every other visitor at `503 busy`.
  */
 export const MAX_PUBLIC_IIIF_RENDERINGS = 4;
+
+/**
+ * IIIF requests one client address may have reading the record at once
+ * (S-089b2): every IIIF request reads the record's public output under the
+ * public read slots, and a viewer may ask 900 times a minute, so without a
+ * share one address could hold every slot and leave others at `503 busy`.
+ * Past it: `429 too_many_downloads`.
+ */
+export const MAX_PUBLIC_IIIF_READS = 2;
 
 /** The extension a public file is named with, by its sniffed type (anything else: `bin`). */
 const EXTENSIONS: Readonly<Record<string, string>> = Object.freeze({
@@ -1045,6 +1061,27 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   const iiifPerClient = files?.downloads?.iiifPerClient ?? MAX_PUBLIC_IIIF_RENDERINGS;
   /** Renderings being waited for, by client address (no stream: only `count` and `hold`). */
   const renderings = new StreamCounter({ minBytes: 1, windowMs: MIN_DOWNLOAD_WINDOW_MS });
+  const iiifReadsPerClient = files?.downloads?.iiifReadsPerClient ?? MAX_PUBLIC_IIIF_READS;
+  /** IIIF requests reading the record, by client address (S-089b2). */
+  const iiifReads = new StreamCounter({ minBytes: 1, windowMs: MIN_DOWNLOAD_WINDOW_MS });
+  /** `publicFile` for the IIIF routes: an address holds at most its share of the read slots. */
+  const iiifFile = async (
+    request: OculusRequest,
+    site: PublicSite,
+    id: RecordId,
+    fileId: string,
+  ): ReturnType<typeof publicFile> => {
+    const client = `client:${clientKey(request.ip)}`;
+    if (iiifReads.count(client) >= iiifReadsPerClient) {
+      throw new Refusal(429, "too_many_downloads");
+    }
+    const release = iiifReads.hold([client]);
+    try {
+      return await publicFile(site, id, fileId);
+    } finally {
+      release();
+    }
+  };
   const iiifRoutes: OculusRoute[] =
     files === undefined || iiif === undefined
       ? []
@@ -1053,9 +1090,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             // The image service's base URI: to its information (level 1).
             method: "GET",
             path: "/records/:id/files/:fileId/iiif",
+            imageService: true,
             handler: async (request, reply) => {
               const { site, id, fileId } = fileRequest(request, "iiif");
-              const { file } = await publicFile(site, id, fileId);
+              const { file } = await iiifFile(request, site, id, fileId);
               reply.status(303);
               reply.header("location", `/records/${id}/files/${file.id}/iiif/info.json`);
               return { location: `/records/${id}/files/${file.id}/iiif/info.json` };
@@ -1064,9 +1102,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           {
             method: "GET",
             path: "/records/:id/files/:fileId/iiif/info.json",
+            imageService: true,
             handler: async (request, reply) => {
               const { site, id, fileId } = fileRequest(request, "iiif");
-              const { file, owner, origin } = await publicFile(site, id, fileId);
+              const { file, owner, origin } = await iiifFile(request, site, id, fileId);
               const info = await iiifInformation(
                 files.store,
                 {
@@ -1084,14 +1123,17 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           {
             method: "GET",
             path: "/records/:id/files/:fileId/iiif/:region/:size/:rotation/:image",
+            imageService: true,
             handler: async (request, reply) => {
               const image = request.params.image ?? "";
               const dot = image.lastIndexOf(".");
               const quality = dot < 0 ? image : image.slice(0, dot);
               const format = dot < 0 ? "" : image.slice(dot + 1);
-              // Counted from here until the rendering is made (or refused),
-              // even if the client has gone by then: a decode once queued
-              // runs to its end, so it stays this address's until it has.
+              // Counted from here until the rendering is made (or refused).
+              // If the client goes (or the handler's time is up) while its
+              // job still waits, the job leaves the decoder's queue
+              // (S-089b2); one already decoding runs to its end, and stays
+              // this address's until it has.
               const { site, id, fileId } = fileRequest(request, "iiif");
               const client = `client:${clientKey(request.ip)}`;
               if (renderings.count(client) >= iiifPerClient) {
@@ -1099,7 +1141,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               }
               const release = renderings.hold([client]);
               try {
-                const { file, owner } = await publicFile(site, id, fileId);
+                const { file, owner } = await iiifFile(request, site, id, fileId);
                 const answer = await iiifImage(
                   files.store,
                   iiif,
@@ -1116,6 +1158,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                     quality,
                     format,
                   },
+                  request.signal,
                 );
                 if (!answer.ok) return iiifRefusal(answer, reply);
                 return iiifImageReply(answer.value.jpeg);
@@ -1177,12 +1220,14 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   },
                 );
                 timedOut = !read.ok && read.issues.some((i) => i.code === "timeout");
+                const generatedAt = new Date(options.clock?.() ?? Date.now()).toISOString();
                 // Written while the slots are still held, so they bound this work too.
                 const written = read.ok
-                  ? writeEad(read.value.findingAid, {
-                      version,
-                      generatedAt: new Date(options.clock?.() ?? Date.now()).toISOString(),
-                    })
+                  ? writeEad(
+                      // The organization's EAD settings and how the file was made (S-071b).
+                      withEadSettings(read.value.findingAid, read.value.settings, generatedAt),
+                      { version, generatedAt },
+                    )
                   : undefined;
                 if (
                   written?.ok === true &&
