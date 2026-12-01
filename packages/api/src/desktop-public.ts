@@ -262,7 +262,7 @@ export function openPublicSiteRoute(options: {
   /** Site ID → public origin, as the launcher serves them. */
   readonly origins: ReadonlyMap<string, string>;
   /** Opens the address; `false` (or a promise of it) says the browser could not be started. */
-  readonly open: (url: string) => void | boolean | Promise<boolean | void>;
+  readonly open: (url: string) => boolean | Promise<boolean> | undefined;
   readonly clock?: () => number;
   /** A fixed event code when the session or the person's sites can't be read. */
   readonly log?: (code: string) => void;
@@ -304,7 +304,7 @@ export function openPublicSiteRoute(options: {
       const now = clock();
       if (now - (last.get(siteId) ?? -Infinity) < 1000) throw new Refusal(429, "rate_limited");
       last.set(siteId, now);
-      let started: boolean | void;
+      let started: boolean | undefined;
       try {
         started = await options.open(`${new URL(origin).origin}/`);
       } catch {

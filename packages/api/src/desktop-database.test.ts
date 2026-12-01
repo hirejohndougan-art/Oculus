@@ -641,7 +641,8 @@ describe("npm run desktop:database, then npm run desktop", () => {
     const file = join(folder, "desktop.json");
     const settings = JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
     // As an earlier version left it: no publicDatabaseUrl.
-    const { publicDatabaseUrl: _gone, ...older } = settings;
+    const older: Record<string, string> = { ...settings };
+    delete older.publicDatabaseUrl;
     writeFileSync(file, JSON.stringify(older));
     process.env.PGPASSFILE = join(folder, "pgpass");
 

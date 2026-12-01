@@ -752,7 +752,7 @@ export async function sameServer(admin: Database, ownerAddress: string): Promise
     const where = sql`SELECT pg_postmaster_start_time()::text AS t, current_setting('port') AS p`;
     const [x] = await admin.rows<{ t: string; p: string }>(where);
     const [y] = await owner.rows<{ t: string; p: string }>(where);
-    return x !== undefined && y !== undefined && x.t === y.t && x.p === y.p;
+    return x?.t !== undefined && x.t === y?.t && x.p === y.p;
   } catch {
     return false;
   } finally {
