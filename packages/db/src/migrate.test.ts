@@ -46,6 +46,7 @@ const ALL_TABLES = [
   "definition_events",
   "donor_contacts",
   "dublin_core_mappings",
+  "ead_import_events",
   "ead_imports",
   "ead_settings_events",
   "ead_staff_only_reviews",

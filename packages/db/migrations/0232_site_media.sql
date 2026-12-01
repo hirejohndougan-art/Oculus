@@ -97,6 +97,9 @@ ALTER TABLE public.site_media_events ENABLE ALWAYS TRIGGER site_media_events_no_
 --    file runs after 0206 and its lists are the last word: they name
 --    deed_form_files and deed_form_file_events too, or this file would
 --    drop them and the purge could free a file sent with a signed deed.
+--    The same for S-097c's 0208 (the log of removed EAD originals,
+--    ead_import_events): its stored_content_events names it, and so must
+--    this file's.
 CREATE OR REPLACE VIEW public.stored_contents AS
   SELECT organization_id, sha256, byte_size FROM public.stored_files
   UNION ALL
@@ -122,6 +125,9 @@ CREATE OR REPLACE VIEW public.stored_content_events AS
   UNION ALL
   SELECT organization_id, id, kind, sha256, byte_size, occurred_at, copy_mtime_ns, touch_failed
   FROM public.deed_form_file_events
+  UNION ALL
+  SELECT organization_id, id, kind, sha256, byte_size, occurred_at, copy_mtime_ns, touch_failed
+  FROM public.ead_import_events
   UNION ALL
   SELECT organization_id, id, kind, sha256, byte_size, occurred_at, copy_mtime_ns, touch_failed
   FROM public.site_media_events;

@@ -785,18 +785,23 @@ export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.
 export {
   EAD_IMPORT_TABLE_PRIVILEGES,
   MAX_EAD_IMPORT_BYTES,
+  MAX_EAD_IMPORT_LIST,
   confirmStaffOnlyReview,
   findEadImports,
   insertEadImport,
+  insertEadImportEvent,
+  listEadImports,
+  readEadImport,
   readEadImportContent,
   readEadImportTop,
+  removeEadImportOriginal,
   staffOnlyReviewPending,
   staffOnlyMarks,
   MAX_STAFF_ONLY_MARKS,
   type StaffOnlyMark,
   underUnconfirmedStaffOnly,
 } from "./ead-imports.js";
-export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
+export type { EadImportEntry, EadImportListed, NewEadImport } from "./ead-imports.js";
 export { readPublicSiteLook } from "./public-look.js";
 export type { PublicSiteLook } from "./public-look.js";
 export {

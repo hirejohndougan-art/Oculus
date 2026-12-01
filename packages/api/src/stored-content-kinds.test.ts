@@ -108,12 +108,14 @@ async function accession(): Promise<string> {
  * An EAD import's row with these bytes as its original, with no top unit
  * (as one whose top unit was deleted later), in the files store or not.
  */
-async function eadImport(body: Buffer, inStore: boolean): Promise<void> {
+async function eadImport(body: Buffer, inStore: boolean): Promise<string> {
+  const id = randomUUID();
   await w.db.execute(sql`INSERT INTO public.ead_imports
     (organization_id, id, sha256, byte_size, content, original_name, unit_count, as_copy,
      created_by, in_store)
-    VALUES (${w.a}::uuid, gen_random_uuid(), ${sha(body)}, ${body.length}, ${body},
+    VALUES (${w.a}::uuid, ${id}::uuid, ${sha(body)}, ${body.length}, ${body},
             'invented.xml', 1, false, 'system:test', ${inStore})`);
+  return id;
 }
 
 let deedTemplate: string | undefined;
@@ -159,7 +161,9 @@ const HOLD: Record<string, (body: Buffer) => Promise<void>> = {
               'image/png', 10, 10, 'An invented logo', ${actorOf(w.root)})`);
   },
   // An EAD import whose original was also placed in the files store (S-075).
-  ead_imports: (body) => eadImport(body, true),
+  ead_imports: async (body) => {
+    await eadImport(body, true);
+  },
   // A file a donor sent with the online deed form, held for its form (0206).
   deed_form_files: async (body) => {
     await w.db.execute(sql`INSERT INTO public.deed_form_files
@@ -186,7 +190,9 @@ const HOLD: Record<string, (body: Buffer) => Promise<void>> = {
  */
 const UNHELD: Record<string, (body: Buffer) => Promise<void>> = {
   // The original kept in the row only (no files store when it was imported).
-  ead_imports: (body) => eadImport(body, false),
+  ead_imports: async (body) => {
+    await eadImport(body, false);
+  },
 };
 
 /**
@@ -216,6 +222,14 @@ const PLACING: Record<string, (body: Buffer) => Promise<void>> = {
     await w.db.execute(sql`INSERT INTO public.deed_form_file_events
       (organization_id, id, kind, file_id, sha256, byte_size, actor)
       VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${sha(body)},
+              ${body.length}, 'system:test')`);
+  },
+  // A removed EAD original's log (0208): an import of other bytes names it.
+  ead_import_events: async (body) => {
+    const importId = await eadImport(randomBytes(64), false);
+    await w.db.execute(sql`INSERT INTO public.ead_import_events
+      (organization_id, id, kind, import_id, sha256, byte_size, actor)
+      VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', ${importId}::uuid, ${sha(body)},
               ${body.length}, 'system:test')`);
   },
   site_media_events: async (body) => {

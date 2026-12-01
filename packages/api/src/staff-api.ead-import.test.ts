@@ -40,6 +40,7 @@ beforeAll(async () => {
   await make("reader", w.reader, w.a);
   await make("other", w.other, w.a);
   await make("stranger", w.stranger, w.b);
+  await make("root", w.root, w.a);
 }, 120_000);
 
 afterAll(async () => {
@@ -58,7 +59,7 @@ interface Call {
   name?: string;
 }
 
-async function call(method: "GET" | "POST", path: string, c: Call) {
+async function call(method: "GET" | "POST" | "DELETE", path: string, c: Call) {
   const token = tokens[c.as] ?? "";
   const headers: Record<string, string> = {
     cookie: `${OCULUS_COOKIES.session}=${token}`,
@@ -70,6 +71,7 @@ async function call(method: "GET" | "POST", path: string, c: Call) {
     headers["content-type"] = "application/octet-stream";
     headers[FILE_NAME_HEADER] = encodeURIComponent(c.name ?? "example-family.xml");
   }
+  if (method === "DELETE") headers[CSRF_HEADER] = csrfTokenFor(token) ?? "";
   const res = await app.inject({
     method,
     url: `${path}${c.query === undefined ? "" : `?${c.query}`}`,
@@ -436,5 +438,37 @@ describe("EAD import routes", () => {
       await service.stopFileScans();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("EAD import routes: the kept originals (S-097c)", () => {
+  it("lets a system manager list imports and remove an original, which is then 410", async () => {
+    const made = await importIt({ as: "cataloger", query: "template=t-unit&asCopy=1" });
+    expect(made.status).toBe(201);
+    const id = made.json.importId as string;
+    for (const as of ["cataloger", "reader"]) {
+      expect((await call("GET", "/api/ead-imports", { as })).status, as).toBe(403);
+      expect((await call("DELETE", `/api/ead-imports/${id}/original`, { as })).status, as).toBe(
+        403,
+      );
+    }
+    const listed = await call("GET", "/api/ead-imports", { as: "root" });
+    expect(listed.status).toBe(200);
+    const first = (listed.json.imports as Record<string, unknown>[])[0];
+    expect(first).toMatchObject({ id, originalRemoved: false, byteSize: FILE.byteLength });
+    expect(JSON.stringify(listed.json)).not.toContain("<ead");
+    const removed = await call("DELETE", `/api/ead-imports/${id}/original`, { as: "root" });
+    expect(removed.status).toBe(200);
+    expect(removed.json.import).toMatchObject({ id, originalRemoved: true });
+    const gone = await call("GET", `/api/ead-imports/${id}/original`, { as: "cataloger" });
+    expect([gone.status, gone.json.error]).toEqual([410, "original_removed"]);
+    const again = await call("DELETE", `/api/ead-imports/${id}/original`, { as: "root" });
+    expect([again.status, again.json.error]).toEqual([410, "original_removed"]);
+    const unknown = await call(
+      "DELETE",
+      "/api/ead-imports/00000000-0000-4000-8000-000000000000/original",
+      { as: "root" },
+    );
+    expect(unknown.status).toBe(404);
   });
 });

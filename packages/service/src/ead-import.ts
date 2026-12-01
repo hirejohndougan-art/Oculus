@@ -43,6 +43,7 @@ import {
   findEadImports,
   readTemplate,
   type EadImportEntry,
+  type EadImportListed,
   type Queryable,
 } from "@oculus/db";
 import type { OrganizationId } from "@oculus/core";
@@ -96,6 +97,13 @@ export interface EadImportEarlier {
   readonly createdAt: string;
   readonly topRecordId: string | null;
   readonly createdBy: string | null;
+  /**
+   * Whether its top unit was deleted since (S-097c): a unit with units under
+   * it can't be deleted, so the units it made are gone (or were moved out).
+   */
+  readonly unitsDeleted: boolean;
+  /** Whether a system manager removed its original file (S-097c). */
+  readonly originalRemoved: boolean;
 }
 
 /** The longest file identifier kept with an import (the table's check). */
@@ -150,6 +158,26 @@ export interface EadImportOperations {
    * one and one the person may not have are all `unknown_import`.
    */
   eadImportOriginal(context: unknown, importId: string): Promise<ServiceResult<EadImportOriginal>>;
+  /**
+   * The organization's imports, newest first, a page at a time (S-097c):
+   * system managers only, without the files' bytes. `options.before` is the
+   * last import of the page before.
+   */
+  listEadImports(
+    context: unknown,
+    options?: { readonly before?: string },
+  ): Promise<ServiceResult<readonly EadImportListed[]>>;
+  /**
+   * Removes an import's original file (S-097c): system managers only. The
+   * import stays recorded, with who removed the file, when and why
+   * (`options.reason`, optional, 1 to 2,000 characters); the units it made
+   * are untouched. A removed original is `original_removed` from then on.
+   */
+  removeEadImportOriginal(
+    context: unknown,
+    importId: string,
+    options?: { readonly reason?: string },
+  ): Promise<ServiceResult<EadImportListed>>;
 }
 
 export interface CheckedImportInput extends EadImportInput {
@@ -305,6 +333,8 @@ export function dryRunOf(
           createdAt: e.createdAt,
           topRecordId: seen ? e.topRecordId : null,
           createdBy: seen ? e.createdBy : null,
+          unitsDeleted: e.topRecordId === null,
+          originalRemoved: e.originalRemoved,
         });
       }),
     ),
