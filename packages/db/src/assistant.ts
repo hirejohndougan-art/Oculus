@@ -26,7 +26,7 @@ import {
   type UserId,
 } from "@oculus/core";
 import type { Queryable } from "./client.js";
-import { openSecret, sealSecret, type SecretKeyring } from "./secret-key.js";
+import { openSecret, sealedUnderOldKey, sealSecret, type SecretKeyring } from "./secret-key.js";
 import { sql } from "./sql.js";
 
 /** What the writer role may do on this module's tables (part of `WRITER_PRIVILEGES`, roles.ts). */
@@ -527,4 +527,61 @@ function decodeCursor(text: string): { at: string; id: string } | null {
     // An unreadable cursor starts from the top.
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Changing the server's secret key (S-142, D-210): `npm run reseal-secrets`
+// seals each organization's Claude key again under the current key, as it
+// does two-step sign-in secrets.
+
+/**
+ * Seals every stored Claude API key that is under an old key again under
+ * the current one (each bound to its organization). `unreadable`: keys no
+ * given key opens, which a system manager must paste again.
+ */
+export async function resealAssistantKeys(
+  db: Queryable,
+  keys: SecretKeyring,
+): Promise<{ readonly resealed: number; readonly unreadable: number }> {
+  const [table] = await db.rows<{ present: boolean }>(
+    sql`SELECT to_regclass('public.assistant_settings') IS NOT NULL AS present`,
+  );
+  if (table?.present !== true) return { resealed: 0, unreadable: 0 };
+  const rows = await db.rows<{ organization_id: OrganizationId; sealed: Buffer }>(sql`
+    SELECT organization_id::text AS organization_id, api_key_sealed AS sealed
+    FROM public.assistant_settings WHERE api_key_sealed IS NOT NULL ORDER BY organization_id`);
+  let resealed = 0;
+  let unreadable = 0;
+  for (const row of rows) {
+    if (!sealedUnderOldKey(keys, row.sealed)) continue;
+    const context = keyContext(row.organization_id);
+    const key = openSecret(keys, row.sealed, context);
+    if (key === undefined) {
+      unreadable += 1;
+      continue;
+    }
+    try {
+      // Only if nobody replaced it meanwhile; the hint and time stay (same key).
+      resealed += await db.execute(sql`
+        UPDATE public.assistant_settings SET api_key_sealed = ${sealSecret(keys, key, context)}
+        WHERE organization_id = ${row.organization_id}::uuid AND api_key_sealed = ${row.sealed}`);
+    } finally {
+      key.fill(0);
+    }
+  }
+  return { resealed, unreadable };
+}
+
+/** How many stored Claude keys each secret key (by its public fingerprint, hex) sealed. */
+export async function assistantKeyUse(db: Queryable): Promise<ReadonlyMap<string, number>> {
+  const [table] = await db.rows<{ present: boolean }>(
+    sql`SELECT to_regclass('public.assistant_settings') IS NOT NULL AS present`,
+  );
+  const use = new Map<string, number>();
+  if (table?.present !== true) return use;
+  const rows = await db.rows<{ id: string; n: number }>(sql`
+    SELECT encode(substring(api_key_sealed FROM 2 FOR 8), 'hex') AS id, count(*)::int AS n
+    FROM public.assistant_settings WHERE api_key_sealed IS NOT NULL GROUP BY 1 ORDER BY 1`);
+  for (const r of rows) use.set(r.id, r.n);
+  return use;
 }

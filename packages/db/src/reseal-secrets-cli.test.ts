@@ -15,6 +15,7 @@ import {
   testKeyring,
 } from "./second-factor.fixtures.js";
 import { loadSecretKeyring } from "./secret-key.js";
+import { openAssistantApiKey, writeAssistantSettings } from "./assistant.js";
 import { setUpFirstInstall } from "./first-setup.js";
 import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
 
@@ -198,7 +199,12 @@ describe("npm run reseal-secrets", () => {
       OCULUS_SECRET_KEY_PREVIOUS: FAKE_TEST_SECRET_KEY,
     });
     const report = await resealUntilDone(db, rotated, new Set([id(FAKE_TEST_SECRET_KEY)]));
-    expect(report).toEqual({ resealed: 1, underOldKey: 0, unopenable: { factors: 0, people: 0 } });
+    expect(report).toEqual({
+      resealed: 1,
+      underOldKey: 0,
+      unopenable: { factors: 0, people: 0 },
+      claudeKeys: { resealed: 0, underOldKey: 0, unopenable: 0 },
+    });
     // Back under the test key for anything after.
     await resealUntilDone(
       db,
@@ -209,6 +215,62 @@ describe("npm run reseal-secrets", () => {
       new Set([id(FAKE_TEST_SECRET_KEY_2)]),
     );
     expect(testKeyring().currentKeyId).toBe(id(FAKE_TEST_SECRET_KEY));
+  });
+
+  it("reseals the organization's Claude API key too, and says when one opens with no given key (S-142)", async () => {
+    const claude = `sk-ant-api03-invented${"r".repeat(40)}WxYz`;
+    const saved = await writeAssistantSettings(
+      db,
+      organization,
+      { enabled: true, model: "claude-opus-5-5", confirm: "every_change" },
+      {
+        value: claude,
+        hint: "WxYz",
+        keyring: loadSecretKeyring({ OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY }),
+      },
+      0,
+      root,
+    );
+    expect(saved.ok).toBe(true);
+    const rotated = {
+      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY_2,
+      OCULUS_SECRET_KEY_PREVIOUS: FAKE_TEST_SECRET_KEY,
+    };
+    const { done, lines } = run(rotated);
+    expect(await done).toBe(0);
+    expect(lines.join("\n")).toContain("Re-sealed 1 Claude API key with the current key.");
+    expect(lines.join("\n")).not.toContain("sk-ant");
+    // It opens with the new key alone, and no longer with the old one.
+    expect(
+      await openAssistantApiKey(
+        db,
+        organization,
+        loadSecretKeyring({ OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY_2 }),
+      ),
+    ).toBe(claude);
+    expect(
+      await openAssistantApiKey(
+        db,
+        organization,
+        loadSecretKeyring({ OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY }),
+      ),
+    ).toBeUndefined();
+    // Sealed under a key the command isn't given: it says to paste it again.
+    await writeAssistantSettings(
+      db,
+      organization,
+      { enabled: true, model: "claude-opus-5-5", confirm: "every_change" },
+      {
+        value: claude,
+        hint: "WxYz",
+        keyring: loadSecretKeyring({ OCULUS_SECRET_KEY: FAKE_LOST_KEY }),
+      },
+      saved.ok ? saved.value.version : 0,
+      root,
+    );
+    const again = run(rotated);
+    expect(await again.done).toBe(0);
+    expect(again.lines.join("\n")).toContain("pastes the key again in System settings › Claude");
   });
 
   it("refuses a bad key or no database without changing anything or printing values", async () => {

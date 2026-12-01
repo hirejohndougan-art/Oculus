@@ -36,6 +36,7 @@ import { openDatabase, type Database } from "./client.js";
 import { DATABASE_URL_VARIABLE } from "./migrate-cli.js";
 import { secondFactorKeyUse } from "./second-factor-key-loss.js";
 import { resealSecondFactorSecrets } from "./second-factor.js";
+import { assistantKeyUse, resealAssistantKeys } from "./assistant.js";
 import {
   loadSecretKeyring,
   PREVIOUS_SECRET_KEYS_VARIABLE,
@@ -72,6 +73,12 @@ export interface ResealReport {
   readonly underOldKey: number;
   /** Live set-ups (and their people) sealed with no key given. */
   readonly unopenable: { readonly factors: number; readonly people: number };
+  /** Organizations' Claude API keys (S-142, D-210): moved, still under a given old key, under none given. */
+  readonly claudeKeys: {
+    readonly resealed: number;
+    readonly underOldKey: number;
+    readonly unopenable: number;
+  };
 }
 
 /** Re-seals until a pass moves nothing (at most `MAX_RESEAL_PASSES`), then counts what is left. */
@@ -86,6 +93,19 @@ export async function resealUntilDone(
     resealed += done.resealed;
     if (done.resealed === 0) break;
   }
+  let claudeResealed = 0;
+  for (let pass = 0; pass < MAX_RESEAL_PASSES; pass += 1) {
+    const done = await resealAssistantKeys(db, keys);
+    claudeResealed += done.resealed;
+    if (done.resealed === 0) break;
+  }
+  let claudeOld = 0;
+  let claudeLost = 0;
+  for (const [id, n] of await assistantKeyUse(db)) {
+    if (id === keys.currentKeyId) continue;
+    if (previous.has(id)) claudeOld += n;
+    else claudeLost += n;
+  }
   let underOldKey = 0;
   let factors = 0;
   let people = 0;
@@ -98,7 +118,16 @@ export async function resealUntilDone(
       people += use.people;
     }
   }
-  return Object.freeze({ resealed, underOldKey, unopenable: Object.freeze({ factors, people }) });
+  return Object.freeze({
+    resealed,
+    underOldKey,
+    unopenable: Object.freeze({ factors, people }),
+    claudeKeys: Object.freeze({
+      resealed: claudeResealed,
+      underOldKey: claudeOld,
+      unopenable: claudeLost,
+    }),
+  });
 }
 
 export interface ResealOptions {
@@ -170,6 +199,22 @@ export async function runReseal(options: ResealOptions): Promise<number> {
   out(
     `Re-sealed ${plural(report.resealed, "two-step sign-in set-up", "two-step sign-in set-ups")} with the current key.`,
   );
+  if (report.claudeKeys.resealed > 0) {
+    out(
+      `Re-sealed ${plural(report.claudeKeys.resealed, "Claude API key", "Claude API keys")} with the current key.`,
+    );
+  }
+  if (report.claudeKeys.underOldKey > 0) {
+    err(
+      `${plural(report.claudeKeys.underOldKey, "Claude API key is", "Claude API keys are")} still sealed with an old key: a system manager saved one while this ran, or a server still runs with the old key. Restart every server with the new key, then run "${rerun}" again. Keep ${PREVIOUS_SECRET_KEYS_VARIABLE} until it says the old key may be removed.`,
+    );
+    return 1;
+  }
+  if (report.claudeKeys.unopenable > 0) {
+    out(
+      `${plural(report.claudeKeys.unopenable, "organization's Claude API key opens", "organizations' Claude API keys open")} with none of the keys given here: a system manager pastes the key again in System settings › Claude.`,
+    );
+  }
   if (report.underOldKey > 0) {
     err(
       `${plural(report.underOldKey, "set-up is", "set-ups are")} still sealed with an old key: someone set up two-step sign-in while this ran, or an Oculus server still runs with the old key as its current key. Restart every server with the new key in ${SECRET_KEY_VARIABLE}, then run "${rerun}" again. Keep ${PREVIOUS_SECRET_KEYS_VARIABLE} until it says the old key may be removed.`,
