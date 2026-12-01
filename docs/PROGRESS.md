@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 00:15 CT — O1 — S-102 Setup: named roles' grants, one snapshot, checked again under locks
+- Result: built, not reviewed (risky: review first)
+- What changed: autopilot/S-102 (632efcd1). Setup refuses grants, memberships and settings of roles it wasn't told about (the writer's and reader's own pass when named); the check is one read-only snapshot, and setup locks every table and checks again as it writes; three tables must be plain before they are read; the desktop says "can't reach" only when it can't. `npm run setup` takes OCULUS_WRITER_ROLE and OCULUS_PUBLIC_READER_ROLE.
+- Decisions: D-205 (D-190's "Left for S-102" points to it)
+- Review: n/a (Stage 2b); own security check of the diff done (found and fixed: a member of the writer or reader role holds their rights and wasn't refused)
+- Gate: full gate on the branch with main merged in: PASS · tests_passing 6923 · baseline untouched
+- Next: merging is the trains' (both active). Follow-up S-141.
+
 ## 2026-12-01 00:01 CT — MT2 (merge train) — train-MT2-7: T-084a2a, T-084a2b1, S-108, S-113, T-077a, T-088d2
 - Result: merged, not reviewed (Stage 2b): Phase 4's follow-ups (the Site Design review's two fixes, the logo's description trail, the look's keeping and focus rings, the contrast pairs, the legal pages draft)
 - What changed: merged from autopilot/T-084a2a, T-084a2b1, S-108, S-113, T-077a and T-088d2. S-108's migration 0147 is now 0243.
