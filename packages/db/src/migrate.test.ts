@@ -49,6 +49,7 @@ const ALL_TABLES = [
   "deed_template_versions",
   "deed_templates",
   "definition_events",
+  "desktop_install",
   "donor_contacts",
   "dublin_core_mappings",
   "ead_import_events",

@@ -237,6 +237,15 @@ export type SecondStepRefusal =
       /** The emailed code couldn't be sent: try again, or use a recovery code. */
       readonly code: "delivery_failed";
       readonly message: string;
+    }
+  | {
+      readonly ok: false;
+      /**
+       * A code is needed (T-105a): this isn't a desktop install, or the
+       * person turned a second step on for themselves.
+       */
+      readonly code: "code_required";
+      readonly message: string;
     };
 
 const INVALID_CODE = CODE_REFUSED as SecondStepRefusal;
@@ -310,6 +319,15 @@ const DELIVERY_FAILED: SecondStepRefusal = Object.freeze({
   message:
     "The code couldn't be emailed just now. Try again in a minute, or use one of your recovery codes.",
 });
+
+const CODE_REQUIRED: SecondStepRefusal = Object.freeze({
+  ok: false,
+  code: "code_required",
+  message: "Enter the code from your two-step sign-in.",
+});
+
+/** The pass for no second step, on a desktop install (T-105a, 0265). */
+const DESKTOP_PASS: PassMaterial = Object.freeze({ method: "desktop", factorId: null });
 
 const SENDS_WAIT_MESSAGE = "Too many codes sent. Wait a little before asking for another.";
 
@@ -1197,6 +1215,55 @@ export async function completeSecondStep(
   }
 }
 
+/**
+ * Completes a sign-in **without a second step** on a desktop install
+ * (T-105a, D-216; John: "If installed as a desktop app don't require two
+ * factor authentication"): for the person whose session `token` is waiting
+ * for its second step, when the database carries the owner's desktop mark
+ * and the person has no two-step set-up in use. The session becomes full
+ * with a new token, as after a code. Refused as `code_required` on a server
+ * install, or when the person turned a second step on for themselves (then
+ * their code is asked for); the database refuses the pass in both cases
+ * too. Promotion's own refusals (`choose_organization` and the rest) as
+ * `completeSecondStep`.
+ */
+export async function completeDesktopSignIn(
+  db: Database,
+  token: unknown,
+  input: { readonly source: string; readonly organizationId?: OrganizationId },
+  options: SessionCallOptions = {},
+): Promise<
+  IssuedSession<FullSession> | NoSession | PromotionRefusal | SecondStepRefusal | SessionFailure
+> {
+  const call = safeOptions(options);
+  if (!hasOnly(input, ["source", "organizationId"])) return INVALID_REQUEST;
+  const source = sourceOf(input);
+  const organizationId = own(input, "organizationId");
+  if (source === undefined || (organizationId !== undefined && !isOrganizationId(organizationId))) {
+    return INVALID_REQUEST;
+  }
+  try {
+    const pending = await readPendingSession(db, token, call);
+    if (!pending.ok) return pending;
+    const { sessionId, userId } = pending.session;
+    if (!(await desktopWithoutCode(db, await liveFactor(db, userId)))) return CODE_REQUIRED;
+    const proof = passedSecondStep(sessionId, userId, DESKTOP_PASS);
+    const done = await promoteSession(
+      db,
+      token,
+      proof,
+      organizationId === undefined ? {} : { organizationId },
+      call,
+    );
+    // The database refused the pass (the mark went, or a set-up came into use).
+    if (!done.ok && done.code === "invalid_code") return CODE_REQUIRED;
+    if (done.ok) await markSignedIn(db, userId, source);
+    return done;
+  } catch (error) {
+    return failureFor(error, call);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Setting up at first sign-in
 
@@ -1760,7 +1827,7 @@ class RollBack extends Error {
 async function withPass<T>(
   db: Database,
   who: Who,
-  checked: { readonly pass: PassMaterial } & Counted,
+  checked: ({ readonly pass: PassMaterial } & Counted) | { readonly pass: typeof DESKTOP_PASS },
   pass: {
     readonly sessionId: SessionId;
     readonly purpose: "reauth" | "recovery_codes" | "admin_reset";
@@ -1784,12 +1851,34 @@ async function withPass<T>(
       );
       return then(tx, passId);
     });
-    await clearCodeAttempts(db, checked);
+    if ("keys" in checked) await clearCodeAttempts(db, checked);
     return result;
   } catch (error) {
-    if (secondStepGuardRefused(error)) return lostRace(db, checked);
+    if (secondStepGuardRefused(error)) {
+      // No code was counted for a desktop pass: the database refused it
+      // (not a desktop install, or a set-up came into use meanwhile).
+      return "keys" in checked ? lostRace(db, checked) : CODE_REQUIRED;
+    }
     throw error;
   }
+}
+
+/**
+ * Whether this database is a desktop install's (T-105a, D-216): the owner's
+ * mark that `npm run desktop:database` makes. On it, someone with no
+ * two-step set-up in use signs in, and re-enters the password, without a
+ * code.
+ */
+export async function desktopInstall(db: Queryable): Promise<boolean> {
+  const rows = await db.rows<{ marked: boolean }>(
+    sql`SELECT public.desktop_install_marked() AS marked`,
+  );
+  return rows[0]?.marked === true;
+}
+
+/** Whether a code may be left out here: a desktop install, and no set-up in use. */
+async function desktopWithoutCode(db: Queryable, factor: FactorRow | undefined): Promise<boolean> {
+  return factor?.state !== "active" && (await desktopInstall(db));
 }
 
 /**
@@ -1842,7 +1931,9 @@ export async function reauthenticate(
   if (!hasOnly(input, ["password", "source", "code", "recoveryCode"])) return NO_SESSION;
   const code = codeInput(input);
   const source = sourceOf(input);
-  if (code === undefined || source === undefined) return INVALID_REQUEST;
+  // No code at all: the desktop's password-only re-entry (T-105a), checked below.
+  const noCode = own(input, "code") === undefined && own(input, "recoveryCode") === undefined;
+  if ((code === undefined && !noCode) || source === undefined) return INVALID_REQUEST;
   const newToken = newSessionToken();
   try {
     const current = await resolveSession(db, token, call);
@@ -1865,10 +1956,16 @@ export async function reauthenticate(
     const verified = out.verified;
     if (checkedPassword.userId !== userId || verified === undefined) return NO_SESSION;
     const factor = await liveFactor(db, userId);
-    if (factor?.state !== "active") return ENROLMENT_REQUIRED;
+    let checked: Checked | { readonly ok: true; readonly pass: typeof DESKTOP_PASS };
     const who: Who = { userId, sessionId, source };
-    const checked = await checkCode(db, keys, who, factor, code, "reauth");
-    if (!checked.ok) return checked;
+    if (code === undefined) {
+      if (!(await desktopWithoutCode(db, factor))) return CODE_REQUIRED;
+      checked = { ok: true, pass: DESKTOP_PASS };
+    } else {
+      if (factor?.state !== "active") return ENROLMENT_REQUIRED;
+      checked = await checkCode(db, keys, who, factor, code, "reauth");
+      if (!checked.ok) return checked;
+    }
     try {
       return await withPass(
         db,
@@ -2077,7 +2174,9 @@ export async function resetSecondFactor(
   }
   const code = codeInput(input);
   const source = sourceOf(input);
-  if (code === undefined || source === undefined) {
+  // No code at all: a system manager without a set-up on a desktop install (T-105a).
+  const noCode = own(input, "code") === undefined && own(input, "recoveryCode") === undefined;
+  if ((code === undefined && !noCode) || source === undefined) {
     return refused(INVALID_REQUEST.code, INVALID_REQUEST.message);
   }
   const hash = tokenHash(adminToken);
@@ -2111,12 +2210,20 @@ export async function resetSecondFactor(
       return refused("unknown_user", "There is no such user.");
     }
     const factor = await liveFactor(db, admin.user_id);
-    if (factor?.state !== "active") {
-      return refused(ENROLMENT_REQUIRED.code, ENROLMENT_REQUIRED.message);
-    }
     const who: Who = { userId: admin.user_id, sessionId: admin.id, source };
-    const checked = await checkCode(db, keys, who, factor, code, "admin_reset");
-    if (!checked.ok) return refused(checked.code, checked.message);
+    let checked: Checked | { readonly ok: true; readonly pass: typeof DESKTOP_PASS };
+    if (code === undefined) {
+      if (!(await desktopWithoutCode(db, factor))) {
+        return refused(CODE_REQUIRED.code, CODE_REQUIRED.message);
+      }
+      checked = { ok: true, pass: DESKTOP_PASS };
+    } else {
+      if (factor?.state !== "active") {
+        return refused(ENROLMENT_REQUIRED.code, ENROLMENT_REQUIRED.message);
+      }
+      checked = await checkCode(db, keys, who, factor, code, "admin_reset");
+      if (!checked.ok) return refused(checked.code, checked.message);
+    }
     const enrolmentToken = randomBytes(32).toString("base64url");
     const done = await withPass(
       db,

@@ -56,6 +56,14 @@ export type PassMaterial =
       readonly factorId: string;
       /** The code's 6 digits. */
       readonly code: string;
+    }
+  | {
+      /**
+       * No second step, on a desktop install only (T-105a, 0265): for someone
+       * with no two-step set-up in use; the database refuses it otherwise.
+       */
+      readonly method: "desktop";
+      readonly factorId: null;
     };
 
 /** Why a pass is written. */

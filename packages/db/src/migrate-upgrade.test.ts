@@ -118,6 +118,11 @@ const COVERED = [
   // authenticator and recovery codes are written and upgraded by a test of
   // their own below.
   "0264_emailed_codes.sql",
+  // 0265 (T-105a, O3) makes second_step_passes.factor_id nullable for the
+  // desktop's pass and adds its method and a check. Passes are newer than
+  // the seed (0014): a person's pass is written and upgraded by a test of
+  // their own below.
+  "0265_desktop_mark.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -1378,6 +1383,81 @@ describe("upgrading a database that holds data", () => {
       await q.execute(
         sql`ALTER TABLE public.second_factors ENABLE ALWAYS TRIGGER second_factors_check_new`,
       );
+    });
+  });
+
+  it("keeps passed second steps through 0265, and takes a desktop pass only without a factor", async () => {
+    const { db, url } = await migratedTo("0265");
+    const admin = randomUUID();
+    const factor = randomUUID();
+    const pass = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${admin}::uuid, 'admin@example.test', 'Admin', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(
+        sql`ALTER TABLE public.second_factors DISABLE TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        DISABLE TRIGGER second_step_passes_check_new`);
+      await q.execute(sql`
+        INSERT INTO public.second_factors
+          (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation, chain_length,
+           last_step, enrol_session_id, created_at, confirmed_at, confirmed_xact)
+        VALUES (${factor}::uuid, ${admin}::uuid, 'totp', 'active', ${Buffer.alloc(60, 1)},
+                ${Buffer.alloc(32, 2)}, 3, 300, 5, gen_random_uuid(), clock_timestamp(),
+                clock_timestamp(), pg_current_xact_id())`);
+      await q.execute(sql`
+        INSERT INTO public.second_step_passes
+          (id, user_id, factor_id, session_id, purpose, method, step, created_at, created_xact)
+        VALUES (${pass}::uuid, ${admin}::uuid, ${factor}::uuid, gen_random_uuid(), 'sign_in',
+                'totp', 5, clock_timestamp(), pg_current_xact_id())`);
+      await q.execute(
+        sql`ALTER TABLE public.second_factors ENABLE ALWAYS TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        ENABLE ALWAYS TRIGGER second_step_passes_check_new`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(p) AS row FROM public.second_step_passes p ORDER BY 1`);
+    const before = await rows();
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0265_desktop_mark.sql");
+    expect(await rows()).toEqual(before);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // A new database is no desktop install's: nothing marks it.
+    expect(await db.rows(sql`SELECT public.desktop_install_marked() AS marked`)).toEqual([
+      { marked: false },
+    ]);
+    // A desktop pass has no factor, and every other has one (the shape alone,
+    // with the guard off inside this transaction only).
+    await db.transaction(async (q) => {
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        DISABLE TRIGGER second_step_passes_check_new`);
+      for (const [method, factorId] of [
+        ["desktop", factor],
+        ["totp", null],
+      ] as const) {
+        await q.execute(sql`SAVEPOINT shape`);
+        await expect(
+          q.execute(sql`
+            INSERT INTO public.second_step_passes
+              (id, user_id, factor_id, session_id, purpose, method, step, created_at, created_xact)
+            VALUES (gen_random_uuid(), ${admin}::uuid, ${factorId}::uuid, gen_random_uuid(),
+                    'sign_in', ${method}, ${method === "totp" ? 6 : null}::bigint,
+                    clock_timestamp(), pg_current_xact_id())`),
+        ).rejects.toMatchObject({ code: "23514" });
+        await q.execute(sql`ROLLBACK TO SAVEPOINT shape`);
+      }
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        ENABLE ALWAYS TRIGGER second_step_passes_check_new`);
     });
   });
 
