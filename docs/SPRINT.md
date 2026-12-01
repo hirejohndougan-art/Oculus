@@ -13,7 +13,7 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 **Every worker except MT1 and MT2 (the merge trains):**
 1. **If you hold a `Reviewing (…)` claim:** stop the review now. Commit and push your `integrate-<id>` branch with whatever fixes you've made (it doesn't have to pass the gate). Change the claim to `BUILT, NOT REVIEWED (review stopped by Stage 2b, <you>, <time>): merge from integrate-<id>` and add one line listing any findings you hadn't fixed yet. Push to main. The trains merge your integrate branch, fixes included.
 2. **Don't start new reviews, and don't merge into main yourself.** The merge lock belongs to the trains now. (If your review is already done, every finding fixed and your full gate has passed, you may finish that one merge under the lock as before; then follow this section.)
-3. **Then build.** Take not-started `[ ]` tasks as Stage 1 says: claim, build with tests on `autopilot/<id>` (base: main), push, mark `BUILT, NOT REVIEWED`. Don't review it; the trains merge it. Most serious first (security and data loss, then Phase 2, Phase 3 fixes, Phase 3b, Phase 4). Skip T-051 (deploy), `(needs John)` items, and T-009a unless its sources can be read.
+3. **Then build.** Take not-started `[ ]` tasks as Stage 1 says: claim, build with tests on `autopilot/<id>` (base: main), push, mark `BUILT, NOT REVIEWED`. Don't review it; the trains merge it. Most serious first (security and data loss, then Phase 2, Phase 3 fixes, Phase 3b, Phase 4). **When none of those is left, take the Documentation tasks (U-011 to U-013, split into parts)** (John, 2026-11-30 17:43 CT). **Don't take Phase 6:** John runs the Omeka S migration himself with Claude in a separate chat (17:48 CT). Skip T-051 (deploy), `(needs John)` items, and T-009a unless its sources can be read.
 4. When nothing is left to build, stop.
 
 **The merge trains (MT1, MT2):**
@@ -30,6 +30,15 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 **Stage 3 (review later):** one chat at a time, which is the 2-hour build run, works through docs/REVIEW-LATER.md from the top, **risky and security-sensitive items first** (logins, roles and permissions, donor data, file uploads and downloads, public pages, anything marked risky), then the rest. For each item: read its diff on main, do Stage 2's bug and security checks, fix what it finds (test, gate, merge), and tick the line in REVIEW-LATER.md with the date and what it found. Its open-ended bug and security checks follow when the list is done.
 
 **Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
+
+## John's answers (2026-11-30 17:43 CT)
+
+- **Q-14: A.** Keep OAI-PMH's "deleted" listing for once-public records (as built). Q-14 marked `[x]`.
+- **S-095c:** a manager of **either** site an accession belongs to may remove its deed scan; logged, file kept for recovery. S-095c is now an ordinary task.
+- **S-034f:** John runs the Windows 11 check himself after the build. No worker takes it.
+- **Phase 6 planned** (T-090 to T-101 in ROADMAP.md): the Omeka S import and the Society's cutover. **Update 17:48: John does Phase 6 himself with Claude in a separate chat; sprint workers don't take it.**
+- **Documentation now:** staff guide (U-011), admin and install guide (U-012), developer handbook (U-013).
+- Reserved: T-090 to T-101, U-011 to U-013, D-192 (T-090's decision).
 
 ## John's answers (2026-11-30 04:14 CT)
 
@@ -143,7 +152,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
-| D-191, T-076a and T-076b | W24 | T-076a (the loans routes; T-076b the screens) |
+| D-191, T-076a and T-076b | W24 | T-076a (the loans routes; D-191 used, on autopilot/T-076a; T-076b the screens) |
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
 | migration 0127 | W15 | T-059c2 (used: its migration 0077 renumbered in review) |
 | S-096, S-097 | W15 | T-059c2's review: S-096 the staff-only mark of imported units shown in the admin and checked at publish; S-097 large EAD imports as a background job |
@@ -260,7 +269,9 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-116 | W18 | T-071's review: the desktop's public sites, smaller notes (filed) |
 | S-069a, S-069b | W14b | S-069 split (no migration or decision number) |
 | migration 0145 | W14b | S-084 (`file_scans_stamp` clears the released mark on INSERT) |
-| migration 0148 | W18 | S-086b2b: a closed state for proposals, and the trigger that closes one when its record changes |
+| migration 0149 | W8 | S-097c: an EAD import's original removed by a system manager (the row stays) |
+| D-193 | W8 | S-086b2c: which other writes the approval step holds (John to confirm) |
+| migration 0148 | W18 | S-086b2b (used, on autopilot/S-086b2b) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
