@@ -640,7 +640,13 @@ describe("uploads: what is stored", () => {
     const triggers = await w.db.rows<{ tgname: string; tgenabled: string }>(sql`
       SELECT tgname, tgenabled FROM pg_trigger
       WHERE tgrelid = 'public.stored_files'::regclass AND NOT tgisinternal`);
-    expect(triggers.length).toBe(2);
+    // 0038's two and, since 0144 (S-082), the one that holds a file stored
+    // on a published asset while the approval step is on.
+    expect(triggers.map((t) => t.tgname).sort()).toEqual([
+      "stored_files_check_new",
+      "stored_files_fixed",
+      "stored_files_hold_new",
+    ]);
     expect(triggers.every((t) => t.tgenabled === "A")).toBe(true);
   });
 });
@@ -855,6 +861,42 @@ describe("an upload whose session ends while it arrives (S-060b)", () => {
       expect(await filesOf(asset)).toBe(0);
     } finally {
       await server.close();
+    }
+  }, 30_000);
+
+  it("stops an upload whose client has stopped sending, long before the upload's own limits (S-094b)", async () => {
+    const asset = await makeAs(w, w.a, w.a1, assetDraft("An invented scan, stalled and ended"));
+    const signedIn = (await fullSession(w.db, w.cataloger, w.a)).token;
+    tokens.stalled = signedIn;
+    const dir = mkdtempSync(join(tmpdir(), "oculus-files-stalled-"));
+    const stalledStore = await openFileStore({ dir, maxFileBytes: 1024 * 1024 });
+    // The default limits: 60 s without a byte, 30 minutes in all.
+    const server = await serve(w, stalledStore, undefined, { sessionCheckMs: 100 });
+    const incoming = () => filesUnder(dir).filter((p) => p.includes("incoming"));
+    try {
+      const started = Date.now();
+      // 40 KB of a declared 100,000 bytes, then silence.
+      const sending = upload(asset, {
+        as: "stalled",
+        headers: { "content-length": "100000" },
+        body: [fakePng(40 * 1024)],
+        name: "stalled.png",
+        to: addressOf(server),
+      });
+      await new Promise((r) => setTimeout(r, 400));
+      expect(incoming()).toHaveLength(1);
+      await endSession(w.db, signedIn);
+      const r = await sending;
+      expect([r.status, r.json]).toEqual([401, { error: "unauthenticated" }]);
+      // The socket isn't kept for the rest of the body.
+      expect(r.headers.connection).toBe("close");
+      expect(Date.now() - started).toBeLessThan(10_000);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(incoming()).toEqual([]);
+      expect(await filesOf(asset)).toBe(0);
+    } finally {
+      await server.close();
+      rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
 

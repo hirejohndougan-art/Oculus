@@ -34,6 +34,8 @@ import {
   deleteRecordDirectly,
   freshDatabase,
   type TestDatabase,
+  saveIdentifiersDirectly,
+  storeDirectVersion,
 } from "./test-database.fixtures.js";
 
 // ---------------------------------------------------------------------------
@@ -174,7 +176,7 @@ function numbers(
 }
 
 const save = (set: unknown): Promise<Validated<RecordIdentifiers>> =>
-  tx((q) => saveRecordIdentifiers(q, set));
+  tx((q) => saveIdentifiersDirectly(q, set));
 
 /** Waits until `count` sessions of the test database are waiting on a lock. */
 async function someoneWaits(count = 1): Promise<void> {
@@ -427,7 +429,7 @@ describe("a record's identifiers", () => {
     await ready();
     const org = await organization();
     const id = await record(org);
-    await expect(saveRecordIdentifiers(db, numbers(org, id, []))).rejects.toThrow(
+    await expect(saveIdentifiersDirectly(db, numbers(org, id, []))).rejects.toThrow(
       /inside a transaction/,
     );
     await expect(allocateIdentifier(db, org, "object_number")).rejects.toThrow(
@@ -440,9 +442,16 @@ describe("a record's identifiers", () => {
     const org = await organization();
     const id = await record(org);
     ok(await save(numbers(org, id, [["object_number", "DHS-0001"]])));
-    await db.execute(sql`
-      UPDATE public.record_identifiers SET value = 'DHS-0099'
-      WHERE organization_id = ${org}::uuid AND record_id = ${id}::uuid`);
+    // By hand, but with the record's next version, as 0141 asks of any writer (S-092).
+    await tx(async (q) => {
+      await q.execute(sql`
+        UPDATE public.record_identifiers SET value = 'DHS-0099'
+        WHERE organization_id = ${org}::uuid AND record_id = ${id}::uuid`);
+      await q.execute(sql`
+        UPDATE public.records SET version = version + 1
+        WHERE organization_id = ${org}::uuid AND id = ${id}::uuid`);
+      await storeDirectVersion(q, org, id);
+    });
     expect(codes(await readRecordIdentifiers(db, org, id))).toEqual(["key_outdated"]);
   });
 });
@@ -632,8 +641,8 @@ describe("uniqueness rules, enforced by the database", () => {
     const [a, b] = [await record(org), await record(org)];
     ok(await save(numbers(org, a, [["object_number", "DHS-0001"]])));
     const outcome = await tx(async (q) => {
-      ok(await saveRecordIdentifiers(q, numbers(org, b, [["object_number", "DHS-0003"]])));
-      const refusal = await saveRecordIdentifiers(
+      ok(await saveIdentifiersDirectly(q, numbers(org, b, [["object_number", "DHS-0003"]])));
+      const refusal = await saveIdentifiersDirectly(
         q,
         numbers(org, b, [["object_number", "DHS-0001"]]),
       );
@@ -677,7 +686,7 @@ describe("uniqueness rules, enforced by the database", () => {
       savedA = resolve;
     });
     const first = tx(async (q) => {
-      const result = await saveRecordIdentifiers(
+      const result = await saveIdentifiersDirectly(
         q,
         numbers(org, a, [["object_number", "DHS-0007"]]),
       );
@@ -688,7 +697,7 @@ describe("uniqueness rules, enforced by the database", () => {
     await aSaved;
     // b's save starts while a's is uncommitted, and waits on the unique index.
     const second = tx(async (q) => {
-      const result = await saveRecordIdentifiers(
+      const result = await saveIdentifiersDirectly(
         q,
         numbers(org, b, [["object_number", "dhs-0007"]]),
       );
@@ -790,7 +799,7 @@ describe("auto-numbering", () => {
             await allocateIdentifier(q, org, "accession_number", { year: 2026 }),
           );
           ok(
-            await saveRecordIdentifiers(
+            await saveIdentifiersDirectly(
               q,
               numbers(org, id, [
                 ["loan_number", loan],
@@ -888,7 +897,7 @@ describe("races between saves, type changes and allocations", () => {
     const commit = gate();
     // a's save writes a former number of a type that doesn't exist yet, and stays uncommitted.
     const saving = heldOpen(
-      (q) => saveRecordIdentifiers(q, numbers(org, a, [], [{ type: "omeka_id", value: "812" }])),
+      (q) => saveIdentifiersDirectly(q, numbers(org, a, [], [{ type: "omeka_id", value: "812" }])),
       commit.opened,
     );
     ok(await saving.ran);
@@ -1007,7 +1016,7 @@ describe("races between saves, type changes and allocations", () => {
     const id = await record(org);
     const commit = gate();
     const saving = heldOpen(
-      (q) => saveRecordIdentifiers(q, numbers(org, id, [["object_number", "DHS-0001"]])),
+      (q) => saveIdentifiersDirectly(q, numbers(org, id, [["object_number", "DHS-0001"]])),
       commit.opened,
     );
     ok(await saving.ran);
@@ -1047,7 +1056,7 @@ describe("races between saves, type changes and allocations", () => {
       const seen: number[] = [];
       for (const [n, id] of ids.entries()) {
         ok(
-          await saveRecordIdentifiers(
+          await saveIdentifiersDirectly(
             q,
             numbers(
               org,
@@ -1062,7 +1071,7 @@ describe("races between saves, type changes and allocations", () => {
       ok(await allocateIdentifier(q, org, "object_number"));
       seen.push(await advisoryLocks(q));
       // Another organization's buckets are its own: at most 64 more.
-      ok(await saveRecordIdentifiers(q, numbers(library, theirs, [], unknownTypes("old0"))));
+      ok(await saveIdentifiersDirectly(q, numbers(library, theirs, [], unknownTypes("old0"))));
       seen.push(await advisoryLocks(q));
       return seen;
     });
@@ -1082,7 +1091,7 @@ describe("races between saves, type changes and allocations", () => {
       const results = await tx(async (q) => {
         await q.execute(level);
         const outcomes = [
-          await saveRecordIdentifiers(q, numbers(org, id, [["object_number", "DHS-0001"]])),
+          await saveIdentifiersDirectly(q, numbers(org, id, [["object_number", "DHS-0001"]])),
           await allocateIdentifier(q, org, "object_number"),
           await insertIdentifierType(q, omeka(org)),
           await updateIdentifierType(q, { ...omeka(org), uniqueness: "current" }),
@@ -1162,7 +1171,7 @@ describe("races between saves, type changes and allocations", () => {
         saved = resolve;
       });
       const saving = other.transaction(async (q) => {
-        const result = await saveRecordIdentifiers(
+        const result = await saveIdentifiersDirectly(
           q,
           numbers(org, a, [], [{ type: "omeka_id", value: "812" }]),
         );
@@ -1180,7 +1189,7 @@ describe("races between saves, type changes and allocations", () => {
       expect(
         codes(
           await other.transaction((q) =>
-            saveRecordIdentifiers(q, numbers(org, b, [], [{ type: "omeka_id", value: "812" }])),
+            saveIdentifiersDirectly(q, numbers(org, b, [], [{ type: "omeka_id", value: "812" }])),
           ),
         ),
       ).toEqual(["not_unique"]);
@@ -1383,5 +1392,149 @@ describe("organizations stay separate, even through direct SQL", () => {
         sql`DELETE FROM public.identifier_holdings WHERE organization_id = ${org}::uuid AND record_id = ${id}::uuid`,
       ),
     ).toMatchObject({ code: FOREIGN_KEY });
+  });
+});
+
+describe("an identifier change needs the record's version (S-092, migration 0141)", () => {
+  const NO_VERSION = { code: IDENTITY, constraint: "record_identifiers_have_version" };
+  const bump = async (q: Queryable, org: OrganizationId, id: RecordId): Promise<void> => {
+    await q.execute(sql`
+      UPDATE public.records SET version = version + 1
+      WHERE organization_id = ${org}::uuid AND id = ${id}::uuid`);
+    await storeDirectVersion(q, org, id);
+  };
+  const stored = async (org: OrganizationId, id: RecordId) =>
+    db.rows<{ version: number; identifiers: unknown }>(sql`
+      SELECT version, identifiers FROM public.record_versions
+      WHERE organization_id = ${org}::uuid AND record_id = ${id}::uuid ORDER BY version`);
+
+  it("refuses the save alone, and every direct change to current or former numbers", async () => {
+    await ready();
+    const org = await organization();
+    const id = await record(org);
+    const first = numbers(
+      org,
+      id,
+      [
+        ["object_number", "DHS-0001"],
+        ["box_label", "Box 1"],
+      ],
+      [{ type: "object_number", value: "old 7", note: "Before 1990." }],
+    );
+    // The data-access function without its version: nothing commits.
+    expect(await refusedBy((q) => saveRecordIdentifiers(q, first))).toEqual(NO_VERSION);
+    expect(ok(await readRecordIdentifiers(db, org, id))).toEqual(numbers(org, id, []));
+    ok(await save(first));
+    const before = await stored(org, id);
+    expect(before.map((v) => v.version)).toEqual([1, 2]);
+    const mine = sql`organization_id = ${org}::uuid AND record_id = ${id}::uuid`;
+    for (const change of [
+      sql`UPDATE public.record_identifiers SET is_primary = false WHERE ${mine}`,
+      sql`UPDATE public.record_identifiers SET value = 'Box 2' WHERE ${mine} AND type_key = 'box_label'`,
+      sql`DELETE FROM public.record_identifiers WHERE ${mine} AND type_key = 'box_label'`,
+      sql`UPDATE public.former_identifiers SET note = 'Theirs.' WHERE ${mine}`,
+      sql`UPDATE public.former_identifiers SET retired_at = '2001-02-03T04:05:06Z' WHERE ${mine}`,
+      sql`DELETE FROM public.former_identifiers WHERE ${mine}`,
+      sql`INSERT INTO public.former_identifiers (organization_id, record_id, position, type_key, value, key)
+          SELECT organization_id, record_id, 1, type_key, 'old 8', key
+          FROM public.former_identifiers WHERE ${mine}`,
+    ]) {
+      expect(await refusedBy(change)).toEqual(NO_VERSION);
+    }
+    // Asked for at once, it is refused at once; the transaction is then over.
+    expect(
+      await refusedBy(async (q) => {
+        await q.execute(sql`UPDATE public.former_identifiers SET note = 'Theirs.' WHERE ${mine}`);
+        await q.execute(sql`SET CONSTRAINTS ALL IMMEDIATE`);
+      }),
+    ).toEqual(NO_VERSION);
+    // A session that fires only replication's triggers doesn't get past it.
+    expect(
+      await refusedBy(async (q) => {
+        await q.execute(sql`SET LOCAL session_replication_role = replica`);
+        await q.execute(sql`UPDATE public.former_identifiers SET note = 'Theirs.' WHERE ${mine}`);
+      }),
+    ).toEqual(NO_VERSION);
+    // Nothing of any of it was kept, and no version was written.
+    expect(ok(await readRecordIdentifiers(db, org, id))).toEqual(first);
+    expect(await stored(org, id)).toEqual(before);
+  });
+
+  it("refuses a version written before the change, and numbers wound back to an older version's", async () => {
+    await ready();
+    const org = await organization();
+    const id = await record(org);
+    ok(await save(numbers(org, id, [["object_number", "DHS-0001"]])));
+    ok(await save(numbers(org, id, [["object_number", "DHS-0002"]])));
+    // The version first, then the numbers: the version doesn't hold them.
+    expect(
+      await refusedBy(async (q) => {
+        await bump(q, org, id);
+        ok(await saveRecordIdentifiers(q, numbers(org, id, [["object_number", "DHS-0003"]])));
+      }),
+    ).toEqual(NO_VERSION);
+    // Back to what version 2 held, with no version of its own.
+    expect(
+      await refusedBy((q) =>
+        saveRecordIdentifiers(q, numbers(org, id, [["object_number", "DHS-0001"]])),
+      ),
+    ).toEqual(NO_VERSION);
+    expect((await stored(org, id)).map((v) => v.version)).toEqual([1, 2, 3]);
+  });
+
+  it("lets through a change with its version, the same numbers written again, and a deleted record", async () => {
+    await ready();
+    const org = await organization();
+    const id = await record(org);
+    const set = numbers(
+      org,
+      id,
+      [["object_number", "DHS-0001"]],
+      [{ type: "box_label", value: "Box 9" }],
+    );
+    // Numbers, then the version, in one transaction: what the service does.
+    await tx(async (q) => {
+      ok(await saveRecordIdentifiers(q, set));
+      await bump(q, org, id);
+    });
+    expect((await stored(org, id)).at(-1)).toEqual({
+      version: 2,
+      identifiers: {
+        object_number: { current: [{ value: "DHS-0001", primary: true }], former: [] },
+        box_label: { current: [], former: [{ value: "Box 9" }] },
+      },
+    });
+    // The same set saved again changes nothing a version would show.
+    ok(await tx((q) => saveRecordIdentifiers(q, set)));
+    // Changed and changed back inside one transaction: as it was at commit.
+    await tx(async (q) => {
+      ok(await saveRecordIdentifiers(q, numbers(org, id, [["object_number", "DHS-0005"]])));
+      ok(await saveRecordIdentifiers(q, set));
+    });
+    expect((await stored(org, id)).map((v) => v.version)).toEqual([1, 2]);
+    // A record deleted with its deletion version: its numbers aren't held to a version.
+    await tx(async (q) => {
+      ok(await saveRecordIdentifiers(q, numbers(org, id, [])));
+      await deleteRecordDirectly(q, org, id);
+    });
+    expect(await db.rows(sql`SELECT 1 FROM public.records WHERE id = ${id}::uuid`)).toEqual([]);
+  });
+
+  it("holds hundreds of former numbers of many types to their version without slowing the save", async () => {
+    await ready();
+    const org = await organization();
+    const id = await record(org);
+    const former = Array.from({ length: 400 }, (_, i) => ({
+      type: `old_${String(i % 200)}`,
+      value: `N ${String(i)}`,
+    }));
+    const started = Date.now();
+    ok(await save(numbers(org, id, [["object_number", "DHS-0001"]], former)));
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(
+      await refusedBy(sql`
+        DELETE FROM public.former_identifiers
+        WHERE organization_id = ${org}::uuid AND record_id = ${id}::uuid AND position = 399`),
+    ).toEqual(NO_VERSION);
   });
 });

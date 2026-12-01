@@ -1,0 +1,114 @@
+/**
+ * Find a record in the catalog for an accession (T-073c1): the donor (an
+ * agent) or a record cataloged from it. Searches the items list's route
+ * (`GET /api/records?q=`, every whole site the person sees, no working
+ * site named) when the person asks, never while they type, and lists what
+ * it found to choose from. Enter in the search box searches; it never
+ * saves the accession form around it. The server still checks every
+ * record an accession names (D-114): the picker only fills in the ID and
+ * the name.
+ */
+import { useId, useState } from "react";
+import { problemText } from "../api";
+import { Button } from "../components/ui";
+import ui from "../components/ui.module.css";
+import styles from "../records/Records.module.css";
+import { searchCatalog, type CatalogHit } from "./queries";
+
+/** The most results shown for one search. */
+export const PICKER_LIMIT = 10;
+
+export function CatalogPicker(props: {
+  /** The search box's label, e.g. "Find the donor in the catalog". */
+  readonly label: string;
+  /** Agents only (a donor), or everything but agents (records cataloged from it). */
+  readonly want: "agent" | "record";
+  readonly onChoose: (hit: CatalogHit) => void;
+  /** The verb on each result's button, e.g. "Choose" or "Add". */
+  readonly verb: string;
+}) {
+  const id = useId();
+  const [text, setText] = useState("");
+  const [hits, setHits] = useState<readonly CatalogHit[] | undefined>();
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function search() {
+    const q = text.trim();
+    if (q === "" || busy) {
+      if (q === "") setMessage("Type a name or title to search for.");
+      return;
+    }
+    setBusy(true);
+    setMessage("Searching…");
+    try {
+      const found = (await searchCatalog(q)).filter((hit) =>
+        props.want === "agent" ? hit.kind === "agent" : hit.kind !== "agent",
+      );
+      const shown = found.slice(0, PICKER_LIMIT);
+      setHits(shown);
+      setMessage(
+        shown.length === 0
+          ? `Nothing found for “${q}”.`
+          : `${String(shown.length)} found for “${q}”.`,
+      );
+    } catch (error) {
+      setHits(undefined);
+      setMessage(`The search didn't work. ${problemText(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={`${ui.field} ${styles.wide}`}>
+      <label htmlFor={id} className={ui.label}>
+        {props.label}
+      </label>
+      <div className={styles.actions}>
+        <input
+          id={id}
+          type="search"
+          className={ui.input}
+          value={text}
+          spellCheck={false}
+          maxLength={200}
+          onChange={(event) => {
+            setText(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            // Search, never submit the accession form around it.
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void search();
+            }
+          }}
+        />
+        <Button variant="secondary" isDisabled={busy} onPress={() => void search()}>
+          Search
+        </Button>
+      </div>
+      <p role="status" className={styles.meta}>
+        {message}
+      </p>
+      {hits === undefined || hits.length === 0 ? null : (
+        <ul className={styles.meta} aria-label={`Results: ${props.label}`}>
+          {hits.map((hit) => (
+            <li key={hit.recordId}>
+              <Button
+                variant="link"
+                onPress={() => {
+                  props.onChoose(hit);
+                  setHits(undefined);
+                  setMessage(`Chose “${hit.title}”.`);
+                }}
+              >
+                {props.verb} {hit.title}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

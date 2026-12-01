@@ -919,6 +919,7 @@ function Editor(props: EditorProps) {
             recordId={reply.record.id}
             version={reply.version}
             canUpload={can.edit}
+            published={state === "published"}
           />
         ) : null}
 

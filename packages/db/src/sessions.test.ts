@@ -923,6 +923,23 @@ describe("one organization per session", () => {
     expect((await rowsOf(person.userId)).length).toBe(1);
   });
 
+  it("switching ends the old session's running transfers, and the new session's run on (S-094b, D-186)", async () => {
+    await ready();
+    const orgA = await organization();
+    const orgB = await organization();
+    const person = await member(orgA, orgB);
+    const s = await full(person, orgA);
+    // What a running download or upload asks every few seconds (S-060b).
+    expect(await keepSessionInUse(db, s.session.sessionId, person.userId)).toBe("live");
+    const moved = await switchOrganization(db, s.token, orgB);
+    if (!moved.ok) throw new Error("not switched");
+    // Decided, not an accident (D-186): a transfer belongs to the session
+    // that started it, and that session has ended.
+    expect(await keepSessionInUse(db, s.session.sessionId, person.userId)).toBe("ended");
+    expect(await sessionIsUsable(db, s.session.sessionId, person.userId)).toBe(false);
+    expect(await keepSessionInUse(db, moved.session.sessionId, person.userId)).toBe("live");
+  });
+
   it("a system admin may work in any organization that exists", async () => {
     await ready();
     const org = await organization();

@@ -13,7 +13,7 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 **Every worker except MT1 and MT2 (the merge trains):**
 1. **If you hold a `Reviewing (…)` claim:** stop the review now. Commit and push your `integrate-<id>` branch with whatever fixes you've made (it doesn't have to pass the gate). Change the claim to `BUILT, NOT REVIEWED (review stopped by Stage 2b, <you>, <time>): merge from integrate-<id>` and add one line listing any findings you hadn't fixed yet. Push to main. The trains merge your integrate branch, fixes included.
 2. **Don't start new reviews, and don't merge into main yourself.** The merge lock belongs to the trains now. (If your review is already done, every finding fixed and your full gate has passed, you may finish that one merge under the lock as before; then follow this section.)
-3. **Then build.** Take not-started `[ ]` tasks as Stage 1 says: claim, build with tests on `autopilot/<id>` (base: main), push, mark `BUILT, NOT REVIEWED`. Don't review it; the trains merge it. Most serious first (security and data loss, then Phase 2, Phase 3 fixes, Phase 3b, Phase 4). Skip T-051 (deploy), `(needs John)` items, and T-009a unless its sources can be read.
+3. **Then build.** Take not-started `[ ]` tasks as Stage 1 says: claim, build with tests on `autopilot/<id>` (base: main), push, mark `BUILT, NOT REVIEWED`. Don't review it; the trains merge it. Most serious first (security and data loss, then Phase 2, Phase 3 fixes, Phase 3b, Phase 4). **When none of those is left, take the Documentation tasks (U-011 to U-013, split into parts)** (John, 2026-11-30 17:43 CT). **Don't take Phase 6:** John runs the Omeka S migration himself with Claude in a separate chat (17:48 CT). Skip T-051 (deploy), `(needs John)` items, and T-009a unless its sources can be read.
 4. When nothing is left to build, stop.
 
 **The merge trains (MT1, MT2):**
@@ -30,6 +30,15 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 **Stage 3 (review later):** one chat at a time, which is the 2-hour build run, works through docs/REVIEW-LATER.md from the top, **risky and security-sensitive items first** (logins, roles and permissions, donor data, file uploads and downloads, public pages, anything marked risky), then the rest. For each item: read its diff on main, do Stage 2's bug and security checks, fix what it finds (test, gate, merge), and tick the line in REVIEW-LATER.md with the date and what it found. Its open-ended bug and security checks follow when the list is done.
 
 **Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
+
+## John's answers (2026-11-30 17:43 CT)
+
+- **Q-14: A.** Keep OAI-PMH's "deleted" listing for once-public records (as built). Q-14 marked `[x]`.
+- **S-095c:** a manager of **either** site an accession belongs to may remove its deed scan; logged, file kept for recovery. S-095c is now an ordinary task.
+- **S-034f:** John runs the Windows 11 check himself after the build. No worker takes it.
+- **Phase 6 planned** (T-090 to T-101 in ROADMAP.md): the Omeka S import and the Society's cutover. **Update 17:48: John does Phase 6 himself with Claude in a separate chat; sprint workers don't take it.**
+- **Documentation now:** staff guide (U-011), admin and install guide (U-012), developer handbook (U-013).
+- Reserved: T-090 to T-101, U-011 to U-013, D-192 (T-090's decision).
 
 ## John's answers (2026-11-30 04:14 CT)
 
@@ -143,6 +152,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-191, T-076a and T-076b | W24 | T-076a (the loans routes; D-191 used, on autopilot/T-076a; T-076b the screens) |
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
 | migration 0127 | W15 | T-059c2 (used: its migration 0077 renumbered in review) |
 | S-096, S-097 | W15 | T-059c2's review: S-096 the staff-only mark of imported units shown in the admin and checked at publish; S-097 large EAD imports as a background job |
@@ -217,6 +227,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | ~~migration 0130~~ (released) | build run | T-059b: its review removed the migration (no public reader listing function), so 0130 is unused |
 | S-111 | build run | S-040a's merge: quarantined deed scans (accession files) can't yet be listed or released |
 | migration 0142 (was 0135) | build run | S-040a's merge: main reached 0137 before it merged, so its migration moves above main's highest and every reservation |
+| T-041g1 to T-041g3 | build run | T-041g |
 | S-093 | build run | T-074a's review: tests that decode real AC data in subsampled and progressive JPEGs |
 | S-091 | W12 | T-019d1's review: the whole site's wait after right passwords; rehashing the site's hash |
 | S-109 | W12 | T-034f's review: what the access-holds pass still can't see |
@@ -242,7 +253,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0143 (was 0057, then 0129: main reached 0137 before T-041a merged; 0129 released, unused) | W18 | T-041a: custom roles |
 | D-180 | F1 | S-077 (D-180 used, on autopilot/S-077; migration 0131 released, unused) |
 | migration 0139, D-188 | F1 | S-096a (both used, on autopilot/S-096a) |
-| migration 0144 (was 0138, was 0132; both released, unused), D-181, S-112 | F3 | S-082: files added to or removed from a published asset held by the approval step (S-112 its follow-up task). S-040a's 0142 merged first and redefines `public_record_files`, so S-082's migration moves above it and defines the function again with 0142's released mark **and** its own condition (a file whose attach is held and not approved is left out). **A later migration that redefines that function must keep both**; packages/api's public-api.file-holds test fails if the condition is dropped |
+| migration 0144 (was 0138, was 0132; both released, unused), D-181, S-112 | F3 | S-082 (0144 and D-181 used, on integrate-S-082): files added to or removed from a published asset held by the approval step (S-112 its follow-up task). S-040a's 0142 merged first and redefines `public_record_files`, so S-082's migration moves above it and defines the function again with 0142's released mark **and** its own condition (a file whose attach is held and not approved is left out). **A later migration that redefines that function must keep both**; packages/api's public-api.file-holds test fails if the condition is dropped |
 | D-182, S-101 | F4 | S-081 (both used: D-182 on main with S-081; S-101 filed as its follow-up) |
 | D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (D-183 used, on autopilot/S-094a; migration 0134 released, unused) |
 | D-190 (was D-183, which F2 also took for S-094a), S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (D-190 used, on integrate-S-080; S-102 filed there) |
@@ -259,6 +270,11 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-116 | W18 | T-071's review: the desktop's public sites, smaller notes (filed) |
 | S-069a, S-069b | W14b | S-069 split (no migration or decision number) |
 | migration 0145 | W14b | S-084 (`file_scans_stamp` clears the released mark on INSERT) |
+| migration 0150, D-194 | W8 | S-067: custom roles that manage people (the grant guard widened) |
+| migration 0149 | W8 | S-097c: an EAD import's original removed by a system manager (the row stays) |
+| D-193 | W8 | S-086b2c: which other writes the approval step holds (John to confirm) |
+| migration 0148 | W18 | S-086b2b (used, on autopilot/S-086b2b) |
+| migrations 0200 to 0229 | MT1 | Stage 2b: new numbers for old branches' migrations that must move above main's highest as MT1 merges them (0200: S-074's 0088; 0201: S-075's 0090). MT2's renumbering counts up from 0150 |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
@@ -295,3 +311,4 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | migration 0110 | W8 | T-088e2 (0110 used, on autopilot/T-088e2; D-174 released, D-171 extended instead) |
 | migration 0112, D-176, T-088j1 to T-088j4 | W8 | T-088j (0112 and D-176 used, on autopilot/T-088j1) |
 | migration 0114 | W8 | T-088j2 (used, on autopilot/T-088j2) |
+| migration 0195 (0151 released, unused: MT2 counts up from 0150) | W18 | S-071b: an organization's EAD settings and their change log (used, on autopilot/S-071b) |

@@ -6,7 +6,8 @@
 // missing one; CSRF is required. Every person and record here is invented.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
+import { csrfTokenFor, type OrganizationId, type SiteId, type UserId } from "@oculus/core";
+import { sql } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
@@ -215,6 +216,51 @@ describe("proposed changes over HTTP (T-035b2)", () => {
       "not_pending",
       ["not_pending"],
     ]);
+  });
+
+  it("answers 409 proposer_not_permitted when the proposer may no longer edit the record (S-086a)", async () => {
+    const { id, record } = await publishedRecord();
+    const proposed = await call(
+      "POST",
+      `/api/records/${id}/proposals`,
+      "cataloger",
+      { record: withNote(record, "Proposed, then the role went.") },
+      { ifMatch: '"v2"' },
+    );
+    const changeId = (proposed.json.change as { id: string }).id;
+    const root = { organizationId: w.a, actor: actorOf(w.root) };
+    const held = await w.db.rows<{
+      id: string;
+      role: string;
+      site_id: string | null;
+      scope: string | null;
+    }>(sql`
+      SELECT id::text AS id, role, site_id::text AS site_id, scope_record_id::text AS scope
+      FROM public.role_assignments
+      WHERE organization_id = ${w.a}::uuid AND user_id = ${w.cataloger}::uuid`);
+    for (const assignment of held) ok(await w.service.revokeRole(root, assignment.id));
+    try {
+      const refused = await call("POST", `/api/proposals/${changeId}/approve`, "manager");
+      expect([refused.status, refused.json.error, codes(refused)]).toEqual([
+        409,
+        "proposer_not_permitted",
+        ["proposer_not_permitted"],
+      ]);
+      expect((await call("GET", `/api/records/${id}`, "manager")).headers.etag).toBe('"v2"');
+      const rejected = await call("POST", `/api/proposals/${changeId}/reject`, "manager");
+      expect(rejected.json.change).toMatchObject({ state: "rejected" });
+    } finally {
+      for (const assignment of held) {
+        ok(
+          await w.service.grantRole(root, {
+            userId: w.cataloger,
+            role: assignment.role,
+            siteId: assignment.site_id as SiteId | null,
+            scope: assignment.scope,
+          }),
+        );
+      }
+    }
   });
 
   it("is as unknown as a missing one to someone who may only view the record", async () => {

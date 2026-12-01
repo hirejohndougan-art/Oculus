@@ -7,6 +7,12 @@
  * waiting, without the buttons. The server decides either way (the publish
  * permission), and a person it won't show the list to sees nothing.
  *
+ * Each row can show what its change would do before it is decided (S-098a):
+ * the proposed draft beside the record as it is now, field by field, the ID
+ * numbers it proposes, and a warning when the record has been saved since
+ * the change was proposed (it can't be applied then). Both are read when the
+ * reviewer asks, and the draft's values are shown as text only.
+ *
  * A decided change leaves the list, so what happened is said at the top of
  * the section (a status message, announced) and focus goes to the section's
  * heading rather than being lost with the row (the Stage 2 review).
@@ -15,12 +21,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ApiError, problemText } from "../api";
 import { Button, Field, Note, TextLink } from "../components/ui";
-import { recordPath, whenText } from "./model";
+import { differenceLabel, draftDifferences, recordPath, valueText, whenText } from "./model";
 import {
   decideProposal,
   proposalsKey,
+  useProposalComparison,
   useProposals,
   useSiteAbilities,
+  useTemplates,
   type Proposal,
 } from "./queries";
 import styles from "./Records.module.css";
@@ -36,6 +44,9 @@ function decisionProblem(error: unknown): string {
       return "The record has changed since this was proposed, so it can't be applied. Reject it, and ask for it to be proposed again.";
     }
     if (code === "not_pending") return "Someone has already decided this change.";
+    if (code === "proposer_not_permitted") {
+      return "The person who proposed this change may no longer edit this record, so it can't be approved. Reject it; if the change is right, propose it again yourself.";
+    }
     if (code === "not_found") {
       return "This change is no longer here: it was decided, or its record was moved or deleted.";
     }
@@ -45,6 +56,132 @@ function decisionProblem(error: unknown): string {
   }
   // A sign-in that ended, a page out of date, a busy server: the usual words.
   return problemText(error);
+}
+
+/** The ID numbers a change proposes (`current` and `former` lists), as lines of text. */
+function proposedNumbers(options: Readonly<Record<string, unknown>>): string[] | undefined {
+  const set = options.identifiers;
+  if (typeof set !== "object" || set === null || Array.isArray(set)) return undefined;
+  const lines: string[] = [];
+  for (const [part, word] of [
+    ["current", "Current"],
+    ["former", "Former"],
+  ] as const) {
+    const list = (set as Readonly<Record<string, unknown>>)[part];
+    if (!Array.isArray(list)) continue;
+    for (const entry of list) lines.push(`${word}: ${valueText(entry)}`);
+  }
+  return lines;
+}
+
+/** What one waiting change would do to its record: read when this is drawn, so only once asked for. */
+function ProposalDifferences(props: {
+  readonly siteId: string;
+  readonly change: Proposal;
+  readonly title: string;
+}) {
+  const comparison = useProposalComparison(props.siteId, props.change);
+  const templates = useTemplates(props.siteId);
+  const data = comparison.data;
+  const differences =
+    data === undefined ? undefined : draftDifferences(data.now.record, data.change.request.draft);
+  const template = templates.data?.find((t) => t.key === data?.now.record.templateKey)?.template;
+  const numbers = data === undefined ? undefined : proposedNumbers(data.change.request.options);
+  const gone = comparison.error instanceof ApiError && comparison.error.status === 404;
+  return comparison.isPending ? (
+    <p>Loading the change…</p>
+  ) : comparison.isError ? (
+    <Note tone="amber">
+      {gone
+        ? "The change or its record can't be read any more: it was decided, or the record was moved or deleted."
+        : `The change couldn't be loaded. ${problemText(comparison.error)}`}
+    </Note>
+  ) : data === undefined || differences === undefined ? (
+    <Note tone="amber">
+      This change can't be shown: what was proposed isn't a record. Reject it, and ask for it to be
+      proposed again.
+    </Note>
+  ) : (
+    <>
+      {data.now.version === data.change.baseVersion ? null : (
+        <Note tone="amber">
+          The record has been saved since this was proposed (it is at version{" "}
+          {String(data.now.version)}; the change started from version{" "}
+          {String(data.change.baseVersion)}), so the change can't be applied. Below is what it would
+          change in the record as it is now. Reject it, and ask for it to be proposed again.
+        </Note>
+      )}
+      {differences.length === 0 ? (
+        <p>The proposed fields are the same as the record's now.</p>
+      ) : (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <caption>What the change of {props.title} would change</caption>
+            <thead>
+              <tr>
+                <th scope="col">Field</th>
+                <th scope="col">Now</th>
+                <th scope="col">Proposed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {differences.map((d) => (
+                <tr key={d.name}>
+                  <td>{differenceLabel(d.name, template)}</td>
+                  <td>{d.change === "added" ? "(none)" : valueText(d.before)}</td>
+                  <td>{d.change === "removed" ? "(none)" : valueText(d.after)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {numbers === undefined ? null : (
+        <div>
+          <p className={styles.lead}>
+            The change also sets the record's ID numbers to these, in place of the ones it has now:
+          </p>
+          {numbers.length === 0 ? (
+            <p>No ID numbers at all.</p>
+          ) : (
+            <ul>
+              {numbers.map((line, index) => (
+                <li key={`${String(index)}-${line}`}>{line}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The button that shows and hides what a waiting change would do. */
+function ProposalChanges(props: {
+  readonly siteId: string;
+  readonly change: Proposal;
+  readonly title: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div role="group" aria-label={`What the change of ${props.title} does`}>
+      <Button
+        variant="link"
+        expanded={open}
+        onPress={() => {
+          setOpen(!open);
+        }}
+      >
+        {open ? "Hide what this change does" : "Show what this change does"}
+      </Button>
+      {/* Always here, so what arrives in it is announced (not `role="status"`: the section's one status is its notice). */}
+      <div aria-live="polite" className={styles.proposalChanges}>
+        {open ? (
+          <ProposalDifferences siteId={props.siteId} change={props.change} title={props.title} />
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 function ProposalRow(props: {
@@ -94,6 +231,7 @@ function ProposalRow(props: {
         Proposed {whenText(change.proposedAt)}, from version {String(change.baseVersion)}.
         {change.reason === null ? null : <> Reason given: {change.reason}</>}
       </p>
+      <ProposalChanges siteId={props.siteId} change={change} title={title} />
       {props.mayDecide ? (
         <div
           className={styles.proposalDecision}

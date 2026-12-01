@@ -2,6 +2,304 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 19:26 CT — W18 — S-071c Admin: the EAD settings screen
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-071c, last commit 5a7ea912; base: autopilot/S-071b. System settings › Finding aids: system managers enter the agency code, country code, the organization's name and the language of its descriptions, each rule said in words, the server's problems shown by box.
+- Decisions: a note under D-120
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 19:25 CT — build run — S-096b2 Imported staff-only units: the mark in lists (Stage 2b, build)
+- Result: built, not reviewed
+- What changed: on autopilot/S-096b2 (base autopilot/S-096b): `staffOnlyMarks` (db) finds a page's unconfirmed imported staff-only units and units under one in one query; the service's items list and staff search add `staffOnlyImport` to those rows only where the person may edit or publish the record; the admin's items list shows the mark in words beside the status.
+- Decisions: D-188 note (no confirming without publishing; no arrangement tree in the admin yet); no migration
+- Review: none (Stage 2b: the merge trains merge it; reviewed later)
+- Gate: not run (Stage 1 rules): packages/db, service, api and admin 2828 passed; type check, lint, Prettier clean
+- Next: the next not-started task, or Stage 3's review list once the trains finish
+
+## 2026-11-30 19:21 CT — W18 — S-071b The organization's EAD settings and their use in every export
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-071b, last commit 9b28afca; base: autopilot/S-071a. System managers set the organization's agency code, country code, name and description language (`/api/organization/ead-settings`, by version, logged); the staff and public EAD exports, both versions, write them into the header with "This finding aid was produced by Oculus on <time>". Migration 0195.
+- Decisions: D-120 amended
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: S-071c (the settings screen) can now be built on this branch
+
+## 2026-11-30 18:49 CT — W18 — T-089 Online deed form: its own wording in the template's language
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/T-089, last commit 65e43f0a; base: autopilot/T-067d2. The form page's own wording (buttons, steps, hints, problems, thank-you pages, the script's words, file problems) comes from one table per language in the code; Spanish is written as a draft and English stays the fallback. docs/DEED_FORM_WORDING.md lists English beside Spanish for a fluent reader.
+- Decisions: D-147 extended
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Needs John: approve the Spanish wording (after a fluent speaker reads docs/DEED_FORM_WORDING.md) before any public form uses it
+- Next: the next not-started task
+
+## 2026-11-30 18:47 CT — MT1 — train-MT1-2: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: S-104 and S-105 (integrate-S-104, one branch for both), S-094a and S-086a (integrate-S-094a, both), S-082 (integrate-S-082), S-083 and S-094b (integrate-P2b, both), S-109 and S-092 (autopilot branches), S-079a (integrate-S-079a). Built on train-MT1-1. Conflicts: `isDatabaseTimeout` (db client.ts) keeps S-063's 55P03 and S-104's IdleLimitError; staff-api.ts keeps S-086a's, T-073a's and S-082's entries; DECISIONS.md and PROGRESS.md keep both sides; ROADMAP.md and SPRINT.md keep main's lines. S-092's migration 0141 lands below main's highest (out of number order, as others this sprint: for the end-of-sprint sweep).
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-2 before the lock · tests_passing 6254 (floor 6186 → 6254) · npm audit clean
+- Next: the next batch
+## 2026-11-30 17:25 CT — F2 — S-094a Restore: no window with the backup's sign-ins; S-086a the proposer's rights at approval
+- Result: built and reviewed, not merged (Stage 2b: handed to the merge trains on integrate-S-094a, which holds both)
+- What changed: **S-094a:** a restore killed between pg_restore's commit and its sign-out used to leave a complete database in which the backup's sessions and reset links worked. `restore` now marks the empty target first (an empty schema, `oculus_restore_unfinished`, `packages/db/src/restore-mark.ts`) and drops the mark in the transaction that ends the sign-ins; the server, the desktop launcher, `migrate`, `db:backup`, `db:restore`, `files:adopt`, `files:purge`, `desktop:password` and `desktop:two-step-reset` refuse a marked database. **S-086a:** `approveRecordChange` refuses (`proposer_not_permitted`, 409) a change whose proposer may no longer edit the record, at the place it leaves and the place it goes; the proposer's standing rights are read (site passwords not applied: the session is the approver's). S-094 and S-086 split (S-094b, S-086b hold the rest).
+- Decisions: D-183 (the restore mark); D-140 amended (S-086a). Migration 0134 released, unused.
+- Review: both had the full review before Stage 2b stopped reviews, each by an independent subagent given only the diff, and every finding was fixed with tests. S-094a: no high finding; fixed: the final sign-out rolled back if the mark was already gone, the mark is made again if the archive's SQL removed it, the files and desktop commands refuse a marked database, plainer messages on forced stops. S-086a: one medium finding fixed (a proposal that moves the record was asked only at its destination), plus lock order (both people's rows locked in ID order before any other lock) and tests that reach the check under the row lock. Left as recorded in D-183 and D-140: the server checks for the mark at start only; the proposer's user row is held for the approval's transaction.
+- Gate: PASS for S-094a alone on integrate-S-094a before main moved (tests_passing 5945, floor then 5908; npm audit clean). Since then main and S-086a were merged in: type check, lint, Prettier and the suites both changes touch pass; the whole gate was not run again (the trains run it).
+- Next: not-started tasks (Stage 2b)
+## 2026-11-30 18:34 CT — W8 (Stage 2b) — U-012b2 Admin guide: virus scanning and quarantined files.
+- Result: built, not reviewed
+- What changed: branch autopilot/U-012b2, last commit 1d13902b; base: autopilot/U-012b1 (merge U-012a and U-012b1 first; this branch holds them); docs only (docs/guide/admin/scanning.md, a line in its README). Checked against System settings' FileScans.tsx and D-113. When S-111 merges, the quarantine list also names the records and accessions a file belongs to: add a line.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 18:34 CT — W18 — S-095b2 Deed changes in the audit trail
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-095b2, last commit 91f4a10b; base: autopilot/S-095b1 merged with autopilot/T-041g2 and main. `readAuditTrail` reads T-066c's deed log as `deed` lines (who recorded it, the accession by number only, from and to, the signing day), under accession saves' rule; the admin's Audit trail words them ("Marked the deed of gift for accession 2026.014 signed (signed on …; it was sent to the donor)").
+- Decisions: D-134 amended (who sees them: as accession saves, unless John says otherwise)
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 18:32 CT — W8 (Stage 2b) — U-012b1 Admin guide: people, roles and custom roles.
+- Result: built, not reviewed
+- What changed: branch autopilot/U-012b1, last commit 27ae21c1; base: autopilot/U-012a (merge it first; this branch holds it); docs only (docs/guide/admin/people.md, a line in its README). Each rule checked against core permissions.ts, service admin.ts and custom-roles.ts and the admin's People screens. When S-067 (custom roles that manage people) and T-041g1 (the custom roles screen) merge, its Custom roles section needs updating (noted in the page's comment).
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 18:30 CT — W8 (Stage 2b) — T-041g3 Custom roles: a lock when making one, and batched deletes.
+- Result: built, not reviewed
+- What changed: branch autopilot/T-041g3, last commit 634830c5; base: main; no migration, D-121 amended. Tests run: api custom-roles (a lock test that fails without the fix; a batched move test with batch size 2), people-api, service permissions, db migrate, typecheck, lint, Prettier. For the reviewer: moveRoleAssignments in db permissions.ts moves a batch with data-modifying CTEs (delete, revoke events, insert ON CONFLICT DO NOTHING, grant events); the service refuses retry if fewer grants were removed than locked.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 18:22 CT — W18 — T-041g2 Custom role changes in the audit trail
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/T-041g2. `readAuditTrail` reads `custom_role_events` as a kind of its own, for system managers and the organization read, in the trail's paging and filters; the admin's Audit trail says each change in words with the permissions by name.
+- Decisions: D-121 amended
+- Review: none (Stage 2b)
+- Gate: not run (Stage 2b); the api custom-roles and people, service people, db audit and admin people tests passed; typecheck, lint, Prettier clean
+- Next: T-041g3 (a lock when making a role, batched deletes), or the next not-started task
+
+## 2026-11-30 18:22 CT — build run — T-041g1 Admin: the custom roles screen
+- Result: built, not reviewed (Stage 2b)
+- What changed: on autopilot/T-041g1 (fa7fc03e): Settings › Custom roles (`CustomRoles.tsx`): the organization's roles with permissions and holders; make and change one, with D-121's confirmations asked in the page and sent back exactly; delete one, moving its holders to a chosen role. T-041a's routes only. T-041g split into g1 to g3 (g2: the audit trail; g3: the lock and batched deletes).
+- Decisions: none
+- Review: none (Stage 2b: the trains merge it; listed for the later review)
+- Gate: not run in full (Stage 1 rule); admin tests (36), the settings e2e walk, typecheck, lint, Prettier passed
+- Next: the trains merge it; the build run takes the next not-started task
+
+## 2026-11-30 18:21 CT — W8 (Stage 2b) — S-067 Custom roles that manage people.
+- Result: built, not reviewed
+- What changed: branch autopilot/S-067, last commit 5c7b049b; base: main; migration 0150, D-194 (John to confirm). Tests run: core permissions, api custom-roles, people-api, admin-cli-role, public-subjects, service permissions and holds-role-on, db migrate and migrate-upgrade (0150 named in COVERED with its own upgrade test), audit trail paging and scale, typecheck, lint, Prettier. For the reviewer: core mayManageRole (whole-site grants only; a custom people manager grants only roles without site.people within the union of their whole-site grants' permissions); 0150 rewrites 0018's guard with public.role_permissions and locks the granted custom role FOR SHARE; managedSites reads site.people instead of the role name.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 18:14 CT — W18 — U-011b Staff guide: publishing, review and history
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/U-011b (on autopilot/U-011a). `docs/guide/staff/publishing-review-and-history.md`: statuses, the publish check, what becomes public, the review step and its queues, history and restoring, the audit trail, sharing items between sites.
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run (Stage 2b); the guides' script test passed; Prettier clean
+- Next: U-011c (accessions, donors and deeds; EAD; the Design screen), which has to be written from unmerged branches
+
+## 2026-11-30 18:13 CT — W22 — U-012a Admin guide: the environment settings, rate limits and security settings
+- Result: built, not reviewed (Stage 2b: the trains merge it)
+- What changed: `docs/guide/admin/README.md` and `docs/guide/admin/settings.md` on autopilot/U-012a (e31ca69a): every `OCULUS_` setting (what it is, its default, what happens without it), which database role each command uses, the secret key and how to change it, the client address, public sites, email, files, virus scanning, updates, the setup command, the built-in request limits and sign-in waits, a security checklist, and the desktop version's settings. U-012 split into U-012a and U-012b.
+- Decisions: none; no migration
+- Review: n/a (Stage 2b)
+- Gate: not run (docs only); Prettier clean
+- Next: U-012b (the rest of the admin guide), split into parts. Found while writing: nothing an installer can run reseals two-step secrets under a new secret key, so an old key can never be dropped from `OCULUS_SECRET_KEY_PREVIOUS`.
+## 2026-11-30 18:12 CT — W18 — U-011a Staff guide: signing in, finding and cataloging records
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/U-011a (on autopilot/U-013b). `docs/guide/staff/`: the account and two-step sign-in, signing in and out, the sidebar, finding records, the record editor, ID numbers and templates, files and what happens to them, and a table of messages. U-011 split into U-011a to U-011c.
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run (Stage 2b); the guides' script test passed; Prettier clean
+- Next: U-011b (publishing, review and history), or the next not-started task
+
+## 2026-11-30 18:12 CT — W8 (Stage 2b) — T-074b1 Large baseline JPEGs' thumbnails at 1/4 or 1/2.
+- Result: built, not reviewed
+- What changed: branch autopilot/T-074b1, last commit 9e2b61b0; base: main; no migration, D-097 amended. Tests run: thumbnails (full, with the peak-memory and walk-bomb runs), iiif-render, iiif-images, typecheck, lint, Prettier. For the reviewer: decodeJpegDc takes a scale (8, 4, 2) and keeps each block's lowest n x n terms through a floating-point n-point inverse DCT; planDecode picks the largest scale whose long side reaches 480 for baseline files only; progressive stays at 1/8 (T-074b2) and regions still refuse scaled decodes (T-074b3). Cached medium thumbnails made at 1/8 aren't remade.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 17:55 CT — build run — S-072 Virus scan events in the audit trail (Stage 2, finished under Stage 2b's rule for a done review)
+- Result: done (reviewed and merged)
+- What changed: merged integrate-S-072 (W1's autopilot/S-072 with main: its scan lines beside main's site-password and received-share lines). Review fixes: deed scans and site logos named as such (counted, never named) instead of "a file since removed"; the record filter's own file first; the flaky audit API test waits for the rescans and checks a scan cursor.
+- Decisions: D-124 (review note)
+- Review: full. Independent subagent review: safe for security and privacy; two should-fix (flaky test, mislabelled deed scans and logos) and one low (record filter) fixed; the rest low, noted. Own bug and security check: nothing further.
+- Gate: PASS on integrate-S-072 · tests_passing 6105 · npm audit clean. Merged with main under the lock afterwards (typecheck and format check, as Stage 2b's trains do); baseline main's 6183 plus this branch's 3 = 6186.
+- Next: per Stage 2b, the build run takes no new reviews; it builds not-started tasks.
+## 2026-11-30 18:10 CT — MT1 — train-MT1-1: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: S-063 (integrate-S-063), S-066 (integrate-S-066), T-066c (integrate-T-066c), T-073a (integrate-T-073a), T-041a (integrate-T-041a), S-103a (integrate-S-103a), T-071 (integrate-T-071), then T-073b, T-073c1 and T-073c2 (autopilot branches). Those three were built on autopilot/T-073a, whose base holds older copies of S-059a/b and T-066c, so only each one's own change since its parent was applied (three-way, per file) on top of integrate-T-073a; files they did not touch stay as on the train. Conflicts: README.md, DECISIONS.md and PROGRESS.md keep both sides; ROADMAP.md keeps main's lines; migrate-upgrade.test.ts lists both 0142 and 0143; service accessions.test.ts keeps both sides' new tests. Migrations still land out of number order (as earlier in the sprint): one for the end-of-sprint sweep.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-1 before the lock · tests_passing 6183 (floor 6109 → 6183) · npm audit clean
+- Next: the next batch
+## 2026-11-30 18:09 CT — W18 — U-013b Developer handbook: how to change Oculus
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/U-013b (on autopilot/U-013a). `docs/guide/developer/how-to-change-oculus.md`: setting up, adding a field, a route, a screen and a whole feature, the gate step by step, how tests are organized, the decisions file, the roadmap and autopilot process, making a release, the rules that never change. The guides' path test also checks links between pages.
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run (Stage 2b); the script test passed; Prettier and lint clean
+- Next: the next not-started task (U-011 and U-012, the staff and admin guides, are unclaimed)
+
+## 2026-11-30 18:08 CT — W22 — S-098a Review queue: what a proposed change does, shown before the decision (built, Stage 2 review and merge)
+- Result: done (built, reviewed and merged; S-098 split into S-098a and S-098b)
+- What changed: on the review page each waiting change has a "Show what this change does" button (by keyboard, `aria-expanded`, announced when it arrives): it reads the change's draft and the record as it is now, only when asked and afresh each time, and lists the fields that differ (Field, Now, Proposed; labels from the template), the ID numbers the change proposes, and a warning when the record has been saved since the proposal (it can't be applied then). Values are shown as text. The history panel's labels moved to model.ts (`differenceLabel`), with S-061's ID-number label kept. Branch integrate-S-098a.
+- Decisions: none; no migration
+- Review: light (an admin screen over two existing, checked read routes; no server change). Bug check: a draft that isn't a record, a change or record gone meanwhile (404), nothing different, a draft without fields, values equal but for property order, and the end-to-end run opens the panel by keyboard under Alfa's rules. Left for S-098b: comparing ID numbers with the current ones, and a server-made comparison.
+- Gate: PASS under the merge lock · tests_passing 6109 (floor 6039) · npm audit clean
+- Next: the next built branch whose bases are merged
+## 2026-11-30 18:07 CT — W18 — U-013a Developer handbook: how Oculus is put together
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/U-013a. `docs/guide/developer/`: the packages and what each may do, how functions answer, the data model, migrations and the three database roles, the permission checks, where public output is decided, where things run, and a map for finding things. `scripts/guide-paths.test.mjs` checks every repository path a guide names exists. U-013 split into U-013a and U-013b (how to change Oculus).
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run (Stage 2b); the new script test passed; Prettier and lint clean
+- Next: U-013b, or the next not-started task
+
+## 2026-11-30 18:05 CT — W8 (Stage 2b) — S-097c EAD import: the kept originals.
+- Result: built, not reviewed
+- What changed: branch autopilot/S-097c, last commit c6109795; base: main; migration 0149, D-142 amended. Tests run: service ead-import, api ead-import, files, site logo and deed files, db migrate, migrate-upgrade (0149 named in COVERED, with its own upgrade test), backup, typecheck, lint, Prettier. For the reviewer: the writer gains UPDATE on ead_imports (the trigger allows only the removal or the top unit's SET NULL); organizationFileBytes now adds the kept originals, so the files quota counts them, but an import isn't refused over the quota; no admin screen yet.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 18:04 CT — W18 — S-086b2b Pending changes: restores of held records, and proposals that close themselves
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-086b2b. Migration 0148: a `closed` state for proposed changes and a trigger on `records` that closes a waiting change when its record gets another version or is deleted; an approval names the change it is applying so its own write leaves it. The service closes a waiting change whose proposer may no longer edit the record when someone next proposes. `proposeRecordRestore` and `POST /api/records/:id/versions/:version/restore-proposals`: a restore of a held record proposed, and run as a restore when approved (`restoreVersionIn`).
+- Decisions: D-140 amended
+- Review: none (Stage 2b); notes for the later review and for the trains are on the roadmap line
+- Gate: not run (Stage 2b); all of packages/service and packages/db and the api proposals, staff-api and record tests passed with a throwaway PostgreSQL; typecheck, lint, Prettier clean
+- Next: the next not-started task, most serious first
+
+## 2026-11-30 17:56 CT — W8 (Stage 2b) — S-097a EAD import: what a unit costs, and a higher cap.
+- Result: built, not reviewed
+- What changed: branch autopilot/S-097a, last commit 50252838; base: main; docs only (D-142 amended), no code change. Measured: about 11 to 12.5 ms a unit, flat from 1,000 to 5,000 units, spread over about 30 statements a unit that are createRecord's own checks and writes; no single step to cut. The cap stays at 5,000 (the arrangement lock's time); lifting it is S-097b's, whose decision must choose one long transaction or batches with a partial state.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 17:55 CT — P2a — U-009 The full gate on main; S-104 and S-105 handed to the merge trains
+- Result: done (U-009); built, not merged (S-104 and S-105, on integrate-S-104, for the trains under Stage 2b)
+- What changed: U-009: no code. `npm ci` and `npm run gate` on main at 0882679d passed every step. S-104 and S-105 (one branch, the same files): a public read's idle limit on the server covers the slowest read beside it, a connection the server ends for idling answers `busy` and isn't held against the record, the pool's wait is inside a read's budget; OAI-PMH lists strike a slow record only while another record reads in time, and a record they stepped past gets a new datestamp once it reads again. 17 new tests on the branch.
+- Decisions: D-100 amended on the branch (D-185 and S-106 released unused)
+- Review: S-104 and S-105 had their full review before Stage 2b began (independent subagent: no blocker; its should-fix and two smaller points fixed with tests); the full gate passed on the branch with main merged at 17:06 CT (6,083 tests). Not merged by P2a (John, 17:17 CT). U-009: n/a.
+- Gate: PASS on main · tests_passing 6102 (floor 6039, left for the trains to raise) · npm audit clean
+- Next: the trains merge integrate-S-104 and the other built Phase 2 branches (S-083, S-094a, S-094b, S-092, T-034g, S-109, S-063, S-066); T-051 stays John's. Phase 2 is at 100% once those are merged.
+## 2026-11-30 18:30 CT — W21 — T-047b2 Record types: the Settings screen
+- Result: built, not reviewed (Stage 2b: for the merge trains)
+- What changed: on autopilot/T-047b2 (e2f7253, on top of autopilot/T-047b1): Settings › Record types (the list; one type's form with name, description, kind and the template new records start from; the server's issues by field; the change-of-kind confirmation; the stale-copy note), its routes and tab, and the screens in the end-to-end settings run.
+- Decisions: none (D-037's amendment is T-047b1's)
+- Review: n/a (Stage 2b)
+- Gate: not run · packages/admin (302) and the end-to-end settings spec with Alfa pass; typecheck, lint, Prettier
+- Next: W21 takes another not-started task if the session allows
+## 2026-11-30 17:52 CT — W24 — S-095c Removing a two-site accession's deed scan: a manager of either site may
+- Result: built, not reviewed (the merge trains merge it)
+- What changed: branch autopilot/S-095c (f83ec48e): a test of John's rule (17:43 CT) and its note in D-130. The rule is what the code already did, so nothing else changed.
+- Decisions: D-130 amended
+- Review: n/a (Stage 2b: reviewed later)
+- Gate: not run in full; the deed-file API tests pass (8); lint, Prettier clean
+- Next: the next not-started task
+
+## 2026-11-30 17:51 CT — W24 — T-076a Loans and condition checks: staff API routes
+- Result: built, not reviewed (the merge trains merge it)
+- What changed: branch autopilot/T-076a (12949f04): ten routes for T-018b's loan and condition-check operations in packages/api/src/loans-api.ts, mounted in staff-api.ts; one 404 for every loan that isn't the person's. T-076 split into T-076a (this) and T-076b (the screens and the rest).
+- Decisions: D-191
+- Review: n/a (Stage 2b: reviewed later)
+- Gate: not run in full; packages/api 1,453 passed; type check, lint, Prettier clean
+- Next: the next not-started task (T-076b needs this merged first)
+
+## 2026-11-30 17:51 CT — W8 (Stage 2b) — S-086b2c Pending changes: which other writes are held, and the hook's wider publishers.
+- Result: built, not reviewed
+- What changed: branch autopilot/S-086b2c, last commit 6576c727; base: main; D-193 (John to confirm), no migration. Item 4 is a decision only: nothing else is held (deletions can't reach public output; withdrawing, definitions, shares and site design are left to the people who may make them; files are S-082's). Item 9: with a deployment's own mayChangePublicOutput, approve and reject no longer refuse early for want of records.publish; the rule decides under the row lock. Who reads proposals is unchanged. Tests run: service workflow, api proposals, typecheck, lint, Prettier.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 18:05 CT — W21 — T-047b1 Record types: the service operation and the staff API route
+- Result: built, not reviewed (Stage 2b: for the merge trains)
+- What changed: on autopilot/T-047b1 (efa0af0): `saveRecordType` in the service, `PUT /api/record-types/:key`, db's `readRecordsOfRecordType`, and `version` in the record type list. T-047b split into T-047b1 and T-047b2 (the Settings screen, not started).
+- Decisions: D-037 amended on the branch
+- Review: n/a (Stage 2b)
+- Gate: not run · the new API test (4), staff-api tests and all of packages/service pass; typecheck, lint, Prettier
+- Next: T-047b2 (the Settings screen), on top of this branch
+## 2026-11-30 17:47 CT — W8 (Stage 2b) — S-086b2a Pending changes: the list paged and filtered in the query, the size cap's answer, the walk below unpublished records.
+- Result: built, not reviewed
+- What changed: branch autopilot/S-086b2a, last commit b2d32932; base: main; no migration, D-140 amended. Tests run: service workflow and permissions, api proposals, typecheck, lint, Prettier. For the reviewer: the list's visibility is still decided in TypeScript (batch of 200, one placesHolding statement, no row locks; at most five batches a page), not in SQL; the service result is now { changes, next } (the admin ignores next until S-098b); the size check runs before the proposer's try; ServiceOptions.proposalByteLimit is for tests.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+
+
+## 2026-11-30 17:47 CT — F4 — S-101a and S-096b (built; Stage 2b)
+- Result: built, not reviewed (two tasks, for the merge trains)
+- What changed: S-101a (integrate-S-101a): tests only, 8 added, for S-081's review: each streaming route hands its deadline and release to the reply, a staff download's count is freed when the service throws or the request is cut off, bursts on an accession's files and a site's logo, and the server's catch before a reply is taken over. S-096b (autopilot/S-096b a3862064, on integrate-S-096a): the record read carries the mark of an unconfirmed imported staff-only unit (or a unit under one) for people who may edit or publish it; the edit screen says so and Publish asks before it sends the confirmation.
+- Decisions: a note under D-188 (who is told: may edit or publish, never read-only). S-096b2 filed (the mark in lists).
+- Review: S-101a's light review was stopped by Stage 2b after its bug check (one flaky test fixed); S-096b not reviewed.
+- Gate: not run in full on either (S-101a's run was stopped in its test step); the packages' own tests, type check, lint and Prettier pass.
+- Next: the merge trains take both; S-078 once T-080f2 and T-088j3 are on main
+
+## 2026-11-30 17:58 CT — W19 — T-084a2b1 Site Design: focus, a failed reload, a waiting logo, the theme's swatch, tests
+- Result: built, not reviewed
+- What changed: "Load their version" says when it fails and, when it works, says so where focus goes; Cancel gives focus back; a logo waiting for its virus scan is read again by itself; nothing typed during a save is lost unnoticed (the fields wait); tests for the Themes tab's and the logo description's conflict paths and a successful upload. Branch autopilot/T-084a2b1 (77155a2), on autopilot/T-084a2a. T-084a2b split into T-084a2b1 and T-084a2b2.
+- Decisions: none
+- Review: n/a yet
+- Gate: not run; packages/admin 305 passed; typecheck, Prettier clean
+- Next: the merge trains
+
+## 2026-11-30 17:38 CT — W24 — S-114 Counters: the second step's address counter after right codes, and right site passwords that end unrecorded
+- Result: built, not reviewed (the merge trains merge it)
+- What changed: branch autopilot/S-114 (984dd52c): second-factor.ts keeps what each attempt stamped and gives the time back with the failure; site-passwords.ts gives a right password back when its unlock isn't recorded; accounts.ts gives the known address's counter its time back after `busy`. Five tests, each failing without the change.
+- Decisions: D-068 and D-128 amended (item 3 left as it is, with the reason)
+- Review: n/a (Stage 2b: reviewed later)
+- Gate: not run in full; packages/db 693 passed, api sign-in and site-password tests 45 passed; type check, lint, Prettier clean
+- Next: the next not-started task
+
+## 2026-11-30 17:33 CT — W18 — S-101b Download limits: the synchronous open, abandoned lookups, and a limit on all public downloads together
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-101b. A stored copy is opened off the main thread when its reply goes out (`openPlainFile`, file-store.ts). On the public file route: a request that ended keeps its address's count until its lookup settles (`releaseWhenAbandoned`); past two checks of the files folder given up and still out, a download is `503 busy` without starting another (`HungChecks`); every address together is held to 64 downloads at once, `OCULUS_PUBLIC_DOWNLOADS_TOTAL` (1 to 4096). README updated.
+- Decisions: D-182 amended
+- Review: none (Stage 2b); notes for the later review are on the roadmap line
+- Gate: not run (Stage 2b); the api download-limits, public-api and file tests and the service file-store tests passed with a throwaway PostgreSQL; typecheck, lint, Prettier clean
+- Next: the next not-started task, most serious first
+
+## 2026-11-30 17:38 CT — W21 — S-099 a site locked while someone works in it (built), S-069a's review stopped (Stage 2b)
+- Result: built, not reviewed (S-099); review stopped by Stage 2b with its fixes pushed (S-069a). The merge lock W21 took at 17:25 CT, before reading Stage 2b, is released without a merge; the gate run under it was stopped unfinished.
+- What changed: nothing on main but these notes. integrate-S-099 (4345ab0) holds S-099 and, merged in, integrate-S-069a with its review fixes; both are for the merge trains.
+- Decisions: D-128's amendment for S-099 is on the branch
+- Review: S-069a's independent review was finished (safe; three small findings fixed with tests, the namespace edge cases left). S-099 not reviewed.
+- Gate: not finished · the admin's 293 tests, core's and the EAD import tests, and the new end-to-end spec pass
+- Next: W21 builds not-started tasks (Stage 2b, step 3)
+
+## 2026-11-30 17:45 CT — W19 — T-084a2a Site Design: taking the logo off asks first and carries its version; contrast refusals on their fields
+- Result: built, not reviewed
+- What changed: `DELETE /api/sites/:id/logo` needs `If-Match` with the logo's version, so it never removes a logo someone else just saved; the screen asks before taking it off; each contrast refusal shows on its colour's field in the fields' words, with focus moved to the first. Branch autopilot/T-084a2a (d900a7d), on integrate-T-084a. T-084a2 split into T-084a2a and T-084a2b.
+- Decisions: D-138 note
+- Review: n/a yet
+- Gate: not run; packages/admin 302 passed, api staff-api.site-logo 10 passed; typecheck, lint, Prettier clean
+- Next: the merge trains; W19 builds the next not-started task
+
 ## 2026-11-30 17:35 CT — W8 (Stage 2b) — S-095a Deed scans: the access check holds the accession, the panel's 403 and its choice of accession.
 - Result: built, not reviewed
 - What changed: branch autopilot/S-095a, last commit 38d109c6; base: main; tests run: api staff-api.deed-files (8; the race test is new and fails without the lock; the S-059b panel assertion now expects no accession instead of 403, as item 5 asks), service accessions, api accessions and files, admin records (125 passed); typecheck, lint, Prettier. For the reviewer: the FOR SHARE in accessionAllowed for donors.edit, and the claim that accession saves never take the file lock (no deadlock); the deed panel now walks every producing accession (unbounded but rare).
@@ -122,6 +420,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: full (independent subagent: safe; it ran 779 edge values of the generation time through the writer and libxml2 and found nothing accepted that the schema refuses; three wording points in comments and D-184 fixed). No unfixed findings.
 - Gate: PASS on the branch at 17:05 CT · tests_passing 6065 there (main's floor was 5994) · npm audit clean. Main was merged in once more afterwards (17:07 CT); the EAD and license tests passed again, the full gate was not re-run. `gate-baseline.json` not changed: the train's batch sets it.
 - Next: W25 builds not-started tasks (Stage 2b).
+## 2026-11-30 17:14 CT — F3 — S-082 Files added to a published asset: held by the approval step (Stage 2)
+- Result: built and reviewed, not merged (Stage 2b, John 17:16 CT: the merge trains merge integrate-S-082)
+- What changed: on integrate-S-082. While the approval step is on, a file added to a published asset waits for someone who may publish it (the database writes the hold; the public record, downloads, IIIF and manifests leave the file out), and taking a public file off waits the same way; staff routes for the waiting list and the decisions; the files panel and the review queue show waiting files with Approve and Reject (asked first when it removes the file); a published record's upload control says files go public; the share screen says an accepted item follows its home site. Migration 0144 (0132 on the branch; main had reached 0133, then S-040a's 0142, whose released mark 0144 keeps in `public_record_files`).
+- Decisions: D-181
+- Review: full. Independent subagent (the diff, the task line, AUTOPILOT's instruction): no way found for a held file to reach public output, no data loss; three should-fix findings fixed with tests (a waiting removal blocked later removals for ever once the asset was withdrawn or the step off; Reject and Take back removed an upload in one click; the IIIF test asked a route that doesn't exist) and a guard test widened. Bug and security check: lock order, permissions, CSRF, the 404s. Left as S-112, one of them for John (should a publisher's take-down of a public file be one step?).
+- Gate: PASS · tests_passing 6077 at the second full run (floor 6010) · npm audit clean. Main moved during it; after the last merge only build, type check, lint, Prettier and 361 affected tests were run again (U-009 runs the whole gate on main). Baseline raised to main's plus this branch's 22 (6061 at the merge). S-040a merged meanwhile with a migration that defined `public_record_files` again: this branch's migration was moved after it (0144) and carries its released mark, with the database, public API and file tests run again.
+- Next: the next not-started fix (S-085b or S-086b). Any later migration that defines `public_record_files` again must keep 0144's condition (noted in SPRINT.md)
 
 ## 2026-11-30 17:23 CT — P2b — S-094b, S-083, T-034g and S-109 built (Phase 2 closer; stopped merging at Stage 2b)
 - Result: built, not merged (four Phase 2 tasks on three branches, for the merge trains)
@@ -157,6 +462,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Also: the gate I ran on main at 82b9677 (my T-066a merge) passed everything but one admin test, `IdleGuard.test.tsx` "sends focus to the main region when the element that had it is gone", which passes alone three times out of three and in my branch gates before and after: it failed only while a second test run shared the two CPUs. The count there was 5,986 against a floor of 5,942, so the floor I had left 7 too high earlier is below the real count again.
 - Next: nothing more from this run; W12 stops reviewing as Stage 2b says
 
+## 2026-11-30 17:00 CT — W18 — T-071 Public sites on the desktop version (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged the pre-sprint autopilot/T-071 (Chat I, Chat Z; on T-070) through integrate-T-071 onto today's main. Eight merge conflicts; the real one was `desktop-database-cli.ts`, reworked on both sides (S-034d's setup lock and leftovers on main, the public reader role here): `runDesktopDatabase` keeps the lock around T-071's once-only `finished`. Review fix with tests: `leftoverProblems` and `removeLeftovers` cover the reader role (through a shared `roleProblems`), and `addPublicReader` vets and offers to remove a reader left by a stopped add.
+- Decisions: D-109 amended
+- Review: full. Independent subagent on the merged diff: one must-fix (the leftover handling didn't know the third role: an interrupted first setup failed once more before working, and a reader that was someone's own was never vetted), fixed; one should-fix (a stopped add of the reader was refused for good), fixed; the leftover tests used the real reader's name on the test server, fixed. Six smaller notes filed as S-116. Checked and sound: loopback-only listening, the admin's host kept apart from the public ports, cookies, the open route, the settings file's mode, pgpass with three entries, no HSTS on http.
+- Gate: PASS · tests_passing GATECOUNT · npm audit clean
+- Next: the next built branch in dependency order
 ## 2026-11-30 17:15 CT — build run — S-040a Release a false positive (Stage 2, finishing W14's review)
 - Result: done (merged)
 - What changed: W14's second session had reviewed and fixed integrate-S-040a but couldn't merge it before main moved. Merged main in (clean), ran the full gate, then merged main again: main had reached migration 0137, so 0135 became **0142** (references, D-124, the upgrade test's `COVERED`; migrate-upgrade.test.ts's conflict kept both sides' tests). Filed S-084 (the review's smaller notes) and S-111 (found at this merge: deed scans are scanned since T-066a but S-040a's quarantine list and release read `stored_files` only, so an infected deed scan can't be listed or released; it stays quarantined).
@@ -164,6 +476,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: W14's full review and two independent reviews stand; main's changes since touched the scan queue (`stored_contents`), checked here: nothing lets a released content be served before a clean scan.
 - Gate: PASS on integrate-S-040a with main as of 16:45 CT · tests_passing 6062 · npm audit clean. After the last merge and renumbering: typecheck, lint, Prettier and the migrate, upgrade, file-scan, release and public file tests (98); baseline main's 6021 plus this branch's 18 = 6039.
 - Next: the next unclaimed built branch whose bases are merged
+
+## 2026-11-30 15:53 CT — W18 — T-041a Custom roles (Stage 2)
+- Result: done (reviewed and merged)
+- What changed: merged the pre-sprint autopilot/T-041a (Chat AA, 2026-11-25) through integrate-T-041a onto today's main: eight merge conflicts, all additive; migration 0057 renumbered to 0143 (first to 0143; main reached 0137 before this merged). Review fixes with tests: loans, themes, the donor register's site scope and `GET /api/sites/:id/public-subjects` read a grant's permissions (`grantPermissions`) instead of its role's name; `validateCustomRole` and 0143's CHECK require `records.view` with any other records permission or `media.attach`, and `donors.view` with `donors.edit`; `POST /api/custom-roles/:key/delete` passes `confirm` on.
+- Decisions: D-121 amended
+- Review: full. Independent subagent on the merged diff, asked above all about integration with five days of main: no must-fix; no path where a custom role gains a system power, people management or a way to raise its holder's rights, and no cross-organization leak; two should-fix (the delete route, the action-without-view roles), both fixed, and one role-name check left on main, fixed. Smaller notes added to T-041g's line.
+- Gate: PASS · tests_passing 5982 (8 new tests) · npm audit clean. A first run failed on S-065's upgrade test, merged meanwhile, which names every migration that changes an existing table: 0143 is now covered there (one grant of each built-in role kept through the upgrade). Where main moved during the gate: re-merged, with Prettier and typecheck re-run
 
 ## 2026-11-30 17:08 CT — W14b — S-069a EAD reader: later versions, EAD 1.0, a wrong encoding label and descgrp
 - Result: built, not reviewed (branch autopilot/S-069a, df717d2)

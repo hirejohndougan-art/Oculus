@@ -4,7 +4,7 @@ import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { privateTempFolder } from "./desktop-folder.fixtures.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { migrate, openDatabase, setUpFirstInstall, signIn, type Database } from "@oculus/db";
+import { migrate, openDatabase, setUpFirstInstall, signIn, sql, type Database } from "@oculus/db";
 import type { UserId } from "@oculus/core";
 import { giveTestFactor, testKeyring } from "../../db/src/second-factor.fixtures.js";
 import { freshDatabase, type TestDatabase } from "../../db/src/test-database.fixtures.js";
@@ -70,6 +70,18 @@ describe("npm run desktop:password", () => {
     expect(await works(OLD)).toBe(true);
     // From here on the account has two-step sign-in, as after a first sign-in.
     await giveTestFactor(db, testKeyring(), rootId, 1, 10);
+  });
+
+  it("refuses a database a restore left unfinished (S-094a)", async () => {
+    await db.execute(sql`CREATE SCHEMA oculus_restore_unfinished`);
+    try {
+      const r = run(["root@example.org"]);
+      expect(await r.done).toBe(1);
+      expect(r.lines.join("\n")).toContain("A restore into this database did not finish");
+    } finally {
+      await db.execute(sql`DROP SCHEMA oculus_restore_unfinished`);
+    }
+    expect(await works(OLD)).toBe(true);
   });
 
   it("says so and changes nothing for an address with no account", async () => {

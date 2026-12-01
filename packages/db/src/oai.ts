@@ -170,14 +170,26 @@ async function listIn(
  * whose fingerprint changed or that comes back, gets the time now; a stored
  * record not in `shown` is marked deleted, with the time now. One statement,
  * so the time is the write's own. Returns how many rows moved.
+ *
+ * `restamp` (S-105): shown records that get the time now whatever their
+ * fingerprint. The OAI-PMH lists stepped past them while they were too slow
+ * to read, and they read again since, so a harvester asking with `from`
+ * must meet them. One not in `shown` is left to the rules above.
  */
 export async function writeOaiStamps(
   db: Database,
   organizationId: string,
   siteId: string,
   shown: ReadonlyMap<string, string>,
+  restamp: readonly string[] = [],
 ): Promise<number> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  if (restamp.length > MAX_OAI_RESTAMPS) bad();
+  const again: string[] = [];
+  for (const id of restamp) {
+    if (!isRecordId(id)) bad();
+    again.push(id);
+  }
   const ids: string[] = [];
   const prints: string[] = [];
   for (const [id, print] of shown) {
@@ -195,9 +207,12 @@ export async function writeOaiStamps(
     await tx.execute(
       sql`SELECT pg_catalog.pg_advisory_xact_lock(hashtextextended(${`oai:${siteId}`}, 0))`,
     );
-    return writeIn(tx, organizationId, siteId, ids, prints);
+    return writeIn(tx, organizationId, siteId, ids, prints, again);
   });
 }
+
+/** The most records one `writeOaiStamps` call restamps (S-105). */
+export const MAX_OAI_RESTAMPS = 1_000;
 
 async function writeIn(
   tx: Queryable,
@@ -205,6 +220,7 @@ async function writeIn(
   siteId: string,
   ids: readonly string[],
   prints: readonly string[],
+  restamp: readonly string[],
 ): Promise<number> {
   const [row] = await tx.rows<{ moved: string }>(sql`
     -- Never earlier than the site's latest datestamp, so a clock stepping
@@ -226,6 +242,7 @@ async function writeIn(
       ON CONFLICT (organization_id, site_id, record_id) DO UPDATE
         SET stamp = EXCLUDED.stamp, fingerprint = EXCLUDED.fingerprint, deleted = false
         WHERE d.fingerprint <> EXCLUDED.fingerprint OR d.deleted
+           OR d.record_id = ANY(${restamp}::uuid[])
       RETURNING 1
     ),
     gone AS (

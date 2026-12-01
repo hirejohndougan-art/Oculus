@@ -20,6 +20,7 @@ import { forgetLists } from "../records/listMemory";
 import { endSession, isSessionEnded } from "../session";
 import { Button, Note } from "../components/ui";
 import { AdminNav } from "../people/AdminNav";
+import { DonorNav } from "../accessions/DonorNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
@@ -200,6 +201,7 @@ export function Frame() {
             siteName={here.siteName}
             publicOrigin={here.publicOrigin}
             place="sidebar"
+            desktopOpen={person.opensPublicSites === "desktop"}
           />
         )}
         {here === undefined || locked !== false ? null : (
@@ -223,6 +225,7 @@ export function Frame() {
             ) : null}
           </ul>
         )}
+        <DonorNav />
         <AdminNav />
         {person.systemAdmin ? (
           <div className={styles.navGroup}>
