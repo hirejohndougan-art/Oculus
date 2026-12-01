@@ -1,13 +1,13 @@
-# Legal pages: draft starter wording
+# Legal pages: starter wording
 
-**DRAFT. Not approved. Not in the product.** This file is the draft T-088d2 asks for (John, 2026-11-30: "draft it now, hold for the attorney"). Nothing here is offered to sites, shown in the admin or shipped as a default until John approves it, after his attorney has read it. Until then each site writes its own legal pages (D-170).
+**Approved as written (John, 2026-11-30 22:15 CT: his attorney approved this draft). Offered in the Pages tab since T-102 (D-213).** This file was the draft T-088d2 asked for. The admin offers sections 2 to 4 word for word (`packages/admin/src/sitedesign/legal-starters.ts`, checked against this file by its test) as a starting point when a site manager adds a legal page; the "Include only if" paragraphs go in only for the features the editor ticks, and publishing refuses a legal page that still holds a starter `[placeholder]`. A change to the wording in sections 2 to 4 needs John's approval (and his attorney's) again, and must change that file in the same commit.
 
 > **Not legal advice.** This wording was written for Oculus from what the software does and from common practice at archives, libraries and museums (section 7 names the sources and says how far they were checked). It was not written by a lawyer. Which laws apply depends on where the organization is, who visits its site and what it collects. Every organization should have its own attorney read its pages before publishing them.
 
 ## 1. How the wording is meant to be used
 
 - A site has three legal pages at fixed addresses (D-170): `/privacy` (Privacy notice), `/terms-of-use` (Terms of use) and `/accessibility` (Accessibility statement). Each is an ordinary site page the site's managers edit and publish.
-- If John approves starter wording, the Pages tab could offer "Start from the starter wording" when a manager adds a legal page. The page would start as a **draft** filled with the text below, and would be published only when a person publishes it. That offer is a later task; this file only holds the words.
+- The Pages tab offers "Add the … from the starter wording" when a manager adds a legal page (T-102, D-213). The page starts in the design's **draft** filled with the text below, and is published only when a person publishes it.
 - Words in `[square brackets]` are for the organization to fill in. The page must not be publishable while any remain; the later task should check that.
 - Paragraphs marked **Include only if** describe one feature. A site that doesn't use the feature leaves the paragraph out; a site that turns the feature on later must add it. The later task should pick these from the site's settings where it can, and say plainly in the editor which ones it picked.
 - The wording describes what Oculus does **today**. A change to what the public sites collect, store or send must update this file in the same change (the list in section 5 says what the wording relies on).

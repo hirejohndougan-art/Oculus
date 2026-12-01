@@ -1071,8 +1071,10 @@ export {
   STARTER_THEMES,
   DEFAULT_STARTER_THEME_KEY,
   FLOOR_STARTER_THEME_KEY,
+  STARTER_THEME_NOTES,
   starterTheme,
   starterThemeFile,
+  starterThemeNotes,
 } from "./starter-themes.js";
 export {
   FORM_FIELDS,
@@ -1104,6 +1106,11 @@ export type {
   SiteNotice,
 } from "./site-header-footer.js";
 export { checkDesignAccessibility } from "./site-accessibility.js";
+export {
+  LEGAL_STARTER_PLACEHOLDERS,
+  legalPlaceholdersLeft,
+  type LegalPlaceholder,
+} from "./legal-starters.js";
 export type {
   AccessibilityFinding,
   AccessibilitySeverity,
