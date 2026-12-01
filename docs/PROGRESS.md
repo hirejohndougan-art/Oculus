@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:34 CT — W18 — S-095b2 Deed changes in the audit trail
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-095b2, last commit 91f4a10b; base: autopilot/S-095b1 merged with autopilot/T-041g2 and main. `readAuditTrail` reads T-066c's deed log as `deed` lines (who recorded it, the accession by number only, from and to, the signing day), under accession saves' rule; the admin's Audit trail words them ("Marked the deed of gift for accession 2026.014 signed (signed on …; it was sent to the donor)").
+- Decisions: D-134 amended (who sees them: as accession saves, unless John says otherwise)
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 ## 2026-11-30 18:32 CT — W8 (Stage 2b) — U-012b1 Admin guide: people, roles and custom roles.
 - Result: built, not reviewed
 - What changed: branch autopilot/U-012b1, last commit 27ae21c1; base: autopilot/U-012a (merge it first; this branch holds it); docs only (docs/guide/admin/people.md, a line in its README). Each rule checked against core permissions.ts, service admin.ts and custom-roles.ts and the admin's People screens. When S-067 (custom roles that manage people) and T-041g1 (the custom roles screen) merge, its Custom roles section needs updating (noted in the page's comment).
