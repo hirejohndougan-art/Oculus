@@ -40,7 +40,6 @@ import {
   isCustomRolePermission,
   isPlainObject,
   issue,
-  newRecordId,
   validateCustomRole,
   type CustomRole,
   type Issue,
@@ -49,15 +48,13 @@ import {
 } from "@oculus/core";
 import {
   deleteCustomRole as deleteStoredRole,
-  deleteRoleAssignment,
   countHoldings,
   holdingsOfRole,
   insertCustomRole,
-  insertPeopleEvent,
-  insertRoleAssignment,
   listCustomRoleEvents,
   listCustomRoles as listStoredRoles,
   lockPeopleForRoleChange,
+  moveRoleAssignments,
   readCustomRole,
   recordCustomRoleEvent,
   shareCustomRole,
@@ -352,6 +349,12 @@ export function customRoleOperations(run: Runner): CustomRoleOperations {
         let before: StoredCustomRole | undefined;
         let holdings: readonly RoleHolding[] = [];
         if (expectedVersion === 0) {
+          // The system manager read again under their row's lock, as a change
+          // or a deletion does (lockRole; T-041g3): one losing the right in
+          // the meantime makes nothing.
+          await lockPeopleForRoleChange(tx, [me.value]);
+          const again = await readAccess(tx, org, `user:${me.value}`);
+          if (!again.ok || !again.value.systemManager) return notPermitted();
           if ((await readCustomRole(tx, org, role.key)) !== undefined) {
             return refusal(
               ["key"],
@@ -545,40 +548,17 @@ export function customRoleOperations(run: Runner): CustomRoleOperations {
           if (confirmHolders !== holdings.length) {
             return { ok: false, issues: holdersIssues(holdings, "move") };
           }
-          for (const h of holdings) {
-            await deleteRoleAssignment(tx, org, h.assignmentId);
-            await insertPeopleEvent(tx, {
-              id: newRecordId(),
-              organizationId: org,
-              actorId: me.value,
-              kind: "role_revoked",
-              subjectId: h.userId,
-              role: key,
-              siteId: h.siteId as never,
-              scope: h.scope,
-            });
-            const moved = await insertRoleAssignment(tx, {
-              id: newRecordId(),
-              organizationId: org,
-              userId: h.userId,
-              role: moveTo,
-              siteId: h.siteId as never,
-              scope: h.scope as never,
-              grantedBy: me.value,
-            });
-            // Already held there: the person keeps that grant; nothing to add.
-            if (moved.ok) {
-              await insertPeopleEvent(tx, {
-                id: newRecordId(),
-                organizationId: org,
-                actorId: me.value,
-                kind: "role_granted",
-                subjectId: h.userId,
-                role: moveTo,
-                siteId: h.siteId as never,
-                scope: h.scope,
-              });
-            }
+          // Every grant moved and logged a batch at a time (T-041g3); one
+          // the person already held there is kept, and nothing is added.
+          const moved = await moveRoleAssignments(
+            tx,
+            org,
+            holdings.map((h) => h.assignmentId),
+            { from: key, to: moveTo, actor: me.value },
+          );
+          // Every holding is locked (lockRole): all of them are there to move.
+          if (moved.removed !== holdings.length) {
+            return refusal([], "retry", "This role's grants changed just now. Try again.");
           }
         } else if (moveTo !== null && confirmHolders !== undefined && confirmHolders !== 0) {
           return refusal(
