@@ -952,4 +952,16 @@ export const CATALOG_FINGERPRINTS: Readonly<Record<string, StoredFingerprint>> =
     types: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     sequences: "4c4102c9461866602737d5d7bf4a46f507e7be7c82daf89c04ecb3aff6f293a5",
   },
+  "0252_argon2id_passwords.sql": {
+    file: "5eb5b44d8fbe441a34df644f7ec0d4fd94d7abea4d3d5d1ae48aa074259f07a1",
+    tables: "735ba7d56b5d6d8695928f6a66a0a6834c69ce6e0b19bbc1a4b5418a3b76678d",
+    columns: "014e8f77a46ae090ce0a9ef26abc0de9c0f13c42fbf2d20369fb0bb30207de68",
+    constraints: "2a8cc471960ab43a99a6d2d5a66b6f5ade212336696035eccc87265d0bbb3bd2",
+    indexes: "297e38bc520a79a89e6cc0894c8f4d981e0ea0ef62382270b3da9f3f5121524b",
+    views: "a5d60a8fbff723ef32d096d7618e1f6c73356a71bb7b6b22410ca5700e114f66",
+    functions: "a68d1175c3aa1e1dcc883307c7c30ee49ce2445f57f548e1d835db750bf782ee",
+    triggers: "44ae79ed70f791707577036a50c4ff49f724aa7422d0b2c7fcb8bc6bfc2a289d",
+    types: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    sequences: "4c4102c9461866602737d5d7bf4a46f507e7be7c82daf89c04ecb3aff6f293a5",
+  },
 };

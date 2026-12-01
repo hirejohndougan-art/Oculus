@@ -1,0 +1,161 @@
+/**
+ * Argon2id off the event loop (U-004, D-202).
+ *
+ * Oculus still supports Node 22 (`engines` ">=22", D-006), where
+ * `crypto.argon2` doesn't exist (it came in Node 24.7). Until the floor is
+ * raised, Argon2id comes from `hash-wasm` (MIT, no dependencies; its
+ * Argon2 is C based on Go's x/crypto/argon2, BSD-3-Clause, compiled to
+ * WebAssembly and shipped inside the package), checked against the
+ * reference implementation's test vector in passwords.test.ts.
+ *
+ * WebAssembly runs on the thread that calls it, so each computation runs in
+ * a worker thread of its own: one 19 MiB hash takes ~40 ms of CPU, and a
+ * burst of sign-ins must not stall every other request the way that would
+ * on the main thread. The pool holds at most `MAX_ARGON2_WORKERS` threads
+ * (passwords.ts never runs more at once), started when needed and ended
+ * after `IDLE_MS` without work, so an idle server doesn't keep their
+ * memory. A thread that fails or exits fails only the job it held.
+ *
+ * Swapping in `crypto.argon2` once the floor reaches 24.7 changes nothing
+ * stored: both produce the same bytes for the same inputs (the test vector).
+ */
+import { createRequire } from "node:module";
+import { Worker } from "node:worker_threads";
+
+/** The Argon2id inputs: memory in KiB (m), passes (t), lanes (p). */
+export interface Argon2Job {
+  readonly password: Uint8Array;
+  readonly salt: Uint8Array;
+  readonly m: number;
+  readonly t: number;
+  readonly p: number;
+  readonly length: number;
+}
+
+/** Most threads the pool keeps; passwords.ts runs at most this many at once. */
+export const MAX_ARGON2_WORKERS = 4;
+const IDLE_MS = 60_000;
+
+// The worker is CommonJS run from text, so it works the same from the
+// TypeScript sources (tests) and the built files: it loads hash-wasm's
+// Argon2 build from the path the main thread resolved.
+const WORKER_SOURCE = `
+const { parentPort, workerData } = require("node:worker_threads");
+const { argon2id } = require(workerData.lib);
+parentPort.on("message", (job) => {
+  argon2id({
+    password: job.password,
+    salt: job.salt,
+    iterations: job.t,
+    parallelism: job.p,
+    memorySize: job.m,
+    hashLength: job.length,
+    outputType: "binary",
+  }).then(
+    (hash) => parentPort.postMessage({ ok: true, hash }),
+    (error) => parentPort.postMessage({ ok: false, message: String(error && error.message) }),
+  );
+});
+`;
+
+let lib: string | undefined;
+function libraryPath(): string {
+  lib ??= createRequire(import.meta.url).resolve("hash-wasm/dist/argon2.umd.min.js");
+  return lib;
+}
+
+interface PoolWorker {
+  readonly worker: Worker;
+  idleTimer: NodeJS.Timeout | undefined;
+  job: { resolve: (hash: Buffer) => void; reject: (error: Error) => void } | undefined;
+}
+
+const idle: PoolWorker[] = [];
+let live = 0;
+
+function retire(w: PoolWorker): void {
+  const at = idle.indexOf(w);
+  if (at >= 0) idle.splice(at, 1);
+  if (w.idleTimer !== undefined) clearTimeout(w.idleTimer);
+  live -= 1;
+}
+
+function start(): PoolWorker {
+  const worker = new Worker(WORKER_SOURCE, { eval: true, workerData: { lib: libraryPath() } });
+  const w: PoolWorker = { worker, idleTimer: undefined, job: undefined };
+  live += 1;
+  let gone = false;
+  const fail = (error: Error): void => {
+    if (gone) return;
+    gone = true;
+    retire(w);
+    const job = w.job;
+    w.job = undefined;
+    job?.reject(error);
+  };
+  worker.on("message", (answer: { ok: boolean; hash?: Uint8Array; message?: string }) => {
+    const job = w.job;
+    w.job = undefined;
+    if (job === undefined) return;
+    park(w);
+    if (answer.ok && answer.hash instanceof Uint8Array) {
+      job.resolve(Buffer.from(answer.hash.buffer, answer.hash.byteOffset, answer.hash.byteLength));
+    } else {
+      job.reject(new Error(`Argon2id failed: ${answer.message ?? "no answer"}`));
+    }
+  });
+  worker.on("error", fail);
+  worker.on("exit", (code) => {
+    fail(new Error(`The password worker stopped (${String(code)}).`));
+  });
+  return w;
+}
+
+/** Back to the idle list; unreferenced, and ended after IDLE_MS. */
+function park(w: PoolWorker): void {
+  w.worker.unref();
+  idle.push(w);
+  w.idleTimer = setTimeout(() => {
+    const at = idle.indexOf(w);
+    if (at < 0) return;
+    idle.splice(at, 1);
+    void w.worker.terminate();
+  }, IDLE_MS);
+  w.idleTimer.unref();
+}
+
+/**
+ * One Argon2id computation in a worker thread. The caller (passwords.ts)
+ * keeps the number at once within MAX_ARGON2_WORKERS; past that this
+ * throws rather than queue, as a guard.
+ */
+export function runArgon2id(job: Argon2Job): Promise<Buffer> {
+  let w = idle.pop();
+  if (w === undefined) {
+    if (live >= MAX_ARGON2_WORKERS) {
+      return Promise.reject(new Error("No password worker is free."));
+    }
+    w = start();
+  }
+  if (w.idleTimer !== undefined) clearTimeout(w.idleTimer);
+  w.idleTimer = undefined;
+  // Referenced while it works, so a command-line tool waits for its hash.
+  w.worker.ref();
+  const held = w;
+  return new Promise<Buffer>((resolve, reject) => {
+    held.job = { resolve, reject };
+    held.worker.postMessage({
+      password: job.password,
+      salt: job.salt,
+      m: job.m,
+      t: job.t,
+      p: job.p,
+      length: job.length,
+    });
+  });
+}
+
+/** Threads alive now (tests only). */
+export function argon2WorkersAlive(): number {
+  return live;
+}

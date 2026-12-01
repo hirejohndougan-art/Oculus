@@ -81,6 +81,11 @@ const COVERED = [
   "0200_ead_import_scans.sql",
   // 0201 (S-075; built as 0090) adds ead_imports.in_store: the same test.
   "0201_ead_originals_in_store.sql",
+  // 0252 (U-004, O1) widens password_hash_ok for Argon2id and replaces
+  // site_passwords' hash check. Site passwords are newer than the seed
+  // (0072): their rows, and a user's scrypt hash, are written and upgraded
+  // by a test of their own below.
+  "0252_argon2id_passwords.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -924,6 +929,72 @@ describe("upgrading a database that holds data", () => {
         { id: changes.rejected, state: "rejected", why: null },
         { id: changes.withdrawn, state: "withdrawn", why: null },
       ].sort((a, b) => a.state.localeCompare(b.state)),
+    );
+  });
+
+  it("keeps scrypt password hashes, a person's and a site's, through 0252, and takes Argon2id after it", async () => {
+    // Everything before 0252: hashes as 0009 and 0072 allowed them.
+    const { db, url } = await migratedTo("0252");
+    const org = randomUUID();
+    const admin = randomUUID();
+    const site = randomUUID();
+    const siteHash = "$scrypt$ln=14,r=8,p=5$" + "B".repeat(22) + "$" + "C".repeat(43);
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${admin}::uuid, 'admin@example.test', 'Admin', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.site_passwords (organization_id, site_id, password_hash, version, set_by)
+        VALUES (${org}::uuid, ${site}::uuid, ${siteHash}, 1, ${admin}::uuid)`);
+    });
+    const argon = "$argon2id$v=19$m=19456,t=2,p=1$" + "D".repeat(22) + "$" + "E".repeat(43);
+    // Not before 0252.
+    await expect(
+      db.execute(sql`UPDATE public.users SET password_hash = ${argon} WHERE id = ${admin}::uuid`),
+    ).rejects.toMatchObject({ code: "23514" });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(u) AS row FROM public.users u
+        UNION ALL SELECT to_jsonb(p) FROM public.site_passwords p ORDER BY 1`);
+    const before = await rows();
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0252_argon2id_passwords.sql");
+    expect(await rows()).toEqual(before);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // Argon2id with today's settings is stored now, for a person and a site.
+    await db.execute(
+      sql`UPDATE public.users SET password_hash = ${argon} WHERE id = ${admin}::uuid`,
+    );
+    await db.execute(sql`
+      UPDATE public.site_passwords
+      SET password_hash = ${argon}, version = version + 1, set_at = clock_timestamp()
+      WHERE site_id = ${site}::uuid`);
+    // Other Argon2 settings and forms still aren't.
+    for (const bad of [
+      argon.replace("m=19456", "m=8"),
+      argon.replace("$argon2id$", "$argon2i$"),
+      argon.replace("v=19", "v=16"),
+      argon + "A",
+    ]) {
+      await expect(
+        db.execute(sql`UPDATE public.users SET password_hash = ${bad} WHERE id = ${admin}::uuid`),
+      ).rejects.toMatchObject({ code: "23514" });
+    }
+    // And the scrypt setting every older hash has stays valid.
+    await db.execute(
+      sql`UPDATE public.users SET password_hash = ${PLACEHOLDER_HASH} WHERE id = ${admin}::uuid`,
     );
   });
 
