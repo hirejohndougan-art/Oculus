@@ -247,9 +247,13 @@ export async function unlockSiteForVisitor(
     }
     const [made] = await tx.rows<{ expires_at: string }>(sql`
       INSERT INTO public.site_visitor_unlocks
-        (token_hash, organization_id, site_id, password_version, expires_at)
-      VALUES (${hashVisitorToken(token)}, ${organizationId}::uuid, ${siteId}::uuid, ${version},
-              clock_timestamp() + make_interval(secs => ${VISITOR_UNLOCK_SECONDS}))
+        (token_hash, organization_id, site_id, password_version, created_at, expires_at)
+      SELECT ${hashVisitorToken(token)}, ${organizationId}::uuid, ${siteId}::uuid, ${version},
+             t.at, t.at + make_interval(secs => ${VISITOR_UNLOCK_SECONDS})
+      -- One reading of the clock for both: the column's own default is read
+      -- before the end is worked out, and an end a microsecond past seven
+      -- days from it fails the table's check (the merge train's gate).
+      FROM (SELECT clock_timestamp() AS at) t
       RETURNING to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS expires_at`);
     // The visitor's counter starts again; the site's gives back this try.
     await tx.execute(sql`
