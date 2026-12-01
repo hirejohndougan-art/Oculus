@@ -280,6 +280,38 @@ describe("S-090 (3): letters the standard fonts lack", () => {
     expect(r.unprintable).toEqual([]);
   });
 
+  it("never lets a value the donor's form doesn't print choose the font (S-090's review)", async () => {
+    // The accession number is staff-only and the representative's title
+    // isn't used here: neither may change the donor's form, not even the
+    // font names inside the file.
+    const r = await pdfOf(template(), {
+      "organization.name": "Invented Society",
+      "accession.number": "№ 2026-Δ-001",
+      "representative.title": "Директор",
+    });
+    expect(r.font).toBe("standard");
+    const raw = Buffer.from(r.pdf).toString("latin1");
+    expect(raw).not.toContain("NotoSans");
+  });
+
+  it("chooses the font from a value the donor's form does print", async () => {
+    const t = template();
+    const sections = t.sections as { blocks: Json[] }[];
+    sections[0]?.blocks.push({ id: "org", type: "text", text: "Given to {{organization.name}}." });
+    const r = await pdfOf(t, { "organization.name": "Общество" });
+    expect(r.font).toBe("noto-sans");
+    expect(r.replaced).toBe(0);
+  });
+
+  it('prints invisible format characters as "?", counted, in either font (S-090\'s review)', async () => {
+    // Core refuses them in a template's wording, so they can come only in a merge value.
+    const name = { "organization.name": "Invented\u200bSociety" };
+    const plain = await pdfOf(template(), name);
+    expect([plain.font, plain.replaced, plain.unprintable]).toEqual(["standard", 1, ["\u200b"]]);
+    const greek = await pdfOf(template({ title: "Δωρεά" }), name);
+    expect([greek.font, greek.replaced, greek.unprintable]).toEqual(["noto-sans", 1, ["\u200b"]]);
+  });
+
   it("draws Greek, Cyrillic and Vietnamese with the bundled Noto Sans, nothing replaced", async () => {
     const t = template({ title: "Δωρεά — Дарение — Quà tặng Nguyễn" }, []);
     const sections = t.sections as { blocks: Json[] }[];

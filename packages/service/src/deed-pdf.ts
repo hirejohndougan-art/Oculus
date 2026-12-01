@@ -6,7 +6,7 @@
  *
  * The template is checked again here (`validateDeedTemplate`), so a stored
  * row that no longer passes is refused, never drawn. Then, page by page
- * (US Letter, one-inch margins, Helvetica, never smaller than 11 pt):
+ * (US Letter, one-inch margins, never smaller than 11 pt):
  *
  * - The template's title, and each section's title. **Staff-only sections
  *   are left out**: they are filled in by staff and never shown to the
@@ -29,12 +29,17 @@
  *   answer says which ("Only if you chose … above").
  * - `pageBreak` starts a new page; every page is numbered "Page n of m".
  *
- * The standard Helvetica fonts encode Windows-1252 only, which covers
- * English and Spanish; any other character prints as "?" and is counted in
- * `replaced`, so a caller can say the printed form isn't faithful (fonts
- * for other scripts are for later, with a font file and its license,
- * D-073). Nothing the template says is run, fetched or embedded: the PDF
- * holds text and lines only, no links, forms, scripts or files.
+ * Fonts (S-090): the standard Helvetica when every character the donor's
+ * form shows is Windows-1252 (English and Spanish), otherwise the bundled
+ * Noto Sans (Latin, Latin Extended, Greek, Cyrillic, Vietnamese; OFL-1.1,
+ * D-073). The font is chosen only from what the donor's form prints, never
+ * from staff-only sections or merge values the form doesn't use. Any
+ * character no font has (and invisible control and format characters)
+ * prints as "?", is counted in `replaced` and listed once in
+ * `unprintable`, so a caller can say the printed form isn't faithful.
+ * The file is tagged (a structure tree in reading order, S-090). Nothing
+ * the template says is run, fetched or embedded: the PDF holds text and
+ * lines only, no links, forms, scripts or files.
  */
 import {
   DEED_MERGE_FIELDS,
@@ -56,7 +61,7 @@ import {
   type PDFArray,
   type PDFFont,
   type PDFPage,
-  type PDFRef,
+  PDFRef,
 } from "pdf-lib";
 
 /** Values a caller knows for merge fields (a blank form knows the organization's). */
@@ -207,8 +212,12 @@ async function notoCoverage(subset: string): Promise<ReadonlySet<number>> {
   return covered;
 }
 
+/** Control and format characters, which no face draws (they print as "?"). */
+const INVISIBLE = /^[\p{Cc}\p{Cf}]$/u;
+
 /** Whether the bundled Noto Sans has a glyph for `code`, and in which subset. */
 async function notoSubsetFor(code: number): Promise<string | undefined> {
+  if (INVISIBLE.test(String.fromCodePoint(code))) return undefined;
   for (const subset of NOTO_SUBSETS) {
     if ((await notoCoverage(subset)).has(code)) return subset;
   }
@@ -268,12 +277,21 @@ export class Writer {
   /** Marked-content IDs used so far on each page, and who owns each (for the parent tree). */
   private readonly mcids: StructNode[][] = [];
 
+  /**
+   * `tagged` false (the signed form, T-067e, which writes no structure
+   * tree): no marked content and no object numbers set aside for one.
+   */
   constructor(
     readonly doc: PDFDocument,
     readonly regular: Face,
     readonly bold: Face,
+    readonly tagged = true,
   ) {
-    this.document = { role: "Document", ref: doc.context.nextRef(), kids: [] };
+    this.document = {
+      role: "Document",
+      ref: tagged ? doc.context.nextRef() : PDFRef.of(0),
+      kids: [],
+    };
     this.open_ = [this.document];
     this.newPage();
   }
@@ -289,6 +307,7 @@ export class Writer {
 
   /** Starts a structure element (a heading, a paragraph, a table, …) that what is drawn next belongs to. */
   begin(role: string): void {
+    if (!this.tagged) return;
     const node: StructNode = { role, ref: this.doc.context.nextRef(), kids: [] };
     this.open_.at(-1)?.kids.push(node);
     this.open_.push(node);
@@ -296,7 +315,7 @@ export class Writer {
 
   /** Ends the structure element begun last. */
   end(): void {
-    if (this.open_.length > 1) this.open_.pop();
+    if (this.tagged && this.open_.length > 1) this.open_.pop();
   }
 
   /** Who owns each marked-content ID on a page, in ID order (the parent tree's entry for the page). */
@@ -306,6 +325,10 @@ export class Writer {
 
   /** `draw`'s marks on the page as content of the open element (one marked-content sequence). */
   private marked(draw: () => void): void {
+    if (!this.tagged) {
+      draw();
+      return;
+    }
     const owner = this.open_.at(-1) ?? this.document;
     const pageIndex = this.pages.length - 1;
     const onPage = this.mcids[pageIndex] ?? [];
@@ -325,6 +348,10 @@ export class Writer {
 
   /** `draw`'s marks as an artifact: lines, boxes and page numbers, which a reader skips. */
   artifact(draw: () => void, page: PDFPage = this.page): void {
+    if (!this.tagged) {
+      draw();
+      return;
+    }
     page.pushOperators(PDFOperator.of(Ops.BeginMarkedContent, [PDFName.of("Artifact")]));
     draw();
     page.pushOperators(PDFOperator.of(Ops.EndMarkedContent));
@@ -741,13 +768,20 @@ function stringsIn(value: unknown, out: string[]): void {
   }
 }
 
-/** Every character the drawn form can contain: the template without its staff-only sections, and the values. */
+/**
+ * Every character the drawn form can contain: the donor's sections' strings
+ * and the title with their merge fields filled, and the organization's
+ * name. A value the donor's form doesn't print (a staff-only merge field
+ * such as the accession number) is never looked at, so it can't change the
+ * donor's form, not even its font (S-090's review).
+ */
 function charactersNeeded(template: DeedTemplate, values: DeedPdfValues): Set<number> {
-  const texts: string[] = [template.title];
+  const raw: string[] = [template.title];
   for (const section of template.sections) {
-    if (section.staffOnly !== true) stringsIn(section, texts);
+    if (section.staffOnly !== true) stringsIn(section, raw);
   }
-  stringsIn(Object.values(values), texts);
+  const texts = raw.map((text) => wording(text, values));
+  texts.push(filled("{{organization.name}}", values));
   const codes = new Set<number>();
   for (const text of texts) {
     for (const char of text.normalize("NFC")) codes.add(char.codePointAt(0) ?? 0x3f);
@@ -795,7 +829,14 @@ async function facesFor(
       });
       fonts.push({ font, covers: await notoCoverage(subset) });
     }
-    return { pick: (code) => fonts.find((f) => f.covers.has(code))?.font };
+    // Control and format characters (a zero-width space, say) are never
+    // drawn invisibly: they print as "?" and are counted, as in Helvetica.
+    return {
+      pick: (code) =>
+        INVISIBLE.test(String.fromCodePoint(code))
+          ? undefined
+          : fonts.find((f) => f.covers.has(code))?.font,
+    };
   };
   return { regular: await build(400), bold: await build(700), font: "noto-sans" };
 }
@@ -937,8 +978,10 @@ export async function blankDeedPdf(
     const x = PAGE_WIDTH - MARGIN - widthOf(faces.regular, text, SMALL);
     // Page numbers are artifacts (pagination), not content a reader reads aloud on every page.
     w.artifact(() => {
+      let at = x;
       for (const run of runsOf(faces.regular, text)) {
-        page.drawText(run.text, { x, y: MARGIN / 2, size: SMALL, font: run.font, color: INK });
+        page.drawText(run.text, { x: at, y: MARGIN / 2, size: SMALL, font: run.font, color: INK });
+        at += widthOf(faces.regular, run.text, SMALL);
       }
     }, page);
   });
