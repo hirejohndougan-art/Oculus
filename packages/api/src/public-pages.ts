@@ -134,12 +134,14 @@ import {
   deedReceivedPage,
   type DeedFormState,
 } from "./deed-form-page.js";
+import { SIGN_SCRIPT } from "./deed-sign-script.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
 import {
   html,
   pageBodyWith,
   pageReply,
+  scriptAsset,
   wantsPage,
   type PageReply,
   type SafeHtml,
@@ -166,6 +168,9 @@ import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
+
+/** The drawing pad's script, made once. */
+const SIGN_ASSET = scriptAsset(SIGN_SCRIPT);
 
 /** A link as a public page draws it: its label and where it goes on (or off) the site. */
 export interface DrawnLink {
@@ -512,6 +517,8 @@ export function siteCss(look: Look): string {
     `.field input[type=text],.field input[type=email],.field input[type=tel],.field input[type=date],.field textarea,.items input{width:100%;max-width:40rem;box-sizing:border-box;padding:${unit(0.4)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};background:${color(c.inputBackground)};color:${color(c.text)};border-radius:${px(look.shape.corner, 0, 12)}}`,
     `.problem{color:${color(c.highlight)};font-weight:700}`,
     ".trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}",
+    // The signature pad (T-067c2a): as wide as the fields, never wider than the screen; drawing doesn't scroll.
+    `.sign-pad{display:block;width:100%;max-width:40rem;height:auto;aspect-ratio:10/3;box-sizing:border-box;touch-action:none;background:${color(c.inputBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)};margin:${unit(0.5)} 0}`,
     "",
   ].join("\n");
 }
@@ -2178,6 +2185,16 @@ export function publicPages(options: PublicPageOptions): {
             fileName: "image",
             disposition: "inline",
           });
+        },
+      },
+      // The drawing pad's script (T-067c2a): the only script a public page loads.
+      {
+        method: "GET",
+        path: "/deed-of-gift/sign.js",
+        handler: (request) => {
+          siteOf(request);
+          if (options.deedForms === undefined) throw new Refusal(404, "not_found");
+          return SIGN_ASSET;
         },
       },
       // The online deed of gift form (T-067c1, D-150): shown, then taken.

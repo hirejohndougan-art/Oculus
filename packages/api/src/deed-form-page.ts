@@ -192,10 +192,18 @@ ${value(state, name)}</textarea>`,
       );
     case "initials":
     case "signature":
+      // A drawing pad goes in .sign when the script runs (T-067c2a); the typed name always works.
       return html`<div class="field">
         <label for="${name}">${label}${mark}</label>
         ${conditionNote(state.template, block)}
-        <p class="muted">Type your full name to sign.</p>
+        <div class="sign" data-block="${block.id}"></div>
+        <input
+          type="hidden"
+          id="d.${block.id}"
+          name="d.${block.id}"
+          value="${drawnSignature(state.fields?.[`d.${block.id}`]) === undefined ? "" : (state.fields?.[`d.${block.id}`] ?? "")}"
+        />
+        <p class="muted" data-sign-hint="${block.id}">Type your full name to sign.</p>
         ${input("text", "name", 200)} ${problemsHtml(state, block.id)}
       </div>`;
     case "agreement":
@@ -330,8 +338,10 @@ export function deedFormPage(
               </section>`,
           )}
           <p><button type="submit">Sign and send</button></p>
-        </form>`,
+        </form>
+        <script src="/deed-of-gift/sign.js"></script>`,
     }),
+    { script: true },
   );
 }
 
@@ -343,6 +353,21 @@ function conditionalBlocks(template: DeedTemplate): DeedBlock[] {
     .filter(
       (b) => b.showIf !== undefined && !(b.type === "signature" && b.signer === "representative"),
     );
+}
+
+/**
+ * A drawn signature as the pad sends it: JSON of at most 200,000 characters
+ * (core checks its shape and D-150's bounds); `undefined` for none or one
+ * that can't be read, so the typed name counts instead.
+ */
+function drawnSignature(text: string | undefined): unknown {
+  if (text === undefined || text === "" || text.length > 200_000) return undefined;
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === "object" && value !== null && !Array.isArray(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The donor's answers from the form's fields (empty ones left out), keyed by block. */
@@ -361,9 +386,13 @@ export function answersFromForm(
       case "file":
         break;
       case "signature":
-      case "initials":
-        if (one !== undefined && one !== "") answers[block.id] = { kind: "typed", name: one };
+      case "initials": {
+        // Drawn (T-067c2a), when the pad sent strokes; else the typed name.
+        const drawn = drawnSignature(fields[`d.${block.id}`]);
+        if (drawn !== undefined) answers[block.id] = drawn;
+        else if (one !== undefined && one !== "") answers[block.id] = { kind: "typed", name: one };
         break;
+      }
       case "agreement":
         if (fields[name] === "yes") answers[block.id] = true;
         break;

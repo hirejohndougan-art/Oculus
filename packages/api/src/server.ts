@@ -139,7 +139,16 @@ import {
 } from "./file-replies.js";
 import { SECURITY_HEADERS } from "./headers.js";
 import { PUBLIC_HOME_SECURITY_HEADERS, publicHomePages, type PublicHome } from "./public-home.js";
-import { isPageReply, PAGE_SECURITY_HEADERS, pageBodyWith, type PageReply } from "./pages.js";
+import {
+  isPageReply,
+  isScriptAsset,
+  PAGE_SCRIPT_SECURITY_HEADERS,
+  PAGE_SECURITY_HEADERS,
+  pageBodyWith,
+  SCRIPT_SECURITY_HEADERS,
+  type PageReply,
+  type ScriptAsset,
+} from "./pages.js";
 import { failsOriginCheck, originsFromEnv } from "./origin.js";
 import { RouteTable, pathOf, pathProblem } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
@@ -421,6 +430,10 @@ const iiifReplies = new WeakSet<FastifyRequest>();
 
 /** Requests answered with a server-built page (T-080a, D-147): `PAGE_SECURITY_HEADERS` in onSend. */
 const pageReplies = new WeakSet<FastifyRequest>();
+/** Pages that load this server's own script (T-067c2a): `PAGE_SCRIPT_SECURITY_HEADERS`. */
+const scriptPages = new WeakSet<FastifyRequest>();
+/** Requests answered with a script of Oculus's own: `SCRIPT_SECURITY_HEADERS`. */
+const scriptReplies = new WeakSet<FastifyRequest>();
 
 /**
  * The upload view of an upload route's body (routes.ts `OculusUpload`): the
@@ -591,6 +604,7 @@ function addRoute(
       let body: unknown;
       let file: FileReply | undefined;
       let page: PageReply | undefined;
+      let script: ScriptAsset | undefined;
       try {
         const result: unknown = await handler(
           oculusRequest(request, controller.signal, upload),
@@ -598,6 +612,7 @@ function addRoute(
         );
         if (isFileReply(result)) file = result;
         else if (isPageReply(result)) page = result;
+        else if (isScriptAsset(result)) script = result;
         // Copied as plain data before Fastify sees it: a Response, stream or
         // Buffer would skip the header checks below (routes.ts).
         else body = resultBody(result);
@@ -625,7 +640,14 @@ function addRoute(
         // A page (pages.ts): exactly the page headers, whatever the handler set.
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
         pageReplies.add(request);
+        if (page.script) scriptPages.add(request);
         return reply.code(page.status).send(pageBody(request, page));
+      }
+      if (script !== undefined) {
+        // A script of Oculus's own (pages.ts): exactly the script headers.
+        for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
+        scriptReplies.add(request);
+        return reply.code(200).send(script.code);
       }
       if (file !== undefined) {
         // Whatever throws between here and the reply being handed over
@@ -990,9 +1012,13 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           ? IIIF_SECURITY_HEADERS
           : fileReplies.has(request)
             ? FILE_SECURITY_HEADERS
-            : pageReplies.has(request)
-              ? PAGE_SECURITY_HEADERS
-              : SECURITY_HEADERS;
+            : scriptPages.has(request)
+              ? PAGE_SCRIPT_SECURITY_HEADERS
+              : pageReplies.has(request)
+                ? PAGE_SECURITY_HEADERS
+                : scriptReplies.has(request)
+                  ? SCRIPT_SECURITY_HEADERS
+                  : SECURITY_HEADERS;
     // Whatever this reply was before (a failure after an earlier pass
     // through here), CORS comes only from the two places below: the IIIF
     // Image API's own header set (T-058c3) and a marked route's success.
@@ -1050,6 +1076,8 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       fileReplies.delete(request);
       homeReplies.delete(request);
       pageReplies.delete(request);
+      scriptPages.delete(request);
+      scriptReplies.delete(request);
       iiifReplies.delete(request);
       return reply.code(statusCode).type("application/json; charset=utf-8").send(body);
     } catch {

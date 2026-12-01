@@ -99,12 +99,61 @@ export const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.fr
   vary: "Accept",
 });
 
+/**
+ * The same headers for the one kind of page allowed a script (T-067c2a):
+ * scripts from the page's own origin only (`script-src 'self'`), never
+ * inline, never another origin's, never `eval`.
+ */
+export const PAGE_SCRIPT_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
+  ...PAGE_SECURITY_HEADERS,
+  "content-security-policy":
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+});
+
 /** A page: made only by `pageReply`, sent only by the server. */
 export interface PageReply {
   readonly status: number;
   readonly body: string;
   /** The site page's ID when the page is one of the site's own (T-087a: the edit bar's Edit page). */
   readonly editPageId?: string;
+  /** The page loads a script of this server's own (`PAGE_SCRIPT_SECURITY_HEADERS`); left out for none. */
+  readonly script?: true;
+}
+
+/** Sent with a script of this server's own (T-067c2a). */
+export const SCRIPT_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
+  "content-type": "text/javascript; charset=utf-8",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+  "cross-origin-resource-policy": "same-origin",
+  "cache-control": "no-store",
+});
+
+/** A script: made only by `scriptAsset`, from code written in Oculus itself, sent only by the server. */
+export interface ScriptAsset {
+  readonly code: string;
+}
+
+const scripts = new WeakSet<object>();
+
+/**
+ * A script of Oculus's own to send (T-067c2a). Only code written in this
+ * repository goes here (a constant), never anything read from a request
+ * or the database.
+ */
+export function scriptAsset(code: string): ScriptAsset {
+  if (typeof code !== "string" || code.length === 0 || code.length > 64 * 1024) {
+    throw new TypeError("A script is up to 64 KiB of code.");
+  }
+  const asset = Object.freeze({ code });
+  scripts.add(asset);
+  return asset;
+}
+
+/** Whether `value` is a script `scriptAsset` made. */
+export function isScriptAsset(value: unknown): value is ScriptAsset {
+  return typeof value === "object" && value !== null && scripts.has(value);
 }
 
 /**
@@ -139,7 +188,7 @@ export function isPageReply(value: unknown): value is PageReply {
 export function pageReply(
   status: 200 | 401 | 403 | 404 | 422 | 429,
   page: SafeHtml,
-  options: { readonly editPageId?: string } = {},
+  options: { readonly editPageId?: string; readonly script?: boolean } = {},
 ): PageReply {
   if (!PAGE_STATUSES.has(status))
     throw new TypeError("A page is a 200, 401, 403, 404, 422 or 429.");
@@ -147,11 +196,12 @@ export function pageReply(
   const body = page.toString();
   if (!body.startsWith("<!doctype html>"))
     throw new TypeError("A page starts with <!doctype html>.");
-  const reply = Object.freeze(
-    options.editPageId === undefined
-      ? { status, body }
-      : { status, body, editPageId: options.editPageId },
-  );
+  const reply: PageReply = Object.freeze({
+    status,
+    body,
+    ...(options.editPageId === undefined ? {} : { editPageId: options.editPageId }),
+    ...(options.script === true ? { script: true as const } : {}),
+  });
   made.add(reply);
   return reply;
 }
