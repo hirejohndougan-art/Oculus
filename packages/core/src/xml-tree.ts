@@ -138,6 +138,22 @@ function decode(bytes: Uint8Array): Validated<string> {
           ],
         };
       }
+      // The declaration was just read as single bytes, so the file isn't
+      // UTF-16 whatever it says (a UTF-16 file starts with a byte order
+      // mark or with "<" and a zero byte, both taken above). Tools that
+      // re-save a UTF-16 export as UTF-8 leave the old label behind.
+      if (wanted === "utf-16le" || wanted === "utf-16be") {
+        return {
+          ok: false,
+          issues: [
+            issue(
+              [],
+              "encoding_mismatch",
+              `The file's first line says it is in the ${shown(declared[1])} encoding, but it isn't saved that way. If it is saved as UTF-8 (most files are), change that label to encoding="UTF-8" in the first line; otherwise save the file again as UTF-8. Then try again.`,
+            ),
+          ],
+        };
+      }
       label = wanted;
     }
   }
@@ -160,12 +176,31 @@ function decode(bytes: Uint8Array): Validated<string> {
   }
 }
 
+/** A parsed file: its root element and its DOCTYPE declaration, if it has one. */
+export interface XmlDocument {
+  readonly root: XmlElement;
+  /**
+   * The DOCTYPE's text (root name and public and system identifiers), cut
+   * to `MAX_XML_DOCTYPE_SHOWN` characters; never fetched or applied.
+   */
+  readonly doctype: string | undefined;
+}
+
+/** How much of a DOCTYPE `parseXmlDocument` hands on (characters). */
+export const MAX_XML_DOCTYPE_SHOWN = 500;
+
 /**
  * Parse untrusted XML text or bytes into a tree, or report why it can't be.
  * The result is the root element.
  */
 export function parseXml(input: string | Uint8Array): Validated<XmlElement> {
-  const fail = (code: string, message: string): Validated<XmlElement> => ({
+  const parsed = parseXmlDocument(input);
+  return parsed.ok ? { ok: true, value: parsed.value.root } : parsed;
+}
+
+/** As `parseXml`, also handing on the file's DOCTYPE declaration. */
+export function parseXmlDocument(input: string | Uint8Array): Validated<XmlDocument> {
+  const fail = (code: string, message: string): Validated<XmlDocument> => ({
     ok: false,
     issues: [issue([], code, message)],
   });
@@ -192,6 +227,7 @@ export function parseXml(input: string | Uint8Array): Validated<XmlElement> {
   let elements = 0;
   let attributeCount = 0;
   let problem: { code: string; message: string } | undefined;
+  let doctype: string | undefined;
   const stop = (code: string, message: string): never => {
     problem = { code, message };
     throw new Stop(message);
@@ -200,9 +236,10 @@ export function parseXml(input: string | Uint8Array): Validated<XmlElement> {
   parser.on("error", (err: Error) => {
     stop("not_well_formed", `The file isn't well-formed XML: ${parserMessage(err)}`);
   });
-  parser.on("doctype", (doctype: string) => {
+  parser.on("doctype", (declared: string) => {
+    doctype ??= declared.slice(0, MAX_XML_DOCTYPE_SHOWN);
     // Quoted public and system identifiers may hold a "[" of their own.
-    if (doctype.replace(/"[^"]*"|'[^']*'/g, "").includes("[")) {
+    if (declared.replace(/"[^"]*"|'[^']*'/g, "").includes("[")) {
       stop(
         "doctype_subset",
         "The file declares its own entities or DTD rules (a DOCTYPE with [ ... ]). That isn't allowed: remove the internal DTD subset and try again.",
@@ -302,5 +339,5 @@ export function parseXml(input: string | Uint8Array): Validated<XmlElement> {
     return fail("not_well_formed", `The file isn't well-formed XML: ${parserMessage(err)}`);
   }
   if (root === undefined) return fail("not_xml", "The file has no XML root element.");
-  return { ok: true, value: root };
+  return { ok: true, value: { root, doctype } };
 }
