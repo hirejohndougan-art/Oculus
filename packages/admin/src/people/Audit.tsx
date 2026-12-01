@@ -115,6 +115,38 @@ function recordName(title: string | null): string {
   return title === null ? "a deleted record" : `“${title}”`;
 }
 
+/**
+ * A held file change's step (S-112): what was asked, or what was decided,
+ * for which file on which record.
+ */
+export function fileHoldText(entry: Extract<AuditEntry, { type: "file_hold" }>): string {
+  const file = entry.fileName === null ? "a file" : `“${entry.fileName}”`;
+  const record = recordName(entry.title);
+  const adding = entry.change !== "remove";
+  switch (entry.kind) {
+    case "asked":
+      return adding
+        ? `Added ${file} to ${record}, held for approval`
+        : `Asked to remove ${file} from ${record}, held for approval`;
+    case "approved":
+      return adding
+        ? `Approved adding ${file} to ${record}`
+        : `Approved removing ${file} from ${record}`;
+    case "rejected":
+      return adding
+        ? `Rejected adding ${file} to ${record}`
+        : `Rejected removing ${file} from ${record}: it stays`;
+    case "withdrawn":
+      return adding
+        ? `Took back adding ${file} to ${record}`
+        : `Took back removing ${file} from ${record}`;
+    case "closed":
+      return `Closed the waiting ${adding ? "addition" : "removal"} of ${file}: the record was deleted`;
+    default:
+      return `Changed the held file ${file} on ${record}`;
+  }
+}
+
 function definitionText(
   entry: Extract<AuditEntry, { type: "definition" }>,
   sites: ReadonlyMap<string, string>,
@@ -175,6 +207,7 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     const kb = Math.max(1, Math.round(entry.bytes / 1024));
     return `${entry.kind === "removed" ? "Removed a file from" : "Attached a file to"} ${recordName(entry.title)} (${String(kb)} KB)`;
   }
+  if (entry.type === "file_hold") return fileHoldText(entry);
   if (entry.type === "move") {
     return `Moved ${recordName(entry.title)} to ${entry.locationName === null ? "a location" : `“${entry.locationName}”`}`;
   }
@@ -230,6 +263,8 @@ function rowKey(e: AuditEntry): string {
       return `a${e.accessionId}:${String(e.version)}`;
     case "share":
       return `h${e.shareId}:${e.kind}`;
+    case "file_hold":
+      return `k${e.holdId}:${e.kind === "asked" ? "a" : "d"}`;
     default:
       return `${e.type}:${e.eventId}`;
   }

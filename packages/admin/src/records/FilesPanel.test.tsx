@@ -9,7 +9,14 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SITE_1, fakeServer } from "../testing.fixtures";
-import { FilesPanel, SCAN_POLL_MS, SCAN_RETRY_POLL_MS, scanPollMs, sizeText } from "./FilesPanel";
+import {
+  FilesPanel,
+  SCAN_POLL_MS,
+  SCAN_RETRY_POLL_MS,
+  offersRemove,
+  scanPollMs,
+  sizeText,
+} from "./FilesPanel";
 import { viewErrorText } from "./FileViewer";
 import { RECORD_ID } from "./records.fixtures";
 
@@ -557,6 +564,62 @@ describe("the approval step (S-082)", () => {
     expect(alert.textContent).toContain(
       "Nothing changed for letter.txt. Someone else already decided it.",
     );
+  });
+
+  it("offers an editor Remove of someone else's waiting upload, asked first (S-112)", async () => {
+    const sent = fakeServer({
+      [LIST]: [
+        200,
+        {
+          files: [
+            {
+              ...waiting("attach", false, false),
+              hold: {
+                id: HOLD_ID,
+                change: "attach",
+                own: false,
+                mayDecide: false,
+                mayRemove: true,
+              },
+            },
+          ],
+          maxFileBytes: 1,
+        },
+      ],
+      [`DELETE /api/records/${RECORD_ID}/files/${PAGE.id}`]: [200, { removed: true }],
+    });
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Remove letter.txt" }));
+    expect(sent.some((r) => r.method === "DELETE")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Remove the file" }));
+    expect(await screen.findByText("Removed letter.txt.")).toBeTruthy();
+    expect(sent.some((r) => r.method === "DELETE")).toBe(true);
+  });
+
+  it("offers Remove only where nothing else is offered and the server allows it (S-112)", () => {
+    const hold = (
+      change: "attach" | "remove",
+      own: boolean,
+      mayDecide: boolean,
+      mayRemove?: boolean,
+    ) => ({
+      id: HOLD_ID,
+      change,
+      own,
+      mayDecide,
+      ...(mayRemove === undefined ? {} : { mayRemove }),
+    });
+    expect(offersRemove(true, undefined)).toBe(true);
+    expect(offersRemove(false, undefined)).toBe(false);
+    expect(offersRemove(true, hold("attach", false, false, true))).toBe(true);
+    // A Scanner on someone else's upload, an older server, a removal waiting,
+    // the asker (Take back), a publisher (Reject): no Remove.
+    expect(offersRemove(true, hold("attach", false, false, false))).toBe(false);
+    expect(offersRemove(true, hold("attach", false, false))).toBe(false);
+    expect(offersRemove(true, hold("remove", false, false, true))).toBe(false);
+    expect(offersRemove(true, hold("attach", true, false, true))).toBe(false);
+    expect(offersRemove(true, hold("attach", false, true, true))).toBe(false);
+    expect(offersRemove(false, hold("attach", false, false, true))).toBe(false);
   });
 
   it("says when an upload or a removal waits for approval", async () => {

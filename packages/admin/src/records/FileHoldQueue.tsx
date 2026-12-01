@@ -179,6 +179,11 @@ export function FileHoldQueue(props: { readonly siteId: string }) {
         publish the record approves. A file waiting to be added is not on the public site yet; one
         waiting to be removed is still there.
       </p>
+      {(waiting.data?.next ?? null) !== null ? (
+        <Note tone="blue">
+          More files are waiting than this list shows. Decide these, and the rest appear here.
+        </Note>
+      ) : null}
       {here.length === 0 ? (
         <div className={styles.empty}>
           <p>No files are waiting for approval.</p>
