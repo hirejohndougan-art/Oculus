@@ -8,7 +8,7 @@
 // the token sent to the API host only; size, time and stall limits; the
 // download into the waiting update through D-092's check, resumed with a
 // range; and the notice's dismissal per person.
-import { readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -607,15 +607,27 @@ describe("the download", () => {
     expect(ranged.at(-1)?.headers.Range).toBe(`bytes=${String(half)}-`);
   }, 15_000);
 
+  it("an upload started meanwhile doesn't throw away a paused download (review)", async () => {
+    const r = signedRelease(key, "1.1.0");
+    const c = await available(r);
+    const m = manager();
+    await mkdir(join(home, "downloads"), { recursive: true });
+    await writeFile(m.downloadFile("1.1.0"), r.zip.subarray(0, 100));
+    const upload = await m.startUpload(1000);
+    await m.cancelUpload(upload.uploadId);
+    expect((await stat(m.downloadFile("1.1.0"))).size).toBe(100);
+    await c.startDownload(m, "1.1.0");
+    await m.idle();
+    expect((await m.status()).pending?.version).toBe("1.1.0");
+    expect(github.seen.at(-1)?.headers.Range).toBe("bytes=100-");
+  });
+
   it("a partial reply that doesn't continue the download is refused", async () => {
     const r = signedRelease(key, "1.1.0");
     const c = await available(r);
     const m = manager();
-    await writeFile(m.downloadFile("1.1.0"), r.zip.subarray(0, 100)).catch(async () => {
-      const { mkdir } = await import("node:fs/promises");
-      await mkdir(join(home, "uploads"), { recursive: true });
-      await writeFile(m.downloadFile("1.1.0"), r.zip.subarray(0, 100));
-    });
+    await mkdir(join(home, "downloads"), { recursive: true });
+    await writeFile(m.downloadFile("1.1.0"), r.zip.subarray(0, 100));
     github.overrides.set("https://objects.githubusercontent.com/assets/100?signed=1", {
       status: 206,
       headers: { "content-range": `bytes 0-${String(r.zip.length - 1)}/${String(r.zip.length)}` },
@@ -630,8 +642,7 @@ describe("the download", () => {
     const r = signedRelease(key, "1.1.0");
     const c = await available(r);
     const m = manager();
-    const { mkdir } = await import("node:fs/promises");
-    await mkdir(join(home, "uploads"), { recursive: true });
+    await mkdir(join(home, "downloads"), { recursive: true });
     await writeFile(m.downloadFile("1.1.0"), Buffer.alloc(100, 7));
     github.ranges = false;
     await c.startDownload(m, "1.1.0");

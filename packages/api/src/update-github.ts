@@ -268,7 +268,8 @@ export const httpsGet: HttpGet = (url, headers, signal) =>
         lookup: publicLookup,
         agent: false,
         signal,
-        timeout: 30_000,
+        // Longer than the download's stall limit, which names the problem (review).
+        timeout: 2 * DOWNLOAD_STALL_MS,
       },
       (res) => {
         resolve({
@@ -1043,7 +1044,10 @@ export class UpdateChecker {
     if (pkg === undefined || manifestAsset === undefined || signatureAsset === undefined) {
       throw new UpdateRefusal("not_signed", 422, "The release doesn't carry a signed package.");
     }
-    if (pkg.size > this.maxPackageBytes || pkg.size < 22) {
+    if (pkg.size < 22) {
+      throw new UpdateRefusal("bad_package", 422, "The release's package is empty.");
+    }
+    if (pkg.size > this.maxPackageBytes) {
       throw new UpdateRefusal(
         "too_large",
         422,

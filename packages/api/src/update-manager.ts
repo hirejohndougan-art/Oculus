@@ -617,6 +617,8 @@ export class UpdateManager {
     for (const name of await readdir(this.path("uploads"))) {
       await rm(this.path("uploads", name), { force: true, recursive: true });
     }
+    // A download or check may have started while this waited (review).
+    this.assertIdle();
     const uploadId = randomBytes(16).toString("hex");
     const handle = await open(this.uploadFile(uploadId), "wx", 0o600);
     await handle.close();
@@ -709,8 +711,9 @@ export class UpdateManager {
    * checks it exactly as an uploaded one (`verifyInto`), as one background
    * job. `version` is what the package must turn out to be: a package that
    * says it is another version is refused and nothing is kept. The file is
-   * `uploads/github-<version>.part`; it is kept after a failed download so
+   * `downloads/github-<version>.part`; it is kept after a failed download so
    * the next one can resume, and removed once it has been checked.
+   * (The file is in `downloads/`, not `uploads/`.)
    */
   startDownload(
     version: unknown,
@@ -724,7 +727,13 @@ export class UpdateManager {
       throw new UpdateRefusal("busy", 409, "A package is being uploaded. Finish or stop it first.");
     }
     this.startJob("download", version, async (step) => {
-      await mkdir(this.path("uploads"), { recursive: true, mode: 0o700 });
+      await mkdir(this.path("downloads"), { recursive: true, mode: 0o700 });
+      // Other versions' partial downloads are of no further use.
+      for (const name of await readdir(this.path("downloads"))) {
+        if (name !== `github-${version}.part`) {
+          await rm(this.path("downloads", name), { force: true, recursive: true });
+        }
+      }
       const file = this.downloadFile(version);
       step("downloading");
       await download(file, step);
@@ -738,7 +747,9 @@ export class UpdateManager {
 
   /** Where a download from GitHub is written while it arrives. */
   downloadFile(version: string): string {
-    return this.path("uploads", `github-${version}.part`);
+    // Its own folder, so a new upload (which clears `uploads/`) never throws
+    // away a download that can resume (review).
+    return this.path("downloads", `github-${version}.part`);
   }
 
   /** Verifies a package file and unpacks it as the waiting release (also used by release-cli.ts). */

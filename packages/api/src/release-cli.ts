@@ -284,13 +284,20 @@ export function buildRelease(
   return { zip, manifest: manifestBytes, signature };
 }
 
-/** The names of the two files published beside a package (`oculus-1.2.0.zip` → `oculus-1.2.0.update.json` and `.update.sig`). */
-export function controlFileNames(packageFile: string): {
-  readonly manifest: string;
-  readonly signature: string;
-} {
-  const base = packageFile.endsWith(".zip") ? packageFile.slice(0, -4) : packageFile;
-  return { manifest: `${base}.update.json`, signature: `${base}.update.sig` };
+/**
+ * The two files published beside a package, in the package's folder and
+ * named for the version whatever the package is called, since servers look
+ * for exactly `oculus-<version>.update.json` and `.update.sig` (review).
+ */
+export function controlFileNames(
+  packageFile: string,
+  version: string,
+): { readonly manifest: string; readonly signature: string } {
+  const folder = dirname(packageFile);
+  return {
+    manifest: join(folder, `oculus-${version}.update.json`),
+    signature: join(folder, `oculus-${version}.update.sig`),
+  };
 }
 
 function flags(args: readonly string[]): { positional: string[]; named: Map<string, string> } {
@@ -370,7 +377,14 @@ export async function runReleaseCli(
           key: await readFile(at(keyFile), "utf8"),
         });
         const file = at(named.get("out") ?? `oculus-${version}.zip`);
-        const control = controlFileNames(file);
+        const control = controlFileNames(file, version);
+        // Nothing is written when any of the three is already there (review).
+        for (const path of [file, control.manifest, control.signature]) {
+          if ((await lstat(path).catch(() => undefined)) !== undefined) {
+            err(`${path} already exists; nothing was written.`);
+            return 1;
+          }
+        }
         await writeFile(file, release.zip, { flag: "wx" });
         await writeFile(control.manifest, release.manifest, { flag: "wx" });
         await writeFile(control.signature, release.signature, { flag: "wx" });

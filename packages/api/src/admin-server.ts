@@ -555,9 +555,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             log({
               event: "update_event",
               operation: event,
-              ...(fields.version === undefined && fields.code === undefined
+              // The version in `code`, the reason (a fixed word) in `name` (review).
+              ...(fields.version === undefined ? {} : { code: fields.version }),
+              ...(fields.code === undefined
                 ? {}
-                : { code: fields.version ?? fields.code }),
+                : fields.version === undefined
+                  ? { code: fields.code }
+                  : { name: fields.code }),
             });
           },
         }));

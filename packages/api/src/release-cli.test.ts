@@ -165,6 +165,17 @@ describe("the commands", () => {
     expect(published.manifest).toEqual(verified.manifest);
     expect(published.keyId).toBe(verified.keyId);
     expect(await run(["pack", "--key", "main.pem", "--version", "1.0.0"])).toBe(1);
+    // Under another name the package's control files still carry the version's names (review).
+    expect(
+      await run(["pack", "--key", "main.pem", "--version", "1.0.1", "--out", "renamed.zip"]),
+    ).toBe(0);
+    await stat(join(work, "oculus-1.0.1.update.json"));
+    await stat(join(work, "oculus-1.0.1.update.sig"));
+    // A leftover control file stops it before anything is written.
+    expect(
+      await run(["pack", "--key", "main.pem", "--version", "1.0.1", "--out", "again.zip"]),
+    ).toBe(1);
+    await expect(stat(join(work, "again.zip"))).rejects.toThrow();
 
     expect(await run(["verify", "oculus-1.0.0.zip"], { OCULUS_UPDATE_KEYS: publicKey })).toBe(0);
 
