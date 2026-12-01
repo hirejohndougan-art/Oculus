@@ -12,11 +12,13 @@ import {
   templateFromPreset,
   type Issue,
   type OrganizationId,
+  type RecordId,
   type SiteId,
   type UserId,
   type Validated,
 } from "@oculus/core";
 import {
+  changeWorkflowState,
   grantPublicReaderRole,
   grantWriterRole,
   insertIdentifierType,
@@ -24,6 +26,7 @@ import {
   insertTemplateVersion,
   migrate,
   openDatabase,
+  readStoredRecord,
   sql,
   type Database,
   type Queryable,
@@ -33,7 +36,13 @@ import {
   testServerUrl,
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
+import { openFileStore } from "./file-store.js";
+import type { FileScanner } from "./file-scans.js";
 import { MAX_EAD_IMPORT_UNITS } from "./ead-import.js";
 import { EAD2002_SAMPLE } from "../../core/src/ead.fixtures.js";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
@@ -371,6 +380,172 @@ describe("EAD import through the service", () => {
           'x.xml', 1, ${done.topRecordId}::uuid, false, 'system:test')`),
     ).rejects.toMatchObject({ constraint: "ead_imports_sha256_content" });
   });
+
+  it("scans the original first when a scanner is set up, and keeps only clean files (S-074)", async () => {
+    await ready();
+    const w = await world();
+    const calls: number[] = [];
+    let answer: Awaited<ReturnType<FileScanner["scan"]>> = { ok: true, verdict: "clean" };
+    const scanner: FileScanner = {
+      maxBytes: 1024 * 1024,
+      timeoutMs: 1000,
+      scan: async (source, size) => {
+        calls.push(size);
+        // The whole file reaches the scanner.
+        let read = 0;
+        for await (const chunk of source) read += (chunk as Buffer).length;
+        expect(read).toBe(size);
+        return answer;
+      },
+    };
+    const scanned = createService(s.writer, { scanner });
+    // No permission: refused before the scanner is asked.
+    expect(codes(await scanned.importEad(at(w, w.reader), input()))).toEqual(["not_permitted"]);
+    expect(calls).toEqual([]);
+    answer = { ok: true, verdict: "infected", signature: "Eicar-Test-Signature" };
+    expect(codes(await scanned.importEad(at(w, w.cataloger), input()))).toEqual(["infected_file"]);
+    answer = { ok: false, failure: "unavailable" };
+    expect(codes(await scanned.importEad(at(w, w.cataloger), input()))).toEqual(["scan_failed"]);
+    expect(await recordCount(w.org)).toBe(0);
+    const [none] = await s.owner.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM public.ead_imports WHERE organization_id = ${w.org}::uuid`);
+    expect(none?.n).toBe(0);
+    answer = { ok: true, verdict: "clean" };
+    ok(await scanned.importEad(at(w, w.cataloger), input()));
+    expect(calls).toHaveLength(3);
+    const [kept] = await s.owner.rows<{ scan: string; at: boolean }>(sql`
+      SELECT scan, scanned_at IS NOT NULL AS at FROM public.ead_imports
+      WHERE organization_id = ${w.org}::uuid`);
+    expect(kept).toEqual({ scan: "clean", at: true });
+    // Larger than the scanner takes: refused, never sent to it.
+    const small = createService(s.writer, { scanner: { ...scanner, maxBytes: 10 } });
+    expect(
+      codes(
+        await small.importEad(
+          at(w, w.cataloger),
+          input({ asCopy: true, identifierType: undefined }),
+        ),
+      ),
+    ).toEqual(["too_large_to_scan"]);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("keeps the original as not scanned when no scanner is set up", async () => {
+    await ready();
+    const w = await world();
+    ok(await service.importEad(at(w, w.cataloger), input()));
+    const [kept] = await s.owner.rows<{ scan: string; at: string | null }>(sql`
+      SELECT scan, scanned_at::text AS at FROM public.ead_imports
+      WHERE organization_id = ${w.org}::uuid`);
+    expect(kept).toEqual({ scan: "not_scanned", at: null });
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_imports SET scan = 'clean', scanned_at = now()
+                          WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+  });
+
+  it("keeps the original in the files store too, scanned and rescanned like any upload (S-075)", async () => {
+    await ready();
+    const w = await world();
+    const dir = mkdtempSync(join(tmpdir(), "oculus-ead-store-"));
+    try {
+      const store = await openFileStore({ dir, maxFileBytes: 4 * 1024 * 1024 });
+      expect(await createService(s.owner, { files: store }).bindFileStore()).toEqual({ ok: true });
+      let verdict: Awaited<ReturnType<FileScanner["scan"]>> = { ok: true, verdict: "clean" };
+      // The scans before an import (S-074) answer at once; once `free` is
+      // used up the queue's scan waits until released, so "pending" can be
+      // seen whenever the queue's worker starts (MT1).
+      let free = Number.POSITIVE_INFINITY;
+      let release = (): void => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const scanner: FileScanner = {
+        maxBytes: 1024 * 1024,
+        timeoutMs: 1000,
+        scan: async (source) => {
+          // Reads it all, as clamd would.
+          let size = 0;
+          for await (const chunk of source) size += (chunk as Buffer).length;
+          expect(size).toBe(FILE.byteLength);
+          if (free > 0) free -= 1;
+          else await gate;
+          return verdict;
+        },
+      };
+      const scanned = createService(s.writer, { files: store, scanner });
+      // The same folder with no room left for the organization, and one that takes only tiny files.
+      const full = createService(s.writer, {
+        files: { ...store, maxOrganizationBytes: 10 },
+        scanner,
+      });
+      const tiny = createService(s.writer, {
+        files: {
+          ...store,
+          receive: (organization, chunks, options) =>
+            store.receive(organization, chunks, { ...options, maxBytes: 10 }),
+        },
+        scanner,
+      });
+      try {
+        const sha = createHash("sha256").update(FILE).digest("hex");
+        // A store that can't take the file refuses the import (MT1): nothing
+        // made, nothing kept, nothing queued, no copy placed.
+        expect(codes(await full.importEad(at(w, w.cataloger), input()))).toEqual([
+          "quota_exceeded",
+        ]);
+        expect(codes(await tiny.importEad(at(w, w.cataloger), input()))).toEqual([
+          "file_too_large",
+        ]);
+        expect(await recordCount(w.org)).toBe(0);
+        const [none] = await s.owner.rows<{ imports: number; scans: number }>(sql`
+          SELECT (SELECT count(*)::int FROM public.ead_imports
+                  WHERE organization_id = ${w.org}::uuid) AS imports,
+                 (SELECT count(*)::int FROM public.file_scans
+                  WHERE organization_id = ${w.org}::uuid) AS scans`);
+        expect(none).toEqual({ imports: 0, scans: 0 });
+        expect(existsSync(store.pathFor(w.org, sha))).toBe(false);
+        free = 1;
+        const done = ok(await scanned.importEad(at(w, w.cataloger), input()));
+        const [row] = await s.owner.rows<{ in_store: boolean; id: string }>(sql`
+          SELECT in_store, id::text AS id FROM public.ead_imports
+          WHERE organization_id = ${w.org}::uuid`);
+        expect(row?.in_store).toBe(true);
+        // The bytes are at their content path, counted, and never purged.
+        expect(readFileSync(store.pathFor(w.org, sha)).equals(Buffer.from(FILE))).toBe(true);
+        const [kept] = await s.owner.rows<{ kept: boolean; bytes: string }>(sql`
+          SELECT public.stored_content_kept(${w.org}::uuid, ${sha}) AS kept,
+                 (SELECT sum(byte_size)::text FROM public.stored_contents
+                  WHERE organization_id = ${w.org}::uuid) AS bytes`);
+        expect(kept).toEqual({ kept: true, bytes: String(FILE.byteLength) });
+        // Queued with the import; handed out only once clean.
+        const id = row?.id ?? "";
+        expect(codes(await scanned.eadImportOriginal(at(w, w.cataloger), id))).toEqual([
+          "scan_pending",
+        ]);
+        release();
+        await scanned.scanQueuedFiles();
+        expect(ok(await scanned.eadImportOriginal(at(w, w.cataloger), id)).name).toBe(
+          "example-family.xml",
+        );
+        // "Scan every file again" reaches it; found infected now, it is never handed out.
+        ok(await scanned.rescanFiles(at(w, w.root)));
+        verdict = { ok: true, verdict: "infected", signature: "Eicar-Test-Signature" };
+        await scanned.scanQueuedFiles();
+        expect(codes(await scanned.eadImportOriginal(at(w, w.cataloger), id))).toEqual([
+          "quarantined",
+        ]);
+        expect(done.created).toBe(5);
+      } finally {
+        release();
+        await scanned.stopFileScans();
+        await full.stopFileScans();
+        await tiny.stopFileScans();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 // From T-059c2's Stage 2 review (W15, 2026-11-30).
@@ -408,6 +583,284 @@ describe("EAD import: the Stage 2 review's fixes", () => {
     }
     const again = ok(await service.planEadImport(at(w, w.cataloger), input({ content })));
     expect(again.earlier.map((e) => e.staffOnlyUnits)).toEqual([2]);
+  });
+
+  it("publishes an imported staff-only unit only after a person who may publish confirms reading it (S-096a)", async () => {
+    await ready();
+    const w = await world();
+    const content = xml(
+      `<dsc><c level="series" audience="internal"><did><unittitle>Invented donor file</unittitle></did><c level="file"><did><unittitle>Invented appraisal</unittitle></did></c></c><c level="file"><did><unittitle>Open letters</unittitle></did></c></dsc>`,
+    );
+    ok(await service.importEad(at(w, w.cataloger), input({ content })));
+    const unit = async (title: string) => {
+      const [row] = await s.owner.rows<{ id: RecordId; version: number; state: string }>(sql`
+        SELECT id::text AS id, version, workflow_state AS state FROM public.records
+        WHERE organization_id = ${w.org}::uuid AND title = ${title}`);
+      if (row === undefined) throw new Error(`no unit ${title}`);
+      return row;
+    };
+    // Every unit gets a rights statement, so only the mark stands in a publish's way.
+    const all = await s.owner.rows<{ id: RecordId }>(sql`
+      SELECT id::text AS id FROM public.records WHERE organization_id = ${w.org}::uuid`);
+    for (const { id } of all) {
+      const stored = ok(await readStoredRecord(s.owner, w.org, id));
+      ok(
+        await service.updateRecord(
+          at(w, w.root),
+          id,
+          {
+            ...stored.record,
+            fields: {
+              ...stored.record.fields,
+              rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" },
+            },
+          },
+          { expectedVersion: stored.version },
+        ),
+      );
+    }
+    const confirmations = () =>
+      s.owner.rows<{ record: string; by: string }>(sql`
+        SELECT record_id::text AS record, confirmed_by AS by FROM public.ead_staff_only_reviews
+        WHERE organization_id = ${w.org}::uuid ORDER BY confirmed_at`);
+    const [top] = await s.owner.rows<{ id: RecordId; version: number }>(sql`
+      SELECT id::text AS id, version FROM public.records
+      WHERE organization_id = ${w.org}::uuid AND parent_id IS NULL`);
+    if (top === undefined) throw new Error("no top unit");
+    const root = at(w, w.root);
+
+    // Unmarked units publish as before, with nothing to confirm.
+    ok(await service.publish(root, top.id, { expectedVersion: top.version }));
+    const open = await unit("Open letters");
+    ok(await service.publish(root, open.id, { expectedVersion: open.version }));
+
+    // A marked unit: refused without the confirmation, and it stays a draft.
+    const series = await unit("Invented donor file");
+    const plain = await service.publish(root, series.id, { expectedVersion: series.version });
+    expect(codes(plain)).toEqual(["staff_only_unconfirmed"]);
+    expect(
+      codes(
+        await service.publish(root, series.id, {
+          expectedVersion: series.version,
+          confirmStaffOnlyRead: false,
+        }),
+      ),
+    ).toEqual(["staff_only_unconfirmed"]);
+    expect(
+      codes(
+        await service.publish(root, series.id, {
+          expectedVersion: series.version,
+          confirmStaffOnlyRead: "yes",
+        } as never),
+      ),
+    ).toEqual(["invalid_option"]);
+    // Someone who may not publish learns nothing of the mark, confirming or not.
+    const denied = await service.publish(at(w, w.cataloger), series.id, {
+      expectedVersion: series.version,
+      confirmStaffOnlyRead: true,
+    });
+    expect(denied.ok).toBe(false);
+    expect(codes(denied)).not.toContain("staff_only_unconfirmed");
+    expect(
+      codes(
+        await service.publish(at(w, w.cataloger), series.id, { expectedVersion: series.version }),
+      ),
+    ).toEqual(codes(denied));
+    // The other workflow actions take no confirmation.
+    expect(
+      codes(
+        await service.submitForReview(root, series.id, {
+          expectedVersion: series.version,
+          confirmStaffOnlyRead: true,
+        }),
+      ),
+    ).toEqual(["unknown_property"]);
+    // Past the service, the database refuses it for any writer.
+    await expect(
+      s.owner.transaction((q) =>
+        changeWorkflowState(q, w.org, series.id, "publish", {
+          expectedVersion: series.version,
+          actor: actorOf(w.root),
+        }),
+      ),
+    ).rejects.toThrow(/staff-only/);
+    // A confirmation whose publish doesn't go through is not kept.
+    expect(
+      codes(
+        await service.publish(root, series.id, {
+          expectedVersion: series.version + 5,
+          confirmStaffOnlyRead: true,
+        }),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect((await unit("Invented donor file")).state).toBe("draft");
+    expect(await confirmations()).toEqual([]);
+
+    // Through review too: sent for review, it still needs the confirmation.
+    const sent = ok(
+      await service.submitForReview(root, series.id, { expectedVersion: series.version }),
+    );
+    expect(
+      codes(await service.publish(root, series.id, { expectedVersion: sent.version })),
+    ).toEqual(["staff_only_unconfirmed"]);
+
+    // A unit under an unconfirmed staff-only unit would carry its inherited
+    // values in public: refused even with its own confirmation, by the
+    // service and, past it, by the database; nothing is kept.
+    const below = await unit("Invented appraisal");
+    expect(
+      codes(
+        await service.publish(root, below.id, {
+          expectedVersion: below.version,
+          confirmStaffOnlyRead: true,
+        }),
+      ),
+    ).toEqual(["staff_only_above_unconfirmed"]);
+    expect(await confirmations()).toEqual([]);
+    await expect(
+      s.owner.transaction(async (q) => {
+        await q.execute(sql`INSERT INTO public.ead_staff_only_reviews
+          (organization_id, record_id, confirmed_by)
+          VALUES (${w.org}::uuid, ${below.id}::uuid, ${actorOf(w.root)})`);
+        return changeWorkflowState(q, w.org, below.id, "publish", {
+          expectedVersion: below.version,
+          actor: actorOf(w.root),
+        });
+      }),
+    ).rejects.toThrow(/under an imported staff-only unit/);
+    // Nor is a published unit moved under it (in replica mode too).
+    await expect(
+      s.owner.transaction(async (q) => {
+        await q.execute(sql`SET LOCAL session_replication_role = replica`);
+        await q.execute(sql`UPDATE public.records SET parent_id = ${series.id}::uuid
+          WHERE organization_id = ${w.org}::uuid AND id = ${open.id}::uuid`);
+      }),
+    ).rejects.toThrow(/moved under an imported staff-only unit/);
+    // A raw change of state as any writer, in replica mode: still refused.
+    await expect(
+      s.owner.transaction(async (q) => {
+        await q.execute(sql`SET LOCAL session_replication_role = replica`);
+        await q.execute(sql`UPDATE public.records SET workflow_state = 'published'
+          WHERE organization_id = ${w.org}::uuid AND id = ${series.id}::uuid`);
+      }),
+    ).rejects.toThrow(/staff-only/);
+    // A confirmation names a person with an account.
+    await expect(
+      s.owner.execute(sql`INSERT INTO public.ead_staff_only_reviews
+        (organization_id, record_id, confirmed_by)
+        VALUES (${w.org}::uuid, ${series.id}::uuid, ${`user:${newRecordId()}`})`),
+    ).rejects.toThrow(/person with an account/);
+
+    // Confirmed: published, with who confirmed kept.
+    const published = ok(
+      await service.publish(root, series.id, {
+        expectedVersion: sent.version,
+        confirmStaffOnlyRead: true,
+      }),
+    );
+    expect(published.state).toBe("published");
+    expect(await confirmations()).toEqual([{ record: series.id, by: actorOf(w.root) }]);
+    // The record's own history says so, on the publish's version.
+    const [noted] = await s.owner.rows<{ reason: string | null }>(sql`
+      SELECT reason FROM public.record_versions
+      WHERE organization_id = ${w.org}::uuid AND record_id = ${series.id}::uuid
+        AND version = ${published.version}`);
+    expect(noted?.reason).toContain("Confirmed: read this unit");
+    // The unit under it has its own mark and its own confirmation.
+    const under = await unit("Invented appraisal");
+    expect(
+      codes(await service.publish(root, under.id, { expectedVersion: under.version })),
+    ).toEqual(["staff_only_unconfirmed"]);
+    // Once confirmed, withdrawing and publishing again asks nothing more.
+    const withdrawn = ok(
+      await service.withdraw(root, series.id, { expectedVersion: published.version }),
+    );
+    ok(await service.publish(root, series.id, { expectedVersion: withdrawn.version }));
+    expect(await confirmations()).toHaveLength(1);
+
+    // A confirmation is only added, only for a marked record, never changed or removed.
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_staff_only_reviews SET confirmed_by = confirmed_by
+        WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toThrow(/never changed or removed/);
+    await expect(
+      s.owner.execute(sql`DELETE FROM public.ead_staff_only_reviews
+        WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toThrow(/never changed or removed/);
+    await expect(s.owner.execute(sql`TRUNCATE public.ead_staff_only_reviews`)).rejects.toThrow(
+      /never changed or removed/,
+    );
+    await expect(
+      s.owner.execute(sql`INSERT INTO public.ead_staff_only_reviews
+        (organization_id, record_id, confirmed_by)
+        VALUES (${w.org}::uuid, ${open.id}::uuid, ${actorOf(w.root)})`),
+    ).rejects.toThrow(/marked staff-only/);
+    await expect(
+      s.owner.execute(sql`INSERT INTO public.ead_staff_only_reviews
+        (organization_id, record_id, confirmed_by)
+        VALUES (${w.org}::uuid, ${under.id}::uuid, 'system:access-holds')`),
+    ).rejects.toThrow();
+  });
+
+  it("tells those who may change or publish a unit that it is marked staff-only, or under one, until it is confirmed (S-096b)", async () => {
+    await ready();
+    const w = await world();
+    const content = xml(
+      `<dsc><c level="series" audience="internal"><did><unittitle>Invented donor file</unittitle></did><c level="file"><did><unittitle>Invented appraisal</unittitle></did></c></c><c level="file"><did><unittitle>Open letters</unittitle></did></c></dsc>`,
+    );
+    ok(await service.importEad(at(w, w.cataloger), input({ content })));
+    const idOf = async (title: string): Promise<RecordId> => {
+      const [row] = await s.owner.rows<{ id: RecordId }>(sql`
+        SELECT id::text AS id FROM public.records
+        WHERE organization_id = ${w.org}::uuid AND title = ${title}`);
+      if (row === undefined) throw new Error(`no unit ${title}`);
+      return row.id;
+    };
+    const markOf = async (who: Parameters<typeof at>[1], title: string) =>
+      ok(await service.readRecord(at(w, who), await idOf(title))).staffOnlyImport;
+    // The cataloger may edit it: the unit's own mark, and the one above.
+    expect(await markOf(w.cataloger, "Invented donor file")).toEqual({ unit: true, above: false });
+    expect(await markOf(w.cataloger, "Invented appraisal")).toEqual({ unit: true, above: true });
+    expect(await markOf(w.cataloger, "Open letters")).toBeUndefined();
+    expect(await markOf(w.root, "Invented donor file")).toEqual({ unit: true, above: false });
+    // Someone who can only read it isn't told.
+    expect(await markOf(w.reader, "Invented donor file")).toBeUndefined();
+    expect(await markOf(w.reader, "Invented appraisal")).toBeUndefined();
+    // Confirmed with its publish, the unit's mark is gone, and the unit under it is no longer held by it.
+    const all = await s.owner.rows<{ id: RecordId }>(sql`
+      SELECT id::text AS id FROM public.records WHERE organization_id = ${w.org}::uuid`);
+    for (const { id } of all) {
+      const stored = ok(await readStoredRecord(s.owner, w.org, id));
+      ok(
+        await service.updateRecord(
+          at(w, w.root),
+          id,
+          {
+            ...stored.record,
+            fields: {
+              ...stored.record.fields,
+              rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" },
+            },
+          },
+          { expectedVersion: stored.version },
+        ),
+      );
+    }
+    const [top] = await s.owner.rows<{ id: RecordId; version: number }>(sql`
+      SELECT id::text AS id, version FROM public.records
+      WHERE organization_id = ${w.org}::uuid AND parent_id IS NULL`);
+    if (top === undefined) throw new Error("no top unit");
+    ok(await service.publish(at(w, w.root), top.id, { expectedVersion: top.version }));
+    const series = await idOf("Invented donor file");
+    const read = ok(await service.readRecord(at(w, w.root), series));
+    ok(
+      await service.publish(at(w, w.root), series, {
+        expectedVersion: read.version,
+        confirmStaffOnlyRead: true,
+      }),
+    );
+    expect(await markOf(w.cataloger, "Invented donor file")).toBeUndefined();
+    expect(await markOf(w.cataloger, "Invented appraisal")).toEqual({ unit: true, above: false });
   });
 
   it("refuses a file with more units than one import makes, before planning, and writes nothing", async () => {

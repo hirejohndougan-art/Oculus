@@ -177,6 +177,10 @@
   gap: 18px;
   outline: none;
 }
+/* The site's screens: laid out as if this wrapper weren't there. */
+.screens {
+  display: contents;
+}
 .loading {
   padding: 28px;
 }

@@ -9,7 +9,8 @@
 // with its SHA-256 and license, in a `FONTS.json` beside it, and that
 // license's text must be there too (`checkFonts`). WebAssembly built here
 // from others' sources (S-057, D-125) is listed the same way, in a
-// `VENDORED.json`, under a license allowed for code (`checkVendored`).
+// `VENDORED.json`, under a license allowed for code (`checkVendored`), and so
+// is a schema file written by others and kept for the tests (S-068, D-184).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -107,10 +108,14 @@ export function findFontFiles(root) {
   return findFiles(root, FONT_EXTENSIONS);
 }
 
-/** WebAssembly built from others' sources and kept in the repository (S-057, D-125). */
-export const VENDORED_EXTENSIONS = /\.wasm$/i;
+/**
+ * Others' work kept in the repository: WebAssembly built from their sources
+ * (S-057, D-125), and their schema files (XSD, RELAX NG, DTD, Schematron),
+ * which have authors and licenses like code does (S-068, D-184).
+ */
+export const VENDORED_EXTENSIONS = /\.(wasm|xsd|rng|rnc|dtd|sch)$/i;
 
-/** Every vendored WebAssembly file under `root`, skipping dependencies, builds and git's own files. */
+/** Every vendored file under `root`, skipping dependencies, builds and git's own files. */
 export function findVendoredFiles(root) {
   return findFiles(root, VENDORED_EXTENSIONS);
 }
@@ -194,9 +199,10 @@ export function checkFonts(root) {
 }
 
 /**
- * Problems with the vendored WebAssembly under `root` (S-057, D-125), as
- * lines of text: each must be listed in `VENDORED.json` beside it with the
- * file's SHA-256, a license allowed for code (D-002) and its license texts.
+ * Problems with the vendored WebAssembly and schema files under `root`
+ * (S-057, D-125; S-068, D-184), as lines of text: each must be listed in
+ * `VENDORED.json` beside it with the file's SHA-256, a license allowed for
+ * code (D-002) and its license texts.
  */
 export function checkVendored(root) {
   return checkListedFiles(root, VENDORED_EXTENSIONS, "VENDORED.json", isAllowed, "code");
@@ -236,7 +242,7 @@ function main() {
   }
   const vendored = checkVendored(process.cwd());
   if (vendored.length > 0) {
-    console.error("License check failed for vendored WebAssembly (D-125):");
+    console.error("License check failed for vendored files (D-125, D-184):");
     for (const line of vendored) console.error(`  ${line}`);
     process.exit(1);
   }
@@ -245,7 +251,7 @@ function main() {
     `Font files: ${findFontFiles(process.cwd()).length}, each listed with an allowed license.`,
   );
   console.log(
-    `Vendored WebAssembly: ${findVendoredFiles(process.cwd()).length}, each listed with an allowed license.`,
+    `Vendored WebAssembly and schema files: ${findVendoredFiles(process.cwd()).length}, each listed with an allowed license.`,
   );
 }
 

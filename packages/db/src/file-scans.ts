@@ -560,8 +560,10 @@ export async function releaseQuarantine(
 }
 
 /**
- * The size in bytes of a content some stored file of the organization
- * names, or `undefined` when none does (one content, one size: D-086).
+ * The size in bytes of a content something the organization stores names
+ * (a catalog file, a deed scan, a logo or any other kind in
+ * `stored_contents`, S-111), or `undefined` when nothing does (one content,
+ * one size: D-086).
  */
 export async function namedContentSize(
   db: Queryable,
@@ -571,14 +573,14 @@ export async function namedContentSize(
   checkOrganization(organizationId);
   checkHash(sha256);
   const rows = await db.rows<{ size: number }>(sql`
-    SELECT f.byte_size::float8 AS size FROM public.stored_files f
-    WHERE f.organization_id = ${organizationId}::uuid AND f.sha256 = ${sha256}
-    ORDER BY f.byte_size DESC
+    SELECT c.byte_size::float8 AS size FROM public.stored_contents c
+    WHERE c.organization_id = ${organizationId}::uuid AND c.sha256 = ${sha256}
+    ORDER BY c.byte_size DESC
     LIMIT 1`);
   return rows[0]?.size;
 }
 
-/** A quarantined content and the files that hold it. */
+/** A quarantined content and what holds it: catalog files, deed scans and other kinds. */
 export interface QuarantinedContent {
   readonly sha256: string;
   readonly signature: string;
@@ -592,6 +594,22 @@ export interface QuarantinedContent {
   }[];
   /** How many stored files name it in all. */
   readonly fileCount: number;
+  /**
+   * The deed scans naming it (S-111; T-066a's `accession_files`), oldest
+   * first (at most `QUARANTINE_FILES_LISTED`), each by its accession and
+   * its accession's number. For system managers only, who see every site's
+   * donor register (D-148).
+   */
+  readonly deedScans: readonly {
+    readonly fileId: string;
+    readonly accessionId: string;
+    readonly accessionNumber: string | null;
+    readonly name: string;
+  }[];
+  /** How many deed scans name it in all. */
+  readonly deedScanCount: number;
+  /** How many other stored things name it (a site's logo and the like), not listed. */
+  readonly otherCount: number;
 }
 
 /** At most this many files are listed per quarantined content. */
@@ -601,8 +619,10 @@ export const QUARANTINE_FILES_LISTED = 20;
 export const QUARANTINE_LISTED = 200;
 
 /**
- * The organization's quarantined contents that some stored file still
- * names, newest quarantine first, each with the files holding it.
+ * The organization's quarantined contents that something it stores still
+ * names (`stored_contents`: catalog files, deed scans, logos and every other
+ * kind, S-111), newest quarantine first, each with the catalog files and
+ * deed scans holding it and a count of the rest.
  */
 export async function listQuarantined(
   db: Queryable,
@@ -616,11 +636,35 @@ export async function listQuarantined(
     size: number;
     file_count: number;
     files: { fileId: string; recordId: string; name: string }[];
+    deed_count: number;
+    deed_scans: {
+      fileId: string;
+      accessionId: string;
+      accessionNumber: string | null;
+      name: string;
+    }[];
+    holders: number;
   }>(sql`
     SELECT s.sha256, s.signature,
       to_char(s.quarantined_at AT TIME ZONE 'UTC', ${MS}) AS quarantined_at,
-      (SELECT max(f.byte_size) FROM public.stored_files f
-       WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256)::float8 AS size,
+      (SELECT max(c.byte_size) FROM public.stored_contents c
+       WHERE c.organization_id = s.organization_id AND c.sha256 = s.sha256)::float8 AS size,
+      (SELECT count(*) FROM public.stored_contents c
+       WHERE c.organization_id = s.organization_id AND c.sha256 = s.sha256)::integer AS holders,
+      (SELECT count(*) FROM public.accession_files a
+       WHERE a.organization_id = s.organization_id AND a.sha256 = s.sha256)::integer AS deed_count,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('fileId', d.id::text,
+                 'accessionId', d.accession_id::text, 'accessionNumber', d.number,
+                 'name', d.original_name)
+               ORDER BY d.created_at, d.id), '[]'::jsonb)
+       FROM (SELECT a.id, a.accession_id, a.original_name, a.created_at,
+                    acc.definition #>> '{number,value}' AS number
+             FROM public.accession_files a
+             LEFT JOIN public.accessions acc
+               ON acc.organization_id = a.organization_id AND acc.id = a.accession_id
+             WHERE a.organization_id = s.organization_id AND a.sha256 = s.sha256
+             ORDER BY a.created_at, a.id
+             LIMIT ${QUARANTINE_FILES_LISTED}::integer) d) AS deed_scans,
       (SELECT count(*) FROM public.stored_files f
        WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256)::integer AS file_count,
       (SELECT coalesce(jsonb_agg(jsonb_build_object('fileId', l.id::text,
@@ -632,8 +676,8 @@ export async function listQuarantined(
              LIMIT ${QUARANTINE_FILES_LISTED}::integer) l) AS files
     FROM public.file_scans s
     WHERE s.organization_id = ${organizationId}::uuid AND s.state = 'infected'
-      AND EXISTS (SELECT 1 FROM public.stored_files f
-                  WHERE f.organization_id = s.organization_id AND f.sha256 = s.sha256)
+      AND EXISTS (SELECT 1 FROM public.stored_contents c
+                  WHERE c.organization_id = s.organization_id AND c.sha256 = s.sha256)
     ORDER BY s.quarantined_at DESC, s.sha256
     LIMIT ${QUARANTINE_LISTED}::integer`);
   return Object.freeze(
@@ -645,6 +689,9 @@ export async function listQuarantined(
         size: row.size,
         fileCount: row.file_count,
         files: Object.freeze(row.files.map((f) => Object.freeze({ ...f }))),
+        deedScanCount: row.deed_count,
+        deedScans: Object.freeze(row.deed_scans.map((d) => Object.freeze({ ...d }))),
+        otherCount: Math.max(0, row.holders - row.file_count - row.deed_count),
       }),
     ),
   );

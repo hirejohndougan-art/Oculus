@@ -1,4 +1,4 @@
--- A site's redirects from old links (T-088a, D-167). Numbered 0163,
+-- A site's redirects from old links (T-088a, D-167). Numbered 0233,
 -- reserved in docs/SPRINT.md.
 --
 -- site_redirects: one row per old path of a site's public host, sent on to

@@ -1494,6 +1494,7 @@ describe("a site's own pages (T-084d1, D-161)", () => {
       height: 10,
       description: "logo.png",
       setBy: actorOf(w.root),
+      version: 1,
     });
     const menus = { main: [{ label: "Home", link: { type: "home" } }], footer: [] };
     ok(await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }));

@@ -7,7 +7,7 @@
 // release; a stale screen, a file not quarantined, another organization's
 // content and a bad reason are refused; without a scanner nothing is
 // released. No real virus sample: the fake "finds" an invented marker.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -41,6 +41,7 @@ import {
   startFakeClamd,
   type FakeClamd,
 } from "../../service/src/clamd.fixtures.js";
+import { testKeyring } from "../../db/src/second-factor.fixtures.js";
 
 const ORIGIN = "http://localhost";
 
@@ -123,6 +124,14 @@ interface Quarantined {
   size: number;
   fileCount: number;
   files: { fileId: string; recordId: string; name: string }[];
+  deedScanCount: number;
+  deedScans: {
+    fileId: string;
+    accessionId: string;
+    accessionNumber: string | null;
+    name: string;
+  }[];
+  otherCount: number;
 }
 
 async function quarantined(to: Base = scanned.base, as = "root"): Promise<Quarantined[]> {
@@ -148,7 +157,9 @@ async function serve(service: RecordService): Promise<{ base: Base; app: Fastify
       db: w.db,
       service,
       files: store,
-      rateLimits: { write: 10_000, read: 10_000 },
+      rateLimits: { write: 10_000, read: 10_000, search: 10_000 },
+      // For the audit trail (S-072).
+      people: { keys: testKeyring() },
     }),
   });
   await app.listen({ host: "127.0.0.1", port: 0 });
@@ -408,6 +419,19 @@ describe("releasing a false positive", () => {
       const r = await send(to, content(file), { as: "cataloger" });
       expect([r.status, r.json]).toEqual([409, { error: "scan_failed" }]);
     }
+    // The list says which server has nothing to scan it with (S-084): only
+    // there is asking again later no use.
+    for (const [to, stalled] of [
+      [plain.base, true],
+      [scanned.base, false],
+    ] as const) {
+      const list = await send(to, `/api/records/${asset}/files`, { as: "cataloger" });
+      expect(list.status, list.body.toString()).toBe(200);
+      const listed = (list.json.files as { id: string; scan: string; scanStalled: boolean }[]).find(
+        (f) => f.id === file,
+      );
+      expect([listed?.scan, listed?.scanStalled]).toEqual(["failed", stalled]);
+    }
     // Scanned again and clean: served by both.
     clamd.mode = "ok";
     const again = await send(scanned.base, "/api/system/file-scans/rescan", {
@@ -422,6 +446,11 @@ describe("releasing a false positive", () => {
     for (const to of [plain.base, scanned.base]) {
       expect((await send(to, content(file), { as: "cataloger" })).status).toBe(200);
     }
+    const after = await send(plain.base, `/api/records/${asset}/files`, { as: "cataloger" });
+    expect(
+      (after.json.files as { id: string; scanStalled: boolean }[]).find((f) => f.id === file)
+        ?.scanStalled,
+    ).toBe(false);
     clamd.mode = "detect";
   });
 
@@ -478,5 +507,168 @@ describe("releasing a false positive", () => {
     );
     expect([r.status, r.json]).toEqual([409, { error: "scanning_off" }]);
     expect((await events(sha256)).map((e) => e.kind)).toEqual(["infected"]);
+  });
+
+  // S-072 (D-124): the scan events in the audit trail, for system managers.
+  it("shows infected verdicts, rescans and releases with their reasons in the audit trail", async () => {
+    const rescan = await send(scanned.base, "/api/system/file-scans/rescan", {
+      as: "root",
+      method: "POST",
+      body: Buffer.from("{}"),
+      headers: { "content-type": "application/json" },
+    });
+    expect(rescan.status).toBe(200);
+    // The rescans run first, so no event lands while the trail is paged (review of S-072).
+    await scanned.service.scanQueuedFiles();
+    const r = await send(scanned.base, "/api/audit?limit=100", { as: "root" });
+    expect(r.status, r.body.toString()).toBe(200);
+    const scans = (r.json.entries as Record<string, unknown>[]).filter((e) => e.type === "scan");
+    // Clean and failed results aren't listed: only the notable ones.
+    expect(new Set(scans.map((e) => e.kind))).toEqual(new Set(["infected", "released", "rescan"]));
+    const released = scans.find(
+      (e) =>
+        e.kind === "released" && e.reason === "The scanner's vendor confirmed a false positive.",
+    );
+    expect(released).toMatchObject({
+      actor: `user:${w.root}`,
+      signature: FAKE_SIGNATURE,
+      fileName: "ledger.txt",
+      recordId: asset,
+      title: "An invented ledger scan",
+      files: 1,
+      queued: null,
+    });
+    expect(released?.actorName).toEqual(expect.any(String));
+    const infected = scans.find((e) => e.kind === "infected");
+    expect(infected).toMatchObject({
+      actor: "system:virus-scan",
+      signature: FAKE_SIGNATURE,
+      reason: null,
+    });
+    const all = scans.find((e) => e.kind === "rescan");
+    expect(all).toMatchObject({ sha256: null, fileName: null, recordId: null, files: 0 });
+    expect(all?.queued).toEqual(expect.any(Number));
+    // Pages through them with the cursor.
+    const first = await send(scanned.base, "/api/audit?limit=1", { as: "root" });
+    const next = first.json.next as string;
+    expect(next).toMatch(/_[a-z]/);
+    let after: string | null = next;
+    let seen = 0;
+    while (after !== null && seen < 200) {
+      const page = await send(
+        scanned.base,
+        `/api/audit?limit=50&after=${encodeURIComponent(after)}`,
+        {
+          as: "root",
+        },
+      );
+      expect(page.status, page.body.toString()).toBe(200);
+      seen += (page.json.entries as unknown[]).length;
+      after = page.json.next as string | null;
+    }
+    expect(seen).toBe((r.json.entries as unknown[]).length - 1);
+    // A scan line's own cursor goes on to the line after it.
+    const listed = r.json.entries as Record<string, unknown>[];
+    const at = listed.findIndex((e) => e.type === "scan");
+    const upTo = await send(scanned.base, `/api/audit?limit=${String(at + 1)}`, { as: "root" });
+    const scanCursor = upTo.json.next as string;
+    expect(scanCursor).toMatch(/_v[0-9a-f-]{36}$/);
+    const after1 = await send(
+      scanned.base,
+      `/api/audit?limit=1&after=${encodeURIComponent(scanCursor)}`,
+      { as: "root" },
+    );
+    expect((after1.json.entries as unknown[])[0]).toEqual(listed[at + 1]);
+    // A record filter keeps the events of its files' contents, not rescans of every file.
+    const one = await send(scanned.base, `/api/audit?limit=100&record=${asset}`, { as: "root" });
+    const kinds = (one.json.entries as Record<string, unknown>[])
+      .filter((e) => e.type === "scan")
+      .map((e) => e.kind);
+    expect(kinds).toContain("released");
+    expect(kinds).not.toContain("rescan");
+    // Filtered by person: the system manager's releases and rescans, not the scanner's verdicts.
+    const mine = await send(scanned.base, `/api/audit?limit=100&person=${w.root}`, { as: "root" });
+    const mineKinds = (mine.json.entries as Record<string, unknown>[])
+      .filter((e) => e.type === "scan")
+      .map((e) => e.kind);
+    expect(mineKinds).not.toContain("infected");
+    expect(mineKinds).toContain("released");
+  });
+
+  it("shows no scan events to anyone but a system manager", async () => {
+    const r = await send(scanned.base, "/api/audit?limit=100", { as: "manager" });
+    expect(r.status, r.body.toString()).toBe(200);
+    expect((r.json.entries as Record<string, unknown>[]).some((e) => e.type === "scan")).toBe(
+      false,
+    );
+    // The manager does see the record's other history (the trail isn't simply empty).
+    expect((r.json.entries as unknown[]).length).toBeGreaterThan(0);
+  });
+});
+
+describe("quarantined deed scans (S-111)", () => {
+  it("are listed by their accession and released like a catalog file", async () => {
+    clamd.mode = "detect";
+    const accessionId = randomUUID();
+    await w.db.execute(sql`
+      INSERT INTO public.accessions (organization_id, id, definition, number_key, created_by,
+        updated_by)
+      VALUES (${w.a}::uuid, ${accessionId}::uuid, ${JSON.stringify({
+        id: accessionId,
+        organizationId: w.a,
+        number: { type: "accession_number", value: "2026.111" },
+        receivedOn: "2026-03-14",
+        method: "gift",
+        deedStatus: "signed",
+        deedSignedOn: "2026-03-20",
+        records: [],
+      })}::jsonb, '2026.111', ${w.root}::uuid, ${w.root}::uuid)`);
+    const body = Buffer.concat([
+      Buffer.from("%PDF-1.7\n% an invented deed\n"),
+      Buffer.from(FAKE_VIRUS_MARKER),
+      Buffer.from("\n%%EOF\n"),
+    ]);
+    const made = await send(scanned.base, `/api/accessions/${accessionId}/files`, {
+      as: "root",
+      method: "POST",
+      body,
+      headers: {
+        "content-type": "application/pdf",
+        [FILE_NAME_HEADER]: encodeURIComponent("Invented deed, signed.pdf"),
+      },
+    });
+    expect(made.status, made.body.toString()).toBe(201);
+    const fileId = (made.json.file as { id: string }).id;
+    await scanned.service.scanQueuedFiles();
+    const sha256 = createHash("sha256").update(body).digest("hex");
+
+    // Listed, though no catalog file names it, by its accession and number.
+    const item = (await quarantined()).find((q) => q.sha256 === sha256);
+    expect(item).toMatchObject({
+      signature: FAKE_SIGNATURE,
+      size: body.length,
+      fileCount: 0,
+      files: [],
+      deedScanCount: 1,
+      deedScans: [
+        { fileId, accessionId, accessionNumber: "2026.111", name: "Invented deed, signed.pdf" },
+      ],
+      otherCount: 0,
+    });
+    // Not for anyone but system managers, as every quarantined file.
+    expect(
+      (await send(scanned.base, "/api/system/file-scans/quarantined", { as: "manager" })).status,
+    ).toBe(403);
+
+    // Released, as a catalog file is: logged, scanned again, no longer listed.
+    clamd.mode = "ok";
+    const done = await release({
+      sha256,
+      signature: FAKE_SIGNATURE,
+      reason: "The vendor confirmed a false positive in the deed scan.",
+    });
+    expect([done.status, done.json]).toEqual([200, { released: true }]);
+    expect((await events(sha256)).map((e) => e.kind)).toEqual(["infected", "released"]);
+    expect((await quarantined()).some((q) => q.sha256 === sha256)).toBe(false);
   });
 });

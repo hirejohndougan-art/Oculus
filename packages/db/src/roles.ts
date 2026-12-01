@@ -46,8 +46,10 @@ import { ACCESSION_FILE_TABLE_PRIVILEGES } from "./accession-files.js";
 import { SITE_LOGO_TABLE_PRIVILEGES } from "./site-logos.js";
 import { SITE_MEDIA_TABLE_PRIVILEGES } from "./site-media.js";
 import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
+import { FILE_HOLD_TABLE_PRIVILEGES } from "./file-holds.js";
 import { PENDING_CHANGE_TABLE_PRIVILEGES } from "./pending-changes.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
+import { CUSTOM_ROLE_TABLE_PRIVILEGES } from "./custom-roles.js";
 import { sql } from "./sql.js";
 
 /**
@@ -117,6 +119,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Proposed changes while the approval step is on (T-035b1, D-140):
   // proposed, then decided once; never deleted (0121's guard).
   ...PENDING_CHANGE_TABLE_PRIVILEGES,
+  // Held changes of a published asset's files (S-082, D-181): the attach
+  // hold is written by 0144's trigger as the writer, a removal is asked for
+  // here; decided once, never deleted (0144's guard).
+  ...FILE_HOLD_TABLE_PRIVILEGES,
   // Storage (T-018d, D-115): levels and locations made and changed, never
   // deleted; moves insert only (a mistake is put right by a later move).
   ...STORAGE_TABLE_PRIVILEGES,
@@ -126,6 +132,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...LOAN_TABLE_PRIVILEGES,
   // The change log of people and roles (T-048, D-084): insert only.
   ...PEOPLE_TABLE_PRIVILEGES,
+  // Custom roles (T-041a, D-121): made, changed and deleted (only while
+  // nobody holds one, 0143's guard); their change log insert only.
+  ...CUSTOM_ROLE_TABLE_PRIVILEGES,
   // Two-step alert notices (D-085): one row per alert, only ever added.
   ...ALERT_NOTICE_TABLE_PRIVILEGES,
   // Shares between sites (T-041b, D-094): offered, then moved along their

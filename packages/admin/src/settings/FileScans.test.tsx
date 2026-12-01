@@ -145,6 +145,45 @@ describe("quarantined files", () => {
     ],
   };
 
+  it("lists deed scans by their accession, and counts what isn't named (S-111)", async () => {
+    server({
+      "GET /api/system/file-scans": [200, { scanning: true, counts: COUNTS }],
+      "GET /api/system/file-scans/quarantined": [
+        200,
+        {
+          quarantined: [
+            {
+              ...ITEM,
+              fileCount: 0,
+              files: [],
+              deedScanCount: 2,
+              deedScans: [
+                {
+                  fileId: "d1",
+                  accessionId: "a1",
+                  accessionNumber: "2026.111",
+                  name: "Invented deed.pdf",
+                },
+              ],
+              otherCount: 1,
+            },
+          ],
+        },
+      ],
+    });
+    renderAt("/settings/files");
+    const list = await screen.findByRole("list", { name: "Quarantined files" });
+    expect(
+      within(list).getByText("Invented deed.pdf (deed scan, accession 2026.111)"),
+    ).toBeTruthy();
+    expect(within(list).getByText(/and 2 other files/)).toBeTruthy();
+    expect(
+      within(list).getByRole("button", {
+        name: "Release Invented deed.pdf (deed scan, accession 2026.111)…",
+      }),
+    ).toBeTruthy();
+  });
+
   it("lists them and releases one with a reason", async () => {
     const sent = server({
       "GET /api/system/file-scans": [200, { scanning: true, counts: COUNTS }],

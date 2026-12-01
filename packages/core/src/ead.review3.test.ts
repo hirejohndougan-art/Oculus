@@ -11,9 +11,9 @@ import {
   parseXml,
   readEad,
   validateFindingAid,
-  writeEad,
   type EadRead,
 } from "./index.js";
+import { writeEad } from "./ead.schema.fixtures.js";
 
 const NS2002 = 'xmlns="urn:isbn:1-931666-22-9"';
 const NS3 = 'xmlns="http://ead3.archivists.org/schema/"';

@@ -333,6 +333,8 @@ export const FULL_MODEL: FindingAid = {
     publisher: "Invented Society",
     agencyCode: "US-ZZ",
     countryCode: "US",
+    creation: "Made by Oculus & checked <by hand>.",
+    descriptionLanguage: { label: "English", code: "eng", scriptCode: "Latn" },
     notes: ["Includes staff-only fields.", "Second note."],
   },
   archdesc: {

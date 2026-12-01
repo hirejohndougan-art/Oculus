@@ -179,6 +179,22 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
     await expect(waiting.getByRole("link", { name: recordTitle })).toBeVisible();
     await expect(waiting.getByText(/The wick was found\./)).toBeVisible();
     await accessible(page, "Review page with a change waiting");
+    // What the change does is shown before the decision (S-098a): the one
+    // field that differs, as it is now and as proposed.
+    await press(page, "Show what this change does");
+    const changes = waiting.getByRole("table");
+    await expect(changes.getByRole("row")).toHaveCount(2);
+    await expect(
+      changes.getByRole("cell", { name: "A tin lantern from an invented depot.", exact: true }),
+    ).toBeVisible();
+    await expect(
+      changes.getByRole("cell", {
+        name: "A tin lantern from an invented depot, with its wick.",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(waiting.getByText(/has been saved since/)).toHaveCount(0);
+    await accessible(page, "Review page showing what a change does");
     await waiting.getByLabel("Your reason (optional)").focus();
     await page.keyboard.type("Agreed.");
     await press(page, "Approve");
