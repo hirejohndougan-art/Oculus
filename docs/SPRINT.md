@@ -37,6 +37,10 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 - **Desktop version (new task T-105):** when Oculus is installed as a desktop app, two-step sign-in isn't required. Details on T-105's line.
 - Both touch sign-in, so they count as "most serious first" for builders and as risky in docs/REVIEW-LATER.md. Reserved: T-104, T-105 (the builder reserves its migration and decision numbers at the claim).
 
+## John's answers (2026-12-01 01:18 CT)
+
+- **Loans deferred:** T-076b2b, T-076b3, T-076b4 and S-129 (the loan screens' remaining actions, extension and renewal, condition checks, the loans accessibility pass) wait for a later build, maybe in a few weeks. Nobody takes them until John says so. T-076b1 and T-076b2, already built, merge as usual.
+
 ## John's answers (2026-12-01 00:08 CT)
 
 - **Q-25 / S-138:** A, the desktop settings folder keeps requiring the computer's administrator, as built. Both `[x]`.
