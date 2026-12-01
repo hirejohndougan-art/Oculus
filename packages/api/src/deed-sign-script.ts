@@ -28,13 +28,40 @@
  * their IDs in the hidden `f.<block>` field; the form waits for files still
  * being sent.
  *
+ * Its words (T-089) are one language's table from `deed-form-words.ts`,
+ * written into the script as JSON by the server (`signScript`): one script
+ * per language, each at its own address (`signScriptPath`), none of it from
+ * a request or the page. A file problem's words come from the server's JSON
+ * answer and are shown as text.
+ *
  * It sends nothing else, reads nothing else from the page and runs no code
  * from the page. The typed name stays beside it: without
  * the script, or for anyone who can't draw, the form works as before
  * (WCAG 2.1 AA).
  */
-export const SIGN_SCRIPT = `"use strict";
+import { ENGLISH_WORDS, type DeedScriptWords } from "./deed-form-words.js";
+
+/**
+ * A words table as a JavaScript literal: JSON, with the characters that
+ * could end a script or a line in older engines written as escapes.
+ */
+function literal(words: DeedScriptWords): string {
+  return JSON.stringify(words).replace(
+    /[<>&\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+/** The form's script with its words in one language. */
+export function signScript(words: DeedScriptWords): string {
+  return `"use strict";
 (function () {
+  var W = ${literal(words)};
+  function say2(text, values) {
+    return text.replace(/\\{(n|of|title|name)\\}/g, function (whole, key) {
+      return Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : whole;
+    });
+  }
   var WIDTH = 1000, HEIGHT = 300, MAX_STROKES = 64, MAX_STROKE = 2000, MAX_POINTS = 10000;
   function pad(box) {
     var block = box.getAttribute("data-block");
@@ -45,10 +72,10 @@ export const SIGN_SCRIPT = `"use strict";
     canvas.height = HEIGHT;
     canvas.className = "sign-pad";
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", "Signature drawing area. Draw your signature here, or type your name below.");
+    canvas.setAttribute("aria-label", W.padLabel);
     var clear = document.createElement("button");
     clear.type = "button";
-    clear.textContent = "Clear the drawing";
+    clear.textContent = W.clear;
     box.appendChild(canvas);
     box.appendChild(clear);
     var ctx = canvas.getContext("2d");
@@ -57,7 +84,7 @@ export const SIGN_SCRIPT = `"use strict";
     var typed = document.getElementById("a." + block);
     var needed = typed !== null && typed.required;
     var hint = box.parentNode.querySelector("[data-sign-hint]");
-    if (hint) hint.textContent = "Draw your signature above, or type your full name to sign.";
+    if (hint) hint.textContent = W.drawOrType;
     function at(event) {
       var r = canvas.getBoundingClientRect();
       var x = Math.round(((event.clientX - r.left) / r.width) * WIDTH);
@@ -167,7 +194,7 @@ export const SIGN_SCRIPT = `"use strict";
       }
       send.hidden = one && i !== parts.length - 1;
       count.hidden = !one;
-      count.textContent = "Step " + (i + 1) + " of " + parts.length + ": " + (parts[i].getAttribute("data-step-title") || "");
+      count.textContent = say2(W.step, { n: i + 1, of: parts.length, title: parts[i].getAttribute("data-step-title") || "" });
       if (one && focus) {
         count.focus();
         count.scrollIntoView();
@@ -185,8 +212,8 @@ export const SIGN_SCRIPT = `"use strict";
     for (var i = 0; i < parts.length; i++) {
       var nav = document.createElement("p");
       nav.className = "step-nav";
-      if (i > 0) nav.appendChild(button("Back", i - 1, false));
-      if (i < parts.length - 1) nav.appendChild(button("Next", i + 1, true));
+      if (i > 0) nav.appendChild(button(W.back, i - 1, false));
+      if (i < parts.length - 1) nav.appendChild(button(W.next, i + 1, true));
       parts[i].appendChild(nav);
       navs.push(nav);
     }
@@ -229,7 +256,7 @@ export const SIGN_SCRIPT = `"use strict";
     var list = box.querySelector(".file-list");
     var status = box.querySelector(".file-status");
     var hint = box.querySelector("[data-files-hint]");
-    if (hint) hint.textContent = "Photos (JPEG, PNG, HEIC and others), PDFs or a plain-text list of files; up to 25 MB each and 20 in all. Each file is sent as soon as you choose it.";
+    if (hint) hint.textContent = W.filesHint;
     var input = document.createElement("input");
     input.type = "file";
     input.id = "file." + block;
@@ -253,8 +280,8 @@ export const SIGN_SCRIPT = `"use strict";
     function removable(item) {
       var off = document.createElement("button");
       off.type = "button";
-      off.textContent = "Remove";
-      off.setAttribute("aria-label", "Remove " + (item.getAttribute("data-file-name") || item.firstChild.textContent));
+      off.textContent = W.remove;
+      off.setAttribute("aria-label", say2(W.removeNamed, { name: item.getAttribute("data-file-name") || item.firstChild.textContent }));
       off.addEventListener("click", function () {
         var id = item.getAttribute("data-file-id");
         off.disabled = true;
@@ -266,14 +293,14 @@ export const SIGN_SCRIPT = `"use strict";
           if (r.ok || r.status === 404) {
             item.parentNode.removeChild(item);
             ids();
-            say("Removed.");
+            say(W.removed);
           } else {
             off.disabled = false;
-            return r.json().then(function (j) { say(j.message || "That file couldn't be removed."); });
+            return r.json().then(function (j) { say(j.message || W.notRemoved); });
           }
         }).catch(function () {
           off.disabled = false;
-          say("That file couldn't be removed. Check your connection.");
+          say(W.notRemovedConnection);
         });
       });
       item.appendChild(document.createTextNode(" "));
@@ -286,11 +313,11 @@ export const SIGN_SCRIPT = `"use strict";
     }
     function send(file) {
       if (file.size > MAX_FILE) {
-        say(file.name + " is larger than 25 MB, so it can't be sent here.");
+        say(say2(W.tooLarge, { name: file.name }));
         return;
       }
       sending++;
-      say("Sending " + file.name + "…");
+      say(say2(W.sending, { name: file.name }));
       fetch(action + "/files" + query, {
         method: "POST",
         headers: {
@@ -304,7 +331,7 @@ export const SIGN_SCRIPT = `"use strict";
       }).then(function (r) {
         return r.json().then(function (j) {
           if (!r.ok || !j.file) {
-            say(file.name + ": " + (j.message || "it couldn't be sent."));
+            say(file.name + ": " + (j.message || W.notSentWhy));
             return;
           }
           if (!list.querySelector('li[data-file-id="' + j.file.id + '"]')) {
@@ -316,10 +343,10 @@ export const SIGN_SCRIPT = `"use strict";
             list.appendChild(item);
             ids();
           }
-          say(j.file.name + " was sent.");
+          say(say2(W.sent, { name: j.file.name }));
         });
       }).catch(function () {
-        say(file.name + " couldn't be sent. Check your connection and choose it again.");
+        say(say2(W.notSentConnection, { name: file.name }));
       }).then(function () {
         sending--;
       });
@@ -336,9 +363,13 @@ export const SIGN_SCRIPT = `"use strict";
       if (sending > 0) {
         event.preventDefault();
         var note = document.querySelector(".file-status");
-        if (note) note.textContent = "Please wait until the files have been sent, then send the form.";
+        if (note) note.textContent = W.wait;
       }
     });
   }
 })();
 `;
+}
+
+/** The script in English, as `/deed-of-gift/sign.js` serves it. */
+export const SIGN_SCRIPT = signScript(ENGLISH_WORDS.script);

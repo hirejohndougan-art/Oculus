@@ -459,6 +459,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           slots: publicSlots,
           // The online deed of gift form (T-067c1, D-150), as system:deed-form.
           deedForms: service,
+          // T-089: read a translation's draft on a test install before John approves it.
+          deedFormDraftWording: env.OCULUS_DEED_FORM_DRAFT_WORDING === "on",
           files: {
             store: files,
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),

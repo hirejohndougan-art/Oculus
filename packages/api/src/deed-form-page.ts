@@ -21,7 +21,9 @@
  *   form shows. With two or more approved translations offered (D-146), the
  *   top of the form links to each, named in its own language; the form's
  *   wording carries its language (`lang`). The page's own wording (buttons,
- *   problems) stays English for now.
+ *   hints, problems, the thank-you pages) is in the template's language where
+ *   an approved wording exists (T-089, `deed-form-words.ts`), else English;
+ *   it says which (`lang`), and the page's own `lang` follows it.
  * - **The form's seal** (D-150): every page carries a token sealed with
  *   this server's own key (HMAC-SHA-256) over the site, the template, its
  *   approved version and the time it was opened. A submit is taken only
@@ -43,6 +45,7 @@ import {
   type DeedBlock,
   type DeedTemplate,
 } from "@oculus/core";
+import { ENGLISH_WORDS, type DeedFormWords } from "./deed-form-words.js";
 import { html, pageReply, type PageReply, type SafeHtml } from "./pages.js";
 import type { Look } from "./public-pages.js";
 import { layout } from "./public-pages.js";
@@ -73,6 +76,27 @@ export interface DeedFormState {
   }[];
   /** The languages the form is offered in here (T-067c2b); a choice is shown for two or more. */
   readonly languages?: readonly { readonly templateId: string; readonly language: string }[];
+  /** The page's own wording (T-089, `deedFormWords`); English when left out. */
+  readonly words?: DeedFormWords;
+}
+
+const ENGLISH = ENGLISH_WORDS;
+
+/** The page's own wording for this form. */
+const wordsOf = (state: { readonly words?: DeedFormWords }): DeedFormWords =>
+  state.words ?? ENGLISH;
+
+/**
+ * ` lang="…"` for a piece of the page's own wording inside the template's
+ * wording, when the two are in different languages (an English fallback on
+ * a form in a language with no approved wording); nothing when they agree.
+ */
+function own(state: DeedFormState): SafeHtml {
+  const words = wordsOf(state);
+  const template = state.template.language.toLowerCase();
+  return template === words.language || template.startsWith(`${words.language}-`)
+    ? html``
+    : html`lang="${words.language}"`;
 }
 
 /** Seals and checks the form's token (D-150) with this server's own key. */
@@ -146,19 +170,23 @@ const value = (state: DeedFormState, name: string): string => state.fields?.[nam
 
 function problemsHtml(state: DeedFormState, id: string): SafeHtml {
   const found = state.problems?.[id] ?? [];
-  return found.length === 0 ? html`` : html`<p class="problem" id="p-${id}">${found.join(" ")}</p>`;
+  return found.length === 0
+    ? html``
+    : html`<p class="problem" id="p-${id}" ${own(state)}>${found.join(" ")}</p>`;
 }
 
-function conditionNote(template: DeedTemplate, block: DeedBlock): SafeHtml {
+function conditionNote(state: DeedFormState, block: DeedBlock): SafeHtml {
   const condition = block.showIf;
   if (condition === undefined) return html``;
+  const template = state.template;
+  const words = wordsOf(state);
   const source = template.sections.flatMap((s) => s.blocks).find((b) => b.id === condition.block);
   const labels = (ids: readonly string[]) =>
-    ids.map((id) => source?.options?.find((o) => o.id === id)?.label ?? id).join(" or ");
-  const name = source?.label ?? "the question above";
+    ids.map((id) => source?.options?.find((o) => o.id === id)?.label ?? id).join(` ${words.or} `);
+  const name = source?.label ?? words.questionAbove;
   return "is" in condition
-    ? html`<p class="muted">Only if your answer to “${name}” is ${labels(condition.is)}.</p>`
-    : html`<p class="muted">Only if your answer to “${name}” isn't ${labels(condition.isNot)}.</p>`;
+    ? html`<p class="muted" ${own(state)}>${words.onlyIf(name, labels(condition.is))}</p>`
+    : html`<p class="muted" ${own(state)}>${words.onlyIfNot(name, labels(condition.isNot))}</p>`;
 }
 
 function blockHtml(state: DeedFormState, block: DeedBlock, today: string): SafeHtml {
@@ -169,7 +197,8 @@ function blockHtml(state: DeedFormState, block: DeedBlock, today: string): SafeH
   // when its condition doesn't hold.
   const marked = block.required === true;
   const required = marked && block.showIf === undefined;
-  const mark = marked ? html` <span class="muted">(required)</span>` : "";
+  const words = wordsOf(state);
+  const mark = marked ? html` <span class="muted" ${own(state)}>${words.required}</span>` : "";
   const described = (state.problems?.[block.id]?.length ?? 0) > 0 ? `p-${block.id}` : undefined;
   const input = (type: string, autocomplete: string, max: number) =>
     html`<input
@@ -185,7 +214,7 @@ function blockHtml(state: DeedFormState, block: DeedBlock, today: string): SafeH
   const field = (control: SafeHtml) =>
     html`<div class="field">
       <label for="${name}">${label}${mark}</label>
-      ${conditionNote(state.template, block)} ${control} ${problemsHtml(state, block.id)}
+      ${conditionNote(state, block)} ${control} ${problemsHtml(state, block.id)}
     </div>`;
   switch (block.type) {
     case "heading":
@@ -223,7 +252,7 @@ ${value(state, name)}</textarea>`,
       // A drawing pad goes in .sign when the script runs (T-067c2a); the typed name always works.
       return html`<div class="field">
         <label for="${name}">${label}${mark}</label>
-        ${conditionNote(state.template, block)}
+        ${conditionNote(state, block)}
         <div class="sign" data-block="${block.id}"></div>
         <input
           type="hidden"
@@ -231,12 +260,12 @@ ${value(state, name)}</textarea>`,
           name="d.${block.id}"
           value="${drawnSignature(state.fields?.[`d.${block.id}`]) === undefined ? "" : (state.fields?.[`d.${block.id}`] ?? "")}"
         />
-        <p class="muted" data-sign-hint="${block.id}">Type your full name to sign.</p>
+        <p class="muted" data-sign-hint="${block.id}" ${own(state)}>${words.typeToSign}</p>
         ${input("text", "name", 200)} ${problemsHtml(state, block.id)}
       </div>`;
     case "agreement":
       return html`<div class="field">
-        ${conditionNote(state.template, block)}
+        ${conditionNote(state, block)}
         <input
           id="${name}"
           name="${name}"
@@ -253,7 +282,7 @@ ${value(state, name)}</textarea>`,
       const multiple = block.type === "multipleChoice";
       return html`<fieldset class="field">
         <legend>${label}${mark}</legend>
-        ${conditionNote(state.template, block)}
+        ${conditionNote(state, block)}
         ${(block.options ?? []).map((o) => {
           const id = `${name}.${o.id}`;
           const checked = multiple ? value(state, id) === "on" : value(state, name) === o.id;
@@ -275,11 +304,13 @@ ${value(state, name)}</textarea>`,
       const columns = block.columns ?? ["description"];
       return html`<fieldset class="field">
         <legend>${label}${mark}</legend>
-        ${conditionNote(state.template, block)}
+        ${conditionNote(state, block)}
         <table class="items">
           <thead>
             <tr>
-              ${columns.map((c) => html`<th scope="col">${COLUMN_LABELS[c] ?? c}</th>`)}
+              ${columns.map(
+                (c) => html`<th scope="col" ${own(state)}>${words.columns[c] ?? c}</th>`,
+              )}
             </tr>
           </thead>
           <tbody>
@@ -292,7 +323,7 @@ ${value(state, name)}</textarea>`,
                     return html`<td>
                       <input
                         name="${cell}"
-                        aria-label="${COLUMN_LABELS[c] ?? c}, row ${r + 1}"
+                        aria-label="${words.cell(words.columns[c] ?? c, r + 1)}"
                         value="${value(state, cell)}"
                         maxlength="1000"
                       />
@@ -311,7 +342,7 @@ ${value(state, name)}</textarea>`,
       const held = (state.files ?? []).filter((f) => f.blockId === block.id);
       return html`<div class="field">
         <label for="file.${block.id}">${label}${mark}</label>
-        ${conditionNote(state.template, block)}
+        ${conditionNote(state, block)}
         <div class="files" data-block="${block.id}">
           <ul class="file-list">
             ${held.map(
@@ -321,11 +352,10 @@ ${value(state, name)}</textarea>`,
                 </li>`,
             )}
           </ul>
-          <p class="muted" data-files-hint="${block.id}">
-            Photos and files can't be added without JavaScript: send them to
-            ${state.organizationName} separately.
+          <p class="muted" data-files-hint="${block.id}" ${own(state)}>
+            ${words.filesWithoutScript(state.organizationName)}
           </p>
-          <p class="file-status" role="status" aria-live="polite"></p>
+          <p class="file-status" role="status" aria-live="polite" ${own(state)}></p>
         </div>
         <input
           type="hidden"
@@ -338,15 +368,6 @@ ${value(state, name)}</textarea>`,
     }
   }
 }
-
-const COLUMN_LABELS: Readonly<Record<string, string>> = {
-  description: "Description",
-  format: "Format",
-  quantity: "How many",
-  date: "Approximate date",
-  condition: "Condition",
-  notes: "Notes",
-};
 
 /**
  * A language's name in that language ("Español" for `es`), so a donor finds
@@ -366,7 +387,7 @@ export function languageName(tag: string): string {
 function languageChoice(state: DeedFormState): SafeHtml {
   const languages = state.languages ?? [];
   if (languages.length < 2) return html``;
-  return html`<nav class="languages" aria-label="Language">
+  return html`<nav class="languages" aria-label="${wordsOf(state).languages}">
     <ul>
       ${languages.map((l) =>
         l.templateId === state.templateId
@@ -421,6 +442,11 @@ export function stepsOf(
   return steps;
 }
 
+/** Where the form's script is served in a wording's language: `sign.js` in English, `sign.<language>.js` otherwise. */
+export function signScriptPath(language: string): string {
+  return language === "en" ? "/deed-of-gift/sign.js" : `/deed-of-gift/sign.${language}.js`;
+}
+
 /** The form page: 200, or 422 shown again with the problems. */
 export function deedFormPage(
   look: Look,
@@ -433,16 +459,19 @@ export function deedFormPage(
   const general = state.problems?.[""] ?? [];
   const sections = state.template.sections.filter((s) => s.staffOnly !== true);
   const shown = new Set(blocks.map((b) => b.id));
+  const words = wordsOf(state);
   return pageReply(
     status,
     layout(look, {
       title: state.template.title,
+      lang: words.language,
+      skip: words.skip,
       main: html`${languageChoice(state)}
         <h1 lang="${state.template.language}">${state.template.title}</h1>
         ${
           general.length > 0 || Object.keys(state.problems ?? {}).length > 0
             ? html`<div class="panel problem" role="alert">
-                <p>Some answers need another look before this can be signed.</p>
+                <p>${words.anotherLook}</p>
                 ${general.map((g) => html`<p>${g}</p>`)}
               </div>`
             : ""
@@ -454,7 +483,7 @@ export function deedFormPage(
         >
           <input type="hidden" name="seal" value="${state.seal}" />
           <div class="trap" aria-hidden="true">
-            <label for="website">Leave this empty</label>
+            <label for="website">${words.leaveEmpty}</label>
             <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" />
           </div>
           ${stepsOf(sections, shown).map(
@@ -468,9 +497,9 @@ export function deedFormPage(
                 ${step.blocks.map((b) => blockHtml(state, b, today))}
               </section>`,
           )}
-          <p class="send"><button type="submit">Sign and send</button></p>
+          <p class="send"><button type="submit">${words.send}</button></p>
         </form>
-        <script src="/deed-of-gift/sign.js"></script>`,
+        <script src="${signScriptPath(words.language)}"></script>`,
     }),
     { script: true },
   );
@@ -575,20 +604,27 @@ export function deedReceivedPage(
   look: Look,
   form: { readonly title: string; readonly organizationName: string },
   received: { readonly signedAt: string; readonly digest: string },
+  words: DeedFormWords = ENGLISH,
 ): PageReply {
   return pageReply(
     200,
     layout(look, {
-      title: "Thank you",
-      main: html`<h1>Thank you</h1>
+      title: words.thankYou,
+      lang: words.language,
+      skip: words.skip,
+      main: html`<h1>${words.thankYou}</h1>
         <div class="panel" role="status">
           <p>
-            ${form.organizationName} received your signed ${form.title} on
-            ${received.signedAt.slice(0, 10)} at ${received.signedAt.slice(11, 16)} (UTC).
+            ${words.received(
+              form.organizationName,
+              form.title,
+              received.signedAt.slice(0, 10),
+              received.signedAt.slice(11, 16),
+            )}
           </p>
           <p>
-            Keep this reference: <strong>${received.digest.slice(0, 16)}</strong>. Staff will review
-            your gift and contact you.
+            ${words.keepReference} <strong>${received.digest.slice(0, 16)}</strong>.
+            ${words.staffWillReview}
           </p>
         </div>`,
     }),
@@ -602,15 +638,21 @@ export function deedReceivedPage(
  * nothing of what was sent: no name, no reference, no link back to the form
  * (its link is used up, so going back opens nothing either).
  */
-export function deedHandBackPage(look: Look, organizationName: string): PageReply {
+export function deedHandBackPage(
+  look: Look,
+  organizationName: string,
+  words: DeedFormWords = ENGLISH,
+): PageReply {
   return pageReply(
     200,
     layout(look, {
-      title: "Thank you",
-      main: html`<h1>Thank you</h1>
+      title: words.thankYou,
+      lang: words.language,
+      skip: words.skip,
+      main: html`<h1>${words.thankYou}</h1>
         <div class="panel" role="status">
-          <p>${organizationName} received your signed form.</p>
-          <p><strong>Please hand this tablet back to a member of staff.</strong></p>
+          <p>${words.receivedForm(organizationName)}</p>
+          <p><strong>${words.handBack}</strong></p>
         </div>`,
     }),
   );
