@@ -40,6 +40,9 @@ export const OCULUS_COOKIES = {
   visitor: "__Host-oculus_visitor",
   /** The edit bar on a public host (T-087a, D-166): no authority, only the bar. */
   editor: "__Host-oculus_editor",
+  // The popups a visitor has closed on a public site (T-088g2, D-203): a
+  // small functional cookie on that site's own host, holding only record IDs.
+  popups: "__Host-oculus_popups",
 } as const;
 
 export type OculusCookieName = (typeof OCULUS_COOKIES)[keyof typeof OCULUS_COOKIES];

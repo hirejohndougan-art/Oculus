@@ -1033,7 +1033,9 @@ function PopupFields(props: {
       <legend className={records.sectionTitle}>Popup</legend>
       <p className={records.meta}>
         Show one of your global blocks in a box at the foot of this page, which visitors can close.
-        Keep it short: it appears every time the page is opened.
+        Keep it short. Once a visitor closes it, a small cookie on your public site keeps it from
+        coming back for a year (the box tells visitors so). To show it to everyone again, put the
+        text in a new global block.
       </p>
       <Choice
         label="Popup"

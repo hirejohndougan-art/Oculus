@@ -646,6 +646,8 @@ export function siteCss(look: Look): string {
     // A page's popup (T-088g): a box at the foot of the window, never over the whole page.
     `.site-popup{position:fixed;inset:auto ${unit(1)} ${unit(1)} auto;max-width:min(28rem,calc(100vw - 2rem));max-height:60vh;overflow:auto;margin:0;background:${color(c.surface)};color:${color(c.text)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
     `.site-popup h2{margin-top:0;font-size:1.2rem}`,
+    `.site-popup .popup-note{font-size:0.85rem;margin:${unit(0.75)} 0}`,
+    `.site-popup form{margin:0}`,
     `.site-popup button{font:inherit;padding:${unit(0.5)} ${unit(1)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
     // Exhibits (T-088i1).
     `.exhibit-of{color:${color(c.muted)}}.exhibit-menu,.exhibit-pager{margin:${unit(1.5)} 0}`,
@@ -1054,6 +1056,7 @@ export function sitePage(
   collections: PageCollections = NO_COLLECTIONS,
   form?: FormState,
   status: 200 | 422 | 429 = 200,
+  closed: ReadonlySet<string> = new Set(),
 ): PageReply {
   const records = new Set(found.publicRecords);
   const draw = (block: PageBlock, index: number) => {
@@ -1236,16 +1239,26 @@ export function sitePage(
   };
   const blocks = pageBlocksWithGlobals(page, found).map(draw);
   // The page's popup (T-088g, D-177): a non-modal box after the page's own
-  // content, so it is read after it and covers nothing for screen readers;
-  // its Close button needs no script (`method="dialog"`).
+  // content, so it is read after it and covers nothing for screen readers.
+  // Its Close button posts a plain form (no script) that sets one small
+  // functional cookie, so the box isn't shown again to that visitor
+  // (T-088g2, D-203); the box says so, in a notice a visitor can read first.
   const shown = popupBlocks(page, found);
   const popup =
-    page.popup === undefined || shown.length === 0
+    page.popup === undefined || shown.length === 0 || closed.has(page.popup.globalId)
       ? ""
       : html`<dialog open class="site-popup" aria-labelledby="site-popup-title">
           <h2 id="site-popup-title">${page.popup.title}</h2>
           ${shown.map((block, i) => draw(block, blocks.length + i))}
-          <form method="dialog"><button type="submit">Close</button></form>
+          <p class="popup-note muted">
+            Closing this box saves one small cookie in your browser, so it doesn't come back. The
+            cookie holds only which boxes you closed, and is used for nothing else.
+          </p>
+          <form method="post" action="${POPUP_CLOSE_PATH}">
+            <input type="hidden" name="popup" value="${page.popup.globalId}" />
+            <input type="hidden" name="return" value="${page.address}" />
+            <button type="submit">Close</button>
+          </form>
         </dialog>`;
   // A page with a map may load images from the tile provider (T-086b1).
   const tiles = collections.map?.tiles;
@@ -2258,6 +2271,31 @@ export function restrictedPage(look: Look): PageReply {
 /** Where the password page's form posts (D-152). */
 export const UNLOCK_PATH = "/site/unlock";
 
+/** Where a popup's Close button posts (T-088g2, D-203). */
+export const POPUP_CLOSE_PATH = "/site/popup/close";
+/** How long a closed popup stays closed: one year (the cookie's limit is 400 days). */
+export const POPUP_CLOSED_SECONDS = 365 * 24 * 60 * 60;
+/** The most closed popups the cookie remembers: 12 IDs of 36 characters and their separators fit its 512. */
+const POPUPS_REMEMBERED = 12;
+
+/**
+ * The popups a visitor has closed, from the cookie's value: record IDs
+ * joined by `_` (a UUID holds only hex digits and `-`, so the separator
+ * can't be inside one). Anything that isn't a record ID is dropped, so a
+ * cookie planted with other text closes nothing and leaks nothing into a page.
+ */
+export function closedPopups(value: string | undefined): ReadonlySet<string> {
+  if (value === undefined) return new Set();
+  return new Set(value.split("_").filter((id) => isRecordId(id)));
+}
+
+/** The cookie's value once `popupId` is closed too: the newest last, the oldest forgotten past the limit. */
+export function withClosedPopup(value: string | undefined, popupId: string): string {
+  const ids = [...closedPopups(value)].filter((id) => id !== popupId);
+  ids.push(popupId);
+  return ids.slice(-POPUPS_REMEMBERED).join("_");
+}
+
 /** A gate answer as a route's result: the page, or a fixed refusal with its JSON code. */
 function answerOf(answer: PublicGateAnswer): PageReply {
   if ("page" in answer) return answer.page;
@@ -2458,6 +2496,8 @@ export function publicPages(options: PublicPageOptions): {
     readonly accept: string | undefined;
     readonly ip: string;
     readonly url?: string;
+    /** The Cookie header (T-088g2: the popups a visitor has closed). */
+    readonly cookie?: string;
   }) => Promise<PageReply | undefined>;
   /** The gate for `buildServer({ publicGate })` (T-080f3); `undefined` without `accessDb`. */
   readonly gate:
@@ -3441,6 +3481,7 @@ export function publicPages(options: PublicPageOptions): {
         collections,
         { token: seal.seal(site.siteId, page.id, now), fields, problems },
         status,
+        closedPopups(request.cookies[OCULUS_COOKIES.popups]),
       );
     };
     // The honeypot: a person never fills it in.
@@ -3760,6 +3801,31 @@ export function publicPages(options: PublicPageOptions): {
             release();
             throw error;
           }
+        },
+      },
+      {
+        // A popup's Close button (T-088g2, D-203): a small form post on the
+        // site's own host (the server's Origin check holds it to this
+        // origin). It adds the popup's ID to the host-only functional cookie
+        // and answers 303 to the page it came from (`safeReturnPath`). It
+        // reads nothing from the site and writes nothing but the cookie.
+        method: "POST" as const,
+        path: POPUP_CLOSE_PATH,
+        form: true,
+        credentials: true,
+        handler: (request: OculusRequest, reply: OculusReply) => {
+          siteOf(request);
+          const body = request.body as Record<string, unknown> | undefined;
+          const popup = body?.popup;
+          if (typeof popup === "string" && isRecordId(popup)) {
+            reply.setCookie(
+              OCULUS_COOKIES.popups,
+              withClosedPopup(request.cookies[OCULUS_COOKIES.popups], popup),
+              { maxAgeSeconds: POPUP_CLOSED_SECONDS },
+            );
+          }
+          reply.status(303).header("location", safeReturnPath(body?.return));
+          return undefined;
         },
       },
       ...(accessDb === undefined
@@ -4211,7 +4277,17 @@ export function publicPages(options: PublicPageOptions): {
               forms !== undefined && pageForm(page.value) !== undefined
                 ? { token: seal.seal(site.siteId, page.value.id, formClock()) }
                 : undefined;
-            return sitePage(look, page.value, found, images, media, collections, form);
+            return sitePage(
+              look,
+              page.value,
+              found,
+              images,
+              media,
+              collections,
+              form,
+              200,
+              closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
+            );
           }
         }
       }
