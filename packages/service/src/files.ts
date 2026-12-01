@@ -58,7 +58,9 @@ import {
   listAccessionFiles as listStoredAccessionFiles,
   MAX_ACCESSION_FILES,
   readAccession as readStoredAccession,
+  readDeedEvents,
   type AccessionFile,
+  type DeedEvent,
   deleteStoredFile,
   sessionIsUsable,
   existingOrganizations,
@@ -531,6 +533,14 @@ export interface FileOperations {
    * `{ accession: null }` for a record no accession produced.
    */
   deedOfGift(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<DeedOfGiftPanel>>;
+  /**
+   * The accession's deed changes from the change log (T-066c, D-134): each
+   * status or signing-date change, who recorded it and when (`donors.view`).
+   */
+  deedHistory(
+    context: ServiceContext,
+    accessionId: string,
+  ): Promise<ServiceResult<readonly DeedEvent[]>>;
 }
 
 /** An accession's file as listed, with its virus scan. */
@@ -550,6 +560,16 @@ export interface DeedOfGiftPanel {
     readonly id: string;
     /** core's `DeedStatus`, as the accession holds it; null when it has none. */
     readonly deedStatus: string | null;
+    /**
+     * While the deed is signed: the day it was signed (if given), and who
+     * recorded it as signed and when (T-066c), from the change log.
+     */
+    readonly signing: {
+      readonly signedOn: string | null;
+      readonly recordedBy: string;
+      readonly recordedByName: string | null;
+      readonly recordedAt: string;
+    } | null;
     readonly files: readonly ListedAccessionFile[];
   } | null;
 }
@@ -1874,18 +1894,47 @@ export function fileOperations(
             who.organizationId,
             producing.accessionId,
           );
+          // The change that made it signed: the newest change to `signed`;
+          // a later change of only the signing day keeps it signed.
+          let signing: NonNullable<DeedOfGiftPanel["accession"]>["signing"] = null;
+          if (producing.deedStatus === "signed") {
+            const events = await readDeedEvents(tx, who.organizationId, producing.accessionId);
+            const marked = [...events]
+              .reverse()
+              .find((e) => e.toStatus === "signed" && e.fromStatus !== "signed");
+            const latest = events.at(-1);
+            if (marked !== undefined) {
+              signing = Object.freeze({
+                // The day as the accession gives it now: none once it was
+                // taken off, never an earlier one (Stage 2 review).
+                signedOn: latest === undefined ? marked.signedOn : latest.signedOn,
+                recordedBy: marked.recordedBy,
+                recordedByName: marked.recordedByName,
+                recordedAt: marked.recordedAt,
+              });
+            }
+          }
           return {
             ok: true,
             value: Object.freeze({
               accession: Object.freeze({
                 id: producing.accessionId,
                 deedStatus: producing.deedStatus,
+                signing,
                 files: await withScans(tx, who.organizationId, files),
               }),
             }),
           };
         },
       );
+    },
+
+    async deedHistory(context, accessionId) {
+      return run("deedHistory", context, async (tx, who) => {
+        const refused = await accessionAllowed(tx, who, accessionId, "donors.view");
+        if (refused) return refused;
+        return { ok: true, value: await readDeedEvents(tx, who.organizationId, accessionId) };
+      });
     },
 
     fileUploadLimit() {

@@ -1,0 +1,99 @@
+// The audit trail read page by page gives exactly what one large page gives
+// (S-066's review): since S-066 each kind is paged on its own and merged, so
+// walking the pages must never drop or repeat an entry, with many entries
+// at the same time across kinds and between a share's steps. Every row is
+// invented.
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { newOrganizationId } from "@oculus/core";
+import { openDatabase, type Database } from "./client.js";
+import { migrate } from "./migrate.js";
+import { readAuditTrail } from "./people.js";
+import { sql } from "./sql.js";
+import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
+
+let testDb: TestDatabase;
+let db: Database;
+const org = newOrganizationId();
+const T = "2026-01-01T00:00:00.123456Z";
+const SCOPE = { records: "all", people: "all", system: true, accessions: true } as const;
+
+beforeAll(async () => {
+  testDb = await freshDatabase();
+  await migrate({ connectionString: testDb.url });
+  db = openDatabase(testDb.url, { max: 1 });
+  const user = randomUUID();
+  // Put straight in as the owner with every trigger off (the test's own
+  // database): only the times matter here, three to a second apart.
+  await db.transaction(async (tx) => {
+    for (const table of [
+      "stored_file_events",
+      "storage_moves",
+      "accession_versions",
+      "record_shares",
+    ]) {
+      await tx.execute(sql`SELECT set_config('oculus_test.t', ${table}, true)`);
+      await tx.execute(
+        sql`DO $$ BEGIN EXECUTE format('ALTER TABLE public.%I DISABLE TRIGGER ALL', current_setting('oculus_test.t')); END $$`,
+      );
+    }
+    await tx.execute(sql`
+      INSERT INTO public.stored_file_events
+        (organization_id, id, kind, file_id, record_id, sha256, byte_size, actor, occurred_at)
+      SELECT ${org}::uuid, gen_random_uuid(), 'attached', gen_random_uuid(), gen_random_uuid(),
+             repeat('a', 64), 1, 'user:' || ${user}::text,
+             ${T}::timestamptz - make_interval(secs => (g % 3))
+      FROM generate_series(1, 9) g`);
+    await tx.execute(sql`
+      INSERT INTO public.storage_moves (organization_id, id, definition, recorded_by, recorded_at)
+      SELECT ${org}::uuid, m.id,
+             jsonb_build_object('id', m.id, 'organizationId', ${org}::text,
+                                'recordId', gen_random_uuid(), 'locationId', gen_random_uuid()),
+             ${user}::uuid, ${T}::timestamptz - make_interval(secs => (m.g % 3))
+      FROM (SELECT gen_random_uuid() AS id, g FROM generate_series(1, 7) g) m`);
+    await tx.execute(sql`
+      INSERT INTO public.accession_versions
+        (organization_id, accession_id, version, definition, saved_by, saved_at)
+      SELECT ${org}::uuid, gen_random_uuid(), (g % 2) + 1, '{}'::jsonb, ${user}::uuid,
+             ${T}::timestamptz - make_interval(secs => (g % 3))
+      FROM generate_series(1, 8) g`);
+    await tx.execute(sql`
+      INSERT INTO public.record_shares
+        (id, organization_id, record_id, target_organization_id, target_site_id, state,
+         offered_by, offered_at, decided_by, decided_at, ended_by, ended_at)
+      SELECT gen_random_uuid(), ${org}::uuid, gen_random_uuid(), ${org}::uuid, gen_random_uuid(),
+             'withdrawn', ${user}::uuid, ${T}::timestamptz - make_interval(secs => (g % 3)),
+             ${user}::uuid, ${T}::timestamptz - make_interval(secs => (g % 2)),
+             ${user}::uuid, ${T}::timestamptz
+      FROM generate_series(1, 6) g`);
+  });
+}, 120_000);
+
+afterAll(async () => {
+  await db.close();
+  await testDb.drop();
+});
+
+const idOf = (entry: object): string => JSON.stringify(entry);
+
+describe("the audit trail's pages (S-066)", () => {
+  it("walked at any page size, give exactly one large page, in its order", async () => {
+    const all = await readAuditTrail(db, org, SCOPE, { limit: 1000 });
+    // 9 files, 7 moves, 8 accession saves, and 6 shares with three steps each.
+    expect(all.entries.length).toBe(9 + 7 + 8 + 18);
+    for (const limit of [1, 2, 3, 5, 7, 11]) {
+      const got: string[] = [];
+      let after: string | undefined;
+      for (;;) {
+        const page = await readAuditTrail(db, org, SCOPE, {
+          limit,
+          ...(after === undefined ? {} : { after }),
+        });
+        got.push(...page.entries.map(idOf));
+        if (page.next === null) break;
+        after = page.next;
+      }
+      expect([limit, got]).toEqual([limit, all.entries.map(idOf)]);
+    }
+  });
+});
