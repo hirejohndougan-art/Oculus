@@ -6,6 +6,19 @@
  * draft (`PUT /api/sites/:id/design/pages`, D-149) over the live ones
  * (`GET /api/sites/:id/pages`) and published with the rest of the design.
  *
+ * `?page=<id>` opens that page for editing (the public site's edit bar,
+ * T-087a).
+ *
+ * The collection blocks (T-085c): a search box, browse facets, an item
+ * grid, a finding-aid tree, a featured item and recent additions, each with
+ * its settings; a record is chosen by its ID or found by words
+ * (`GET /api/records?q=`, the staff list, so only records the person may
+ * see). What visitors see of them is decided by the public pages (D-080).
+ *
+ * **Global blocks** (T-088f2, D-172): named lists of blocks kept with the
+ * pages, edited once here and placed on any page as a "Global block"; one
+ * still placed can't be removed (the pages that place it are named).
+ *
  * The server checks the pages whole (core's `validateSitePages`): addresses
  * the public site already uses are refused, and so is any markup; its
  * reasons are shown by the page and block they are about. Every value is
@@ -13,32 +26,47 @@
  */
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router";
 import { api, problemText } from "../api";
-import { Button, Note } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
+import type { ListedRecord } from "../records/model";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { LinkFields, linkItemOf, linkRowOf, newKey, reasonsAt, type LinkRow } from "./links";
 import {
+  LEGAL_PAGES,
+  MAX_FILMSTRIP_ITEMS,
+  MAX_MAP_PLACES,
+  MAX_GRID_ITEMS,
+  MAX_POSTCARD_MESSAGE,
   MAX_MENU_LABEL,
+  MAX_RECENT_ITEMS,
+  MAX_SEARCH_LABEL,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_BLOCKS,
   MAX_PAGE_TITLE,
   MAX_PAGES,
+  MAX_POPUP_TITLE,
+  MAX_GLOBAL_BLOCK_BLOCKS,
+  MAX_GLOBAL_BLOCK_NAME,
+  MAX_GLOBAL_BLOCKS,
+  type GlobalBlock,
   type PageBlock,
   type PagesDraftView,
   type SiteDesignDraft,
   type SitePage,
+  type SitePageBlock,
   type SitePages,
   type SitePagesView,
 } from "./types";
 
-type BlockType = PageBlock["type"];
+export type BlockType = SitePageBlock["type"];
 
 /** One block as edited; only the fields of its type are sent. */
-interface BlockRow {
+export interface BlockRow {
   readonly key: number;
   readonly type: BlockType;
   readonly level: "2" | "3";
@@ -48,6 +76,12 @@ interface BlockRow {
   readonly description: string;
   readonly caption: string;
   readonly links: readonly LinkRow[];
+  /** An item grid's or recent additions' number of records, as typed. */
+  readonly count: string;
+  /** A film strip's record IDs, as typed (T-086c). */
+  readonly frames: readonly string[];
+  /** A placed global block's ID (T-088f1), kept as it is. */
+  readonly globalId: string;
 }
 
 interface PageRow {
@@ -55,20 +89,58 @@ interface PageRow {
   readonly title: string;
   readonly address: string;
   readonly blocks: readonly BlockRow[];
+  /** The global block shown as the page's popup, or "" for none (T-088g). */
+  readonly popupGlobalId: string;
+  readonly popupTitle: string;
 }
 
-const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
+export const BLOCK_CHOICES: readonly { id: BlockType; label: string }[] = [
   { id: "heading", label: "Heading" },
   { id: "text", label: "Text" },
   { id: "image", label: "A record's image" },
+  { id: "media", label: "An image from the site's media" },
   { id: "links", label: "List of links" },
 ];
 
-const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
+/** The collection blocks (T-085): pages only, never headers and footers. */
+export const COLLECTION_CHOICES: readonly { id: BlockType; label: string }[] = [
+  { id: "search", label: "Search box" },
+  { id: "facets", label: "Browse facets" },
+  { id: "items", label: "Item grid" },
+  { id: "tree", label: "Finding-aid tree" },
+  { id: "featured", label: "Featured item" },
+  { id: "recent", label: "Recent additions" },
+];
+
+/** The theme blocks (T-086): pages only, never headers and footers. */
+export const THEME_CHOICES: readonly { id: BlockType; label: string }[] = [
+  { id: "decades", label: "Decade bar" },
+  { id: "filmstrip", label: "Film strip" },
+  { id: "departures", label: "Departure board" },
+  { id: "postcard", label: "Postcard" },
+  { id: "map", label: "Map" },
+];
+
+const PAGE_CHOICES = [...BLOCK_CHOICES, ...COLLECTION_CHOICES, ...THEME_CHOICES];
+
+export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   heading: "Heading",
   text: "Text",
   image: "Image",
+  media: "Site image",
   links: "Links",
+  search: "Search box",
+  facets: "Browse facets",
+  items: "Item grid",
+  tree: "Finding-aid tree",
+  featured: "Featured item",
+  recent: "Recent additions",
+  decades: "Decade bar",
+  filmstrip: "Film strip",
+  departures: "Departure board",
+  postcard: "Postcard",
+  map: "Map",
+  global: "Global block",
 };
 
 export function sitePagesKey(siteId: string) {
@@ -88,7 +160,7 @@ export function useSitePages(siteId: string, enabled = true) {
   });
 }
 
-function emptyBlock(type: BlockType): BlockRow {
+export function emptyBlock(type: BlockType): BlockRow {
   return {
     key: newKey(),
     type,
@@ -98,10 +170,21 @@ function emptyBlock(type: BlockType): BlockRow {
     description: "",
     caption: "",
     links: type === "links" ? [linkRowOf({ label: "", link: { type: "home" } })] : [],
+    count: type === "items" ? "12" : type === "recent" || type === "departures" ? "6" : "",
+    frames: type === "filmstrip" || type === "map" ? [""] : [],
+    globalId: "",
   };
 }
 
-function blockRowOf(block: PageBlock): BlockRow {
+/** A typed number as a number when it is a whole one; otherwise NaN (sent as null), for the server to refuse. */
+function countOf(text: string): number {
+  const n = Number(text.trim());
+  return text.trim() !== "" && Number.isInteger(n) ? n : Number.NaN;
+}
+
+const optional = (key: string, text: string) => (text.trim() === "" ? {} : { [key]: text });
+
+export function blockRowOf(block: SitePageBlock): BlockRow {
   const row = emptyBlock(block.type);
   switch (block.type) {
     case "heading":
@@ -115,12 +198,63 @@ function blockRowOf(block: PageBlock): BlockRow {
         description: block.description,
         caption: block.caption ?? "",
       };
+    case "media":
+      return {
+        ...row,
+        recordId: block.mediaId,
+        description: block.description,
+        caption: block.caption ?? "",
+      };
     case "links":
       return { ...row, links: block.items.map(linkRowOf) };
+    case "search":
+      return { ...row, text: textOf(block.label) };
+    case "facets":
+      return { ...row, text: textOf(block.heading) };
+    case "recent":
+      return { ...row, text: textOf(block.heading), count: String(block.count) };
+    case "items":
+      return { ...row, recordId: block.recordId, count: String(block.count) };
+    case "tree":
+      return { ...row, recordId: block.recordId };
+    case "featured":
+      return {
+        ...row,
+        recordId: block.recordId,
+        description: block.description,
+        caption: textOf(block.caption),
+      };
+    case "decades":
+      return { ...row, text: textOf(block.heading) };
+    case "departures":
+      return { ...row, text: textOf(block.heading), count: String(block.count) };
+    case "filmstrip":
+      return { ...row, text: textOf(block.heading), frames: block.frames.map((f) => f.recordId) };
+    case "map":
+      // A map's places are edited in the frames' list.
+      return { ...row, text: textOf(block.heading), frames: block.places.map((p) => p.recordId) };
+    case "postcard":
+      // The message is edited in the caption's place.
+      return {
+        ...row,
+        recordId: block.recordId,
+        description: block.description,
+        caption: textOf(block.message),
+      };
+    case "global":
+      return { ...row, globalId: block.globalId };
   }
 }
 
-function blockOf(row: BlockRow): PageBlock {
+const textOf = (value: string | undefined): string => value ?? "";
+
+/** A page's block as sent: a block, or a global block placed (T-088f). */
+function pageBlockOf(row: BlockRow): SitePageBlock {
+  return row.type === "global" ? { type: "global", globalId: row.globalId } : blockOf(row);
+}
+
+/** A block as sent (a header's, footer's or page's; never a global block placed). */
+export function blockOf(row: BlockRow): PageBlock {
   switch (row.type) {
     case "heading":
       return { type: "heading", level: row.level === "3" ? 3 : 2, text: row.text };
@@ -140,8 +274,57 @@ function blockOf(row: BlockRow): PageBlock {
         description: row.description,
         ...(row.caption.trim() === "" ? {} : { caption: row.caption }),
       };
+    case "media":
+      return {
+        type: "media",
+        mediaId: row.recordId.trim(),
+        description: row.description,
+        ...(row.caption.trim() === "" ? {} : { caption: row.caption }),
+      };
     case "links":
       return { type: "links", items: row.links.map(linkItemOf) };
+    case "search":
+      return { type: "search", ...optional("label", row.text) };
+    case "facets":
+      return { type: "facets", ...optional("heading", row.text) };
+    case "recent":
+      return { type: "recent", ...optional("heading", row.text), count: countOf(row.count) };
+    case "items":
+      return { type: "items", recordId: row.recordId.trim(), count: countOf(row.count) };
+    case "tree":
+      return { type: "tree", recordId: row.recordId.trim() };
+    case "featured":
+      return {
+        type: "featured",
+        recordId: row.recordId.trim(),
+        description: row.description,
+        ...optional("caption", row.caption),
+      };
+    case "decades":
+      return { type: "decades", ...optional("heading", row.text) };
+    case "departures":
+      return { type: "departures", ...optional("heading", row.text), count: countOf(row.count) };
+    case "filmstrip":
+      return {
+        type: "filmstrip",
+        ...optional("heading", row.text),
+        frames: row.frames.map((id) => ({ recordId: id.trim() })),
+      };
+    case "map":
+      return {
+        type: "map",
+        ...optional("heading", row.text),
+        places: row.frames.map((id) => ({ recordId: id.trim() })),
+      };
+    case "postcard":
+      return {
+        type: "postcard",
+        recordId: row.recordId.trim(),
+        description: row.description,
+        ...optional("message", row.caption),
+      };
+    case "global":
+      throw new TypeError("A global block placed is sent by pageBlockOf.");
   }
 }
 
@@ -151,6 +334,8 @@ function pageRowOf(page: SitePage): PageRow {
     title: page.title,
     address: page.address,
     blocks: page.blocks.map(blockRowOf),
+    popupGlobalId: page.popup?.globalId ?? "",
+    popupTitle: page.popup?.title ?? "",
   };
 }
 
@@ -159,11 +344,149 @@ function pageOf(row: PageRow): SitePage {
     id: row.id,
     title: row.title,
     address: row.address.trim(),
-    blocks: row.blocks.map(blockOf),
+    blocks: row.blocks.map(pageBlockOf),
+    ...(row.popupGlobalId === ""
+      ? {}
+      : { popup: { globalId: row.popupGlobalId, title: row.popupTitle } }),
   };
 }
 
-function swap<T>(list: readonly T[], index: number, by: -1 | 1): readonly T[] {
+interface GlobalRow {
+  readonly id: string;
+  readonly name: string;
+  readonly blocks: readonly BlockRow[];
+}
+
+/** A global block as a page's Choice offers it. */
+export interface GlobalChoice {
+  readonly id: string;
+  readonly name: string;
+}
+
+function globalRowOf(global: GlobalBlock): GlobalRow {
+  return { id: global.id, name: global.name, blocks: global.blocks.map(blockRowOf) };
+}
+
+function globalOf(row: GlobalRow): GlobalBlock {
+  return { id: row.id, name: row.name, blocks: row.blocks.map(blockOf) };
+}
+
+/** What a page's "A new block" offers: the blocks, and a global block when the site has one. */
+/** A page's choices once the site has global blocks to place (T-088f2). */
+const PAGE_AND_GLOBAL_CHOICES: readonly { id: BlockType; label: string }[] = [
+  ...PAGE_CHOICES,
+  { id: "global", label: "A global block" },
+];
+
+/**
+ * What a global block may hold: the plain blocks. Not the site's media, nor
+ * the collection and theme blocks, which the public host reads for a page's
+ * own blocks only (merge train, 2026-11-30; see REVIEW-LATER.md).
+ */
+const GLOBAL_CHOICES = BLOCK_CHOICES.filter((c) => c.id !== "media");
+
+/**
+ * A list of blocks being edited (a page's or a global block's): each with
+ * its fields, moved, removed, and new ones added from `choices`.
+ */
+function BlockList(props: {
+  readonly blocks: readonly BlockRow[];
+  readonly choices: readonly { id: BlockType; label: string }[];
+  readonly max: number;
+  readonly pages: readonly SitePage[];
+  readonly globals: readonly GlobalChoice[];
+  /** The site, for the blocks that choose from its media (T-088e3). */
+  readonly siteId?: string;
+  /** The server's reasons for block `b`. */
+  readonly reasons: (b: number) => readonly string[];
+  readonly onChange: (blocks: readonly BlockRow[]) => void;
+  readonly empty: string;
+}) {
+  const { blocks, onChange } = props;
+  const [adding, setAdding] = useState<BlockType>("text");
+  return (
+    <>
+      {blocks.length === 0 ? <p className={records.meta}>{props.empty}</p> : null}
+      <ol className={styles.menuList}>
+        {blocks.map((block, b) => {
+          const reasons = props.reasons(b);
+          return (
+            <li
+              key={block.key}
+              className={styles.menuRow}
+              role="group"
+              aria-label={`Block ${String(b + 1)}: ${BLOCK_NAMES[block.type]}`}
+            >
+              <BlockFields
+                block={block}
+                pages={props.pages}
+                globals={props.globals}
+                {...(props.siteId === undefined ? {} : { siteId: props.siteId })}
+                onChange={(changed) => {
+                  onChange(blocks.map((x) => (x.key === block.key ? changed : x)));
+                }}
+              />
+              <div className={settings.row}>
+                <Button
+                  variant="secondary"
+                  isDisabled={b === 0}
+                  onPress={() => {
+                    onChange(swap(blocks, b, -1));
+                  }}
+                >
+                  Move up
+                </Button>
+                <Button
+                  variant="secondary"
+                  isDisabled={b === blocks.length - 1}
+                  onPress={() => {
+                    onChange(swap(blocks, b, 1));
+                  }}
+                >
+                  Move down
+                </Button>
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    onChange(blocks.filter((x) => x.key !== block.key));
+                  }}
+                >
+                  Remove
+                </Button>
+              </div>
+              {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
+            </li>
+          );
+        })}
+      </ol>
+      <div className={settings.row}>
+        <Choice
+          label="A new block"
+          value={adding}
+          options={props.choices}
+          onChange={(value) => {
+            setAdding(props.choices.find((c) => c.id === value)?.id ?? "text");
+          }}
+        />
+        <Button
+          variant="secondary"
+          isDisabled={blocks.length >= props.max}
+          onPress={() => {
+            const block = emptyBlock(adding);
+            onChange([
+              ...blocks,
+              adding === "global" ? { ...block, globalId: props.globals[0]?.id ?? "" } : block,
+            ]);
+          }}
+        >
+          Add the block
+        </Button>
+      </div>
+    </>
+  );
+}
+
+export function swap<T>(list: readonly T[], index: number, by: -1 | 1): readonly T[] {
   const a = list[index];
   const b = list[index + by];
   if (a === undefined || b === undefined) return list;
@@ -199,8 +522,16 @@ function PagesForm(props: {
   const { siteId, draft } = props;
   const queries = useQueryClient();
   const [pages, setPages] = useState<readonly PageRow[]>(() => props.start.pages.map(pageRowOf));
-  const [editing, setEditing] = useState<string>();
-  const [adding, setAdding] = useState<BlockType>("text");
+  const [globals, setGlobals] = useState<readonly GlobalRow[]>(() =>
+    (props.start.globals ?? []).map(globalRowOf),
+  );
+  // The edit bar's Edit page (T-087a) names the page to open: `?page=<id>`.
+  const [search] = useSearchParams();
+  /** The page or global block being edited (their IDs never collide). */
+  const [editing, setEditing] = useState<string | undefined>(() => {
+    const asked = search.get("page");
+    return props.start.pages.some((p) => p.id === asked) ? (asked ?? undefined) : undefined;
+  });
   const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: async (body: SitePages) => {
@@ -224,18 +555,19 @@ function PagesForm(props: {
     setPages((old) => old.map((p) => (p.id === id ? update(p) : p)));
   }
 
-  function changeBlock(id: string, key: number, update: (block: BlockRow) => BlockRow) {
-    changePage(id, (page) => ({
-      ...page,
-      blocks: page.blocks.map((b) => (b.key === key ? update(b) : b)),
-    }));
+  function changeGlobal(id: string, update: (global: GlobalRow) => GlobalRow) {
+    setSaved(false);
+    setGlobals((old) => old.map((g) => (g.id === id ? update(g) : g)));
   }
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setSaved(false);
     save.mutate(
-      { pages: pages.map(pageOf) },
+      {
+        pages: pages.map(pageOf),
+        ...(globals.length === 0 ? {} : { globals: globals.map(globalOf) }),
+      },
       {
         onSuccess: () => {
           setSaved(true);
@@ -246,6 +578,8 @@ function PagesForm(props: {
 
   const index = pages.findIndex((p) => p.id === editing);
   const page = pages[index];
+  const g = globals.findIndex((x) => x.id === editing);
+  const global = globals[g];
   // What a link may point at: the pages as they are being edited.
   const choices: SitePage[] = pages.map((p) => ({
     id: p.id,
@@ -253,7 +587,21 @@ function PagesForm(props: {
     address: p.address,
     blocks: [],
   }));
+  const globalChoices: GlobalChoice[] = globals.map((x) => ({
+    id: x.id,
+    name: x.name.trim() === "" ? "A new global block" : x.name,
+  }));
+  /** The pages (by title) that place global block `id`, or show it as their popup. */
+  const placedOn = (id: string): string[] =>
+    pages
+      .filter(
+        (p) =>
+          p.popupGlobalId === id || p.blocks.some((b) => b.type === "global" && b.globalId === id),
+      )
+      .map((p) => (p.title.trim() === "" ? "A new page" : p.title));
   const at = (...rest: (string | number)[]) => reasonsAt(save.error, ["pages", "pages", ...rest]);
+  const atGlobal = (...rest: (string | number)[]) =>
+    reasonsAt(save.error, ["pages", "globals", ...rest]);
 
   return (
     <form className={records.panel} aria-labelledby="pages-title" onSubmit={submit}>
@@ -273,6 +621,14 @@ function PagesForm(props: {
             <li key={p.id} className={styles.pageRow} role="group" aria-label={`Page: ${name}`}>
               <span>
                 <strong>{name}</strong> <span className={records.meta}>{p.address}</span>
+                {saved || props.start.pages.some((x) => x.id === p.id) ? (
+                  <>
+                    {" "}
+                    <TextLink href={`/sites/${siteId}/design/pages/${p.id}`}>
+                      Edit as on the site
+                    </TextLink>
+                  </>
+                ) : null}
               </span>
               <div className={settings.row}>
                 <Button
@@ -308,12 +664,66 @@ function PagesForm(props: {
         onPress={() => {
           const id = crypto.randomUUID();
           setSaved(false);
-          setPages((old) => [...old, { id, title: "", address: "/", blocks: [] }]);
+          setPages((old) => [
+            ...old,
+            { id, title: "", address: "/", blocks: [], popupGlobalId: "", popupTitle: "" },
+          ]);
           setEditing(id);
         }}
       >
         Add a page
       </Button>
+      <section className={styles.legal} aria-labelledby="legal-pages-title">
+        <h3 id="legal-pages-title" className={records.sectionTitle}>
+          Legal pages
+        </h3>
+        <p className={records.meta}>
+          The privacy notice, terms of use and accessibility statement each have a fixed address.
+          While one is published, every public page links to it from the footer. Write their wording
+          yourself: Oculus doesn&apos;t supply any.
+        </p>
+        <ul className={styles.menuList}>
+          {LEGAL_PAGES.map((legal) => {
+            const there = pages.find((p) => p.address.trim() === legal.address);
+            return (
+              <li key={legal.kind} className={styles.pageRow}>
+                <span>
+                  <strong>{legal.title}</strong>{" "}
+                  <span className={records.meta}>{legal.address}</span>
+                </span>
+                {there === undefined ? (
+                  <Button
+                    variant="secondary"
+                    isDisabled={pages.length >= MAX_PAGES}
+                    onPress={() => {
+                      const id = crypto.randomUUID();
+                      setSaved(false);
+                      setPages((old) => [
+                        ...old,
+                        {
+                          id,
+                          title: legal.title,
+                          address: legal.address,
+                          blocks: [],
+                          popupGlobalId: "",
+                          popupTitle: "",
+                        },
+                      ]);
+                      setEditing(id);
+                    }}
+                  >
+                    {`Add the ${legal.title.toLowerCase()}`}
+                  </Button>
+                ) : (
+                  <span className={records.meta}>
+                    {`The page "${there.title.trim() === "" ? "A new page" : there.title}"`}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
       {page === undefined ? null : (
         <fieldset className={styles.menu}>
           <legend className={records.sectionTitle}>
@@ -340,83 +750,140 @@ function PagesForm(props: {
               changePage(page.id, (p) => ({ ...p, address }));
             }}
           />
-          {page.blocks.length === 0 ? (
-            <p className={records.meta}>This page has no blocks yet.</p>
-          ) : null}
-          <ol className={styles.menuList}>
-            {page.blocks.map((block, b) => {
-              const reasons = at(index, "blocks", b);
-              return (
-                <li
-                  key={block.key}
-                  className={styles.menuRow}
-                  role="group"
-                  aria-label={`Block ${String(b + 1)}: ${BLOCK_NAMES[block.type]}`}
-                >
-                  <BlockFields
-                    block={block}
-                    pages={choices}
-                    onChange={(changed) => {
-                      changeBlock(page.id, block.key, () => changed);
-                    }}
-                  />
-                  <div className={settings.row}>
-                    <Button
-                      variant="secondary"
-                      isDisabled={b === 0}
-                      onPress={() => {
-                        changePage(page.id, (p) => ({ ...p, blocks: swap(p.blocks, b, -1) }));
-                      }}
-                    >
-                      Move up
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      isDisabled={b === page.blocks.length - 1}
-                      onPress={() => {
-                        changePage(page.id, (p) => ({ ...p, blocks: swap(p.blocks, b, 1) }));
-                      }}
-                    >
-                      Move down
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onPress={() => {
-                        changePage(page.id, (p) => ({
-                          ...p,
-                          blocks: p.blocks.filter((x) => x.key !== block.key),
-                        }));
-                      }}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                  {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
-                </li>
-              );
-            })}
-          </ol>
-          <div className={settings.row}>
-            <Choice
-              label="A new block"
-              value={adding}
-              options={BLOCK_CHOICES}
-              onChange={(value) => {
-                setAdding(BLOCK_CHOICES.find((c) => c.id === value)?.id ?? "text");
+          <BlockList
+            key={page.id}
+            blocks={page.blocks}
+            choices={globals.length === 0 ? PAGE_CHOICES : PAGE_AND_GLOBAL_CHOICES}
+            siteId={siteId}
+            max={MAX_PAGE_BLOCKS}
+            pages={choices}
+            globals={globalChoices}
+            reasons={(b) => at(index, "blocks", b)}
+            empty="This page has no blocks yet."
+            onChange={(blocks) => {
+              changePage(page.id, (p) => ({ ...p, blocks }));
+            }}
+          />
+          {globals.length === 0 && page.popupGlobalId === "" ? null : (
+            <PopupFields
+              row={page}
+              globals={globalChoices}
+              errors={(key) => at(index, "popup", key)}
+              onChange={(change) => {
+                changePage(page.id, (p) => ({ ...p, ...change }));
               }}
             />
-            <Button
-              variant="secondary"
-              isDisabled={page.blocks.length >= MAX_PAGE_BLOCKS}
-              onPress={() => {
-                changePage(page.id, (p) => ({ ...p, blocks: [...p.blocks, emptyBlock(adding)] }));
-              }}
-            >
-              Add the block
-            </Button>
-          </div>
+          )}
         </fieldset>
       )}
+
+      <h3 id="globals-title" className={records.sectionTitle}>
+        Global blocks
+      </h3>
+      <p className={records.meta}>
+        A global block is edited once and shown on every page you place it on, such as your opening
+        hours. Change it here and every page that shows it changes too.
+      </p>
+      {globals.length === 0 ? (
+        <p className={records.meta}>This site has no global blocks yet.</p>
+      ) : null}
+      <ul className={styles.menuList} aria-labelledby="globals-title">
+        {globals.map((x, i) => {
+          const name = x.name.trim() === "" ? "A new global block" : x.name;
+          const where = placedOn(x.id);
+          const problems = reasonsAt(save.error, ["pages", "globals", i]);
+          return (
+            <li
+              key={x.id}
+              className={styles.pageRow}
+              role="group"
+              aria-label={`Global block: ${name}`}
+            >
+              <span>
+                <strong>{name}</strong>{" "}
+                <span className={records.meta}>
+                  {where.length === 0 ? "Not on any page" : `On ${where.join(", ")}`}
+                </span>
+              </span>
+              <div className={settings.row}>
+                <Button
+                  variant="secondary"
+                  isDisabled={editing === x.id}
+                  onPress={() => {
+                    setEditing(x.id);
+                  }}
+                >
+                  {`Edit ${name}`}
+                </Button>
+                <Button
+                  variant="secondary"
+                  isDisabled={where.length > 0}
+                  onPress={() => {
+                    setSaved(false);
+                    setGlobals((old) => old.filter((y) => y.id !== x.id));
+                    if (editing === x.id) setEditing(undefined);
+                  }}
+                >
+                  {`Remove ${name}`}
+                </Button>
+              </div>
+              {where.length > 0 ? (
+                <p className={records.meta}>
+                  To remove it, take it off {where.length === 1 ? "that page" : "those pages"}{" "}
+                  first.
+                </p>
+              ) : null}
+              {problems.length > 0 && editing !== x.id ? (
+                <Note tone="amber">This global block needs fixing: choose Edit.</Note>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      <Button
+        variant="secondary"
+        isDisabled={globals.length >= MAX_GLOBAL_BLOCKS}
+        onPress={() => {
+          const id = crypto.randomUUID();
+          setSaved(false);
+          setGlobals((old) => [...old, { id, name: "", blocks: [emptyBlock("text")] }]);
+          setEditing(id);
+        }}
+      >
+        Add a global block
+      </Button>
+      {global === undefined ? null : (
+        <fieldset className={styles.menu}>
+          <legend className={records.sectionTitle}>
+            {global.name.trim() === "" ? "A new global block" : global.name}
+          </legend>
+          <TextInput
+            label="Name"
+            help="For you and other staff: it isn't shown on the public site."
+            value={global.name}
+            maxLength={MAX_GLOBAL_BLOCK_NAME}
+            isRequired
+            errors={atGlobal(g, "name")}
+            onChange={(name) => {
+              changeGlobal(global.id, (x) => ({ ...x, name }));
+            }}
+          />
+          <BlockList
+            key={global.id}
+            blocks={global.blocks}
+            choices={GLOBAL_CHOICES}
+            max={MAX_GLOBAL_BLOCK_BLOCKS}
+            pages={choices}
+            globals={globalChoices}
+            reasons={(b) => atGlobal(g, "blocks", b)}
+            empty="A global block holds at least one block."
+            onChange={(blocks) => {
+              changeGlobal(global.id, (x) => ({ ...x, blocks }));
+            }}
+          />
+        </fieldset>
+      )}
+
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">
@@ -432,10 +899,135 @@ function PagesForm(props: {
   );
 }
 
-function BlockFields(props: {
+/**
+ * A record chosen by its ID, or found by words in the staff list (at most
+ * 10 shown) and chosen with Use.
+ */
+function RecordChoice(props: {
+  readonly label: string;
+  readonly help: string;
+  readonly siteId: string | undefined;
+  readonly value: string;
+  readonly onChange: (recordId: string) => void;
+}) {
+  const [words, setWords] = useState("");
+  const find = useMutation({
+    mutationFn: async (q: string) =>
+      (
+        await api<{ records: ListedRecord[] }>(
+          `/api/records?${new URLSearchParams({ q, limit: "10" }).toString()}`,
+          props.siteId === undefined ? {} : { site: props.siteId },
+        )
+      ).records,
+  });
+  return (
+    <div className={styles.blockLinks}>
+      <TextInput
+        label={props.label}
+        help={props.help}
+        value={props.value}
+        isRequired
+        onChange={props.onChange}
+      />
+      <div className={settings.row}>
+        <TextInput label="Find a record by words" value={words} onChange={setWords} />
+        <Button
+          variant="secondary"
+          isDisabled={words.trim() === "" || find.isPending}
+          onPress={() => {
+            find.mutate(words.trim());
+          }}
+        >
+          Find
+        </Button>
+      </div>
+      {find.error === null ? null : <Note tone="amber">{problemText(find.error)}</Note>}
+      {find.data === undefined ? null : find.data.length === 0 ? (
+        <p className={records.meta} role="status">
+          No records match.
+        </p>
+      ) : (
+        <ul className={styles.menuList} aria-label="Records found">
+          {find.data.map((r) => (
+            <li key={r.recordId} className={settings.row}>
+              <span>{r.title}</span>
+              <Button
+                variant="secondary"
+                isDisabled={r.recordId === props.value}
+                onPress={() => {
+                  props.onChange(r.recordId);
+                }}
+              >
+                {r.recordId === props.value ? "Chosen" : `Use ${r.title}`}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A page's popup (T-088g, D-177): one of the site's global blocks shown
+ * over the page in a box visitors close, with its title.
+ */
+function PopupFields(props: {
+  readonly row: PageRow;
+  readonly globals: readonly GlobalChoice[];
+  readonly errors: (key: string) => readonly string[];
+  readonly onChange: (change: Pick<PageRow, "popupGlobalId" | "popupTitle">) => void;
+}) {
+  const { row } = props;
+  const known = row.popupGlobalId === "" || props.globals.some((x) => x.id === row.popupGlobalId);
+  const options = [
+    { id: "", label: "No popup" },
+    ...props.globals.map((x) => ({ id: x.id, label: x.name })),
+    ...(known ? [] : [{ id: row.popupGlobalId, label: "A global block that is gone" }]),
+  ];
+  return (
+    <fieldset className={styles.menu}>
+      <legend className={records.sectionTitle}>Popup</legend>
+      <p className={records.meta}>
+        Show one of your global blocks in a box at the foot of this page, which visitors can close.
+        Keep it short: it appears every time the page is opened.
+      </p>
+      <Choice
+        label="Popup"
+        value={row.popupGlobalId}
+        options={options}
+        onChange={(popupGlobalId) => {
+          props.onChange({ popupGlobalId, popupTitle: row.popupTitle });
+        }}
+      />
+      {props.errors("globalId").length === 0 ? null : (
+        <Note tone="amber">{props.errors("globalId").join(" ")}</Note>
+      )}
+      {row.popupGlobalId === "" ? null : (
+        <TextInput
+          label="Popup title"
+          help="Shown at the top of the box, such as Closed for the holidays."
+          value={row.popupTitle}
+          maxLength={MAX_POPUP_TITLE}
+          isRequired
+          errors={props.errors("title")}
+          onChange={(popupTitle) => {
+            props.onChange({ popupGlobalId: row.popupGlobalId, popupTitle });
+          }}
+        />
+      )}
+    </fieldset>
+  );
+}
+
+export function BlockFields(props: {
   readonly block: BlockRow;
   readonly pages: readonly SitePage[];
+  /** The site's global blocks, for a page's "Global block" (T-088f2). */
+  readonly globals?: readonly GlobalChoice[];
   readonly onChange: (block: BlockRow) => void;
+  /** The site, for finding records (the collection blocks). */
+  readonly siteId?: string;
 }) {
   const { block, onChange } = props;
   switch (block.type) {
@@ -478,11 +1070,16 @@ function BlockFields(props: {
         />
       );
     case "image":
+    case "media":
       return (
         <>
           <TextInput
-            label="The digital asset's record ID"
-            help="Its first image shows while the asset is public on this site."
+            label={block.type === "media" ? "The site image's ID" : "The digital asset's record ID"}
+            help={
+              block.type === "media"
+                ? "One of this site's own images, by its ID."
+                : "Its first image shows while the asset is public on this site."
+            }
             value={block.recordId}
             isRequired
             onChange={(recordId) => {
@@ -554,5 +1151,255 @@ function BlockFields(props: {
           </Button>
         </div>
       );
+    case "search":
+      return (
+        <TextInput
+          label="Search box label (optional)"
+          help="Left empty: Search the collection."
+          value={block.text}
+          maxLength={MAX_SEARCH_LABEL}
+          onChange={(text) => {
+            onChange({ ...block, text });
+          }}
+        />
+      );
+    case "facets":
+    case "recent":
+      return (
+        <>
+          <TextInput
+            label="Heading (optional)"
+            value={block.text}
+            maxLength={200}
+            onChange={(text) => {
+              onChange({ ...block, text });
+            }}
+          />
+          {block.type === "recent" ? (
+            <TextInput
+              label="How many records"
+              help={`1 to ${String(MAX_RECENT_ITEMS)}: the site's most recently added or changed public records.`}
+              value={block.count}
+              isRequired
+              onChange={(count) => {
+                onChange({ ...block, count });
+              }}
+            />
+          ) : (
+            <p className={records.meta}>The site&apos;s browse facets, as links to searches.</p>
+          )}
+        </>
+      );
+    case "items":
+    case "tree":
+      return (
+        <>
+          <RecordChoice
+            label={block.type === "items" ? "The collection's record ID" : "The fonds' record ID"}
+            help={
+              block.type === "items"
+                ? "Its published parts show as a grid while it is public on this site."
+                : "Its published finding-aid tree shows while it is public on this site."
+            }
+            siteId={props.siteId}
+            value={block.recordId}
+            onChange={(recordId) => {
+              onChange({ ...block, recordId });
+            }}
+          />
+          {block.type === "items" ? (
+            <TextInput
+              label="How many items"
+              help={`1 to ${String(MAX_GRID_ITEMS)}.`}
+              value={block.count}
+              isRequired
+              onChange={(count) => {
+                onChange({ ...block, count });
+              }}
+            />
+          ) : null}
+        </>
+      );
+    case "featured":
+      return (
+        <>
+          <RecordChoice
+            label="The featured record's ID"
+            help="Shown with its image and title while it is public on this site."
+            siteId={props.siteId}
+            value={block.recordId}
+            onChange={(recordId) => {
+              onChange({ ...block, recordId });
+            }}
+          />
+          <TextInput
+            label="What the image shows, in words"
+            value={block.description}
+            maxLength={250}
+            isRequired
+            onChange={(description) => {
+              onChange({ ...block, description });
+            }}
+          />
+          <TextInput
+            label="Caption (optional)"
+            value={block.caption}
+            maxLength={500}
+            onChange={(caption) => {
+              onChange({ ...block, caption });
+            }}
+          />
+        </>
+      );
+    case "decades":
+    case "departures":
+      return (
+        <>
+          <TextInput
+            label="Heading (optional)"
+            help={
+              block.type === "decades"
+                ? "Left empty: Browse by decade."
+                : "Left empty: Latest arrivals."
+            }
+            value={block.text}
+            maxLength={200}
+            onChange={(text) => {
+              onChange({ ...block, text });
+            }}
+          />
+          {block.type === "departures" ? (
+            <TextInput
+              label="How many records"
+              help={`1 to ${String(MAX_RECENT_ITEMS)}: the newest public records, as a departure board.`}
+              value={block.count}
+              isRequired
+              onChange={(count) => {
+                onChange({ ...block, count });
+              }}
+            />
+          ) : (
+            <p className={records.meta}>
+              Every decade the site&apos;s public records cover, as links to searches.
+            </p>
+          )}
+        </>
+      );
+    case "filmstrip":
+    case "map": {
+      const isMap = block.type === "map";
+      const item = isMap ? "Place" : "Frame";
+      const max = isMap ? MAX_MAP_PLACES : MAX_FILMSTRIP_ITEMS;
+      return (
+        <>
+          <TextInput
+            label="Heading (optional)"
+            value={block.text}
+            maxLength={200}
+            onChange={(text) => {
+              onChange({ ...block, text });
+            }}
+          />
+          <p className={records.meta}>
+            {isMap
+              ? "Each place shows as a pin where it has a position, and in a list, while it is public on this site. Its position becomes public only here. The map's tiles come from the provider in System settings, which sees each visitor's address: say so in the site's privacy notice."
+              : "Each record shows by its first image while it is public on this site."}
+          </p>
+          {block.frames.map((recordId, i) => (
+            <div
+              key={i}
+              className={settings.row}
+              role="group"
+              aria-label={`${item} ${String(i + 1)}`}
+            >
+              <RecordChoice
+                label={`${item} ${String(i + 1)}: record ID`}
+                help={
+                  isMap
+                    ? "A place record, with its latitude and longitude for a pin."
+                    : "A digital asset with an image, or any public record with one."
+                }
+                siteId={props.siteId}
+                value={recordId}
+                onChange={(id) => {
+                  onChange({ ...block, frames: block.frames.map((x, n) => (n === i ? id : x)) });
+                }}
+              />
+              <Button
+                variant="secondary"
+                isDisabled={block.frames.length === 1}
+                onPress={() => {
+                  onChange({ ...block, frames: block.frames.filter((_, n) => n !== i) });
+                }}
+              >
+                {`Remove ${item.toLowerCase()} ${String(i + 1)}`}
+              </Button>
+            </div>
+          ))}
+          <Button
+            variant="secondary"
+            isDisabled={block.frames.length >= max}
+            onPress={() => {
+              onChange({ ...block, frames: [...block.frames, ""] });
+            }}
+          >
+            {isMap ? "Add a place" : "Add a frame"}
+          </Button>
+        </>
+      );
+    }
+    case "postcard":
+      return (
+        <>
+          <RecordChoice
+            label="The postcard's record ID"
+            help="Shown with its image, its title and your message while it is public on this site."
+            siteId={props.siteId}
+            value={block.recordId}
+            onChange={(recordId) => {
+              onChange({ ...block, recordId });
+            }}
+          />
+          <TextInput
+            label="What the image shows, in words"
+            value={block.description}
+            maxLength={250}
+            isRequired
+            onChange={(description) => {
+              onChange({ ...block, description });
+            }}
+          />
+          <TextInput
+            label="Message (optional)"
+            multiline
+            value={block.caption}
+            maxLength={MAX_POSTCARD_MESSAGE}
+            onChange={(caption) => {
+              onChange({ ...block, caption });
+            }}
+          />
+        </>
+      );
+    case "global": {
+      const globals = props.globals ?? [];
+      // One the list doesn't have (removed meanwhile) is still offered, by
+      // its ID, so the server's reason can be seen and the choice changed.
+      const options = globals.some((x) => x.id === block.globalId)
+        ? globals
+        : [...globals, { id: block.globalId, name: "A global block that is gone" }];
+      return (
+        <>
+          <Choice
+            label="Global block"
+            value={block.globalId}
+            options={options.map((x) => ({ id: x.id, label: x.name }))}
+            onChange={(globalId) => {
+              onChange({ ...block, globalId });
+            }}
+          />
+          <p className={records.meta}>Shared with other pages: edit it under Global blocks.</p>
+        </>
+      );
+    }
   }
 }

@@ -280,6 +280,8 @@ export type ListedFile = StoredFile & {
   readonly scanQueued: boolean;
   /** Its change waiting for approval, if one does (S-082, D-181). */
   readonly hold?: ListedFileHold;
+  /** See `scanStalled`: nothing here will scan it, so asking again later is no use. */
+  readonly scanStalled: boolean;
 };
 
 /** Virus scanning as System settings shows it, for the session's organization. */
@@ -297,6 +299,22 @@ export interface QuarantineRelease {
   readonly signature: unknown;
   /** Why it is a false positive: kept in `file_scan_events`. */
   readonly reason: unknown;
+}
+
+/**
+ * Whether a content waits for a scan that this server will never run
+ * (S-084): released from quarantine, not found clean since, and no scanner
+ * set up here. It is refused like any released content (`shownScanState`
+ * answers `pending` or `failed`), but nothing is scanning it, so the list
+ * says so and isn't worth reading again on a timer.
+ */
+export function scanStalled(scanning: boolean, stored: StoredScan | undefined): boolean {
+  return (
+    !scanning &&
+    stored?.released === true &&
+    stored.state !== "clean" &&
+    stored.state !== "infected"
+  );
 }
 
 /** The scan state shown for a content's stored result. */
@@ -636,6 +654,7 @@ export interface FileOperations {
 export type ListedAccessionFile = AccessionFile & {
   readonly scan: FileScanState;
   readonly scanQueued: boolean;
+  readonly scanStalled: boolean;
 };
 
 export interface AccessionFileContent {
@@ -679,6 +698,58 @@ function listedHold(
       mayDecide,
     }),
   };
+}
+
+/**
+ * Whether a file in this scan state may be read (D-113): with a scanner,
+ * only `clean`; without one, anything but `infected`, which is never read.
+ * One rule for every kind of stored file: an asset's, and an EAD import's
+ * original kept in the files store (S-075). `path` is where the refusal
+ * points.
+ */
+export function scanRefusalFor(
+  state: FileScanState,
+  stalled = false,
+  path: (string | number)[] = ["fileId"],
+): ServiceRefusal | undefined {
+  // Released from quarantine, with no scanner here to scan it afresh
+  // (S-084): the same codes, said as it is (nothing is scanning it).
+  if (stalled && (state === "pending" || state === "failed")) {
+    return refusal(
+      [...path],
+      state === "failed" ? "scan_failed" : "scan_pending",
+      "This file was released from quarantine and hasn't been scanned since. No virus scanner is set up on this server, so it can't be opened until one is and finds it clean.",
+    );
+  }
+  switch (state) {
+    // Stored before scanning was on (not_yet_scanned): served until its
+    // first scan (D-113).
+    // too_large_to_scan: stored before scanning was on, or clean before
+    // the scanner's limit was lowered: served, never scanned (D-113).
+    case "clean":
+    case "not_scanned":
+    case "not_yet_scanned":
+    case "too_large_to_scan":
+      return undefined;
+    case "infected":
+      return refusal(
+        [...path],
+        "quarantined",
+        "A virus was found in this file. It is quarantined and can't be opened.",
+      );
+    case "failed":
+      return refusal(
+        [...path],
+        "scan_failed",
+        "This file couldn't be scanned for viruses yet, so it can't be opened. It is tried again.",
+      );
+    default:
+      return refusal(
+        [...path],
+        "scan_pending",
+        "This file is being scanned for viruses. Try again in a moment.",
+      );
+  }
 }
 
 /** service.ts's `mayChange`: access, the row locked, the place checked. */
@@ -844,53 +915,21 @@ export function fileOperations(
         return refusal(["fileId"], "unknown_file", "The record has no such file.");
       }
       // Only after the person may see the file: its scan (S-040, D-113).
+      const stored = await scanState(tx, who.organizationId, file.sha256);
       const unscanned = scanRefusal(
         shownScanState(
           scanning,
-          await scanState(tx, who.organizationId, file.sha256),
+          stored,
           scans === undefined ? undefined : { bytes: file.size, scanLimit: scans.maxBytes },
         ),
+        scanStalled(scanning, stored),
       );
       if (unscanned !== undefined) return unscanned;
       return { ok: true, value: { file, organizationId: who.organizationId } };
     });
   }
 
-  /**
-   * Whether a file in this scan state may be read (D-113): with a scanner,
-   * only `clean`; without one, anything but `infected`, which is never read.
-   */
-  function scanRefusal(state: FileScanState): ServiceRefusal | undefined {
-    switch (state) {
-      // Stored before scanning was on (not_yet_scanned): served until its
-      // first scan (D-113).
-      // too_large_to_scan: stored before scanning was on, or clean before
-      // the scanner's limit was lowered: served, never scanned (D-113).
-      case "clean":
-      case "not_scanned":
-      case "not_yet_scanned":
-      case "too_large_to_scan":
-        return undefined;
-      case "infected":
-        return refusal(
-          ["fileId"],
-          "quarantined",
-          "A virus was found in this file. It is quarantined and can't be opened.",
-        );
-      case "failed":
-        return refusal(
-          ["fileId"],
-          "scan_failed",
-          "This file couldn't be scanned for viruses yet, so it can't be opened. It is tried again.",
-        );
-      default:
-        return refusal(
-          ["fileId"],
-          "scan_pending",
-          "This file is being scanned for viruses. Try again in a moment.",
-        );
-    }
-  }
+  const scanRefusal = scanRefusalFor;
 
   const missingCopy = (): ServiceRefusal =>
     refusal(["files"], "internal_error", "The file's stored copy can't be read.");
@@ -1013,6 +1052,7 @@ export function fileOperations(
             scans === undefined ? undefined : { bytes: f.size, scanLimit: scans.maxBytes },
           ),
           scanQueued: scanning && stored?.nextAttemptAt !== null,
+          scanStalled: scanStalled(scanning, stored),
         });
       }),
     );
@@ -1782,6 +1822,9 @@ export function fileOperations(
       const remember = async (what: Uint8Array | "none" | "timeout"): Promise<void> => {
         const still = await store.readContent(organizationId, file.sha256, file.size, 0);
         if (still === undefined) return;
+        // Not when the disk is down to the uploads' reserve (S-079b): it is made again later.
+        const bytes = typeof what === "string" ? 0 : what.byteLength;
+        if (await store.lowOnSpace(bytes).catch(() => true)) return;
         await store.writeThumbnail(organizationId, file.sha256, size, what).catch(() => undefined);
       };
       const made = (async (): Promise<ServiceResult<{ readonly jpeg: Uint8Array }>> => {
@@ -1884,6 +1927,7 @@ export function fileOperations(
               // No row yet: the next pass queues it.
               scanQueued: scanning && stored?.nextAttemptAt !== null,
               ...listedHold(waiting.get(f.id), who.actor, mayDecide),
+              scanStalled: scanStalled(scanning, stored),
             });
           }),
         );
@@ -2129,12 +2173,14 @@ export function fileOperations(
           const file = await accessionFileById(tx, who.organizationId, accessionId, fileId);
           if (file === undefined) return unknownAccessionFile();
           // Only after the person may see the file: its scan (S-040, D-113).
+          const stored = await scanState(tx, who.organizationId, file.sha256);
           const unscanned = scanRefusal(
             shownScanState(
               scanning,
-              await scanState(tx, who.organizationId, file.sha256),
+              stored,
               scans === undefined ? undefined : { bytes: file.size, scanLimit: scans.maxBytes },
             ),
+            scanStalled(scanning, stored),
           );
           if (unscanned !== undefined) return unscanned;
           return { ok: true, value: { file, organizationId: who.organizationId } };
@@ -2337,10 +2383,15 @@ export function fileOperations(
               "No virus scanner is set up on this server, so a released file couldn't be scanned again.",
             );
           }
-          // A content no stored file names is never scanned again (the
-          // queue takes named contents only) and, once out of quarantine,
-          // is the purge's to delete: nothing to release. One larger than
+          // A content nothing stored names (no catalog file, deed scan,
+          // logo or other kind in stored_contents, S-111) is never scanned
+          // again (the queue takes named contents only) and, once out of
+          // quarantine, is the purge's to delete: nothing to release. One larger than
           // the scanner takes could never be found clean.
+          // Under the organization's file lock, as removing a file is: the
+          // last file naming the content can't go between this check and
+          // the release (S-084).
+          await lockOrganizationFiles(tx, who.organizationId);
           const size = await namedContentSize(tx, who.organizationId, sha256);
           if (size === undefined) {
             return refusal(["sha256"], "not_quarantined", "This file isn't quarantined.");

@@ -7,7 +7,7 @@
 // release; a stale screen, a file not quarantined, another organization's
 // content and a bad reason are refused; without a scanner nothing is
 // released. No real virus sample: the fake "finds" an invented marker.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -124,6 +124,14 @@ interface Quarantined {
   size: number;
   fileCount: number;
   files: { fileId: string; recordId: string; name: string }[];
+  deedScanCount: number;
+  deedScans: {
+    fileId: string;
+    accessionId: string;
+    accessionNumber: string | null;
+    name: string;
+  }[];
+  otherCount: number;
 }
 
 async function quarantined(to: Base = scanned.base, as = "root"): Promise<Quarantined[]> {
@@ -411,6 +419,19 @@ describe("releasing a false positive", () => {
       const r = await send(to, content(file), { as: "cataloger" });
       expect([r.status, r.json]).toEqual([409, { error: "scan_failed" }]);
     }
+    // The list says which server has nothing to scan it with (S-084): only
+    // there is asking again later no use.
+    for (const [to, stalled] of [
+      [plain.base, true],
+      [scanned.base, false],
+    ] as const) {
+      const list = await send(to, `/api/records/${asset}/files`, { as: "cataloger" });
+      expect(list.status, list.body.toString()).toBe(200);
+      const listed = (list.json.files as { id: string; scan: string; scanStalled: boolean }[]).find(
+        (f) => f.id === file,
+      );
+      expect([listed?.scan, listed?.scanStalled]).toEqual(["failed", stalled]);
+    }
     // Scanned again and clean: served by both.
     clamd.mode = "ok";
     const again = await send(scanned.base, "/api/system/file-scans/rescan", {
@@ -425,6 +446,11 @@ describe("releasing a false positive", () => {
     for (const to of [plain.base, scanned.base]) {
       expect((await send(to, content(file), { as: "cataloger" })).status).toBe(200);
     }
+    const after = await send(plain.base, `/api/records/${asset}/files`, { as: "cataloger" });
+    expect(
+      (after.json.files as { id: string; scanStalled: boolean }[]).find((f) => f.id === file)
+        ?.scanStalled,
+    ).toBe(false);
     clamd.mode = "detect";
   });
 
@@ -577,5 +603,72 @@ describe("releasing a false positive", () => {
     );
     // The manager does see the record's other history (the trail isn't simply empty).
     expect((r.json.entries as unknown[]).length).toBeGreaterThan(0);
+  });
+});
+
+describe("quarantined deed scans (S-111)", () => {
+  it("are listed by their accession and released like a catalog file", async () => {
+    clamd.mode = "detect";
+    const accessionId = randomUUID();
+    await w.db.execute(sql`
+      INSERT INTO public.accessions (organization_id, id, definition, number_key, created_by,
+        updated_by)
+      VALUES (${w.a}::uuid, ${accessionId}::uuid, ${JSON.stringify({
+        id: accessionId,
+        organizationId: w.a,
+        number: { type: "accession_number", value: "2026.111" },
+        receivedOn: "2026-03-14",
+        method: "gift",
+        deedStatus: "signed",
+        deedSignedOn: "2026-03-20",
+        records: [],
+      })}::jsonb, '2026.111', ${w.root}::uuid, ${w.root}::uuid)`);
+    const body = Buffer.concat([
+      Buffer.from("%PDF-1.7\n% an invented deed\n"),
+      Buffer.from(FAKE_VIRUS_MARKER),
+      Buffer.from("\n%%EOF\n"),
+    ]);
+    const made = await send(scanned.base, `/api/accessions/${accessionId}/files`, {
+      as: "root",
+      method: "POST",
+      body,
+      headers: {
+        "content-type": "application/pdf",
+        [FILE_NAME_HEADER]: encodeURIComponent("Invented deed, signed.pdf"),
+      },
+    });
+    expect(made.status, made.body.toString()).toBe(201);
+    const fileId = (made.json.file as { id: string }).id;
+    await scanned.service.scanQueuedFiles();
+    const sha256 = createHash("sha256").update(body).digest("hex");
+
+    // Listed, though no catalog file names it, by its accession and number.
+    const item = (await quarantined()).find((q) => q.sha256 === sha256);
+    expect(item).toMatchObject({
+      signature: FAKE_SIGNATURE,
+      size: body.length,
+      fileCount: 0,
+      files: [],
+      deedScanCount: 1,
+      deedScans: [
+        { fileId, accessionId, accessionNumber: "2026.111", name: "Invented deed, signed.pdf" },
+      ],
+      otherCount: 0,
+    });
+    // Not for anyone but system managers, as every quarantined file.
+    expect(
+      (await send(scanned.base, "/api/system/file-scans/quarantined", { as: "manager" })).status,
+    ).toBe(403);
+
+    // Released, as a catalog file is: logged, scanned again, no longer listed.
+    clamd.mode = "ok";
+    const done = await release({
+      sha256,
+      signature: FAKE_SIGNATURE,
+      reason: "The vendor confirmed a false positive in the deed scan.",
+    });
+    expect([done.status, done.json]).toEqual([200, { released: true }]);
+    expect((await events(sha256)).map((e) => e.kind)).toEqual(["infected", "released"]);
+    expect((await quarantined()).some((q) => q.sha256 === sha256)).toBe(false);
   });
 });

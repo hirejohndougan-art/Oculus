@@ -149,6 +149,12 @@ export interface ReadRecordReply {
   readonly state: WorkflowState;
   readonly can: RecordAbilities;
   readonly inherited: readonly InheritedValue[];
+  /**
+   * An imported unit its finding aid marked staff-only (`unit`), or one
+   * under such a unit (`above`), that nobody has confirmed reading yet
+   * (S-096b, D-188). Left out otherwise.
+   */
+  readonly staffOnlyImport?: { readonly unit: boolean; readonly above: boolean };
 }
 
 export interface ListedRecord {
@@ -567,10 +573,28 @@ const MOVES: Readonly<Record<WorkflowState, readonly WorkflowMove[]>> = {
   withdrawn: ["submit-for-review", "return-to-draft", "publish"],
 };
 
-/** The moves the person may be offered from `state`: edit moves need edit, the others publish. */
-export function offeredMoves(state: WorkflowState, can: RecordAbilities): readonly WorkflowMove[] {
-  return MOVES[state].filter((m) => (m === "publish" || m === "withdraw" ? can.publish : can.edit));
+/**
+ * The moves the person may be offered from `state`: edit moves need edit,
+ * the others publish. While the organization's approval step is on (T-035a,
+ * D-137; S-085b), Publish is offered only for a record that is ready for
+ * review, as core's `workflowMoves` allows it.
+ */
+export function offeredMoves(
+  state: WorkflowState,
+  can: RecordAbilities,
+  options: { readonly approvalRequired?: boolean } = {},
+): readonly WorkflowMove[] {
+  return MOVES[state].filter((m) => {
+    if (m === "publish" && options.approvalRequired === true && state !== "ready_for_review") {
+      return false;
+    }
+    return m === "publish" || m === "withdraw" ? can.publish : can.edit;
+  });
 }
+
+/** Said where Publish is left out because the approval step is on. */
+export const REVIEW_FIRST =
+  "This organization reviews records before they are published: send it for review first.";
 
 export const ACTION_LABELS: Readonly<Record<string, string>> = {
   save: "Saved",

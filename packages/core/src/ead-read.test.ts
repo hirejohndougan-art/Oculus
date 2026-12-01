@@ -292,3 +292,171 @@ describe("readEad: bytes", () => {
     expect(result.ok ? [] : result.issues.map((i) => i.code)).toEqual(["unsupported_encoding"]);
   });
 });
+
+// S-069a: later versions by their namespace, EAD 1.0, a wrong encoding
+// label, and EAD 2002's descgrp.
+describe("readEad: S-069a's follow-ups", () => {
+  it("refuses a later EAD by any namespace of the standard's keepers as unsupported, not as not EAD", () => {
+    for (const ns of [
+      "https://archivists.org/ns/ead/v4",
+      "http://ead.archivists.org/schema/4",
+      "https://www.loc.gov/ead/ead4",
+      "urn:ead-4",
+    ]) {
+      const result = readEad(EAD3_SAMPLE.replace("http://ead3.archivists.org/schema/", ns));
+      expect([ns, result.ok ? "ok" : result.issues[0]?.code]).toEqual([ns, "unsupported_version"]);
+    }
+    // Still not EAD: other standards, and a word that only ends in "ead".
+    for (const ns of ["urn:example", "http://www.loc.gov/mods/v3", "http://example.org/thread/5"]) {
+      expect([ns, codes(`<ead xmlns="${ns}"/>`)]).toEqual([ns, ["not_ead"]]);
+    }
+  });
+
+  it("says plainly when a UTF-8 file's first line claims UTF-16", () => {
+    for (const label of ["UTF-16", "utf-16le", "UTF-16BE"]) {
+      const xml = EAD2002_DTD_SAMPLE.replace('encoding="UTF-8"', `encoding="${label}"`);
+      const result = readEad(new TextEncoder().encode(xml));
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.issues.map((i) => i.code)).toEqual(["encoding_mismatch"]);
+        // The label is quoted once, as written, and nothing is claimed
+        // about what the file really is (review, W21).
+        expect(result.issues[0]?.message).toBe(
+          `The file's first line says it is in the "${label}" encoding, but it isn't saved that way. If it is saved as UTF-8 (most files are), change that label to encoding="UTF-8" in the first line; otherwise save the file again as UTF-8. Then try again.`,
+        );
+      }
+    }
+    // A file that really is UTF-16 is still read, with or without the label.
+    const real = EAD2002_DTD_SAMPLE.replace('encoding="UTF-8"', 'encoding="UTF-16"');
+    const utf16 = new Uint8Array(real.length * 2 + 2);
+    utf16.set([0xff, 0xfe]);
+    for (let i = 0; i < real.length; i += 1) {
+      utf16[2 + i * 2] = real.charCodeAt(i) & 0xff;
+      utf16[3 + i * 2] = real.charCodeAt(i) >> 8;
+    }
+    expect(read(utf16).findingAid.header.id).toBe("dtd-0002");
+    expect(read(utf16.subarray(2)).findingAid.header.id).toBe("dtd-0002");
+    // As text the label was never used: read as before.
+    expect(read(real).findingAid.header.id).toBe("dtd-0002");
+  });
+
+  it("warns that a file is EAD 1.0, by its DOCTYPE or by what only 1.0 has", () => {
+    const ead1 = (r: EadRead) => r.report.warnings.filter((w) => w.code === "ead_1_0");
+    const byDoctype = EAD2002_DTD_SAMPLE.replace(
+      '"+//ISBN 1-931666-00-8//DTD ead.dtd (Encoded Archival Description (EAD) Version 2002)//EN"',
+      '"-//Society of American Archivists//DTD ead.dtd (Encoded Archival Description (EAD) Version 1.0)//EN"',
+    );
+    expect(byDoctype).toContain("Version 1.0");
+    const first = read(byDoctype);
+    expect(ead1(first).map((w) => [w.path, w.code])).toEqual([["/ead", "ead_1_0"]]);
+    expect(ead1(first)[0]?.message).toContain("EAD version 1.0");
+    // Read by the 2002 rules all the same.
+    expect(first.report.version).toBe("ead2002");
+    expect(first.findingAid.archdesc.extents).toEqual([{ text: "4 boxes" }]);
+
+    // No DOCTYPE, but an admininfo wrapper only version 1.0 has: warned, and
+    // the wrapper listed as not kept.
+    const byElement = EAD2002_DTD_SAMPLE.replace(/<!DOCTYPE[^>]*>\n/, "").replace(
+      '<dsc type="combined">',
+      '<admininfo><acqinfo><p>Given by an invented donor.</p></acqinfo></admininfo><dsc type="combined">',
+    );
+    const second = read(byElement);
+    expect(ead1(second)).toHaveLength(1);
+    expect(second.report.unmapped).toContainEqual(
+      expect.objectContaining({ path: "/ead/archdesc[1]/admininfo[1]", code: "unmapped_element" }),
+    );
+
+    // The same inside a component, however deep (review, W21).
+    const inComponent = EAD2002_DTD_SAMPLE.replace(/<!DOCTYPE[^>]*>\n/, "").replace(
+      "<did><unittitle>Bulletins</unittitle></did>",
+      "<did><unittitle>Bulletins</unittitle></did><c><did><unittitle>Deeper</unittitle></did><admininfo><acqinfo><p>Given by an invented donor.</p></acqinfo></admininfo></c>",
+    );
+    expect(inComponent).toContain("<admininfo>");
+    expect(ead1(read(inComponent))).toHaveLength(1);
+
+    // EAD 2002 and EAD3 are never called 1.0.
+    expect(ead1(read(EAD2002_DTD_SAMPLE))).toEqual([]);
+    expect(ead1(read(EAD2002_SAMPLE))).toEqual([]);
+    expect(ead1(read(EAD3_SAMPLE))).toEqual([]);
+  });
+
+  it("reads the notes inside EAD 2002's descgrp as the unit's own, nested groups too", () => {
+    const xml = EAD2002_DTD_SAMPLE.replace(
+      '<dsc type="combined">',
+      `<descgrp type="admininfo">
+        <head>Administrative information</head>
+        <accessrestrict><head>Access</head><p>Open for research.</p></accessrestrict>
+        <descgrp>
+          <acqinfo><p>Given by an invented donor.</p></acqinfo>
+        </descgrp>
+        <controlaccess><subject>Invented churches</subject></controlaccess>
+      </descgrp>
+      <userestrict><p>Ask before publishing.</p></userestrict>
+      <dsc type="combined">`,
+    );
+    const { findingAid, report } = read(xml);
+    expect(findingAid.archdesc.notes).toEqual([
+      {
+        kind: "accessrestrict",
+        head: "Access",
+        paragraphs: ["Open for research."],
+        internal: false,
+      },
+      { kind: "acqinfo", paragraphs: ["Given by an invented donor."], internal: false },
+      { kind: "userestrict", paragraphs: ["Ask before publishing."], internal: false },
+    ]);
+    expect(findingAid.archdesc.accessPoints.map((a) => a.label)).toEqual(["Invented churches"]);
+    // Said: the grouping, its heading and its type aren't kept.
+    const at = (path: string) => report.unmapped.filter((n) => n.path === path).map((n) => n.code);
+    expect(at("/ead/archdesc[1]/descgrp[1]")).toEqual(["structure_flattened"]);
+    expect(at("/ead/archdesc[1]/descgrp[1]/head[1]")).toEqual(["unmapped_element"]);
+    expect(at("/ead/archdesc[1]/descgrp[1]/@type")).toEqual(["unmapped_attribute"]);
+  });
+
+  it("keeps a staff-only descgrp's notes staff-only and leaves out what can't carry the mark", () => {
+    const xml = EAD2002_DTD_SAMPLE.replace(
+      '<dsc type="combined">',
+      `<descgrp audience="internal">
+        <head>Staff notes heading</head>
+        <processinfo><p>Staff: the donor asked not to be named.</p></processinfo>
+        <descgrp><custodhist><p>Staff: bought at an invented sale.</p></custodhist></descgrp>
+        <controlaccess><persname>Staff Only Name</persname></controlaccess>
+      </descgrp>
+      <descgrp>
+        <appraisal audience="internal"><p>Staff: duplicates removed.</p></appraisal>
+        <arrangement><p>By year.</p></arrangement>
+      </descgrp>
+      <dsc type="combined">`,
+    );
+    const { findingAid, report } = read(xml);
+    expect(findingAid.archdesc.notes.map((n) => [n.kind, n.internal])).toEqual([
+      ["processinfo", true],
+      ["custodhist", true],
+      ["appraisal", true],
+      ["arrangement", false],
+    ]);
+    // Nothing staff-only is anywhere a public reader looks.
+    const open = JSON.stringify({
+      ...findingAid.archdesc,
+      notes: findingAid.archdesc.notes.filter((n) => !n.internal),
+    });
+    expect(open).not.toContain("Staff");
+    expect(findingAid.archdesc.accessPoints).toEqual([]);
+    expect(report.warnings).toContainEqual(
+      expect.objectContaining({
+        path: "/ead/archdesc[1]/descgrp[1]/controlaccess[1]",
+        code: "internal_left_out",
+      }),
+    );
+  });
+
+  it("doesn't read descgrp in EAD3, which has none", () => {
+    const xml = EAD3_SAMPLE.replace(
+      "</did>",
+      "</did><descgrp><acqinfo><p>Given.</p></acqinfo></descgrp>",
+    );
+    const { findingAid, report } = read(xml);
+    expect(findingAid.archdesc.notes.some((n) => n.paragraphs.includes("Given."))).toBe(false);
+    expect(report.unmapped.some((n) => n.path.endsWith("/descgrp[1]"))).toBe(true);
+  });
+});

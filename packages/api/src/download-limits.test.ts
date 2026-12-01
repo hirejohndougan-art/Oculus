@@ -4,7 +4,14 @@
 // a window is cut off and its source closed.
 import { PassThrough, Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { StreamCounter, WaitTimeout, releaseWhenAborted, within } from "./download-limits.js";
+import {
+  HungChecks,
+  StreamCounter,
+  WaitTimeout,
+  releaseWhenAbandoned,
+  releaseWhenAborted,
+  within,
+} from "./download-limits.js";
 
 describe("StreamCounter", () => {
   it("counts a stream against its keys while it is open, from when it is opened", async () => {
@@ -121,5 +128,82 @@ describe("within", () => {
     await expect(within(late, 10)).rejects.toBeInstanceOf(WaitTimeout);
     fail(new Error("late"));
     await new Promise((resolve) => setImmediate(resolve));
+  });
+});
+
+// S-101b: a request that ended freed its count at once while its lookup
+// went on, so a client that left and came back had no bound on its lookups.
+describe("releaseWhenAbandoned", () => {
+  const counted = () => {
+    let released = 0;
+    return {
+      release: () => {
+        released += 1;
+      },
+      get released() {
+        return released;
+      },
+    };
+  };
+
+  it("keeps the count of a request that ended until its lookup settles", () => {
+    const a = counted();
+    const gone = new AbortController();
+    const settled = releaseWhenAbandoned(gone.signal, a.release);
+    gone.abort();
+    expect(a.released).toBe(0);
+    settled();
+    expect(a.released).toBe(1);
+  });
+
+  it("frees at once when the request ends after the lookup settled", () => {
+    const a = counted();
+    const later = new AbortController();
+    const settled = releaseWhenAbandoned(later.signal, a.release);
+    settled();
+    // The request goes on (a reply is being sent): the count is the reply's.
+    expect(a.released).toBe(0);
+    later.abort();
+    expect(a.released).toBe(1);
+  });
+
+  it("handles a request already over, and never frees one that never ended", () => {
+    const a = counted();
+    const over = new AbortController();
+    over.abort();
+    const settled = releaseWhenAbandoned(over.signal, a.release);
+    expect(a.released).toBe(0);
+    settled();
+    expect(a.released).toBe(1);
+    const b = counted();
+    releaseWhenAbandoned(new AbortController().signal, b.release)();
+    expect(b.released).toBe(0);
+  });
+});
+
+describe("HungChecks", () => {
+  it("lets no new check start while the limit of given-up checks are still running", async () => {
+    const checks = new HungChecks(2);
+    const back: (() => void)[] = [];
+    const hung = (fail = false) =>
+      new Promise<void>((resolve, reject) => {
+        back.push(() => {
+          if (fail) reject(new Error("the mount came back with an error"));
+          else resolve();
+        });
+      });
+    expect(checks.free).toBe(true);
+    checks.gaveUp(hung());
+    expect(checks.free).toBe(true);
+    checks.gaveUp(hung(true));
+    expect(checks.free).toBe(false);
+    // One comes back, with an error: a check may start again.
+    back[1]?.();
+    await new Promise((r) => setImmediate(r));
+    expect(checks.free).toBe(true);
+    back[0]?.();
+    await new Promise((r) => setImmediate(r));
+    expect(checks.free).toBe(true);
+    expect(() => new HungChecks(0)).toThrow(RangeError);
   });
 });

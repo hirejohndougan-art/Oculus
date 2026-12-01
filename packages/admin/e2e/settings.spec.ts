@@ -3,7 +3,8 @@
 // settings from the sidebar, adds a site, sets and removes its password
 // (T-019d3), opens the templates and one
 // template's fields and its Dublin Core mapping (T-050e), the ID number
-// types and a new one (T-047a), the sign-in rules, and Publishing (S-085a).
+// types and a new one (T-047a), the sign-in rules, Publishing (S-085a) and
+// the time zone (T-034g).
 // Siteimprove Alfa's rules run on
 // each screen; no CSP refusal or script error may happen on the way.
 import { expect, test, type Page } from "@playwright/test";
@@ -97,6 +98,26 @@ test("a system manager adds a site and reads the templates and the sign-in rules
   await accessible(page, "System settings: Publishing, turning the review step on");
   await press(page, "Cancel");
   await expect(page.getByRole("button", { name: "Turn the review step on" })).toBeEnabled();
+
+  // Time zone (T-034g): the organization's zone and its day; a name that
+  // can't be one refused in the page; the question before a change.
+  // Cancelled: the other tests' records keep the day they were made with.
+  await press(page, "Time zone", "link");
+  await expect(page.getByText(/^The time zone is UTC\. Today is .+ there\.$/)).toBeVisible();
+  await accessible(page, "System settings: Time zone");
+  await page.getByLabel("New time zone").focus();
+  await page.keyboard.type("Chicago");
+  await press(page, "Change the time zone");
+  await expect(page.getByText(/Type a time zone as an area and a place/)).toBeVisible();
+  await accessible(page, "System settings: Time zone, a name refused");
+  await page.getByLabel("New time zone").fill("America/Chicago");
+  await press(page, "Change the time zone");
+  await expect(
+    page.getByRole("heading", { name: "Change the time zone to America/Chicago?" }),
+  ).toBeVisible();
+  await accessible(page, "System settings: Time zone, the question before a change");
+  await press(page, "Cancel");
+  await expect(page.getByRole("button", { name: "Change the time zone" })).toBeEnabled();
 
   expect(errors).toEqual([]);
 });

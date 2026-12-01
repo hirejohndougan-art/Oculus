@@ -83,12 +83,20 @@ export type ThemeColorRole = (typeof THEME_COLOR_ROLES)[number];
  * The fonts a theme may name: only fonts Oculus serves itself (D-073, each
  * listed with its license in a FONTS.json), so a public page never loads a
  * font from elsewhere (which would tell a font host who reads which page),
- * plus the reader's own system fonts. Bundling more fonts (T-081's starter
- * themes need some) adds them here with their files.
+ * plus the reader's own system fonts. The bundled ones (T-081b: the starter
+ * themes' fonts) are served to the public sites from `packages/api/fonts`;
+ * bundling another adds it here with its files.
  */
 export const THEME_FONTS = [
   "roboto",
   "open-sans",
+  "atkinson-hyperlegible",
+  "lora",
+  "nunito-sans",
+  "ibm-plex-sans",
+  "ibm-plex-mono",
+  "cormorant-garamond",
+  "inter",
   "system-sans",
   "system-serif",
   "system-mono",

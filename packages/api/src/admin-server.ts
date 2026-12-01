@@ -45,6 +45,9 @@
  * - the database carries the mark of a restore that didn't finish
  *   (S-094a, D-183; `restoreUnfinished`): sign-ins and reset links from the
  *   backup may still work in it;
+ * - `OCULUS_PUBLIC_DOWNLOADS_TOTAL` (S-101b: files being downloaded from the
+ *   public sites at once, whatever their address, default 64) isn't a whole
+ *   number from 1 to 4096;
  * - the virus scanner's settings (`OCULUS_CLAMD_*`, file-scanning.ts,
  *   S-040, D-113) are malformed. None set is fine: files are then
  *   `not_scanned` and served as before; in production that is logged as a
@@ -94,6 +97,7 @@ import {
 } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { ADMIN_ORIGIN_ENV, loadAdminFiles, type AdminFiles } from "./admin-files.js";
+import { EditorPasses } from "./editor-bar.js";
 import { startAlertNotices, type AlertNoticeRunner } from "./alert-notices.js";
 import { startCleanup } from "./cleanup-runner.js";
 import { scannerFromEnv } from "./file-scanning.js";
@@ -106,6 +110,7 @@ import {
   PUBLIC_POOL_SIZE,
   publicApiRoutes,
   publicDownloadsFromEnv,
+  publicDownloadsTotalFromEnv,
   ReadSlots,
   SlowReads,
 } from "./public-api.js";
@@ -439,6 +444,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   const publicDb = options.publicDb;
   const publicSites =
     publicDb === undefined ? [] : await checkPublicSites(options.db, publicDb, publicHosts);
+  // The edit bar (T-087a, D-166): this process's passes, only with public sites.
+  const editorPasses =
+    publicSites.length > 0 && adminOrigin !== undefined && adminOrigin !== ""
+      ? { passes: new EditorPasses(), adminOrigin: new URL(adminOrigin).origin }
+      : undefined;
   // One count of the public pool's connections for every public route (D-100, D-105).
   const publicSlots = new ReadSlots(PUBLIC_POOL_SIZE);
   // One per-client limit for the public record routes and the public pages
@@ -517,6 +527,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
 
   // Public downloads at once per client address (D-182): refused here when malformed.
   const publicDownloads = publicDownloadsFromEnv(env);
+  // And for every address together (S-101b).
+  const publicDownloadsTotal = publicDownloadsTotalFromEnv(env);
   const files = await fileStoreFromEnv(env);
   // Virus scanning (S-040, D-113): only with clamd set up.
   const scanning = scannerFromEnv(env);
@@ -575,6 +587,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             store: files,
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
           },
+          ...(editorPasses === undefined ? {} : { editor: editorPasses }),
+          // The sitemap's records (T-088c4a): the background count's, under its freshness rules.
+          ...(publicSubjects === undefined
+            ? {}
+            : { shownRecords: (origin: string) => publicSubjects.shownFor(origin) }),
         });
   const routes = [
     ...staffApiRoutes({
@@ -591,6 +608,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       },
       ...(updates === null ? {} : { updates: { manager: updates } }),
       ...(publicSubjects === undefined ? {} : { publicSubjects }),
+      ...(editorPasses === undefined
+        ? {}
+        : { editor: { passes: editorPasses.passes, sites: publicSites } }),
     }),
     ...signInRoutes({
       db: options.db,
@@ -622,7 +642,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           files: {
             store: files,
             // Downloads at once per client address (D-182).
-            ...(publicDownloads === undefined ? {} : { downloads: { perClient: publicDownloads } }),
+            ...(publicDownloads === undefined && publicDownloadsTotal === undefined
+              ? {}
+              : {
+                  downloads: {
+                    ...(publicDownloads === undefined ? {} : { perClient: publicDownloads }),
+                    ...(publicDownloadsTotal === undefined ? {} : { total: publicDownloadsTotal }),
+                  },
+                }),
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),
             // The IIIF Image API (T-058c3, D-136): a decoder of the public
             // side's own, with thumbnails; stopped with the server.
@@ -729,7 +756,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         origin: site.origin,
         siteName: site.siteName ?? "",
       })),
-      ...(pages === undefined ? {} : { notFoundPage: pages.notFoundPage }),
+      ...(pages === undefined
+        ? {}
+        : { notFoundPage: pages.notFoundPage, pageBody: pages.pageBody }),
       ...(pages?.gate === undefined ? {} : { publicGate: pages.gate }),
       // Stopped before the server's close finishes: the public counts and
       // the scans running now (S-040 review L5).

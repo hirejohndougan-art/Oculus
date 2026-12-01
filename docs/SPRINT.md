@@ -31,6 +31,14 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 **Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
 
+## John's answers (2026-11-30 22:50 CT)
+
+All recommended answers: **Q-15** keep logging every unlock; **Q-16** B, restricted, as narrowed by **S-124** A: only people who may edit every record a loan names read its valuation, insurance, lender or borrower and terms (Donor relations doesn't); **S-125** A, a closed loan follows its record's site; **S-126** A, "kept", "renewed", "returned"; **Q-17** A, only records and their files wait for approval; **Q-18** A, as built; **Q-19** as built; **Q-20** A, every file removal waits. All marked `[x]` in ROADMAP.md; nothing to rebuild.
+
+## John's answers (2026-11-30 22:15 CT)
+
+- **The attorney approved, as written:** the nine starter deed templates including S-087's seven points (S-087 marked `[x]`), the legal pages draft (docs/LEGAL_PAGES.md, T-088d2), and the online deed form's e-signature wording (T-067). No wording changes. Starters still ship as draft for other organizations; the Society approves its own copies in its install. New task T-102: offer the approved legal-page wording in the Pages tab. Reserved: T-102.
+
 ## John's answers (2026-11-30 17:43 CT)
 
 - **Q-14: A.** Keep OAI-PMH's "deleted" listing for once-public records (as built). Q-14 marked `[x]`.
@@ -123,7 +131,7 @@ Take built branches **one at a time**, in dependency order (a branch before anyt
 
 
 1. **Claim the review** on its ROADMAP line: `Reviewing (W3, <date time>)`. Commit "Review claim <id> (W3)" and push main; on rejection pull and pick another.
-2. Pull main and merge it into `integrate-<id>`. **Renumber** the branch's migrations and decision entries above main's highest if needed, and fix every reference. Since S-065 merged (W17, 2026-11-30): a migration that changes an existing table (`ALTER TABLE … ADD/DROP/ALTER/RENAME`, `UPDATE`, `DELETE FROM`) must also be named in `COVERED` in `packages/db/src/migrate-upgrade.test.ts`, with rows in that test's seed for what it changes, or the gate fails there (D-122).
+2. Pull main and merge it into `integrate-<id>`. **Renumber** the branch's migrations and decision entries above main's highest if needed, and fix every reference. Since S-065 merged (W17, 2026-11-30): a migration that changes an existing table (`ALTER TABLE … ADD/DROP/ALTER/RENAME`, `UPDATE`, `DELETE FROM`) must also be named in `COVERED` in `packages/db/src/migrate-upgrade.test.ts`, with rows in that test's seed for what it changes, or the gate fails there (D-122). Since S-080 merged (F5, 2026-11-30): **every branch with a migration runs `npm run db:fingerprints` after the merge and renumbering, and commits `packages/db/src/catalog-fingerprints.ts`** (what the catalog is after each migration, which first-time setup compares a migrated database with, D-190); a conflict in that file is settled by running the command again, never by hand, and the gate fails in `catalog-fingerprint.test.ts`, naming the command, until it is done.
 3. **Independent review:** start a separate subagent that has not seen the work, give it only `git diff main...integrate-<id>`, the task line and AUTOPILOT.md step i's instruction. For branches whose notes say they had reviews before, still review what changed since.
 4. **Bug check:** read the change and its least-tested paths for wrong results, crashes, broken edge cases, data loss, concurrency problems and accessibility failures in anything a person sees. Write a test that fails for each real bug, then fix it.
 5. **Security check:** check the change against OWASP ASVS and the plan's Security risk: auth and permission checks, input handling, escaping, file paths, outbound requests, tokens, and above all private data reaching public output. Each real hole gets a test that tries the attack, then the fix.
@@ -152,6 +160,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-195 | S3 | S-116 (decision on the desktop's IIIF cross-origin answers and shared localhost cookies) |
 | Q-16 | W24 | Who reads a loan's valuation, insurance and lender (for John; used, on main) |
 | D-191, T-076a and T-076b | W24 | T-076a (the loans routes; D-191 used, on autopilot/T-076a; T-076b the screens) |
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
@@ -242,6 +251,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0119 (was 0070) | W12 | T-018b's review: main reached 0117 before T-018b merged, so its loans migration moves above main's highest and every reservation. Used: on main as `0119_loans.sql`. Branches built on autopilot/T-018b (T-066a and what follows it) still name `0070_loans.sql`: merging main renames it |
 | S-085, S-086 | W13 (second session) | T-035a's review: the approval step in the admin (S-085, filed on integrate-T-035a); T-035b1's review's follow-ups (S-086) |
 | S-089 | W19 | T-058c3's review: the IIIF routes' follow-ups (cancelling decodes, remembering failures, tiles' own rate bucket and caching) |
+| Q-19, S-120 | W19 | Q-19: who sees a site's theme-settings lines in the audit trail (S-073's review); S-120: the lost-key reset checks that Oculus isn't running (S-034g's review) |
 | migration 0128 (was 0083) | W19 | S-073's review: main has passed 0083, so its migration moves above main's highest and every reservation |
 | S-090 | W16 | T-069g's review: the paper deed form's follow-ups (the organization's signature on paper, a tagged PDF, fonts for other scripts) |
 | S-087 | W11 | T-069b's review: points in the starter deed wording for the attorney's review (needs John) |
@@ -275,7 +285,16 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0149 | W8 | S-097c: an EAD import's original removed by a system manager (the row stays) |
 | D-193 | W8 | S-086b2c: which other writes the approval step holds (John to confirm) |
 | migration 0148 | W18 | S-086b2b (used, on autopilot/S-086b2b) |
-| migrations 0200 to 0229 | MT1 | Stage 2b: new numbers for old branches' migrations that must move above main's highest as MT1 merges them (0200: S-074's 0088; 0201: S-075's 0090). MT2's renumbering counts up from 0150 |
+| migrations 0200 to 0229 | MT1 | Stage 2b: new numbers for old branches' migrations that must move above main's highest as MT1 merges them (0200: S-074's 0088; 0201: S-075's 0090; 0202: S-067's 0150, which MT2's train had used). MT2's renumbering counts up from 0150 |
+| migrations 0203 to 0209 | MT1 (from its 0200 to 0229 block) | The deed template and deed form chains as MT1 carries them over: T-069c's 0084, T-069f's 0085, T-067b's 0089, T-067c2c1/c2c2's 0097, T-067d1/d2's 0099, in that order |
+| S-119 | W22 | U-012a: a command that reseals two-step secrets under a new secret key (filed) |
+| D-195 | S1 | T-001b: the recheck of TypeScript 7 and Vite 8 (a short decision note) |
+| D-196, S-123 to S-130, Q-21 to Q-23 | S5 | T-076b (D-196 the loans screens; S-123 to S-130 follow-ups and (needs John) questions filed from it; S-090 uses no new number: it amends D-143) |
+| migration 0250, D-196, D-197, S-121, S-122 | S7 | S-069b2 and S-097b (D-196: the EAD import job's all-or-nothing rule; 0250: its job table; D-197, S-121, S-122 spare, released if unused) |
+| D-198, D-199, S-131 to S-136, T-103, Q-24 | S4 | S-076 (D-198: which accession screens are kept) and T-073c3b (D-199); S-131 to S-136 follow-ups, T-103 and Q-24 only if a question for John comes up (released if unused) |
+| migration 0251, D-200, D-201, S-137, S-138, Q-25 | O2 | S-112 (0251 and D-200: held file changes in the audit trail, holds closed with their record; S-137 a follow-up if one is needed) and S-088b (D-201 or an amendment of D-126; S-138 and Q-25: the settings check's group and file-system question for John) |
+| migration 0252, D-202, S-139, S-140 | O1 | U-004 (0252: the CHECKs on `users` and `site_passwords` widened for Argon2id; D-202 the Argon2id decision; S-139 and S-140 follow-ups or a (needs John) question, released if unused) |
+| D-205, S-141, S-142 | O1 | S-102 (D-205: setup's checks of named roles' grants, in one locked transaction; S-141 and S-142 follow-ups or a (needs John) question, released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
@@ -313,6 +332,9 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | migration 0112, D-176, T-088j1 to T-088j4 | W8 | T-088j (0112 and D-176 used, on autopilot/T-088j1) |
 | migration 0114 | W8 | T-088j2 (used, on autopilot/T-088j2) |
 | migration 0195 (0151 released, unused: MT2 counts up from 0150) | W18 | S-071b: an organization's EAD settings and their change log (used, on autopilot/S-071b) |
-| migrations 0150 to 0189 | MT2 | The Phase 4 chain as the train merges it: each branch's migration is renumbered above main's highest when its batch is built (0150 to 0155 used by train-MT2-1, 0156 to 0159 by train-MT2-2; the branches' old numbers 0086 to 0116 are free). Unused ones are released when MT2 stops. |
+| migrations 0150 to 0189 | MT2 | The Phase 4 chain as the train merges it: each branch's migration is renumbered above main's highest when its batch is built (0150 to 0155 used by train-MT2-1, 0156 to 0159 by train-MT2-2; from train-MT2-3 on MT2 counts up from 0230, see the next row; the branches' old numbers 0086 to 0116 are free). Unused ones are released when MT2 stops. |
+| migrations 0230 to 0249 | MT2 | The rest of the Phase 4 chain, above MT1's block: site media's migration rewrites the file jobs' views and must run after S-075's 0201, and the chain's later files build on it (0230 to 0232 used by train-MT2-3: built as 0102, 0103, 0107; 0233 to 0235 by train-MT2-4; 0236 to 0238 by train-MT2-5). 0160 to 0189 are released, unused. |
 | S-118 | W18 | S-103c's follow-up: a public ID number type more published records carry than can be listed, confirmed by count (used, on autopilot/S-118) |
-| S-117 | W18 | S-113's follow-up: the header styles `plain` and `sidebar` |
+| S-117 | W18 | S-113's follow-up: the header styles `plain` and `sidebar` (S2 builds it, no number needed) |
+| S-112, Q-20 | F3 | S-082's follow-ups (S-112, filed again 2026-12-01: its line was lost when the train merged integrate-S-082) and its question for John (Q-20) |
+| D-203 | S2 | T-088g2: the popup's cookie (used, on autopilot/T-088g2) |

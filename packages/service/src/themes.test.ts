@@ -19,6 +19,7 @@ import {
   grantPublicReaderRole,
   grantWriterRole,
   insertOrganization,
+  insertSiteLogo,
   insertTemplateVersion,
   migrate,
   openDatabase,
@@ -747,6 +748,8 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
       theme: null,
       menus: null,
       pages: null,
+      headerFooter: null,
+      fieldDisplay: null,
     });
     const first = ok(
       await service.saveSiteThemeDraft(
@@ -792,6 +795,8 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
       theme: null,
       menus: null,
       pages: null,
+      headerFooter: null,
+      fieldDisplay: null,
     });
     expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
       "nothing_to_publish",
@@ -997,7 +1002,12 @@ describe("a site's menus (T-084c, D-159)", () => {
         { label: "The lantern", link: { type: "record", recordId: lantern } },
         { label: "Maps", link: { type: "search", query: "maps" } },
       ],
-      footer: [{ label: "Visit us", link: { type: "url", url: "https://example.org/visit" } }],
+      footer: [
+        {
+          label: "Visit us",
+          link: { type: "url", url: "https://museum.invented-county.org/visit" },
+        },
+      ],
     };
     const draft = ok(
       await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }),
@@ -1223,14 +1233,71 @@ describe("a site's own pages (T-084d1, D-161)", () => {
             type: "links",
             items: [{ label: "Nobody's", link: { type: "record", recordId: newRecordId() } }],
           },
+          // The collection blocks' records are checked the same way (T-085a).
+          { type: "featured", recordId: theirs, description: "Not ours" },
+          { type: "items", recordId: newRecordId(), count: 6 },
+          { type: "tree", recordId: theirs },
+          { type: "search" },
+          { type: "recent", count: 3 },
+          // And the theme blocks' (T-086a).
+          { type: "filmstrip", frames: [{ recordId: theirs }] },
+          { type: "postcard", recordId: newRecordId(), description: "Nobody's" },
+          { type: "decades" },
+          // And a map's places (T-086b1).
+          { type: "map", places: [{ recordId: theirs }] },
         ]),
       ],
     });
     expect(missing.ok ? [] : missing.issues.map((i) => [i.code, i.path])).toEqual([
       ["unknown_record", ["pages", "pages", 0, "blocks", 0, "recordId"]],
       ["unknown_record", ["pages", "pages", 0, "blocks", 1, "items", 0, "link", "recordId"]],
+      ["unknown_record", ["pages", "pages", 0, "blocks", 2, "recordId"]],
+      ["unknown_record", ["pages", "pages", 0, "blocks", 3, "recordId"]],
+      ["unknown_record", ["pages", "pages", 0, "blocks", 4, "recordId"]],
+      ["unknown_record", ["pages", "pages", 0, "blocks", 7, "frames", 0, "recordId"]],
+      ["unknown_record", ["pages", "pages", 0, "blocks", 8, "recordId"]],
+      ["unknown_record", ["pages", "pages", 0, "blocks", 10, "places", 0, "recordId"]],
     ]);
     expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages).toBeNull();
+  });
+
+  it("check the records global blocks use as a page's, naming the global block (T-088f1)", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const theirs = await recordIn(other);
+    const global = "7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
+    const save = (pages: unknown) =>
+      service.saveSitePagesDraft(as_(w, w.manager), w.site, pages, { expectedVersion: 0 });
+    const missing = await save({
+      pages: [about([{ type: "global", globalId: global }])],
+      globals: [
+        {
+          id: global,
+          name: "Invented notice",
+          blocks: [{ type: "image", recordId: theirs, description: "Not ours" }],
+        },
+      ],
+    });
+    expect(missing.ok ? [] : missing.issues.map((i) => [i.code, i.path])).toEqual([
+      ["unknown_record", ["pages", "globals", 0, "blocks", 0, "recordId"]],
+    ]);
+    expect(codes(await save({ pages: [about([{ type: "global", globalId: global }])] }))).toEqual([
+      "unknown_global",
+    ]);
+    const saved = ok(
+      await save({
+        pages: [about([{ type: "global", globalId: global }])],
+        globals: [
+          {
+            id: global,
+            name: "Invented notice",
+            blocks: [{ type: "text", paragraphs: ["An invented notice."] }],
+          },
+        ],
+      }),
+    );
+    expect(saved.pages.globals?.[0]?.name).toBe("Invented notice");
   });
 
   it("let the menus link to a page that exists (in the draft or live), and keep it so at publish", async () => {
@@ -1295,5 +1362,599 @@ describe("a site's own pages (T-084d1, D-161)", () => {
         ),
       ).toEqual(["unknown_site"]);
     }
+  });
+
+  // T-083, D-027, D-162: the accessibility check at publish.
+  it("refuse to publish an image whose description says nothing, keeping the draft", async () => {
+    await ready();
+    const w = await world();
+    const lamp = await recordIn(w);
+    const bad = {
+      pages: [about([{ type: "image", recordId: lamp, description: "IMG_2041.jpg" }])],
+    };
+    ok(await service.saveSitePagesDraft(as_(w, w.manager), w.site, bad, { expectedVersion: 0 }));
+    const refused = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(refused.ok).toBe(false);
+    expect(refused.ok ? [] : refused.issues).toEqual([
+      expect.objectContaining({
+        code: "image_description_unhelpful",
+        path: ["pages", 0, "blocks", 0, "description"],
+      }),
+    ]);
+    // Confirming can't publish past a serious finding.
+    const confirm = [{ code: "image_description_unhelpful", key: `pages/${about().id}/blocks/0` }];
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm }))).toEqual([
+      "image_description_unhelpful",
+    ]);
+    // Nothing went live, and the draft is still there to fix.
+    expect(ok(await service.readSitePages(as_(w, w.manager), w.site)).version).toBe(0);
+    const draft = ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages;
+    expect(draft?.version).toBe(1);
+    const good = {
+      pages: [about([{ type: "image", recordId: lamp, description: "A brass reading lamp" }])],
+    };
+    ok(await service.saveSitePagesDraft(as_(w, w.manager), w.site, good, { expectedVersion: 1 }));
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
+      published: ["pages"],
+    });
+  });
+
+  it("refuse to publish a link with nothing to read, in the menus too", async () => {
+    await ready();
+    const w = await world();
+    const menus = { main: [{ label: "→", link: { type: "home" } }], footer: [] };
+    ok(await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }));
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
+      "link_no_name",
+    ]);
+    expect(ok(await service.readSiteMenus(as_(w, w.manager), w.site)).version).toBe(0);
+  });
+
+  it("hold back on warnings until exactly the warnings shown are confirmed", async () => {
+    await ready();
+    const w = await world();
+    const menus = {
+      main: [{ label: "Click here", link: { type: "home" } }],
+      footer: [{ label: "Our old site", link: { type: "url", url: "http://192.168.1.4/" } }],
+    };
+    ok(await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }));
+    const first = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    const issues = first.ok ? [] : first.issues;
+    expect(issues.map((i) => [i.code, ...i.path])).toEqual([
+      ["needs_confirmation", "confirm", "link_text_vague", "menus/main/0"],
+      ["needs_confirmation", "confirm", "link_may_be_broken", "menus/footer/0"],
+    ]);
+    expect(issues[0]?.message).toContain("Main menu, link 1");
+    const both = [
+      { code: "link_text_vague", key: "menus/main/0" },
+      { code: "link_may_be_broken", key: "menus/footer/0" },
+    ];
+    // Only some of them, one that isn't there, or a malformed list: not yet.
+    for (const confirm of [both.slice(0, 1), [...both, { code: "x", key: "y" }]]) {
+      expect(
+        codes(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm })),
+      ).toEqual(["needs_confirmation", "needs_confirmation"]);
+    }
+    for (const confirm of [
+      "yes",
+      [{ code: "link_text_vague" }],
+      [{ ...both[0], extra: 1 }],
+      [{ code: 1, key: "menus/main/0" }],
+    ]) {
+      expect(
+        codes(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm })),
+      ).toEqual(["invalid_option"]);
+    }
+    expect(ok(await service.readSiteMenus(as_(w, w.manager), w.site)).version).toBe(0);
+    expect(
+      ok(
+        await service.publishSiteDesign(as_(w, w.manager), w.site, {
+          confirm: [...both].reverse(),
+        }),
+      ),
+    ).toEqual({ published: ["menus"] });
+    expect(ok(await service.readSiteMenus(as_(w, w.manager), w.site)).version).toBe(1);
+  });
+
+  it("check the whole design as it will be live, not only the parts in the draft", async () => {
+    await ready();
+    const w = await world();
+    const menus = { main: [{ label: "Read more", link: { type: "home" } }], footer: [] };
+    ok(await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }));
+    const confirm = [{ code: "link_text_vague", key: "menus/main/0" }];
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm }));
+    // A later draft of the pages alone still meets the live menu's warning.
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [about([{ type: "text", paragraphs: ["An invented archive."] }])] },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
+      "needs_confirmation",
+    ]);
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm }))).toEqual({
+      published: ["pages"],
+    });
+  });
+
+  it("refuse to publish while the live logo's description says nothing", async () => {
+    await ready();
+    const w = await world();
+    await insertSiteLogo(s.owner, {
+      organizationId: w.org,
+      siteId: w.site,
+      id: newRecordId(),
+      sha256: "a".repeat(64),
+      size: 100,
+      mediaType: "image/png",
+      width: 10,
+      height: 10,
+      description: "logo.png",
+      setBy: actorOf(w.root),
+      version: 1,
+    });
+    const menus = { main: [{ label: "Home", link: { type: "home" } }], footer: [] };
+    ok(await service.saveSiteMenusDraft(as_(w, w.manager), w.site, menus, { expectedVersion: 0 }));
+    const refused = await service.publishSiteDesign(as_(w, w.manager), w.site);
+    expect(refused.ok ? [] : refused.issues.map((i) => [i.code, ...i.path])).toEqual([
+      ["image_description_unhelpful", "logo", "description"],
+    ]);
+    await s.owner.execute(sql`
+      UPDATE public.site_logos SET description = 'Invented County Historical Society',
+        version = version + 1
+      WHERE site_id = ${w.site}::uuid`);
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
+      published: ["menus"],
+    });
+  });
+});
+
+describe("a site's header and footer (T-084f1, D-161)", () => {
+  const PAGE = "0b6e4a8e-6f1d-4c3a-9b2e-1d5f7a9c3e21";
+
+  it("are a draft until published, then live; their page links must find a page", async () => {
+    await ready();
+    const w = await world();
+    expect(ok(await service.readSiteHeaderFooter(as_(w, w.manager), w.site))).toEqual({
+      headerFooter: { header: { blocks: [] }, footer: { blocks: [] } },
+      version: 0,
+    });
+    const document = {
+      header: { blocks: [{ type: "text", paragraphs: ["Since 1909"] }] },
+      footer: {
+        blocks: [
+          {
+            type: "links",
+            items: [{ label: "About", link: { type: "page", pageId: PAGE } }],
+          },
+        ],
+      },
+    };
+    expect(
+      codes(
+        await service.saveSiteHeaderFooterDraft(as_(w, w.manager), w.site, document, {
+          expectedVersion: 0,
+        }),
+      ),
+    ).toEqual(["unknown_page"]);
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [{ id: PAGE, title: "About", address: "/about", blocks: [] }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const draft = ok(
+      await service.saveSiteHeaderFooterDraft(as_(w, w.manager), w.site, document, {
+        expectedVersion: 0,
+      }),
+    );
+    expect([draft.version, draft.basedOn]).toEqual([1, 0]);
+    expect(
+      ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).headerFooter?.headerFooter,
+    ).toEqual(draft.headerFooter);
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site)).published).toEqual([
+      "header_footer",
+      "pages",
+    ]);
+    const live = ok(await service.readSiteHeaderFooter(as_(w, w.manager), w.site));
+    expect([live.version, live.headerFooter]).toEqual([1, draft.headerFooter]);
+    // Taking the page off while the footer links to it is refused at publish.
+    ok(
+      await service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        { pages: [] },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
+      "unknown_page",
+    ]);
+  });
+
+  it("refuse images, other organizations' records, and anyone but the site's managers", async () => {
+    await ready();
+    const w = await world();
+    const save = (user: UserId, site: SiteId, document: unknown) =>
+      service.saveSiteHeaderFooterDraft(as_(w, user), site, document, { expectedVersion: 0 });
+    expect(
+      codes(
+        await save(w.manager, w.site, {
+          header: { blocks: [{ type: "image", recordId: newRecordId(), description: "x" }] },
+        }),
+      ),
+    ).toEqual(["not_here"]);
+    expect(
+      codes(
+        await save(w.manager, w.site, {
+          footer: {
+            blocks: [
+              {
+                type: "links",
+                items: [{ label: "x", link: { type: "record", recordId: newRecordId() } }],
+              },
+            ],
+          },
+        }),
+      ),
+    ).toEqual(["unknown_record"]);
+    for (const [user, site] of [
+      [w.cataloger, w.site],
+      [w.manager, w.otherSite],
+      [w.manager, newSiteId()],
+    ] as const) {
+      expect(codes(await service.readSiteHeaderFooter(as_(w, user), site))).toEqual([
+        "unknown_site",
+      ]);
+      expect(codes(await save(user, site, {}))).toEqual(["unknown_site"]);
+    }
+  });
+});
+
+describe("the fields a site hides (T-082a, D-164, D-026)", () => {
+  const field = (key: string, visibility: "public" | "staff" = "public") => ({
+    key,
+    label: `The ${key}`,
+    kind: key === "rights" ? "rights" : "text",
+    required: false,
+    repeatable: false,
+    visibility,
+    inherited: false,
+  });
+  async function templateIn(w: World, makerVisibility: "public" | "staff" = "public") {
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-item",
+        organizationId: w.org,
+        label: "Invented item",
+        appliesTo: ["object"],
+        fields: [
+          field("description"),
+          field("maker", makerVisibility),
+          field("rights"),
+          field("valuation", "staff"),
+        ],
+      }),
+    );
+  }
+
+  it("list the organization's templates with their public fields, and nothing hidden at first", async () => {
+    await ready();
+    const w = await world();
+    await templateIn(w);
+    const read = ok(await service.readSiteFieldDisplay(as_(w, w.manager), w.site));
+    expect(read.display).toEqual({ hidden: {} });
+    expect(read.version).toBe(0);
+    expect(read.templates).toEqual([
+      {
+        key: "t-item",
+        label: "Invented item",
+        fields: [
+          { key: "description", label: "The description", hideable: true },
+          { key: "maker", label: "The maker", hideable: true },
+          { key: "rights", label: "The rights", hideable: false },
+        ],
+      },
+    ]);
+  });
+
+  it("are a draft until published, then live and versioned, published with the rest", async () => {
+    await ready();
+    const w = await world();
+    await templateIn(w);
+    const draft = ok(
+      await service.saveSiteFieldDisplayDraft(
+        as_(w, w.manager),
+        w.site,
+        { hidden: { "t-item": ["maker", "description"] } },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(draft).toMatchObject({
+      display: { hidden: { "t-item": ["description", "maker"] } },
+      version: 1,
+      basedOn: 0,
+    });
+    expect(ok(await service.readSiteFieldDisplay(as_(w, w.manager), w.site)).version).toBe(0);
+    const read = ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site));
+    expect(read.fieldDisplay?.display).toEqual(draft.display);
+    expect(
+      codes(
+        await service.saveSiteFieldDisplayDraft(
+          as_(w, w.manager),
+          w.site,
+          { hidden: {} },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
+      published: ["page_templates"],
+    });
+    const live = ok(await service.readSiteFieldDisplay(as_(w, w.manager), w.site));
+    expect(live.version).toBe(1);
+    expect(live.display).toEqual(draft.display);
+    expect(
+      ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).fieldDisplay,
+    ).toBeNull();
+    // The other site of the organization hides nothing.
+    expect(ok(await service.readSiteFieldDisplay(as_(w, w.root), w.otherSite)).display).toEqual({
+      hidden: {},
+    });
+    // Showing everything again is the next version.
+    ok(
+      await service.saveSiteFieldDisplayDraft(
+        as_(w, w.manager),
+        w.site,
+        { hidden: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    expect(ok(await service.readSiteFieldDisplay(as_(w, w.manager), w.site))).toMatchObject({
+      display: { hidden: {} },
+      version: 2,
+    });
+  });
+
+  it("refuse staff fields, the rights statement, and other organizations' templates, and store nothing", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    await templateIn(w);
+    const save = (hidden: unknown) =>
+      service.saveSiteFieldDisplayDraft(as_(w, w.manager), w.site, hidden, { expectedVersion: 0 });
+    expect(codes(await save({ hidden: { "t-item": ["valuation"] } }))).toEqual(["staff_field"]);
+    expect(codes(await save({ hidden: { "t-item": ["rights"] } }))).toEqual([
+      "rights_always_shown",
+    ]);
+    expect(codes(await save({ hidden: { "t-item": ["nothing"] } }))).toEqual(["unknown_field"]);
+    // Another organization's template answers exactly as a missing one.
+    await templateIn(other);
+    const theirs = await service.saveSiteFieldDisplayDraft(
+      as_(other, other.manager),
+      other.site,
+      { hidden: { "t-item": ["maker"] } },
+      { expectedVersion: 0 },
+    );
+    expect(theirs.ok).toBe(true);
+    const w2 = await world();
+    expect(
+      codes(
+        await service.saveSiteFieldDisplayDraft(
+          as_(w2, w2.manager),
+          w2.site,
+          { hidden: { "t-item": ["maker"] } },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["unknown_template"]);
+    expect(codes(await save({ shown: { "t-item": ["valuation"] } }))).toEqual(["unknown_key"]);
+    const paths = await save({ hidden: { "t-item": ["maker", "valuation"] } });
+    expect(paths.ok ? [] : paths.issues.map((i) => i.path)).toEqual([
+      ["display", "hidden", "t-item", 1],
+    ]);
+    expect(
+      ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).fieldDisplay,
+    ).toBeNull();
+  });
+
+  it("drop at publish what no longer applies, and refuse to publish over a live change", async () => {
+    await ready();
+    const w = await world();
+    await templateIn(w);
+    ok(
+      await service.saveSiteFieldDisplayDraft(
+        as_(w, w.manager),
+        w.site,
+        { hidden: { "t-item": ["description", "maker"] } },
+        { expectedVersion: 0 },
+      ),
+    );
+    // The maker field is made staff meanwhile: hiding it would change nothing.
+    await templateIn(w, "staff");
+    ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
+    expect(ok(await service.readSiteFieldDisplay(as_(w, w.manager), w.site)).display).toEqual({
+      hidden: { "t-item": ["description"] },
+    });
+    ok(
+      await service.saveSiteFieldDisplayDraft(
+        as_(w, w.manager),
+        w.site,
+        { hidden: {} },
+        { expectedVersion: 0 },
+      ),
+    );
+    await s.owner.execute(sql`
+      UPDATE public.site_field_displays SET document = '{"hidden":{}}'::jsonb,
+        version = version + 1, changed_at = clock_timestamp()
+      WHERE site_id = ${w.site}::uuid`);
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
+      "published_changed",
+    ]);
+    await expect(
+      s.owner.execute(sql`
+        UPDATE public.site_field_displays SET version = version + 2, changed_at = clock_timestamp()
+        WHERE site_id = ${w.site}::uuid`),
+    ).rejects.toMatchObject({ constraint: "site_field_displays_version" });
+    // A stored document core refuses is never used as it is.
+    await s.owner.execute(sql`
+      UPDATE public.site_field_displays SET document = '{"hidden":{"t-item":"maker"}}'::jsonb,
+        version = version + 1, changed_at = clock_timestamp()
+      WHERE site_id = ${w.site}::uuid`);
+    expect(codes(await service.readSiteFieldDisplay(as_(w, w.manager), w.site))).toEqual([
+      "unreadable_field_display",
+    ]);
+  });
+
+  it("are for the site's managers only; another site, another organization's and none answer alike", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    for (const [user, site] of [
+      [w.cataloger, w.site],
+      [w.manager, w.otherSite],
+      [w.manager, other.site],
+      [w.manager, newSiteId()],
+    ] as const) {
+      expect(codes(await service.readSiteFieldDisplay(as_(w, user), site))).toEqual([
+        "unknown_site",
+      ]);
+      expect(
+        codes(
+          await service.saveSiteFieldDisplayDraft(
+            as_(w, user),
+            site,
+            { hidden: {} },
+            { expectedVersion: 0 },
+          ),
+        ),
+      ).toEqual(["unknown_site"]);
+    }
+  });
+});
+
+describe("a site's search and sharing settings (T-088c1, D-169)", () => {
+  it("start as the defaults, are saved from the version read and live at once", async () => {
+    await ready();
+    const w = await world();
+    expect(ok(await service.readSiteSearch(as_(w, w.manager), w.site))).toEqual({
+      settings: { indexing: "allow", description: "" },
+      version: 0,
+    });
+    const saved = ok(
+      await service.saveSiteSearch(
+        as_(w, w.manager),
+        w.site,
+        { indexing: "ask_not", description: "  Photographs of an invented harbour.  " },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(saved).toEqual({
+      settings: { indexing: "ask_not", description: "Photographs of an invented harbour." },
+      version: 1,
+    });
+    expect(ok(await service.readSiteSearch(as_(w, w.manager), w.site))).toEqual(saved);
+    // The public reader sees the two settings only, through its function.
+    const [row] = await s.reader.rows<{ settings: unknown }>(
+      sql`SELECT public.public_site_search(${w.org}::uuid, ${w.site}::uuid) AS settings`,
+    );
+    expect(row?.settings).toEqual(saved.settings);
+    const [none] = await s.reader.rows<{ settings: unknown }>(
+      sql`SELECT public.public_site_search(${w.org}::uuid, ${w.otherSite}::uuid) AS settings`,
+    );
+    expect(none?.settings).toBeNull();
+    await expect(
+      s.reader.rows(sql`SELECT * FROM public.site_search_settings`),
+    ).rejects.toMatchObject({ code: "42501" });
+    // A stale version, a bad one, and core's refusals.
+    expect(
+      codes(
+        await service.saveSiteSearch(
+          as_(w, w.manager),
+          w.site,
+          { indexing: "allow", description: "" },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect(
+      codes(
+        await service.saveSiteSearch(
+          as_(w, w.manager),
+          w.site,
+          { indexing: "allow", description: "" },
+          { expectedVersion: "1" },
+        ),
+      ),
+    ).toEqual(["invalid_version"]);
+    const refused = await service.saveSiteSearch(
+      as_(w, w.manager),
+      w.site,
+      { indexing: "hide", description: "Two\nlines", extra: true },
+      { expectedVersion: 1 },
+    );
+    expect(refused.ok ? [] : refused.issues.map((i) => [i.path.join("."), i.code])).toEqual([
+      ["settings.extra", "unknown_key"],
+      ["settings.indexing", "invalid_indexing"],
+      ["settings.description", "not_one_line"],
+    ]);
+  });
+
+  it("never use a stored document core refuses, and keep their version steps", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await service.saveSiteSearch(
+        as_(w, w.manager),
+        w.site,
+        { indexing: "allow", description: "An invented archive." },
+        { expectedVersion: 0 },
+      ),
+    );
+    await expect(
+      s.owner.execute(sql`
+        UPDATE public.site_search_settings SET version = version + 2, changed_at = clock_timestamp()
+        WHERE site_id = ${w.site}::uuid`),
+    ).rejects.toMatchObject({ constraint: "site_search_settings_version" });
+    await s.owner.execute(sql`
+      UPDATE public.site_search_settings SET document = '{"indexing":"maybe","description":""}'::jsonb,
+        version = version + 1, changed_at = clock_timestamp()
+      WHERE site_id = ${w.site}::uuid`);
+    expect(codes(await service.readSiteSearch(as_(w, w.manager), w.site))).toEqual([
+      "unreadable_search_settings",
+    ]);
+  });
+
+  it("are for the site's managers only; another site, another organization's and none answer alike", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    for (const [user, site] of [
+      [w.cataloger, w.site],
+      [w.manager, w.otherSite],
+      [w.manager, other.site],
+      [w.manager, newSiteId()],
+      [w.manager, "not-a-site"],
+    ] as const) {
+      expect(codes(await service.readSiteSearch(as_(w, user), site))).toEqual(["unknown_site"]);
+      expect(
+        codes(
+          await service.saveSiteSearch(
+            as_(w, user),
+            site,
+            { indexing: "allow", description: "" },
+            { expectedVersion: 0 },
+          ),
+        ),
+      ).toEqual(["unknown_site"]);
+    }
+    // A system manager may manage any of the organization's sites.
+    expect(ok(await service.readSiteSearch(as_(w, w.root), w.otherSite)).version).toBe(0);
   });
 });

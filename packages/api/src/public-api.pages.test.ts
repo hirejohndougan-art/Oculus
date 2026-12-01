@@ -221,6 +221,37 @@ describe("the site's stylesheet and logo", () => {
     expect((await get("/site.css", undefined, "localhost")).statusCode).not.toBe(200);
   });
 
+  it("sends the bundled fonts by exact name from the public host, and nothing else (T-081b)", async () => {
+    const font = await get("/site/fonts/lora-latin-700-normal.woff2");
+    expect(font.statusCode).toBe(200);
+    expect(font.rawPayload.subarray(0, 4).toString("latin1")).toBe("wOF2");
+    expect(font.headers["content-type"]).toBe("application/octet-stream");
+    expect(font.headers["x-content-type-options"]).toBe("nosniff");
+    expect(font.headers["cross-origin-resource-policy"]).toBe("same-origin");
+    for (const path of [
+      "/site/fonts/lora-latin-500-normal.woff2",
+      "/site/fonts/FONTS.json",
+      "/site/fonts/Lora-OFL.txt",
+      "/site/fonts/..%2Fpackage.json",
+      "/site/fonts/%2E%2E%2Fsrc%2Fpublic-fonts.ts",
+      "/site/fonts/",
+      "/site/fonts/lora-latin-700-normal.woff2/x",
+    ]) {
+      const r = await get(path);
+      // An encoded slash is refused before routing (400); the rest find nothing.
+      expect([path, [400, 404].includes(r.statusCode)]).toEqual([path, true]);
+      expect(r.rawPayload.subarray(0, 4).toString("latin1")).not.toBe("wOF2");
+    }
+    // The admin's host and unlisted hosts get none.
+    expect(
+      (await get("/site/fonts/lora-latin-700-normal.woff2", undefined, "localhost")).statusCode,
+    ).toBe(404);
+    expect(
+      (await get("/site/fonts/lora-latin-700-normal.woff2", undefined, "unlisted.example.org"))
+        .statusCode,
+    ).toBe(404);
+  });
+
   it("shows the logo with its description, and sends it from the public host", async () => {
     expect((await get("/site/logo")).statusCode).toBe(404);
     const png = pngOf(300, 100, new Uint8Array([0]));
@@ -654,6 +685,61 @@ describe("a person's, group's or place's page", () => {
     // The candidates hold the staff-linked one (filtered on the page), never the draft.
     expect(naming[0]?.n.records).toContain(ids.secret);
     expect(naming[0]?.n.records).not.toContain(ids.draft);
+  });
+});
+
+describe("a site's search and sharing settings on its public host (T-088c2)", () => {
+  it("answers robots.txt and the page tags by the site's settings, live when saved", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const before = await get("/robots.txt");
+    expect([before.statusCode, before.headers["content-type"], before.body]).toEqual([
+      200,
+      "text/plain; charset=utf-8",
+      `User-agent: *\nAllow: /\n\nSitemap: ${PUBLIC}/sitemap.txt\n`,
+    ]);
+    // The sitemap: the home page (this server counts no records, so no records).
+    const sitemap = await get("/sitemap.txt");
+    expect([sitemap.statusCode, sitemap.headers["content-type"]]).toEqual([
+      200,
+      "text/plain; charset=utf-8",
+    ]);
+    expect(sitemap.body).toBe(`${PUBLIC}/\n`);
+    expect((await get("/sitemap.txt", undefined, "localhost")).statusCode).toBe(404);
+    expect((await get("/robots.txt", undefined, "localhost")).statusCode).toBe(404);
+    const page = await get("/no-such-page", BROWSER);
+    expect(page.body).not.toContain('name="robots"');
+    expect(page.body).toContain('<meta property="og:site_name"');
+    const current = await w.service.readSiteSearch(as, w.a1);
+    if (!current.ok) throw new Error("no settings");
+    ok(
+      await w.service.saveSiteSearch(
+        as,
+        w.a1,
+        { indexing: "ask_not", description: "An invented <harbour> archive." },
+        { expectedVersion: current.value.version },
+      ),
+    );
+    const robots = await get("/robots.txt");
+    expect(robots.body).toContain("Disallow: /records/*/files/\n");
+    expect(robots.body).not.toContain("Sitemap:");
+    expect((await get("/sitemap.txt")).statusCode).toBe(404);
+    expect(robots.body).not.toMatch(/^Disallow: \/$/m);
+    const after = await get("/no-such-page", BROWSER);
+    expect(after.body).toContain('<meta name="robots" content="noindex" />');
+    expect(after.body).toContain(
+      '<meta name="description" content="An invented &lt;harbour&gt; archive." />',
+    );
+    // Back to the defaults for the other tests.
+    ok(
+      await w.service.saveSiteSearch(
+        as,
+        w.a1,
+        { indexing: "allow", description: "" },
+        { expectedVersion: current.value.version + 1 },
+      ),
+    );
+    expect((await get("/robots.txt")).body).toContain("Sitemap:");
+    expect((await get("/sitemap.txt")).statusCode).toBe(200);
   });
 });
 

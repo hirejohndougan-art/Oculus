@@ -9,7 +9,7 @@ import type { OrganizationId, UserId, Validated } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-const UNKNOWN_ZONE =
+export const UNKNOWN_TIME_ZONE =
   "Choose a time zone such as America/Chicago or Europe/London (an IANA Area/Location name), or UTC.";
 
 /** `UTC` or a canonical IANA Area/Location name, as migration 0029's CHECK allows. */
@@ -19,6 +19,20 @@ const ZONE_NAME =
 /** Whether `value` has the shape of an allowed zone name; the database decides whether it exists. */
 export function looksLikeTimeZone(value: unknown): value is string {
   return typeof value === "string" && value.length <= 64 && ZONE_NAME.test(value);
+}
+
+/**
+ * Whether `value` is a zone an organization may have: the allowed shape, and
+ * a name this PostgreSQL knows (what migration 0029's trigger asks).
+ */
+export async function isKnownTimeZone(db: Queryable, value: unknown): Promise<boolean> {
+  if (!looksLikeTimeZone(value)) return false;
+  // Always allowed, as the trigger allows it without looking it up.
+  if (value === "UTC") return true;
+  const known = await db.rows(
+    sql`SELECT 1 FROM pg_catalog.pg_timezone_names WHERE name = ${value}`,
+  );
+  return known.length > 0;
 }
 
 /**
@@ -48,13 +62,9 @@ export async function writeOrganizationTimeZone(
 ): Promise<Validated<{ timeZone: string; today: string }>> {
   const refuse = (): Validated<{ timeZone: string; today: string }> => ({
     ok: false,
-    issues: [{ path: ["timeZone"], code: "unknown_time_zone", message: UNKNOWN_ZONE }],
+    issues: [{ path: ["timeZone"], code: "unknown_time_zone", message: UNKNOWN_TIME_ZONE }],
   });
-  if (!looksLikeTimeZone(timeZone)) return refuse();
-  const known = await db.rows(
-    sql`SELECT 1 FROM pg_catalog.pg_timezone_names WHERE name = ${timeZone}`,
-  );
-  if (known.length === 0) return refuse();
+  if (!looksLikeTimeZone(timeZone) || !(await isKnownTimeZone(db, timeZone))) return refuse();
   const changed = await db.execute(sql`
     UPDATE public.organizations
     SET time_zone = ${timeZone}, time_zone_changed_by = ${changedBy}::uuid,

@@ -405,12 +405,12 @@ export function iiifListed(
     if (region.x % span !== 0 || region.y % span !== 0) continue;
     if (region.w !== Math.min(span, image.width - region.x)) continue;
     if (region.h !== Math.min(span, image.height - region.y)) continue;
-    if (
-      Math.abs(size.width - region.w / factor) <= 1 &&
-      Math.abs(size.height - region.h / factor) <= 1
-    ) {
-      return true;
-    }
+    // The tile's size as a viewer works it out: rounded down or up, so an
+    // inner tile is cached at one size and an edge tile at no more than
+    // four (S-079b; ±1 pixel let each tile be cached nine ways).
+    const fits = (got: number, whole: number) =>
+      got === Math.floor(whole / factor) || got === Math.ceil(whole / factor);
+    if (fits(size.width, region.w) && fits(size.height, region.h)) return true;
   }
   return false;
 }

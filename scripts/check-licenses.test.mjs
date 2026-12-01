@@ -166,11 +166,50 @@ describe("vendored WebAssembly (S-057, D-125)", () => {
     expect(checkVendored(tree(entry({ sha256: "0".repeat(64) })))[0]).toMatch(/SHA-256/);
   });
 
-  it("finds the WebP decoder in this repository, passing", () => {
+  it("finds the EAD3 schema and the WebP decoder in this repository, passing", () => {
     const root = join(import.meta.dirname, "..");
-    expect(findVendoredFiles(root).map((file) => file.slice(root.length + 1))).toEqual([
+    expect(
+      findVendoredFiles(root)
+        .map((file) => file.slice(root.length + 1))
+        .sort(),
+    ).toEqual([
+      join("packages", "core", "vendor", "ead3", "ead3.xsd"),
       join("packages", "service", "vendor", "libwebp", "webp_dec.wasm"),
     ]);
     expect(checkVendored(root)).toEqual([]);
   });
+
+  // S-068 (D-184): someone else's schema file needs its license listed too.
+  it.each(["ead.xsd", "ead3.rng", "ead3.rnc", "EAD.DTD", "ead.sch"])(
+    "refuses the schema file %s until it is listed with an allowed license",
+    (name) => {
+      const root = tree(entry());
+      const folder = join(root, "vendor", "schemas");
+      mkdirSync(folder);
+      const bytes = Buffer.from("<schema/>");
+      writeFileSync(join(folder, name), bytes);
+      expect(checkVendored(root)).toEqual([
+        `${join("vendor", "schemas", name)}: not listed in a VENDORED.json beside it`,
+      ]);
+      const listed = (license) =>
+        writeFileSync(
+          join(folder, "VENDORED.json"),
+          JSON.stringify({
+            files: {
+              [name]: {
+                license,
+                licenseFile: "LICENSE",
+                sha256: createHash("sha256").update(bytes).digest("hex"),
+              },
+            },
+          }),
+        );
+      listed("CC0-1.0");
+      expect(checkVendored(root)[0]).toMatch(/license text/);
+      writeFileSync(join(folder, "LICENSE"), "CC0 1.0 Universal");
+      expect(checkVendored(root)).toEqual([]);
+      listed("CC-BY-NC-4.0");
+      expect(checkVendored(root)[0]).toMatch(/not allowed/);
+    },
+  );
 });

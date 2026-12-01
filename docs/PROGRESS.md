@@ -2,6 +2,70 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 22:43 CT — MT2 (merge train) — train-MT2-5: T-085a, T-085b, T-085c, T-086a, T-086c, T-086b1, T-086b2, T-088f1, T-088f2, T-088g
+- Result: merged, not reviewed (Stage 2b): collection blocks, theme blocks and the map, global blocks and popups
+- What changed: merged from autopilot/T-085a, T-085b, T-085c, T-086a, T-086c, T-086b1, T-086b2, T-088f, T-088f2 and T-088g. Migrations renumbered: 0108 to 0236, 0115 to 0237, 0116 to 0238.
+- Fixed by the train: the accessibility check at publish walks the global blocks too (test); the image, collection and theme blocks combined in core, the public host and the admin's Pages tab; a map page keeps its edit-page mark with the tile origin; the gate's page replies keep their page for the headers; a legal page starts with no popup; catalog fingerprints written again.
+- Decisions: none new (they came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
+- Gate: PASS on the batch branch with main merged in · tests_passing 6,852 (floor was 6,800) · npm audit clean
+- Next: train-MT2-6 (forms, exhibits, news and events)
+
+## 2026-11-30 23:45 CT — S1 — T-001b TypeScript 7 and Vite 8 (rechecked, still waiting) and S-078 locked sites' events out of the import list (built, not reviewed)
+- Result: T-001b: done as a decision note (the upgrade waits); S-078: built, not reviewed
+- What changed: branch autopilot/T-001b (3d4d2d3a): D-195 and a recheck line in ROADMAP (typescript-eslint 8.74.0 still peers `<6.1.0`, Vite 8.4.0 still needs MPL-2.0 `lightningcss`). Branch autopilot/S-078 (bb925e00; base train-MT2-6, because T-088j3 isn't on main yet): `listImportableEvents` and `readImportableEvent` offer only sites with no public access setting or `open`; a locked site's event answers 404 on import; D-178 amended.
+- Decisions: D-195 (new); D-178 amended
+- Review: none (Stage 2b)
+- Gate: not run in full for these two (the first full run hit the 25-minute limit of a slow runner; T-001b is Markdown only); S-078's api news tests (11), the db public-access tests, typecheck of all packages, lint and Prettier on the changed files pass
+- Next: the trains merge autopilot/T-001b and, after train-MT2-6, autopilot/S-078
+
+## 2026-11-30 22:17 CT — MT2 (merge train) — train-MT2-4: T-082b, T-082c, T-087b, T-088a, T-088c1, T-088c2, T-088c3, T-088c4a, T-088e2, T-088e3
+- Result: merged, not reviewed (Stage 2b): ten more Phase 4 branches
+- What changed: merged from autopilot/T-082b, T-082c, T-087b, T-088a, T-088c1, T-088c2, T-088c3, T-088c4a, T-088e2 and T-088e3: field toggles on the public side and in the admin, the edit bar's edit mode, redirects from old links, search and sharing settings (storage, public host, admin) with the sitemap, and site media on the public host and in the Media tab. Migrations renumbered: 0104 to 0233, 0106 to 0234, 0110 to 0235.
+- Fixed by the train: two fields the merges had put outside their interfaces (the page reply's `location`, the public read's `siteFieldToggles`); the field-toggle option kept beside S-104's idle limit; a check main's types made unnecessary; the pages' limit test kept last; catalog fingerprints written again; site media added to the stored-content kinds test (S-077, from MT1), which main had been failing since batch three and this test arrived together.
+- Decisions: none new (they came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
+- Gate: PASS on the batch branch with main merged in · tests_passing 6,800 (floor was 6,589) · npm audit clean
+- Next: train-MT2-5 (collection blocks, theme blocks and the map, global blocks, popups)
+
+## 2026-11-30 21:23 CT — MT2 (merge train) — train-MT2-3: T-084f1, T-084f2, T-081c, T-081b, T-082a, T-083, T-087a, T-088b, T-088d, T-088e1
+- Result: merged, not reviewed (Stage 2b): ten more Phase 4 branches
+- What changed: merged from autopilot/T-084f1, T-084f2, T-081c, T-081b, T-082, T-083, T-087a, T-088b, T-088d and T-088e1: headers and footers, the starter themes offered on every install with their bundled fonts, field toggles (core, storage, service), the accessibility check at publish, the edit bar on the public site, the dated notice bar, legal pages, and site media's storage and upload. Migrations renumbered: 0102 to 0230, 0103 to 0231, 0107 to 0232 (above MT1's 0200 and 0201, which landed meanwhile).
+- Fixed by the train: 0230's public_site_look keeps 0142's released mark; the reviewed guard on font names kept over T-081b's stacks; one host lookup for the gate and the edit bar, with the review's rule; `pageBody` in the server's options; T-083's test logo given its version; the edit bar's test asks for its own message (main's sidebar link now says the same first words); 0232 writes the file jobs' views and checks out instead of building them by EXECUTE, which main's setup check refused, and runs after S-075's 0201 with EAD originals in its lists (0201 rewrites the same views without site media, so the other order would have let the purge free media in use; D-171 has a note); the catalog fingerprints (S-080) written again; T-080f1's stylesheet test now allows url() only for the bundled fonts' own addresses.
+- Decisions: none new (they came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
+- Gate: PASS on the batch branch (6,581 tests) before the lock; under the lock main (MT1's batches, code) was merged in, the three migrations renumbered and 0232 rewritten as above, and the type check, Prettier and the tests of what changed (setup, desktop database, migrations, fingerprints, site media, public pages) passed · floor stays main's 6,589 · npm audit clean
+- Next: train-MT2-4 (field toggles on the public side and in the admin, edit mode, redirects, search and sharing settings, the sitemap, site media on the public host and in the admin)
+
+## 2026-11-30 21:02 CT — build run — S-119 re-seal two-step secrets under a new key (built, not reviewed)
+- Result: built, not reviewed
+- What changed: branch autopilot/S-119 (last commit e77d57ed; base autopilot/U-012a). `npm run reseal-secrets` and `npm run desktop:reseal-secrets` seal every live two-step secret again under the current key and say when the old key may be dropped; the admin guide and DESKTOP.md say how to change the key. 10 new tests.
+- Decisions: none (secret-key.ts's rotation note under D-077 updated)
+- Review: none (Sprint Stage 2b; listed for the trains and the later review)
+- Gate: not run in full; packages/db, packages/api and scripts 2203 passed, typecheck, lint and Prettier on the changed files
+- Next: the trains merge it after U-012a; the next build run takes the next not-started task
+## 2026-11-30 20:53 CT — MT1 — train-MT1-4: 12 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: T-034g, S-111, S-079b, S-101b, S-085b, S-086b1, S-086b2a, S-086b2c and S-088a (autopilot branches), S-101a (integrate-S-101a), S-086b2b (branch port-S-086b2b) and T-066b (branch port-T-066b). Twelve items, two over ten: the two ports were built on this batch and S-086b2b's also fixes a test the batch broke (S-086a's and S-086b2a's tests both used a person named Erin). S-086b2b met S-086a, S-086b1 and S-086b2a in the service and pending-changes.ts; a helper session combined them by hand: approving a change the new trigger closed as record_changed still answers `409 version_conflict` (S-086b1), the size cap and the proposer's rights at approval hold for restore proposals too, and `storeProposal` asks what approval asks. Two existing tests were changed because the closing trigger makes their old setups impossible (the end of S-086b1's API test: the stale change is now closed, so reject answers 409 not_pending; S-109's access-holds test: its waiting change is now inserted at the current version). T-066b was built on the old intake screens of autopilot/T-073, which were never merged (T-073a/b replaced them): a helper session carried its deed scans and the item's Deed of gift panel over onto T-073b's screens (accessions/DeedScans.tsx); nothing of intake/ or accessions-api.ts came in. Also: S-079a's and S-079b's thumbnail tests made to agree (the rendering version's names; a stored copy). Conflicts elsewhere kept both sides (README, DESKTOP.md, admin-server.ts, RecordEditor.tsx, queries.ts, staff-api.ts).
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-4 before the lock · tests_passing 6589 (floor 6589 → 6589) · npm audit clean · gated together with train-MT1-3 in one run (see that entry)
+- Next: the next batch
+## 2026-11-30 20:53 CT — MT1 — train-MT1-3: 12 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: T-059c4 (integrate-T-059c4), S-077 (integrate-S-077), S-080 (integrate-S-080), S-068 (integrate-S-068), S-071a (autopilot), S-096a (integrate-S-096a), S-096b (autopilot), S-069a and S-099 (integrate-S-069a, integrate-S-099), S-084 (autopilot), and S-074 and S-075 (branch port-S-074-S-075). Twelve items, two over the ten a batch should hold: S-074 and S-075 came back in because their port also holds two fixes the batch needs (stored-content-kinds.test.ts had no row-makers for site logos and 0142's columns once S-077 met them; catalog-fingerprints.ts regenerated). S-074 and S-075 were built on the EAD import before its review: a helper session carried each over by hand onto the reviewed import (branch port-S-074-S-075): migrations renumbered 0088 to 0200 and 0090 to 0201 (0201 rewritten to keep site logos in the file jobs' views), both in the upgrade test. Conflicts elsewhere: both sides kept in staff-api.ts, db index and ead-imports.ts, service.ts, access-holds.ts, FilesPanel.tsx and files.ts. Since S-080, any batch that adds a migration must run `npm run db:fingerprints`.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-3 before the lock · tests_passing 6589 (floor 6446 → 6589) · npm audit clean · train-MT1-3 passed its own gate on its second run (6343; the first failed at one timing test, staff-api.file-reads' burst of three downloads, with two other jobs loading the machine), but MT2's batch reached main before the lock and broke the quick checks (the upgrade test's lists; fingerprints), so the lock was released and train-MT1-3 and train-MT1-4 were then gated together, on main as of 20:25 CT, in one run of 24 items: more than the ten a gate should cover (MT1's call, to save a 25-minute run after the session was interrupted)
+- Next: the next batch
+## 2026-11-30 20:40 CT — W18 — T-084a2b2 Site Design: the Design link from the person's roles (partial; claim released)
+- Result: partial; claim released so another worker can take it
+- What changed: branch autopilot/T-084a2b2, last commit 79d8da25; base: main. The working site's abilities say whether the person may change its look, and the Design link is decided from that. Tests not updated; points 3 and 7 not started (see the task's line).
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run
+- Next: W18's run ended here (John closed the chat). Everything else W18 built is pushed and marked BUILT.
+
 ## 2026-11-30 20:27 CT — W18 — S-118 A public ID number type more published records carry than can be listed
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: branch autopilot/S-118, last commit 558b9b6d; base: autopilot/S-103c. Past the list's limit, saving a public ID number type (making it public, or renaming it) was refused outright; it is now confirmed by the exact count of published records, as a first Dublin Core mapping is (S-039). The admin's confirmation says the number.

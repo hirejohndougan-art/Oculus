@@ -1,5 +1,5 @@
 /**
- * A site's Design (T-084a, D-025, D-132, D-135, D-138): one page with six
+ * A site's Design (T-084a, D-025, D-132, D-135, D-138): one page with seven
  * tabs, for the site's managers and system managers (the server decides:
  * anyone else's `GET /api/sites/:id/theme` is 404, and the page says so).
  *
@@ -15,8 +15,22 @@
  *   saved as a draft (`PUT /api/sites/:id/design/menus`); MenusTab.tsx.
  * - **Pages** (T-084d2, D-161): the site's own pages, from blocks, saved as
  *   a draft (`PUT /api/sites/:id/design/pages`); PagesTab.tsx.
- * - **Page templates** (T-084e): each kind of page's layout.
- * - **Headers and Footers** come with T-084f; its tab says so.
+ * - **Page templates** (T-084e): each kind of page's layout; and which of
+ *   each record template's public fields the site shows (T-082c, D-164),
+ *   saved as a draft (`PUT /api/sites/:id/design/field-display`);
+ *   FieldDisplay.tsx.
+ * - **Headers and Footers** (T-084f1, D-161): the site's one header and
+ *   one footer as blocks, saved as a draft; HeadersFootersTab.tsx.
+ * - **The edit bar** (T-087a, D-166): "View the site with the edit bar"
+ *   opens the public site in a new tab with the bar; its Edit page comes
+ *   back to the Pages tab with that page open (`?page=<id>`); OpenSite.tsx.
+ * - **Redirects** (T-088a, D-167): old links sent on to new addresses on
+ *   the site, live as soon as saved (not drafted); RedirectsTab.tsx.
+ * - **Search and sharing** (T-088c3, D-169): whether search engines are
+ *   asked not to list the site, and its description; saved live, not
+ *   drafted; SearchTab.tsx.
+ * - **Media** (T-088e3, D-171): the site's own images, added, described and
+ *   removed at once (files, like the logo, aren't drafted); MediaTab.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
  *   the live settings; a bar above the tabs says what isn't published yet
@@ -36,10 +50,18 @@ import type { FrameContext } from "../frame/Frame";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
+import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
+import { StarterThemes } from "./StarterThemes";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
+import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
+import { OpenSiteButton } from "./OpenSite";
+import { FieldDisplay, siteFieldDisplayKey } from "./FieldDisplay";
+import { RedirectsTab } from "./RedirectsTab";
+import { SearchTab } from "./SearchTab";
+import { MediaTab } from "./MediaTab";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -70,11 +92,10 @@ export const TABS = [
   { path: "theme-settings", label: "Theme settings" },
   { path: "page-templates", label: "Page templates" },
   { path: "headers-footers", label: "Headers and Footers" },
+  { path: "redirects", label: "Redirects" },
+  { path: "search", label: "Search and sharing" },
+  { path: "media", label: "Media" },
 ] as const;
-
-const LATER: Readonly<Record<string, string>> = {
-  "headers-footers": "The site's one header and one footer will be edited here.",
-};
 
 export function siteThemeKey(siteId: string) {
   return ["site", siteId, "theme"] as const;
@@ -99,16 +120,20 @@ export function SiteDesign() {
   const site = me.sites.find((s) => s.siteId === siteId);
   const theme = useSiteTheme(siteId);
   const drafts = useSiteDesignDraft(theme.data === undefined ? undefined : siteId);
-  const livePages = useSitePages(siteId, theme.data !== undefined && tab === "menus");
+  const livePages = useSitePages(
+    siteId,
+    theme.data !== undefined && (tab === "menus" || tab === "headers-footers"),
+  );
+  const linkPages = (drafts.data?.draft.pages?.pages ?? livePages.data?.pages)?.pages ?? [];
   if (tab === undefined) return <Navigate to={`/sites/${siteId}/design/themes`} replace />;
   const known = TABS.find((t) => t.path === tab);
   const heading = (
     <div>
       <h1 className={records.pageTitle}>Design{site === undefined ? "" : `: ${site.siteName}`}</h1>
       <p className={records.lead}>
-        How this site&apos;s public pages look: its menus, own pages, theme, colours, fonts and
-        logo, and soon its header and footer. Your changes are kept as a draft: the public site
-        shows them once you publish them.
+        How this site&apos;s public pages look: its menus, own pages, header and footer, theme,
+        colours, fonts and logo. Your changes are kept as a draft: the public site shows them once
+        you publish them.
       </p>
     </div>
   );
@@ -125,6 +150,7 @@ export function SiteDesign() {
   return (
     <>
       {heading}
+      {theme.data === undefined ? null : <OpenSiteButton siteId={siteId} />}
       {drafts.data === undefined ? null : <DraftBar siteId={siteId} draft={drafts.data.draft} />}
       <nav aria-label="Design">
         <ul className={settings.tabs}>
@@ -152,6 +178,7 @@ export function SiteDesign() {
         // carried to another (the route's element stays mounted).
         <ThemesTab
           key={siteId}
+          systemManager={me.systemAdmin}
           siteId={siteId}
           current={drafts.data.draft.theme?.settings ?? theme.data.settings}
           draft={drafts.data.draft.theme?.settings ?? null}
@@ -164,27 +191,30 @@ export function SiteDesign() {
           draft={drafts.data.draft.theme?.settings ?? null}
         />
       ) : known.path === "menus" ? (
-        <MenusTab
-          siteId={siteId}
-          draft={drafts.data.draft.menus ?? null}
-          pages={(drafts.data.draft.pages?.pages ?? livePages.data?.pages)?.pages ?? []}
-        />
+        <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={linkPages} />
+      ) : known.path === "search" ? (
+        <SearchTab siteId={siteId} />
       ) : known.path === "pages" ? (
         <PagesTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
       ) : known.path === "page-templates" ? (
-        <PageTemplatesTab
-          siteId={siteId}
-          current={drafts.data.draft.theme?.settings ?? theme.data.settings}
-          draft={drafts.data.draft.theme?.settings ?? null}
-        />
+        <>
+          <PageTemplatesTab
+            siteId={siteId}
+            current={drafts.data.draft.theme?.settings ?? theme.data.settings}
+            draft={drafts.data.draft.theme?.settings ?? null}
+          />
+          <FieldDisplay siteId={siteId} draft={drafts.data.draft.fieldDisplay ?? null} />
+        </>
+      ) : known.path === "redirects" ? (
+        <RedirectsTab siteId={siteId} />
+      ) : known.path === "media" ? (
+        <MediaTab siteId={siteId} />
       ) : (
-        <section className={records.panel} aria-labelledby="later-title">
-          <h2 id="later-title" className={records.sectionTitle}>
-            {known.label}
-          </h2>
-          <p className={records.meta}>{LATER[known.path]}</p>
-          <p className={records.meta}>This part of Design isn&apos;t built yet.</p>
-        </section>
+        <HeadersFootersTab
+          siteId={siteId}
+          draft={drafts.data.draft.headerFooter ?? null}
+          pages={linkPages}
+        />
       )}
     </>
   );
@@ -232,6 +262,8 @@ const PART_NAMES: Readonly<Record<string, string>> = {
   theme: "the theme, colours and fonts",
   menus: "the menus",
   pages: "the pages",
+  header_footer: "the header and footer",
+  page_templates: "the fields shown",
 };
 
 /** Says what is waiting to be published, and publishes or discards it. */
@@ -239,23 +271,40 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
   const queries = useQueryClient();
   const [done, setDone] = useState<string>();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // The accessibility check's warnings (T-083, D-027): shown, then confirmed.
+  const [warnings, setWarnings] = useState<Confirmation>();
   const refresh = async () => {
     await queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: siteMenusKey(props.siteId) });
     await queries.invalidateQueries({ queryKey: sitePagesKey(props.siteId) });
+    await queries.invalidateQueries({ queryKey: siteHeaderFooterKey(props.siteId) });
+    await queries.invalidateQueries({ queryKey: siteFieldDisplayKey(props.siteId) });
   };
   const publish = useMutation({
-    mutationFn: () =>
+    mutationFn: (confirm?: Confirmation["confirm"]) =>
       api<{ published: string[] }>(
         `/api/sites/${encodeURIComponent(props.siteId)}/design/publish`,
-        { body: {} },
+        { body: confirm === undefined ? {} : { confirm } },
       ),
     onSuccess: async () => {
+      setWarnings(undefined);
       setDone("Published. The public site shows your changes now.");
       await refresh();
     },
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === "confirmation_required") {
+        const asked = confirmationOf(issuesOf(error.body));
+        setWarnings(asked.confirm.length > 0 ? asked : undefined);
+      } else {
+        setWarnings(undefined);
+      }
+    },
   });
+  const publishError =
+    publish.error instanceof ApiError && publish.error.code === "confirmation_required"
+      ? null
+      : publish.error;
   const discard = useMutation({
     mutationFn: () =>
       api<{ discarded: string[] }>(`/api/sites/${encodeURIComponent(props.siteId)}/design/draft`, {
@@ -271,6 +320,8 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
     ...(props.draft.theme === null ? [] : ["theme"]),
     ...((props.draft.menus ?? null) === null ? [] : ["menus"]),
     ...((props.draft.pages ?? null) === null ? [] : ["pages"]),
+    ...((props.draft.headerFooter ?? null) === null ? [] : ["header_footer"]),
+    ...((props.draft.fieldDisplay ?? null) === null ? [] : ["page_templates"]),
   ];
   return (
     <div aria-live="polite">
@@ -305,6 +356,39 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
                 Keep them
               </Button>
             </div>
+          ) : warnings !== undefined ? (
+            <div role="alert">
+              <Note tone="amber">
+                {
+                  "The accessibility check found things that may make the site harder to use. Check them before you publish:"
+                }
+                <ul className={records.issues}>
+                  {warnings.messages.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              </Note>
+              <div className={settings.row}>
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    setWarnings(undefined);
+                    publish.reset();
+                  }}
+                >
+                  Go back and fix them
+                </Button>
+                <Button
+                  variant="primary"
+                  isDisabled={publish.isPending}
+                  onPress={() => {
+                    publish.mutate(warnings.confirm);
+                  }}
+                >
+                  Publish anyway
+                </Button>
+              </div>
+            </div>
           ) : (
             <div className={settings.row}>
               <Button
@@ -312,7 +396,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
                 isDisabled={publish.isPending}
                 onPress={() => {
                   setDone(undefined);
-                  publish.mutate();
+                  publish.mutate(undefined);
                 }}
               >
                 Publish changes
@@ -328,7 +412,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
               </Button>
             </div>
           )}
-          <Problems error={publish.error ?? discard.error} />
+          <Problems error={publishError ?? discard.error} />
         </div>
       )}
     </div>
@@ -404,6 +488,8 @@ function ThemesTab(props: {
   readonly siteId: string;
   readonly current: SiteThemeView | null;
   readonly draft: SiteThemeView | null;
+  /** System managers also see the starter themes not installed yet (T-081c). */
+  readonly systemManager: boolean;
 }) {
   const themes = useThemes();
   const queries = useQueryClient();
@@ -426,68 +512,71 @@ function ThemesTab(props: {
     );
   }
   return (
-    <section className={records.panel} aria-labelledby="themes-title">
-      <h2 id="themes-title" className={records.sectionTitle}>
-        Themes
-      </h2>
-      <p className={records.meta}>
-        A theme sets the colours, fonts and shapes of the public pages. Your site&apos;s own colours
-        and fonts stay as they are when you change theme.
-      </p>
-      <ul className={styles.themeList}>
-        {themes.data.map(({ theme }) => {
-          const current = props.current?.themeKey === theme.key;
-          return (
-            <li key={theme.key} className={styles.themeCard}>
-              <div className={styles.swatches}>
-                {(["page", "surface", "accent", "headerBackground", "text"] as const).map((r) => (
-                  <Swatch key={r} color={theme.colors[r]} />
-                ))}
-              </div>
-              <h3 className={styles.themeName}>{theme.name}</h3>
-              <p className={records.meta}>
-                Version {theme.version}
-                {theme.description === undefined ? "" : `. ${theme.description}`}
-              </p>
-              {current ? (
-                <p className={styles.current}>This site&apos;s theme</p>
-              ) : (
-                <Button
-                  variant="secondary"
-                  isDisabled={save.isPending}
-                  onPress={() => {
-                    setChosen(theme.name);
-                    save.mutate({
-                      themeKey: theme.key,
-                      adjustments: props.current?.adjustments ?? {},
-                    });
-                  }}
-                >
-                  {`Use ${theme.name}`}
-                </Button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {props.current?.unreadableAdjustments === true ? <Unreadable /> : null}
-      <SaveProblems
-        error={save.error}
-        onReload={() => {
-          save.reset();
-          // The draft the save is checked against (T-084b), and the live settings under it.
-          void queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
-          void queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
-        }}
-      />
-      {save.isSuccess && chosen !== undefined ? (
-        // Focus comes here: the button that was pressed is gone.
-        <Status key={save.data.settings.version}>
-          <Note tone="green">The site now uses {chosen}.</Note>
-        </Status>
-      ) : null}
-      {save.data === undefined ? null : <Warnings view={save.data.settings} />}
-    </section>
+    <>
+      <section className={records.panel} aria-labelledby="themes-title">
+        <h2 id="themes-title" className={records.sectionTitle}>
+          Themes
+        </h2>
+        <p className={records.meta}>
+          A theme sets the colours, fonts and shapes of the public pages. Your site&apos;s own
+          colours and fonts stay as they are when you change theme.
+        </p>
+        <ul className={styles.themeList}>
+          {themes.data.map(({ theme }) => {
+            const current = props.current?.themeKey === theme.key;
+            return (
+              <li key={theme.key} className={styles.themeCard}>
+                <div className={styles.swatches}>
+                  {(["page", "surface", "accent", "headerBackground", "text"] as const).map((r) => (
+                    <Swatch key={r} color={theme.colors[r]} />
+                  ))}
+                </div>
+                <h3 className={styles.themeName}>{theme.name}</h3>
+                <p className={records.meta}>
+                  Version {theme.version}
+                  {theme.description === undefined ? "" : `. ${theme.description}`}
+                </p>
+                {current ? (
+                  <p className={styles.current}>This site&apos;s theme</p>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    isDisabled={save.isPending}
+                    onPress={() => {
+                      setChosen(theme.name);
+                      save.mutate({
+                        themeKey: theme.key,
+                        adjustments: props.current?.adjustments ?? {},
+                      });
+                    }}
+                  >
+                    {`Use ${theme.name}`}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {props.current?.unreadableAdjustments === true ? <Unreadable /> : null}
+        <SaveProblems
+          error={save.error}
+          onReload={() => {
+            save.reset();
+            // The draft the save is checked against (T-084b), and the live settings under it.
+            void queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
+            void queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
+          }}
+        />
+        {save.isSuccess && chosen !== undefined ? (
+          // Focus comes here: the button that was pressed is gone.
+          <Status key={save.data.settings.version}>
+            <Note tone="green">The site now uses {chosen}.</Note>
+          </Status>
+        ) : null}
+        {save.data === undefined ? null : <Warnings view={save.data.settings} />}
+      </section>
+      {props.systemManager ? <StarterThemes /> : null}
+    </>
   );
 }
 
