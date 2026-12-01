@@ -6,7 +6,8 @@ Parts:
 
 1. **[Settings, limits and security](settings.md)**: every setting Oculus reads when it starts, the request limits and sign-in waits people can meet, and the security settings to get right before staff use it.
 2. **[People, roles and custom roles](people.md)**: the system manager and site managers, the built-in roles and where each reaches, inviting people, and the organization's own roles.
-3. **The rest** (U-012b, not written yet): hosting needs, installing on a server and on one computer, PostgreSQL setup, sites, backups and restoring them, updates, virus scanning, fixity and troubleshooting. Until it is written, `README.md` has the commands in one long paragraph and `docs/DESKTOP.md` is the step-by-step guide for one Windows computer.
+3. **[Virus scanning and quarantined files](scanning.md)**: what scanning does to new and older files, scanning every file again after a signature update, and releasing a false positive.
+4. **The rest** (U-012b, not written yet): hosting needs, installing on a server and on one computer, PostgreSQL setup, sites, backups and restoring them, updates, fixity and troubleshooting. Until it is written, `README.md` has the commands in one long paragraph and `docs/DESKTOP.md` is the step-by-step guide for one Windows computer.
 
 Two things to know before anything else:
 
