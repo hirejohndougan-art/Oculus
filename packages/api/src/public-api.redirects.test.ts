@@ -1,5 +1,5 @@
 // A site's redirects from old links on its public host (T-088a, D-167,
-// migration 0163) through the real admin server: an old path the site
+// migration 0233) through the real admin server: an old path the site
 // redirects answers 301 with a same-site Location, whatever the request
 // accepts, with the page headers; its query and a trailing slash don't
 // matter; any other path keeps the page-not-found page or the JSON 404;
