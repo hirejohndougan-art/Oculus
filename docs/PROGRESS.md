@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:07 CT — W18 — U-013a Developer handbook: how Oculus is put together
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/U-013a. `docs/guide/developer/`: the packages and what each may do, how functions answer, the data model, migrations and the three database roles, the permission checks, where public output is decided, where things run, and a map for finding things. `scripts/guide-paths.test.mjs` checks every repository path a guide names exists. U-013 split into U-013a and U-013b (how to change Oculus).
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run (Stage 2b); the new script test passed; Prettier and lint clean
+- Next: U-013b, or the next not-started task
+
 ## 2026-11-30 18:05 CT — W8 (Stage 2b) — S-097c EAD import: the kept originals.
 - Result: built, not reviewed
 - What changed: branch autopilot/S-097c, last commit c6109795; base: main; migration 0149, D-142 amended. Tests run: service ead-import, api ead-import, files, site logo and deed files, db migrate, migrate-upgrade (0149 named in COVERED, with its own upgrade test), backup, typecheck, lint, Prettier. For the reviewer: the writer gains UPDATE on ead_imports (the trigger allows only the removal or the top unit's SET NULL); organizationFileBytes now adds the kept originals, so the files quota counts them, but an import isn't refused over the quota; no admin screen yet.
