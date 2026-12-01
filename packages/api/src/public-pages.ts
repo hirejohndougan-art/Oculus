@@ -129,6 +129,13 @@ import {
   type PublicPageHooks,
 } from "./public-api.js";
 import { MANIFEST_IMAGE_TYPES, TERM_LABELS } from "./iiif.js";
+import {
+  FONT_FILE_NAMES,
+  fontFaces,
+  fontStack,
+  loadPublicFonts,
+  type PublicFonts,
+} from "./public-fonts.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
@@ -308,15 +315,6 @@ export const DEFAULT_LOOK: Omit<Look, "siteName" | "logo"> = Object.freeze({
   layouts: DEFAULT_THEME.layouts,
 });
 
-/** Font stacks for D-132's closed list (the bundled fonts first, when served; system fonts after). */
-const FONT_STACKS: Readonly<Record<ThemeFont, string>> = {
-  roboto: 'Roboto, "Helvetica Neue", Arial, sans-serif',
-  "open-sans": '"Open Sans", "Helvetica Neue", Arial, sans-serif',
-  "system-sans": 'system-ui, -apple-system, "Segoe UI", Arial, sans-serif',
-  "system-serif": 'Georgia, "Times New Roman", serif',
-  "system-mono": 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
-};
-
 // Maps, not objects: a name outside the list (`constructor`) finds nothing.
 const SPACING: ReadonlyMap<string, number> = new Map([
   ["compact", 0.75],
@@ -329,7 +327,6 @@ const RULES: ReadonlyMap<string, string> = new Map([
   ["thick", "4px solid"],
   ["double", "4px double"],
 ]);
-const FONT_STACK: ReadonlyMap<string, string> = new Map(Object.entries(FONT_STACKS));
 
 /** The look a site draws with: its checked theme and adjustments, or the default. */
 export function lookOf(stored: PublicSiteLook, logoShown: boolean): Look {
@@ -389,8 +386,10 @@ export function siteCss(look: Look): string {
   const unit = (n: number) => `${(n * space).toFixed(3)}rem`;
   const rule = (name: string) => RULES.get(name) ?? "none";
   const font = (name: string): string => {
-    const stack = FONT_STACK.get(name);
-    if (stack === undefined) throw new Error("not a font");
+    // T-081b's stacks (the bundled family first); a name outside D-132's
+    // list (`constructor`) finds no text there, and nothing is written.
+    const stack: unknown = fontStack(name as ThemeFont);
+    if (typeof stack !== "string") throw new Error("not a font");
     return stack;
   };
   const weight = (value: number): string => {
@@ -398,6 +397,7 @@ export function siteCss(look: Look): string {
     return String(value);
   };
   return [
+    ...fontFaces([look.fonts.heading, look.fonts.body, look.fonts.mono]),
     ":root{color-scheme:light}",
     `html{font-size:${px(look.text.baseSize, 16, 22)}}`,
     `body{margin:0;background:${color(c.page)};color:${color(c.text)};font-family:${font(look.fonts.body)};line-height:1.6}`,
@@ -1268,6 +1268,8 @@ export interface PublicPageOptions {
    * and `/search` are 404.
    */
   readonly listDb?: Database;
+  /** The bundled font files (T-081b); read from `packages/api/fonts` when not given. */
+  readonly fonts?: PublicFonts;
 }
 
 /**
@@ -1302,6 +1304,7 @@ export function publicPages(options: PublicPageOptions): {
     minBytes: logoLimits?.minBytes ?? MIN_DOWNLOAD_BYTES,
     windowMs: logoLimits?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   });
+  const fonts = options.fonts ?? loadPublicFonts();
 
   /** Whether the logo may be sent and shown: as staff may open a file (D-113). */
   const logoServed = (stored: PublicSiteLook): boolean => {
@@ -1716,6 +1719,24 @@ export function publicPages(options: PublicPageOptions): {
       },
       {
         // The site's records, newest change first (T-080d1): a page only.
+        // A bundled font (T-081b): an exact name from the table, from memory.
+        method: "GET",
+        path: "/site/fonts/:file",
+        handler: (request) => {
+          siteOf(request);
+          const name = request.params.file ?? "";
+          const body = FONT_FILE_NAMES.includes(name) ? fonts.get(name) : undefined;
+          if (body === undefined) throw new Refusal(404, "not_found");
+          return fileReply({
+            body,
+            size: body.byteLength,
+            mediaType: "font/woff2",
+            fileName: name,
+            disposition: "inline",
+          });
+        },
+      },
+      {
         method: "GET",
         path: "/browse",
         handler: async (request) => {

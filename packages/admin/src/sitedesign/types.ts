@@ -55,6 +55,13 @@ export const COLOR_LABELS: Readonly<Record<ColorRole, string>> = {
 export const FONTS: Readonly<Record<string, string>> = {
   roboto: "Roboto",
   "open-sans": "Open Sans",
+  "atkinson-hyperlegible": "Atkinson Hyperlegible",
+  lora: "Lora",
+  "nunito-sans": "Nunito Sans",
+  "ibm-plex-sans": "IBM Plex Sans",
+  "ibm-plex-mono": "IBM Plex Mono",
+  "cormorant-garamond": "Cormorant Garamond",
+  inter: "Inter",
   "system-sans": "The reader's own plain font",
   "system-serif": "The reader's own serif font",
   "system-mono": "The reader's own fixed-width font",

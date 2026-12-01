@@ -7,7 +7,16 @@ import { describe, expect, it } from "vitest";
 import { contrastReport, starterTheme, THEME_COLOR_ROLES } from "@oculus/core";
 import type { PublicSiteLook } from "@oculus/db";
 import { html } from "./pages.js";
-import { DEFAULT_LOOK, itemPage, layout, lookOf, notFoundPage, siteCss } from "./public-pages.js";
+import { FONT_FILE_NAMES } from "./public-fonts.js";
+import {
+  DEFAULT_LOOK,
+  itemPage,
+  layout,
+  lookOf,
+  notFoundPage,
+  siteCss,
+  type Look,
+} from "./public-pages.js";
 
 /** A plain, high-contrast palette (the default look before T-081c). */
 const BASE_COLORS = {
@@ -122,11 +131,37 @@ describe("the stylesheet", () => {
     expect(css).toContain("background:#ffffff");
     expect(css).toContain("html{font-size:17px}");
     expect(css).toContain("text-transform:uppercase");
-    expect(css).not.toMatch(/url\(|@import|expression|javascript/i);
+    expect(css).not.toMatch(/@import|expression|javascript/i);
+    // The only URLs are the bundled fonts' own files on the site (T-081b).
+    for (const match of css.matchAll(/url\(([^)]*)\)/g)) {
+      expect(match[1]).toMatch(/^"\/site\/fonts\/[a-z-]+-latin-(400|600|700)-normal\.woff2"$/);
+      expect(FONT_FILE_NAMES).toContain(match[1]?.slice('"/site/fonts/'.length, -1));
+    }
     // Every colour in it is #rrggbb.
     for (const match of css.matchAll(/#[0-9a-zA-Z]+/g)) {
       if (match[0] !== "#main") expect(match[0]).toMatch(/^#[0-9a-f]{6}$/);
     }
+  });
+
+  it("declares the bundled fonts the look uses, once each, and none for system fonts (T-081b)", () => {
+    const fonts = (heading: string, body: string, mono: string) =>
+      siteCss({ ...lookOf(stored(), false), fonts: { heading, body, mono } } as Look);
+    const css = fonts("lora", "lora", "ibm-plex-mono");
+    expect(css.match(/@font-face\{font-family:"Lora"/g)).toHaveLength(3);
+    expect(css.match(/@font-face\{font-family:"IBM Plex Mono"/g)).toHaveLength(3);
+    expect(css).toContain("font-display:swap");
+    expect(css).toContain("h1,h2,h3{color:");
+    expect(css).toContain('font-family:"Lora", Georgia, "Times New Roman", serif');
+    expect(css).toContain('code,pre{font-family:"IBM Plex Mono", ui-monospace');
+    expect(css).not.toContain("Roboto");
+    const system = fonts("system-serif", "system-sans", "system-mono");
+    expect(system).not.toContain("@font-face");
+    expect(system).not.toContain("url(");
+    // Atkinson Hyperlegible has no 600.
+    const atkinson = fonts("atkinson-hyperlegible", "system-sans", "system-mono");
+    expect(atkinson).toContain("atkinson-hyperlegible-latin-400-normal.woff2");
+    expect(atkinson).toContain("atkinson-hyperlegible-latin-700-normal.woff2");
+    expect(atkinson).not.toContain("atkinson-hyperlegible-latin-600");
   });
 
   it("refuses to write a value that isn't checked", () => {
