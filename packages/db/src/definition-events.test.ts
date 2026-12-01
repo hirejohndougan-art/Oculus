@@ -323,7 +323,7 @@ describe("the audit trail's definitions", () => {
       `h${id}:o`,
       `h${id}:e`,
       // A custom role's change (T-041g2).
-      `c${id}`,
+      `k${id}`,
     ]) {
       expect(isAuditCursor(`${at}_${key}`)).toBe(true);
     }

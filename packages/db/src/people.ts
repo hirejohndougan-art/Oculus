@@ -801,9 +801,9 @@ export interface AuditPage {
   readonly next: string | null;
 }
 
-/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c><key>`, as `next` gives it (`c`: a custom role's change, T-041g2). */
+/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|k><key>`, as `next` gives it (`k`: a custom role's change, T-041g2; `c` is S-095b1's deed scans). */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpc][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpk][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
 
 export function isAuditCursor(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 80) return false;
@@ -1311,7 +1311,7 @@ export async function readAuditTrail(
       -- The label travels in title, the permissions in changed_fields, the
       -- role's key in role, the role its holders were moved to in
       -- version_to and the count of grants in file_count.
-      SELECT 'custom_role', c.occurred_at, 'c' || c.id::text, 'user:' || c.actor_id::text,
+      SELECT 'custom_role', c.occurred_at, 'k' || c.id::text, 'user:' || c.actor_id::text,
              NULL, NULL, NULL, c.label, NULL, c.permissions, NULL, NULL,
              c.id::text, c.kind, NULL, c.role_key, NULL, NULL, NULL, c.moved_to, NULL,
              c.grants, NULL, NULL
