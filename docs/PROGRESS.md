@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 19:26 CT — W18 — S-071c Admin: the EAD settings screen
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-071c, last commit 5a7ea912; base: autopilot/S-071b. System settings › Finding aids: system managers enter the agency code, country code, the organization's name and the language of its descriptions, each rule said in words, the server's problems shown by box.
+- Decisions: a note under D-120
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 ## 2026-11-30 19:25 CT — build run — S-096b2 Imported staff-only units: the mark in lists (Stage 2b, build)
 - Result: built, not reviewed
 - What changed: on autopilot/S-096b2 (base autopilot/S-096b): `staffOnlyMarks` (db) finds a page's unconfirmed imported staff-only units and units under one in one query; the service's items list and staff search add `staffOnlyImport` to those rows only where the person may edit or publish the record; the admin's items list shows the mark in words beside the status.
