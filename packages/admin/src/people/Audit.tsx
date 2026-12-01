@@ -13,7 +13,7 @@ import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
 import styles from "./People.module.css";
 import { grantText, refused, siteNames, usePeople } from "./shared";
-import { when, type AuditEntry, type AuditPage } from "./types";
+import { PERMISSION_NAMES, ROLE_NAMES, when, type AuditEntry, type AuditPage } from "./types";
 
 interface Filter {
   readonly person: string;
@@ -155,11 +155,27 @@ function scanText(entry: Extract<AuditEntry, { type: "scan" }>): string {
     : `Quarantined ${file}: the virus scanner found ${entry.signature ?? "something"}`;
 }
 
+/** A custom role made, changed or deleted (T-041g2), in words. */
+function customRoleText(entry: Extract<AuditEntry, { type: "custom_role" }>): string {
+  const role = `the role “${entry.label}”`;
+  if (entry.kind === "role_deleted") {
+    if (entry.grants === 0) return `Deleted ${role}, which nobody held`;
+    const moved = `${String(entry.grants)} grant${entry.grants === 1 ? "" : "s"} of it`;
+    return `Deleted ${role}; moved ${moved} to ${entry.movedTo === null ? "another role" : `the role ${ROLE_NAMES[entry.movedTo] ?? `“${entry.movedTo}”`}`}`;
+  }
+  const held =
+    entry.grants === 0
+      ? "nobody held it"
+      : `held through ${String(entry.grants)} grant${entry.grants === 1 ? "" : "s"}`;
+  return `${entry.kind === "role_created" ? "Made" : "Changed"} ${role} (${held})`;
+}
+
 function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "definition") return definitionText(entry, sites);
   if (entry.type === "site_password") {
     return `${SITE_PASSWORD_EVENTS[entry.kind] ?? entry.kind} ${sites.get(entry.siteId) ?? "a site"}`;
   }
+  if (entry.type === "custom_role") return customRoleText(entry);
   if (entry.type === "file") {
     const kb = Math.max(1, Math.round(entry.bytes / 1024));
     return `${entry.kind === "removed" ? "Removed a file from" : "Attached a file to"} ${recordName(entry.title)} (${String(kb)} KB)`;
@@ -385,7 +401,9 @@ export function Audit() {
                       ? `Changed: ${e.changes.join(", ")}`
                       : e.type === "scan" && e.reason !== null
                         ? `Reason: ${e.reason}`
-                        : ""}
+                        : e.type === "custom_role"
+                          ? `${e.kind === "role_deleted" ? "It allowed" : "It allows"}: ${e.permissions.map((p) => PERMISSION_NAMES[p] ?? p).join(", ")}`
+                          : ""}
                 </td>
               </tr>
             ))}

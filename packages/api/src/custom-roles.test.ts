@@ -434,6 +434,128 @@ describe("holding a custom role", () => {
   });
 });
 
+// T-041g2 (T-041a's Stage 2 review): custom role changes were only in
+// GET /api/custom-roles/history, which stops at 100 and isn't the audit trail.
+describe("custom role changes in the audit trail", () => {
+  /** Every entry of the trail the context may read, page by page. */
+  async function wholeTrail(context: never, filter: Record<string, unknown> = {}) {
+    const entries = [];
+    let after: string | undefined;
+    for (let page = 0; page < 200; page++) {
+      const one = ok(
+        await w.service.auditTrail(context, {
+          limit: 100,
+          ...filter,
+          ...(after === undefined ? {} : { after }),
+        }),
+      );
+      entries.push(...one.entries);
+      if (one.next === null) break;
+      after = one.next;
+    }
+    return entries;
+  }
+
+  it("shows making, changing and deleting a role to system managers, in the trail's own pages", async () => {
+    const before = (await wholeTrail(rootIn() as never)).filter(
+      (e) => e.type === "custom_role",
+    ).length;
+    ok(
+      await w.service.saveCustomRole(
+        rootIn(),
+        { key: "trail_role", label: "Trail role", permissions: ["records.view"] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await w.service.saveCustomRole(
+        rootIn(),
+        {
+          key: "trail_role",
+          label: "Trail role, renamed",
+          permissions: ["records.view", "records.edit"],
+        },
+        { expectedVersion: 1 },
+      ),
+    );
+    const person = await w.member(w.a, "TrailHolder");
+    ok(
+      await w.service.grantRole(rootIn(), {
+        userId: person,
+        role: "trail_role",
+        siteId: w.a1,
+        scope: null,
+      }),
+    );
+    ok(
+      await w.service.deleteCustomRole(rootIn(), "trail_role", {
+        expectedVersion: 2,
+        moveTo: "cataloger",
+        confirmHolders: 1,
+      }),
+    );
+    const trail = await wholeTrail(rootIn() as never);
+    const roles = trail.filter(
+      (e): e is Extract<typeof e, { type: "custom_role" }> =>
+        e.type === "custom_role" && e.roleKey === "trail_role",
+    );
+    // Newest first, each with the role as the change left it.
+    expect(roles.map((e) => [e.kind, e.label, [...e.permissions], e.grants, e.movedTo])).toEqual([
+      ["role_deleted", "Trail role, renamed", ["records.view", "records.edit"], 1, "cataloger"],
+      ["role_changed", "Trail role, renamed", ["records.view", "records.edit"], 0, null],
+      ["role_created", "Trail role", ["records.view"], 0, null],
+    ]);
+    for (const e of roles) {
+      expect(e.actor).toBe(actorOf(w.root));
+      expect(typeof e.actorName).toBe("string");
+    }
+    expect(trail.filter((e) => e.type === "custom_role").length).toBe(before + 3);
+
+    // In the trail's own paging: one entry a page reaches them all, once each.
+    const seen: string[] = [];
+    let after: string | undefined;
+    for (let page = 0; page < 500; page++) {
+      const one = ok(
+        await w.service.auditTrail(rootIn(), {
+          limit: 1,
+          ...(after === undefined ? {} : { after }),
+        }),
+      );
+      for (const e of one.entries) {
+        if (e.type === "custom_role" && e.roleKey === "trail_role") seen.push(e.kind);
+      }
+      if (one.next === null) break;
+      after = one.next;
+    }
+    expect(seen).toEqual(["role_deleted", "role_changed", "role_created"]);
+
+    // By who did it, as the rest of the trail; and never under a record's filter.
+    const byRoot = await wholeTrail(rootIn() as never, { person: w.root });
+    expect(byRoot.some((e) => e.type === "custom_role")).toBe(true);
+    const byOther = await wholeTrail(rootIn() as never, { person });
+    expect(byOther.some((e) => e.type === "custom_role")).toBe(false);
+  });
+
+  it("shows them to nobody but system managers, and never another organization's", async () => {
+    ok(
+      await w.service.saveCustomRole(
+        rootIn(),
+        { key: "trail_private", label: "Trail private", permissions: ["records.view"] },
+        { expectedVersion: 0 },
+      ),
+    );
+    // A site manager reads the trail of their own site, without the roles' changes.
+    const asManager = await wholeTrail(asUser(w.manager, w.a1));
+    expect(asManager.length).toBeGreaterThan(0);
+    expect(asManager.some((e) => e.type === "custom_role")).toBe(false);
+    // The other organization's trail, read by the same system manager, has none of this one's.
+    const other = await wholeTrail(rootIn(w.b) as never);
+    expect(other.some((e) => e.type === "custom_role" && e.roleKey === "trail_private")).toBe(
+      false,
+    );
+  });
+});
+
 describe("over HTTP", () => {
   it("system managers only, a fresh sign-in, If-None-Match to make and If-Match to change", async () => {
     const role = { label: "Cataloger plus", permissions: ["records.view", "records.create"] };

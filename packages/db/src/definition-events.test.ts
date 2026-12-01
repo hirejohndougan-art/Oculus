@@ -315,7 +315,16 @@ describe("the audit trail's definitions", () => {
   it("reads cursors of every new kind", () => {
     const at = "2026-11-25T15:00:00.000000";
     const id = "6f1c2f1e-1d2b-4c3a-8b4e-0a1b2c3d4e5f";
-    for (const key of [`d${id}`, `f${id}`, `m${id}`, `a${id}:0000000001`, `h${id}:o`, `h${id}:e`]) {
+    for (const key of [
+      `d${id}`,
+      `f${id}`,
+      `m${id}`,
+      `a${id}:0000000001`,
+      `h${id}:o`,
+      `h${id}:e`,
+      // A custom role's change (T-041g2).
+      `c${id}`,
+    ]) {
       expect(isAuditCursor(`${at}_${key}`)).toBe(true);
     }
     expect(isAuditCursor(`${at}_h${id}:x`)).toBe(false);

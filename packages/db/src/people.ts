@@ -722,6 +722,28 @@ export type AuditEntry =
       readonly siteId: string;
       /** The site's password version it happened under. */
       readonly version: number;
+    }
+  | {
+      /**
+       * One of the organization's own roles made, changed or deleted
+       * (T-041a's change log, D-121; in the trail since T-041g2). For
+       * system managers only, who alone manage custom roles.
+       */
+      readonly type: "custom_role";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "role_created" | "role_changed" | "role_deleted";
+      readonly roleKey: string;
+      /** The role's label after the change (its last, for a deletion). */
+      readonly label: string;
+      /** Its permissions after the change (its last, for a deletion). */
+      readonly permissions: readonly string[];
+      /** How many grants named it then. */
+      readonly grants: number;
+      /** For a deletion: the role its holders were moved to, if it had any. */
+      readonly movedTo: string | null;
     };
 
 /** The scan events the audit trail shows (S-072). */
@@ -779,9 +801,9 @@ export interface AuditPage {
   readonly next: string | null;
 }
 
-/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p><key>`, as `next` gives it. */
+/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c><key>`, as `next` gives it (`c`: a custom role's change, T-041g2). */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvp][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpc][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
 
 export function isAuditCursor(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 80) return false;
@@ -813,7 +835,8 @@ interface AuditRow {
     | "accession"
     | "share"
     | "scan"
-    | "site_password";
+    | "site_password"
+    | "custom_role";
   at: string;
   position: string;
   actor: string;
@@ -856,6 +879,21 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         kind: (r.kind ?? "unlock_failed") as Extract<AuditEntry, { type: "site_password" }>["kind"],
         siteId: r.site_id ?? "",
         version: r.version ?? 0,
+      });
+    case "custom_role":
+      return Object.freeze({
+        type: "custom_role" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind:
+          r.kind === "role_created" || r.kind === "role_deleted"
+            ? r.kind
+            : ("role_changed" as const),
+        roleKey: r.role ?? "",
+        label: r.title ?? "",
+        permissions: Object.freeze([...(r.changed_fields ?? [])]),
+        grants: r.file_count ?? 0,
+        movedTo: r.version_to,
       });
     case "definition":
       return Object.freeze({
@@ -943,8 +981,9 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
  * page's length never shows that hidden rows matched) and by `filter`.
  * Since S-064 (D-117) it also shows definitions made or changed, files
  * attached and removed, moves, accession saves and share steps, and since
- * S-072 (D-124) virus scan events for system managers, each scoped as its
- * own comment in the query says.
+ * S-072 (D-124) virus scan events for system managers, and since T-041g2
+ * the organization's custom role changes for system managers, each scoped
+ * as its own comment in the query says.
  * Names are given for actors and subjects who are members of the
  * organization or system admins; anyone else is an ID only.
  */
@@ -1264,6 +1303,24 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR p.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR p.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR p.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- The organization's own roles made, changed and deleted (T-041a,
+      -- D-121; T-041g2): for system managers only, who alone manage them.
+      -- The label travels in title, the permissions in changed_fields, the
+      -- role's key in role, the role its holders were moved to in
+      -- version_to and the count of grants in file_count.
+      SELECT 'custom_role', c.occurred_at, 'c' || c.id::text, 'user:' || c.actor_id::text,
+             NULL, NULL, NULL, c.label, NULL, c.permissions, NULL, NULL,
+             c.id::text, c.kind, NULL, c.role_key, NULL, NULL, NULL, c.moved_to, NULL,
+             c.grants, NULL, NULL
+      FROM public.custom_role_events c
+      WHERE ${wantSystem}::boolean
+        AND c.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR c.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR c.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR c.occurred_at < ${to}::timestamptz)
       `)}
     )
     SELECT x.type, to_char(x.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
