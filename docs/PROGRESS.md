@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 05:45 CT — S7 — S-069b2 EAD reader and import: the rest of S-069b
+- Result: built, not reviewed (risky: review first)
+- What changed: autopilot/S-069b2 (6724e87f). Core reader notices for lost inline attributes, labels, empty names, link types, trimmed addresses and a title's cut punctuation; the plan lists losses first past its cap and names what each unit dropped; real refused text is tidied to fit; the service reads and plans uploads in a worker thread (own heap and time limits).
+- Decisions: D-110 and D-141 amended (places' URIs kept as built, decision (g)); no new decision number used.
+- Review: n/a (Stage 2b; the later review takes it first)
+- Gate: full gate run; all steps passed but `npm audit` (cross-spawn advisory, fixed on main) · tests_passing 6873 · baseline untouched
+- Next: S-097b (autopilot/S-097b, based on this branch)
+
 ## 2026-11-30 23:37 CT — MT1 — train-MT1-6: 10 built branches merged, not reviewed (Stage 2b)
 - Result: merged, not reviewed
 - What changed: T-076a, S-095a, S-095b1, S-095b2, S-095c, T-041g1, T-041g2, T-041g3, S-067 and T-073c3a (autopilot branches). The audit trail (db people.ts, admin Audit.tsx and types.ts) was changed by four of them and by MT2's T-080f4: all parts kept, S-095b1's deed scans paged like the others (S-066), cursor letters c (deed scans), k (custom roles) and g (deed changes) in the cursor's pattern. S-067's migration renumbered 0150 to 0202 (MT2's train had used 0150), references fixed, in the upgrade test; fingerprints regenerated. T-073c3a applied as its own change since autopilot/T-073c1. **For the later review:** T-080f4 (MT2's) gives a site's public access entries the cursor letter g but never added it to the cursor's pattern, so paging the audit trail past such an entry was refused; S-095b2 uses g too and adds it to the pattern, which lets both through, but two kinds now share a letter. At the gate two items met each other and were fixed small, each covered by an existing test: the Custom roles screen (T-041g1) now offers "Manage the site's people" with a confirmation, as S-067 added to core (its in-step test caught it), and S-095c's deed-files test uses its own accession number (2026.780; S-059b's test had 2026.778). Also: cross-spawn 7.0.6 to 7.1.2 in the lockfile (ESLint's only) for a critical advisory published this weekend (GHSA-ghv9-86vm-4v8m), which made npm audit fail the gate on main too; 7.1.2 is two days old and was read before taking it (the escaping fix only).
