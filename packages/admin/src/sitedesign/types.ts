@@ -255,13 +255,27 @@ export type PageBlock =
   | { readonly type: "links"; readonly items: readonly MenuItem[] }
   | CollectionBlock;
 
-/** The collection blocks' kinds (T-085a): kept as they are until the tab edits them (T-085c). */
+/** The collection blocks' kinds (T-085). */
 export type CollectionBlockType = "search" | "facets" | "items" | "tree" | "featured" | "recent";
 
-/** A collection block as the server gives it: its settings are core's (site-pages.ts). */
-export type CollectionBlock = { readonly type: CollectionBlockType } & Readonly<
-  Record<string, unknown>
->;
+/** A collection block (T-085, core's site-pages.ts): settings only; drawn by the public pages. */
+export type CollectionBlock =
+  | { readonly type: "search"; readonly label?: string }
+  | { readonly type: "facets"; readonly heading?: string }
+  | { readonly type: "items"; readonly recordId: string; readonly count: number }
+  | { readonly type: "tree"; readonly recordId: string }
+  | {
+      readonly type: "featured";
+      readonly recordId: string;
+      readonly description: string;
+      readonly caption?: string;
+    }
+  | { readonly type: "recent"; readonly heading?: string; readonly count: number };
+
+/** Core's limits for the collection blocks (site-pages.ts). */
+export const MAX_SEARCH_LABEL = 60;
+export const MAX_GRID_ITEMS = 48;
+export const MAX_RECENT_ITEMS = 12;
 
 export interface SitePage {
   readonly id: string;
