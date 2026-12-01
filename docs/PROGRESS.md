@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 17:00 CT — O9 — S-153 merged (own merge, Stage 3)
+- Result: merged, not reviewed
+- What changed: autopilot/S-153 fast-forwarded into main: the deed screen's "Download the paper form (PDF)" fetches the form first and saves it, so a retired template, an ended sign-in or removed donor access is said in an alert instead of being saved as a JSON file (`apiFile` in packages/admin/src/api.ts).
+- Decisions: none
+- Review: n/a (later review)
+- Gate: PASS on autopilot/S-153 with main merged in · tests_passing 7780 (floor 7772 → 7780) · npm audit clean
+- Next: O9 merges S-152, S-163, T-104d.
+
 ## 2026-12-01 16:25 CT — O9 — S-090 merged (own merge, Stage 3)
 - Result: merged, not reviewed (risky)
 - What changed: autopilot/S-090 (S5's stale build, taken over) fast-forwarded into main: the paper deed form prints a plain "Accepted for the organization" block when the organization's signature is staff-only, is a tagged PDF, and draws Greek, Cyrillic, Vietnamese and other Latin letters with the bundled Noto Sans (OFL-1.1, @pdf-lib/fontkit 1.1.1, MIT). Merging main: T-067e's signed form shares the writer (exported again, untagged for it); S-123's tests now expect only what no bundled font has (Chinese) to be "?".

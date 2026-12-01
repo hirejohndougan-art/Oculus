@@ -213,6 +213,57 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   return body as T;
 }
 
+/**
+ * Reads a file the API serves (a GET only) and returns it as a `Blob`, or
+ * throws an `ApiError` as `api` does, so a screen can say a refusal in words
+ * instead of the browser saving the JSON refusal as the file (S-153). Uses
+ * of the session and refusals are reported as `api` reports them.
+ */
+export async function apiFile(
+  path: string,
+  options: { readonly type?: string } = {},
+): Promise<Blob> {
+  if (!path.startsWith("/api/")) throw new Error("apiFile() reaches /api/ paths only");
+  const sentAt = Date.now();
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: "GET",
+      headers: { accept: "*/*" },
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+    });
+  } catch {
+    throw new ApiError(0, "network_error", {});
+  }
+  if (response.ok) {
+    for (const listener of [...useListeners]) listener(sentAt);
+    const bytes = await response.arrayBuffer();
+    return new Blob([bytes], { type: options.type ?? "application/octet-stream" });
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(await response.text()) as unknown;
+  } catch {
+    body = null;
+  }
+  const record = isRecord(body) ? body : {};
+  const code = typeof record.error === "string" ? record.error : undefined;
+  if (countedUse(response.status, code)) {
+    for (const listener of [...useListeners]) listener(sentAt);
+  }
+  const refusal = new ApiError(response.status, code ?? "unexpected_reply", record);
+  for (const listener of [...refusalListeners]) {
+    try {
+      listener(refusal, path);
+    } catch {
+      // A listener's own failure never changes what the caller is told.
+    }
+  }
+  throw refusal;
+}
+
 /** A plain sentence for an error code the screens don't handle themselves. */
 export function problemText(error: unknown): string {
   if (!(error instanceof ApiError)) return "Something went wrong. Try again.";
