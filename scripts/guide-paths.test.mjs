@@ -54,6 +54,18 @@ describe("the guides' file paths", () => {
     },
   );
 
+  // A link from one guide page to another file (`[text](page.md)`).
+  it.each(files.map((file) => [file.slice(root.length + 1), file]))(
+    "%s links only to pages that exist",
+    (_name, file) => {
+      const links = [...readFileSync(file, "utf8").matchAll(/\]\(([^)#\s]+)(#[^)]*)?\)/g)]
+        .map(([, target]) => target)
+        .filter((target) => !/^[a-z]+:/i.test(target));
+      const missing = links.filter((target) => !existsSync(join(dirname(file), target)));
+      expect(missing).toEqual([]);
+    },
+  );
+
   it("tells a path from a placeholder", () => {
     expect(
       pathsIn(
