@@ -1239,7 +1239,8 @@ export async function readAuditTrail(
       -- for system managers (scope.system).
       SELECT 'system', s.occurred_at, 's' || s.id::text,
              CASE WHEN s.actor_id IS NOT NULL THEN 'user:' || s.actor_id::text
-                  WHEN s.source IN ('timer', 'lease') THEN s.source ELSE 'command_line' END,
+                  WHEN s.source IN ('timer', 'lease', 'automatic') THEN s.source
+                  ELSE 'command_line' END,
              NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
              s.id::text, s.kind, NULL, NULL, NULL, NULL, NULL, s.version, s.from_version,
              -- A key loss's count of set-ups travels in file_count (S-034g).

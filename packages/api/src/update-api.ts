@@ -31,6 +31,12 @@
  *   for this system manager, or `null`. Nobody else may read it.
  * - `POST /api/system/update/notice/dismiss` `{ version }`: hides that
  *   version's notice for this person.
+ *
+ * Automatic updates (T-106b, D-208), when the updates folder and the check
+ * are both set up: the status's `automatic` (settings and the last step),
+ * the notice's `automatic` (the last automatic step for that version), and
+ * `PUT /api/system/update/automatic` `{ enabled, windowStart, windowEnd }`
+ * (fresh entry, as installing).
  */
 import { issue } from "@oculus/core";
 import type { PeopleContext, RecordService, ServiceContext, ServiceResult } from "@oculus/service";
@@ -51,6 +57,7 @@ import {
   type UpdateManager,
 } from "./update-manager.js";
 import type { UpdateChecker } from "./update-github.js";
+import type { AutomaticUpdates } from "./update-automatic.js";
 
 export interface UpdateApiOptions {
   /** `undefined` when updates aren't set up: the status says how, every change answers 503. */
@@ -59,6 +66,8 @@ export interface UpdateApiOptions {
   readonly runningRoot?: string;
   /** Updates from GitHub (T-106); `undefined` when checking is off or no keys are set. */
   readonly checker?: UpdateChecker;
+  /** Automatic updates (T-106b); only with a manager and a checker. */
+  readonly automatic?: AutomaticUpdates;
 }
 
 interface Shared {
@@ -89,6 +98,8 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
   const manager = options.manager;
   const checker = options.checker;
   const github = async () => (checker === undefined ? null : await checker.state());
+  const automatic = options.automatic;
+  const automaticStatus = async () => (automatic === undefined ? null : await automatic.status());
 
   function updateContext(request: OculusRequest, context: ServiceContext): PeopleContext {
     const token = request.cookies[OCULUS_COOKIES.session];
@@ -162,7 +173,11 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
             github: await github(),
           };
         }
-        return answer(reply, async () => ({ ...(await manager.status()), github: await github() }));
+        return answer(reply, async () => ({
+          ...(await manager.status()),
+          github: await github(),
+          automatic: await automaticStatus(),
+        }));
       }),
     },
     {
@@ -195,6 +210,21 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
       }),
     },
     {
+      method: "PUT",
+      path: "/api/system/update/automatic",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        // Turning automatic updates on or off needs the password and a fresh code (D-084).
+        const who = await allowed(request, reply, context, true);
+        if ("refusal" in who) return who.refusal;
+        const read = body(request, reply, ["enabled", "windowStart", "windowEnd"]);
+        if ("refusal" in read) return read.refusal;
+        if (automatic === undefined) throw new Refusal(503, "automatic_updates_unavailable");
+        return answer(reply, async () => ({
+          automatic: await automatic.set(who.userId, read.value),
+        }));
+      }),
+    },
+    {
       method: "GET",
       path: "/api/system/update/notice",
       handler: signedIn("read", false, async (request, reply, { context }) => {
@@ -205,7 +235,17 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
           const notice = await checker.notice(who.userId);
           if (notice === null) return { notice: null };
           const pending = manager === undefined ? null : (await manager.status()).pending;
-          return { notice: { ...notice, downloaded: pending?.version === notice.version } };
+          return {
+            notice: {
+              ...notice,
+              downloaded: pending?.version === notice.version,
+              // Whether the downloaded package itself changes the database (D-207's review).
+              ...(pending?.version === notice.version
+                ? { changesDatabase: pending.newMigrations.length > 0 }
+                : {}),
+              automatic: automatic === undefined ? null : await automatic.lastFor(notice.version),
+            },
+          };
         });
       }),
     },

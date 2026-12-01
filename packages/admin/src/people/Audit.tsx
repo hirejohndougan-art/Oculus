@@ -280,6 +280,15 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     return `Reset two-step sign-in for everyone after the secret key was lost: ${String(n)} set-up${n === 1 ? "" : "s"} revoked`;
   }
   if (entry.type === "system") {
+    // Automatic updates (T-106b, D-208).
+    if (entry.kind === "automatic_updates_on") return "Turned automatic updates on";
+    if (entry.kind === "automatic_updates_off") return "Turned automatic updates off";
+    if (entry.kind === "update_downloaded") {
+      return `Downloaded and checked Oculus ${entry.version}, which changes the database: it waits for the command on the server`;
+    }
+    if (entry.kind === "update_failed") {
+      return `An automatic update to Oculus ${entry.version} failed`;
+    }
     const label = Object.hasOwn(SYSTEM_EVENTS, entry.kind) ? SYSTEM_EVENTS[entry.kind] : undefined;
     const before = entry.fromVersion ?? "a development build";
     return `${label ?? entry.kind} ${entry.version} (from ${before})`;

@@ -104,6 +104,9 @@ const COVERED = [
   // newer than the seed (0144): its rows are written and upgraded by a test
   // of their own below.
   "0251_file_holds_closed.sql",
+  // 0253 (T-106b, O6) rewrites system_events' kind, source and shape checks
+  // for automatic updates (the seed's events, which must still pass).
+  "0253_automatic_updates.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

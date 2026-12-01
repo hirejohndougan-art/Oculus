@@ -678,7 +678,13 @@ export {
   SYSTEM_EVENT_TABLE_PRIVILEGES,
   insertSystemEvent,
 } from "./system-events.js";
-export type { NewFilePurgeEvent, NewSystemEvent, SystemEventKind } from "./system-events.js";
+export type {
+  NewAutomaticSettingEvent,
+  NewAutomaticUpdateEvent,
+  NewFilePurgeEvent,
+  NewSystemEvent,
+  SystemEventKind,
+} from "./system-events.js";
 export { runSetupCli, terminalAsk } from "./setup-cli.js";
 export {
   runReseal,

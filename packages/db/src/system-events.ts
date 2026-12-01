@@ -26,6 +26,11 @@ export const SYSTEM_EVENT_KINDS = Object.freeze([
   "files_restored",
   // S-034g (D-129): written only by revokeLostKeySecondFactors, as the owner.
   "second_factors_key_lost",
+  // T-106b (D-208): automatic updates (migration 0253).
+  "update_downloaded",
+  "update_failed",
+  "automatic_updates_on",
+  "automatic_updates_off",
 ] as const);
 export type SystemEventKind = (typeof SYSTEM_EVENT_KINDS)[number];
 
@@ -35,13 +40,35 @@ const FILE_KINDS: readonly string[] = ["files_trashed", "files_deleted", "files_
 const VERSION = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
 
 export interface NewSystemEvent {
-  /** The system manager, or `null` for the release command on the server. */
+  /** The system manager, or `null` for the release command on the server (or Oculus itself). */
   readonly actorId: UserId | null;
   readonly kind: "update_installed" | "update_rolled_back";
   /** The version running after the change. */
   readonly version: string;
   /** The version before it; `null` for a development build. */
   readonly fromVersion: string | null;
+  /** `automatic` for an install automatic updates made (T-106b; then `actorId` is null). */
+  readonly source?: "automatic";
+}
+
+/**
+ * What automatic updates did by themselves (T-106b, D-208): a release
+ * downloaded and checked that waits for the command on the server, or a
+ * step that failed. Always `automatic`, never a person.
+ */
+export interface NewAutomaticUpdateEvent {
+  readonly actorId: null;
+  readonly kind: "update_downloaded" | "update_failed";
+  readonly version: string;
+  /** The running version; `null` for a development build. */
+  readonly fromVersion: string | null;
+  readonly source: "automatic";
+}
+
+/** A system manager turned automatic updates on or off (T-106b). */
+export interface NewAutomaticSettingEvent {
+  readonly actorId: UserId;
+  readonly kind: "automatic_updates_on" | "automatic_updates_off";
 }
 
 /** A purge run's change (S-052): no version, a count and a size. */
@@ -62,22 +89,52 @@ export interface NewFilePurgeEvent {
 /** Appends one row, stamped now by the database. */
 export async function insertSystemEvent(
   tx: Queryable,
-  event: NewSystemEvent | NewFilePurgeEvent,
+  event: NewSystemEvent | NewFilePurgeEvent | NewAutomaticUpdateEvent | NewAutomaticSettingEvent,
 ): Promise<void> {
   if (event.actorId !== null && !isUserId(event.actorId)) {
     throw new TypeError("insertSystemEvent: a malformed event.");
   }
-  if (!("files" in event)) {
+  if (event.kind === "automatic_updates_on" || event.kind === "automatic_updates_off") {
+    // Checked as data too: a caller in plain JavaScript could send anything.
+    if ((event.actorId as unknown) === null) {
+      throw new TypeError("insertSystemEvent: a malformed event.");
+    }
+    await tx.execute(sql`
+      INSERT INTO public.system_events (id, actor_id, kind)
+      VALUES (${randomUUID()}::uuid, ${event.actorId}::uuid, ${event.kind})`);
+    return;
+  }
+  if (event.kind === "update_downloaded" || event.kind === "update_failed") {
     if (
+      (event.actorId as unknown) !== null ||
+      (event.source as unknown) !== "automatic" ||
       !VERSION.test(event.version) ||
       (event.fromVersion !== null && !VERSION.test(event.fromVersion))
     ) {
       throw new TypeError("insertSystemEvent: a malformed event.");
     }
     await tx.execute(sql`
-      INSERT INTO public.system_events (id, actor_id, kind, version, from_version)
-      VALUES (${randomUUID()}::uuid, ${event.actorId}::uuid, ${event.kind}, ${event.version},
-              ${event.fromVersion}::text)`);
+      INSERT INTO public.system_events (id, actor_id, kind, version, from_version, source)
+      VALUES (${randomUUID()}::uuid, NULL, ${event.kind}, ${event.version},
+              ${event.fromVersion}::text, 'automatic')`);
+    return;
+  }
+  if (!("files" in event)) {
+    // Only an install or a rollback is left (the kinds above have returned).
+    const e = event as NewSystemEvent;
+    if (
+      (e.source as unknown) !== undefined &&
+      ((e.source as unknown) !== "automatic" || e.actorId !== null || e.kind !== "update_installed")
+    ) {
+      throw new TypeError("insertSystemEvent: a malformed event.");
+    }
+    if (!VERSION.test(e.version) || (e.fromVersion !== null && !VERSION.test(e.fromVersion))) {
+      throw new TypeError("insertSystemEvent: a malformed event.");
+    }
+    await tx.execute(sql`
+      INSERT INTO public.system_events (id, actor_id, kind, version, from_version, source)
+      VALUES (${randomUUID()}::uuid, ${e.actorId}::uuid, ${e.kind}, ${e.version},
+              ${e.fromVersion}::text, ${e.source ?? null}::text)`);
     return;
   }
   if (

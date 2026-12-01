@@ -78,6 +78,12 @@ export const UPDATE_MIGRATE_URL_ENV = "OCULUS_UPDATE_MIGRATE_DATABASE_URL";
 /** The writer role re-granted after migrations, so new tables get its privileges. */
 export const UPDATE_WRITER_ROLE_ENV = "OCULUS_UPDATE_WRITER_ROLE";
 
+/**
+ * The `by` of what automatic updates do (T-106b, D-208): never a person's
+ * ID, written to the change log as the source `automatic`.
+ */
+export const AUTOMATIC = "automatic";
+
 /** Raw bytes per uploaded part: well under the API's 1 MiB body limit once in base64. */
 export const UPLOAD_PART_BYTES = 512 * 1024;
 /** An upload untouched this long is dropped. */
