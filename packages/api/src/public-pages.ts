@@ -103,6 +103,11 @@ import {
   validateMapTiles,
   type MapPoint,
   type MapTiles,
+  validateNewsPost,
+  validateSiteEvent,
+  isNewsSlug,
+  type NewsPost,
+  type SiteEvent,
   validateTheme,
   validateThemeAdjustments,
   validateSiteSearchSettings,
@@ -142,6 +147,10 @@ import {
   type PublicSearchFilters,
   type SearchFacets,
   readPublicSiteRedirect,
+  readPublicEvent,
+  readPublicEvents,
+  readPublicNews,
+  readPublicNewsPost,
   type Database,
   type PublicSiteLook,
   type ShownRecord,
@@ -582,6 +591,9 @@ export function siteCss(look: Look): string {
     `.site-footer a{color:${color(c.footerText)}}`,
     ".site-header{flex-wrap:wrap}.site-header .site-blocks{flex-basis:100%}",
     `.site-blocks p{margin:${unit(0.25)} 0}`,
+    // News and events lists (T-088j2).
+    `.news-list{list-style:none;padding:0}.news-list li{margin:0 0 ${unit(1.25)}}.news-list h2{margin:0 0 ${unit(0.25)}}`,
+    `.pager{display:flex;gap:${unit(1.25)};margin-top:${unit(1.25)}}`,
     // The dated notice (T-088b): the text colour on the surface, a pair the contrast check holds at 4.5:1.
     `.site-notice{background:${color(c.surface)};color:${color(c.text)};border-bottom:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.highlight)};padding:${unit(0.5)} ${unit(1.25)};font-weight:600}`,
     ".site-notice p{margin:0;max-width:62rem}",
@@ -1293,6 +1305,226 @@ export function addressOf(url: string | undefined): string | undefined {
   const trimmed = decoded.length > 1 && decoded.endsWith("/") ? decoded.slice(0, -1) : decoded;
   const address = trimmed.toLowerCase();
   return isPageAddress(address) ? address : undefined;
+}
+
+/** What a news or events address asks for (T-088j2), or undefined when it isn't one. */
+export type NewsAddress =
+  | { readonly kind: "news"; readonly page: number }
+  | { readonly kind: "post"; readonly slug: string }
+  | { readonly kind: "events"; readonly page: number }
+  | { readonly kind: "event"; readonly id: string };
+
+/** The most pages of news or events reached by `?page=`. */
+export const MAX_NEWS_PAGES = 50;
+
+/**
+ * `/news`, `/news/<slug>`, `/events` and `/events/<id>` (a trailing slash
+ * ignored); the lists take `?page=N` (1 to `MAX_NEWS_PAGES`), once. Anything
+ * else under them, a malformed or repeated page, or a page on one item, is
+ * undefined: the same page-not-found page as every unknown path.
+ */
+export function newsAddressOf(url: string | undefined): NewsAddress | undefined {
+  if (url === undefined) return undefined;
+  const [rawPath = "", query = ""] = url.split("#", 1)[0]?.split("?", 2) ?? [];
+  let path: string;
+  try {
+    path = decodeURIComponent(rawPath);
+  } catch {
+    return undefined;
+  }
+  if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
+  const parts = path.split("/").slice(1);
+  if (parts[0] !== "news" && parts[0] !== "events") return undefined;
+  const params = new URLSearchParams(query);
+  const pages = params.getAll("page");
+  if (pages.length > 1) return undefined;
+  let page = 1;
+  if (pages.length === 1) {
+    const text = pages[0] ?? "";
+    if (!/^[1-9][0-9]{0,2}$/.test(text) || Number(text) > MAX_NEWS_PAGES) return undefined;
+    page = Number(text);
+  }
+  if (parts.length === 1) return { kind: parts[0] === "news" ? "news" : "events", page };
+  if (parts.length !== 2 || pages.length > 0) return undefined;
+  const item = parts[1] ?? "";
+  if (parts[0] === "news") return isNewsSlug(item) ? { kind: "post", slug: item } : undefined;
+  return isRecordId(item) ? { kind: "event", id: item } : undefined;
+}
+
+/** A post's day, written out ("1 December 2026"). */
+export function newsDay(date: string): string {
+  const p = partsOf(new Date(`${date}T00:00:00Z`), "UTC", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  return `${p.day ?? ""} ${p.month ?? ""} ${p.year ?? ""}`;
+}
+
+/** The parts of `date` in `zone` that `options` asks for, by type. */
+function partsOf(
+  date: Date,
+  zone: string,
+  options: Intl.DateTimeFormatOptions,
+): Partial<Record<Intl.DateTimeFormatPartTypes, string>> {
+  const out: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
+  for (const part of new Intl.DateTimeFormat("en-GB", { ...options, timeZone: zone }).formatToParts(
+    date,
+  )) {
+    out[part.type] = part.value;
+  }
+  return out;
+}
+
+/** "Thursday 10 December 2026" in `zone`, put together from parts (ICU's punctuation varies). */
+function dayIn(date: Date, zone: string): string {
+  const p = partsOf(date, zone, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  return `${p.weekday ?? ""} ${p.day ?? ""} ${p.month ?? ""} ${p.year ?? ""}`;
+}
+
+/** "18:00" in `zone`. */
+function timeIn(date: Date, zone: string): string {
+  const p = partsOf(date, zone, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return `${p.hour ?? ""}:${p.minute ?? ""}`;
+}
+
+/** An event's time in the organization's zone ("Thursday 10 December 2026, 12:00 to 13:30 CST"). */
+export function eventTime(event: SiteEvent, timeZone: string): string {
+  let zone = timeZone;
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: zone });
+  } catch {
+    zone = "UTC";
+  }
+  const start = new Date(event.startsAt);
+  const end = new Date(event.endsAt);
+  // The zone's short name as American English writes it ("CST"; British English gives "GMT-6").
+  const name =
+    new Intl.DateTimeFormat("en-US", { timeZoneName: "short", timeZone: zone })
+      .formatToParts(end)
+      .find((p) => p.type === "timeZoneName")?.value ?? zone;
+  const first = `${dayIn(start, zone)}, ${timeIn(start, zone)}`;
+  return dayIn(start, zone) === dayIn(end, zone)
+    ? `${first} to ${timeIn(end, zone)} ${name}`
+    : `${first} to ${dayIn(end, zone)}, ${timeIn(end, zone)} ${name}`;
+}
+
+function pager(base: string, page: number, more: boolean): SafeHtml | string {
+  if (page <= 1 && !more) return "";
+  return html`<nav class="pager" aria-label="Pages">
+    ${page > 1 ? html`<a href="${base}?page=${page - 1}" rel="prev">Newer</a>` : ""}
+    ${
+      more && page < MAX_NEWS_PAGES
+        ? html`<a href="${base}?page=${page + 1}" rel="next">Older</a>`
+        : ""
+    }
+  </nav>`;
+}
+
+/** The site's news (T-088j2): one page of published posts, newest first. */
+export function newsListPage(
+  look: Look,
+  list: { readonly posts: readonly NewsPost[]; readonly page: number; readonly more: boolean },
+): PageReply {
+  const items = list.posts.map(
+    (post) =>
+      html`<li>
+        <h2><a href="/news/${post.slug}">${post.title}</a></h2>
+        <p class="muted"><time datetime="${post.date}">${newsDay(post.date)}</time></p>
+        <p>${post.paragraphs[0] ?? ""}</p>
+      </li>`,
+  );
+  return pageReply(
+    200,
+    layout(look, {
+      title: "News",
+      main: html`<h1>News</h1>
+        ${
+          list.posts.length === 0
+            ? html`<p>There is no news yet.</p>`
+            : html`<ul class="news-list">
+                ${items}
+              </ul>`
+        }
+        ${pager("/news", list.page, list.more)}`,
+    }),
+  );
+}
+
+/** One published news post (T-088j2). */
+export function newsPostPage(look: Look, post: NewsPost): PageReply {
+  return pageReply(
+    200,
+    layout(look, {
+      title: post.title,
+      main: html`<article>
+        <h1>${post.title}</h1>
+        <p class="muted"><time datetime="${post.date}">${newsDay(post.date)}</time></p>
+        ${post.paragraphs.map((p) => html`<p>${p}</p>`)}
+        <p><a href="/news">All news</a></p>
+      </article>`,
+    }),
+  );
+}
+
+/** The site's coming events (T-088j2): published ones not yet over, soonest first. */
+export function eventsListPage(
+  look: Look,
+  list: {
+    readonly events: readonly { readonly id: string; readonly event: SiteEvent }[];
+    readonly page: number;
+    readonly more: boolean;
+    readonly timeZone: string;
+  },
+): PageReply {
+  const items = list.events.map(
+    ({ id, event }) =>
+      html`<li>
+        <h2><a href="/events/${id}">${event.title}</a></h2>
+        <p>
+          <time datetime="${event.startsAt}">${eventTime(event, list.timeZone)}</time>${
+            event.place === undefined ? "" : html`<br />${event.place}`
+          }
+        </p>
+      </li>`,
+  );
+  return pageReply(
+    200,
+    layout(look, {
+      title: "Events",
+      main: html`<h1>Events</h1>
+        ${
+          list.events.length === 0
+            ? html`<p>There are no events coming up.</p>`
+            : html`<ul class="news-list">
+                ${items}
+              </ul>`
+        }
+        ${pager("/events", list.page, list.more)}`,
+    }),
+  );
+}
+
+/** One published event (T-088j2), its time in the organization's zone. */
+export function eventPage(look: Look, event: SiteEvent, timeZone: string): PageReply {
+  return pageReply(
+    200,
+    layout(look, {
+      title: event.title,
+      main: html`<article>
+        <h1>${event.title}</h1>
+        <p><time datetime="${event.startsAt}">${eventTime(event, timeZone)}</time></p>
+        ${event.place === undefined ? "" : html`<p>${event.place}</p>`}
+        ${event.paragraphs.map((p) => html`<p>${p}</p>`)}
+        <p><a href="/events">All events</a></p>
+      </article>`,
+    }),
+  );
 }
 
 /** The page-not-found page (D-133): the same for every path nothing answers. */
@@ -2688,6 +2920,97 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /**
+   * A news or events page (T-088j2): published posts and events only, each
+   * checked by core again (one core refuses is left out of a list, and its
+   * own address is the page-not-found page). `undefined`: nothing there.
+   */
+  const newsPage = async (
+    site: PublicSite,
+    look: Look,
+    address: NewsAddress,
+  ): Promise<PageReply | undefined | "unavailable"> => {
+    if (!slots.take()) return "unavailable";
+    try {
+      const at = { organizationId: site.organizationId, siteId: site.siteId };
+      switch (address.kind) {
+        case "news": {
+          const list = await readPublicNews(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            address.page,
+            timeLimit,
+          );
+          if (list === undefined) return undefined;
+          if (address.page > 1 && list.posts.length === 0) return undefined;
+          const posts = list.posts.flatMap((doc) => {
+            const post = validateNewsPost(doc);
+            return post.ok ? [post.value] : [];
+          });
+          return newsListPage(look, { posts, page: address.page, more: list.more });
+        }
+        case "post": {
+          const doc = await readPublicNewsPost(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            address.slug,
+            timeLimit,
+          );
+          const post = doc === undefined ? undefined : validateNewsPost(doc);
+          return post?.ok === true && post.value.slug === address.slug
+            ? newsPostPage(look, post.value)
+            : undefined;
+        }
+        case "events": {
+          const list = await readPublicEvents(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            new Date(now()),
+            address.page,
+            timeLimit,
+          );
+          if (list === undefined) return undefined;
+          if (address.page > 1 && list.events.length === 0) return undefined;
+          const events = list.events.flatMap(({ id, document }) => {
+            const event = validateSiteEvent(document);
+            return event.ok ? [{ id, event: event.value }] : [];
+          });
+          return eventsListPage(look, {
+            events,
+            page: address.page,
+            more: list.more,
+            timeZone: list.timeZone,
+          });
+        }
+        case "event": {
+          const found = await readPublicEvent(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            address.id,
+            timeLimit,
+          );
+          const event = found === undefined ? undefined : validateSiteEvent(found.document);
+          return found !== undefined && event?.ok === true
+            ? eventPage(look, event.value, found.timeZone)
+            : undefined;
+        }
+      }
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicNews",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
   /** The site's live page at `address`; "unavailable" when it can't be read now. */
   const readPage = async (
     site: PublicSite,
@@ -3368,6 +3691,13 @@ export function publicPages(options: PublicPageOptions): {
       // The site's name can't be read: the plain JSON 404 rather than a half page.
       if (stored === undefined) return undefined;
       const look = lookOf(stored, logoServed(stored), now());
+      // The site's news and events (T-088j2, D-176)?
+      const news = newsAddressOf(request.url);
+      if (news !== undefined) {
+        const drawn = await newsPage(site, look, news);
+        if (drawn === "unavailable") return undefined;
+        return drawn ?? notFoundPage(look);
+      }
       // One of the site's own pages (T-084d3, D-161)?
       const address = addressOf(request.url);
       if (address !== undefined) {
