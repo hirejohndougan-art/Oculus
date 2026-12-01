@@ -11,7 +11,10 @@
  * - **The request** is checked by core (`iiifImageRequest`): the spec's
  *   400 or 501, before anything is read or decoded.
  * - **Rendering** is the thumbnail decoder process's (`renderRegion`): the
- *   same queue, time limit and memory cap, the job checked again there.
+ *   same queue, time limit and memory cap, the job checked again there. A
+ *   JPEG too large to decode whole is read at 1/2, 1/4 or 1/8 for a region
+ *   asked for at half its size or less (T-074b3); one asked for at more is
+ *   `unrenderable`.
  * - **The cache** keeps only renderings `info.json` lists (`iiifListed`:
  *   its sizes and tiles), by the content and the request's canonical form,
  *   beside the copies, moved to the trash with them (file-store.ts).
