@@ -112,4 +112,4 @@ Everything is optional. In `desktop.json`:
 - `"port"`: the port Oculus uses on this computer (default 4780; another free one if that's taken).
 - `"publicPorts"`: each site's public port, by site ID. Oculus fills this in itself (from 4781 up) and keeps it; change a number only if another program needs that port.
 
-Other settings: `OCULUS_DESKTOP_HOME` moves the settings folder (only to a folder no one else on the computer can open, since the secret key lives there; on macOS and Linux Oculus refuses to start if someone else could change the folder, `desktop.json`, the key or any folder above them, and says which), `OCULUS_DESKTOP_BROWSER` names the browser to open, and `OCULUS_SECRET_KEY` replaces the key file.
+Other settings: `OCULUS_DESKTOP_HOME` moves the settings folder (only to a folder no one else on the computer can open, since the secret key lives there; on macOS and Linux Oculus refuses to start if someone else could change the folder, `desktop.json`, the key, any folder above them, or a shortcut (symbolic link) on the way to them, and says which), `OCULUS_DESKTOP_BROWSER` names the browser to open, and `OCULUS_SECRET_KEY` replaces the key file.
