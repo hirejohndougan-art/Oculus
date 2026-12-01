@@ -73,6 +73,7 @@ import {
   MAX_SHORT_TEXT_LENGTH,
   MAX_TEXT_LENGTH,
   checkRecordAgainstTemplate,
+  indexTemplates,
   validateTemplate,
   webUrlProblem,
   type FieldDefinition,
@@ -815,6 +816,13 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
     ) {
       return fail(["identifierType"], "invalid_identifier_type", "That isn't an identifier type.");
     }
+    // Checked once here and indexed: every unit is then checked against the
+    // index, not against a template validated again for each one (with a
+    // template of thousands of list options that was most of a plan's time).
+    const registry = indexTemplates([template.value]);
+    if (!registry.ok) {
+      return fail(["template"], "invalid_template", "The template is not valid.");
+    }
     const fields = new Map(template.value.fields.map((f) => [f.key, f]));
     const notices = new Notices();
     const names = new Map<string, { label: string; identifier?: string; units: Set<string> }>();
@@ -878,7 +886,7 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
           });
           if (record.ok) {
             return refusedKeys(
-              checkRecordAgainstTemplate(record.value, template.value, {
+              checkRecordAgainstTemplate(record.value, registry.value, {
                 // The service checks identifiers and places against the database.
                 checkers: { identifier: () => [], place: () => [] },
                 allowMissingInherited: true,

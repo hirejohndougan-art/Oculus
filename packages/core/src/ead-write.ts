@@ -57,6 +57,13 @@ const LANGUAGE = /^[a-z]{3}$/;
 /** ISO 15924, as the EAD 2002 schema's script codes: `Latn`. */
 const SCRIPT = /^[A-Z][a-z]{3}$/;
 const NMTOKEN = /^[\p{L}\p{N}._:-]+$/u;
+/** The code shapes an EAD 2002 attribute takes; settings are checked against the same ones (S-071b). */
+export const EAD_CODES = Object.freeze({
+  country: COUNTRY,
+  agency: AGENCY,
+  language: LANGUAGE,
+  script: SCRIPT,
+});
 const DID_PARTS = [
   "identifiers",
   "dates",

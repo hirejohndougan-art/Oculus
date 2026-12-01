@@ -157,6 +157,79 @@ describe("oculusReply", () => {
   });
 });
 
+// S-089b2: an image service route's redirect and the spec's refusals carry
+// CORS; its other refusals, and every other route's, don't.
+describe("imageService routes", () => {
+  it("is refused on anything but a plain GET route, and must be true or false", () => {
+    for (const route of [
+      { method: "POST", path: "/x", imageService: true, handler },
+      { method: "GET", path: "/x", imageService: true, form: true, handler },
+      { method: "GET", path: "/x", imageService: true, credentials: true, handler },
+      { method: "GET", path: "/x", imageService: true, upload: { maxBytes: 1024 }, handler },
+      { method: "GET", path: "/x", imageService: 1, handler },
+    ]) {
+      expect(() => checkRoute(route)).toThrow();
+    }
+    expect(
+      checkRoute({ method: "GET", path: "/x", imageService: true, handler }).imageService,
+    ).toBe(true);
+    expect("imageService" in checkRoute({ method: "GET", path: "/x", handler })).toBe(false);
+  });
+
+  it("adds CORS to its 303, 400 and 501 only", async () => {
+    const statusRoute = (path: string, status: number, imageService: boolean): OculusRoute => ({
+      method: "GET",
+      path,
+      ...(imageService ? { imageService: true } : {}),
+      handler: (_request, reply) => {
+        if (status === 303) reply.header("location", "/elsewhere");
+        if (status >= 400 && status !== 400 && status !== 501) {
+          throw new Refusal(status, "refused");
+        }
+        reply.status(status);
+        return { status };
+      },
+    });
+    const statuses = [200, 303, 400, 501, 404, 429, 503];
+    const app = await buildServer({
+      env: TEST_ENV,
+      logger: false,
+      routes: [
+        ...statuses.map((status) => statusRoute(`/service-${String(status)}`, status, true)),
+        ...statuses.map((status) => statusRoute(`/plain-${String(status)}`, status, false)),
+        {
+          method: "GET",
+          path: "/service-thrown",
+          imageService: true,
+          handler: () => {
+            throw new Error("boom");
+          },
+        },
+      ],
+    });
+    try {
+      for (const status of statuses) {
+        const r = await app.inject({ method: "GET", url: `/service-${String(status)}` });
+        expect(r.statusCode).toBe(status);
+        expect(r.headers["access-control-allow-origin"], String(status)).toBe(
+          [303, 400, 501].includes(status) ? "*" : undefined,
+        );
+        expect(r.headers["access-control-allow-credentials"]).toBeUndefined();
+        const plain = await app.inject({ method: "GET", url: `/plain-${String(status)}` });
+        expect(plain.statusCode).toBe(status);
+        expect(plain.headers["access-control-allow-origin"], String(status)).toBeUndefined();
+      }
+      const thrown = await app.inject({ method: "GET", url: "/service-thrown" });
+      expect([thrown.statusCode, thrown.headers["access-control-allow-origin"]]).toEqual([
+        500,
+        undefined,
+      ]);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
 // T-058f (D-131): CORS only through `anyOrigin`, on GET routes, on their
 // successful replies, never an error's, a handler's own header or another
 // route's.

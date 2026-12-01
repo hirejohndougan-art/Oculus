@@ -79,14 +79,17 @@ import {
   DEFAULT_STARTER_THEME_KEY,
   effectiveTheme,
   starterTheme,
+  FORM_FIELDS,
   isPageAddress,
   noticeRunning,
   legalPagesAmong,
   redirectFromPath,
   redirectTarget,
+  pageForm,
   validateSiteHeaderFooter,
   validateSiteMenus,
   validateGlobalBlock,
+  validateExhibit,
   validateSitePage,
   DEFAULT_MAP_TILES,
   MAP_WIDTH,
@@ -100,6 +103,11 @@ import {
   validateMapTiles,
   type MapPoint,
   type MapTiles,
+  validateNewsPost,
+  validateSiteEvent,
+  isNewsSlug,
+  type NewsPost,
+  type SiteEvent,
   validateTheme,
   validateThemeAdjustments,
   validateSiteSearchSettings,
@@ -139,6 +147,10 @@ import {
   type PublicSearchFilters,
   type SearchFacets,
   readPublicSiteRedirect,
+  readPublicEvent,
+  readPublicEvents,
+  readPublicNews,
+  readPublicNewsPost,
   type Database,
   type PublicSiteLook,
   type ShownRecord,
@@ -150,7 +162,12 @@ import {
 } from "@oculus/db";
 import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
-import { shownScanState, type FileStore } from "@oculus/service";
+import {
+  shownScanState,
+  PUBLIC_FORM_ACTOR,
+  type FileStore,
+  type RecordService,
+} from "@oculus/service";
 import { StreamCounter } from "./download-limits.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
@@ -182,6 +199,15 @@ import {
   type PublicFonts,
 } from "./public-fonts.js";
 import type { PublicSite } from "./public-sites.js";
+import {
+  FORM_LIMITS,
+  FormCounter,
+  SubmissionSeal,
+  answersFromPost,
+  formHtml,
+  formSentPage,
+  type FormState,
+} from "./site-form-page.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
@@ -565,6 +591,9 @@ export function siteCss(look: Look): string {
     `.site-footer a{color:${color(c.footerText)}}`,
     ".site-header{flex-wrap:wrap}.site-header .site-blocks{flex-basis:100%}",
     `.site-blocks p{margin:${unit(0.25)} 0}`,
+    // News and events lists (T-088j2).
+    `.news-list{list-style:none;padding:0}.news-list li{margin:0 0 ${unit(1.25)}}.news-list h2{margin:0 0 ${unit(0.25)}}`,
+    `.pager{display:flex;gap:${unit(1.25)};margin-top:${unit(1.25)}}`,
     // The dated notice (T-088b): the text colour on the surface, a pair the contrast check holds at 4.5:1.
     `.site-notice{background:${color(c.surface)};color:${color(c.text)};border-bottom:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.highlight)};padding:${unit(0.5)} ${unit(1.25)};font-weight:600}`,
     ".site-notice p{margin:0;max-width:62rem}",
@@ -592,6 +621,9 @@ export function siteCss(look: Look): string {
     `.site-popup{position:fixed;inset:auto ${unit(1)} ${unit(1)} auto;max-width:min(28rem,calc(100vw - 2rem));max-height:60vh;overflow:auto;margin:0;background:${color(c.surface)};color:${color(c.text)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
     `.site-popup h2{margin-top:0;font-size:1.2rem}`,
     `.site-popup button{font:inherit;padding:${unit(0.5)} ${unit(1)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
+    // Exhibits (T-088i1).
+    `.exhibit-of{color:${color(c.muted)}}.exhibit-menu,.exhibit-pager{margin:${unit(1.5)} 0}`,
+    `.exhibit-pager{display:flex;flex-wrap:wrap;justify-content:space-between;gap:${unit(1)}}`,
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
     `.item-body{display:grid;gap:${unit(1.5)}}`,
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
@@ -620,6 +652,14 @@ export function siteCss(look: Look): string {
     `.editor-bar a,.editor-bar button{color:${color(c.onAccent)};text-decoration:underline;font:inherit}`,
     `.editor-bar button{background:transparent;border:1px solid ${color(c.onAccent)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.125)} ${unit(0.5)};cursor:pointer}`,
     `.editor-bar a:focus-visible,.editor-bar button:focus-visible{outline:3px solid ${color(c.onAccent)};outline-offset:2px}`,
+    // Forms on a site's pages (T-088h2): the theme's checked input colours.
+    `.site-form{margin:${unit(1.25)} 0}.form-field{margin:0 0 ${unit(1)}}`,
+    `.form-field label{display:block;font-weight:700;margin-bottom:${unit(0.25)}}`,
+    `.form-field input,.form-field textarea{box-sizing:border-box;width:100%;max-width:40rem;font:inherit;color:${color(c.text)};background:${color(c.inputBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)}}`,
+    `.form-field input:focus-visible,.form-field textarea:focus-visible,.site-form button:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
+    `.site-form button{font:inherit;background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)} ${unit(1.25)};cursor:pointer}`,
+    `.problem{font-weight:700;border-left:4px solid ${color(c.accent)};padding-left:${unit(0.5)};margin:${unit(0.25)} 0}`,
+    ".trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}",
     "",
   ].join("\n");
 }
@@ -947,6 +987,8 @@ export function sitePage(
   images: ReadonlyMap<string, PageImage> = new Map(),
   media: ReadonlyMap<string, PageMedia> = new Map(),
   collections: PageCollections = NO_COLLECTIONS,
+  form?: FormState,
+  status: 200 | 422 | 429 = 200,
 ): PageReply {
   const records = new Set(found.publicRecords);
   const draw = (block: PageBlock, index: number) => {
@@ -1122,6 +1164,9 @@ export function sitePage(
           ${unit.contents.cut ? html`<p class="muted">Not every part is shown here.</p>` : ""}
         </section>`;
       }
+      case "form":
+        // Drawn only where forms are taken (T-088h2, D-173), with its seal.
+        return form === undefined ? "" : formHtml(block, page.id, form);
     }
   };
   const blocks = pageBlocksWithGlobals(page, found).map(draw);
@@ -1143,15 +1188,104 @@ export function sitePage(
     tiles !== undefined &&
     tiles !== null &&
     blocks.some((b) => b.toString().includes('class="map"'));
+  const exhibit = exhibitHtml(page, found);
   return pageReply(
-    200,
+    status,
     layout(look, {
       title: page.title,
       main: html`<h1>${page.title}</h1>
-        ${blocks}${popup}`,
+        ${exhibit.top} ${blocks} ${exhibit.bottom}${popup}`,
     }),
     { editPageId: page.id, ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}) },
   );
+}
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** "1 March 2026" for `2026-03-01`. */
+function dayWords(day: string): string {
+  const [y, m, d] = day.split("-");
+  return `${String(Number(d))} ${MONTHS[Number(m) - 1] ?? ""} ${y ?? ""}`;
+}
+
+/**
+ * A page's exhibit (T-088i1, D-175): on its cover, the summary, the days it
+ * is on view and the exhibit's own menu; on one of its pages, where it
+ * belongs and links to the page before and after. Nothing when the page is
+ * in no exhibit or core refuses the stored one.
+ */
+function exhibitHtml(
+  page: SitePage,
+  found: PublicSitePage,
+): { top: SafeHtml | string; bottom: SafeHtml | string } {
+  const none = { top: "", bottom: "" };
+  if (found.exhibit === undefined) return none;
+  const checked = validateExhibit(found.exhibit.exhibit);
+  if (!checked.ok) return none;
+  const exhibit = checked.value;
+  // Only addresses core would accept become links (never `javascript:` and the like).
+  const parts = found.exhibit.parts.filter((p) => isPageAddress(p.address));
+  const cover = parts.find((p) => p.id === exhibit.coverPageId);
+  const pages = exhibit.pageIds.flatMap((id) => {
+    const part = parts.find((p) => p.id === id);
+    return part === undefined ? [] : [part];
+  });
+  if (cover === undefined) return none;
+  const label = `Exhibit: ${exhibit.title}`;
+  if (page.id === exhibit.coverPageId) {
+    const days =
+      exhibit.opensOn !== undefined && exhibit.closesOn !== undefined
+        ? `On view ${dayWords(exhibit.opensOn)} to ${dayWords(exhibit.closesOn)}`
+        : exhibit.opensOn !== undefined
+          ? `On view from ${dayWords(exhibit.opensOn)}`
+          : exhibit.closesOn !== undefined
+            ? `On view until ${dayWords(exhibit.closesOn)}`
+            : undefined;
+    return {
+      top: html`${exhibit.summary === undefined ? "" : html`<p class="exhibit-summary">${exhibit.summary}</p>`}
+      ${days === undefined ? "" : html`<p class="muted">${days}</p>`}`,
+      bottom:
+        pages.length === 0
+          ? ""
+          : html`<nav class="exhibit-menu" aria-label="${label}">
+              <h2>In this exhibit</h2>
+              <ol>
+                ${pages.map((p) => html`<li><a href="${p.address}">${p.title}</a></li>`)}
+              </ol>
+            </nav>`,
+    };
+  }
+  const at = pages.findIndex((p) => p.id === page.id);
+  if (at === -1) return none;
+  const before = at === 0 ? cover : pages[at - 1];
+  const after = pages[at + 1];
+  return {
+    top: html`<p class="exhibit-of">
+      Part of the exhibit <a href="${cover.address}">${exhibit.title}</a>, page ${at + 1} of
+      ${pages.length}
+    </p>`,
+    bottom: html`<nav class="exhibit-pager" aria-label="${label}">
+      ${
+        before === undefined
+          ? ""
+          : html`<a href="${before.address}" rel="prev">Previous: ${before.title}</a>`
+      }
+      ${after === undefined ? "" : html`<a href="${after.address}" rel="next">Next: ${after.title}</a>`}
+    </nav>`,
+  };
 }
 
 /**
@@ -1170,6 +1304,226 @@ export function addressOf(url: string | undefined): string | undefined {
   const trimmed = decoded.length > 1 && decoded.endsWith("/") ? decoded.slice(0, -1) : decoded;
   const address = trimmed.toLowerCase();
   return isPageAddress(address) ? address : undefined;
+}
+
+/** What a news or events address asks for (T-088j2), or undefined when it isn't one. */
+export type NewsAddress =
+  | { readonly kind: "news"; readonly page: number }
+  | { readonly kind: "post"; readonly slug: string }
+  | { readonly kind: "events"; readonly page: number }
+  | { readonly kind: "event"; readonly id: string };
+
+/** The most pages of news or events reached by `?page=`. */
+export const MAX_NEWS_PAGES = 50;
+
+/**
+ * `/news`, `/news/<slug>`, `/events` and `/events/<id>` (a trailing slash
+ * ignored); the lists take `?page=N` (1 to `MAX_NEWS_PAGES`), once. Anything
+ * else under them, a malformed or repeated page, or a page on one item, is
+ * undefined: the same page-not-found page as every unknown path.
+ */
+export function newsAddressOf(url: string | undefined): NewsAddress | undefined {
+  if (url === undefined) return undefined;
+  const [rawPath = "", query = ""] = url.split("#", 1)[0]?.split("?", 2) ?? [];
+  let path: string;
+  try {
+    path = decodeURIComponent(rawPath);
+  } catch {
+    return undefined;
+  }
+  if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
+  const parts = path.split("/").slice(1);
+  if (parts[0] !== "news" && parts[0] !== "events") return undefined;
+  const params = new URLSearchParams(query);
+  const pages = params.getAll("page");
+  if (pages.length > 1) return undefined;
+  let page = 1;
+  if (pages.length === 1) {
+    const text = pages[0] ?? "";
+    if (!/^[1-9][0-9]{0,2}$/.test(text) || Number(text) > MAX_NEWS_PAGES) return undefined;
+    page = Number(text);
+  }
+  if (parts.length === 1) return { kind: parts[0] === "news" ? "news" : "events", page };
+  if (parts.length !== 2 || pages.length > 0) return undefined;
+  const item = parts[1] ?? "";
+  if (parts[0] === "news") return isNewsSlug(item) ? { kind: "post", slug: item } : undefined;
+  return isRecordId(item) ? { kind: "event", id: item } : undefined;
+}
+
+/** A post's day, written out ("1 December 2026"). */
+export function newsDay(date: string): string {
+  const p = partsOf(new Date(`${date}T00:00:00Z`), "UTC", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  return `${p.day ?? ""} ${p.month ?? ""} ${p.year ?? ""}`;
+}
+
+/** The parts of `date` in `zone` that `options` asks for, by type. */
+function partsOf(
+  date: Date,
+  zone: string,
+  options: Intl.DateTimeFormatOptions,
+): Partial<Record<Intl.DateTimeFormatPartTypes, string>> {
+  const out: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
+  for (const part of new Intl.DateTimeFormat("en-GB", { ...options, timeZone: zone }).formatToParts(
+    date,
+  )) {
+    out[part.type] = part.value;
+  }
+  return out;
+}
+
+/** "Thursday 10 December 2026" in `zone`, put together from parts (ICU's punctuation varies). */
+function dayIn(date: Date, zone: string): string {
+  const p = partsOf(date, zone, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  return `${p.weekday ?? ""} ${p.day ?? ""} ${p.month ?? ""} ${p.year ?? ""}`;
+}
+
+/** "18:00" in `zone`. */
+function timeIn(date: Date, zone: string): string {
+  const p = partsOf(date, zone, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return `${p.hour ?? ""}:${p.minute ?? ""}`;
+}
+
+/** An event's time in the organization's zone ("Thursday 10 December 2026, 12:00 to 13:30 CST"). */
+export function eventTime(event: SiteEvent, timeZone: string): string {
+  let zone = timeZone;
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: zone });
+  } catch {
+    zone = "UTC";
+  }
+  const start = new Date(event.startsAt);
+  const end = new Date(event.endsAt);
+  // The zone's short name as American English writes it ("CST"; British English gives "GMT-6").
+  const name =
+    new Intl.DateTimeFormat("en-US", { timeZoneName: "short", timeZone: zone })
+      .formatToParts(end)
+      .find((p) => p.type === "timeZoneName")?.value ?? zone;
+  const first = `${dayIn(start, zone)}, ${timeIn(start, zone)}`;
+  return dayIn(start, zone) === dayIn(end, zone)
+    ? `${first} to ${timeIn(end, zone)} ${name}`
+    : `${first} to ${dayIn(end, zone)}, ${timeIn(end, zone)} ${name}`;
+}
+
+function pager(base: string, page: number, more: boolean): SafeHtml | string {
+  if (page <= 1 && !more) return "";
+  return html`<nav class="pager" aria-label="Pages">
+    ${page > 1 ? html`<a href="${base}?page=${page - 1}" rel="prev">Newer</a>` : ""}
+    ${
+      more && page < MAX_NEWS_PAGES
+        ? html`<a href="${base}?page=${page + 1}" rel="next">Older</a>`
+        : ""
+    }
+  </nav>`;
+}
+
+/** The site's news (T-088j2): one page of published posts, newest first. */
+export function newsListPage(
+  look: Look,
+  list: { readonly posts: readonly NewsPost[]; readonly page: number; readonly more: boolean },
+): PageReply {
+  const items = list.posts.map(
+    (post) =>
+      html`<li>
+        <h2><a href="/news/${post.slug}">${post.title}</a></h2>
+        <p class="muted"><time datetime="${post.date}">${newsDay(post.date)}</time></p>
+        <p>${post.paragraphs[0] ?? ""}</p>
+      </li>`,
+  );
+  return pageReply(
+    200,
+    layout(look, {
+      title: "News",
+      main: html`<h1>News</h1>
+        ${
+          list.posts.length === 0
+            ? html`<p>There is no news yet.</p>`
+            : html`<ul class="news-list">
+                ${items}
+              </ul>`
+        }
+        ${pager("/news", list.page, list.more)}`,
+    }),
+  );
+}
+
+/** One published news post (T-088j2). */
+export function newsPostPage(look: Look, post: NewsPost): PageReply {
+  return pageReply(
+    200,
+    layout(look, {
+      title: post.title,
+      main: html`<article>
+        <h1>${post.title}</h1>
+        <p class="muted"><time datetime="${post.date}">${newsDay(post.date)}</time></p>
+        ${post.paragraphs.map((p) => html`<p>${p}</p>`)}
+        <p><a href="/news">All news</a></p>
+      </article>`,
+    }),
+  );
+}
+
+/** The site's coming events (T-088j2): published ones not yet over, soonest first. */
+export function eventsListPage(
+  look: Look,
+  list: {
+    readonly events: readonly { readonly id: string; readonly event: SiteEvent }[];
+    readonly page: number;
+    readonly more: boolean;
+    readonly timeZone: string;
+  },
+): PageReply {
+  const items = list.events.map(
+    ({ id, event }) =>
+      html`<li>
+        <h2><a href="/events/${id}">${event.title}</a></h2>
+        <p>
+          <time datetime="${event.startsAt}">${eventTime(event, list.timeZone)}</time>${
+            event.place === undefined ? "" : html`<br />${event.place}`
+          }
+        </p>
+      </li>`,
+  );
+  return pageReply(
+    200,
+    layout(look, {
+      title: "Events",
+      main: html`<h1>Events</h1>
+        ${
+          list.events.length === 0
+            ? html`<p>There are no events coming up.</p>`
+            : html`<ul class="news-list">
+                ${items}
+              </ul>`
+        }
+        ${pager("/events", list.page, list.more)}`,
+    }),
+  );
+}
+
+/** One published event (T-088j2), its time in the organization's zone. */
+export function eventPage(look: Look, event: SiteEvent, timeZone: string): PageReply {
+  return pageReply(
+    200,
+    layout(look, {
+      title: event.title,
+      main: html`<article>
+        <h1>${event.title}</h1>
+        <p><time datetime="${event.startsAt}">${eventTime(event, timeZone)}</time></p>
+        ${event.place === undefined ? "" : html`<p>${event.place}</p>`}
+        ${event.paragraphs.map((p) => html`<p>${p}</p>`)}
+        <p><a href="/events">All events</a></p>
+      </article>`,
+    }),
+  );
 }
 
 /** The page-not-found page (D-133): the same for every path nothing answers. */
@@ -1901,6 +2255,16 @@ export interface PublicPageOptions {
    * only.
    */
   readonly shownRecords?: (origin: string) => readonly string[] | null | undefined;
+  /**
+   * Forms on the site's pages (T-088h2, D-173): the service's
+   * `receivePublicSubmission`; without it forms are left out of pages.
+   */
+  readonly forms?: {
+    readonly submit: RecordService["receivePublicSubmission"];
+    readonly seal?: SubmissionSeal;
+    /** Milliseconds now, for the seal and the counts (tests). */
+    readonly clock?: () => number;
+  };
 }
 
 /**
@@ -1944,6 +2308,10 @@ export function publicPages(options: PublicPageOptions): {
     windowMs: logoLimits?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   });
   const fonts = options.fonts ?? loadPublicFonts();
+  const forms = options.forms;
+  const formClock = forms?.clock ?? Date.now;
+  const seal = forms?.seal ?? new SubmissionSeal();
+  const formCounts = new FormCounter(formClock);
   /** The clock the notice is shown by (T-088b); the rate limiter's too. */
   const now = (): number => (options.clock ?? Date.now)();
 
@@ -2551,6 +2919,97 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /**
+   * A news or events page (T-088j2): published posts and events only, each
+   * checked by core again (one core refuses is left out of a list, and its
+   * own address is the page-not-found page). `undefined`: nothing there.
+   */
+  const newsPage = async (
+    site: PublicSite,
+    look: Look,
+    address: NewsAddress,
+  ): Promise<PageReply | undefined | "unavailable"> => {
+    if (!slots.take()) return "unavailable";
+    try {
+      const at = { organizationId: site.organizationId, siteId: site.siteId };
+      switch (address.kind) {
+        case "news": {
+          const list = await readPublicNews(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            address.page,
+            timeLimit,
+          );
+          if (list === undefined) return undefined;
+          if (address.page > 1 && list.posts.length === 0) return undefined;
+          const posts = list.posts.flatMap((doc) => {
+            const post = validateNewsPost(doc);
+            return post.ok ? [post.value] : [];
+          });
+          return newsListPage(look, { posts, page: address.page, more: list.more });
+        }
+        case "post": {
+          const doc = await readPublicNewsPost(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            address.slug,
+            timeLimit,
+          );
+          const post = doc === undefined ? undefined : validateNewsPost(doc);
+          return post?.ok === true && post.value.slug === address.slug
+            ? newsPostPage(look, post.value)
+            : undefined;
+        }
+        case "events": {
+          const list = await readPublicEvents(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            new Date(now()),
+            address.page,
+            timeLimit,
+          );
+          if (list === undefined) return undefined;
+          if (address.page > 1 && list.events.length === 0) return undefined;
+          const events = list.events.flatMap(({ id, document }) => {
+            const event = validateSiteEvent(document);
+            return event.ok ? [{ id, event: event.value }] : [];
+          });
+          return eventsListPage(look, {
+            events,
+            page: address.page,
+            more: list.more,
+            timeZone: list.timeZone,
+          });
+        }
+        case "event": {
+          const found = await readPublicEvent(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            address.id,
+            timeLimit,
+          );
+          const event = found === undefined ? undefined : validateSiteEvent(found.document);
+          return found !== undefined && event?.ok === true
+            ? eventPage(look, event.value, found.timeZone)
+            : undefined;
+        }
+      }
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicNews",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
   /** The site's live page at `address`; "unavailable" when it can't be read now. */
   const readPage = async (
     site: PublicSite,
@@ -2652,6 +3111,125 @@ export function publicPages(options: PublicPageOptions): {
     );
   };
 
+  /**
+   * A form post on one of the site's live pages (T-088h2, D-173): the
+   * honeypot, the seal, the counts, then the service; refused, the page
+   * again with what was typed and why; taken, the thank-you page.
+   */
+  const takeForm = async (request: OculusRequest): Promise<PageReply> => {
+    const site = siteOf(request);
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored));
+    const pageId = request.params.pageId ?? "";
+    const addresses = stored.pageAddresses ?? {};
+    const address = Object.hasOwn(addresses, pageId) ? addresses[pageId] : undefined;
+    if (forms === undefined || address === undefined || !isPageAddress(address)) {
+      return notFoundPage(look);
+    }
+    const found = await readPage(site, address);
+    if (found === "unavailable") throw new Refusal(503, "unavailable");
+    const checked = found === undefined ? undefined : validateSitePage(found.page);
+    const page = checked?.ok === true && checked.value.id === pageId ? checked.value : undefined;
+    const block = page === undefined ? undefined : pageForm(page);
+    if (found === undefined || page === undefined || block === undefined) {
+      return notFoundPage(look);
+    }
+    const body = request.body;
+    const fields: Record<string, string> =
+      typeof body === "object" && body !== null && !Array.isArray(body)
+        ? Object.fromEntries(
+            Object.entries(body as Record<string, unknown>).filter(
+              (e): e is [string, string] => typeof e[1] === "string",
+            ),
+          )
+        : {};
+    const now = formClock();
+    const again = async (
+      problems: Record<string, readonly string[]>,
+      status: 422 | 429 = 422,
+    ): Promise<PageReply> => {
+      const images = await pageImages(site, page, found);
+      // The page's other blocks as a visit draws them (the site's media,
+      // T-088e2; the collection and theme blocks, T-085 and T-086).
+      const media = await pageMedia(site, page);
+      const collections = await pageCollections(site, page, found, look);
+      return sitePage(
+        look,
+        page,
+        found,
+        images === "unavailable" ? new Map() : images,
+        media === "unavailable" ? new Map() : media,
+        collections,
+        { token: seal.seal(site.siteId, page.id, now), fields, problems },
+        status,
+      );
+    };
+    // The honeypot: a person never fills it in.
+    if ((fields.website ?? "") !== "") {
+      return again({ "": ["This form couldn't be sent. Try again."] });
+    }
+    const token = fields.t;
+    const sealed = seal.check(token, site.siteId, page.id, now);
+    if (sealed === "spent") return formSentPage(look, page, true);
+    if (sealed === "too_soon") {
+      return again({ "": ["Please check what you've written, then send it again."] });
+    }
+    if (sealed !== "ok" || token === undefined) {
+      return again({
+        "": ["This form was opened too long ago, or on another page. Check it and send it again."],
+      });
+    }
+    const client = `client:${clientKey(request.ip)}`;
+    const whole = `site:${site.siteId}`;
+    if (
+      !formCounts.allows(client, FORM_LIMITS.perAddressPerHour, 3_600_000) ||
+      !formCounts.allows(whole, FORM_LIMITS.perSitePerDay, 86_400_000)
+    ) {
+      return again(
+        {
+          "": [
+            `Too many messages have been sent from here. Please try again later, or contact ${look.siteName} another way.`,
+          ],
+        },
+        429,
+      );
+    }
+    const result = await forms.submit(
+      { organizationId: site.organizationId, actor: PUBLIC_FORM_ACTOR },
+      site.siteId,
+      page.id,
+      answersFromPost(fields),
+    );
+    if (!result.ok) {
+      if (result.issues.some((i) => i.code === "too_many_submissions")) {
+        return again(
+          {
+            "": [
+              `${look.siteName} has had as many messages as it can take today. Please try again tomorrow.`,
+            ],
+          },
+          429,
+        );
+      }
+      const problems: Record<string, string[]> = {};
+      for (const issue of result.issues) {
+        // By the field it concerns; anything else (a field the form hasn't) for the form.
+        const field = issue.path[0];
+        const key = FORM_FIELDS[block.kind].some((f) => f.key === field) ? String(field) : "";
+        (problems[key] ??= []).push(
+          key === "" ? "This form couldn't be sent. Try again." : issue.message,
+        );
+      }
+      return again(problems);
+    }
+    // Spent and counted only once taken.
+    seal.spend(token, now);
+    formCounts.count(client);
+    formCounts.count(whole);
+    return formSentPage(look, page);
+  };
+
   return {
     routes: [
       {
@@ -2710,6 +3288,13 @@ export function publicPages(options: PublicPageOptions): {
           reply.type("text/plain; charset=utf-8");
           return sitemapText(site.origin, Object.values(stored.pageAddresses ?? {}), records);
         },
+      },
+      {
+        // A form on one of the site's pages (T-088h2, D-173).
+        method: "POST",
+        path: "/site/forms/:pageId",
+        form: true,
+        handler: (request) => takeForm(request),
       },
       {
         method: "GET",
@@ -3105,6 +3690,13 @@ export function publicPages(options: PublicPageOptions): {
       // The site's name can't be read: the plain JSON 404 rather than a half page.
       if (stored === undefined) return undefined;
       const look = lookOf(stored, logoServed(stored), now());
+      // The site's news and events (T-088j2, D-176)?
+      const news = newsAddressOf(request.url);
+      if (news !== undefined) {
+        const drawn = await newsPage(site, look, news);
+        if (drawn === "unavailable") return undefined;
+        return drawn ?? notFoundPage(look);
+      }
       // One of the site's own pages (T-084d3, D-161)?
       const address = addressOf(request.url);
       if (address !== undefined) {
@@ -3119,7 +3711,11 @@ export function publicPages(options: PublicPageOptions): {
             const media = await pageMedia(site, page.value);
             if (media === "unavailable") return undefined;
             const collections = await pageCollections(site, page.value, found, look);
-            return sitePage(look, page.value, found, images, media, collections);
+            const form =
+              forms !== undefined && pageForm(page.value) !== undefined
+                ? { token: seal.seal(site.siteId, page.value.id, formClock()) }
+                : undefined;
+            return sitePage(look, page.value, found, images, media, collections, form);
           }
         }
       }

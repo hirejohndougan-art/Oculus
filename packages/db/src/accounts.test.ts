@@ -9,6 +9,9 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  MAX_CONCURRENT_HASHES,
+  MAX_QUEUED_HASHES,
+  hashPassword,
   newInvitationToken,
   newOrganizationId,
   passwordWorkCount,
@@ -1140,6 +1143,75 @@ describe("known addresses: strangers can't keep anyone out where they sign in (S
       WHERE account_key = ${throttleAccountKey(address)} AND source_key = ${throttleSourceKey(from)}`);
     return rows[0];
   }
+
+  it("gives a try never checked (busy) back on the known address's counter, its time too (S-114)", async () => {
+    await ready();
+    const org = await organization();
+    const someone = await member(org);
+    const home = source();
+    expect(
+      await signInWhole({ email: someone.email, password: PASSWORD, source: home }),
+    ).toMatchObject({ ok: true });
+    // Three wrong passwords came from home; the last 40 minutes ago.
+    const account = throttleAccountKey(someone.email);
+    await db.execute(sql`
+      UPDATE public.sign_in_known_sources
+      SET failures = 3, last_failure_at = clock_timestamp() - interval '40 minutes'
+      WHERE account_key = ${account} AND source_key = ${throttleSourceKey(home)}`);
+    const known = async () => {
+      const [row] = await db.rows<{ failures: number; last: string | null }>(sql`
+        SELECT failures, last_failure_at::text AS last FROM public.sign_in_known_sources
+        WHERE account_key = ${account} AND source_key = ${throttleSourceKey(home)}`);
+      return row;
+    };
+    const before = await known();
+    // The password queue fills the moment the try has been counted (the
+    // counting transaction starts with a statement, not a read).
+    let flood: Promise<string>[] | undefined;
+    let countedAt: { failures: number; last: string | null } | undefined;
+    const busyAfterCounting: Database = {
+      rows: (query) => db.rows(query),
+      execute: (query) => db.execute(query),
+      close: () => db.close(),
+      transaction: async (work) => {
+        const seen = { first: true, counting: false };
+        const result = await db.transaction((tx) =>
+          work({
+            rows: (query) => {
+              seen.first = false;
+              return tx.rows(query);
+            },
+            execute: (query) => {
+              if (seen.first) seen.counting = true;
+              seen.first = false;
+              return tx.execute(query);
+            },
+          }),
+        );
+        if (seen.counting && flood === undefined) {
+          countedAt = await known();
+          flood = Array.from({ length: MAX_CONCURRENT_HASHES + MAX_QUEUED_HASHES }, () =>
+            hashPassword("filling the queue for a test"),
+          );
+        }
+        return result;
+      },
+    };
+    const r = await signIn(busyAfterCounting, {
+      email: someone.email,
+      password: PASSWORD,
+      source: home,
+    });
+    expect(r).toMatchObject({ ok: false, code: "busy" });
+    await Promise.all(flood ?? []);
+    // The try was counted on the known address's counter and stamped it...
+    expect(countedAt?.failures).toBe(4);
+    expect(countedAt?.last).not.toBe(before?.last);
+    // ...and is taken off again, the time with it.
+    const after = await known();
+    expect(after?.failures).toBe(3);
+    expect(after?.last?.slice(0, 19)).toBe(before?.last?.slice(0, 19));
+  }, 120_000);
 
   /** The account counter at its longest wait, just now, as a stranger guessing once per wait leaves it. */
   async function heldByStranger(address: string): Promise<void> {

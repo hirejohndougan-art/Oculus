@@ -863,6 +863,58 @@ describe("EAD import: the Stage 2 review's fixes", () => {
     expect(await markOf(w.cataloger, "Invented appraisal")).toEqual({ unit: true, above: false });
   });
 
+  it("marks unconfirmed staff-only units, and units under one, in the items list and search, only for those who may change or publish them (S-096b2)", async () => {
+    await ready();
+    const w = await world();
+    const content = xml(
+      `<dsc><c level="series" audience="internal"><did><unittitle>Invented donor file</unittitle></did><c level="file"><did><unittitle>Invented appraisal</unittitle></did></c></c><c level="file"><did><unittitle>Invented open letters</unittitle></did></c></dsc>`,
+    );
+    ok(await service.importEad(at(w, w.cataloger), input({ content })));
+    interface Marked {
+      readonly title: string;
+      readonly staffOnlyImport?: { readonly unit: boolean; readonly above: boolean };
+    }
+    const marksIn = (records: readonly Marked[]) =>
+      Object.fromEntries(
+        records
+          .filter((r) => r.title.startsWith("Invented"))
+          .map((r) => [r.title, r.staffOnlyImport ?? null]),
+      );
+    const expected = {
+      "Invented donor file": { unit: true, above: false },
+      "Invented appraisal": { unit: true, above: true },
+      "Invented open letters": null,
+      "Invented papers": null,
+    };
+    for (const who of [w.cataloger, w.root]) {
+      // The list without a query, sorted either way, and with one.
+      const listed = ok(await service.listItems(at(w, who), { limit: 100 }));
+      expect(marksIn(listed.records)).toEqual(expected);
+      const byTitle = ok(await service.listItems(at(w, who), { limit: 100, sort: "title" }));
+      expect(marksIn(byTitle.records)).toEqual(expected);
+      const searched = ok(await service.listItems(at(w, who), { query: "Invented" }));
+      expect(marksIn(searched.records)).toEqual(expected);
+      const found = ok(await service.searchRecords(at(w, who), "Invented"));
+      expect(marksIn(found.hits)).toEqual(expected);
+    }
+    // Someone who may only read them sees the same rows and no mark.
+    const plain = {
+      "Invented donor file": null,
+      "Invented appraisal": null,
+      "Invented open letters": null,
+      "Invented papers": null,
+    };
+    const listed = ok(await service.listItems(at(w, w.reader), { limit: 100 }));
+    expect(marksIn(listed.records)).toEqual(plain);
+    const searched = ok(await service.listItems(at(w, w.reader), { query: "Invented" }));
+    expect(marksIn(searched.records)).toEqual(plain);
+    const found = ok(await service.searchRecords(at(w, w.reader), "Invented"));
+    expect(marksIn(found.hits)).toEqual(plain);
+    for (const r of [...listed.records, ...searched.records, ...found.hits]) {
+      expect(Object.keys(r)).not.toContain("staffOnlyImport");
+    }
+  });
+
   it("refuses a file with more units than one request imports, and writes nothing", async () => {
     await ready();
     const w = await world();
