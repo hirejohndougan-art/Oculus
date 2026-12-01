@@ -43,6 +43,8 @@ import { AccessionList } from "./accessions/AccessionList";
 import { AccessionScreen } from "./accessions/AccessionForm";
 import { DeedScreen, Deeds } from "./accessions/Deeds";
 import { DonorScreen, Donors } from "./accessions/Donors";
+import { LoanScreen } from "./loans/LoanScreen";
+import { LoanBook, OverdueLoans, UnexplainedMoves } from "./loans/Loans";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
@@ -180,6 +182,11 @@ export const ROUTES: RouteObject[] = [
           { path: "deeds", element: <Deeds /> },
           { path: "donors", element: <Donors /> },
           { path: "donors/:agentId", element: <DonorScreen /> },
+          // Loans in and out (T-076b2).
+          { path: "loans", element: <LoanBook /> },
+          { path: "loans/overdue", element: <OverdueLoans /> },
+          { path: "loans/unexplained", element: <UnexplainedMoves /> },
+          { path: "loans/:loanId", element: <LoanScreen /> },
           // People, roles and the audit trail (T-048).
           { path: "people", element: <PeopleList /> },
           { path: "people/invite", element: <Invite /> },
