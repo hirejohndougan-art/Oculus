@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 07:00 CT — S7 — S-097b EAD import as a background job with progress
+- Result: built, not reviewed (risky: review first)
+- What changed: autopilot/S-097b (3cc0373f), based on autopilot/S-069b2. The import runs as a job after the request (`POST /api/ead-imports/jobs`, poll `GET …/jobs/:jobId`, `POST …/cancel`), still all or nothing; progress and stage in memory; one job per organization; the job cap is 25,000 units (a request's is 5,000).
+- Decisions: D-196 (new). S-121 (admin screen) and S-122 (past 25,000 units: batches, needs John's choice) filed.
+- Review: n/a (Stage 2b; the later review takes it first)
+- Gate: PASS · tests_passing from the gate run on the branch · baseline untouched
+- Next: the merge trains merge autopilot/S-069b2 and then autopilot/S-097b
+
 ## 2026-12-01 00:15 CT — O1 — S-102 Setup: named roles' grants, one snapshot, checked again under locks
 - Result: built, not reviewed (risky: review first)
 - What changed: autopilot/S-102 (632efcd1). Setup refuses grants, memberships and settings of roles it wasn't told about (the writer's and reader's own pass when named); the check is one read-only snapshot, and setup locks every table and checks again as it writes; three tables must be plain before they are read; the desktop says "can't reach" only when it can't. `npm run setup` takes OCULUS_WRITER_ROLE and OCULUS_PUBLIC_READER_ROLE.
