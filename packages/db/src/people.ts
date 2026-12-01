@@ -652,6 +652,25 @@ export type AuditEntry =
     }
   | {
       /**
+       * A deed scan attached to an accession or removed from it (S-095b1);
+       * like accession saves, only with `donors.view` on every site
+       * (scope.accessions), and by the accession's number only: never the
+       * file's name or the donor.
+       */
+      readonly type: "deed_scan";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "attached" | "removed";
+      readonly accessionId: string;
+      /** The accession's number now; null once the accession is gone. */
+      readonly number: string | null;
+      readonly fileId: string;
+      readonly bytes: number;
+    }
+  | {
+      /**
        * A step in a share's life (T-041c): offered, accepted or declined,
        * then withdrawn or removed (by a person) or ended because the
        * record was deleted or moved (`automatic`). In the home
@@ -793,9 +812,9 @@ export interface AuditPage {
   readonly next: string | null;
 }
 
-/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p><key>`, as `next` gives it. */
+/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c><key>`, as `next` gives it. */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvp][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpc][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
 
 export function isAuditCursor(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 80) return false;
@@ -825,6 +844,7 @@ interface AuditRow {
     | "file"
     | "move"
     | "accession"
+    | "deed_scan"
     | "share"
     | "scan"
     | "site_password"
@@ -923,6 +943,17 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         accessionId: r.event_id ?? "",
         version: r.version ?? 0,
         number: text(detail.number),
+      });
+    case "deed_scan":
+      return Object.freeze({
+        type: "deed_scan" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind: r.kind === "removed" ? ("removed" as const) : ("attached" as const),
+        accessionId: text(detail.accessionId) ?? "",
+        number: text(detail.number),
+        fileId: text(detail.fileId) ?? "",
+        bytes: r.byte_count ?? 0,
       });
     case "share":
       return Object.freeze({
@@ -1160,6 +1191,26 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR a.saved_by = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR a.saved_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR a.saved_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Deed scans attached and removed (S-095b1): the same rule as accession
+      -- saves (scope.accessions), and only the accession's number: never the
+      -- file's name, its hash or the donor. The log outlives the accession.
+      SELECT 'deed_scan', c.occurred_at, 'c' || c.id::text, c.actor,
+             NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             c.id::text, c.kind, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, c.byte_size,
+             jsonb_build_object('fileId', c.file_id, 'accessionId', c.accession_id,
+                                'number', acc.definition #>> '{number,value}')
+      FROM public.accession_file_events c
+      LEFT JOIN public.accessions acc
+        ON acc.organization_id = c.organization_id AND acc.id = c.accession_id
+      WHERE ${scope.accessions === true && filter.recordId === undefined}::boolean
+        AND c.organization_id = ${organizationId}::uuid
+        AND c.kind IN ('attached', 'removed')
+        AND (${actor}::text IS NULL OR c.actor = 'user:' || ${actor}::text)
+        AND (${from}::timestamptz IS NULL OR c.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR c.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

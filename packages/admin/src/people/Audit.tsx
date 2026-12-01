@@ -183,6 +183,11 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     return `${entry.version === 1 ? "Added" : "Saved"} ${number} (version ${String(entry.version)})`;
   }
   if (entry.type === "scan") return scanText(entry);
+  if (entry.type === "deed_scan") {
+    const kb = Math.max(1, Math.round(entry.bytes / 1024));
+    const number = entry.number === null ? "an accession" : `accession ${entry.number}`;
+    return `${entry.kind === "removed" ? "Removed a deed scan from" : "Attached a deed scan to"} ${number} (${String(kb)} KB)`;
+  }
   if (entry.type === "share") {
     const site =
       entry.targetSiteId === null ? "" : ` with ${sites.get(entry.targetSiteId) ?? "another site"}`;

@@ -7,6 +7,7 @@
 // records back from the publish check and the public output at once, while
 // nothing of an accession ever reaches public output. Every person, record
 // and number here is invented.
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   newOrganizationId,
@@ -30,6 +31,7 @@ import {
   lockAccessionHolds,
   migrate,
   openDatabase,
+  isAuditCursor,
   readAuditTrail,
   publishCheckIssues,
   readPublicRecord,
@@ -388,6 +390,75 @@ describe("accessions through the service (T-018c)", () => {
     const root = await service.auditTrail(ctx(w, w.root), {});
     if (!root.ok) throw new Error("no trail");
     expect(root.value.entries.some((e) => e.type === "accession")).toBe(true);
+  });
+
+  it("shows deed scans attached and removed, by accession number only, under the same rule (S-095b1)", async () => {
+    await ready();
+    const w = await world();
+    const input = accessionInput(w);
+    const made = ok(await service.createAccession(ctx(w, w.donorStaff), input));
+    const fileId = randomUUID();
+    const hash = "ab".repeat(32);
+    // The log as attaching and removing a scan write it (0133); a placing is no line.
+    for (const kind of ["placing", "attached", "removed"]) {
+      await s.owner.execute(sql`INSERT INTO public.accession_file_events
+        (organization_id, id, kind, file_id, accession_id, sha256, byte_size, actor)
+        VALUES (${w.org}::uuid, gen_random_uuid(), ${kind}, ${fileId}::uuid,
+                ${made.accession.id}::uuid, ${hash}, 2048, ${actorOf(w.donorStaff)})`);
+    }
+    const scope = (accessions: boolean) => ({
+      records: "all" as const,
+      people: "all" as const,
+      accessions,
+    });
+    const lines = async (accessions = true, filter: Record<string, unknown> = {}) =>
+      (
+        await readAuditTrail(s.owner, w.org, scope(accessions), { limit: 100, ...filter })
+      ).entries.filter((e) => e.type === "deed_scan");
+    const all = await lines();
+    expect(all).toEqual([
+      expect.objectContaining({
+        kind: "removed",
+        actor: actorOf(w.donorStaff),
+        accessionId: made.accession.id,
+        number: input.number.value,
+        fileId,
+        bytes: 2048,
+      }),
+      expect.objectContaining({ kind: "attached", number: input.number.value }),
+    ]);
+    // Never the content's hash, the donor or a file name.
+    expect(JSON.stringify(all)).not.toContain(hash);
+    expect(JSON.stringify(all)).not.toContain(w.donor.title);
+    // Only with donors.view on every site, and never on one record's history.
+    expect(await lines(false)).toEqual([]);
+    expect(await lines(true, { recordId: w.donor.id })).toEqual([]);
+    expect(await lines(true, { actorId: w.cataloger })).toEqual([]);
+    expect((await lines(true, { actorId: w.donorStaff })).length).toBe(2);
+    const cataloger = await service.auditTrail(ctx(w, w.cataloger), {});
+    if (!cataloger.ok) throw new Error("no trail");
+    expect(cataloger.value.entries.some((e) => e.type === "deed_scan")).toBe(false);
+    const root = await service.auditTrail(ctx(w, w.root), {});
+    if (!root.ok) throw new Error("no trail");
+    expect(root.value.entries.filter((e) => e.type === "deed_scan").length).toBe(2);
+    // Another organization's trail has none of it.
+    const other = await world();
+    expect(
+      (await readAuditTrail(s.owner, other.org, scope(true), { limit: 100 })).entries.some(
+        (e) => e.type === "deed_scan",
+      ),
+    ).toBe(false);
+    // The trail pages through these lines by their own cursor.
+    const first = await readAuditTrail(s.owner, w.org, scope(true), { limit: 1 });
+    expect(first.entries[0]?.type).toBe("deed_scan");
+    expect(isAuditCursor(first.next)).toBe(true);
+    const second = await readAuditTrail(s.owner, w.org, scope(true), {
+      limit: 1,
+      after: first.next ?? "",
+    });
+    expect(second.entries[0]).toEqual(
+      expect.objectContaining({ type: "deed_scan", kind: "attached" }),
+    );
   });
 
   it("never gives an all-time number to a second accession, even after the first gave it up", async () => {

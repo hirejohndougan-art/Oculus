@@ -581,6 +581,28 @@ describe("the audit trail", () => {
               number: "2026.014",
             },
             {
+              type: "deed_scan",
+              at: "2026-11-25T05:30:00.000Z",
+              ...by,
+              eventId: id(13),
+              kind: "removed",
+              accessionId: id(5),
+              number: "2026.014",
+              fileId: id(14),
+              bytes: 20480,
+            },
+            {
+              type: "deed_scan",
+              at: "2026-11-25T05:20:00.000Z",
+              ...by,
+              eventId: id(15),
+              kind: "attached",
+              accessionId: id(16),
+              number: null,
+              fileId: id(17),
+              bytes: 100,
+            },
+            {
               type: "share",
               at: "2026-11-25T05:00:00.000Z",
               actor: "automatic",
@@ -673,6 +695,8 @@ describe("the audit trail", () => {
     expect(screen.getByText("Removed a file from “Invented quilt” (2 KB)")).toBeTruthy();
     expect(screen.getByText("Moved “Invented quilt” to “Shelf A”")).toBeTruthy();
     expect(screen.getByText("Saved accession 2026.014 (version 2)")).toBeTruthy();
+    expect(screen.getByText("Removed a deed scan from accession 2026.014 (20 KB)")).toBeTruthy();
+    expect(screen.getByText("Attached a deed scan to an accession (1 KB)")).toBeTruthy();
     expect(screen.getByText("Ended the share (record deleted) of a deleted record")).toBeTruthy();
     expect(screen.getByText("Installed the theme “Invented Reading Room”")).toBeTruthy();
     expect(
