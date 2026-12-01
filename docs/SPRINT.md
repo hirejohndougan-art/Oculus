@@ -31,6 +31,12 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 **Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
 
+## John's answers (2026-12-01 00:10 CT)
+
+- **Two-step sign-in methods (new task T-104):** the organization chooses which methods its people use; an emailed code is one of them; nobody is forced to use an authenticator app. This replaces D-052's "TOTP for every staff account". Details and best guesses are on T-104's roadmap line (Phase 2); the builder records them in a decision entry.
+- **Desktop version (new task T-105):** when Oculus is installed as a desktop app, two-step sign-in isn't required. Details on T-105's line.
+- Both touch sign-in, so they count as "most serious first" for builders and as risky in docs/REVIEW-LATER.md. Reserved: T-104, T-105 (the builder reserves its migration and decision numbers at the claim).
+
 ## John's answers (2026-12-01 00:08 CT)
 
 - **Q-25 / S-138:** A, the desktop settings folder keeps requiring the computer's administrator, as built. Both `[x]`.
@@ -301,6 +307,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0251, D-200, S-138, Q-25 (D-201, S-137 released, unused) | O2 | S-112 (0251 and D-200 used, on autopilot/S-112: held file changes in the audit trail, holds closed with their record) and S-088b (D-126 amended, no new decision; S-138 and Q-25 used, on main: the settings check's group and file-system question for John) |
 | migration 0252, D-202, S-139, S-140 | O1 | U-004 (all used, on autopilot/U-004: 0252 widens the CHECKs on `users` and `site_passwords` for Argon2id; D-202 the decision; S-139 (needs John) when to stop accepting scrypt; S-140 `crypto.argon2` once the floor is Node 24.7) |
 | D-205, S-141, S-142 | O1 | S-102 (D-205: setup's checks of named roles' grants, in one locked transaction; S-141 and S-142 follow-ups or a (needs John) question, released if unused) |
+| T-104, T-105 | manual chat (John, 2026-12-01 00:10 CT) | Two-step methods chosen by the organization, with emailed codes (T-104); no two-step on the desktop version (T-105) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
