@@ -376,6 +376,45 @@ describe("review fixes (Stage 2, W9)", () => {
     }
   });
 
+  it("checks the header's text and title on the page's colour only for the plain header (S-117)", () => {
+    // White header text on a white page: fine on a bar (its own colour), unreadable with no bar.
+    const colors = {
+      ...(theme().colors as Record<string, string>),
+      page: "#ffffff",
+      headerText: "#ffffff",
+      headerTitle: "#ffffff",
+    };
+    expect(validateTheme(theme({ colors })).ok).toBe(true);
+    expect(validateTheme(theme({ colors, header: { style: "centered", rule: "none" } })).ok).toBe(
+      true,
+    );
+    expect(validateTheme(theme({ colors, header: { style: "sidebar", rule: "none" } })).ok).toBe(
+      true,
+    );
+    expect(
+      codes(validateTheme(theme({ colors, header: { style: "plain", rule: "none" } }))),
+    ).toEqual(["colors.headerText:low_contrast", "colors.headerTitle:low_contrast"]);
+    // Dark text on the page passes for the plain header.
+    expect(
+      validateTheme(
+        theme({
+          colors: { ...colors, headerText: "#1b1b1b", headerTitle: "#1b1b1b" },
+          header: { style: "plain", rule: "none" },
+        }),
+      ).ok,
+    ).toBe(true);
+    // The report and the problems list take the style the same way.
+    const all = colors as unknown as Parameters<typeof contrastReport>[0];
+    expect(contrastReport(all).problems).toEqual([]);
+    expect(contrastReport(all, "bar").problems).toEqual([]);
+    expect(contrastReport(all, "plain").problems.map((p) => p.foreground)).toEqual([
+      "headerText",
+      "headerTitle",
+    ]);
+    expect(contrastProblems({ page: "#ffffff", headerText: "#ffffff" }, "plain")).toHaveLength(1);
+    expect(contrastProblems({ page: "#ffffff", headerText: "#ffffff" })).toEqual([]);
+  });
+
   it("checks contrast without throwing on colours not yet checked", () => {
     expect(contrastProblems({ text: "#FFF", page: "#ffffff" })).toEqual([]);
     expect(contrastProblems({ text: "#ffffff", page: "#ffffff" }).length).toBeGreaterThan(0);

@@ -213,7 +213,7 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean): Look {
   if (!theme.ok || !adjustments.ok) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const effective = effectiveTheme(theme.value, adjustments.value);
   // Never drawn below the contrast minimum, whatever was stored.
-  if (contrastReport(effective.colors).problems.length > 0) {
+  if (contrastReport(effective.colors, theme.value.header.style).problems.length > 0) {
     return Object.freeze({ ...DEFAULT_LOOK, ...base });
   }
   return Object.freeze({
@@ -269,7 +269,10 @@ export function siteCss(look: Look): string {
     `code,pre{font-family:${font(look.fonts.mono)}}`,
     `.skip{position:absolute;left:-10000px;top:0;background:${color(c.accent)};color:${color(c.onAccent)};padding:${unit(0.5)}}`,
     ".skip:focus{left:0;z-index:1}",
-    `.site-header{background:${color(c.headerBackground)};color:${color(c.headerText)};padding:${unit(1)} ${unit(1.25)};border-bottom:${rule(look.header.rule)} ${color(c.border)};display:flex;gap:${unit(1)};align-items:center;${look.header.style === "centered" ? "justify-content:center;text-align:center" : ""}}`,
+    // `bar` draws the header on its own colour; `plain` on the page's (S-117;
+    // its text is checked on `page` for that style only); `centered` centres
+    // it; `sidebar` puts it beside the content on wide screens (below).
+    `.site-header{background:${look.header.style === "plain" ? "transparent" : color(c.headerBackground)};color:${color(c.headerText)};padding:${unit(1)} ${unit(1.25)};border-bottom:${rule(look.header.rule)} ${color(c.border)};display:flex;gap:${unit(1)};align-items:center;${look.header.style === "centered" ? "justify-content:center;text-align:center" : ""}}`,
     `.site-header a{color:${color(c.headerTitle)};text-decoration:none;font-family:${font(look.fonts.heading)};font-size:1.4rem;font-weight:${weight(look.text.headingWeight)}}`,
     ".site-logo{max-height:3.5rem;width:auto;height:auto}",
     `main{max-width:62rem;margin:0 auto;padding:${unit(2)} ${unit(1.25)}}`,
@@ -303,6 +306,15 @@ export function siteCss(look: Look): string {
     // brand's colour, often bright) is checked against none of them.
     `a:focus-visible,input:focus-visible,button:focus-visible{outline-color:${color(c.text)}}`,
     `.site-header a:focus-visible{outline-color:${color(c.headerTitle)}}`,
+    // The sidebar header (S-117): a column beside the content from 48rem up.
+    // The page's order is unchanged (header, main, footer), so keyboards and
+    // screen readers read it as a bar would be read; only the grid moves it.
+    // Below 48rem it stays the bar above.
+    ...(look.header.style === "sidebar"
+      ? [
+          `@media (min-width:48rem){body.header-sidebar{display:grid;grid-template-columns:16rem minmax(0,1fr);grid-template-rows:1fr auto;grid-template-areas:"header main" "header footer"}.header-sidebar .site-header{grid-area:header;flex-direction:column;align-items:flex-start;align-self:stretch;border-bottom:0;border-right:${rule(look.header.rule)} ${color(c.border)}}.header-sidebar main{grid-area:main;width:100%;box-sizing:border-box}.header-sidebar .site-footer{grid-area:footer}}`,
+        ]
+      : []),
     `.site-footer a:focus-visible{outline-color:${color(c.footerText)}}`,
     // The theme's shadow on what is drawn as a box (S-113): none, soft or offset.
     ...(look.shape.shadow === "soft"
@@ -337,7 +349,7 @@ export function layout(
         <title>${page.title} · ${look.siteName}</title>
         <link rel="stylesheet" href="/site.css" />
       </head>
-      <body>
+      <body class="header-${look.header.style}">
         <a class="skip" href="#main">Skip to the main content</a>
         <header class="site-header" role="banner">${logo}<a href="/">${look.siteName}</a></header>
         <main id="main" tabindex="-1">${page.main}</main>
