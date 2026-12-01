@@ -47,6 +47,8 @@ import {
   MigrationError,
   openDatabase,
   loadSecretKeyring,
+  RESTORE_UNFINISHED_MESSAGE,
+  restoreUnfinished,
   SECRET_KEY_VARIABLE,
   sql,
   type Database,
@@ -55,6 +57,7 @@ import { applyAccessHolds } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { ADMIN_ORIGIN_ENV } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
+import { staffPoolOptions } from "./staff-pool.js";
 import {
   appWindowArgs,
   chooseDatabaseUrl,
@@ -81,9 +84,20 @@ import {
   urlHasPassword,
   windowProfileFolder,
   windowsSettingsWarning,
+  writeDesktopSettings,
   type Env,
 } from "./desktop.js";
 import { ORIGINS_ENV } from "./origin.js";
+import {
+  assignPublicPorts,
+  desktopSites,
+  holdPublicPorts,
+  openPublicSiteRoute,
+  publicOriginFor,
+  type HeldPublicPorts,
+} from "./desktop-public.js";
+import { PUBLIC_DATABASE_URL_ENV, PUBLIC_SITES_ENV } from "./public-sites.js";
+import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 
 type Line = (line: string) => void;
 
@@ -327,6 +341,8 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
   let backupFirst: boolean;
   let keepBackups: number;
   let wantedPort: number;
+  let publicUrl: string | undefined;
+  let savedPublicPorts: Record<string, number> | undefined;
   try {
     folder = settingsFolder(platform, env, options.home ?? homedir());
     const warning = windowsSettingsWarning(platform, env);
@@ -345,7 +361,21 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
           ? undefined
           : settings.ownerDatabaseUrl;
     ownerFromSettings = ownerUrl !== undefined && ownerUrl === settings.ownerDatabaseUrl;
-    secrets.push(...passwordOf(url), ...(ownerUrl === undefined ? [] : passwordOf(ownerUrl)));
+    // The public reader (T-071, D-109): OCULUS_PUBLIC_DATABASE_URL, else
+    // desktop.json's, which goes with desktop.json's own database only.
+    const fromEnvPublic = env[PUBLIC_DATABASE_URL_ENV];
+    publicUrl =
+      fromEnvPublic !== undefined && fromEnvPublic.trim() !== ""
+        ? fromEnvPublic
+        : fromEnvUrl !== undefined && fromEnvUrl.trim() !== ""
+          ? undefined
+          : settings.publicDatabaseUrl;
+    savedPublicPorts = settings.publicPorts;
+    secrets.push(
+      ...passwordOf(url),
+      ...(ownerUrl === undefined ? [] : passwordOf(ownerUrl)),
+      ...(publicUrl === undefined ? [] : passwordOf(publicUrl)),
+    );
     wantedPort = settings.port ?? DEFAULT_DESKTOP_PORT;
     backupFirst = settings.backupBeforeUpdate !== false;
     keepBackups = settings.keepUpdateBackups ?? DEFAULT_KEEP_UPDATE_BACKUPS;
@@ -402,6 +432,9 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
 
   let db: Database | undefined;
   let ownerDb: Database | undefined;
+  let publicDb: Database | undefined;
+  let countsDb: Database | undefined;
+  let publicListeners: HeldPublicPorts | undefined;
   let app: FastifyInstance | undefined;
   let window: WindowProcess | undefined;
   try {
@@ -410,7 +443,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       out("Note: the database address holds a password. Your pgpass file is a safer place for it.");
     }
     try {
-      db = openDatabase(url, { applicationName: "oculus-desktop", max: 10 });
+      db = openDatabase(url, staffPoolOptions("oculus-desktop"));
       if (ownerUrl !== undefined) {
         ownerDb = openDatabase(ownerUrl, { applicationName: "oculus-desktop-owner", max: 1 });
       }
@@ -429,6 +462,11 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
         err(
           "The owner's and the app's database addresses in desktop.json point at different databases. Fix desktop.json.",
         );
+        return 1;
+      }
+      if (await restoreUnfinished(checker)) {
+        // S-094a: a restore killed before it signed everyone out.
+        err(RESTORE_UNFINISHED_MESSAGE);
         return 1;
       }
       ({ state, reason, found = [] } = await checkBeforeSetup(checker));
@@ -548,6 +586,13 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
           `Access restrictions: ${String(holds.published)} record(s) published again, ${String(holds.withdrawn)} withdrawn (see each record's history).`,
         );
       }
+      if (holds.blocked > 0) {
+        // No longer held back, but something a person decides changed
+        // meanwhile (S-109): said, so they don't stay off the site unseen.
+        out(
+          `${String(holds.blocked)} record(s) are no longer held back but were left withdrawn, because they, a record above them, their files or a change waiting for approval changed meanwhile: check and publish them yourself.`,
+        );
+      }
       if (holds.failed > 0 || holds.organizationsFailed > 0) {
         out(
           holds.failed > 0
@@ -557,7 +602,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       }
       if (holds.unknownDay > 0) {
         out(
-          "Access restrictions weren't checked: your organization's time zone is no longer known to the database. Ask whoever looks after Oculus to set it again (the time zone setting isn't on a screen yet).",
+          "Access restrictions weren't checked: your organization's time zone is no longer known to the database. A system manager can set it again in System settings › Time zone.",
         );
       }
     } catch {
@@ -570,41 +615,138 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     // of their own in the settings folder, readable by the person only.
     const filesDir = env.OCULUS_FILES_DIR ?? join(folder, "files");
     if (env.OCULUS_FILES_DIR === undefined) mkdirSync(filesDir, { recursive: true, mode: 0o700 });
-    const serverEnv: Record<string, string | undefined> = {
-      ...env,
-      OCULUS_FILES_DIR: filesDir,
-      NODE_ENV: "development",
-      [ORIGINS_ENV]: origin,
-      [ADMIN_ORIGIN_ENV]: origin,
-      [SECRET_KEY_VARIABLE]: key,
-      OCULUS_TRUSTED_PROXY: undefined,
-      OCULUS_CLIENT_ADDRESS: undefined,
-    };
     const ownHost = `127.0.0.1:${String(port)}`;
-    app = await buildAdminServer({
-      db,
-      env: serverEnv,
-      extraRoutes: [
-        {
-          method: "GET",
-          path: INSTANCE_PATH,
-          handler: (request, reply) => {
-            const challenge = request.query.challenge;
-            if (
-              request.host !== ownHost ||
-              typeof challenge !== "string" ||
-              !/^[0-9a-f]{32}$/.test(challenge)
-            ) {
-              reply.status(404);
-              return { error: "not_found" };
-            }
-            return { proof: instanceProof(token, challenge) };
-          },
-        },
-      ],
-      ...(options.adminDir === undefined ? {} : { adminDir: options.adminDir }),
-    });
+    const writer = db;
+
+    // Each site's public side (T-071, D-109): its own port on 127.0.0.1,
+    // reached as http://localhost:<port>, reading through the public reader only.
+    let publicSites: { siteId: string; name: string; port: number; origin: string }[] = [];
+    if (publicUrl === undefined) {
+      out(
+        env.OCULUS_DATABASE_URL !== undefined && env.OCULUS_DATABASE_URL.trim() !== ""
+          ? `The public sites are off: OCULUS_DATABASE_URL is set, so set ${PUBLIC_DATABASE_URL_ENV} to its public reader too to see them.`
+          : "The public sites aren't set up on this computer yet. To see them, close Oculus and run `npm run desktop:database` once more (on Windows, `node packages\\api\\dist\\desktop-database-cli.js`).",
+      );
+    } else {
+      try {
+        publicDb = openDatabase(publicUrl, { applicationName: "oculus-desktop-public", max: 4 });
+        const sites = await desktopSites(writer);
+        const ports = await assignPublicPorts(
+          sites.map((s) => s.id),
+          savedPublicPorts,
+          port,
+        );
+        const merged = { ...savedPublicPorts, ...ports };
+        if (JSON.stringify(merged) !== JSON.stringify(savedPublicPorts ?? {})) {
+          writeDesktopSettings(folder, { publicPorts: merged });
+        }
+        // Held before the server is built (T-071 review, item 1): only the
+        // sites whose port is held are given to it and shown.
+        publicListeners = await holdPublicPorts(sites.map((s) => ports[s.id] ?? 0));
+        const held = new Set(publicListeners.held);
+        for (const s of sites) {
+          const sitePort = ports[s.id] ?? 0;
+          if (held.has(sitePort)) {
+            publicSites.push({
+              siteId: s.id,
+              name: s.name,
+              port: sitePort,
+              origin: publicOriginFor(sitePort),
+            });
+          } else {
+            err(
+              `The public side of "${s.name}" is off this time: port ${String(sitePort)} was taken by another program.`,
+            );
+          }
+        }
+      } catch {
+        err("Couldn't prepare the public sites; Oculus starts without them.");
+        publicSites = [];
+        await publicListeners?.close();
+        publicListeners = undefined;
+      }
+    }
+
+    const instanceRoute: OculusRoute = {
+      method: "GET",
+      path: INSTANCE_PATH,
+      handler: (request: OculusRequest, reply: OculusReply) => {
+        const challenge = request.query.challenge;
+        if (
+          request.host !== ownHost ||
+          typeof challenge !== "string" ||
+          !/^[0-9a-f]{32}$/.test(challenge)
+        ) {
+          reply.status(404);
+          return { error: "not_found" };
+        }
+        return { proof: instanceProof(token, challenge) };
+      },
+    };
+    const build = (sites: readonly { siteId: string; origin: string }[]) => {
+      const serverEnv: Record<string, string | undefined> = {
+        ...env,
+        OCULUS_FILES_DIR: filesDir,
+        NODE_ENV: "development",
+        [ORIGINS_ENV]: [origin, ...sites.map((s) => s.origin)].join(","),
+        [ADMIN_ORIGIN_ENV]: origin,
+        [SECRET_KEY_VARIABLE]: key,
+        [PUBLIC_SITES_ENV]:
+          sites.length === 0 ? undefined : sites.map((s) => `${s.origin}=${s.siteId}`).join(","),
+        [PUBLIC_DATABASE_URL_ENV]: sites.length === 0 ? undefined : publicUrl,
+        OCULUS_TRUSTED_PROXY: undefined,
+        OCULUS_CLIENT_ADDRESS: undefined,
+      };
+      const withPublic = sites.length > 0 && publicDb !== undefined;
+      if (withPublic) {
+        countsDb ??= openDatabase(url, { applicationName: "oculus-desktop-counts", max: 1 });
+      }
+      return buildAdminServer({
+        db: writer,
+        env: serverEnv,
+        extraRoutes: withPublic
+          ? [
+              instanceRoute,
+              openPublicSiteRoute({
+                db: writer,
+                ownHost,
+                origins: new Map(sites.map((s) => [s.siteId, s.origin])),
+                open: openDefault,
+                log: (code) => {
+                  err(`Opening a public site failed (${code}).`);
+                },
+              }),
+            ]
+          : [instanceRoute],
+        ...(withPublic && publicDb !== undefined && countsDb !== undefined
+          ? { publicDb, countsDb, desktopOpensPublicSites: true }
+          : {}),
+        ...(options.adminDir === undefined ? {} : { adminDir: options.adminDir }),
+      });
+    };
+    try {
+      app = await build(publicSites);
+    } catch (error) {
+      if (publicSites.length === 0) throw error;
+      // The public side's own checks (the reader, D-080): the admin starts without it.
+      // A fixed line (D-109: codes only); if the cause wasn't the public
+      // side, the retry below fails the same way and says so.
+      const code = (error as { code?: unknown }).code;
+      err(
+        `The public sites are off this time; starting without them${typeof code === "string" && /^[a-z][a-z0-9_]{1,40}$/i.test(code) ? ` (${code})` : ""}.`,
+      );
+      publicSites = [];
+      await publicListeners?.close();
+      publicListeners = undefined;
+      app = await build(publicSites);
+    }
     await app.listen({ host: "127.0.0.1", port });
+    if (publicSites.length > 0 && publicListeners !== undefined) {
+      publicListeners.attach(app.server);
+      for (const site of publicSites) {
+        out(`Public site "${site.name}": ${site.origin}/`);
+      }
+    }
     const address = `${origin}/`;
     if (!setUrl(address)) {
       err("Another start of Oculus took over while this one was starting. Use its window.");
@@ -667,14 +809,25 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     } catch {
       // Already gone.
     }
+    // The public ports stop taking connections first; closing the admin's
+    // server ends the idle ones, and any left are ended after it.
+    const publicClosed = publicListeners?.close();
     try {
       await app?.close();
     } catch {
       // Closing is best effort; the process ends next.
     }
+    publicListeners?.destroy();
+    try {
+      await publicClosed;
+    } catch {
+      // As above.
+    }
     try {
       await db?.close();
       await ownerDb?.close();
+      await publicDb?.close();
+      await countsDb?.close();
     } catch {
       // As above.
     }

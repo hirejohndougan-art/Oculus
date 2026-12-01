@@ -6,7 +6,7 @@
 // everything the screen doesn't show kept as it came, and changes the
 // server asks to confirm are confirmed only when the person says so. All
 // text from the server is shown as text.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -408,6 +408,105 @@ describe("templates", () => {
     );
   });
 
+  it("keeps the template as it was sent while a save is on its way (S-103a)", async () => {
+    const sent = server({
+      "PUT /api/templates/lantern": [200, { ...TEMPLATE, version: 4, publishedRecords: [] }],
+    });
+    // The PUT's answer waits until the test lets it go.
+    const answer = globalThis.fetch;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal("fetch", (input: string, init: RequestInit = {}) =>
+      init.method === "PUT" ? held.then(() => answer(input, init)) : answer(input, init),
+    );
+    const user = userEvent.setup();
+    renderAt("/settings/templates/lantern");
+    const maker = await screen.findByRole("region", { name: "Maker" });
+    await user.click(within(maker).getByRole("button", { name: "Remove Maker" }));
+    await user.click(screen.getByRole("button", { name: "Save template" }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Save template" }).disabled,
+      ).toBe(true);
+    });
+    // Pressed while it is on its way: nothing more is removed.
+    const regions = screen.getAllByRole("region").length;
+    const another = screen
+      .getAllByRole("button", { name: /^Remove / })
+      .find((button) => !(button as HTMLButtonElement).disabled);
+    if (another !== undefined) await user.click(another);
+    expect(screen.getAllByRole("region").length).toBe(regions);
+    release();
+    await waitFor(() => {
+      expect(sent.filter((s) => s.method === "PUT").length).toBe(1);
+    });
+  });
+
+  it("a confirmed save on its way can't be cancelled, and the form says it is busy (S-103a review)", async () => {
+    let calls = 0;
+    const sent = server({
+      "PUT /api/templates/lantern": () => {
+        calls += 1;
+        if (calls === 1) {
+          return [
+            409,
+            {
+              error: "confirmation_required",
+              issues: [
+                {
+                  path: ["confirm", "field_removed", "maker"],
+                  code: "needs_confirmation",
+                  message: "2 records have a value in Maker, which this removes.",
+                },
+              ],
+            },
+          ];
+        }
+        return [200, { ...TEMPLATE, version: 4, publishedRecords: [] }];
+      },
+    });
+    // The second PUT's answer waits until the test lets it go.
+    const answer = globalThis.fetch;
+    let puts = 0;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal("fetch", (input: string, init: RequestInit = {}) => {
+      if (init.method !== "PUT") return answer(input, init);
+      puts += 1;
+      return puts === 1 ? answer(input, init) : held.then(() => answer(input, init));
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/templates/lantern");
+    const maker = await screen.findByRole("region", { name: "Maker" });
+    await user.click(within(maker).getByRole("button", { name: "Remove Maker" }));
+    await user.click(screen.getByRole("button", { name: "Save template" }));
+    const panel = await screen.findByRole("region", { name: "Confirm these changes" });
+    const form = screen.getByRole("form", { name: "Template" });
+    expect(form.getAttribute("aria-busy")).toBe("false");
+    await user.click(within(panel).getByRole("button", { name: "Save with these changes" }));
+    await waitFor(() => {
+      expect(form.getAttribute("aria-busy")).toBe("true");
+    });
+    // Neither Cancel nor Escape unlocks the form under the save.
+    expect(within(panel).getByRole<HTMLButtonElement>("button", { name: "Cancel" }).disabled).toBe(
+      true,
+    );
+    fireEvent.keyDown(panel, { key: "Escape" });
+    expect(screen.getByRole("region", { name: "Confirm these changes" })).toBe(panel);
+    expect(form.getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Name/ }).readOnly).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save template" }).disabled).toBe(
+      true,
+    );
+    release();
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(sent.filter((s) => s.method === "PUT").length).toBe(2);
+  });
+
   it("asks before changes the server wants confirmed, then sends exactly those back", async () => {
     let calls = 0;
     const sent = server({
@@ -461,8 +560,14 @@ describe("templates", () => {
       await screen.findByText("2 records have a value in Maker, which this removes."),
     ).toBeTruthy();
     expect(sent.filter((s) => s.method === "PUT").length).toBe(1);
+    // The first question took the focus; the second, shown anew, takes it again (S-103a).
+    const first = screen.getByRole("region", { name: "Confirm these changes" });
+    expect(document.activeElement).toBe(first);
     await user.click(screen.getByRole("button", { name: "Save with these changes" }));
     expect(await screen.findByText(/shows values at once on 2 published records/)).toBeTruthy();
+    const second = screen.getByRole("region", { name: "Confirm these changes" });
+    expect(second).not.toBe(first);
+    expect(document.activeElement).toBe(second);
     await user.click(screen.getByRole("button", { name: "Save with these changes" }));
     expect(await screen.findByText("Saved.")).toBeTruthy();
     const puts = sent

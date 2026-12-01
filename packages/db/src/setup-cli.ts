@@ -2,14 +2,17 @@
  * `npm run setup` (T-055): sets up a new, empty Oculus database so it can run
  * on one computer without typing SQL. For the database named by
  * OCULUS_DATABASE_URL it applies every migration, then asks for the
- * organization's name, the first site's name, and the first system admin's
- * name, email address and password (typed twice, never shown), and makes
+ * organization's name, the first site's name, the first system admin's
+ * name and email address, the organization's time zone (T-034g, D-103: it
+ * decides the day access restrictions end; Enter takes this computer's, or
+ * UTC) and the password (typed twice, never shown), and makes
  * them with `setUpFirstInstall` (first-setup.ts) along with a starter
  * template. It refuses, before asking anything, if the database already has
  * people or organizations, so it never runs twice.
  *
  * The answers other than the password can come from OCULUS_SETUP_ORGANIZATION,
- * OCULUS_SETUP_SITE, OCULUS_SETUP_NAME and OCULUS_SETUP_EMAIL instead. The
+ * OCULUS_SETUP_SITE, OCULUS_SETUP_NAME, OCULUS_SETUP_EMAIL and
+ * OCULUS_SETUP_TIME_ZONE instead. The
  * password is only ever typed (or, with no terminal, read from standard
  * input), never taken from the environment or the command line. Nothing
  * printed shows the URL or the password.
@@ -34,6 +37,7 @@ import {
   setUpFirstInstall,
 } from "./first-setup.js";
 import { migrate, MigrationError } from "./migrate.js";
+import { isKnownTimeZone } from "./organization-time-zone.js";
 import { DATABASE_URL_VARIABLE } from "./migrate-cli.js";
 import { grantIdentityRead, identityGrantHint } from "./roles.js";
 import { sql } from "./sql.js";
@@ -50,7 +54,13 @@ const ANSWERS = [
   ["email", "OCULUS_SETUP_EMAIL", "Your email address (you sign in with it)"],
 ] as const;
 
+/** Where the organization's time zone can be given instead of typed. */
+export const SETUP_TIME_ZONE_VARIABLE = "OCULUS_SETUP_TIME_ZONE";
+/** How many times a time zone Oculus doesn't know is asked for again. */
+const TIME_ZONE_TRIES = 3;
+
 const PATHS: Record<string, string> = {
+  timeZone: "Time zone",
   organizationName: "Organization name",
   siteName: "Site name",
   displayName: "Your name",
@@ -73,7 +83,15 @@ export async function runSetupCli(
    * (default true; S-052): `npm run desktop:database` grants it to its
    * writer itself, as the administrator, and runs this as the owner.
    */
-  setupOptions: { readonly identityGrant?: boolean } = {},
+  setupOptions: {
+    readonly identityGrant?: boolean;
+    /**
+     * This computer's time zone, offered as the answer Enter takes
+     * (default: what Node reports); UTC is offered if the database doesn't
+     * know it.
+     */
+    readonly systemTimeZone?: string;
+  } = {},
 ): Promise<number> {
   const url = env[DATABASE_URL_VARIABLE];
   if (url === undefined || url.trim() === "") {
@@ -170,6 +188,41 @@ export async function runSetupCli(
       if (typed === undefined) return endOfInput(err);
       answers[key] = typed.trim();
     }
+    // The organization's time zone (T-034g, D-103): checked against what
+    // this PostgreSQL knows as it is answered, so a mistyped name is asked
+    // for again before the password, not refused after it.
+    const givenZone = env[SETUP_TIME_ZONE_VARIABLE]?.trim();
+    if (givenZone !== undefined && givenZone !== "") {
+      if (!(await isKnownTimeZone(db, givenZone))) {
+        err(
+          `Setup stopped: ${SETUP_TIME_ZONE_VARIABLE} isn't a time zone Oculus knows. Give a name like America/Chicago or Europe/London, or UTC. Nothing was saved.`,
+        );
+        return 1;
+      }
+      answers.timeZone = givenZone;
+      out(`Your organization's time zone: ${givenZone} (from ${SETUP_TIME_ZONE_VARIABLE})`);
+    } else {
+      const here = setupOptions.systemTimeZone ?? systemTimeZone();
+      const offered = (await isKnownTimeZone(db, here)) ? here : "UTC";
+      out(
+        "Your organization's time zone decides the day an access restriction ends. A system manager can change it later in System settings.",
+      );
+      for (let tries = 0; answers.timeZone === undefined; tries++) {
+        if (tries >= TIME_ZONE_TRIES) {
+          err("Setup stopped: no time zone Oculus knows was given. Nothing was saved.");
+          return 1;
+        }
+        const typed = await ask(`Time zone (press Enter for ${offered}): `, { secret: false });
+        if (typed === undefined) return endOfInput(err);
+        const zone = typed.trim() === "" ? offered : typed.trim();
+        if (await isKnownTimeZone(db, zone)) answers.timeZone = zone;
+        else {
+          out(
+            "That isn't a time zone Oculus knows. Type a name like America/Chicago or Europe/London, or UTC.",
+          );
+        }
+      }
+    }
     out(
       "Choose a password of at least 15 characters. A few unrelated words make a good one. It is not shown as you type.",
     );
@@ -198,6 +251,7 @@ export async function runSetupCli(
     out(
       `- System admin: ${answers.displayName ?? ""} (${normalizeEmail(answers.email) ?? answers.email ?? ""})`,
     );
+    out(`- Time zone: ${answers.timeZone}`);
     out(`- A starter template, "Item", that you can change later.`);
     out(
       "Next: on this computer, `npm run build` then `npm run desktop` (with the same OCULUS_DATABASE_URL, or the database in desktop.json) opens Oculus in its own window; on a server, start the admin as packages/admin/README.md describes (it also needs OCULUS_FILES_DIR, a folder of its own for uploaded files). Then sign in. At your first sign-in you set up two-step sign-in with an authenticator app.",
@@ -208,6 +262,15 @@ export async function runSetupCli(
     return 1;
   } finally {
     await db.close();
+  }
+}
+
+/** This computer's time zone as Node reports it; UTC if it can't say. */
+function systemTimeZone(): string {
+  try {
+    return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return "UTC";
   }
 }
 

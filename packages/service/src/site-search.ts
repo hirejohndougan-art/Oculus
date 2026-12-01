@@ -1,6 +1,6 @@
 /**
  * A site's search and sharing settings through the service (T-088c1,
- * D-169; storage: migration 0164).
+ * D-169; storage: migration 0234).
  *
  * **Who.** Reading and saving them take `site.settings` on that site, like
  * its theme settings and logo (D-135, D-138): another organization's site,

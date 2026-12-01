@@ -37,13 +37,13 @@ export interface PublicSiteLook {
   } | null;
   /** The site's live menus as stored, unchecked (T-084d3, 0159); `null` before any. */
   readonly menus?: unknown;
-  /** The site's live header and footer as stored, unchecked (T-084f, 0160); `null` before any. */
+  /** The site's live header and footer as stored, unchecked (T-084f, 0230); `null` before any. */
   readonly headerFooter?: unknown;
   /** Each live page's ID and address, as stored (for menu links to pages). */
   readonly pageAddresses?: Readonly<Record<string, string>>;
   /** Which records the menus link to are public on the site. */
   readonly publicRecords?: readonly string[];
-  /** The site's search and sharing settings as stored, unchecked (T-088c2, 0164); `null` before any. */
+  /** The site's search and sharing settings as stored, unchecked (T-088c2, 0234); `null` before any. */
   readonly search?: unknown;
 }
 
@@ -246,7 +246,7 @@ export async function readPublicSitePage(
   });
 }
 
-/** One image of a site's own media, as its public host sends and draws it (T-088e2, 0165). */
+/** One image of a site's own media, as its public host sends and draws it (T-088e2, 0235). */
 export type PublicSiteMedia = NonNullable<PublicSiteLook["logo"]>;
 
 /**
@@ -285,7 +285,7 @@ export async function readPublicSiteMedia(
 
 /**
  * The install's map tile provider as the System settings hold it (T-086b1,
- * migration 0168): `{ set: false }` when they don't name one (the default
+ * migration 0238): `{ set: false }` when they don't name one (the default
  * applies), else the stored value, unchecked (the caller checks it with
  * core), `null` meaning no maps.
  */
@@ -324,7 +324,7 @@ export interface PublicPlacePoint {
 
 /**
  * Of `ids` (at most 50 are looked at), the places public on the site with
- * both coordinates, by ID (migration 0168). Anything else is left out.
+ * both coordinates, by ID (migration 0238). Anything else is left out.
  */
 export async function readPublicPlacePoints(
   db: Database,

@@ -1,12 +1,12 @@
 /**
- * A site's own media (T-088e1, D-171; migration 0162): images for its pages,
+ * A site's own media (T-088e1, D-171; migration 0232): images for its pages,
  * such as banners, kept apart from the catalog's files.
  *
  * Each is a plain raster image (PNG, JPEG, WebP) stored as the
  * organization's content-addressed copy (M-002, D-086), with its size read
  * from its header and a required text description (D-027), as the logo
  * (site-logos.ts). Its copy is counted, scanned and purged with every other
- * file through the content views 0162 rebuilds. Every query names one
+ * file through the content views 0232 rebuilds. Every query names one
  * organization (D-019).
  */
 import {
@@ -31,7 +31,7 @@ export const SITE_MEDIA_TABLE_PRIVILEGES: Readonly<Record<string, readonly strin
     site_media_events: Object.freeze(["INSERT"]),
   });
 
-/** Site media's limits (0162's checks; the count is the service's). */
+/** Site media's limits (0232's checks; the count is the service's). */
 export const SITE_MEDIA_MAX_BYTES = 5 * 1024 * 1024;
 export const SITE_MEDIA_MAX_SIDE = 8000;
 export const SITE_MEDIA_MAX_PER_SITE = 200;
@@ -41,7 +41,7 @@ export const SITE_MEDIA_TYPES: ReadonlySet<string> = new Set([
   "image/webp",
 ]);
 
-/** A description as 0162 keeps it (the logo's rule): 1 to 250 code points, one line, not only spaces. */
+/** A description as 0232 keeps it (the logo's rule): 1 to 250 code points, one line, not only spaces. */
 export const isSiteMediaDescription = isLogoDescription;
 
 export interface SiteMedia {

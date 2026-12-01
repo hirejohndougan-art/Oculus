@@ -9,6 +9,7 @@
 import type { ReactNode } from "react";
 import { useOutletContext, useParams } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
+import { EadImport } from "../records/EadImport";
 import { ItemList } from "../records/ItemList";
 import { isRecordId } from "../records/model";
 import { NewRecordScreen, RecordScreen } from "../records/RecordEditor";
@@ -92,6 +93,11 @@ export function SiteNewRecord() {
       )}
     />
   );
+}
+
+/** `/sites/:siteId/import-ead`: import a finding aid (T-059c4). */
+export function SiteEadImport() {
+  return <SiteGuard render={(site) => <EadImport key={site.siteId} siteId={site.siteId} />} />;
 }
 
 /** `/sites/:siteId/records/:recordId`. */

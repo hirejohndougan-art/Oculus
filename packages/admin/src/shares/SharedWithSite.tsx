@@ -191,29 +191,36 @@ export function SharedWithSite(props: {
           {waiting.length === 0 ? (
             <p>No offers are waiting.</p>
           ) : (
-            <SharedTable
-              siteId={props.siteId}
-              caption="Offers waiting for an answer"
-              shares={waiting}
-              actions={(share) => (
-                <>
-                  <Button
-                    variant="secondary"
-                    isDisabled={busy}
-                    onPress={() => void move(share, "accept")}
-                  >
-                    Accept {itemTitle(share)}
-                  </Button>
-                  <Button
-                    variant="link"
-                    isDisabled={busy}
-                    onPress={() => void move(share, "decline")}
-                  >
-                    Decline {itemTitle(share)}
-                  </Button>
-                </>
-              )}
-            />
+            <>
+              <p className={styles.meta}>
+                An accepted item shows on this site what its home site shows, now and later: a
+                change or a file its home site adds afterwards appears here too, without asking
+                again.
+              </p>
+              <SharedTable
+                siteId={props.siteId}
+                caption="Offers waiting for an answer"
+                shares={waiting}
+                actions={(share) => (
+                  <>
+                    <Button
+                      variant="secondary"
+                      isDisabled={busy}
+                      onPress={() => void move(share, "accept")}
+                    >
+                      Accept {itemTitle(share)}
+                    </Button>
+                    <Button
+                      variant="link"
+                      isDisabled={busy}
+                      onPress={() => void move(share, "decline")}
+                    >
+                      Decline {itemTitle(share)}
+                    </Button>
+                  </>
+                )}
+              />
+            </>
           )}
           <ShowMore pages={offeredPages} what="offers" />
         </section>

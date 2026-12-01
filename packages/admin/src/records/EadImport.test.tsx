@@ -1,0 +1,225 @@
+// @vitest-environment jsdom
+// Import a finding aid (T-059c4): the link only for people who may make
+// units, checking a file (the dry run) with the template and options in the
+// query and the file as the body, the report (blocked units, staff-only
+// units, earlier imports needing "as a new copy"), importing, and file text
+// shown as text, never markup.
+import { cleanup, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { A1, TEMPLATE } from "./records.fixtures";
+import type { DryRun } from "./EadImport";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const UNIT_TEMPLATE = {
+  ...TEMPLATE,
+  key: "t-unit",
+  label: "Archival unit",
+  appliesTo: ["archival_unit"],
+};
+const TOP = "33333333-3333-4333-8333-333333333333";
+
+const REPORT: DryRun = {
+  report: {
+    version: "ead2002",
+    fileId: "example-0001",
+    unitCount: 3,
+    byLevel: { fonds: 1, series: 1, file: 1 },
+    unmapped: [
+      { path: "/ead/archdesc/odd", code: "x", message: "An <img src=x onerror=alert(1)> note" },
+    ],
+    levelChanges: [{ path: "/units/top", from: "collection", to: "fonds" }],
+    warnings: [{ path: "/units/0", code: "no_title", message: "This unit has no title." }],
+    names: [{ label: "Example family", units: 2 }],
+    omitted: 0,
+    staffOnlyUnits: 1,
+    blocked: false,
+  },
+  units: [],
+  earlier: [],
+};
+
+function server(
+  routes: Record<string, Reply | ((s: never) => Reply)> = {},
+  kinds = ["archival_unit"],
+) {
+  return fakeServer({
+    "GET /api/me": [200, me([A1])],
+    "GET /api/working-site": [200, { createKinds: kinds, review: false }],
+    "GET /api/templates": [
+      200,
+      { templates: [{ key: "t-unit", version: 1, template: UNIT_TEMPLATE }] },
+    ],
+    "GET /api/identifier-types": [
+      200,
+      { identifierTypes: [{ key: "legacy_code", label: "Legacy code" }] },
+    ],
+    "GET /api/records?limit=25": [200, { records: [], next: null }],
+    ...routes,
+  });
+}
+
+async function chooseFileAndTemplate() {
+  const input = await waitFor(() => {
+    const found = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (found === null) throw new Error("no file input");
+    return found;
+  });
+  await userEvent.upload(input, new File(["<ead/>"], "guide.xml", { type: "text/xml" }));
+  await userEvent.click(screen.getByRole("button", { name: /Template for the units/ }));
+  await userEvent.click(await screen.findByRole("option", { name: "Archival unit" }));
+}
+
+describe("Import a finding aid", () => {
+  it("is linked only for people who may make archival units", async () => {
+    server();
+    renderAt(`/sites/${SITE_1}`);
+    expect(await screen.findByRole("link", { name: "Import a finding aid" })).toBeTruthy();
+    cleanup();
+    server({}, ["object"]);
+    renderAt(`/sites/${SITE_1}`);
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("link", { name: "Import a finding aid" })).toBeNull();
+  });
+
+  it("checks the file, shows the report as text, then imports it", async () => {
+    const sent = server({
+      "POST /api/ead-imports/plan?template=t-unit&fillMissing=1": [200, REPORT],
+      "POST /api/ead-imports?template=t-unit&fillMissing=1": [
+        201,
+        { importId: "i", topRecordId: TOP, created: 3 },
+      ],
+    });
+    const { container } = renderAt(`/sites/${SITE_1}/import-ead`);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Import a finding aid" }),
+    ).toBeTruthy();
+    await chooseFileAndTemplate();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Fill missing required/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByText(/3 archival units from an EAD 2002 file/)).toBeTruthy();
+    expect(screen.getByText(/marks 1 unit as staff-only/)).toBeTruthy();
+    expect(screen.getByText("Example family (2 units)")).toBeTruthy();
+    expect(screen.getByText("/units/top: collection → fonds")).toBeTruthy();
+    // File text is text.
+    expect(container.querySelector("img")).toBeNull();
+    const plan = sent.find((s) => s.path.startsWith("/api/ead-imports/plan"));
+    expect(plan?.headers["x-oculus-site"]).toBe(SITE_1);
+    expect(plan?.headers["x-oculus-file-name"]).toBe("guide.xml");
+    expect(plan?.headers["content-type"]).toBe("application/octet-stream");
+    await userEvent.click(screen.getByRole("button", { name: "Import 3 units as drafts" }));
+    expect(await screen.findByText(/Imported 3 units as drafts/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open the top unit" }).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/records/${TOP}`,
+    );
+  });
+
+  it("won't import a blocked plan, and needs 'as a new copy' for a file imported before", async () => {
+    const blocked: DryRun = {
+      ...REPORT,
+      report: { ...REPORT.report, blocked: true },
+      units: [
+        {
+          path: [0],
+          level: "file",
+          title: "Letters",
+          staffOnly: false,
+          filled: [],
+          missing: ["extent"],
+        },
+      ],
+    };
+    server({ "POST /api/ead-imports/plan?template=t-unit": [200, blocked] });
+    renderAt(`/sites/${SITE_1}/import-ead`);
+    await chooseFileAndTemplate();
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByText("Letters (file): extent")).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Import 3 units as drafts" }).disabled,
+    ).toBe(true);
+    cleanup();
+
+    const sent = server({
+      "POST /api/ead-imports/plan?template=t-unit": [
+        200,
+        { ...REPORT, earlier: [{ id: "e", createdAt: "2026-11-29T10:00:00.000Z" }] },
+      ],
+      "POST /api/ead-imports?template=t-unit&asCopy=1": [
+        201,
+        { importId: "i2", topRecordId: TOP, created: 3 },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/import-ead`);
+    await chooseFileAndTemplate();
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByText(/This file was imported before/)).toBeTruthy();
+    const go = screen.getByRole<HTMLButtonElement>("button", { name: "Import 3 units as drafts" });
+    expect(go.disabled).toBe(true);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Import it again as a new copy" }));
+    expect(go.disabled).toBe(false);
+    await userEvent.click(go);
+    expect(await screen.findByText(/Imported 3 units as drafts/)).toBeTruthy();
+    expect(sent.some((s) => s.path === "/api/ead-imports?template=t-unit&asCopy=1")).toBe(true);
+  });
+
+  it("says why a file can't be checked", async () => {
+    server({ "POST /api/ead-imports/plan?template=t-unit": [413, { error: "payload_too_large" }] });
+    renderAt(`/sites/${SITE_1}/import-ead`);
+    await chooseFileAndTemplate();
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByText(/too large to import/)).toBeTruthy();
+  });
+
+  // From T-059c4's Stage 2 review (W15, 2026-11-30).
+  it("shows the first of a long list and all of it when asked, and says what staff-only means", async () => {
+    const warnings = Array.from({ length: 120 }, (_, n) => ({
+      path: `/units/${String(n)}`,
+      code: "value_refused",
+      message: `Value ${String(n)} isn't imported.`,
+    }));
+    server({
+      "POST /api/ead-imports/plan?template=t-unit": [
+        200,
+        { ...REPORT, report: { ...REPORT.report, warnings, omitted: 7 } },
+      ],
+      "POST /api/ead-imports?template=t-unit": [
+        201,
+        { importId: "i", topRecordId: TOP, created: 3, staffOnly: 2 },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/import-ead`);
+    await chooseFileAndTemplate();
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByRole("heading", { level: 3, name: "Warnings (127)" })).toBeTruthy();
+    // The check's end is told where a screen reader hears it.
+    expect(screen.getByRole("status").textContent).toBe("Checked. The report is below.");
+    expect(screen.getByText("/units/49: Value 49 isn't imported.")).toBeTruthy();
+    expect(screen.queryByText("/units/119: Value 119 isn't imported.")).toBeNull();
+    expect(screen.getByText(/7 more the server counted but didn't list/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Show all 120: Warnings" }));
+    expect(screen.getByText("/units/119: Value 119 isn't imported.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Show all 120/ })).toBeNull();
+    expect(
+      screen.getByText(/titles, identifiers, names and links are\s+imported like any other/),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Import 3 units as drafts" }));
+    expect(
+      await screen.findByText(/marks 2 of them staff-only: read each before publishing it/),
+    ).toBeTruthy();
+  });
+
+  it("says to wait when another finding aid is still being checked", async () => {
+    server({
+      "POST /api/ead-imports/plan?template=t-unit": [429, { error: "too_many_imports" }],
+    });
+    renderAt(`/sites/${SITE_1}/import-ead`);
+    await chooseFileAndTemplate();
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByText(/Another finding aid is still being checked/)).toBeTruthy();
+  });
+});

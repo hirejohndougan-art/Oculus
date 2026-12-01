@@ -68,6 +68,12 @@ export interface RequestOptions {
    * the screen has already forgotten the session (T-062).
    */
   readonly csrfToken?: string;
+  /**
+   * A file sent as the whole body (`application/octet-stream`, its name
+   * percent-encoded in `X-Oculus-File-Name`), for upload routes that answer
+   * JSON without progress (T-059c4's EAD import). Not with `body`.
+   */
+  readonly file?: { readonly content: Blob; readonly name: string };
 }
 
 /**
@@ -102,6 +108,22 @@ export function onSessionUse(listener: UseListener): () => void {
   };
 }
 
+type RefusalListener = (error: ApiError, path: string) => void;
+const refusalListeners = new Set<RefusalListener>();
+
+/**
+ * Calls `listener` with every refusal the server gives a request that isn't
+ * a background read (S-099: the frame asks which sites are locked again,
+ * since a site locked a moment ago answers like one that isn't there).
+ * Not for a request that never reached the server. Returns the way to stop.
+ */
+export function onRefusal(listener: RefusalListener): () => void {
+  refusalListeners.add(listener);
+  return () => {
+    refusalListeners.delete(listener);
+  };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -119,9 +141,17 @@ function rememberCsrf(body: unknown): void {
 /** Sends one request to the API and returns its JSON body, or throws an `ApiError`. */
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (!path.startsWith("/api/")) throw new Error("api() reaches /api/ paths only");
-  const method = options.method ?? (options.body === undefined ? "GET" : "POST");
+  const file = options.file;
+  if (file !== undefined && options.body !== undefined)
+    throw new Error("a body or a file, not both");
+  const method =
+    options.method ?? (options.body === undefined && file === undefined ? "GET" : "POST");
   const headers: Record<string, string> = { accept: "application/json" };
   if (options.body !== undefined) headers["content-type"] = "application/json";
+  if (file !== undefined) {
+    headers["content-type"] = "application/octet-stream";
+    headers["x-oculus-file-name"] = encodeURIComponent(file.name);
+  }
   const csrf = options.csrfToken ?? csrfToken;
   if (method !== "GET" && csrf !== undefined) headers["x-oculus-csrf"] = csrf;
   if (options.ifMatch !== undefined) headers["if-match"] = `"v${String(options.ifMatch)}"`;
@@ -146,6 +176,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
       cache: "no-store",
       redirect: "error",
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+      ...(file === undefined ? {} : { body: file.content }),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
   } catch {
@@ -165,7 +196,19 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   if (!background && countedUse(response.status, code)) {
     for (const listener of [...useListeners]) listener(sentAt);
   }
-  if (!response.ok) throw new ApiError(response.status, code ?? "unexpected_reply", record);
+  if (!response.ok) {
+    const refusal = new ApiError(response.status, code ?? "unexpected_reply", record);
+    if (!background) {
+      for (const listener of [...refusalListeners]) {
+        try {
+          listener(refusal, path);
+        } catch {
+          // A listener's own failure never changes what the caller is told.
+        }
+      }
+    }
+    throw refusal;
+  }
   rememberCsrf(body);
   return body as T;
 }
@@ -209,10 +252,13 @@ export function waitText(seconds: number): string {
 }
 
 export interface UploadOptions {
-  /** The record's version the upload starts from: `If-Match: "v<n>"` (none for a site's logo). */
+  /**
+   * The record's version the upload starts from: `If-Match: "v<n>"`. Left
+   * out where the route takes none (an accession's deed files, T-066a; a site's logo, T-079c).
+   */
   readonly ifMatch?: number;
-  /** The working site (`X-Oculus-Site`). */
-  readonly site: string;
+  /** The working site (`X-Oculus-Site`); left out for the organization's accessions. */
+  readonly site?: string;
   /** Called as bytes go out. */
   readonly onProgress?: (sent: number, total: number) => void;
   /** Aborting cancels the upload (`ApiError` with code `cancelled`). */
@@ -240,7 +286,7 @@ export function uploadFile<T>(path: string, file: File, options: UploadOptions):
     if (options.ifMatch !== undefined) {
       xhr.setRequestHeader("if-match", `"v${String(options.ifMatch)}"`);
     }
-    xhr.setRequestHeader("x-oculus-site", options.site);
+    if (options.site !== undefined) xhr.setRequestHeader("x-oculus-site", options.site);
     xhr.setRequestHeader("x-oculus-file-name", encodeURIComponent(file.name));
     const type = file.type.toLowerCase();
     if (SIMPLE_TYPE.test(type)) xhr.setRequestHeader("x-oculus-file-type", type);

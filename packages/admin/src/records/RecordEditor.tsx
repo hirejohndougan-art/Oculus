@@ -15,16 +15,21 @@
  * - The workflow moves (D-075) and Delete show only where the server says
  *   the person may (`can`), and the server decides again on every request.
  *   The history panel shows only for people who may read history.
+ *   While the organization's approval step is on (read from
+ *   `/api/organization/approval-step`, S-085b), Publish is offered only for
+ *   a record that is ready for review, and a line says why it is missing.
  * - Leaving with unsaved changes asks first (in the app and on reload).
  *
  * Record text is shown as text only. The page's address holds nothing but
  * the record's ID.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useBlocker, useLocation, useNavigate } from "react-router";
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
+import { KeptPromptPlace } from "../frame/kept";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { FieldInput } from "./FieldInput";
@@ -32,11 +37,13 @@ import { EadPanel } from "./EadPanel";
 import { FilesPanel } from "./FilesPanel";
 import { HistoryPanel } from "./HistoryPanel";
 import { SharingPanel } from "../shares/SharingPanel";
+import { DeedOfGiftPanel } from "../accessions/DeedScans";
 import {
   AGENT_TYPES,
   KIND_LABELS,
   LEVELS,
   MOVE_LABELS,
+  REVIEW_FIRST,
   draftOf,
   issuesByTarget,
   issuesIn,
@@ -53,8 +60,10 @@ import {
   type WorkflowMove,
 } from "./model";
 import {
+  approvalStepKey,
   mappingFits,
   recordKey,
+  useApprovalStep,
   useDublinCoreMapping,
   useRecord,
   useRecordTypes,
@@ -67,6 +76,13 @@ interface Status {
   readonly tone: "green" | "amber" | "blue";
   readonly text: string;
 }
+
+/** An imported unit its finding aid marked staff-only, not yet confirmed (S-096b, D-188). */
+const STAFF_ONLY_UNIT =
+  "The finding aid this unit was imported from marked it staff-only. Its title, dates, names, identifiers and links are in ordinary fields, which the public site shows once it is published: read it through before publishing.";
+/** A unit under one that is marked and unconfirmed: its inherited values would go public. */
+const STAFF_ONLY_ABOVE =
+  "A unit above this one was marked staff-only in the finding aid it was imported from, and nobody has confirmed reading it yet. This unit can't be published until that one has been published once, with the confirmation.";
 
 /** After publishing a record whose template has no Dublin Core mapping (D-096). */
 const PUBLISHED_UNSHOWN =
@@ -283,6 +299,7 @@ function Editor(props: EditorProps) {
   const creating = reply === undefined;
   const navigate = useNavigate();
   const queries = useQueryClient();
+  const approval = useApprovalStep();
   const initial = props.initial;
   const start = useMemo(
     () =>
@@ -299,6 +316,8 @@ function Editor(props: EditorProps) {
   const [moveIssues, setMoveIssues] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
+  // Publishing an imported staff-only unit asks first (S-096b, D-188).
+  const [askStaffOnly, setAskStaffOnly] = useState(false);
   const lastChecked = useRef("");
   const leaving = useRef(false);
 
@@ -320,6 +339,7 @@ function Editor(props: EditorProps) {
   const formProblems = showAll ? (byTarget.get("form") ?? []) : [];
 
   // Leaving with unsaved changes: ask in the app; the browser asks on reload.
+  const promptPlace = useContext(KeptPromptPlace);
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       dirty &&
@@ -463,15 +483,21 @@ function Editor(props: EditorProps) {
     await queries.invalidateQueries({ queryKey: recordKey(reply.record.id) });
   }
 
-  async function move(which: WorkflowMove) {
+  async function move(which: WorkflowMove, confirmedStaffOnly = false) {
     if (reply === undefined || busy) return;
+    // An imported unit its finding aid marked staff-only: the server
+    // publishes it only with the person's word that they have read it.
+    if (which === "publish" && reply.staffOnlyImport?.unit === true && !confirmedStaffOnly) {
+      setAskStaffOnly(true);
+      return;
+    }
     setBusy(true);
     setStatus(undefined);
     setMoveIssues([]);
     try {
       await api(`${base}/${which}`, {
         method: "POST",
-        body: {},
+        body: confirmedStaffOnly ? { confirmStaffOnlyRead: true } : {},
         ifMatch: reply.version,
         site: siteId,
       });
@@ -486,6 +512,21 @@ function Editor(props: EditorProps) {
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
         setConflict({ changed: [] });
+      } else if (
+        which === "publish" &&
+        !confirmedStaffOnly &&
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.code === "staff_only_unconfirmed"
+      ) {
+        // The page didn't know yet (it was loaded before the import's mark was read): ask now.
+        setAskStaffOnly(true);
+      } else if (error instanceof ApiError && error.code === "review_required") {
+        // The approval step was turned on since this page read it: say so
+        // in the server's words and read the setting again, so Publish goes.
+        const said = issuesIn(error.body).find((i) => i.code === "review_required");
+        setStatus({ tone: "amber", text: said?.message ?? REVIEW_FIRST });
+        void queries.invalidateQueries({ queryKey: approvalStepKey });
       } else {
         const found = error instanceof ApiError ? issuesIn(error.body) : [];
         if (found.length > 0) {
@@ -534,7 +575,14 @@ function Editor(props: EditorProps) {
 
   const inheritedFor = (key: string) => reply?.inherited.find((v) => v.key === key);
   const typeOptions = props.recordTypes.filter((t) => t.kind === draft.kind);
-  const moves = reply === undefined ? [] : offeredMoves(state, can);
+  const approvalRequired = approval.data?.required === true;
+  const moves = reply === undefined ? [] : offeredMoves(state, can, { approvalRequired });
+  // Publish left out by the approval step, for someone who could publish.
+  const reviewFirst =
+    reply !== undefined &&
+    approvalRequired &&
+    can.publish &&
+    (state === "draft" || state === "withdrawn");
   const title = reply?.record.title ?? "New record";
 
   return (
@@ -568,6 +616,36 @@ function Editor(props: EditorProps) {
       {moves.length > 0 && dirty ? (
         <p className={styles.meta}>Save or discard your changes before changing the status.</p>
       ) : null}
+      {reply?.staffOnlyImport !== undefined && state !== "published" ? (
+        <Note tone="amber">
+          {reply.staffOnlyImport.above
+            ? STAFF_ONLY_ABOVE
+            : can.publish
+              ? `${STAFF_ONLY_UNIT} You will be asked to confirm that you have read it when you publish it.`
+              : `${STAFF_ONLY_UNIT} Someone who may publish has to confirm that they have read it first.`}
+        </Note>
+      ) : null}
+      <ConfirmPanel
+        isOpen={askStaffOnly}
+        title="Publish a unit that was marked staff-only?"
+        confirmLabel="I have read it. Publish"
+        cancelLabel="Don't publish"
+        busy={busy}
+        onCancel={() => {
+          setAskStaffOnly(false);
+        }}
+        onConfirm={() => {
+          setAskStaffOnly(false);
+          void move("publish", true);
+        }}
+      >
+        <p>
+          The finding aid this unit was imported from marked it staff-only. Its title, dates, names,
+          identifiers and links are in ordinary fields, so publishing puts them on the public site.
+          Your confirmation is kept in the record's history with your name.
+        </p>
+      </ConfirmPanel>
+      {reviewFirst ? <p className={styles.meta}>{REVIEW_FIRST}</p> : null}
       {unmapped && (state === "published" || can.publish) ? (
         <Note tone="amber">
           {state === "published"
@@ -592,21 +670,27 @@ function Editor(props: EditorProps) {
         )}
       </div>
 
-      <ConfirmPanel
-        isOpen={blocker.state === "blocked"}
-        title="Leave without saving?"
-        confirmLabel="Leave and discard my changes"
-        cancelLabel="Stay on this record"
-        danger
-        onCancel={() => {
-          blocker.reset?.();
-        }}
-        onConfirm={() => {
-          blocker.proceed?.();
-        }}
-      >
-        <p>You have changes to this record that are not saved.</p>
-      </ConfirmPanel>
+      {/* In sight even while this screen waits hidden behind a site's password page (S-099). */}
+      {(() => {
+        const leave = (
+          <ConfirmPanel
+            isOpen={blocker.state === "blocked"}
+            title="Leave without saving?"
+            confirmLabel="Leave and discard my changes"
+            cancelLabel="Stay on this record"
+            danger
+            onCancel={() => {
+              blocker.reset?.();
+            }}
+            onConfirm={() => {
+              blocker.proceed?.();
+            }}
+          >
+            <p>You have changes to this record that are not saved.</p>
+          </ConfirmPanel>
+        );
+        return promptPlace === null ? leave : createPortal(leave, promptPlace);
+      })()}
       {conflict === undefined ? null : (
         <div className={styles.panel} role="alert">
           <Note tone="amber">
@@ -898,10 +982,20 @@ function Editor(props: EditorProps) {
             recordId={reply.record.id}
             version={reply.version}
             canUpload={can.edit}
+            published={state === "published"}
           />
         ) : null}
 
         {reply?.record.kind === "archival_unit" ? <EadPanel recordId={reply.record.id} /> : null}
+
+        {/* The deed of gift of the accession that produced it (T-066b): only for people who work with donors. */}
+        {reply !== undefined ? (
+          <DeedOfGiftPanel
+            key={`deed-${reply.record.id}`}
+            recordId={reply.record.id}
+            siteId={siteId}
+          />
+        ) : null}
 
         {reply !== undefined && can.history ? (
           <HistoryPanel

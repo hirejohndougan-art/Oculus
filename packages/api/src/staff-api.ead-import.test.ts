@@ -3,10 +3,15 @@
 // refused (409) unless as a new copy; permissions; and the original file as
 // a download for those who may edit its top unit. Every person, place and
 // record is invented.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
 import { endSession, sql } from "@oculus/db";
+import { createService, openFileStore, type FileScanner } from "@oculus/service";
+import { actorOf } from "../../service/src/people.fixtures.js";
 import type { FastifyInstance } from "fastify";
 import { EAD2002_SAMPLE } from "../../core/src/ead.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
@@ -305,5 +310,131 @@ describe("EAD import routes", () => {
     release();
     expect((await first).status).toBe(200);
     expect((await plan({ as: "cataloger3" })).status).toBe(200);
+  });
+  it("answers the original's virus scan with the uploads' codes (S-074)", async () => {
+    const verdicts = [
+      [{ ok: true, verdict: "infected", signature: "Eicar-Test-Signature" }, 422, "infected_file"],
+      [{ ok: false, failure: "timeout" }, 503, "scan_failed"],
+    ] as const;
+    for (const [verdict, status, error] of verdicts) {
+      const scanned = await buildServer({
+        env: TEST_ENV,
+        routes: staffApiRoutes({
+          db: w.db,
+          service: createService(w.db, {
+            scanner: { maxBytes: 1 << 20, timeoutMs: 1000, scan: () => Promise.resolve(verdict) },
+          }),
+          rateLimits: { import: 1000 },
+        }),
+      });
+      try {
+        const token = tokens.cataloger ?? "";
+        const res = await scanned.inject({
+          method: "POST",
+          url: "/api/ead-imports?template=t-unit&asCopy=1",
+          headers: {
+            cookie: `${OCULUS_COOKIES.session}=${token}`,
+            [SITE_HEADER]: w.a1,
+            origin: SAME_ORIGIN.origin,
+            [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+            "content-type": "application/octet-stream",
+            [FILE_NAME_HEADER]: encodeURIComponent("example-family.xml"),
+          },
+          payload: FILE,
+        });
+        expect(res.statusCode, error).toBe(status);
+        expect((JSON.parse(res.body) as { error: string }).error).toBe(error);
+      } finally {
+        await scanned.close();
+      }
+    }
+  });
+  it("hands out an original kept in the files store only while its scan allows, as any file (S-075)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "oculus-ead-api-"));
+    let verdict: Awaited<ReturnType<FileScanner["scan"]>> = { ok: true, verdict: "clean" };
+    // The scan before the import answers at once; the queue's waits here
+    // until released, so "pending" can be seen.
+    let free = 1;
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const store = await openFileStore({ dir });
+    const service = createService(w.db, {
+      files: store,
+      scanner: {
+        maxBytes: 1 << 20,
+        timeoutMs: 1000,
+        scan: async (source) => {
+          // Reads it all, as clamd would.
+          let read = 0;
+          for await (const chunk of source) read += (chunk as Buffer).length;
+          expect(read).toBe(FILE.length);
+          if (free > 0) free -= 1;
+          else await gate;
+          return verdict;
+        },
+      },
+    });
+    const stored = await buildServer({
+      env: TEST_ENV,
+      routes: staffApiRoutes({ db: w.db, service, rateLimits: { import: 1000 } }),
+    });
+    try {
+      expect(await service.bindFileStore()).toEqual({ ok: true });
+      const token = tokens.cataloger ?? "";
+      const headers = {
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [SITE_HEADER]: w.a1,
+        origin: SAME_ORIGIN.origin,
+      };
+      const made = await stored.inject({
+        method: "POST",
+        url: "/api/ead-imports?template=t-unit&asCopy=1",
+        headers: {
+          ...headers,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+          "content-type": "application/octet-stream",
+          [FILE_NAME_HEADER]: encodeURIComponent("example-family.xml"),
+        },
+        payload: FILE,
+      });
+      expect(made.statusCode).toBe(201);
+      const { importId } = JSON.parse(made.body) as { importId: string };
+      const original = async () => {
+        const res = await stored.inject({
+          method: "GET",
+          url: `/api/ead-imports/${importId}/original`,
+          headers,
+        });
+        return res.statusCode === 200
+          ? { status: 200, bytes: res.rawPayload.length }
+          : { status: res.statusCode, error: (JSON.parse(res.body) as { error: string }).error };
+      };
+      // Scanned before it was imported (S-074), and queued with it: not
+      // handed out until the queue has found it clean too.
+      expect(await original()).toEqual({ status: 409, error: "scan_pending" });
+      release();
+      await service.scanQueuedFiles();
+      expect(await original()).toEqual({ status: 200, bytes: FILE.length });
+      // Found infected after a signature update: never handed out again.
+      const root = { organizationId: w.a, actor: actorOf(w.root) };
+      expect((await service.rescanFiles(root)).ok).toBe(true);
+      verdict = { ok: true, verdict: "infected", signature: "Eicar-Test-Signature" };
+      await service.scanQueuedFiles();
+      expect(await original()).toEqual({ status: 423, error: "quarantined" });
+      // Someone who may not have the file learns nothing of its scan.
+      const reader = await stored.inject({
+        method: "GET",
+        url: `/api/ead-imports/${importId}/original`,
+        headers: { ...headers, cookie: `${OCULUS_COOKIES.session}=${tokens.reader ?? ""}` },
+      });
+      expect(reader.statusCode).toBe(404);
+    } finally {
+      release();
+      await stored.close();
+      await service.stopFileScans();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

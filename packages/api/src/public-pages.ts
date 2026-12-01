@@ -1196,8 +1196,7 @@ export function sitePage(
       main: html`<h1>${page.title}</h1>
         ${exhibit.top} ${blocks} ${exhibit.bottom}${popup}`,
     }),
-    { editPageId: page.id },
-    drawsMap ? { imageOrigin: tileOrigin(tiles) } : {},
+    { editPageId: page.id, ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}) },
   );
 }
 

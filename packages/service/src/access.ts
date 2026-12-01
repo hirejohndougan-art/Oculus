@@ -107,7 +107,7 @@ export async function readAccess(
   tx: Queryable,
   organizationId: OrganizationId,
   actor: string,
-  options: { readonly lock?: boolean } = {},
+  options: { readonly lock?: boolean; readonly standing?: boolean } = {},
 ): Promise<{ readonly ok: true; readonly value: Access; readonly userId: UserId } | Refusal> {
   const userId = actorUser(actor);
   if (userId === undefined) return notPermitted();
@@ -252,6 +252,39 @@ export class RecordAccess {
       all.every((p) => permits(this.access, p, target)) &&
       (any.length === 0 || this.allows(any, target));
     return { allowed, version: found.place.version };
+  }
+
+  /**
+   * Of `ids`, the records that exist and on which `onRecord` would allow
+   * `all` and any one of `any(kind)`, as they are now: every place read in
+   * one statement and no record row locked (S-086 item 2, for a list a
+   * person only reads; the arrangement lock is taken as for any check).
+   */
+  async allowedAmongUnlocked(
+    ids: readonly RecordId[],
+    all: readonly Permission[],
+    any: (kind: string) => readonly Permission[] = () => [],
+  ): Promise<ReadonlySet<RecordId>> {
+    const allowed = new Set<RecordId>();
+    if (ids.length === 0) return allowed;
+    const scoped = hasScopedGrants(this.access);
+    if (scoped) await this.settle();
+    const found = await placesHolding(this.tx, this.organizationId, ids, {
+      units: scoped,
+      lock: false,
+    });
+    for (const [id, { place, units }] of found) {
+      const target = await this.heldTarget(id, place, units);
+      const some = any(place.kind);
+      if (
+        permits(this.access, "records.view", target) &&
+        all.every((p) => permits(this.access, p, target)) &&
+        (some.length === 0 || this.allows(some, target))
+      ) {
+        allowed.add(id);
+      }
+    }
+    return allowed;
   }
 
   /** The target for a stored record at `place`, with the units `placesHolding` found. */

@@ -29,6 +29,66 @@ export function releaseWhenAborted(signal: AbortSignal, release: () => void): vo
   else signal.addEventListener("abort", release, { once: true });
 }
 
+/**
+ * As `releaseWhenAborted`, but a request that ends while its lookup is still
+ * running keeps its count until the lookup settles (S-101b): the returned
+ * function says the lookup has settled. A client that connects and leaves
+ * again and again then can't have more lookups running than its cap, where
+ * each departure used to free its count at once while the work went on.
+ * The lookup must be one that always settles (a database read under its
+ * time limit, a file check given up by `within`), or the count would be
+ * kept for good.
+ */
+export function releaseWhenAbandoned(signal: AbortSignal, release: () => void): () => void {
+  let settled = false;
+  let gone = signal.aborted;
+  if (!gone) {
+    signal.addEventListener(
+      "abort",
+      () => {
+        gone = true;
+        if (settled) release();
+      },
+      { once: true },
+    );
+  }
+  return () => {
+    settled = true;
+    if (gone) release();
+  };
+}
+
+/**
+ * Checks of the files folder that were given up (`within`) and still haven't
+ * come back (S-101b). Each holds one of Node's four file threads until the
+ * storage mount answers, so past `limit` no new check is started: a hung
+ * mount then costs `limit` threads, never all of them, and every other file
+ * call of the server keeps working.
+ */
+export class HungChecks {
+  private hung = 0;
+
+  constructor(private readonly limit: number) {
+    if (!Number.isSafeInteger(limit) || limit < 1) {
+      throw new RangeError("the limit must be a whole number, at least 1");
+    }
+  }
+
+  /** Whether a new check may start. */
+  get free(): boolean {
+    return this.hung < this.limit;
+  }
+
+  /** Counts `work`, given up just now, until it settles either way. */
+  gaveUp(work: Promise<unknown>): void {
+    this.hung += 1;
+    const back = (): void => {
+      this.hung -= 1;
+    };
+    work.then(back, back);
+  }
+}
+
 /** A wait that ran out of time (`within`). */
 export class WaitTimeout extends Error {
   constructor() {

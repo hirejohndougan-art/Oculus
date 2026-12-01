@@ -31,8 +31,10 @@ import { issue, type Issue, type Validated } from "./issues.js";
 export interface EadWriteOptions {
   readonly version: EadVersion;
   /**
-   * When the file was made, as an ISO 8601 date-time (`2026-11-25T10:00:00Z`).
-   * EAD3 requires it in the maintenance history; EAD 2002 leaves it out.
+   * When the file was made, as an ISO 8601 date (`2026-11-25`) or a date-time
+   * with seconds and a time zone (`2026-11-25T10:00:00Z`), a real day and
+   * time no later than 2098 (the EAD3 schema stops at 2099). EAD3 requires it in
+   * the maintenance history; EAD 2002 leaves it out.
    */
   readonly generatedAt: string;
   /** The agent named in EAD3's maintenance history. */
@@ -52,6 +54,8 @@ const COUNTRY = /^[A-Z]{2}$/;
 const AGENCY = /^(?:[A-Z]{2}|[a-zA-Z]|[a-zA-Z]{3,4})-[a-zA-Z0-9:/-]{1,11}$/;
 /** ISO 639-2b: three lowercase letters. */
 const LANGUAGE = /^[a-z]{3}$/;
+/** ISO 15924, as the EAD 2002 schema's script codes: `Latn`. */
+const SCRIPT = /^[A-Z][a-z]{3}$/;
 const NMTOKEN = /^[\p{L}\p{N}._:-]+$/u;
 const DID_PARTS = [
   "identifiers",
@@ -65,7 +69,32 @@ const DID_PARTS = [
   "links",
 ] as const;
 const DATE_TIME =
-  /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
+  /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-](\d{2}):(\d{2})))?$/;
+/**
+ * True for a date (`2026-11-25`) or a date-time with seconds and a time zone
+ * (`2026-11-25T10:00:00Z`) that the EAD3 schema takes as a
+ * `standarddatetime` (S-068): a real day and time of day, as `xs:date` and
+ * `xs:dateTime` require, in a year up to 2098. The schema's limit is the end
+ * of 2099 with no time zone, and a validator can't compare that with a zoned
+ * time in the last hours of 2099 (libxml2 refuses `2099-12-31T23:59:59Z`);
+ * leaving the whole year out keeps the rule plain. The schema's other
+ * forms (a year, a year and month, a time with no zone) are refused: when a
+ * file was made is known to the second.
+ */
+function isGeneratedAt(value: string): boolean {
+  const m = DATE_TIME.exec(value);
+  if (m === null) return false;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (year < 1 || year > 2098 || month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 0;
+  if (day > days) return false;
+  if (m[4] === undefined) return true;
+  if (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6]) > 59) return false;
+  if (m[7] === "Z") return true;
+  const [hours, minutes] = [Number(m[8]), Number(m[9])];
+  return minutes <= 59 && hours * 60 + minutes <= 14 * 60;
+}
 
 function escapeText(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -215,12 +244,36 @@ class Writer {
       x.close("notestmt");
     }
     x.close("filedesc");
+    const lang = h.descriptionLanguage;
+    if (!this.v3 && (h.creation !== undefined || lang !== undefined)) {
+      x.open("profiledesc");
+      if (h.creation !== undefined) x.leaf("creation", h.creation);
+      if (lang !== undefined) {
+        const at = ["header", "descriptionLanguage"];
+        x.open("langusage");
+        x.leaf("language", lang.label, [
+          ["langcode", this.code2002(lang.code, LANGUAGE, [...at, "code"])],
+          ["scriptcode", this.code2002(lang.scriptCode, SCRIPT, [...at, "scriptCode"])],
+        ]);
+        x.close("langusage");
+      }
+      x.close("profiledesc");
+    }
     if (this.v3) {
       x.empty("maintenancestatus", [["value", "new"]]);
       x.open("maintenanceagency", [["countrycode", h.countryCode]]);
       if (h.agencyCode !== undefined) x.leaf("agencycode", h.agencyCode);
       x.leaf("agencyname", h.publisher ?? h.agencyCode ?? "Unknown");
       x.close("maintenanceagency");
+      if (lang !== undefined) {
+        // EAD3 wants a script beside the language: its code names it, and
+        // an empty one (which reads back as none) stands in when none is known.
+        x.open("languagedeclaration");
+        x.leaf("language", lang.label, [["langcode", lang.code]]);
+        if (lang.scriptCode === undefined) x.empty("script");
+        else x.leaf("script", lang.scriptCode, [["scriptcode", lang.scriptCode]]);
+        x.close("languagedeclaration");
+      }
       x.open("maintenancehistory");
       x.open("maintenanceevent");
       x.empty("eventtype", [["value", "created"]]);
@@ -229,6 +282,7 @@ class Writer {
       ]);
       x.empty("agenttype", [["value", "machine"]]);
       x.leaf("agent", this.options.agent ?? "Oculus");
+      if (h.creation !== undefined) x.leaf("eventdescription", h.creation);
       x.close("maintenanceevent");
       x.close("maintenancehistory");
     }
@@ -384,11 +438,15 @@ export function writeEad(aid: unknown, options: EadWriteOptions): Validated<EadW
       issues: [issue(["version"], "not_allowed", "The version must be ead2002 or ead3.")],
     };
   }
-  if (typeof options.generatedAt !== "string" || !DATE_TIME.test(options.generatedAt)) {
+  if (typeof options.generatedAt !== "string" || !isGeneratedAt(options.generatedAt)) {
     return {
       ok: false,
       issues: [
-        issue(["generatedAt"], "not_a_date", "generatedAt must be an ISO 8601 date or date-time."),
+        issue(
+          ["generatedAt"],
+          "not_a_date",
+          "generatedAt must be a real ISO 8601 date, or a date-time with seconds and a time zone, no later than 2098.",
+        ),
       ],
     };
   }

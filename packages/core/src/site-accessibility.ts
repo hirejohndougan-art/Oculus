@@ -25,7 +25,7 @@
  */
 import type { SiteHeaderFooter } from "./site-header-footer.js";
 import type { MenuItem, MenuLink, SiteMenus } from "./site-menus.js";
-import type { PageBlock, SitePages } from "./site-pages.js";
+import type { SitePageBlock, SitePages } from "./site-pages.js";
 
 export type AccessibilitySeverity = "serious" | "minor";
 
@@ -269,7 +269,9 @@ const CAPITALS_MIN_LETTERS = 20;
 /** Checks the blocks of a page, a header or a footer. */
 function checkBlocks(
   out: Findings,
-  blocks: readonly PageBlock[],
+  // A placed global block (T-088f1) has nothing of its own to check: its
+  // blocks are checked once, with the global blocks below.
+  blocks: readonly SitePageBlock[],
   path: readonly (string | number)[],
   key: string,
   where: string,
@@ -395,6 +397,19 @@ export function checkDesignAccessibility(
       );
     }
     checkBlocks(out, page.blocks, ["pages", i, "blocks"], `pages/${page.id}/blocks`, where, true);
+  });
+  // The global blocks (T-088f1, D-172): shown on every page that places
+  // them, or as a page's popup (T-088g), so checked like a page's blocks
+  // (merge train, 2026-11-30: they were left out).
+  (design.pages.globals ?? []).forEach((global, i) => {
+    checkBlocks(
+      out,
+      global.blocks,
+      ["pages", "globals", i, "blocks"],
+      `globals/${global.id}/blocks`,
+      `Global block "${global.name}"`,
+      false,
+    );
   });
   const hfNames = { header: "Header", footer: "Footer" } as const;
   for (const part of ["header", "footer"] as const) {

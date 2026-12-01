@@ -688,50 +688,6 @@ describe("a person's, group's or place's page", () => {
   });
 });
 
-// Last: it replaces the server the tests above use.
-describe("the public pages' limit", () => {
-  it("counts against the same per-client limit as record reads", async () => {
-    // The files folder has one server at a time: this one takes the place of the first.
-    await app.close();
-    const limited = await buildAdminServer({
-      db: w.db,
-      publicDb: reader,
-      env: {
-        NODE_ENV: "development",
-        OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
-        OCULUS_ADMIN_ORIGIN: ADMIN,
-        OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
-        OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
-        OCULUS_FILES_DIR: filesDir,
-      },
-      adminFiles: loadAdminFiles(dir),
-      log: () => undefined,
-      publicRateLimits: { public: 4 },
-    });
-    app = limited;
-    {
-      const ask = (url: string, accept?: string) =>
-        limited.inject({
-          method: "GET",
-          url,
-          headers: { host: "127.0.0.1", ...(accept === undefined ? {} : { accept }) },
-        });
-      const missing = "/records/00000000-0000-4000-8000-000000000001";
-      // Two record reads, a page and the stylesheet: four of the four.
-      expect((await ask(missing)).statusCode).toBe(404);
-      expect((await ask(missing)).statusCode).toBe(404);
-      const page = await ask("/no-such-page", BROWSER);
-      expect(page.body.startsWith("<!doctype html>")).toBe(true);
-      expect((await ask("/site.css")).statusCode).toBe(200);
-      // Past it: record reads and the stylesheet are braked, and the page is the plain 404.
-      expect((await ask(missing)).statusCode).toBe(429);
-      expect((await ask("/site.css")).statusCode).toBe(429);
-      const after = await ask("/no-such-page", BROWSER);
-      expect([after.statusCode, after.json()]).toEqual([404, { error: "not_found" }]);
-    }
-  });
-});
-
 describe("a site's search and sharing settings on its public host (T-088c2)", () => {
   it("answers robots.txt and the page tags by the site's settings, live when saved", async () => {
     const as = { organizationId: w.a, actor: actorOf(w.root) };
@@ -784,5 +740,49 @@ describe("a site's search and sharing settings on its public host (T-088c2)", ()
     );
     expect((await get("/robots.txt")).body).toContain("Sitemap:");
     expect((await get("/sitemap.txt")).statusCode).toBe(200);
+  });
+});
+
+// Last: it replaces the server the tests above use.
+describe("the public pages' limit", () => {
+  it("counts against the same per-client limit as record reads", async () => {
+    // The files folder has one server at a time: this one takes the place of the first.
+    await app.close();
+    const limited = await buildAdminServer({
+      db: w.db,
+      publicDb: reader,
+      env: {
+        NODE_ENV: "development",
+        OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
+        OCULUS_ADMIN_ORIGIN: ADMIN,
+        OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+        OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+        OCULUS_FILES_DIR: filesDir,
+      },
+      adminFiles: loadAdminFiles(dir),
+      log: () => undefined,
+      publicRateLimits: { public: 4 },
+    });
+    app = limited;
+    {
+      const ask = (url: string, accept?: string) =>
+        limited.inject({
+          method: "GET",
+          url,
+          headers: { host: "127.0.0.1", ...(accept === undefined ? {} : { accept }) },
+        });
+      const missing = "/records/00000000-0000-4000-8000-000000000001";
+      // Two record reads, a page and the stylesheet: four of the four.
+      expect((await ask(missing)).statusCode).toBe(404);
+      expect((await ask(missing)).statusCode).toBe(404);
+      const page = await ask("/no-such-page", BROWSER);
+      expect(page.body.startsWith("<!doctype html>")).toBe(true);
+      expect((await ask("/site.css")).statusCode).toBe(200);
+      // Past it: record reads and the stylesheet are braked, and the page is the plain 404.
+      expect((await ask(missing)).statusCode).toBe(429);
+      expect((await ask("/site.css")).statusCode).toBe(429);
+      const after = await ask("/no-such-page", BROWSER);
+      expect([after.statusCode, after.json()]).toEqual([404, { error: "not_found" }]);
+    }
   });
 });

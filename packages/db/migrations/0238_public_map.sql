@@ -1,4 +1,4 @@
--- A page's map (T-086b1, D-179). Numbered 0168, reserved in docs/SPRINT.md.
+-- A page's map (T-086b1, D-179). Numbered 0238, reserved in docs/SPRINT.md.
 --
 -- The public reader can read no table (D-080), so, like 0159, two SECURITY
 -- DEFINER functions owned by the migrating owner, search_path pinned, every

@@ -1,5 +1,5 @@
 -- Which fields a site's public pages leave out (T-082a, D-164, D-026).
--- Numbered 0161, reserved in docs/SPRINT.md.
+-- Numbered 0231, reserved in docs/SPRINT.md.
 --
 -- site_field_displays: one row per site whose field toggles were ever
 -- published: `{ hidden: { <template key>: [<field key>, ...] } }` as core's
