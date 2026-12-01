@@ -37,7 +37,14 @@ import {
   readAssistantSettings,
   writeAssistantLevel,
   writeAssistantSettings,
+  createConversation,
+  deleteConversation,
+  listConversations,
+  readConversation,
+  saveConversation,
   sql,
+  type ListedConversation,
+  type StoredConversation,
   type AssistantAction,
   type ListedAssistantLevel,
   type Queryable,
@@ -107,6 +114,33 @@ export interface AssistantOperations {
       readonly outcome: string;
     },
   ): Promise<ServiceResult<null>>;
+  /** Starts one of the person's own conversations (never through Claude). */
+  startConversation(
+    context: ServiceContext,
+    title: unknown,
+  ): Promise<ServiceResult<StoredConversation>>;
+  /** The person's own conversations, most recent first. */
+  listConversations(context: ServiceContext): Promise<ServiceResult<readonly ListedConversation[]>>;
+  /** One of the person's own conversations; anyone else's is `unknown_conversation`. */
+  readConversation(
+    context: ServiceContext,
+    conversationId: unknown,
+  ): Promise<ServiceResult<StoredConversation>>;
+  /**
+   * Replaces a conversation's turns and waiting changes (the agent, T-107b),
+   * if it is still at `expectedVersion` (`conversation_busy` otherwise).
+   */
+  saveConversation(
+    context: ServiceContext,
+    conversationId: unknown,
+    expectedVersion: number,
+    next: { readonly messages: readonly unknown[]; readonly pending: unknown },
+  ): Promise<ServiceResult<StoredConversation>>;
+  /** Deletes one of the person's own conversations. */
+  deleteConversation(
+    context: ServiceContext,
+    conversationId: unknown,
+  ): Promise<ServiceResult<null>>;
 }
 
 function refusal<T>(path: (string | number)[], code: string, message: string): ServiceResult<T> {
@@ -139,7 +173,109 @@ export function assistantOperations(run: Runner): AssistantOperations {
     return { ok: true, value: access.userId };
   }
 
+  const noConversation = <T>(): ServiceResult<T> =>
+    refusal(["conversationId"], "unknown_conversation", "You have no such conversation.");
+
+  /** The person themself: an active account with a role or system manager rights. */
+  async function person(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+  ): Promise<ServiceResult<UserId>> {
+    const userId = actorUser(who.actor);
+    if (userId === undefined) return notPermitted();
+    const [row] = await tx.rows<{ ok: boolean }>(sql`
+      SELECT disabled_at IS NULL AS ok FROM public.users WHERE id = ${userId}::uuid`);
+    if (row?.ok !== true) return notPermitted();
+    return { ok: true, value: userId };
+  }
+
   return {
+    async startConversation(context, title) {
+      return run("startConversation", context, async (tx, who) => {
+        if (await isAssistantRequest(tx)) {
+          return refusal([], "not_through_assistant", NOT_THROUGH_CLAUDE);
+        }
+        const me = await person(tx, who);
+        if (!me.ok) return me;
+        const text =
+          typeof title === "string"
+            ? title
+                .replace(/[\p{Cc}]+/gu, " ")
+                .trim()
+                .slice(0, 200)
+            : "";
+        return {
+          ok: true,
+          value: await createConversation(
+            tx,
+            who.organizationId,
+            me.value,
+            text || "New conversation",
+          ),
+        };
+      });
+    },
+
+    async listConversations(context) {
+      return run("listConversations", context, async (tx, who) => {
+        const me = await person(tx, who);
+        if (!me.ok) return me;
+        return { ok: true, value: await listConversations(tx, who.organizationId, me.value) };
+      });
+    },
+
+    async readConversation(context, conversationId) {
+      return run("readConversation", context, async (tx, who) => {
+        const me = await person(tx, who);
+        if (!me.ok) return me;
+        if (typeof conversationId !== "string") return noConversation();
+        const found = await readConversation(tx, who.organizationId, me.value, conversationId);
+        return found === undefined ? noConversation() : { ok: true, value: found };
+      });
+    },
+
+    async saveConversation(context, conversationId, expectedVersion, next) {
+      return run("saveConversation", context, async (tx, who) => {
+        const me = await person(tx, who);
+        if (!me.ok) return me;
+        if (typeof conversationId !== "string") return noConversation();
+        const saved = await saveConversation(
+          tx,
+          who.organizationId,
+          me.value,
+          conversationId,
+          expectedVersion,
+          next,
+        );
+        if (!saved) {
+          const there = await readConversation(tx, who.organizationId, me.value, conversationId);
+          return there === undefined
+            ? noConversation()
+            : refusal(
+                ["conversationId"],
+                "conversation_busy",
+                "This conversation moved on in another window. Reload it.",
+              );
+        }
+        const found = await readConversation(tx, who.organizationId, me.value, conversationId);
+        return found === undefined ? noConversation() : { ok: true, value: found };
+      });
+    },
+
+    async deleteConversation(context, conversationId) {
+      return run("deleteConversation", context, async (tx, who) => {
+        if (await isAssistantRequest(tx)) {
+          return refusal([], "not_through_assistant", NOT_THROUGH_CLAUDE);
+        }
+        const me = await person(tx, who);
+        if (!me.ok) return me;
+        if (typeof conversationId !== "string") return noConversation();
+        return (await deleteConversation(tx, who.organizationId, me.value, conversationId))
+          ? { ok: true, value: null }
+          : noConversation();
+      });
+    },
+
     async readAssistantSettings(context) {
       return run("readAssistantSettings", context, async (tx, who) => {
         const allowed = await systemManagerItself(tx, who, false);

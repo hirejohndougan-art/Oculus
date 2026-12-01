@@ -997,6 +997,12 @@ export {
 export {
   ASSISTANT_SETTING,
   ASSISTANT_TABLE_PRIVILEGES,
+  createConversation,
+  deleteConversation,
+  listConversations,
+  MAX_CONVERSATIONS_PER_PERSON,
+  readConversation,
+  saveConversation,
   listAssistantActions,
   listAssistantLevels,
   logAssistantAction,
@@ -1012,5 +1018,7 @@ export type {
   AssistantAction,
   AssistantWriteResult,
   ListedAssistantLevel,
+  ListedConversation,
+  StoredConversation,
   StoredAssistantSettings,
 } from "./assistant.js";

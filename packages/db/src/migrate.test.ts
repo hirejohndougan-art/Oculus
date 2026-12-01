@@ -33,6 +33,7 @@ const ALL_TABLES = [
   "accessions",
   "approval_step_events",
   "assistant_actions",
+  "assistant_conversations",
   "assistant_events",
   "assistant_levels",
   "assistant_settings",
