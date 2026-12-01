@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 04:10 CT — CL1 (manual chat) — T-107f, S-142, S-145, S-146, S-147 The Claude connection's follow-ups
+- Result: built (Stage 2b: build and push only)
+- What changed: T-107f guides (staff "Working with Claude", admin "Claude and the Problems list"); S-142 the reseal command reseals each organization's Claude key; S-145 background jobs' failures in the Problems list; S-147 confirming a risky Claude change needs a recent sign-in (a gap found while building S-146); S-146 site media, logo and theme tools, every upload tool checking its own target.
+- Decisions: D-211 amended
+- Review: not yet (Stage 2b); all risky but T-107f
+- Gate: not run whole; each branch's own tests, typecheck, ESLint, Prettier
+- Next: the Claude connection is fully built. Merge order for the trains: T-107a, b, d, e, c, f, S-147, S-146; S-142 after T-107a; S-145 after T-107d.
+
 ## 2026-12-01 03:12 CT — CL1 (manual chat) — T-107a to T-107e The Claude connection
 - Result: built (Stage 2b: build and push only)
 - What changed: five stacked branches, all pushed: T-107a 125a751 (switch, sealed key, levels, the cap in db `loadAccess`), T-107b 050e301 (the agent, tools, Confirm), T-107d 4410e4f (problems recorded with no private data, checks, GitHub bug-report links), T-107e fd17a5e (site-building tools), T-107c e5b6ed1 (admin: System settings › Claude and › Problems, the Claude panel, the admin's own error reports). Follow-ups S-142, S-145 and S-146 filed (S-143 is O6's).
