@@ -112,6 +112,12 @@ const COVERED = [
   // 0263 (T-106b, O6; built as 0253) rewrites system_events' kind, source and shape checks
   // for automatic updates (the seed's events, which must still pass).
   "0263_automatic_updates.sql",
+  // 0264 (T-104a, O3) gives second_factors a kind `email` (secret_box and
+  // ratchet_anchor nullable, an email column, a shape check) and passes a
+  // method `email`. Factors are newer than the seed (0014): a person's
+  // authenticator and recovery codes are written and upgraded by a test of
+  // their own below.
+  "0264_emailed_codes.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -1275,6 +1281,104 @@ describe("upgrading a database that holds data", () => {
     await db.execute(
       sql`UPDATE public.users SET password_hash = ${PLACEHOLDER_HASH} WHERE id = ${admin}::uuid`,
     );
+  });
+
+  it("keeps an authenticator and its recovery codes through 0264, and takes an email factor only in its own shape", async () => {
+    const { db, url } = await migratedTo("0264");
+    const admin = randomUUID();
+    const factor = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${admin}::uuid, 'admin@example.test', 'Admin', ${PLACEHOLDER_HASH}, true, true)`);
+      // As set-up leaves them, written by the owner with the guards off for
+      // this transaction only (as second-factor.fixtures.ts).
+      await q.execute(
+        sql`ALTER TABLE public.second_factors DISABLE TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_recovery_codes
+        DISABLE TRIGGER second_step_recovery_codes_check_new`);
+      await q.execute(sql`
+        INSERT INTO public.second_factors
+          (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation, chain_length,
+           last_step, enrol_session_id, created_at, confirmed_at, confirmed_xact)
+        VALUES (${factor}::uuid, ${admin}::uuid, 'totp', 'active', ${Buffer.alloc(60, 1)},
+                ${Buffer.alloc(32, 2)}, 3, 300, 5, gen_random_uuid(), clock_timestamp(),
+                clock_timestamp(), pg_current_xact_id())`);
+      await q.execute(sql`
+        INSERT INTO public.second_step_recovery_codes
+          (user_id, factor_id, set_id, code_hash, created_at, created_xact)
+        VALUES (${admin}::uuid, ${factor}::uuid, gen_random_uuid(), ${Buffer.alloc(32, 3)},
+                clock_timestamp(), pg_current_xact_id())`);
+      await q.execute(
+        sql`ALTER TABLE public.second_factors ENABLE ALWAYS TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_recovery_codes
+        ENABLE ALWAYS TRIGGER second_step_recovery_codes_check_new`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(f) - 'email' AS row FROM public.second_factors f
+        UNION ALL SELECT to_jsonb(c) FROM public.second_step_recovery_codes c ORDER BY 1`);
+    const before = await rows();
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0264_emailed_codes.sql");
+    expect(await rows()).toEqual(before);
+    expect(
+      await db.rows(sql`SELECT kind, email FROM public.second_factors WHERE id = ${factor}::uuid`),
+    ).toEqual([{ kind: "totp", email: null }]);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // An authenticator can't lose its secret or gain an address; an email
+    // factor can't carry a secret, a chain or no address.
+    await expect(
+      db.execute(
+        sql`UPDATE public.second_factors SET secret_box = NULL WHERE id = ${factor}::uuid`,
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    const emailFactor = (
+      box: Buffer | null,
+      anchor: Buffer | null,
+      email: string | null,
+      chain: number,
+    ) =>
+      sql`
+        INSERT INTO public.second_factors
+          (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation,
+           chain_length, last_step, enrol_session_id, created_at, email, revoked_at)
+        VALUES (gen_random_uuid(), ${admin}::uuid, 'email', 'revoked', ${box}::bytea,
+                ${anchor}::bytea, 0, ${chain}, -1, gen_random_uuid(), clock_timestamp(), ${email},
+                clock_timestamp())`;
+    await db.transaction(async (q) => {
+      // The set-up guard (sessions, the address) is tested elsewhere: off
+      // here, inside this transaction only, so the shape alone is checked
+      // (on revoked rows, which the one-live-factor index leaves alone).
+      await q.execute(
+        sql`ALTER TABLE public.second_factors DISABLE TRIGGER second_factors_check_new`,
+      );
+      for (const [box, anchor, email, chain] of [
+        [Buffer.alloc(60, 1), null, "admin@example.test", 1],
+        [null, Buffer.alloc(32, 2), "admin@example.test", 1],
+        [null, null, null, 1],
+        [null, null, "admin@example.test", 300],
+      ] as const) {
+        await q.execute(sql`SAVEPOINT shape`);
+        await expect(q.execute(emailFactor(box, anchor, email, chain))).rejects.toMatchObject({
+          code: "23514",
+        });
+        await q.execute(sql`ROLLBACK TO SAVEPOINT shape`);
+      }
+      // Its own shape is taken.
+      expect(await q.execute(emailFactor(null, null, "admin@example.test", 1))).toBe(1);
+      await q.execute(
+        sql`ALTER TABLE public.second_factors ENABLE ALWAYS TRIGGER second_factors_check_new`,
+      );
+    });
   });
 
   it("names every later migration that changes an existing table", () => {

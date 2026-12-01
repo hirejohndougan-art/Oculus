@@ -385,6 +385,8 @@ export {
   secondFactorStatus,
   resetSecondFactor,
   resealSecondFactorSecrets,
+  sendSecondStepCode,
+  startEmailEnrolment,
   SecondStepDatabaseError,
   SECOND_FACTOR_TABLE_PRIVILEGES,
   DEFAULT_TOTP_ISSUER,
@@ -403,6 +405,9 @@ export type {
   ResealResult,
   EnrolmentMessage,
   EnrolmentDelivery,
+  EmailCodeDelivery,
+  EmailCodeMessage,
+  EmailCodeSent,
 } from "./second-factor.js";
 export {
   secondFactorKeyUse,
