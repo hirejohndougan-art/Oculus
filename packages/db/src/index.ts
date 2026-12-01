@@ -296,6 +296,8 @@ export {
   insertRoleAssignment,
   readRoleAssignment,
   deleteRoleAssignment,
+  moveRoleAssignments,
+  ROLE_MOVE_BATCH,
   listRoleAssignments,
   isAssignmentCursor,
   MAX_ASSIGNMENT_PAGE,
@@ -696,6 +698,8 @@ export {
 } from "./access-holds.js";
 export { approvalRequired, readApprovalStep, writeApprovalStep } from "./approval-step.js";
 export type { ApprovalStep } from "./approval-step.js";
+export { readEadSettings, writeEadSettings } from "./ead-settings.js";
+export type { StoredEadSettings } from "./ead-settings.js";
 export {
   listThemes,
   readTheme,
@@ -780,6 +784,9 @@ export {
   readEadImportContent,
   readEadImportTop,
   staffOnlyReviewPending,
+  staffOnlyMarks,
+  MAX_STAFF_ONLY_MARKS,
+  type StaffOnlyMark,
   underUnconfirmedStaffOnly,
 } from "./ead-imports.js";
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";

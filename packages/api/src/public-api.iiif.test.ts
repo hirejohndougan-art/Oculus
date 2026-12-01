@@ -276,20 +276,46 @@ describe("the IIIF Image API on a public host (T-058c3)", () => {
 describe("the IIIF routes' limits and headers (T-058c3's review)", () => {
   const CORS = ["access-control-allow-origin", "access-control-allow-credentials"] as const;
 
-  it("gives CORS only to the image and its information, never a refusal or a redirect", async () => {
+  it("gives CORS to the image service's replies for a public file, never to a 404", async () => {
     const at = base(ids.published ?? "", ids.image ?? "");
+    // S-089b2: the redirect and the spec's 400 and 501 (sent only for a
+    // file already found public) carry CORS, so another site's viewer can
+    // follow the base URI and read why a request was refused.
     for (const [path, status] of [
       [at, 303],
       [`${at}/full/max/90/default.jpg`, 400],
       [`${at}/full/%5E1301,/0/default.jpg`, 501],
-      [`${base(ids.draft ?? "", ids.draftImage ?? "")}/info.json`, 404],
-      [`${base(ids.published ?? "", ids.text ?? "")}/full/max/0/default.jpg`, 404],
     ] as const) {
       const r = await get(path);
       expect(r.statusCode, path).toBe(status);
+      expect(r.headers["access-control-allow-origin"], path).toBe("*");
+      expect(r.headers["access-control-allow-credentials"], path).toBeUndefined();
+      expect(r.headers["cross-origin-resource-policy"], path).not.toBe("cross-origin");
+      expect(r.headers["cache-control"], path).toBe("no-store");
+    }
+    for (const path of [
+      `${base(ids.draft ?? "", ids.draftImage ?? "")}/info.json`,
+      base(ids.draft ?? "", ids.draftImage ?? ""),
+      `${base(ids.published ?? "", ids.text ?? "")}/full/max/0/default.jpg`,
+      `${base(ids.published ?? "", "not-an-id")}/full/max/90/default.jpg`,
+    ]) {
+      const r = await get(path);
+      expect(r.statusCode, path).toBe(404);
       for (const name of CORS) expect(r.headers[name], `${path} ${name}`).toBeUndefined();
       expect(r.headers["cross-origin-resource-policy"], path).not.toBe("cross-origin");
     }
+  });
+
+  it("lets a viewer's own browser keep tiles and information for five minutes (S-089b2)", async () => {
+    const at = base(ids.published ?? "", ids.image ?? "");
+    for (const path of [`${at}/info.json`, `${at}/0,0,512,512/512,/0/default.jpg`]) {
+      const r = await get(path);
+      expect(r.statusCode, path).toBe(200);
+      expect(r.headers["cache-control"], path).toBe("private, max-age=300");
+    }
+    // A stored file's own download is still never kept.
+    const download = await get(`/records/${ids.published ?? ""}/files/${ids.image ?? ""}`);
+    expect(download.headers["cache-control"]).toBe("private, no-store");
   });
 
   it("serves no image service for a file the scan rules hold back", async () => {
@@ -380,6 +406,53 @@ describe("the IIIF routes' limits and headers (T-058c3's review)", () => {
     } finally {
       open();
       await limited.close();
+    }
+  });
+});
+
+describe("each address's share of the public reads (S-089b2)", () => {
+  it("holds every IIIF route to it, and gives each place back", { timeout: 60_000 }, async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const build = (iiifReadsPerClient: number) =>
+      buildServer({
+        env: { OCULUS_ORIGINS: `${ADMIN},${PUBLIC}` },
+        logger: false,
+        routes: publicApiRoutes({
+          db: reader,
+          sites,
+          files: { store, iiif: renderer, downloads: { iiifReadsPerClient } },
+        }),
+      });
+    const at = base(ids.published ?? "", ids.image ?? "");
+    const paths = [at, `${at}/info.json`, `${at}/0,0,512,512/512,/0/default.jpg`];
+    const none = await build(0);
+    try {
+      for (const path of paths) {
+        const r = await none.inject({ method: "GET", url: path, headers: { host: "127.0.0.1" } });
+        expect([r.statusCode, r.json()], path).toEqual([429, { error: "too_many_downloads" }]);
+        expect(r.headers["access-control-allow-origin"], path).toBeUndefined();
+      }
+    } finally {
+      await none.close();
+    }
+    const one = await build(1);
+    try {
+      // One at a time from an address, each place given back after its read.
+      for (const path of [...paths, ...paths]) {
+        const r = await one.inject({ method: "GET", url: path, headers: { host: "127.0.0.1" } });
+        expect(r.statusCode, path).toBeLessThan(400);
+      }
+      // Together: the address's second read waits for no slot, it is refused.
+      const together = await Promise.all(
+        Array.from({ length: 6 }, () =>
+          one.inject({ method: "GET", url: `${at}/info.json`, headers: { host: "127.0.0.1" } }),
+        ),
+      );
+      const codes = together.map((r) => r.statusCode);
+      expect(codes).toContain(200);
+      expect(codes.every((c) => c === 200 || c === 429)).toBe(true);
+    } finally {
+      await one.close();
     }
   });
 });

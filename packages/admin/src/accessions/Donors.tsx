@@ -348,7 +348,10 @@ export function DonorScreen() {
             {donor.accessions.map(({ accession }) => (
               <li key={accession.id}>
                 <TextLink href={`/accessions/${accession.id}`}>{accession.number.value}</TextLink> ·{" "}
-                {dayText(accession.receivedOn)} · <DeedPill status={accession.deedStatus} />
+                {dayText(accession.receivedOn)} · <DeedPill status={accession.deedStatus} /> ·{" "}
+                <TextLink href={`/accessions/${accession.id}/thank-you`}>
+                  {`Thank-you letter for ${accession.number.value}`}
+                </TextLink>
               </li>
             ))}
           </ul>

@@ -11,7 +11,7 @@ import { Link as AriaLink } from "react-aria-components";
 import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import ui from "../components/ui.module.css";
-import { Choice, StatePill, TextInput } from "./controls";
+import { Choice, StaffOnlyPill, StatePill, TextInput } from "./controls";
 import { KIND_LABELS, STATE_LABELS, recordPath, whenText } from "./model";
 import { useItems, useRecordTypes, useSiteAbilities, type ListParams } from "./queries";
 import { rememberList, rememberedList } from "./listMemory";
@@ -200,6 +200,12 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
                       </td>
                       <td>
                         <StatePill state={r.state} />
+                        {r.staffOnlyImport === undefined ? null : (
+                          <>
+                            {" "}
+                            <StaffOnlyPill mark={r.staffOnlyImport} />
+                          </>
+                        )}
                       </td>
                       <td>{whenText(r.updatedAt)}</td>
                     </tr>

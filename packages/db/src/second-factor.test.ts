@@ -640,6 +640,104 @@ describe("checking codes", () => {
     ).toMatchObject({ code: "throttled" });
   });
 
+  it("doesn't count a right code against the address, or start its wait or its hour again (S-114)", async () => {
+    await ready();
+    const org = await organization();
+    const office = source();
+    const key = `source:v4:${office}`;
+    // 25 wrong codes came from this address; the last 40 minutes ago, so its
+    // 32 second wait is long over and it is 20 minutes from forgotten.
+    await db.execute(sql`
+      INSERT INTO public.second_step_throttles (key, failures, last_failure_at)
+      VALUES (${key}, 25, clock_timestamp() - interval '40 minutes')`);
+    const counter = async () => {
+      const [row] = await db.rows<{ failures: number; last: string | null; age: number }>(sql`
+        SELECT failures, last_failure_at::text AS last,
+               extract(epoch FROM clock_timestamp() - last_failure_at)::float8 AS age
+        FROM public.second_step_throttles WHERE key = ${key}`);
+      return row;
+    };
+    const before = await counter();
+    // Three colleagues give their right codes from the office one after
+    // another: none waits for the one before, and the counter stays as it was.
+    for (let i = 0; i < 3; i++) {
+      const person = await member(org);
+      const p = await pending(person.userId, org);
+      const r = await completeSecondStep(db, keys, p.token, {
+        source: office,
+        code: await freshCode(person.userId),
+      });
+      expect(r.ok ? "in" : r.code).toBe("in");
+      const now = await counter();
+      expect(now?.failures).toBe(25);
+      // The same time to the second (it is read and written as milliseconds).
+      expect(now?.last?.slice(0, 19)).toBe(before?.last?.slice(0, 19));
+    }
+    // A wrong code still counts, stamps the address now and makes the next
+    // person there wait, right code or not.
+    const guesser = await member(org);
+    const g = await pending(guesser.userId, org);
+    const right = await freshCode(guesser.userId);
+    const wrong = String((Number(right) + 500_000) % 1_000_000).padStart(6, "0");
+    expect(
+      await completeSecondStep(db, keys, g.token, { source: office, code: wrong }),
+    ).toMatchObject({ ok: false, code: "invalid_code" });
+    const counted = await counter();
+    expect(counted?.failures).toBe(26);
+    expect(counted?.age).toBeLessThan(60);
+    const next = await member(org);
+    const n = await pending(next.userId, org);
+    expect(
+      await completeSecondStep(db, keys, n.token, {
+        source: office,
+        code: await freshCode(next.userId),
+      }),
+    ).toMatchObject({ ok: false, code: "throttled" });
+  });
+
+  it("keeps a later code's time on the address when an earlier right one is taken off (S-114)", async () => {
+    await ready();
+    const org = await organization();
+    const office = source();
+    const key = `source:v4:${office}`;
+    const person = await member(org);
+    const p = await pending(person.userId, org);
+    const code = await freshCode(person.userId);
+    // While the right code's pass is being recorded, someone else's wrong
+    // code from the same address stamps the counter: that time must stay.
+    await db.execute(sql`
+      INSERT INTO public.second_step_throttles (key, failures, last_failure_at)
+      VALUES (${key}, 3, clock_timestamp() - interval '10 minutes')`);
+    let stamped = false;
+    const stampedMeanwhile: Database = {
+      rows: (query) => db.rows(query),
+      close: () => db.close(),
+      transaction: (work) => db.transaction(work),
+      execute: async (query) => {
+        // The first statement outside a transaction after the count is part
+        // of settling the code; a later wrong code lands just before it.
+        if (!stamped) {
+          stamped = true;
+          await db.execute(sql`
+            UPDATE public.second_step_throttles
+            SET failures = failures + 1, last_failure_at = clock_timestamp() + interval '1 second'
+            WHERE key = ${key}`);
+        }
+        return db.execute(query);
+      },
+    };
+    const r = await completeSecondStep(stampedMeanwhile, keys, p.token, { source: office, code });
+    expect(r.ok ? "in" : r.code).toBe("in");
+    expect(stamped).toBe(true);
+    const [row] = await db.rows<{ failures: number; age: number }>(sql`
+      SELECT failures, extract(epoch FROM clock_timestamp() - last_failure_at)::float8 AS age
+      FROM public.second_step_throttles WHERE key = ${key}`);
+    // 3, this code (4), the other's wrong one (5), this one taken off (4);
+    // the time is the wrong code's, not the ten minutes before.
+    expect(row?.failures).toBe(4);
+    expect(row?.age).toBeLessThan(60);
+  });
+
   it("stops taking TOTP codes when the hash chain is used up; recovery codes still work", async () => {
     await ready();
     const org = await organization();

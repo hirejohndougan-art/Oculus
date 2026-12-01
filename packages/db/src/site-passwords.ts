@@ -467,39 +467,60 @@ export async function unlockSite(
       await insertEvent(db, { ...event, kind: "unlock_failed" });
       return failed("wrong_password", WRONG_SITE_PASSWORD);
     }
-    return await inTransaction(db, async (tx): Promise<UnlockResult> => {
-      const [current] = await tx.rows<{ version: number }>(sql`
+    // A right password whose unlock isn't recorded (the password changed
+    // meanwhile, the session ended, or the database refused) was no wrong
+    // try: both counters give it back, their times too (S-114). In a
+    // transaction of its own, since the unlock's own was rolled back or
+    // holds nothing of the counters.
+    const notCounted = (): Promise<void> =>
+      inTransaction(db, async (tx) => {
+        await lockSiteCounters(tx, siteId, session.userId);
+        for (const counted of attempt.counted) await giveBack(tx, counted);
+      });
+    const recordUnlock = (): Promise<UnlockResult> =>
+      inTransaction(db, async (tx): Promise<UnlockResult> => {
+        const [current] = await tx.rows<{ version: number }>(sql`
         SELECT version FROM public.site_passwords
         WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
           AND password_hash IS NOT NULL
         FOR SHARE`);
-      if (current?.version !== version) {
-        return failed("password_changed", "The site's password changed just now. Try again.");
-      }
-      const rotated = await rotateSession(tx, token, call);
-      if (!rotated.ok) return failed(rotated.code, rotated.message);
-      await tx.execute(sql`
+        if (current?.version !== version) {
+          return failed("password_changed", "The site's password changed just now. Try again.");
+        }
+        const rotated = await rotateSession(tx, token, call);
+        if (!rotated.ok) return failed(rotated.code, rotated.message);
+        await tx.execute(sql`
         DELETE FROM public.session_site_unlocks
         WHERE session_id = ${session.sessionId}::uuid AND site_id = ${siteId}::uuid`);
-      await tx.execute(sql`
+        await tx.execute(sql`
         INSERT INTO public.session_site_unlocks (session_id, organization_id, site_id, password_version)
         VALUES (${session.sessionId}::uuid, ${organizationId}::uuid, ${siteId}::uuid, ${version})`);
-      await insertEvent(tx, { ...event, kind: "unlocked" });
-      // The person's counter starts again; the site's gives back this
-      // attempt and its time (S-091): a right password neither counts
-      // against the site nor starts its wait or its quiet hour again, so
-      // colleagues who know the password don't keep each other waiting
-      // after someone else's wrong tries.
-      await lockSiteCounters(tx, siteId, session.userId);
-      await tx.execute(sql`
+        await insertEvent(tx, { ...event, kind: "unlocked" });
+        // The person's counter starts again; the site's gives back this
+        // attempt and its time (S-091): a right password neither counts
+        // against the site nor starts its wait or its quiet hour again, so
+        // colleagues who know the password don't keep each other waiting
+        // after someone else's wrong tries.
+        await lockSiteCounters(tx, siteId, session.userId);
+        await tx.execute(sql`
         DELETE FROM public.sign_in_throttles
         WHERE key = ${siteThrottleUserKey(siteId, session.userId)}`);
-      const siteKey = siteThrottleKey(siteId);
-      for (const counted of attempt.counted) {
-        if (counted.key === siteKey) await giveBack(tx, counted);
-      }
-      return Object.freeze({ ok: true, token: rotated.token, session: rotated.session });
-    });
+        const siteKey = siteThrottleKey(siteId);
+        for (const counted of attempt.counted) {
+          if (counted.key === siteKey) await giveBack(tx, counted);
+        }
+        return Object.freeze({ ok: true, token: rotated.token, session: rotated.session });
+      });
+    let outcome: UnlockResult;
+    try {
+      outcome = await recordUnlock();
+    } catch (error) {
+      // Best effort: the error that stopped the unlock is the one to answer with.
+      await notCounted().catch(() => undefined);
+      throw error;
+    }
+    if (!outcome.ok) await notCounted().catch(() => undefined);
+    return outcome;
   } catch (error) {
     const refusal = refusedFor(error, call);
     const issue = refusal.ok ? undefined : refusal.issues[0];

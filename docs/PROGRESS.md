@@ -2,6 +2,61 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 00:01 CT — MT2 (merge train) — train-MT2-7: T-084a2a, T-084a2b1, S-108, S-113, T-077a, T-088d2
+- Result: merged, not reviewed (Stage 2b): Phase 4's follow-ups (the Site Design review's two fixes, the logo's description trail, the look's keeping and focus rings, the contrast pairs, the legal pages draft)
+- What changed: merged from autopilot/T-084a2a, T-084a2b1, S-108, S-113, T-077a and T-088d2. S-108's migration 0147 is now 0243.
+- Fixed by the train: the Design screen's reloads refetch the draft too (T-084b) and two review tests use the draft route; S-108's test takes the logo off with its version; S-113's measure separates the look's reads from the page and redirect lookups, and its palette names its own text on the accent; the site pages tests (T-084d3 and after) read the look fresh, as S-113's own tests do, since they publish and read at once.
+- Decisions: none new (D-132, D-138 and D-147 amended on the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md. T-088d2 is a draft held for John and his attorney, merged as a file only
+- Gate: PASS on the batch branch with main merged in · tests_passing 6,933 (floor was 6,920); under the lock main (MT1's EAD work, migrations 0195 and 0202) was merged in and the type check, Prettier, the fingerprints and the migration and setup tests passed · npm audit clean
+- Next: no Phase 4 branch is left built; MT2 waits for new ones as Stage 2b says
+
+## 2026-12-01 00:05 CT — S2 — S-117 Public pages: the header styles plain and sidebar
+- Result: built, not reviewed
+- What changed: autopilot/S-117 (48cd3153), on autopilot/T-077a (which holds S-113) with main merged in. `plain` draws the header on the page's colour; `sidebar` puts it in a column beside the content from 48rem up (same order, a bar below). `THEME_CONTRAST_PAIRS` pairs may name `headerStyles`: `headerText` and `headerTitle` are checked on `page` for `plain`, and on `headerBackground` for the other styles; a stored `plain` theme that fails is drawn as the default look.
+- Decisions: none (no migration)
+- Review: n/a (Stage 2b)
+- Gate: full gate on the branch with main merged in: tests 6923 passed, 6 failed, all in public-api.pages and public-api.site-pages and from S-113's look cache (a stale look after a menu, notice or legal page is published), not from this change; train-MT2-7 merges S-113 and must settle it
+- Next: T-088g2, then T-088c4b when T-058d is on main
+
+## 2026-11-30 23:45 CT — O1 — U-004 Argon2id password hashes
+- Result: built, not reviewed (risky: review first)
+- What changed: autopilot/U-004 (fcd9361b). New password hashes are Argon2id (m=19456, t=2, p=1) from hash-wasm in worker threads; scrypt hashes keep working and move over at the next right sign-in; migration 0252 widens `password_hash_ok` and `site_passwords`' check; every failed check costs the same whatever the stored hash.
+- Decisions: D-202 (D-052 and D-068 notes amended)
+- Review: n/a (Stage 2b); own security check of the diff done (found and fixed: a worker's place in the pool wasn't freed until its exit arrived, which could fail a sign-in with a 500 right after idle workers ended)
+- Gate: full gate on the branch with main merged in: PASS · tests_passing 6931 · baseline untouched
+- Next: S-102. For John: S-139 (when to stop accepting scrypt hashes).
+
+## 2026-12-01 05:45 CT — S7 — S-069b2 EAD reader and import: the rest of S-069b
+- Result: built, not reviewed (risky: review first)
+- What changed: autopilot/S-069b2 (6724e87f). Core reader notices for lost inline attributes, labels, empty names, link types, trimmed addresses and a title's cut punctuation; the plan lists losses first past its cap and names what each unit dropped; real refused text is tidied to fit; the service reads and plans uploads in a worker thread (own heap and time limits).
+- Decisions: D-110 and D-141 amended (places' URIs kept as built, decision (g)); no new decision number used.
+- Review: n/a (Stage 2b; the later review takes it first)
+- Gate: full gate run; all steps passed but `npm audit` (cross-spawn advisory, fixed on main) · tests_passing 6873 · baseline untouched
+- Next: S-097b (autopilot/S-097b, based on this branch)
+
+## 2026-11-30 23:37 CT — MT1 — train-MT1-6: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: T-076a, S-095a, S-095b1, S-095b2, S-095c, T-041g1, T-041g2, T-041g3, S-067 and T-073c3a (autopilot branches). The audit trail (db people.ts, admin Audit.tsx and types.ts) was changed by four of them and by MT2's T-080f4: all parts kept, S-095b1's deed scans paged like the others (S-066), cursor letters c (deed scans), k (custom roles) and g (deed changes) in the cursor's pattern. S-067's migration renumbered 0150 to 0202 (MT2's train had used 0150), references fixed, in the upgrade test; fingerprints regenerated. T-073c3a applied as its own change since autopilot/T-073c1. **For the later review:** T-080f4 (MT2's) gives a site's public access entries the cursor letter g but never added it to the cursor's pattern, so paging the audit trail past such an entry was refused; S-095b2 uses g too and adds it to the pattern, which lets both through, but two kinds now share a letter. At the gate two items met each other and were fixed small, each covered by an existing test: the Custom roles screen (T-041g1) now offers "Manage the site's people" with a confirmation, as S-067 added to core (its in-step test caught it), and S-095c's deed-files test uses its own accession number (2026.780; S-059b's test had 2026.778). Also: cross-spawn 7.0.6 to 7.1.2 in the lockfile (ESLint's only) for a critical advisory published this weekend (GHSA-ghv9-86vm-4v8m), which made npm audit fail the gate on main too; 7.1.2 is two days old and was read before taking it (the escaping fix only).
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-6 before the lock · tests_passing 6829 (floor 6920 → 6920) · npm audit clean · gated together with train-MT1-5 (see that entry)
+- Next: the next batch
+## 2026-11-30 23:37 CT — MT1 — train-MT1-5: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: S-069b1, S-089b2, T-074b1, S-096b2, S-098b, S-071b, S-071c, S-097a and S-114 (autopilot branches) and S-093 (integrate-S-093). Conflicts kept both sides: iiif-images.test.ts and service.ts imports; Frame.tsx, RecordEditor.tsx and records/queries.ts (S-098b, itself built on S-085b and S-086b2a, with S-099's, S-096b's, T-059c4's and MT2's Site settings and Design links); the migration lists (S-071b's 0195 before 0200); App.tsx and Settings.tsx (the Time zone and Finding aids tabs). Catalog fingerprints regenerated. S-097c was taken out: it meets S-074 and S-075 in six files and has to be carried over by hand. Also put back on main: S-116 and S-102, tasks filed on merged branches that the trains' roadmap merges had dropped (F3 had put S-112 back); each batch is now checked for that.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-5 before the lock · tests_passing 6829 (floor 6920 → 6920) · npm audit clean · train-MT1-5 passed alone (6643); after main's 0230 to 0232 it failed the quick checks (stored-content-kinds.test.ts had no row-makers for site media: fixed in the test, nothing else changed), so the lock was released and train-MT1-5 and train-MT1-6 were gated together: first run, 2 failures from the batch (fixed, see train-MT1-6); second run, 4 timing failures while a helper's tests loaded the machine (all 4 pass alone, unchanged); third run, alone, below
+- Next: the next batch
+## 2026-12-01 05:50 UTC — S6 — T-074b2 and T-074b3 (built, not reviewed; both risky)
+- Result: built, not reviewed (Stage 2b): large progressive JPEGs at 1/4 and 1/2 (autopilot/T-074b2, d23d2b18) and IIIF regions of large JPEGs through a scaled decode (autopilot/T-074b3, 6e41cbcd); both based on autopilot/T-074b1, which the trains still hold. Merge in that order.
+- What changed: the thumbnail decoder reads a progressive file's AC scans at 1/4 and 1/2 (lowest terms kept, nonzero history for refinements, strict order and band checks, a work limit); regions of JPEGs too large to decode whole are cut from the scaled decode through the scale factor when asked for at half their size or less.
+- Decisions: none new (D-097 amended twice)
+- Review: none (Sprint Stage 2b); both marked risky for the later review: decoder code reading untrusted files, and a public route's output
+- Gate: full gate on autopilot/T-074b3 (contains T-074b2): 6141 tests pass, build and end-to-end pass; the audit step failed only on cross-spawn GHSA-ghv9-86vm-4v8m, published during the run and fixed on main by MT2 (ca005922)
+- Next: the trains merge T-074b1, T-074b2 and T-074b3 in that order
+
 ## 2026-12-01 00:12 CT — S1 — S-120 the lost-key reset checks that Oculus isn't running (built, not reviewed)
 - Result: built, not reviewed
 - What changed: branch autopilot/S-120 (670e0ba9; base main): `npm run desktop:two-step-reset` asks the launcher's lock (`probeLock`) first and refuses, changing nothing, while Oculus is running, starting or busy on this computer; a stale lock goes on. Two tests (starting; running, answering at its address) fail without the change; a third checks the stale lock. DESKTOP.md and D-129 say so.
@@ -19,7 +74,15 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: the full gate on the batch branch passed every step but the audit: a critical advisory for cross-spawn (GHSA-ghv9-86vm-4v8m, a dependency of ESLint) was published while it ran. `npm audit fix` moved cross-spawn 7.0.6 to 7.1.2 (the lock file only); then npm ci, lint, the audit (clean), the licence check and the baseline passed · tests_passing 6,920 (floor was 6,852)
 - Next: train-MT2-7 (Phase 4's follow-ups: T-084a2a, T-084a2b1, S-108, S-113, T-077a, T-088d2)
 
-## 2026-11-30 23:25 CT — O2 — S-112 Held file changes: what S-082 left
+## 2026-11-30 23:41 CT — O2 — S-088b Settings check: a narrower group rule, file systems without permissions, ACLs; update backups pruned per database
+- Result: built, not reviewed (RISKY: review first). Branch autopilot/S-088b (db95dfad).
+- What changed: group-only write refused with its own message; an administrator-only accept file (`/etc/oculus/desktop-settings-accept`, root's alone or ignored) lets exactly one named path through for its mode, said at every start of the four desktop commands; macOS access lists read and refused when they let someone else change a path; update backups named and pruned per database. DESKTOP.md "Who may change the settings".
+- Decisions: D-126 amended. For John: Q-25 (S-138): accept a person's own group, or a drive without permissions, without the administrator?
+- Review: n/a (Stage 2b); own security check: the accept file can't be written by the people the check guards against (tests try another owner, a group-writable file and folder, a link held by another account, a link as the file), never covers another account's path or an ACL, and is never silent.
+- Gate: PASS on the branch (6809 tests, floor 6800; with the cross-spawn 7.1.2 lockfile bump that main's npm audit needs).
+- Next: the trains merge S-112 (in train-MT2-8) and S-088b; John: Q-25.
+
+## 2026-11-30 23:08 CT — O2 — S-112 Held file changes: what S-082 left
 - Result: built, not reviewed (RISKY: review first). Branch autopilot/S-112 (d86877b5).
 - What changed: held file changes and their decisions in the audit trail; holds closed when their asset is deleted (migration 0251, state `closed`); `GET /api/file-holds` paged; Remove for an editor on someone else's waiting upload; a test of a held file on a receiving site; the review queue counts files added after a record was sent for review (item 6's decision).
 - Decisions: D-200 (D-181 points to it). Item 7 is Q-20 (John).

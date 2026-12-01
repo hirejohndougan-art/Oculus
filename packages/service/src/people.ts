@@ -53,6 +53,7 @@ import {
   isRecordId,
   isUserId,
   issue,
+  mayManageRole,
   newRecordId,
   permits,
   type Access,
@@ -575,9 +576,12 @@ export function peopleOperations(
         const v = viewer.value;
         if (!v.system && v.sites.length === 0) return notPermitted();
         // The organization's custom roles follow the built-in ones (T-041a,
-        // D-121): anyone who may grant roles may grant them, as they hold
-        // nothing beyond a site manager's.
+        // D-121). Grantable: on at least one site the viewer manages (a site
+        // manager any but their own role; someone managing people through a
+        // custom role only roles within theirs, S-067).
         const custom = await listCustomRoles(tx, who.organizationId);
+        const grantable = (role: string, permissions: readonly string[]): boolean =>
+          v.system || v.sites.some((site) => mayManageRole(v.access, role, permissions, site));
         return {
           ok: true,
           value: Object.freeze([
@@ -586,7 +590,7 @@ export function peopleOperations(
                 role,
                 label: ROLE_LABELS[role],
                 permissions: Object.freeze([...ROLE_PERMISSIONS[role]]),
-                grantable: v.system || role !== "site_manager",
+                grantable: grantable(role, ROLE_PERMISSIONS[role]),
               }),
             ),
             ...custom.map((c) =>
@@ -594,7 +598,7 @@ export function peopleOperations(
                 role: c.key,
                 label: c.label,
                 permissions: Object.freeze([...c.permissions]),
-                grantable: true,
+                grantable: grantable(c.key, c.permissions),
                 custom: true as const,
               }),
             ),

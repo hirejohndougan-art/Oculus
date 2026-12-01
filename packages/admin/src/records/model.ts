@@ -166,6 +166,8 @@ export interface ListedRecord {
   readonly state: string;
   readonly version: number;
   readonly updatedAt: string;
+  /** As `ReadRecordReply.staffOnlyImport` (S-096b2): sent only to those who may edit or publish it. */
+  readonly staffOnlyImport?: { readonly unit: boolean; readonly above: boolean };
 }
 
 export interface QueueEntry {

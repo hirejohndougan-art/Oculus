@@ -44,8 +44,12 @@ import { AccessionScreen } from "./accessions/AccessionForm";
 import { DeedScreen, Deeds } from "./accessions/Deeds";
 import { DonorLinks } from "./accessions/DonorLinks";
 import { DonorScreen, Donors } from "./accessions/Donors";
+<<<<<<< HEAD
 import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
 import { SignedForm, SignedForms } from "./accessions/SignedForms";
+=======
+import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
+>>>>>>> origin/main
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
@@ -62,10 +66,12 @@ import { MapSettings } from "./settings/MapSettings";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { PublishingSettings } from "./settings/Publishing";
+import { EadSettings } from "./settings/EadSettings";
 import { TimeZoneSettings } from "./settings/TimeZone";
 import { DublinCoreScreen } from "./settings/DublinCoreEditor";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
+import { CustomRoleList, CustomRoleScreen } from "./settings/CustomRoles";
 import { AcceptInvitation } from "./screens/AcceptInvitation";
 import { ResetComplete } from "./screens/ResetComplete";
 import { ResetRequest } from "./screens/ResetRequest";
@@ -181,8 +187,11 @@ export const ROUTES: RouteObject[] = [
           // Accessions, deeds and donors, for Donor relations (T-073b).
           { path: "accessions", element: <AccessionList /> },
           { path: "accessions/new", element: <AccessionScreen isNew /> },
+          // The printed register and thank-you letter (T-073c3a).
+          { path: "accessions/register", element: <AccessionRegister /> },
           { path: "accessions/:accessionId", element: <AccessionScreen /> },
           { path: "accessions/:accessionId/deed", element: <DeedScreen /> },
+          { path: "accessions/:accessionId/thank-you", element: <ThankYouLetter /> },
           { path: "deeds", element: <Deeds /> },
           { path: "donors", element: <Donors /> },
           { path: "donors/:agentId", element: <DonorScreen /> },
@@ -212,9 +221,15 @@ export const ROUTES: RouteObject[] = [
               { path: "identifier-types", element: <IdentifierTypeList /> },
               { path: "identifier-types/:key", element: <IdentifierTypeScreen /> },
               { path: "new-identifier-type", element: <IdentifierTypeScreen isNew /> },
+              // The organization's own roles (T-041g1).
+              { path: "roles", element: <CustomRoleList /> },
+              { path: "roles/:key", element: <CustomRoleScreen /> },
+              { path: "new-role", element: <CustomRoleScreen isNew /> },
               { path: "sign-in", element: <SignInSettings /> },
               // The review step (S-085a).
               { path: "publishing", element: <PublishingSettings /> },
+              // The organization's EAD settings (S-071c).
+              { path: "finding-aids", element: <EadSettings /> },
               { path: "maps", element: <MapSettings /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },
