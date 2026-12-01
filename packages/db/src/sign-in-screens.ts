@@ -6,7 +6,8 @@
  * - `pendingSignInState`: for a session waiting for its second step, which
  *   screen comes next: the code (two-step sign-in is set up) or setting it
  *   up, and whether the one-time set-up link from a system admin's reset is
- *   needed (D-077). Only the holder of a waiting session (who typed the
+ *   needed (D-077); how the code comes (an authenticator or email, with the
+ *   masked address) and the System settings' two-step rule (T-104b). Only the holder of a waiting session (who typed the
  *   right password) can ask.
  * - `organizationChoices`: the organizations a person may choose to work
  *   in, with their names, for the "choose an organization" step after a
@@ -16,9 +17,10 @@
  * - `readSignedInPerson`: the signed-in person's own name and address, for
  *   the top bar.
  */
-import type { OrganizationId, UserId } from "@oculus/core";
-import { isUserId } from "@oculus/core";
+import type { OrganizationId, SecondStepMethods, UserId } from "@oculus/core";
+import { isUserId, maskEmailAddress, secondStepMethodsOf } from "@oculus/core";
 import type { Queryable } from "./client.js";
+import { readSystemSettings } from "./permissions.js";
 import { readPendingSession, type NoSession, type SessionCallOptions } from "./sessions.js";
 import type { SessionFailure } from "./sessions.js";
 import { sql } from "./sql.js";
@@ -32,6 +34,12 @@ export interface PendingSignInState {
   readonly next: "code" | "set_up";
   /** After a system admin's reset: setting up needs the emailed one-time link (D-077). */
   readonly enrolmentTokenRequired: boolean;
+  /** How the code comes when set up (T-104b): `authenticator` or `email`; `null` at set-up. */
+  readonly method: "authenticator" | "email" | null;
+  /** For `email`: the address the codes go to, masked ("j•••@example.org"); else `null`. */
+  readonly sentTo: string | null;
+  /** The System settings' two-step rule (T-104b, D-215), for the set-up screen's choice. */
+  readonly rule: SecondStepMethods;
 }
 
 /**
@@ -47,17 +55,27 @@ export async function pendingSignInState(
   const pending = await readPendingSession(db, token, options);
   if (!pending.ok) return pending;
   try {
-    const rows = await db.rows<{ active: boolean; required: boolean }>(sql`
-      SELECT EXISTS (SELECT 1 FROM public.second_factors f
-                     WHERE f.user_id = ${pending.session.userId}::uuid AND f.state = 'active')
-               AS active,
+    const rows = await db.rows<{
+      kind: "totp" | "email" | null;
+      email: string | null;
+      required: boolean;
+    }>(sql`
+      SELECT (SELECT f.kind FROM public.second_factors f
+              WHERE f.user_id = ${pending.session.userId}::uuid AND f.state = 'active') AS kind,
+             (SELECT f.email FROM public.second_factors f
+              WHERE f.user_id = ${pending.session.userId}::uuid AND f.state = 'active') AS email,
              public.second_step_token_required(${pending.session.userId}::uuid) AS required`);
     const row = rows[0];
+    const active = row?.kind === "totp" || row?.kind === "email";
+    const stored = await readSystemSettings(db);
     return Object.freeze({
       ok: true,
       expiresAt: pending.session.expiresAt,
-      next: row?.active === true ? "code" : "set_up",
-      enrolmentTokenRequired: row?.active !== true && row?.required === true,
+      next: active ? "code" : "set_up",
+      enrolmentTokenRequired: !active && row?.required === true,
+      method: !active ? null : row.kind === "email" ? "email" : "authenticator",
+      sentTo: row?.kind === "email" && row.email !== null ? maskEmailAddress(row.email) : null,
+      rule: stored.ok ? secondStepMethodsOf(stored.value.settings) : "either",
     });
   } catch (error) {
     try {

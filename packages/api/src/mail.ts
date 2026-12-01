@@ -48,6 +48,7 @@ import { join } from "node:path";
 import { normalizeEmail } from "@oculus/core";
 import type {
   EnrolmentDelivery,
+  EmailCodeDelivery,
   InvitationDelivery,
   PasswordChangedDelivery,
   PasswordResetDelivery,
@@ -69,6 +70,7 @@ import {
   renderPasswordReset,
   renderSecondStepAlert,
   renderTwoStepSetup,
+  renderTwoStepCode,
   type MailKind,
   type RenderedMail,
 } from "./mail-messages.js";
@@ -331,6 +333,8 @@ export interface Mailer {
   readonly deliverReset: PasswordResetDelivery;
   /** For `resetSecondFactor` (D-077): the one-time set-up code. */
   readonly deliverEnrolment: EnrolmentDelivery;
+  /** For `startEmailEnrolment` and `sendSecondStepCode` (T-104b, D-215): an emailed code. */
+  readonly deliverTwoStepCode: EmailCodeDelivery;
   /** For `createInvitation` (D-068). */
   readonly deliverInvitation: InvitationDelivery;
   /** For `completePasswordReset`'s `notifyChanged`: the notice after a reset. */
@@ -392,6 +396,8 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("password_reset", signal, () => renderPasswordReset(message, origin)),
     deliverEnrolment: (message) =>
       hand("two_step_setup", undefined, () => renderTwoStepSetup(message, origin)),
+    deliverTwoStepCode: (message) =>
+      hand("two_step_code", undefined, () => renderTwoStepCode(message, origin)),
     deliverInvitation: (message, signal) =>
       hand("invitation", signal, () => renderInvitation(message, origin)),
     deliverDeedFormLink: (message, signal) =>
