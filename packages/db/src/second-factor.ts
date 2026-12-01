@@ -1938,6 +1938,8 @@ export async function reauthenticate(
   if ((code === undefined && !noCode) || source === undefined) return INVALID_REQUEST;
   const newToken = newSessionToken();
   try {
+    // Off the desktop, no code is a malformed request, as before T-105a.
+    if (noCode && !(await desktopInstall(db))) return INVALID_REQUEST;
     const current = await resolveSession(db, token, call);
     if (!current.ok) return current;
     const { userId, sessionId, organizationId } = current.session;
