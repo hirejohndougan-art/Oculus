@@ -2393,3 +2393,11 @@ The T-088 brief: "site media: a site's own images and files for its pages (logos
 - Sources: OWASP File Upload Cheat Sheet (no SVG where script can run); the PostgreSQL 16 manual on `CREATE OR REPLACE VIEW` (same columns, same order) and PL/pgSQL `EXECUTE` with `format('%I')`; read 2026-11-30 from the builder's knowledge, not fetched this session.
 - **Merge train note (MT2, 2026-11-30).** `rebuild_stored_content_views()` is not in 0232 as merged: the setup check (S-055) holds every function in `public` against the text of the migration that makes it, and functions written by `EXECUTE` can never match, so setup refused the database after 0232. The two views and the two checks are written out in the migration (0232, numbered after S-075's 0201, which rewrites the same four objects) with the five kinds main has: records' files, deed scans, logos, EAD originals in the store, site media. A later migration that adds a kind of file writes all of them out again, as 0133 and 0137 did; the risk the function was built against (a branch merged later leaving a kind out) is for whoever merges that branch to check, and a test here names the four kinds.
 
+## D-195 — TypeScript 7 and Vite 8 still wait (2026-12-01, S1, T-001b)
+
+Rechecked on 2026-12-01 against the npm registry. Nothing that D-006 turned down has changed, so the toolchain stays as it is: TypeScript `~6.0`, Vite `^7.3.8`.
+
+- **TypeScript 7:** 7.0.2 is out, but the latest typescript-eslint (8.74.0, and `@typescript-eslint/parser` with it) still peers `typescript >=4.8.4 <6.1.0`. Its newest published lines are the 8.74.1 canary and the 8.0.0 release candidate; none lists TypeScript 7. Our lint rules are the strict type-checked set, so they can't run without it.
+- **Vite 8:** 8.4.0 still depends on `lightningcss ^1.33.0`, whose license is MPL-2.0 (file-level copyleft, not allowed under D-002; the license check would fail).
+- **Move when** typescript-eslint's peer range includes TypeScript 7, or Vite drops `lightningcss` as a required dependency; each move gets its own decision entry and task. T-001b stays open for the next recheck (the upkeep run's `npm outdated` step).
+- **Rejected:** adding MPL-2.0 to the license allowlist, or running lint against a TypeScript version outside its declared range.
