@@ -216,8 +216,11 @@ export type {
   LoanOperations,
   LoanVersion,
   LoanView,
+  RestrictedLoan,
+  RestrictedLoanState,
   UnexplainedLoanMoves,
 } from "./loans.js";
+export { LOAN_FIELDS_FOR_MANAGERS, isRestrictedLoan } from "./loans.js";
 export { iiifCacheKey, iiifImage, iiifInformation } from "./iiif-images.js";
 export type { IiifImage, IiifProblem, IiifResult, IiifSource } from "./iiif-images.js";
 export { blankDeedPdf } from "./deed-pdf.js";

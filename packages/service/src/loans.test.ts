@@ -910,3 +910,287 @@ describe("condition checks (T-018a: checks against the stored loans, fit-to-move
     }
   });
 });
+
+describe("who reads what of a loan (T-076b1, D-196, Q-16)", () => {
+  /** A loan out of one record, valued and insured, with a borrower and free text. */
+  function valued(w: World): Record<string, unknown> {
+    return loanOut(w, {
+      valuation: { amount: "2500.00", currency: "USD" },
+      insurance: "Invented Mutual policy 77, indemnity applies",
+      terms: "Display in a locked case; insured for the full value",
+      authorisedBy: "Invented Director",
+      authorisedOn: "2026-05-19",
+      note: "The borrower asked for a private viewing.",
+      purpose: "Invented exhibition",
+    });
+  }
+
+  const HIDDEN = [
+    "agentId",
+    "valuation",
+    "insurance",
+    "terms",
+    "authorisedBy",
+    "authorisedOn",
+    "note",
+  ];
+
+  it("a reader sees the dates, items, state and purpose, and none of what only managers read", async () => {
+    await ready();
+    const w = await world();
+    const saved = ok(
+      await service.saveLoan(ctx(w, w.cataloger), null, valued(w), { expectedVersion: 0 }),
+    );
+    expect(saved.restricted).toBe(false);
+    expect(saved.loan).toMatchObject({ valuation: { amount: "2500.00" }, agentId: w.borrower.id });
+
+    const read = ok(await service.readLoan(ctx(w, w.reader), saved.loan.id));
+    expect(read.restricted).toBe(true);
+    expect(read.loan).toMatchObject({
+      id: saved.loan.id,
+      number: "LO-2026-001",
+      beginOn: "2026-06-01",
+      endOn: "2026-10-31",
+      status: "agreed",
+      purpose: "Invented exhibition",
+      restricted: true,
+    });
+    for (const key of HIDDEN) expect(Object.hasOwn(read.loan, key), key).toBe(false);
+    // The state carries a loan too, and it is restricted as well.
+    for (const key of HIDDEN) expect(Object.hasOwn(read.state.loan, key), key).toBe(false);
+    expect(read.state.items).toHaveLength(1);
+    expect(read.state.phase).toBe("agreed");
+
+    const listed = ok(await service.listLoans(ctx(w, w.reader)));
+    expect(listed).toHaveLength(1);
+    for (const key of HIDDEN) expect(Object.hasOwn(listed[0]?.loan ?? {}, key), key).toBe(false);
+    // Nothing anywhere in the reply holds the hidden values.
+    const everything = JSON.stringify([read, listed]);
+    for (const secret of [
+      "2500.00",
+      "Invented Mutual",
+      "locked case",
+      "private viewing",
+      "Invented Director",
+    ]) {
+      expect(everything, secret).not.toContain(secret);
+    }
+    expect(everything).not.toContain(w.borrower.id);
+  });
+
+  it("the history and the overdue list are restricted the same way", async () => {
+    await ready();
+    const w = await world();
+    const saved = ok(
+      await service.saveLoan(ctx(w, w.cataloger), null, valued(w), { expectedVersion: 0 }),
+    );
+    const changed = ok(
+      await service.saveLoan(
+        ctx(w, w.cataloger),
+        saved.loan.id,
+        { ...valued(w), insurance: "Invented Mutual policy 78" },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(changed.version).toBe(2);
+    const versions = ok(await service.loanHistory(ctx(w, w.reader), saved.loan.id));
+    expect(versions).toHaveLength(2);
+    expect(JSON.stringify(versions)).not.toContain("Invented Mutual");
+    expect(JSON.stringify(versions)).not.toContain("2500.00");
+    for (const v of versions) expect(Object.hasOwn(v.loan, "valuation")).toBe(false);
+    // A manager's history is whole.
+    const whole = ok(await service.loanHistory(ctx(w, w.cataloger), saved.loan.id));
+    expect(JSON.stringify(whole)).toContain("Invented Mutual policy 77");
+    // Past its end and nothing sent: overdue, and restricted for the reader.
+    const late = ok(await service.overdueLoans(ctx(w, w.reader)));
+    expect(late.map((x) => x.loan.id)).toEqual([saved.loan.id]);
+    expect(JSON.stringify(late)).not.toContain("2500.00");
+    expect(Object.hasOwn(late[0]?.loan ?? {}, "agentId")).toBe(false);
+    const lateForManager = ok(await service.overdueLoans(ctx(w, w.cataloger)));
+    expect(lateForManager[0]?.loan).toMatchObject({ valuation: { amount: "2500.00" } });
+  });
+
+  it("someone who may edit every record on the loan, and a system manager, read it whole", async () => {
+    await ready();
+    const w = await world();
+    const saved = ok(
+      await service.saveLoan(ctx(w, w.cataloger), null, valued(w), { expectedVersion: 0 }),
+    );
+    for (const who of [w.cataloger, w.root]) {
+      const read = ok(await service.readLoan(ctx(w, who), saved.loan.id));
+      expect(read.restricted).toBe(false);
+      expect(read.loan).toMatchObject({
+        agentId: w.borrower.id,
+        insurance: "Invented Mutual policy 77, indemnity applies",
+      });
+    }
+  });
+
+  it("someone who may edit only some of its records reads it restricted", async () => {
+    await ready();
+    const w = await world();
+    const other = await makeSite(service, w.root, w.org, "Invented second site");
+    const at = { organizationId: w.org, actor: actorOf(w.root), siteId: other };
+    const far = ok(
+      await service.createRecord(at, {
+        kind: "object",
+        title: "Invented far medal",
+        templateKey: "t-object",
+        fields: {},
+      }),
+    ).record;
+    const both = await folks.member(w.org, `both-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: both, role: "cataloger", siteId: w.site });
+    const half = await folks.member(w.org, `half-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: half, role: "cataloger", siteId: w.site });
+    await grant(service, w.root, w.org, { userId: half, role: "read_only", siteId: other });
+    await grant(service, w.root, w.org, { userId: both, role: "cataloger", siteId: other });
+    const saved = ok(
+      await service.saveLoan(
+        ctx(w, both),
+        null,
+        { ...valued(w), items: [{ recordId: w.print.id }, { recordId: far.id }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const wholeRead = ok(await service.readLoan(ctx(w, both), saved.loan.id));
+    expect(wholeRead.restricted).toBe(false);
+    const halfRead = ok(await service.readLoan(ctx(w, half), saved.loan.id));
+    expect(halfRead.restricted).toBe(true);
+    expect(JSON.stringify(halfRead)).not.toContain("2500.00");
+  });
+
+  it("a reader can't save a loan, and a restricted loan can't be saved back as read", async () => {
+    await ready();
+    const w = await world();
+    const saved = ok(
+      await service.saveLoan(ctx(w, w.cataloger), null, valued(w), { expectedVersion: 0 }),
+    );
+    const read = ok(await service.readLoan(ctx(w, w.reader), saved.loan.id));
+    const attempt = await service.saveLoan(ctx(w, w.reader), saved.loan.id, read.loan, {
+      expectedVersion: 1,
+    });
+    expect(attempt.ok).toBe(false);
+  });
+});
+
+describe("a condition check's loan is hidden from someone who can't see the loan (T-076b1)", () => {
+  it("shows a check's loanId only to readers who may see that loan", async () => {
+    await ready();
+    const w = await world();
+    const other = await makeSite(service, w.root, w.org, "Invented second site");
+    const at = { organizationId: w.org, actor: actorOf(w.root), siteId: other };
+    const far = ok(
+      await service.createRecord(at, {
+        kind: "object",
+        title: "Invented far medal",
+        templateKey: "t-object",
+        fields: {},
+      }),
+    ).record;
+    const both = await folks.member(w.org, `checker-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: both, role: "cataloger", siteId: w.site });
+    await grant(service, w.root, w.org, { userId: both, role: "cataloger", siteId: other });
+    const loan = ok(
+      await service.saveLoan(
+        ctx(w, both),
+        null,
+        loanOut(w, { items: [{ recordId: w.print.id }, { recordId: far.id }] }),
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await service.recordConditionCheck(ctx(w, both), {
+        recordId: w.print.id,
+        checkedOn: "2026-05-25",
+        checkedBy: "Invented conservator",
+        condition: "good",
+        reason: "loan_out",
+        fitToMove: true,
+        loanId: loan.loan.id,
+      }),
+    );
+    // The reader sees only the first site: the loan reaches a record they can't see.
+    const forReader = ok(await service.conditionHistory(ctx(w, w.reader), w.print.id));
+    expect(forReader.checks).toHaveLength(1);
+    expect(forReader.checks[0]?.condition).toBe("good");
+    expect(Object.hasOwn(forReader.checks[0] ?? {}, "loanId")).toBe(false);
+    expect(JSON.stringify(forReader)).not.toContain(loan.loan.id);
+    // Someone who may see the whole loan reads the loan it was made for.
+    const forBoth = ok(await service.conditionHistory(ctx(w, both), w.print.id));
+    expect(forBoth.checks[0]?.loanId).toBe(loan.loan.id);
+  });
+
+  it("shows it to a reader who may view every record on the loan", async () => {
+    await ready();
+    const w = await world();
+    const loan = ok(
+      await service.saveLoan(ctx(w, w.cataloger), null, loanOut(w), { expectedVersion: 0 }),
+    );
+    ok(
+      await service.recordConditionCheck(ctx(w, w.cataloger), {
+        recordId: w.print.id,
+        checkedOn: "2026-05-25",
+        checkedBy: "Invented conservator",
+        condition: "good",
+        reason: "loan_out",
+        fitToMove: true,
+        loanId: loan.loan.id,
+      }),
+    );
+    const read = ok(await service.conditionHistory(ctx(w, w.reader), w.print.id));
+    expect(read.checks[0]?.loanId).toBe(loan.loan.id);
+  });
+});
+
+describe("a fit-to-move warning never names a loan the reader may not see (T-076b1)", () => {
+  it("drops the loan a warning's check was made for when it is another, unseen loan", async () => {
+    await ready();
+    const w = await world();
+    const other = await makeSite(service, w.root, w.org, "Invented second site");
+    const at = { organizationId: w.org, actor: actorOf(w.root), siteId: other };
+    const far = ok(
+      await service.createRecord(at, {
+        kind: "object",
+        title: "Invented far medal",
+        templateKey: "t-object",
+        fields: {},
+      }),
+    ).record;
+    const both = await folks.member(w.org, `warn-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: both, role: "cataloger", siteId: w.site });
+    await grant(service, w.root, w.org, { userId: both, role: "cataloger", siteId: other });
+    const first = ok(
+      await service.saveLoan(ctx(w, both), null, loanOut(w), { expectedVersion: 0 }),
+    );
+    const hidden = ok(
+      await service.saveLoan(
+        ctx(w, both),
+        null,
+        loanOut(w, {
+          number: "LO-2026-002",
+          items: [{ recordId: w.print.id }, { recordId: far.id }],
+        }),
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(
+      await service.recordConditionCheck(ctx(w, both), {
+        recordId: w.print.id,
+        checkedOn: "2026-05-25",
+        checkedBy: "Invented conservator",
+        condition: "needs_conservation",
+        reason: "loan_out",
+        fitToMove: false,
+        loanId: hidden.loan.id,
+      }),
+    );
+    const read = ok(await service.readLoan(ctx(w, w.reader), first.loan.id));
+    expect(read.fitWarnings).toHaveLength(1);
+    expect(read.fitWarnings[0]?.because).toBe("unfit");
+    expect(JSON.stringify(read)).not.toContain(hidden.loan.id);
+    // Someone who may see both loans reads the link.
+    const full = ok(await service.readLoan(ctx(w, both), first.loan.id));
+    expect(full.fitWarnings[0]?.check?.loanId).toBe(hidden.loan.id);
+  });
+});
