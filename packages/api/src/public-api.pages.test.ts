@@ -499,6 +499,122 @@ describe("a public record's page", () => {
 
 // T-080c: an archival unit's page lists its public parts: a page of them,
 // or a finding aid's tree; nothing unpublished named or counted.
+describe("the picture an item page is shared with (T-088c4b)", () => {
+  const step = async (on: boolean): Promise<void> => {
+    ok(await w.service.changeApprovalStep({ organizationId: w.a, actor: actorOf(w.root) }, on));
+  };
+  /** Uploads to an asset (version 1 before publishing, 2 after); its file ID and whether it is held. */
+  async function upload(
+    id: string,
+    body: Buffer | Uint8Array,
+    version: number,
+  ): Promise<{ file: string; held: boolean }> {
+    const r = await app.inject({
+      method: "POST",
+      url: `/api/records/${id}/files`,
+      headers: {
+        host: "localhost",
+        origin: ADMIN,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+        "content-type": "application/octet-stream",
+        "if-match": `"v${String(version)}"`,
+        "x-oculus-file-name": "Private%20donor%20snapshot.png",
+      },
+      payload: body,
+    });
+    expect([200, 201], r.body).toContain(r.statusCode);
+    const reply = r.json<{ file: { id: string }; held?: boolean }>();
+    return { file: reply.file.id, held: reply.held === true };
+  }
+  const image = (title: string) =>
+    makeAs(w, w.a, w.a1, {
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title,
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+  const shared = (body: string) =>
+    [...body.matchAll(/<meta property="(og:image[^"]*)" content="([^"]*)"/g)].map(
+      (m) => `${m[1] ?? ""}=${m[2] ?? ""}`,
+    );
+
+  it("is the first public picture, at its address on the site's host, with its size and description", async () => {
+    await step(false);
+    const id = await image("An invented pier at dawn");
+    const { file } = await upload(id, pngOf(640, 480, new Uint8Array([3])), 1);
+    await publishAs(w, w.a, id);
+    const r = await get(`/records/${id}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(shared(r.body)).toEqual([
+      `og:image=${PUBLIC}/records/${id}/files/${file}/iiif/full/640,480/0/default.jpg`,
+      "og:image:type=image/jpeg",
+      "og:image:width=640",
+      "og:image:height=480",
+      "og:image:alt=An invented pier at dawn",
+    ]);
+    // The address is one the public host answers.
+    const picture = await get(`/records/${id}/files/${file}/iiif/info.json`);
+    expect(picture.statusCode).toBe(200);
+    expect(r.body).not.toContain("Private");
+  });
+
+  it("is never a file waiting for approval, nor an unpublished record's picture", async () => {
+    await step(false);
+    // A published asset whose only public file isn't a picture, then a
+    // picture attached while the approval step is on: held, so not public.
+    const id = await image("An invented harbour wall");
+    const first = await upload(id, Buffer.from("An invented note about the wall."), 1);
+    await publishAs(w, w.a, id);
+    await step(true);
+    try {
+      const held = await upload(id, pngOf(800, 600, new Uint8Array([4])), 2);
+      expect(held.held).toBe(true);
+      const r = await get(`/records/${id}`, BROWSER);
+      expect(r.statusCode).toBe(200);
+      expect(shared(r.body)).toEqual([]);
+      expect(r.body).not.toContain(held.file);
+      expect(r.body).toContain(first.file);
+
+      // A published asset with a public picture keeps it as the shared one
+      // when a second picture waits: never the waiting one.
+      await step(false);
+      const both = await image("An invented lighthouse");
+      const pub = await upload(both, pngOf(320, 240, new Uint8Array([5])), 1);
+      await publishAs(w, w.a, both);
+      await step(true);
+      const waiting = await upload(both, pngOf(1000, 500, new Uint8Array([6])), 2);
+      expect(waiting.held).toBe(true);
+      const page = await get(`/records/${both}`, BROWSER);
+      expect(shared(page.body)[0]).toBe(
+        `og:image=${PUBLIC}/records/${both}/files/${pub.file}/iiif/full/320,240/0/default.jpg`,
+      );
+      expect(page.body).not.toContain(waiting.file);
+
+      // A draft (never published) asset with a picture: no page, no picture.
+      await step(false);
+      const draft = await image("An invented unpublished buoy");
+      const unpublished = await upload(draft, pngOf(640, 480, new Uint8Array([8])), 1);
+      const none = await get(`/records/${draft}`, BROWSER);
+      expect(none.statusCode).toBe(404);
+      expect(shared(none.body)).toEqual([]);
+      expect(none.body).not.toContain(unpublished.file);
+    } finally {
+      await step(false);
+    }
+  });
+
+  it("is left out of a page with no picture", async () => {
+    const rope = (await makeObject(w, w.a, w.a1, "An invented rope")).id;
+    await publishAs(w, w.a, rope);
+    const r = await get(`/records/${rope}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain('<meta property="og:title"');
+    expect(shared(r.body)).toEqual([]);
+  });
+});
+
 describe("an archival unit's contents", () => {
   const ids: Record<string, string> = {};
   const unit = async (title: string, level: string, parentId?: string) =>
