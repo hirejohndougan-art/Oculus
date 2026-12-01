@@ -1564,7 +1564,7 @@ export async function publicRecordIn(
       "No Dublin Core mapping is given for this record's template.",
     );
   }
-  if (options.siteFieldToggles !== false && record.templateKey !== undefined) {
+  if (options.siteFieldToggles !== false) {
     // T-082b (D-164, D-026): the fields this site hides for the template are
     // never read, so they are in no form of the output. Same snapshot.
     const [toggled] = await tx.rows<{ hidden: unknown }>(sql`
