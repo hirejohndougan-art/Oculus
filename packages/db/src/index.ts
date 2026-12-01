@@ -266,6 +266,8 @@ export {
   insertRoleAssignment,
   readRoleAssignment,
   deleteRoleAssignment,
+  moveRoleAssignments,
+  ROLE_MOVE_BATCH,
   listRoleAssignments,
   isAssignmentCursor,
   MAX_ASSIGNMENT_PAGE,

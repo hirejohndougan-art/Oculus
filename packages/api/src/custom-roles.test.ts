@@ -525,3 +525,97 @@ describe("over HTTP", () => {
     ]);
   });
 });
+
+describe("custom roles: a lock when making one, and batched moves (T-041g3)", () => {
+  it("making a role re-reads the system manager under their row's lock", async () => {
+    // Someone holds the system manager's row as a change of their roles or
+    // account would (FOR NO KEY UPDATE; the role's own foreign key needs only
+    // FOR KEY SHARE, so without the lock the role would be made at once).
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const lockTaken = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const holder = w.db.transaction(async (q) => {
+      await q.rows(sql`SELECT 1 FROM public.users WHERE id = ${w.root}::uuid FOR NO KEY UPDATE`);
+      locked();
+      await held;
+    });
+    await lockTaken;
+    const making = w.service.saveCustomRole(
+      rootIn(),
+      { key: "late_maker", label: "Late", permissions: ["records.view"] },
+      { expectedVersion: 0 },
+    );
+    const early = await Promise.race([
+      making.then(() => "settled"),
+      new Promise((resolve) =>
+        setTimeout(() => {
+          resolve("waiting");
+        }, 300),
+      ),
+    ]);
+    expect(early).toBe("waiting");
+    release();
+    await holder;
+    expect(ok(await making).role.key).toBe("late_maker");
+  });
+
+  it("moves a role's holders a batch at a time, logging each, keeping a grant already held", async () => {
+    ok(
+      await w.service.saveCustomRole(
+        rootIn(),
+        { key: "batched", label: "Batched", permissions: ["records.view"] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const people: string[] = [];
+    for (let i = 0; i < 5; i++) people.push(await w.member(w.a, `Batched${String(i)}`));
+    const grants: string[] = [];
+    for (const userId of people) {
+      grants.push(
+        ok(
+          await w.service.grantRole(rootIn(), {
+            userId: userId as never,
+            role: "batched",
+            siteId: w.a1,
+            scope: null,
+          }),
+        ).id,
+      );
+    }
+    // One of them already reads A1.
+    ok(
+      await w.service.grantRole(rootIn(), {
+        userId: people[0] as never,
+        role: "read_only",
+        siteId: w.a1,
+        scope: null,
+      }),
+    );
+    const { moveRoleAssignments } = await import("@oculus/db");
+    const moved = await w.db.transaction((q) =>
+      moveRoleAssignments(q, w.a, grants, { from: "batched", to: "read_only", actor: w.root }, 2),
+    );
+    expect(moved).toEqual({ removed: 5, granted: 4 });
+    const held = await w.db.rows<{ user: string; role: string }>(sql`
+      SELECT user_id::text AS user, role FROM public.role_assignments
+      WHERE organization_id = ${w.a}::uuid AND user_id = ANY(${people}::uuid[])
+      ORDER BY user_id, role`);
+    expect(held.map((h) => h.role)).toEqual(Array.from({ length: 5 }, () => "read_only"));
+    const logged = await w.db.rows<{ kind: string; n: number }>(sql`
+      SELECT kind, count(*)::integer AS n FROM public.people_events
+      WHERE organization_id = ${w.a}::uuid AND subject_id = ANY(${people}::uuid[])
+        AND role IN ('batched', 'read_only') AND actor_id = ${w.root}::uuid
+        AND (kind = 'role_revoked' AND role = 'batched' OR kind = 'role_granted' AND role = 'read_only')
+      GROUP BY kind ORDER BY kind`);
+    // Granted: the five batched grants and the read-only grant made above, then four moved.
+    expect(logged).toEqual([
+      { kind: "role_granted", n: 4 },
+      { kind: "role_revoked", n: 5 },
+    ]);
+  });
+});
