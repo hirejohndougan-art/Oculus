@@ -252,18 +252,102 @@ export type PageBlock =
       readonly description: string;
       readonly caption?: string;
     }
-  | { readonly type: "links"; readonly items: readonly MenuItem[] };
+  | { readonly type: "links"; readonly items: readonly MenuItem[] }
+  | CollectionBlock;
+
+/** The collection blocks' kinds (T-085). */
+export type CollectionBlockType =
+  | "search"
+  | "facets"
+  | "items"
+  | "tree"
+  | "featured"
+  | "recent"
+  // The theme blocks (T-086a).
+  | "decades"
+  | "filmstrip"
+  | "departures"
+  | "postcard"
+  | "map";
+
+/** A collection block (T-085, core's site-pages.ts): settings only; drawn by the public pages. */
+export type CollectionBlock =
+  | { readonly type: "search"; readonly label?: string }
+  | { readonly type: "facets"; readonly heading?: string }
+  | { readonly type: "items"; readonly recordId: string; readonly count: number }
+  | { readonly type: "tree"; readonly recordId: string }
+  | {
+      readonly type: "featured";
+      readonly recordId: string;
+      readonly description: string;
+      readonly caption?: string;
+    }
+  | { readonly type: "recent"; readonly heading?: string; readonly count: number }
+  // The theme blocks (T-086a).
+  | { readonly type: "decades"; readonly heading?: string }
+  | {
+      readonly type: "filmstrip";
+      readonly heading?: string;
+      readonly frames: readonly { readonly recordId: string }[];
+    }
+  | { readonly type: "departures"; readonly heading?: string; readonly count: number }
+  | {
+      readonly type: "postcard";
+      readonly recordId: string;
+      readonly description: string;
+      readonly message?: string;
+    }
+  // The map (T-086b1).
+  | {
+      readonly type: "map";
+      readonly heading?: string;
+      readonly places: readonly { readonly recordId: string }[];
+    };
+
+/** Core's limits for the collection and theme blocks (site-pages.ts). */
+export const MAX_SEARCH_LABEL = 60;
+export const MAX_GRID_ITEMS = 48;
+export const MAX_RECENT_ITEMS = 12;
+export const MAX_FILMSTRIP_ITEMS = 12;
+export const MAX_POSTCARD_MESSAGE = 500;
+export const MAX_MAP_PLACES = 50;
+
+/** A page block placing one of the site's global blocks (T-088f1, D-172). */
+export interface GlobalPlacement {
+  readonly type: "global";
+  readonly globalId: string;
+}
+
+/** A block on a page: a block, or a global block placed. */
+export type SitePageBlock = PageBlock | GlobalPlacement;
 
 export interface SitePage {
   readonly id: string;
   readonly title: string;
   readonly address: string;
-  readonly blocks: readonly PageBlock[];
+  readonly blocks: readonly SitePageBlock[];
+  /** A global block shown over the page in a closable box (T-088g, D-177). */
+  readonly popup?: { readonly globalId: string; readonly title: string };
 }
+
+export const MAX_POPUP_TITLE = 80;
 
 export interface SitePages {
   readonly pages: readonly SitePage[];
+  /** The site's global blocks (T-088f, D-172); left out when it has none. */
+  readonly globals?: readonly GlobalBlock[];
 }
+
+/** A named list of blocks, edited once and placed on many pages (T-088f, D-172). */
+export interface GlobalBlock {
+  readonly id: string;
+  readonly name: string;
+  readonly blocks: readonly PageBlock[];
+}
+
+export const MAX_GLOBAL_BLOCKS = 50;
+export const MAX_GLOBAL_BLOCK_BLOCKS = 20;
+export const MAX_GLOBAL_BLOCK_NAME = 80;
 
 export const MAX_PAGES = 50;
 

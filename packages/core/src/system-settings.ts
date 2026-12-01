@@ -14,15 +14,27 @@
  * this document:** every change of it is copied for good into the
  * append-only change log (migration 0058, D-117). Secrets get a table of
  * their own.
+ *
+ * `mapTiles` (T-086b1, D-179) is the only optional key: the map tile
+ * provider (map-tiles.ts). Left out, OpenStreetMap's own tiles
+ * (`DEFAULT_MAP_TILES`); `null`, no maps.
  */
 import { types } from "node:util";
 import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
+import { checkMapTiles, DEFAULT_MAP_TILES, type MapTiles } from "./map-tiles.js";
 
 export interface SystemSettings {
   /** Minutes a session may sit unused before it ends. */
   readonly sessionIdleMinutes: number;
   /** Minutes from sign-in after which a session ends whatever happens. */
   readonly sessionAbsoluteMinutes: number;
+  /** The map tile provider (T-086b1); left out, the default; `null`, no maps. */
+  readonly mapTiles?: MapTiles | null;
+}
+
+/** The map tile provider the settings choose: the default when they don't say, `null` for none. */
+export function mapTilesOf(settings: SystemSettings): MapTiles | null {
+  return settings.mapTiles === undefined ? DEFAULT_MAP_TILES : settings.mapTiles;
 }
 
 export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = Object.freeze({
@@ -32,13 +44,18 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettings = Object.freeze({
 
 /** The bounds of each number, inclusive. */
 export const SYSTEM_SETTING_BOUNDS: Readonly<
-  Record<keyof SystemSettings, { readonly min: number; readonly max: number }>
+  Record<
+    "sessionIdleMinutes" | "sessionAbsoluteMinutes",
+    { readonly min: number; readonly max: number }
+  >
 > = Object.freeze({
   sessionIdleMinutes: Object.freeze({ min: 5, max: 720 }),
   sessionAbsoluteMinutes: Object.freeze({ min: 60, max: 1440 }),
 });
 
-const KEYS = Object.keys(DEFAULT_SYSTEM_SETTINGS) as (keyof SystemSettings)[];
+const KEYS = Object.keys(DEFAULT_SYSTEM_SETTINGS) as (
+  "sessionIdleMinutes" | "sessionAbsoluteMinutes"
+)[];
 
 /**
  * Checks a whole settings document from untrusted input: every key present,
@@ -61,7 +78,7 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
     return { ok: false, issues: [issue([], "unreadable", "The settings could not be read.")] };
   }
   for (const key of keys) {
-    if (typeof key !== "string" || !(KEYS as string[]).includes(key)) {
+    if (typeof key !== "string" || (!(KEYS as string[]).includes(key) && key !== "mapTiles")) {
       issues.push(issue([String(key)], "unknown_setting", "There is no such system setting."));
     }
   }
@@ -91,6 +108,19 @@ export function validateSystemSettings(input: unknown): Validated<SystemSettings
       ),
     );
   }
+  // The optional map provider (T-086b1).
+  let mapTiles: MapTiles | null | undefined;
+  const mapSlot = Object.getOwnPropertyDescriptor(input, "mapTiles");
+  if (mapSlot !== undefined) {
+    const value: unknown = "value" in mapSlot ? mapSlot.value : undefined;
+    mapTiles = value === null ? null : checkMapTiles(value, ["mapTiles"], issues);
+  }
   if (issues.length > 0) return { ok: false, issues };
-  return { ok: true, value: Object.freeze(copy) as unknown as SystemSettings };
+  return {
+    ok: true,
+    value: Object.freeze({
+      ...copy,
+      ...(mapTiles === undefined ? {} : { mapTiles }),
+    }) as unknown as SystemSettings,
+  };
 }

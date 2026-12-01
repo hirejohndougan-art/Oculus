@@ -51,6 +51,11 @@ export interface PublicSiteLook {
 export interface PublicSitePage {
   /** The page as stored, unchecked (the caller checks it with core). */
   readonly page: unknown;
+  /**
+   * The global blocks the page places (T-088f1, D-172), by ID, as stored
+   * and unchecked; never one it doesn't place.
+   */
+  readonly globals: Readonly<Record<string, unknown>>;
   readonly pageAddresses: Readonly<Record<string, string>>;
   /** Which records the page uses are public on the site. */
   readonly publicRecords: readonly string[];
@@ -191,8 +196,16 @@ export async function readPublicSitePage(
       SELECT public.public_site_page(${organizationId}::uuid, ${siteId}::uuid, ${address}) AS found`);
     const found = rows[0]?.found;
     if (found === null || found === undefined) return undefined;
+    const globals: Record<string, unknown> = {};
+    const stored = found.globals;
+    if (typeof stored === "object" && stored !== null && !Array.isArray(stored)) {
+      for (const [id, global] of Object.entries(stored as Record<string, unknown>)) {
+        globals[id] = global;
+      }
+    }
     return Object.freeze({
       page: found.page,
+      globals: Object.freeze(globals),
       pageAddresses: addressesOf(found.pageAddresses),
       publicRecords: idsOf(found.publicRecords),
     });
@@ -233,5 +246,94 @@ export async function readPublicSiteMedia(
       SELECT public.public_site_media(${organizationId}::uuid, ${siteId}::uuid,
                                       ${mediaId}::uuid) AS found`);
     return logoOf(rows[0]?.found ?? null) ?? undefined;
+  });
+}
+
+/**
+ * The install's map tile provider as the System settings hold it (T-086b1,
+ * migration 0238): `{ set: false }` when they don't name one (the default
+ * applies), else the stored value, unchecked (the caller checks it with
+ * core), `null` meaning no maps.
+ */
+export async function readPublicMapTiles(
+  db: Database,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<{ readonly set: false } | { readonly set: true; readonly tiles: unknown }> {
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS
+  ) {
+    throw new RangeError("Not a time limit.");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ found: { set?: unknown; tiles?: unknown } | null }>(
+      sql`SELECT public.public_map_tiles() AS found`,
+    );
+    const found = rows[0]?.found;
+    if (found?.set !== true) return Object.freeze({ set: false as const });
+    return Object.freeze({ set: true as const, tiles: found.tiles ?? null });
+  });
+}
+
+/** A place's public position on a map (T-086b1). */
+export interface PublicPlacePoint {
+  readonly id: string;
+  readonly lat: number;
+  readonly lng: number;
+}
+
+/**
+ * Of `ids` (at most 50 are looked at), the places public on the site with
+ * both coordinates, by ID (migration 0238). Anything else is left out.
+ */
+export async function readPublicPlacePoints(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  ids: readonly string[],
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<readonly PublicPlacePoint[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) return [];
+  const wanted = ids.filter((id) => isRecordId(id)).slice(0, 50);
+  if (wanted.length === 0) return [];
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS
+  ) {
+    throw new RangeError("Not a time limit.");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ found: unknown }>(sql`
+      SELECT public.public_place_points(${organizationId}::uuid, ${siteId}::uuid,
+                                        ${wanted}::uuid[]) AS found`);
+    const found = rows[0]?.found;
+    if (!Array.isArray(found)) return [];
+    const out: PublicPlacePoint[] = [];
+    for (const item of found as unknown[]) {
+      if (typeof item !== "object" || item === null) continue;
+      const { id, lat, lng } = item as Record<string, unknown>;
+      if (
+        typeof id === "string" &&
+        typeof lat === "number" &&
+        typeof lng === "number" &&
+        Number.isFinite(lat) &&
+        Number.isFinite(lng)
+      ) {
+        out.push(Object.freeze({ id, lat, lng }));
+      }
+    }
+    return Object.freeze(out);
   });
 }
