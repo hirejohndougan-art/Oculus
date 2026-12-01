@@ -312,3 +312,4 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | migration 0112, D-176, T-088j1 to T-088j4 | W8 | T-088j (0112 and D-176 used, on autopilot/T-088j1) |
 | migration 0114 | W8 | T-088j2 (used, on autopilot/T-088j2) |
 | migration 0195 (0151 released, unused: MT2 counts up from 0150) | W18 | S-071b: an organization's EAD settings and their change log (used, on autopilot/S-071b) |
+| migrations 0150 to 0189 | MT2 | The Phase 4 chain as the train merges it: each branch's migration is renumbered above main's highest when its batch is built (0150 to 0155 used by train-MT2-1; the branches' old numbers 0086 to 0116 are free). Unused ones are released when MT2 stops. |

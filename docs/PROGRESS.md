@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 19:28 CT — MT2 (merge train) — train-MT2-1: T-080a, T-080b, T-080c, T-080d1, T-080d2, T-080d3, T-080e, T-080f1, T-080f2, T-080f3
+- Result: merged, not reviewed (Stage 2b): ten public-page branches, the bottom of the Phase 4 chain
+- What changed: merged from integrate-T-080a and autopilot/T-080b, T-080c, T-080d, T-080d2, T-080d3, T-080e, T-080f1, T-080f2 and T-080f3: server-built public pages (the page reply, the site's look, stylesheet and logo, the 404 page), the item page, collection and finding-aid pages, browse, search and its facets, person, group and place pages, and locked and restricted sites (the setting, visitor unlocks, the gate on every path). Each branch was merged against the commit its own work sits on, so older copies of already-reviewed work on a branch didn't override main's reviewed code. Migrations renumbered above main's highest: 0140 to 0150, 0091 to 0151, 0092 to 0152, 0093 to 0153, 0094 to 0154, 0096 to 0155.
+- Fixed by the train (each with a test): the site logo now follows 0142's released mark (a logo released from quarantine isn't shown or sent until a scan finds it clean); a visitor's unlock reads the clock once (its end was sometimes a microsecond past the table's seven days, so an unlock failed now and then); 0152 and 0155 are named in the upgrade test, with a test of 0155's new columns on stored rows. Also: the pages' limit test moved back to the end of its file, one lint finding, and DECISIONS.md merged entry by entry.
+- Decisions: none new (D-147, D-152, D-153 and D-155 came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
+- Gate: PASS on the batch branch before the lock; under the lock main (MT1's batches) was merged in, four files took both sides, main's cleanup runner got the new visitor-unlock count, and the type check, Prettier and the touched tests passed · tests_passing 6,193 on the batch (main's floor of 6,254, raised by MT1 meanwhile, is kept) (floor was 6,039 when the batch was built) · npm audit clean. One of main's own tests (staff-api.file-scans.release.test.ts, the events after a release) failed once in an earlier run when the scan finished before the test read the events, and passed alone and in the next full run: a timing fault in the test, noted in REVIEW-LATER.md.
+- Next: train-MT2-2 (T-080f4 and the Site Design chain, T-084a to T-084d4, T-081a)
+
 ## 2026-11-30 19:25 CT — build run — S-096b2 Imported staff-only units: the mark in lists (Stage 2b, build)
 - Result: built, not reviewed
 - What changed: on autopilot/S-096b2 (base autopilot/S-096b): `staffOnlyMarks` (db) finds a page's unconfirmed imported staff-only units and units under one in one query; the service's items list and staff search add `staffOnlyImport` to those rows only where the person may edit or publish the record; the admin's items list shows the mark in words beside the status.
