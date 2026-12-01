@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 03:12 CT — CL1 (manual chat) — T-107a to T-107e The Claude connection
+- Result: built (Stage 2b: build and push only)
+- What changed: five stacked branches, all pushed: T-107a 125a751 (switch, sealed key, levels, the cap in db `loadAccess`), T-107b 050e301 (the agent, tools, Confirm), T-107d 4410e4f (problems recorded with no private data, checks, GitHub bug-report links), T-107e fd17a5e (site-building tools), T-107c e5b6ed1 (admin: System settings › Claude and › Problems, the Claude panel, the admin's own error reports). Follow-ups S-142 to S-144 filed.
+- Decisions: D-210 (John's exception to D-004), D-211, D-212
+- Review: not yet (Stage 2b); all five are risky, listed for the later review
+- Gate: not run whole; packages/core, db, service, api and admin test suites run in full against PostgreSQL 16 (ead-offthread's out-of-memory test fails here, as on main); typecheck, ESLint, Prettier clean on changed files
+- Next: T-107f (guides), CL1
+
 ## 2026-12-01 02:42 CT — MT1 — train-MT1-11: 3 built branches merged, not reviewed (Stage 2b)
 - Result: merged, not reviewed
 - What changed: U-004 (autopilot/U-004: Argon2id passwords, migration 0252; both sides' upgrade tests kept), then S-097b and T-089, carried over by a helper session (branch port-final). S-097b (the EAD import as a background job) was combined with S-074, S-075 and S-097c: the scan, the original kept in the store and the temporary file's clean-up hold on the job's path, permission and the session are checked again inside the import's transaction, and (added at the merge) the job checks every 250 units that its session is still live; its decision is D-197, not D-196 (S5's loans decision already used D-196). T-089 was built on the old T-073 base: its own change only; its Spanish wording stays unused by any public form (APPROVED_WORDINGS is English only) until John approves. U-004's 0252 fingerprint was regenerated (it was computed before main's later migrations).
