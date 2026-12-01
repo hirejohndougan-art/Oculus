@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:10 CT — MT1 — train-MT1-1: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: S-063 (integrate-S-063), S-066 (integrate-S-066), T-066c (integrate-T-066c), T-073a (integrate-T-073a), T-041a (integrate-T-041a), S-103a (integrate-S-103a), T-071 (integrate-T-071), then T-073b, T-073c1 and T-073c2 (autopilot branches). Those three were built on autopilot/T-073a, whose base holds older copies of S-059a/b and T-066c, so only each one's own change since its parent was applied (three-way, per file) on top of integrate-T-073a; files they did not touch stay as on the train. Conflicts: README.md, DECISIONS.md and PROGRESS.md keep both sides; ROADMAP.md keeps main's lines; migrate-upgrade.test.ts lists both 0142 and 0143; service accessions.test.ts keeps both sides' new tests. Migrations still land out of number order (as earlier in the sprint): one for the end-of-sprint sweep.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-1 before the lock · tests_passing 6183 (floor 6109 → 6183) · npm audit clean
+- Next: the next batch
 ## 2026-11-30 18:08 CT — W22 — S-098a Review queue: what a proposed change does, shown before the decision (built, Stage 2 review and merge)
 - Result: done (built, reviewed and merged; S-098 split into S-098a and S-098b)
 - What changed: on the review page each waiting change has a "Show what this change does" button (by keyboard, `aria-expanded`, announced when it arrives): it reads the change's draft and the record as it is now, only when asked and afresh each time, and lists the fields that differ (Field, Now, Proposed; labels from the template), the ID numbers the change proposes, and a warning when the record has been saved since the proposal (it can't be applied then). Values are shown as text. The history panel's labels moved to model.ts (`differenceLabel`), with S-061's ID-number label kept. Branch integrate-S-098a.
