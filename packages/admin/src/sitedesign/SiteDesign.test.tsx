@@ -104,7 +104,7 @@ describe("who sees Design", () => {
     expect(within(sidebar).queryByRole("link", { name: "Design" })).toBeNull();
   });
 
-  it("has the six tabs", async () => {
+  it("has the seven tabs (Redirects since T-088a)", async () => {
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
       [`GET /api/sites/${SITE_1}/header-footer`]: [
@@ -125,6 +125,7 @@ describe("who sees Design", () => {
       "Theme settings",
       "Page templates",
       "Headers and Footers",
+      "Redirects",
     ]);
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`${DESIGN}/themes`);

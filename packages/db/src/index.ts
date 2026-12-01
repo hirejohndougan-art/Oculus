@@ -779,3 +779,14 @@ export {
   updateSiteMediaDescription,
 } from "./site-media.js";
 export type { SiteMedia } from "./site-media.js";
+export {
+  MAX_REDIRECT_PAGE,
+  SITE_REDIRECT_TABLE_PRIVILEGES,
+  countSiteRedirects,
+  deleteSiteRedirect,
+  listSiteRedirects,
+  readPublicSiteRedirect,
+  readSiteRedirect,
+  writeSiteRedirect,
+} from "./site-redirects.js";
+export type { StoredSiteRedirect } from "./site-redirects.js";

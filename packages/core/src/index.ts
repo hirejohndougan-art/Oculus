@@ -1035,3 +1035,11 @@ export {
   withoutHiddenFields,
 } from "./site-field-display.js";
 export type { SiteFieldDisplay } from "./site-field-display.js";
+export {
+  MAX_REDIRECT_PATH,
+  MAX_SITE_REDIRECTS,
+  redirectFromPath,
+  redirectTarget,
+  validateSiteRedirect,
+} from "./site-redirects.js";
+export type { SiteRedirect } from "./site-redirects.js";

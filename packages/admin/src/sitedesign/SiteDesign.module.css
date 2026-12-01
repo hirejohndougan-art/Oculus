@@ -183,3 +183,12 @@
   color: var(--link);
   text-decoration: underline;
 }
+
+/* Redirects (T-088a): the add or change form. */
+.redirectForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 560px;
+  margin: 8px 0 16px;
+}

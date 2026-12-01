@@ -18,6 +18,7 @@
  *   same origin, no `<base>`), whatever the handler set. A page reply made
  *   any other way (a copy, a look-alike) is refused like any other value.
  */
+import { redirectTarget } from "@oculus/core";
 
 /** Makes a `SafeHtml`: this module's alone (set in the class's static block). */
 let make: (text: string) => SafeHtml;
@@ -99,7 +100,7 @@ export const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.fr
   vary: "Accept",
 });
 
-/** A page: made only by `pageReply`, sent only by the server. */
+/** A page: made only by `pageReply` or `redirectReply`, sent only by the server. */
 export interface PageReply {
   readonly status: number;
   readonly body: string;
@@ -125,6 +126,8 @@ export function pageBodyWith(page: PageReply, bar?: SafeHtml): string {
     (bar === undefined ? "" : bar.toString()) +
     page.body.slice(at + EDITOR_BAR_MARKER.length)
   );
+  /** A redirect's target (`redirectReply`): a path on the same site, sent as `Location`. */
+  readonly location?: string;
 }
 
 const made = new WeakSet<object>();
@@ -151,6 +154,32 @@ export function pageReply(
       ? { status, body }
       : { status, body, editPageId: options.editPageId },
   );
+  made.add(reply);
+  return reply;
+}
+
+/**
+ * A permanent redirect to `location`, a path on the same site (T-088a,
+ * D-167): checked again here with core's `redirectTarget` (one `/` first,
+ * never `//` or `/\`, printable ASCII only), so nothing else can become a
+ * `Location` header. Its small body links to the target for anything that
+ * doesn't follow redirects.
+ */
+export function redirectReply(location: string): PageReply {
+  if (redirectTarget(location) !== location) {
+    throw new TypeError("A redirect goes to a path on the same site.");
+  }
+  const body = html`<!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <title>Moved</title>
+      </head>
+      <body>
+        <p>This page has moved to <a href="${location}">${location}</a>.</p>
+      </body>
+    </html>`.toString();
+  const reply = Object.freeze({ status: 301, body, location });
   made.add(reply);
   return reply;
 }

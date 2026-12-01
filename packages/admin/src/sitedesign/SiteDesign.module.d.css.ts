@@ -23,6 +23,7 @@ declare const styles: {
   readonly previewLinks: string;
   readonly previewSmallHeading: string;
   readonly previewText: string;
+  readonly redirectForm: string;
   readonly swatch: string;
   readonly swatches: string;
   readonly themeCard: string;

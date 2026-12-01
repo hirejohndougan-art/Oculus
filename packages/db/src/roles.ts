@@ -26,6 +26,7 @@ import { SITE_PASSWORD_TABLE_PRIVILEGES } from "./site-passwords.js";
 import { SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES } from "./site-public-access.js";
 import { SITE_DESIGN_TABLE_PRIVILEGES } from "./site-designs.js";
 import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
+import { SITE_REDIRECT_TABLE_PRIVILEGES } from "./site-redirects.js";
 import { SITE_PAGE_TABLE_PRIVILEGES } from "./site-pages.js";
 import { SITE_HEADER_FOOTER_TABLE_PRIVILEGES } from "./site-header-footers.js";
 import { SITE_FIELD_DISPLAY_TABLE_PRIVILEGES } from "./site-field-displays.js";
@@ -159,6 +160,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_DESIGN_TABLE_PRIVILEGES,
   // A site's live menus (T-084c, D-159): made and changed, never deleted.
   ...SITE_MENU_TABLE_PRIVILEGES,
+  // A site's redirects from old links (T-088a, D-167): made, changed and removed.
+  ...SITE_REDIRECT_TABLE_PRIVILEGES,
   ...SITE_PAGE_TABLE_PRIVILEGES,
   ...SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
   // A site's field toggles (T-082a, D-164): made and changed, never deleted.
@@ -693,6 +696,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_look(uuid, uuid)",
   // T-084d3 (D-161): one of a site's own pages, at its address.
   "public.public_site_page(uuid, uuid, text)",
+  // T-088a (D-167): where one of a site's old links now goes.
+  "public.public_site_redirect(uuid, uuid, text)",
   // T-082a (D-164): the fields a site hides for one template's records.
   "public.public_site_hidden_fields(uuid, uuid, text)",
 ]);

@@ -652,6 +652,8 @@ export function refused(
         (i.code === "no_logo" && onPath(i, "siteId")) ||
         // Another site's image and a missing one alike (T-088e1).
         (i.code === "unknown_media" && onPath(i, "mediaId")) ||
+        // A site with no redirect from that old link (T-088a).
+        (i.code === "unknown_redirect" && onPath(i, "from")) ||
         // A share offered to a site that doesn't exist (or to its own home
         // site): the same 404 as any other unknown site (S-050).
         (i.code === "unknown_site" && onPath(i, "targetSiteId")),

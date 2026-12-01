@@ -73,6 +73,15 @@
  *   gets `404`), a single-use link `{ url }` that opens the site's public
  *   host with the edit bar, at `path` (a plain path on the site, `/` when
  *   not given). `409 no_public_host` when no public host shows the site.
+ * - `GET /api/sites/:id/redirects` (`?after=<old path>`): the site's
+ *   redirects from old links (T-088a, D-167), 200 a page by old path,
+ *   `{ redirects: [{ from, to, changedBy, changedAt }], total, next }`.
+ * - `POST /api/sites/:id/redirects` `{ from, to }`: adds one (201);
+ *   `redirect_exists` when the old path already has one.
+ * - `PUT /api/sites/:id/redirects` `{ from, to }`: changes where the
+ *   redirect from `from` goes (404 when there is none).
+ * - `DELETE /api/sites/:id/redirects?from=<old path>`: removes it (404
+ *   when there is none). Redirects are live at once, not drafted.
  *
  * A theme is data only (D-132): nothing in a request or a reply here is
  * ever run, fetched or written into a page as markup.
@@ -289,6 +298,63 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return {
           url: `${host.origin}/site/editor?pass=${pass}&to=${encodeURIComponent(landing)}`,
         };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/sites/:id/redirects",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const after = request.query.after;
+        if (after !== undefined && typeof after !== "string") {
+          throw new Refusal(400, "invalid_request");
+        }
+        const result = await service.listSiteRedirects(
+          context,
+          request.params.id ?? "",
+          after === undefined ? {} : { after },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/redirects",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["from", "to"], reply);
+        if (extra) return extra;
+        const result = await service.saveSiteRedirect(context, request.params.id ?? "", body, {
+          mode: "create",
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return { redirect: result.value };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/redirects",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["from", "to"], reply);
+        if (extra) return extra;
+        const result = await service.saveSiteRedirect(context, request.params.id ?? "", body, {
+          mode: "replace",
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { redirect: result.value };
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:id/redirects",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const from = request.query.from;
+        if (typeof from !== "string") throw new Refusal(400, "invalid_request");
+        const result = await service.removeSiteRedirect(context, request.params.id ?? "", from);
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
       }),
     },
     {
