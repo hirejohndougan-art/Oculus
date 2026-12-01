@@ -479,13 +479,21 @@ export interface StoredSettings {
     sessionAbsoluteMinutes: number;
     /** The map tile provider (T-086b1): not edited here, sent back as read. */
     mapTiles?: unknown;
+    /** The two-step rule (T-104a): not edited here, sent back as read. */
+    secondStepMethods?: unknown;
   };
   readonly version: number;
 }
 
 /** The settings this form doesn't edit, sent back exactly as they were read (T-086b1). */
-function kept(stored: StoredSettings): { mapTiles?: unknown } {
-  return "mapTiles" in stored.settings ? { mapTiles: stored.settings.mapTiles } : {};
+function kept(stored: StoredSettings): Record<string, unknown> {
+  // Every key but the two this form edits (T-104a: the two-step rule too, so
+  // saving the session limits never resets it).
+  return Object.fromEntries(
+    Object.entries(stored.settings).filter(
+      ([key]) => key !== "sessionIdleMinutes" && key !== "sessionAbsoluteMinutes",
+    ),
+  );
 }
 
 export const SETTINGS_KEY = ["system-settings"] as const;

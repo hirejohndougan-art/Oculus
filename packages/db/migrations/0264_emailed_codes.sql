@@ -15,7 +15,7 @@
 --             used once, a newer code for the same session and purpose
 --             superseding the older. At most 5 codes a session and 10 a
 --             person in an hour, and 30 seconds between two for one
---             session, all counted here, whoever inserts.
+--             session and purpose, all counted here, whoever inserts.
 --
 -- A pass by emailed code (method `email`) carries the code, which the
 -- trigger checks against the live code's salted hash and marks used, then
@@ -150,9 +150,9 @@ BEGIN
   END IF;
   IF EXISTS (
       SELECT 1 FROM public.second_step_email_codes c
-      WHERE c.session_id = NEW.session_id
+      WHERE c.session_id = NEW.session_id AND c.purpose = NEW.purpose
         AND c.created_at > NEW.created_at - interval '30 seconds') THEN
-    RAISE EXCEPTION 'A new code waits 30 seconds after the last one.'
+    RAISE EXCEPTION 'A new code waits 30 seconds after the last one for the same thing.'
       USING ERRCODE = 'integrity_constraint_violation',
             CONSTRAINT = 'second_step_email_codes_too_soon';
   END IF;

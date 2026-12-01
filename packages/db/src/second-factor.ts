@@ -15,6 +15,14 @@
  *   code). There is no way to turn it off; a system admin can only reset it
  *   (`resetSecondFactor`), which ends the person's sessions and sends them a
  *   one-time enrolment link without which they can't set it up again.
+ * - **Or by emailed code** (T-104a, D-215, 0264), as the System settings'
+ *   rule allows: `startEmailEnrolment` sets up a factor of kind `email` and
+ *   sends its first code; `sendSecondStepCode` sends a new one for a sign-in,
+ *   a re-entry, new recovery codes or a reset. Codes are 6 digits, 10
+ *   minutes, single use, for one session and purpose, stored as salted
+ *   hashes and counted like authenticator codes. Someone with an
+ *   authenticator is never sent or accepted one. Weaker than an
+ *   authenticator: the writer role can pass it (D-215).
  * - **The secret** is sealed with `OCULUS_SECRET_KEY` (AES-256-GCM) and opened
  *   only here, for one check, then wiped. It is never returned (except once
  *   at set-up), logged or put into an error. Database errors reach
@@ -1353,20 +1361,21 @@ export interface EmailCodeSent {
 
 /**
  * Seconds before another code may be sent for this session (and person), by
- * the limits 0264 holds: 30 seconds between two for one session, 5 a session
+ * the limits 0264 holds: 30 seconds between two for one session and purpose, 5 a session
  * and 10 a person in an hour. 0 when one may go now.
  */
-async function emailCodeWait(q: Queryable, userId: UserId, sessionId: SessionId): Promise<number> {
+async function emailCodeWait(q: Queryable, userId: UserId, use: CodeUse): Promise<number> {
   const rows = await q.rows<{ wait: number }>(sql`
     WITH mine AS (
-      SELECT created_at FROM public.second_step_email_codes
-      WHERE session_id = ${sessionId}::uuid AND created_at > clock_timestamp() - interval '1 hour'
+      SELECT created_at, purpose FROM public.second_step_email_codes
+      WHERE session_id = ${use.sessionId}::uuid
+        AND created_at > clock_timestamp() - interval '1 hour'
     ), theirs AS (
       SELECT created_at FROM public.second_step_email_codes
       WHERE user_id = ${userId}::uuid AND created_at > clock_timestamp() - interval '1 hour'
     )
     SELECT ceil(greatest(0,
-      extract(epoch FROM (SELECT max(created_at) FROM mine)
+      extract(epoch FROM (SELECT max(created_at) FROM mine WHERE purpose = ${use.purpose})
         + make_interval(secs => ${EMAIL_CODE_RESEND_SECONDS}) - clock_timestamp()),
       CASE WHEN (SELECT count(*) FROM mine) >= ${MAX_EMAIL_CODES_PER_SESSION_HOUR}
            THEN extract(epoch FROM (SELECT created_at FROM mine ORDER BY created_at DESC
@@ -1464,7 +1473,7 @@ export async function startEmailEnrolment(
     if (!(await methodAllowed(db, "email", true))) return METHOD_NOT_ALLOWED;
     const refusal = await enrolmentRefusal(db, userId, sessionId, presented);
     if (refusal !== undefined) return refusal;
-    const wait = await emailCodeWait(db, userId, sessionId);
+    const wait = await emailCodeWait(db, userId, { sessionId, purpose: "sign_in" });
     if (wait > 0) return { ...throttled(wait), message: SENDS_WAIT_MESSAGE };
     const made = await inTransaction(db, async (tx) => {
       // One set-up at a time per person (as startEnrolment).
@@ -1523,7 +1532,7 @@ export async function startEmailEnrolment(
 export async function sendSecondStepCode(
   db: Database,
   token: unknown,
-  purpose: PassPurpose,
+  purpose: unknown,
   deliver: EmailCodeDelivery,
   options: SessionCallOptions = {},
 ): Promise<EmailCodeSent | NoSession | SecondStepRefusal | SessionFailure> {
@@ -1558,7 +1567,7 @@ export async function sendSecondStepCode(
     ) {
       return ENROLMENT_REQUIRED;
     }
-    const wait = await emailCodeWait(db, userId, sessionId);
+    const wait = await emailCodeWait(db, userId, { sessionId, purpose });
     if (wait > 0) return { ...throttled(wait), message: SENDS_WAIT_MESSAGE };
     const email = factor.email;
     const stored = await inTransaction(db, (tx) =>
