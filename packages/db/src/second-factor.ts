@@ -15,6 +15,14 @@
  *   code). There is no way to turn it off; a system admin can only reset it
  *   (`resetSecondFactor`), which ends the person's sessions and sends them a
  *   one-time enrolment link without which they can't set it up again.
+ * - **Or by emailed code** (T-104a, D-215, 0264), as the System settings'
+ *   rule allows: `startEmailEnrolment` sets up a factor of kind `email` and
+ *   sends its first code; `sendSecondStepCode` sends a new one for a sign-in,
+ *   a re-entry, new recovery codes or a reset. Codes are 6 digits, 10
+ *   minutes, single use, for one session and purpose, stored as salted
+ *   hashes and counted like authenticator codes. Someone with an
+ *   authenticator is never sent or accepted one. Weaker than an
+ *   authenticator: the writer role can pass it (D-215).
  * - **The secret** is sealed with `OCULUS_SECRET_KEY` (AES-256-GCM) and opened
  *   only here, for one check, then wiped. It is never returned (except once
  *   at set-up), logged or put into an error. Database errors reach
@@ -43,9 +51,16 @@
  *   uses of one code race on the factor row: one wins; the loser is told
  *   the code was used, and isn't counted as a wrong guess.
  */
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import {
+  EMAIL_CODE_RESEND_SECONDS,
+  MAX_EMAIL_CODES_PER_PERSON_HOUR,
+  MAX_EMAIL_CODES_PER_SESSION_HOUR,
   MAX_PENDING_CODE_FAILURES,
+  allowedSecondStepMethods,
+  maskEmailAddress,
+  newEmailCode,
+  secondStepMethodsOf,
   RECENT_AUTHENTICATION_SECONDS,
   RECOVERY_CODE_COUNT,
   SECOND_STEP_THROTTLE,
@@ -78,11 +93,13 @@ import {
   type VerifiedSignIn,
 } from "./accounts.js";
 import type { Database, Queryable } from "./client.js";
+import { readSystemSettings } from "./permissions.js";
 import {
   passedSecondStep,
   secondStepGuardRefused,
   writeSecondStepPass,
   type PassMaterial,
+  type PassPurpose,
 } from "./second-step.js";
 import {
   assertSecretKeyring,
@@ -144,6 +161,8 @@ export const SECOND_FACTOR_TABLE_PRIVILEGES: Readonly<Record<string, readonly st
     // Sign-in codes being checked (S-054d): written, marked told, settled.
     second_step_code_checks: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
     second_step_enrolment_tokens: Object.freeze(["INSERT", "UPDATE"]),
+    // Emailed codes (T-104a, 0264): sent, then used or superseded; never deleted.
+    second_step_email_codes: Object.freeze(["INSERT", "UPDATE"]),
   });
 
 /** The issuer shown in authenticator apps unless the caller names another. */
@@ -200,7 +219,34 @@ export type SecondStepRefusal =
       readonly code: "second_step_unavailable";
       readonly message: string;
     }
-  | { readonly ok: false; readonly code: "invalid_request"; readonly message: string };
+  | { readonly ok: false; readonly code: "invalid_request"; readonly message: string }
+  | {
+      readonly ok: false;
+      /** The System settings' second-step rule doesn't allow that method (T-104a). */
+      readonly code: "method_not_allowed";
+      readonly message: string;
+    }
+  | {
+      readonly ok: false;
+      /** The person's two-step sign-in isn't by email, so no code is sent (T-104a). */
+      readonly code: "not_by_email";
+      readonly message: string;
+    }
+  | {
+      readonly ok: false;
+      /** The emailed code couldn't be sent: try again, or use a recovery code. */
+      readonly code: "delivery_failed";
+      readonly message: string;
+    }
+  | {
+      readonly ok: false;
+      /**
+       * A code is needed (T-105a): this isn't a desktop install, or the
+       * person turned a second step on for themselves.
+       */
+      readonly code: "code_required";
+      readonly message: string;
+    };
 
 const INVALID_CODE = CODE_REFUSED as SecondStepRefusal;
 
@@ -219,7 +265,7 @@ const TOO_MANY_STARTS: SecondStepRefusal = Object.freeze({
 const ENROLMENT_REQUIRED: SecondStepRefusal = Object.freeze({
   ok: false,
   code: "enrolment_required",
-  message: "Set up two-step sign-in with an authenticator app first.",
+  message: "Set up two-step sign-in first.",
 });
 
 const ENROLMENT_TOKEN_REQUIRED: SecondStepRefusal = Object.freeze({
@@ -252,8 +298,38 @@ const INVALID_REQUEST: SecondStepRefusal = Object.freeze({
   ok: false,
   code: "invalid_request",
   message:
-    "Give the 6-digit code from your authenticator app, or one recovery code, and the client address.",
+    "Give the 6-digit code (from your authenticator app or your email), or one recovery code, and the client address.",
 });
+
+const METHOD_NOT_ALLOWED: SecondStepRefusal = Object.freeze({
+  ok: false,
+  code: "method_not_allowed",
+  message: "Your organization doesn't use that two-step method. Choose another.",
+});
+
+const NOT_BY_EMAIL: SecondStepRefusal = Object.freeze({
+  ok: false,
+  code: "not_by_email",
+  message: "Your two-step sign-in uses an authenticator app, so no code is emailed.",
+});
+
+const DELIVERY_FAILED: SecondStepRefusal = Object.freeze({
+  ok: false,
+  code: "delivery_failed",
+  message:
+    "The code couldn't be emailed just now. Try again in a minute, or use one of your recovery codes.",
+});
+
+const CODE_REQUIRED: SecondStepRefusal = Object.freeze({
+  ok: false,
+  code: "code_required",
+  message: "Enter the code from your two-step sign-in.",
+});
+
+/** The pass for no second step, on a desktop install (T-105a, 0265). */
+const DESKTOP_PASS: PassMaterial = Object.freeze({ method: "desktop", factorId: null });
+
+const SENDS_WAIT_MESSAGE = "Too many codes sent. Wait a little before asking for another.";
 
 function throttled(retryAfterSeconds: number): SecondStepRefusal {
   return {
@@ -337,8 +413,13 @@ function sourceOf(input: unknown): string | undefined {
 
 interface FactorRow {
   id: string;
+  /** `totp` (an authenticator) or `email` (emailed codes, T-104a). */
+  kind: "totp" | "email";
   state: "pending" | "active";
-  secret_box: Buffer;
+  /** The sealed TOTP secret; `null` for an email factor. */
+  secret_box: Buffer | null;
+  /** Where an email factor's codes go; `null` for an authenticator. */
+  email: string | null;
   generation: string;
   chain_length: number;
   last_step: string;
@@ -347,7 +428,8 @@ interface FactorRow {
 
 async function liveFactor(q: Queryable, userId: UserId): Promise<FactorRow | undefined> {
   const rows = await q.rows<FactorRow>(sql`
-    SELECT id::text AS id, state, secret_box, ratchet_generation::text AS generation,
+    SELECT id::text AS id, kind, state, secret_box, email,
+           ratchet_generation::text AS generation,
            chain_length, last_step::text AS last_step, enrol_session_id::text AS enrol_session_id
     FROM public.second_factors WHERE user_id = ${userId}::uuid AND state <> 'revoked'`);
   return rows[0];
@@ -360,6 +442,11 @@ export function secretContext(factorId: string, userId: UserId): string {
 
 function sha256(bytes: Uint8Array): Buffer {
   return createHash("sha256").update(bytes).digest();
+}
+
+/** An emailed code as stored (0264): SHA-256 of its salt then its digits. */
+function emailCodeHash(salt: Uint8Array, code: string): Buffer {
+  return createHash("sha256").update(salt).update(code, "utf8").digest();
 }
 
 /**
@@ -388,14 +475,43 @@ type Verified =
   | { readonly ok: true; readonly pass: PassMaterial }
   | { readonly ok: false; readonly why: "wrong" | "unavailable" };
 
-/** Checks a code against a factor; on success, the pass for the database. Wipes the secret. */
+/** What a code is checked for: the session it is typed in, and why (an emailed code is for one of each). */
+interface CodeUse {
+  readonly sessionId: SessionId;
+  readonly purpose: PassPurpose;
+}
+
+/**
+ * Checks a code against a factor; on success, the pass for the database.
+ * Wipes the secret. For an email factor the 6 digits are checked against the
+ * live emailed code for this session and purpose (T-104a): its salted hash,
+ * compared in constant time, and only while it is unused, not superseded
+ * and unexpired by the database's clock (the trigger checks all of it again).
+ */
 async function verifyCode(
   db: Queryable,
   keys: SecretKeyring,
   userId: UserId,
   factor: FactorRow,
   input: CodeInput,
+  use: CodeUse,
 ): Promise<Verified> {
+  if (input.kind === "totp" && factor.kind === "email") {
+    const rows = await db.rows<{ salt: Buffer; code_hash: Buffer }>(sql`
+      SELECT salt, code_hash FROM public.second_step_email_codes
+      WHERE user_id = ${userId}::uuid AND factor_id = ${factor.id}::uuid
+        AND session_id = ${use.sessionId}::uuid AND purpose = ${use.purpose}
+        AND used_at IS NULL AND superseded_at IS NULL AND expires_at > clock_timestamp()`);
+    const live = rows[0];
+    // Hashed and compared whether or not a code is live, so the time taken
+    // doesn't say which.
+    const salt = live?.salt ?? Buffer.alloc(16);
+    const expected = live?.code_hash ?? Buffer.alloc(32);
+    const given = emailCodeHash(salt, input.code);
+    const same = timingSafeEqual(given, expected);
+    if (live === undefined || !same) return { ok: false, why: "wrong" };
+    return { ok: true, pass: { method: "email", factorId: factor.id, code: input.code } };
+  }
   if (input.kind === "recovery") {
     const found = await db.rows(sql`
       SELECT 1 FROM public.second_step_recovery_codes c
@@ -405,6 +521,7 @@ async function verifyCode(
     if (factor.state !== "active" || found.length !== 1) return { ok: false, why: "wrong" };
     return { ok: true, pass: { method: "recovery", factorId: factor.id, code: input.code } };
   }
+  if (factor.secret_box === null) return { ok: false, why: "unavailable" };
   const left = factor.chain_length - Number(factor.generation);
   if (left < 1) return { ok: false, why: "unavailable" };
   const secret = openSecret(keys, factor.secret_box, secretContext(factor.id, userId));
@@ -966,6 +1083,7 @@ async function checkCode(
   who: Who,
   factor: FactorRow,
   input: CodeInput,
+  purpose: PassPurpose,
 ): Promise<Checked> {
   const attempt = await takeCodeAttempt(db, who, input, factor.id);
   if (!attempt.allowed) {
@@ -977,7 +1095,11 @@ async function checkCode(
   }
   let verified: Verified;
   try {
-    verified = await verifyCode(db, keys, who.userId, factor, input);
+    if (who.sessionId === undefined) throw new Error("A code is checked in a session.");
+    verified = await verifyCode(db, keys, who.userId, factor, input, {
+      sessionId: who.sessionId,
+      purpose,
+    });
   } catch (error) {
     // Never judged (the clock read failed, say): not a guess to tell an
     // hour later (S-054d review). Best effort, as every drop.
@@ -1059,7 +1181,7 @@ export async function completeSecondStep(
     const who: Who = { userId, sessionId, source, signIn: true };
     const factor = await liveFactor(db, userId);
     if (factor?.state !== "active") return ENROLMENT_REQUIRED;
-    const checked = await checkCode(db, keys, who, factor, code);
+    const checked = await checkCode(db, keys, who, factor, code, "sign_in");
     if (!checked.ok) return checked;
     const proof = passedSecondStep(sessionId, userId, checked.pass);
     const done = await settled(db, checked, () =>
@@ -1093,6 +1215,55 @@ export async function completeSecondStep(
   }
 }
 
+/**
+ * Completes a sign-in **without a second step** on a desktop install
+ * (T-105a, D-216; John: "If installed as a desktop app don't require two
+ * factor authentication"): for the person whose session `token` is waiting
+ * for its second step, when the database carries the owner's desktop mark
+ * and the person has no two-step set-up in use. The session becomes full
+ * with a new token, as after a code. Refused as `code_required` on a server
+ * install, or when the person turned a second step on for themselves (then
+ * their code is asked for); the database refuses the pass in both cases
+ * too. Promotion's own refusals (`choose_organization` and the rest) as
+ * `completeSecondStep`.
+ */
+export async function completeDesktopSignIn(
+  db: Database,
+  token: unknown,
+  input: { readonly source: string; readonly organizationId?: OrganizationId },
+  options: SessionCallOptions = {},
+): Promise<
+  IssuedSession<FullSession> | NoSession | PromotionRefusal | SecondStepRefusal | SessionFailure
+> {
+  const call = safeOptions(options);
+  if (!hasOnly(input, ["source", "organizationId"])) return INVALID_REQUEST;
+  const source = sourceOf(input);
+  const organizationId = own(input, "organizationId");
+  if (source === undefined || (organizationId !== undefined && !isOrganizationId(organizationId))) {
+    return INVALID_REQUEST;
+  }
+  try {
+    const pending = await readPendingSession(db, token, call);
+    if (!pending.ok) return pending;
+    const { sessionId, userId } = pending.session;
+    if (!(await desktopWithoutCode(db, await liveFactor(db, userId)))) return CODE_REQUIRED;
+    const proof = passedSecondStep(sessionId, userId, DESKTOP_PASS);
+    const done = await promoteSession(
+      db,
+      token,
+      proof,
+      organizationId === undefined ? {} : { organizationId },
+      call,
+    );
+    // The database refused the pass (the mark went, or a set-up came into use).
+    if (!done.ok && done.code === "invalid_code") return CODE_REQUIRED;
+    if (done.ok) await markSignedIn(db, userId, source);
+    return done;
+  } catch (error) {
+    return failureFor(error, call);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Setting up at first sign-in
 
@@ -1111,6 +1282,12 @@ export interface EnrolmentOptions extends SessionCallOptions {
   readonly issuer?: string;
   /** After a system admin's reset: the token from the link sent to the person, on every start until a factor is confirmed. */
   readonly enrolmentToken?: string;
+  /**
+   * Whether email can be sent (T-104a, D-215): under the rule "email only",
+   * an authenticator may still be set up while mail isn't working, so the
+   * rule never leaves no method. Left out, mail is taken as not working.
+   */
+  readonly mailAvailable?: boolean;
 }
 
 /**
@@ -1132,8 +1309,9 @@ export async function startEnrolment(
   options: EnrolmentOptions = {},
 ): Promise<EnrolmentStart | NoSession | SecondStepRefusal | SessionFailure> {
   assertSecretKeyring(keys);
-  const call = safeOptions(options, ["issuer", "enrolmentToken"]);
+  const call = safeOptions(options, ["issuer", "enrolmentToken", "mailAvailable"]);
   const issuer = own(options, "issuer") ?? DEFAULT_TOTP_ISSUER;
+  const mailAvailable = own(options, "mailAvailable") === true;
   if (typeof issuer !== "string") throw new TypeError("issuer is text.");
   const enrolmentToken = own(options, "enrolmentToken");
   if (enrolmentToken !== undefined && typeof enrolmentToken !== "string") {
@@ -1145,6 +1323,7 @@ export async function startEnrolment(
     const pending = await readPendingSession(db, token, call);
     if (!pending.ok) return pending;
     const { sessionId, userId } = pending.session;
+    if (!(await methodAllowed(db, "authenticator", mailAvailable))) return METHOD_NOT_ALLOWED;
     // Everything that can refuse comes before the chain's 20,000 hashes
     // (second review, lower item 2), and again under the lock below.
     const refusal = await enrolmentRefusal(db, userId, sessionId, presented);
@@ -1197,6 +1376,283 @@ export async function startEnrolment(
     if (constraintOf(error) === "second_factors_new_token") return ENROLMENT_TOKEN_REQUIRED;
     // The session ended or the account changed between the read and the insert.
     if (secondStepGuardRefused(error)) return NO_SESSION;
+    return failureFor(error, call);
+  }
+}
+
+/**
+ * Whether the System settings' second-step rule lets a person set up
+ * `method` now (T-104a, D-215; core's `allowedSecondStepMethods`). Stored
+ * settings core no longer accepts allow both: a broken settings row must not
+ * lock everyone out of setting up.
+ */
+async function methodAllowed(
+  q: Queryable,
+  method: "authenticator" | "email",
+  mailAvailable: boolean,
+): Promise<boolean> {
+  const stored = await readSystemSettings(q);
+  const rule = stored.ok ? secondStepMethodsOf(stored.value.settings) : "either";
+  return allowedSecondStepMethods(rule, mailAvailable).includes(method);
+}
+
+// ---------------------------------------------------------------------------
+// Emailed codes (T-104a, D-215, 0264)
+
+/** The message an emailed code goes out in: the address, the code and how long it lasts. */
+export interface EmailCodeMessage {
+  /** The account's own address (the email factor's, which the database checked at set-up). */
+  readonly email: string;
+  /**
+   * The 6 digits. **Secret to the person** (D-068's rule): only in the
+   * message to their address, never in a log, a response or a screen.
+   */
+  readonly code: string;
+  /** When it stops working (core's ISO form): 10 minutes after it was made. */
+  readonly expiresAt: string;
+  /** What it is for: signing in, re-entering the password, new recovery codes, or a reset. */
+  readonly purpose: PassPurpose;
+}
+
+/** Sends an emailed code (T-104b makes it email). Rejects if it couldn't be sent. */
+export type EmailCodeDelivery = (message: EmailCodeMessage) => Promise<void>;
+
+/** What a send gives: where the code went (masked) and when it stops working. */
+export interface EmailCodeSent {
+  readonly ok: true;
+  /** The address as the code screen shows it ("j•••@example.org"). */
+  readonly sentTo: string;
+  /** When the code stops working (core's ISO form). */
+  readonly expiresAt: string;
+}
+
+/**
+ * Seconds before another code may be sent for this session (and person), by
+ * the limits 0264 holds: 30 seconds between two for one session and purpose, 5 a session
+ * and 10 a person in an hour. 0 when one may go now.
+ */
+async function emailCodeWait(q: Queryable, userId: UserId, use: CodeUse): Promise<number> {
+  const rows = await q.rows<{ wait: number }>(sql`
+    WITH mine AS (
+      SELECT created_at, purpose FROM public.second_step_email_codes
+      WHERE session_id = ${use.sessionId}::uuid
+        AND created_at > clock_timestamp() - interval '1 hour'
+    ), theirs AS (
+      SELECT created_at FROM public.second_step_email_codes
+      WHERE user_id = ${userId}::uuid AND created_at > clock_timestamp() - interval '1 hour'
+    )
+    SELECT ceil(greatest(0,
+      extract(epoch FROM (SELECT max(created_at) FROM mine WHERE purpose = ${use.purpose})
+        + make_interval(secs => ${EMAIL_CODE_RESEND_SECONDS}) - clock_timestamp()),
+      CASE WHEN (SELECT count(*) FROM mine) >= ${MAX_EMAIL_CODES_PER_SESSION_HOUR}
+           THEN extract(epoch FROM (SELECT created_at FROM mine ORDER BY created_at DESC
+                                    OFFSET ${MAX_EMAIL_CODES_PER_SESSION_HOUR - 1} LIMIT 1)
+                + interval '1 hour' - clock_timestamp()) ELSE 0 END,
+      CASE WHEN (SELECT count(*) FROM theirs) >= ${MAX_EMAIL_CODES_PER_PERSON_HOUR}
+           THEN extract(epoch FROM (SELECT created_at FROM theirs ORDER BY created_at DESC
+                                    OFFSET ${MAX_EMAIL_CODES_PER_PERSON_HOUR - 1} LIMIT 1)
+                + interval '1 hour' - clock_timestamp()) ELSE 0 END
+    ))::int AS wait`);
+  return rows[0]?.wait ?? 0;
+}
+
+/**
+ * Stores a new emailed code for `factorId`, for one session and purpose (the
+ * database stamps it, checks the factor, the session and the limits, and
+ * supersedes the session's older code for that purpose). The code is
+ * returned once, to be sent; only its salted hash is kept.
+ */
+async function storeEmailCode(
+  tx: Queryable,
+  userId: UserId,
+  factorId: string,
+  use: CodeUse,
+): Promise<{ readonly code: string; readonly expiresAt: string }> {
+  const code = newEmailCode();
+  const salt = randomBytes(16);
+  const rows = await tx.rows<{ expires_at: string }>(sql`
+    INSERT INTO public.second_step_email_codes
+      (id, user_id, factor_id, session_id, purpose, salt, code_hash, created_at, expires_at)
+    VALUES (${randomUUID()}::uuid, ${userId}::uuid, ${factorId}::uuid, ${use.sessionId}::uuid,
+            ${use.purpose}, ${salt}, ${emailCodeHash(salt, code)},
+            clock_timestamp(), clock_timestamp() + interval '10 minutes')
+    RETURNING to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      AS expires_at`);
+  return { code, expiresAt: rows[0]?.expires_at ?? "" };
+}
+
+/** A refusal by 0264's sending limits, as a wait. */
+function sendLimited(error: unknown): boolean {
+  const constraint = constraintOf(error);
+  return (
+    constraint === "second_step_email_codes_too_soon" ||
+    constraint === "second_step_email_codes_limit"
+  );
+}
+
+/** Sends a stored code after the commit, outside any transaction; whatever `deliver` throws is dropped unread. */
+async function sendEmailCode(
+  deliver: EmailCodeDelivery,
+  email: string,
+  stored: { readonly code: string; readonly expiresAt: string },
+  purpose: PassPurpose,
+): Promise<EmailCodeSent | SecondStepRefusal> {
+  try {
+    await deliver(
+      Object.freeze({ email, code: stored.code, expiresAt: stored.expiresAt, purpose }),
+    );
+  } catch {
+    return DELIVERY_FAILED;
+  }
+  return Object.freeze({ ok: true, sentTo: maskEmailAddress(email), expiresAt: stored.expiresAt });
+}
+
+/**
+ * Starts setting up two-step sign-in by emailed code (T-104a, D-215) for the
+ * person whose session `token` is waiting for its second step and who has
+ * no factor in use: a pending factor of kind `email` for the account's own
+ * address, and a first code sent there with `deliver`. `confirmEnrolment`
+ * with that code finishes it (10 recovery codes, a full session), exactly as
+ * for an authenticator. Refused as `method_not_allowed` when the System
+ * settings' rule doesn't allow emailed codes, and as `startEnrolment` is
+ * (`already_enrolled`, `too_many_attempts`, `enrolment_token_required` after
+ * a reset); `throttled` within the sending limits; `delivery_failed` if the
+ * message couldn't go (start again to send another).
+ */
+export async function startEmailEnrolment(
+  db: Database,
+  token: unknown,
+  deliver: EmailCodeDelivery,
+  options: Omit<EnrolmentOptions, "issuer" | "mailAvailable"> = {},
+): Promise<EmailCodeSent | NoSession | SecondStepRefusal | SessionFailure> {
+  if (typeof deliver !== "function") throw new TypeError("deliver is a function.");
+  const call = safeOptions(options, ["enrolmentToken"]);
+  const enrolmentToken = own(options, "enrolmentToken");
+  if (enrolmentToken !== undefined && typeof enrolmentToken !== "string") {
+    throw new TypeError("enrolmentToken is text.");
+  }
+  const presented =
+    typeof enrolmentToken === "string" && enrolmentToken.length <= 100 ? enrolmentToken : null;
+  try {
+    const pending = await readPendingSession(db, token, call);
+    if (!pending.ok) return pending;
+    const { sessionId, userId } = pending.session;
+    if (!(await methodAllowed(db, "email", true))) return METHOD_NOT_ALLOWED;
+    const refusal = await enrolmentRefusal(db, userId, sessionId, presented);
+    if (refusal !== undefined) return refusal;
+    const wait = await emailCodeWait(db, userId, { sessionId, purpose: "sign_in" });
+    if (wait > 0) return { ...throttled(wait), message: SENDS_WAIT_MESSAGE };
+    const made = await inTransaction(db, async (tx) => {
+      // One set-up at a time per person (as startEnrolment).
+      const users = await tx.rows<{ email: string }>(sql`
+        SELECT email FROM public.users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`);
+      const email = users[0]?.email;
+      if (email === undefined) return NO_SESSION;
+      const again = await enrolmentRefusal(tx, userId, sessionId, presented);
+      if (again !== undefined) return again;
+      if (presented !== null && (await tokenRequired(tx, userId))) {
+        await tx.execute(sql`
+          UPDATE public.second_step_enrolment_tokens
+          SET presented = ${presented}
+          WHERE user_id = ${userId}::uuid
+            AND token_hash = sha256(convert_to(${presented}, 'UTF8'))`);
+      }
+      await tx.execute(sql`
+        UPDATE public.second_factors SET state = 'revoked'
+        WHERE user_id = ${userId}::uuid AND state = 'pending'`);
+      const factorId = randomUUID();
+      await tx.execute(sql`
+        INSERT INTO public.second_factors
+          (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation,
+           chain_length, last_step, enrol_session_id, created_at, email)
+        VALUES (${factorId}::uuid, ${userId}::uuid, 'email', 'pending', NULL, NULL, 0,
+                1, -1, ${sessionId}::uuid, clock_timestamp(), ${email})`);
+      const stored = await storeEmailCode(tx, userId, factorId, {
+        sessionId,
+        purpose: "sign_in",
+      });
+      return { email, stored };
+    });
+    if (!("stored" in made)) return made;
+    return await sendEmailCode(deliver, made.email, made.stored, "sign_in");
+  } catch (error) {
+    if (constraintOf(error) === "second_factors_new_token") return ENROLMENT_TOKEN_REQUIRED;
+    if (sendLimited(error)) return { ...throttled(30), message: SENDS_WAIT_MESSAGE };
+    if (secondStepGuardRefused(error) || constraintOf(error)?.startsWith("second_")) {
+      return NO_SESSION;
+    }
+    return failureFor(error, call);
+  }
+}
+
+/**
+ * Sends a new emailed code (T-104a, D-215) to the person whose session
+ * `token` is, for `purpose`: `sign_in` from a session waiting for its second
+ * step (their email factor in use, or the one this session is setting up),
+ * otherwise from their full session (`reauth`, `recovery_codes`, or
+ * `admin_reset` for a system admin's own code). It replaces the session's
+ * earlier code for that purpose. Refused as `not_by_email` for someone with
+ * an authenticator (nothing is sent), `enrolment_required` before any
+ * set-up, `throttled` within the limits (30 seconds between two, 5 a session
+ * and 10 a person in an hour), and `delivery_failed` if it couldn't go.
+ */
+export async function sendSecondStepCode(
+  db: Database,
+  token: unknown,
+  purpose: unknown,
+  deliver: EmailCodeDelivery,
+  options: SessionCallOptions = {},
+): Promise<EmailCodeSent | NoSession | SecondStepRefusal | SessionFailure> {
+  if (typeof deliver !== "function") throw new TypeError("deliver is a function.");
+  const call = safeOptions(options);
+  if (
+    purpose !== "sign_in" &&
+    purpose !== "reauth" &&
+    purpose !== "recovery_codes" &&
+    purpose !== "admin_reset"
+  ) {
+    return INVALID_REQUEST;
+  }
+  try {
+    let userId: UserId;
+    let sessionId: SessionId;
+    if (purpose === "sign_in") {
+      const pending = await readPendingSession(db, token, call);
+      if (!pending.ok) return pending;
+      ({ userId, sessionId } = pending.session);
+    } else {
+      const current = await resolveSession(db, token, call);
+      if (!current.ok) return current;
+      ({ userId, sessionId } = current.session);
+      // A reset's code only for a system manager (the database holds it too).
+      if (purpose === "admin_reset" && !current.session.systemAdmin) return INVALID_REQUEST;
+    }
+    const factor = await liveFactor(db, userId);
+    if (factor === undefined) return ENROLMENT_REQUIRED;
+    if (factor.kind !== "email" || factor.email === null) return NOT_BY_EMAIL;
+    if (
+      factor.state === "pending" &&
+      (purpose !== "sign_in" || factor.enrol_session_id !== sessionId)
+    ) {
+      return ENROLMENT_REQUIRED;
+    }
+    const wait = await emailCodeWait(db, userId, { sessionId, purpose });
+    if (wait > 0) return { ...throttled(wait), message: SENDS_WAIT_MESSAGE };
+    const email = factor.email;
+    const stored = await inTransaction(db, (tx) =>
+      storeEmailCode(tx, userId, factor.id, { sessionId, purpose }),
+    );
+    return await sendEmailCode(deliver, email, stored, purpose);
+  } catch (error) {
+    if (sendLimited(error)) return { ...throttled(30), message: SENDS_WAIT_MESSAGE };
+    // The session ended, or the factor was reset, between the read and the insert.
+    if (
+      constraintOf(error) === "second_step_email_codes_session" ||
+      constraintOf(error) === "second_step_email_codes_factor" ||
+      constraintOf(error) === "second_step_email_codes_new"
+    ) {
+      return NO_SESSION;
+    }
     return failureFor(error, call);
   }
 }
@@ -1302,7 +1758,7 @@ export async function confirmEnrolment(
     const factor = await liveFactor(db, userId);
     if (factor?.state === "active") return ALREADY_ENROLLED;
     if (factor?.enrol_session_id !== sessionId) return ENROLMENT_REQUIRED;
-    const checked = await checkCode(db, keys, who, factor, code);
+    const checked = await checkCode(db, keys, who, factor, code, "sign_in");
     if (!checked.ok) return checked;
     const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, () => newRecoveryCode());
     const proof = passedSecondStep(sessionId, userId, checked.pass, (tx) =>
@@ -1373,7 +1829,7 @@ class RollBack extends Error {
 async function withPass<T>(
   db: Database,
   who: Who,
-  checked: { readonly pass: PassMaterial } & Counted,
+  checked: ({ readonly pass: PassMaterial } & Counted) | { readonly pass: typeof DESKTOP_PASS },
   pass: {
     readonly sessionId: SessionId;
     readonly purpose: "reauth" | "recovery_codes" | "admin_reset";
@@ -1397,12 +1853,34 @@ async function withPass<T>(
       );
       return then(tx, passId);
     });
-    await clearCodeAttempts(db, checked);
+    if ("keys" in checked) await clearCodeAttempts(db, checked);
     return result;
   } catch (error) {
-    if (secondStepGuardRefused(error)) return lostRace(db, checked);
+    if (secondStepGuardRefused(error)) {
+      // No code was counted for a desktop pass: the database refused it
+      // (not a desktop install, or a set-up came into use meanwhile).
+      return "keys" in checked ? lostRace(db, checked) : CODE_REQUIRED;
+    }
     throw error;
   }
+}
+
+/**
+ * Whether this database is a desktop install's (T-105a, D-216): the owner's
+ * mark that `npm run desktop:database` makes. On it, someone with no
+ * two-step set-up in use signs in, and re-enters the password, without a
+ * code.
+ */
+export async function desktopInstall(db: Queryable): Promise<boolean> {
+  const rows = await db.rows<{ marked: boolean }>(
+    sql`SELECT public.desktop_install_marked() AS marked`,
+  );
+  return rows[0]?.marked === true;
+}
+
+/** Whether a code may be left out here: a desktop install, and no set-up in use. */
+async function desktopWithoutCode(db: Queryable, factor: FactorRow | undefined): Promise<boolean> {
+  return factor?.state !== "active" && (await desktopInstall(db));
 }
 
 /**
@@ -1455,9 +1933,13 @@ export async function reauthenticate(
   if (!hasOnly(input, ["password", "source", "code", "recoveryCode"])) return NO_SESSION;
   const code = codeInput(input);
   const source = sourceOf(input);
-  if (code === undefined || source === undefined) return INVALID_REQUEST;
+  // No code at all: the desktop's password-only re-entry (T-105a), checked below.
+  const noCode = own(input, "code") === undefined && own(input, "recoveryCode") === undefined;
+  if ((code === undefined && !noCode) || source === undefined) return INVALID_REQUEST;
   const newToken = newSessionToken();
   try {
+    // Off the desktop, no code is a malformed request, as before T-105a.
+    if (noCode && !(await desktopInstall(db))) return INVALID_REQUEST;
     const current = await resolveSession(db, token, call);
     if (!current.ok) return current;
     const { userId, sessionId, organizationId } = current.session;
@@ -1478,10 +1960,16 @@ export async function reauthenticate(
     const verified = out.verified;
     if (checkedPassword.userId !== userId || verified === undefined) return NO_SESSION;
     const factor = await liveFactor(db, userId);
-    if (factor?.state !== "active") return ENROLMENT_REQUIRED;
+    let checked: Checked | { readonly ok: true; readonly pass: typeof DESKTOP_PASS };
     const who: Who = { userId, sessionId, source };
-    const checked = await checkCode(db, keys, who, factor, code);
-    if (!checked.ok) return checked;
+    if (code === undefined) {
+      if (!(await desktopWithoutCode(db, factor))) return CODE_REQUIRED;
+      checked = { ok: true, pass: DESKTOP_PASS };
+    } else {
+      if (factor?.state !== "active") return ENROLMENT_REQUIRED;
+      checked = await checkCode(db, keys, who, factor, code, "reauth");
+      if (!checked.ok) return checked;
+    }
     try {
       return await withPass(
         db,
@@ -1555,7 +2043,7 @@ export async function regenerateRecoveryCodes(
     const factor = await liveFactor(db, userId);
     if (factor?.state !== "active") return ENROLMENT_REQUIRED;
     const who: Who = { userId, sessionId, source };
-    const checked = await checkCode(db, keys, who, factor, code);
+    const checked = await checkCode(db, keys, who, factor, code, "recovery_codes");
     if (!checked.ok) return checked;
     const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, () => newRecoveryCode());
     return await withPass(
@@ -1578,11 +2066,13 @@ export async function regenerateRecoveryCodes(
 export interface SecondFactorStatus {
   readonly ok: true;
   readonly enrolled: boolean;
+  /** How: an authenticator app or emailed codes (T-104a); `null` when not set up. */
+  readonly method: "authenticator" | "email" | null;
   /** When it was set up (core's ISO form), if it is. */
   readonly enrolledAt: string | null;
   /** Unused codes of the current set. */
   readonly recoveryCodesLeft: number;
-  /** TOTP passes left before the authenticator must be set up again (warn when low). */
+  /** TOTP passes left before the authenticator must be set up again (warn when low); 0 for emailed codes. */
   readonly totpPassesLeft: number;
 }
 
@@ -1596,8 +2086,14 @@ export async function secondFactorStatus(
   try {
     const current = await resolveSession(db, token, call);
     if (!current.ok) return current;
-    const rows = await db.rows<{ enrolled_at: string | null; left: number; passes: number }>(sql`
+    const rows = await db.rows<{
+      enrolled_at: string | null;
+      kind: "totp" | "email";
+      left: number;
+      passes: number;
+    }>(sql`
       SELECT to_char(f.confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS enrolled_at,
+             f.kind,
              (SELECT count(*)::int FROM public.second_step_recovery_codes c
               WHERE c.factor_id = f.id AND c.used_at IS NULL AND c.superseded_at IS NULL) AS left,
              (f.chain_length - f.ratchet_generation)::int AS passes
@@ -1607,9 +2103,10 @@ export async function secondFactorStatus(
     return Object.freeze({
       ok: true,
       enrolled: row !== undefined,
+      method: row === undefined ? null : row.kind === "email" ? "email" : "authenticator",
       enrolledAt: row?.enrolled_at ?? null,
       recoveryCodesLeft: row?.left ?? 0,
-      totpPassesLeft: row?.passes ?? 0,
+      totpPassesLeft: row?.kind === "totp" ? row.passes : 0,
     });
   } catch (error) {
     return failureFor(error, call);
@@ -1681,7 +2178,9 @@ export async function resetSecondFactor(
   }
   const code = codeInput(input);
   const source = sourceOf(input);
-  if (code === undefined || source === undefined) {
+  // No code at all: a system manager without a set-up on a desktop install (T-105a).
+  const noCode = own(input, "code") === undefined && own(input, "recoveryCode") === undefined;
+  if ((code === undefined && !noCode) || source === undefined) {
     return refused(INVALID_REQUEST.code, INVALID_REQUEST.message);
   }
   const hash = tokenHash(adminToken);
@@ -1715,12 +2214,33 @@ export async function resetSecondFactor(
       return refused("unknown_user", "There is no such user.");
     }
     const factor = await liveFactor(db, admin.user_id);
-    if (factor?.state !== "active") {
-      return refused(ENROLMENT_REQUIRED.code, ENROLMENT_REQUIRED.message);
-    }
     const who: Who = { userId: admin.user_id, sessionId: admin.id, source };
-    const checked = await checkCode(db, keys, who, factor, code);
-    if (!checked.ok) return refused(checked.code, checked.message);
+    let checked: Checked | { readonly ok: true; readonly pass: typeof DESKTOP_PASS };
+    if (code === undefined) {
+      if (!(await desktopWithoutCode(db, factor))) {
+        return refused(CODE_REQUIRED.code, CODE_REQUIRED.message);
+      }
+      checked = { ok: true, pass: DESKTOP_PASS };
+    } else {
+      if (factor?.state !== "active") {
+        return refused(ENROLMENT_REQUIRED.code, ENROLMENT_REQUIRED.message);
+      }
+      // T-104a's review (D-215): an emailed code never resets someone's
+      // authenticator; the database refuses that pass too.
+      if (factor.kind === "email" && code.kind === "totp") {
+        const theirs = await db.rows(sql`
+          SELECT 1 FROM public.second_factors
+          WHERE user_id = ${targetUserId}::uuid AND kind = 'totp' AND state <> 'revoked'`);
+        if (theirs.length > 0) {
+          return refused(
+            "not_permitted",
+            "Resetting someone's authenticator app needs your own authenticator app or a recovery code. Ask a system manager who uses an authenticator, or use one of your recovery codes.",
+          );
+        }
+      }
+      checked = await checkCode(db, keys, who, factor, code, "admin_reset");
+      if (!checked.ok) return refused(checked.code, checked.message);
+    }
     const enrolmentToken = randomBytes(32).toString("base64url");
     const done = await withPass(
       db,
@@ -1815,7 +2335,7 @@ export async function resealSecondFactorSecrets(
   assertSecretKeyring(keys);
   const rows = await db.rows<{ id: string; user_id: UserId; secret_box: Buffer }>(sql`
     SELECT id::text AS id, user_id::text AS user_id, secret_box
-    FROM public.second_factors WHERE state <> 'revoked' ORDER BY id`);
+    FROM public.second_factors WHERE state <> 'revoked' AND kind = 'totp' ORDER BY id`);
   let resealed = 0;
   let unreadable = 0;
   for (const row of rows) {

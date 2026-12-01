@@ -46,6 +46,7 @@ import {
   grantWriterRole,
   identityGrantHint,
   isDatabaseFailure,
+  markDesktopInstall,
   migrate,
   openDatabase,
   runSetupCli,
@@ -571,6 +572,10 @@ async function firstSetup(
     // grants and the reader's are expected (S-102); anyone else's are not.
     { identityGrant: false, roles },
   );
+  // A desktop install's database (T-105b, D-216): two-step sign-in is
+  // optional here. Only the owner can make this mark; setup and a server
+  // install never do. After setup, whose check wants the tables empty.
+  if (code === 0 && (await markDesktop(ownerUrl, err)) === undefined) return 1;
   out("");
   out(
     code === 0
@@ -620,6 +625,14 @@ async function resume(
     await owner.close();
   }
   if (state === "set_up") {
+    // A desktop database made before T-105b: it gets the mark now (D-216).
+    const marked = await markDesktop(ownerAddress, err);
+    if (marked === undefined) return 1;
+    if (marked) {
+      out(
+        "Two-step sign-in is now optional on this computer: people who haven't set it up sign in with their password alone. Anyone who set it up keeps using it until they turn it off.",
+      );
+    }
     out(ALREADY_SET_UP);
     return 0;
   }
@@ -635,6 +648,33 @@ async function resume(
   }
   out("Oculus's database is made, but the first-time setup wasn't finished.");
   return firstSetup(ownerAddress, env, ask, out, err, finished, roles);
+}
+
+/**
+ * Marks the database desktop.json names as a desktop install's (T-105b,
+ * D-216), as its owner: true if the mark is new, false if it was there,
+ * undefined (said) if the database couldn't be reached.
+ */
+async function markDesktop(ownerAddress: string, err: Line): Promise<boolean | undefined> {
+  let owner: Database;
+  try {
+    owner = openDatabase(ownerAddress, { applicationName: "oculus-desktop-database", max: 1 });
+  } catch {
+    err('"ownerDatabaseUrl" in desktop.json is not a usable postgresql:// address.');
+    return undefined;
+  }
+  try {
+    return await markDesktopInstall(owner);
+  } catch (error) {
+    err(
+      isDatabaseFailure(error)
+        ? "Can't reach Oculus's database. Check that PostgreSQL is running and that your pgpass file still has the oculus_owner line."
+        : `Marking Oculus's database as this computer's failed: ${error instanceof Error ? error.message : "unknown error"}.`,
+    );
+    return undefined;
+  } finally {
+    await owner.close();
+  }
 }
 
 /**

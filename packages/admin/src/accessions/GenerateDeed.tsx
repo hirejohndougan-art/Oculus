@@ -9,7 +9,8 @@
  *   once, to copy or open on a tablet) or download the paper form
  *   (`GET /api/deed-templates/:id/pdf?accessionId=`: the approved version,
  *   with the donor's name, the day received and the materials; never
- *   contact details). Nothing here makes a template public: only an
+ *   contact details), with a warning first when its font leaves letters
+ *   out (S-123, `/pdf/check`). Nothing here makes a template public: only an
  *   approved template is offered, and a link opens only on a site that
  *   offers it.
  * - **Mark the deed** (`MarkThisDeed`): sent, or signed on a day (today
@@ -19,7 +20,7 @@
  *   (T-066c). A save that holds published records back offers to withdraw
  *   them (HeldBack.tsx).
  */
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { Button, Note } from "../components/ui";
@@ -47,6 +48,43 @@ import {
 /** Where the paper form of `templateId`, filled from `accessionId`, downloads from. */
 export function paperFormUrl(templateId: string, accessionId: string): string {
   return `/api/deed-templates/${encodeURIComponent(templateId)}/pdf?accessionId=${encodeURIComponent(accessionId)}`;
+}
+
+/** Where the screen asks whether that paper form is faithful (S-123). */
+export function paperCheckUrl(templateId: string, accessionId: string): string {
+  return `/api/deed-templates/${encodeURIComponent(templateId)}/pdf/check?accessionId=${encodeURIComponent(accessionId)}`;
+}
+
+/** `GET /api/deed-templates/:id/pdf/check`'s answer. */
+export interface PaperCheck {
+  readonly pages: number;
+  readonly replaced: number;
+  readonly unprintable: readonly string[];
+  readonly font: string;
+}
+
+/** A character for people: itself in quotes and its code point (some are invisible). */
+export function characterText(char: string): string {
+  const code = char.codePointAt(0) ?? 0;
+  return `“${char}” (U+${code.toString(16).toUpperCase().padStart(4, "0")})`;
+}
+
+/** The warning when the paper form leaves letters out (S-123), else nothing. */
+export function PaperWarning(props: { readonly check: PaperCheck }) {
+  const { replaced, unprintable, font } = props.check;
+  if (replaced <= 0) return null;
+  const fontName = font === "standard" ? "Helvetica" : font;
+  const listed = unprintable.map(characterText).join(", ");
+  // The server lists at most 20: at 20 there may be more it didn't name.
+  const more = unprintable.length >= 20 ? " (the first 20 found)" : "";
+  return (
+    <Note tone="amber">
+      This paper form isn&apos;t faithful: its font ({fontName}) can&apos;t print{" "}
+      {replaced === 1 ? "1 character" : `${String(replaced)} characters`}, which show as “?”:{" "}
+      {listed}
+      {more}. Write them in by hand before it is signed, or send a donor link instead.
+    </Note>
+  );
 }
 
 /** Today in the browser's own calendar, `YYYY-MM-DD`. */
@@ -79,6 +117,12 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
     ? templateId
     : (approved[0]?.id ?? "");
   const chosenSite = sites.some((s) => s.siteId === siteId) ? siteId : (sites[0]?.siteId ?? "");
+  // Whether the paper form prints every letter (S-123): asked before the download.
+  const check = useQuery({
+    queryKey: ["deed-templates", chosenTemplate, "paper-check", a.id],
+    queryFn: () => api<PaperCheck>(paperCheckUrl(chosenTemplate, a.id)),
+    enabled: chosenTemplate !== "",
+  });
 
   async function makeLink() {
     if (busy) return;
@@ -156,6 +200,13 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
               </select>
             </label>
           </div>
+          {check.data === undefined ? null : <PaperWarning check={check.data} />}
+          {check.isError ? (
+            <Note tone="blue">
+              Oculus couldn&apos;t check whether this paper form prints every letter. Look over the
+              downloaded form before it is signed.
+            </Note>
+          ) : null}
           <div className={styles.actions}>
             <a className={records.downloadLink} href={paperFormUrl(chosenTemplate, a.id)} download>
               Download the paper form (PDF)
@@ -277,7 +328,12 @@ export function MarkThisDeed(props: { readonly view: AccessionView }) {
   const queries = useQueryClient();
   const titleId = useId();
   const dayId = useId();
+  const helpId = useId();
+  const errorId = useId();
   const a = props.view.accession;
+  // Said after a save, outside the panel that a save can take away (with the focused button).
+  const [done, setDone] = useState<string>();
+  const doneRef = useRef<HTMLParagraphElement>(null);
   const [signedOn, setSignedOn] = useState(() => localToday());
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -291,6 +347,7 @@ export function MarkThisDeed(props: { readonly view: AccessionView }) {
     if (busy) return;
     setBusy(true);
     setProblem(undefined);
+    setDone(undefined);
     try {
       const saved = await updateAccession(
         a.id,
@@ -301,6 +358,11 @@ export function MarkThisDeed(props: { readonly view: AccessionView }) {
         saved.nowHeld.length > 0
           ? { key: (now?.key ?? 0) + 1, ids: saved.nowHeld, links: saved.accession.records }
           : undefined,
+      );
+      setDone(
+        status === "signed"
+          ? `Marked as signed${signedOn === "" ? "" : ` on ${signedOn}`}.`
+          : "Marked as sent.",
       );
       await queries.invalidateQueries({ queryKey: accessionKey(a.id) });
       await queries.invalidateQueries({ queryKey: deedHistoryKey(a.id) });
@@ -313,10 +375,18 @@ export function MarkThisDeed(props: { readonly view: AccessionView }) {
     }
   }
 
+  // The button pressed may be gone after the save: focus goes to what was said.
+  useEffect(() => {
+    if (done !== undefined) doneRef.current?.focus();
+  }, [done]);
+
   const today = localToday();
   const badDay = signedOn !== "" && (!/^\d{4}-\d{2}-\d{2}$/.test(signedOn) || signedOn > today);
   return (
     <>
+      <p ref={doneRef} tabIndex={-1} role="status" className={styles.help}>
+        {done ?? ""}
+      </p>
       {held === undefined ? null : (
         <HeldBack key={held.key} recordIds={held.ids} links={held.links} />
       )}
@@ -344,14 +414,15 @@ export function MarkThisDeed(props: { readonly view: AccessionView }) {
                 max={today}
                 value={signedOn}
                 aria-invalid={badDay}
+                aria-describedby={badDay ? `${errorId} ${helpId}` : helpId}
                 onChange={(event) => {
                   setSignedOn(event.target.value);
                 }}
               />
-              <span className={styles.help}>
-                The day the donor signed. Leave it empty if you don&apos;t know.
-              </span>
             </label>
+            <span className={styles.help} id={helpId}>
+              The day the donor signed. Leave it empty if you don&apos;t know.
+            </span>
           </div>
           <div className={styles.actions}>
             <Button
@@ -362,7 +433,13 @@ export function MarkThisDeed(props: { readonly view: AccessionView }) {
               Mark as signed
             </Button>
           </div>
-          {badDay ? <Note tone="amber">The signing day can&apos;t be after today.</Note> : null}
+          {badDay ? (
+            <div id={errorId}>
+              <Note tone="amber" alert>
+                The signing day can&apos;t be after today.
+              </Note>
+            </div>
+          ) : null}
           {problem === undefined ? null : (
             <Note tone="amber" alert>
               {problem}

@@ -49,6 +49,7 @@
  */
 import { isIP } from "node:net";
 import {
+  allowedSecondStepMethods,
   checkCsrfToken,
   clientLabel,
   csrfTokenFor,
@@ -63,6 +64,7 @@ import {
   acceptInvitation,
   acceptInvitationForUser,
   beginSession,
+  completeDesktopSignIn,
   completePasswordReset,
   completeSecondStep,
   confirmEnrolment,
@@ -79,11 +81,14 @@ import {
   removeSitePassword,
   requestPasswordReset,
   resolveSession,
+  sendSecondStepCode,
   setSitePassword,
+  startEmailEnrolment,
   startEnrolment,
   switchOrganization,
   unlockSite,
   type Database,
+  type EmailCodeDelivery,
   type FullSession,
   type PasswordChangedDelivery,
   type PasswordResetDelivery,
@@ -123,6 +128,13 @@ export interface SignInApiOptions {
    */
   readonly desktopOpensPublicSites?: boolean;
   /**
+   * Started by the desktop launcher (T-105b, D-216): on a database with the
+   * owner's desktop mark, someone with no two-step set-up signs in with the
+   * password alone (`POST /api/sign-in/desktop`). Never set by `npm run
+   * admin`; the database refuses it without the mark anyway.
+   */
+  readonly desktop?: boolean;
+  /**
    * Sends a password reset link (T-040 makes the email; D-078's rules:
    * honour the signal, never log or keep the token). Required: the startup
    * (admin-server.ts) refuses to start in production without one.
@@ -144,6 +156,18 @@ export interface SignInApiOptions {
   readonly warnSharedAddress?: boolean;
   /** Shown as the issuer in the authenticator app ("Oculus" by default). */
   readonly issuer?: string;
+  /**
+   * Sends an emailed two-step code (T-104b, D-215; the mailer's
+   * `deliverTwoStepCode`). Without it, or without `mailAvailable`, nobody can
+   * choose emailed codes and none are sent.
+   */
+  readonly deliverTwoStepCode?: EmailCodeDelivery;
+  /**
+   * Whether email really goes out (SMTP is set up; not the development
+   * sender, which only logs). Emailed codes need it (D-215): while it is
+   * false, an authenticator stands in even under "emailed code only".
+   */
+  readonly mailAvailable?: boolean;
   /** Requests per minute per client address or session (rate-limit.ts). */
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
   /** The limiter's and the warning's clock (tests). */
@@ -248,6 +272,13 @@ const SECOND_STEP_ANSWERS: Readonly<Record<string, readonly [number, string]>> =
   not_permitted: [403, "not_permitted"],
   same_organization: [409, "same_organization"],
   reauthentication_required: [403, "reauthentication_required"],
+  // T-104b (D-215): the rule leaves that method out; someone with an
+  // authenticator asked for an emailed code; the code couldn't be sent.
+  method_not_allowed: [409, "method_not_allowed"],
+  not_by_email: [409, "not_by_email"],
+  // T-105b (D-216): a code is needed (not a desktop install, or a set-up in use).
+  code_required: [409, "code_required"],
+  delivery_failed: [503, "mail_failed"],
   retry: [503, "retry"],
   timeout: [503, "timeout"],
   database_unavailable: [503, "unavailable"],
@@ -364,6 +395,15 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
   ) {
     throw new TypeError("deliverPasswordChanged is a function.");
   }
+  if (
+    options.deliverTwoStepCode !== undefined &&
+    typeof options.deliverTwoStepCode !== "function"
+  ) {
+    throw new TypeError("deliverTwoStepCode is a function.");
+  }
+  // Emailed codes only when a sender exists and mail really goes out.
+  const deliverCode = options.mailAvailable === true ? options.deliverTwoStepCode : undefined;
+  const mailAvailable = deliverCode !== undefined;
   const log = options.log ?? defaultLog;
   const publicOrigins = options.publicOrigins ?? new Map<string, string>();
   const clock = options.clock ?? Date.now;
@@ -499,6 +539,28 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     throw fixedAnswer(refusal.code);
   }
 
+  /**
+   * How the code comes and which methods set-up may offer (T-104b, D-215):
+   * the method of a set-up in use (with the masked address for email), and
+   * the rule's methods given whether mail goes out, never empty.
+   */
+  function twoStepView(state: {
+    readonly next: "code" | "set_up";
+    readonly method: "authenticator" | "email" | null;
+    readonly sentTo: string | null;
+    readonly rule: "authenticator" | "email" | "either";
+    readonly desktop: boolean;
+  }) {
+    return {
+      // T-105b (D-216): the desktop launcher signs in without a code someone
+      // with no set-up, on a database with the owner's mark.
+      next: options.desktop === true && state.desktop ? ("desktop" as const) : state.next,
+      method: state.method,
+      sentTo: state.sentTo,
+      methods: allowedSecondStepMethods(state.rule, mailAvailable),
+    };
+  }
+
   const routes: OculusRoute[] = [
     {
       method: "POST",
@@ -543,8 +605,8 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         if (!state.ok) throw fixedAnswer(state.code);
         return {
           expiresAt: state.expiresAt,
-          next: state.next,
           setUpLinkRequired: state.enrolmentTokenRequired,
+          ...twoStepView(state),
           csrfToken: csrfTokenFor(started.token) ?? null,
         };
       },
@@ -559,8 +621,8 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         if (!state.ok) throw fixedAnswer(state.code);
         return {
           expiresAt: state.expiresAt,
-          next: state.next,
           setUpLinkRequired: state.enrolmentTokenRequired,
+          ...twoStepView(state),
           csrfToken: csrfTokenFor(token) ?? null,
         };
       },
@@ -601,10 +663,23 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       handler: async (request, reply) => {
         const source = sourceOf(request);
         const token = cookieToken(request, true);
-        const body = textBody(request, ["setUpLink"]);
+        const body = textBody(request, ["setUpLink", "method"]);
         limitAddress(source);
+        const method = body.method ?? "authenticator";
+        if (method !== "authenticator" && method !== "email") throw new Refusal(400, "bad_body");
+        if (method === "email") {
+          // T-104b (D-215): a first code to the account's own address.
+          if (deliverCode === undefined) throw fixedAnswer("method_not_allowed");
+          const sent = await startEmailEnrolment(db, token, deliverCode, {
+            onError: onError("startEmailEnrolment"),
+            ...(body.setUpLink === undefined ? {} : { enrolmentToken: body.setUpLink }),
+          });
+          if (!sent.ok) return secondStepRefusal(reply, token, sent);
+          return { method: "email", sentTo: sent.sentTo, expiresAt: sent.expiresAt };
+        }
         const started = await startEnrolment(db, keys, token, {
           onError: onError("startEnrolment"),
+          mailAvailable,
           ...(options.issuer === undefined ? {} : { issuer: options.issuer }),
           ...(body.setUpLink === undefined ? {} : { enrolmentToken: body.setUpLink }),
         });
@@ -638,6 +713,70 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         if (!done.ok) return secondStepRefusal(reply, token, done);
         // The recovery codes are shown once, here, and stored only hashed.
         return { ...signedIn(reply, done.token, done.session), recoveryCodes: done.recoveryCodes };
+      },
+    },
+    {
+      // T-105b (D-216): signing in without a second step, from the desktop
+      // launcher only, for someone with no set-up, on a database carrying
+      // the owner's desktop mark (the database checks both again).
+      method: "POST",
+      path: "/api/sign-in/desktop",
+      credentials: true,
+      handler: async (request, reply) => {
+        const source = sourceOf(request);
+        if (options.desktop !== true) throw new Refusal(404, "not_found");
+        const token = cookieToken(request, true);
+        const body = textBody(request, ["organizationId"]);
+        limitAddress(source);
+        const organizationId = organizationOf(body.organizationId);
+        const done = await completeDesktopSignIn(
+          db,
+          token,
+          { source, ...(organizationId === undefined ? {} : { organizationId }) },
+          { onError: onError("completeDesktopSignIn") },
+        );
+        if (done.ok) return signedIn(reply, done.token, done.session);
+        return secondStepRefusal(reply, token, done);
+      },
+    },
+    {
+      // T-104b (D-215): a new emailed code for the sign-in waiting for its
+      // second step (30 seconds apart, 5 a sign-in, 10 a person an hour).
+      method: "POST",
+      path: "/api/sign-in/send-code",
+      credentials: true,
+      handler: async (request, reply) => {
+        const source = sourceOf(request);
+        const token = cookieToken(request, true);
+        textBody(request, []);
+        limitAddress(source);
+        if (deliverCode === undefined) throw fixedAnswer("method_not_allowed");
+        const sent = await sendSecondStepCode(db, token, "sign_in", deliverCode, {
+          onError: onError("sendSecondStepCode"),
+        });
+        if (!sent.ok) return secondStepRefusal(reply, token, sent);
+        return { sentTo: sent.sentTo, expiresAt: sent.expiresAt };
+      },
+    },
+    {
+      // T-104b (D-215): an emailed code for a signed-in person's own change:
+      // re-entering the password (`reauth`), new recovery codes, or a system
+      // manager's reset of someone's two-step sign-in (`admin_reset`).
+      method: "POST",
+      path: "/api/two-step/send-code",
+      handler: async (request, reply) => {
+        const { token } = await fullSessionOf(request, true);
+        const body = textBody(request, ["purpose"]);
+        const purpose = body.purpose;
+        if (purpose !== "reauth" && purpose !== "recovery_codes" && purpose !== "admin_reset") {
+          throw new Refusal(400, "bad_body");
+        }
+        if (deliverCode === undefined) throw fixedAnswer("method_not_allowed");
+        const sent = await sendSecondStepCode(db, token, purpose, deliverCode, {
+          onError: onError("sendSecondStepCode"),
+        });
+        if (!sent.ok) return secondStepRefusal(reply, token, sent);
+        return { sentTo: sent.sentTo, expiresAt: sent.expiresAt };
       },
     },
     {
@@ -680,9 +819,14 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const source = sourceOf(request);
         const { token } = await fullSessionOf(request, true);
         const body = textBody(request, ["password", "code", "recoveryCode"]);
+        // No code at all only from the desktop launcher (T-105b, D-216); the
+        // database still asks for one unless this is a desktop install and
+        // the person has no set-up.
+        const noCode = body.code === undefined && body.recoveryCode === undefined;
         if (
           body.password === undefined ||
-          (body.code === undefined) === (body.recoveryCode === undefined)
+          (body.code !== undefined && body.recoveryCode !== undefined) ||
+          (noCode && options.desktop !== true)
         ) {
           throw new Refusal(400, "bad_body");
         }
@@ -935,8 +1079,8 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           joined: true,
           signedIn: true,
           expiresAt: state.expiresAt,
-          next: state.next,
           setUpLinkRequired: state.enrolmentTokenRequired,
+          ...twoStepView(state),
           csrfToken: csrfTokenFor(started.token) ?? null,
         };
       },

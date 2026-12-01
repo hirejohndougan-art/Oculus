@@ -193,6 +193,56 @@ beforeAll(async () => {
   );
   ids.draft = draft.id;
 
+  // S-123: a template and a donor's name with characters Helvetica can't print.
+  const foreign = ok(
+    await w.service.createDeedTemplate(donors, { copyOf: { starter: "standard-deed" } }),
+  );
+  const first = foreign.template.sections.findIndex((x) => x.staffOnly !== true);
+  const foreignSections = foreign.template.sections.map((section, i) =>
+    i === first
+      ? {
+          ...section,
+          blocks: [
+            { id: "thanks", type: "text" as const, text: "Thank you, {{donor.name}}. 谢谢 Ω" },
+            ...section.blocks,
+          ],
+        }
+      : section,
+  );
+  ok(
+    await w.service.saveDeedTemplate(
+      donors,
+      foreign.id,
+      { ...foreign.template, sections: foreignSections },
+      { expectedVersion: 1 },
+    ),
+  );
+  ok(
+    await w.service.approveDeedTemplate(donors, foreign.id, {
+      expectedVersion: 2,
+      recentlySignedIn: true,
+    }),
+  );
+  ids.foreign = foreign.id;
+  const dang = await makeAs(w, w.a, w.a1, {
+    kind: "agent",
+    agentType: "family",
+    title: "The invented Đặng family",
+    templateKey: "t-agent",
+    fields: {},
+  });
+  ids.dangAccession = ok(
+    await w.service.createAccession(donors, {
+      number: { type: "accession_number", value: "2026.418" },
+      sourceAgent: { recordId: dang, label: "The invented Đặng family" },
+      receivedOn: "2026-04-02",
+      method: "gift",
+      materials: "Invented photographs.",
+      deedStatus: "missing",
+      records: [],
+    }),
+  ).accession.id;
+
   // B's own template and accession.
   const bDonors = { organizationId: w.b, actor: actorOf(w.root) };
   const bTemplate = ok(
@@ -308,3 +358,80 @@ describe("a paper deed form from an accession (T-073c3b)", () => {
     expect([r.status, r.json.error]).toEqual([400, "bad_query"]);
   });
 });
+
+describe("whether the paper form is faithful (S-123)", () => {
+  const checkPath = (templateId: string, accessionId?: string) =>
+    pdfPath(templateId, accessionId).replace("/pdf", "/pdf/check");
+
+  it("says nothing was left out when every character prints", async () => {
+    const r = await get(checkPath(ids.approved ?? "", ids.accession), "donor");
+    expect(r.status).toBe(200);
+    expect(r.headers["content-type"]).toMatch(/^application\/json/);
+    expect(r.json).toEqual({
+      pages: expect.any(Number) as number,
+      replaced: 0,
+      unprintable: [],
+      font: "standard",
+    });
+  });
+
+  it('names each character printed as "?", from the template and from the accession, once each', async () => {
+    const blank = await get(checkPath(ids.foreign ?? ""), "donor");
+    expect(blank.status).toBe(200);
+    expect(blank.json).toMatchObject({ replaced: 3, unprintable: ["谢", "Ω"], font: "standard" });
+    const filled = await get(checkPath(ids.foreign ?? "", ids.dangAccession), "donor");
+    expect(filled.status).toBe(200);
+    // "Đ" and "ặ" from the donor's name, wherever it is filled in.
+    expect(filled.json.unprintable).toEqual(expect.arrayContaining(["谢", "Ω", "Đ", "ặ"]));
+    expect((filled.json.unprintable as string[]).length).toBe(4);
+    // The file itself agrees: the letters are "?" on the page.
+    const pdf = await get(pdfPath(ids.foreign ?? "", ids.dangAccession), "donor");
+    expect(textOf(pdf.body)).toContain("Thank you, The invented ??ng family. ?? ?");
+  });
+
+  it("carries only the counts, never the file or anything staff-only", async () => {
+    const r = await get(checkPath(ids.approved ?? "", ids.accession), "donor");
+    expect(Object.keys(r.json).sort()).toEqual(["font", "pages", "replaced", "unprintable"]);
+    const raw = JSON.stringify(r.json);
+    for (const secret of [EMAIL, NUMBER, "call before visiting", "%PDF"]) {
+      expect(raw).not.toContain(secret);
+    }
+  });
+
+  it("is refused exactly as the file is", async () => {
+    const draft = await get(checkPath(ids.draft ?? ""), "donor");
+    expect([draft.status, draft.json.error]).toEqual([409, "not_approved"]);
+    const outOfSight = await get(checkPath(ids.approved ?? "", ids.accession), "elsewhere");
+    expect([outOfSight.status, outOfSight.json]).toEqual([404, { error: "not_found" }]);
+    const cataloger = await get(checkPath(ids.approved ?? ""), "cataloger");
+    expect(cataloger.status).toBe(403);
+    expect((await get(checkPath(ids.approved ?? ""))).status).toBe(401);
+  });
+});
+
+describe("a gift description too long to print whole (review of T-073c3b)", () => {
+  it("is left as a blank to write on, never cut short", async () => {
+    const donors = { organizationId: w.a, actor: actorOf(w.donor) };
+    const read = ok(await w.service.readAccession(donors, ids.accession));
+    const long = `Invented letters, ${"one more invented folder, ".repeat(30)}and a quilt.`;
+    ok(
+      await w.service.updateAccession(
+        donors,
+        ids.accession,
+        { ...withoutIds(read.accession), materials: long },
+        { expectedVersion: read.version },
+      ),
+    );
+    const r = await get(pdfPath(ids.approved ?? "", ids.accession), "donor");
+    expect(r.status).toBe(200);
+    const text = textOf(r.body);
+    expect(text).toContain("Received on 2026-03-14: __________");
+    expect(text).not.toContain("one more invented folder");
+  });
+});
+
+function withoutIds(accession: object): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(accession).filter(([key]) => key !== "id" && key !== "organizationId"),
+  );
+}

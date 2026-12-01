@@ -165,7 +165,11 @@ describe("POST /api/invitation/accept", () => {
       "csrfToken",
       "expiresAt",
       "joined",
+      // T-104b: how the code comes and the methods set-up may offer.
+      "method",
+      "methods",
       "next",
+      "sentTo",
       "setUpLinkRequired",
       "signedIn",
     ]);

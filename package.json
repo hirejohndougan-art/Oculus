@@ -24,6 +24,7 @@
     "db:fingerprints": "node scripts/fingerprints.mjs",
     "reseal-secrets": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/reseal-secrets-cli.js",
     "db:cleanup": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/cleanup-cli.js",
+    "db:require-two-step": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/require-two-step-cli.js",
     "setup": "tsc -p packages/core/tsconfig.build.json && tsc -p packages/db/tsconfig.build.json && exec node packages/db/dist/setup-cli.js",
     "audit": "npm audit --audit-level=high",
     "licenses": "node scripts/check-licenses.mjs",

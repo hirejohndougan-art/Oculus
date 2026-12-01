@@ -296,6 +296,8 @@ export async function memberSessions(
 export interface MemberSecondStep {
   /** A factor in use (confirmed and not revoked). */
   readonly inUse: boolean;
+  /** How (T-104c, D-215): an authenticator app or emailed codes; `null` when not in use. */
+  readonly method: "authenticator" | "email" | null;
   readonly enrolledAt: string | null;
   /** Rows of `second_step_alerts` in the last 30 days: someone typed wrong codes. */
   readonly recentAlerts: number;
@@ -320,11 +322,14 @@ export const MEMBER_ALERTS_LISTED = 10;
 export async function memberSecondStep(db: Queryable, userId: UserId): Promise<MemberSecondStep> {
   const [row] = await db.rows<{
     enrolled_at: string | null;
+    kind: string | null;
     alerts: number;
     last_alert: string | null;
   }>(sql`
     SELECT (SELECT to_char(f.confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') FROM public.second_factors f
             WHERE f.user_id = ${userId}::uuid AND f.state = 'active') AS enrolled_at,
+           (SELECT f.kind FROM public.second_factors f
+            WHERE f.user_id = ${userId}::uuid AND f.state = 'active') AS kind,
            (SELECT count(*)::int FROM public.second_step_alerts a
             WHERE a.user_id = ${userId}::uuid
               AND a.created_at > clock_timestamp() - interval '30 days') AS alerts,
@@ -341,6 +346,7 @@ export async function memberSecondStep(db: Queryable, userId: UserId): Promise<M
     LIMIT ${MEMBER_ALERTS_LISTED}`);
   return Object.freeze({
     inUse: row?.enrolled_at != null,
+    method: row?.enrolled_at == null ? null : row.kind === "email" ? "email" : "authenticator",
     enrolledAt: row?.enrolled_at ?? null,
     recentAlerts: row?.alerts ?? 0,
     lastAlertAt: row?.last_alert ?? null,

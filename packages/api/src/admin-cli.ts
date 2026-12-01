@@ -25,7 +25,7 @@
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { checkWriterConnection, openDatabase, type Queryable } from "@oculus/db";
+import { checkWriterConnection, desktopInstall, openDatabase, type Queryable } from "@oculus/db";
 import { buildAdminServer, defaultLog } from "./admin-server.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
 import { PUBLIC_DATABASE_URL_ENV } from "./public-sites.js";
@@ -109,6 +109,14 @@ export async function runAdminCli(
     // Before anything else starts (S-062): the service must write as the plain writer.
     const refusal = await writerConnectionRefusal(db);
     if (refusal !== undefined) throw new Error(refusal);
+    // T-105b (D-216): a desktop database (a desktop backup restored here,
+    // say) keeps its mark; npm run admin never skips the second step, but
+    // the mark should go before this server is used.
+    if (await desktopInstall(db)) {
+      err(
+        "This database carries the desktop version's mark (two-step sign-in optional). This server still asks everyone for it; to remove the mark, run npm run db:require-two-step as the database owner.",
+      );
+    }
     mailer = mailerFromEnv(env, { log: defaultLog });
     // After an update with OCULUS_UPDATE_RESTART=exit (T-060, D-092): stop
     // cleanly so the host's process manager starts the new version.

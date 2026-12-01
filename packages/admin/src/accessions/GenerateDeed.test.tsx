@@ -18,7 +18,7 @@ import {
   type Reply,
   type Sent,
 } from "../testing.fixtures";
-import { localToday, paperFormUrl } from "./GenerateDeed";
+import { characterText, localToday, paperCheckUrl, paperFormUrl } from "./GenerateDeed";
 import { markedInput } from "./MarkDeed";
 import type { AccessionView } from "./model";
 
@@ -212,6 +212,12 @@ describe("Mark the deed (T-073c3b)", () => {
     expect(body.materials).toBe("Invented letters");
     expect(body).not.toHaveProperty("id");
     expect(body).not.toHaveProperty("organizationId");
+    // Said, with focus on it: the panel and its button go once the deed is signed.
+    const said = await screen.findByText("Marked as signed on 2026-11-02.");
+    expect(said.getAttribute("role")).toBe("status");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(said);
+    });
   });
 
   it("won't mark a deed signed on a day after today", async () => {
@@ -220,7 +226,12 @@ describe("Mark the deed (T-073c3b)", () => {
     const day = await screen.findByLabelText(/Signed on/);
     await userEvent.clear(day);
     await userEvent.type(day, "2999-01-01");
-    expect(await screen.findByText(/can.t be after today/)).toBeTruthy();
+    const error = await screen.findByText(/can.t be after today/);
+    expect(error.closest("[role=alert]")).not.toBeNull();
+    const described = day.getAttribute("aria-describedby") ?? "";
+    expect(described.split(" ").some((id) => document.getElementById(id)?.contains(error))).toBe(
+      true,
+    );
     expect(
       screen.getByRole("button", { name: "Mark as signed" }).getAttribute("disabled"),
     ).not.toBeNull();
@@ -239,5 +250,55 @@ describe("Mark the deed (T-073c3b)", () => {
     ).accession;
     expect(body.deedStatus).toBe("sent");
     expect(body).not.toHaveProperty("deedSignedOn");
+  });
+});
+
+describe("the paper form's warning (S-123)", () => {
+  const CHECK = `GET ${paperCheckUrl(APPROVED, ACC)}`;
+
+  it("names each character the font can't print, with its code point", async () => {
+    server(
+      {},
+      {
+        [CHECK]: [200, { pages: 3, replaced: 4, unprintable: ["谢", "\u202e"], font: "standard" }],
+      },
+    );
+    renderAt(DEED);
+    const warning = await screen.findByText(/This paper form isn.t faithful/);
+    expect(warning.textContent).toContain("Helvetica");
+    expect(warning.textContent).toContain("4 characters");
+    expect(warning.textContent).toContain("“谢” (U+8C22)");
+    expect(warning.textContent).toContain("(U+202E)");
+    expect(screen.getByRole("link", { name: "Download the paper form (PDF)" })).toBeTruthy();
+  });
+
+  it("says nothing when every character prints, or when the check can't be read", async () => {
+    server({}, { [CHECK]: [200, { pages: 3, replaced: 0, unprintable: [], font: "standard" }] });
+    renderAt(DEED);
+    expect(await screen.findByRole("link", { name: "Download the paper form (PDF)" })).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByText(/isn.t faithful/)).toBeNull();
+    });
+  });
+
+  it("says when it listed only the first 20, and when the check failed", async () => {
+    const twenty = Array.from({ length: 20 }, (_, i) => String.fromCodePoint(0x4e00 + i));
+    server(
+      {},
+      { [CHECK]: [200, { pages: 1, replaced: 30, unprintable: twenty, font: "standard" }] },
+    );
+    renderAt(DEED);
+    expect((await screen.findByText(/isn.t faithful/)).textContent).toContain(
+      "(the first 20 found)",
+    );
+    cleanup();
+    server({}, { [CHECK]: [409, { error: "not_approved" }] });
+    renderAt(DEED);
+    expect(await screen.findByText(/couldn.t check whether this paper form/)).toBeTruthy();
+  });
+
+  it("writes a character with its code point, astral ones whole", () => {
+    expect(characterText("Ω")).toBe("“Ω” (U+03A9)");
+    expect(characterText("😀")).toBe("“😀” (U+1F600)");
   });
 });
