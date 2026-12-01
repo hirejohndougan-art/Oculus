@@ -175,8 +175,11 @@ import {
   insertRecord,
   isActorId,
   insertEadImport,
+  listEadImports as listEadImportsIn,
+  readEadImport,
   readEadImportContent,
   readEadImportTop,
+  removeEadImportOriginal as removeEadImportOriginalIn,
   sessionIsUsable,
   lockArrangement,
   lockDefinition,
@@ -2559,6 +2562,24 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
    * makes (T-059c2's import makes each unit this way). `allowed` is the
    * actor's access when the caller already read it in this transaction.
    */
+  /** S-097c: an import's original that a system manager removed. */
+  function originalRemoved(): ServiceRefusal {
+    return refusal(
+      ["importId"],
+      "original_removed",
+      "A system manager removed this import's original file. The import is still recorded.",
+    );
+  }
+
+  /** Refused (`not_permitted`) unless the actor is an active system manager. */
+  async function onlySystemManagers(tx: Queryable, who: Who): Promise<ServiceRefusal | undefined> {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    return access.value.systemManager
+      ? undefined
+      : refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+  }
+
   async function createOne(
     tx: Queryable,
     who: Who,
@@ -4007,10 +4028,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         await lockArrangement(tx, who.organizationId);
         const earlier = await findEadImports(tx, who.organizationId, checked.value.sha256);
         if (earlier.length > 0 && checked.value.asCopy !== true) {
+          // S-097c: say so when every earlier import's units were deleted since.
           return refusal(
             ["content"],
             "already_imported",
-            "This file was imported before. Import it as a new copy to make its units again.",
+            earlier.every((e) => e.topRecordId === null)
+              ? "This file was imported before, and the units it made have been deleted since. Import it as a new copy to make them again."
+              : "This file was imported before. Import it as a new copy to make its units again.",
           );
         }
         const plan = planned.value.plan;
@@ -4084,9 +4108,59 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (found?.topRecordId === undefined || found.topRecordId === null) return unknown;
         const allowed = await mayChange(tx, who, found.topRecordId, "share", ["records.edit"]);
         if (!allowed.ok) return unknown;
+        if (found.originalRemoved) return originalRemoved();
         const content = await readEadImportContent(tx, who.organizationId, importId);
-        if (content === undefined) return unknown;
+        if (content === undefined) return originalRemoved();
         return { ok: true, value: Object.freeze({ name: found.name, content }) };
+      });
+    },
+
+    async listEadImports(context, listOptions = {}) {
+      return run("listEadImports", context, async (tx, who) => {
+        const before = (listOptions as { readonly before?: unknown } | null)?.before;
+        if (before !== undefined && (typeof before !== "string" || !isRecordId(before))) {
+          return refusal(
+            ["before"],
+            "invalid_before",
+            "`before` is an import ID from the page before.",
+          );
+        }
+        const denied = await onlySystemManagers(tx, who);
+        if (denied) return denied;
+        const listed = await listEadImportsIn(
+          tx,
+          who.organizationId,
+          before === undefined ? {} : { before },
+        );
+        return { ok: true, value: listed };
+      });
+    },
+
+    async removeEadImportOriginal(context, importId, removeOptions = {}) {
+      const unknown = refusal(["importId"], "unknown_import", "There is no such import.");
+      return run("removeEadImportOriginal", context, async (tx, who) => {
+        if (typeof importId !== "string") return unknown;
+        const opts = readOptions(removeOptions, ["reason"]);
+        if (!opts.ok) return opts;
+        const reason = readReason(opts.value);
+        if (!reason.ok) return reason;
+        if (reason.value !== undefined && (reason.value.length < 1 || reason.value.length > 2000)) {
+          return refusal(
+            ["options", "reason"],
+            "invalid_reason",
+            "A reason is 1 to 2,000 characters.",
+          );
+        }
+        const denied = await onlySystemManagers(tx, who);
+        if (denied) return denied;
+        const removed = await removeEadImportOriginalIn(tx, who.organizationId, importId, {
+          by: who.actor,
+          reason: reason.value ?? null,
+        });
+        if (removed === "unknown") return unknown;
+        if (removed === "already_removed") return originalRemoved();
+        const after = await readEadImport(tx, who.organizationId, importId);
+        return after === undefined ? unknown : { ok: true, value: after };
       });
     },
 

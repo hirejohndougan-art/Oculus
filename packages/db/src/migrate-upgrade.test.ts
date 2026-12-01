@@ -59,6 +59,11 @@ const COVERED = [
   // Both tables are newer than the seed (0048): their rows are written and
   // upgraded by a test of their own below.
   "0142_file_scan_release.sql",
+  // 0149 (S-097c, W8) lets an EAD import's original be removed: content
+  // nullable, three new columns and checks, both triggers rewritten.
+  // ead_imports is newer than the seed (0127): its rows are written and
+  // upgraded by a test of their own below.
+  "0149_ead_import_originals.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -467,6 +472,48 @@ describe("upgrading a database that holds data", () => {
       db.execute(sql`UPDATE public.record_versions SET identifiers = NULL
         WHERE organization_id = ${org}::uuid`),
     ).rejects.toThrow();
+  });
+
+  it("keeps recorded EAD imports through 0149, and their originals can then be removed", async () => {
+    const { db, url } = await migratedTo("0149");
+    const org = randomUUID();
+    const id = randomUUID();
+    const original = Buffer.from("<ead>");
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.ead_imports (organization_id, id, file_id, sha256, byte_size, content,
+          original_name, unit_count, top_record_id, as_copy, created_by)
+        VALUES (${org}::uuid, ${id}::uuid, 'invented-1', encode(sha256(${original}), 'hex'),
+          5, ${original}, 'invented.xml', 3, NULL, false, 'system:test')`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(i) - 'content_removed_at' - 'content_removed_by'
+          - 'content_removal_reason' AS row
+        FROM public.ead_imports i WHERE organization_id = ${org}::uuid`);
+    const before = await rows();
+    expect(before).toHaveLength(1);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0149_ead_import_originals.sql");
+    expect(await rows()).toEqual(before);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    await db.execute(sql`
+      UPDATE public.ead_imports SET content = NULL, content_removed_at = clock_timestamp(),
+        content_removed_by = 'system:test'
+      WHERE organization_id = ${org}::uuid AND id = ${id}::uuid`);
+    expect(
+      await db.rows<{ gone: boolean; size: number }>(sql`
+        SELECT content IS NULL AS gone, byte_size AS size FROM public.ead_imports
+        WHERE organization_id = ${org}::uuid`),
+    ).toEqual([{ gone: true, size: 5 }]);
   });
 
   it("keeps scan results and their events through 0142's new columns and checks", async () => {

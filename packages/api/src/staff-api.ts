@@ -132,7 +132,12 @@
  * nothing (`401`).
  * `GET /api/ead-imports/:id/original` downloads the original file, always
  * as an attachment, for those who may edit its top unit; anyone else, and
- * an import that doesn't exist, get the same `404 not_found`.
+ * an import that doesn't exist, get the same `404 not_found`. System
+ * managers list the imports (`GET /api/ead-imports`, newest first, 100 a
+ * page, `?before=`) and remove an original (`DELETE
+ * /api/ead-imports/:id/original`, `{ "reason" }` optional, recent sign-in;
+ * S-097c): the import stays recorded, and its original is then `410
+ * original_removed`.
  *
  * Not here: signing in, the second step, password reset and signing out
  * (T-045 adds those routes beside these, with `credentials: true` for the
@@ -645,6 +650,8 @@ export function refused(
     throw new Refusal(404, "not_found");
   }
   if (codes.has("not_permitted")) throw new Refusal(403, "not_permitted");
+  // An EAD import's original that a system manager removed (S-097c).
+  if (codes.has("original_removed")) throw new Refusal(410, "original_removed");
   if (issues.some((i) => CONTEXT_CODES.has(i.code) && i.path[0] === "context")) {
     // The session's organization or person is gone or unusable.
     throw new Refusal(403, "not_permitted");
@@ -1155,6 +1162,43 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           });
         }),
       ),
+    },
+    {
+      // The organization's EAD imports, newest first (S-097c): system
+      // managers only, without the files; `?before=` the last of the page before.
+      method: "GET",
+      path: "/api/ead-imports",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const before = queryText(request, "before");
+        const result = await service.listEadImports(
+          context,
+          before === undefined ? {} : { before },
+        );
+        return answer(result, reply, (value) => ({ imports: value }));
+      }),
+    },
+    {
+      // Remove an import's original file (S-097c): system managers only,
+      // after a recent sign-in; the import stays recorded with who, when and
+      // why (`{ "reason" }` optional). Removed already: 410 original_removed.
+      method: "DELETE",
+      path: "/api/ead-imports/:id/original",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        let reason: unknown;
+        if (request.body !== undefined) {
+          const body = objectBody(request);
+          const extra = onlyKeys(body, ["reason"], reply);
+          if (extra) return extra;
+          reason = body.reason;
+        }
+        recentSignIn(session);
+        const result = await service.removeEadImportOriginal(
+          context,
+          request.params.id ?? "",
+          reason === undefined ? {} : { reason: reason as string },
+        );
+        return answer(result, reply, (value) => ({ import: value }));
+      }),
     },
     {
       // Attach a file to a digital asset (M-002, D-086): the body is the

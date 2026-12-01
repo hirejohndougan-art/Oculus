@@ -12,6 +12,7 @@ import {
   templateFromPreset,
   type Issue,
   type OrganizationId,
+  type RecordId,
   type SiteId,
   type UserId,
   type Validated,
@@ -24,6 +25,7 @@ import {
   insertTemplateVersion,
   migrate,
   openDatabase,
+  organizationFileBytes,
   sql,
   type Database,
   type Queryable,
@@ -461,5 +463,141 @@ describe("EAD import: the Stage 2 review's fixes", () => {
     expect(theirs.earlier[0]?.topRecordId).toBeNull();
     expect(theirs.earlier[0]?.createdBy).toBeNull();
     expect(JSON.stringify(theirs.earlier)).not.toContain(done.topRecordId);
+  });
+});
+
+// S-097c: the kept originals.
+describe("EAD import: the kept originals (S-097c)", () => {
+  const single = (title: string): Uint8Array =>
+    new TextEncoder().encode(
+      `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>s097c</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader><archdesc level="collection"><did><unittitle>${title}</unittitle></did></archdesc></ead>`,
+    );
+
+  it("a system manager removes an original: the import stays, the bytes go, once", async () => {
+    await ready();
+    const w = await world();
+    const done = ok(await service.importEad(at(w, w.cataloger), input()));
+    const bytesBefore = await s.owner.transaction((q) => organizationFileBytes(q, w.org));
+    expect(bytesBefore).toBe(FILE.byteLength);
+    // Not for anyone else, not even who imported it.
+    for (const user of [w.cataloger, w.reader]) {
+      expect(codes(await service.removeEadImportOriginal(at(w, user), done.importId))).toEqual([
+        "not_permitted",
+      ]);
+      expect(codes(await service.listEadImports(at(w, user)))).toEqual(["not_permitted"]);
+    }
+    const listed = ok(await service.listEadImports(at(w, w.root)));
+    expect(listed.map((i) => [i.id, i.originalName, i.byteSize, i.originalRemoved])).toEqual([
+      [done.importId, "example-family.xml", FILE.byteLength, false],
+    ]);
+    const removed = ok(
+      await service.removeEadImportOriginal(at(w, w.root), done.importId, {
+        reason: "Kept elsewhere.",
+      }),
+    );
+    expect(removed).toMatchObject({
+      id: done.importId,
+      originalRemoved: true,
+      originalRemovedBy: actorOf(w.root),
+      originalRemovalReason: "Kept elsewhere.",
+      unitCount: 5,
+      topRecordId: done.topRecordId,
+    });
+    expect(removed.originalRemovedAt).not.toBeNull();
+    // The units it made are untouched, the bytes are gone and no longer counted.
+    expect(await recordCount(w.org)).toBe(5);
+    const [row] = await s.owner.rows<{ gone: boolean; sha256: string }>(sql`
+      SELECT content IS NULL AS gone, sha256 FROM public.ead_imports
+      WHERE organization_id = ${w.org}::uuid`);
+    expect(row?.gone).toBe(true);
+    expect(await s.owner.transaction((q) => organizationFileBytes(q, w.org))).toBe(0);
+    // Its download, and a second removal, say so.
+    expect(codes(await service.eadImportOriginal(at(w, w.cataloger), done.importId))).toEqual([
+      "original_removed",
+    ]);
+    expect(codes(await service.removeEadImportOriginal(at(w, w.root), done.importId))).toEqual([
+      "original_removed",
+    ]);
+    // Still "imported before", with the original's removal told.
+    const dry = ok(await service.planEadImport(at(w, w.cataloger), input()));
+    expect(dry.earlier[0]).toMatchObject({ originalRemoved: true, unitsDeleted: false });
+    expect(codes(await service.importEad(at(w, w.cataloger), input()))).toEqual([
+      "already_imported",
+    ]);
+    expect(codes(await service.removeEadImportOriginal(at(w, w.root), newRecordId()))).toEqual([
+      "unknown_import",
+    ]);
+    expect(
+      codes(await service.removeEadImportOriginal(at(w, w.root), done.importId, { reason: "" })),
+    ).toEqual(["invalid_reason"]);
+  });
+
+  it("lets nothing else change a row: the bytes never come back, nothing else moves with the removal", async () => {
+    await ready();
+    const w = await world();
+    const done = ok(await service.importEad(at(w, w.cataloger), input()));
+    // The removal must be stamped now and say who.
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_imports SET content = NULL
+                          WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_imports
+        SET content = NULL, content_removed_at = now() - interval '1 day',
+            content_removed_by = 'system:test'
+        WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_imports
+        SET content = NULL, content_removed_at = clock_timestamp(),
+            content_removed_by = 'system:test', original_name = 'other.xml'
+        WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    ok(await service.removeEadImportOriginal(at(w, w.root), done.importId));
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_imports
+        SET content = ${Buffer.from(FILE)}, content_removed_at = NULL, content_removed_by = NULL
+        WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    await expect(
+      s.owner.execute(sql`UPDATE public.ead_imports SET content_removal_reason = 'Later.'
+                          WHERE organization_id = ${w.org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    // A new import is recorded with its original.
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.ead_imports (organization_id, id, sha256, byte_size, content,
+          original_name, unit_count, top_record_id, as_copy, created_by,
+          content_removed_at, content_removed_by)
+        VALUES (${w.org}::uuid, gen_random_uuid(), ${"0".repeat(64)}, 3, NULL,
+          'x.xml', 1, ${done.topRecordId}::uuid, false, 'system:test',
+          clock_timestamp(), 'system:test')`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_new_content" });
+  });
+
+  it("says when the units an earlier import made were deleted since", async () => {
+    await ready();
+    const w = await world();
+    const content = single("Invented single papers");
+    const done = ok(await service.importEad(at(w, w.cataloger), input({ content })));
+    ok(
+      await service.deleteRecord(at(w, w.root), done.topRecordId as RecordId, {
+        expectedVersion: 1,
+      }),
+    );
+    const dry = ok(await service.planEadImport(at(w, w.cataloger), input({ content })));
+    expect(dry.earlier[0]).toMatchObject({ unitsDeleted: true, topRecordId: null });
+    const again = await service.importEad(at(w, w.cataloger), input({ content }));
+    expect(codes(again)).toEqual(["already_imported"]);
+    expect(again.ok ? "" : again.issues[0]?.message).toContain("deleted since");
+    // Pages of the list, newest first.
+    const copy = ok(await service.importEad(at(w, w.cataloger), input({ content, asCopy: true })));
+    const first = ok(await service.listEadImports(at(w, w.root)));
+    expect(first.map((i) => i.id)).toEqual([copy.importId, done.importId]);
+    const after = ok(await service.listEadImports(at(w, w.root), { before: copy.importId }));
+    expect(after.map((i) => i.id)).toEqual([done.importId]);
+    expect(codes(await service.listEadImports(at(w, w.root), { before: "x" }))).toEqual([
+      "invalid_before",
+    ]);
   });
 });

@@ -687,9 +687,13 @@ export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.
 export {
   EAD_IMPORT_TABLE_PRIVILEGES,
   MAX_EAD_IMPORT_BYTES,
+  MAX_EAD_IMPORT_LIST,
   findEadImports,
   insertEadImport,
+  listEadImports,
+  readEadImport,
   readEadImportContent,
   readEadImportTop,
+  removeEadImportOriginal,
 } from "./ead-imports.js";
-export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
+export type { EadImportEntry, EadImportListed, NewEadImport } from "./ead-imports.js";

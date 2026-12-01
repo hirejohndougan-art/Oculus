@@ -25,6 +25,7 @@ import {
 import type { Queryable } from "./client.js";
 import { isActorId } from "./record-versions.js";
 import { sql } from "./sql.js";
+import { eadOriginalBytesSql } from "./ead-imports.js";
 
 /**
  * What the writer may do to the table (D-067's allowlist): insert a file,
@@ -130,7 +131,10 @@ export async function lockOrganizationFiles(
 
 /**
  * Bytes the organization stores: each content counted once, however many
- * assets or accessions (deed scans, T-066a) hold it.
+ * assets or accessions (deed scans, T-066a) hold it, and the EAD originals
+ * it keeps (S-097c: each import's, until a system manager removes it; they
+ * live in the database, not the file store, so they are never one of those
+ * contents).
  */
 export async function organizationFileBytes(
   db: Queryable,
@@ -138,7 +142,7 @@ export async function organizationFileBytes(
 ): Promise<number> {
   checkOrganization(organizationId);
   const rows = await db.rows<{ total: number }>(sql`
-    SELECT coalesce(sum(byte_size), 0)::float8 AS total
+    SELECT (coalesce(sum(byte_size), 0) + ${eadOriginalBytesSql(organizationId)})::float8 AS total
     FROM (
       SELECT DISTINCT ON (sha256) byte_size
       FROM public.stored_contents
