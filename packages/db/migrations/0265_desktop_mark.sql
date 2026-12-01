@@ -67,9 +67,9 @@ BEGIN
   IF NEW.method = 'desktop' THEN
     -- T-105a: only on a desktop install (the owner's mark), only for someone
     -- with no two-step set-up in use, and never for new recovery codes
-    -- (there are none without a set-up). The user row is held so a set-up
-    -- can't be confirmed under this pass.
-    PERFORM 1 FROM public.users WHERE id = NEW.user_id FOR SHARE;
+    -- (there are none without a set-up). No user row lock here: re-entry
+    -- holds its session row by now, and the order is users, then sessions
+    -- (the review's deadlock).
     IF NOT public.desktop_install_marked()
        OR NEW.purpose = 'recovery_codes'
        OR NEW.factor_id IS NOT NULL
@@ -93,6 +93,14 @@ BEGIN
                                       AND NEW.session_id = f.enrol_session_id)) THEN
     RAISE EXCEPTION 'That second factor can''t be used for that.'
       USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_step_passes_factor';
+  END IF;
+  -- T-104a's review: a system manager's emailed code never resets someone
+  -- with an authenticator (0264).
+  IF NEW.purpose = 'admin_reset' AND NEW.method = 'email' AND EXISTS (
+      SELECT 1 FROM public.second_factors t
+      WHERE t.user_id = NEW.target_user_id AND t.kind = 'totp' AND t.state <> 'revoked') THEN
+    RAISE EXCEPTION 'Resetting someone''s authenticator needs a system manager''s authenticator or recovery code.'
+      USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_step_passes_target';
   END IF;
   IF NEW.method = 'totp' THEN
     -- second_factors_check_change checks the link and the step.

@@ -1624,6 +1624,8 @@ export async function sendSecondStepCode(
       const current = await resolveSession(db, token, call);
       if (!current.ok) return current;
       ({ userId, sessionId } = current.session);
+      // A reset's code only for a system manager (the database holds it too).
+      if (purpose === "admin_reset" && !current.session.systemAdmin) return INVALID_REQUEST;
     }
     const factor = await liveFactor(db, userId);
     if (factor === undefined) return ENROLMENT_REQUIRED;
@@ -2220,6 +2222,19 @@ export async function resetSecondFactor(
     } else {
       if (factor?.state !== "active") {
         return refused(ENROLMENT_REQUIRED.code, ENROLMENT_REQUIRED.message);
+      }
+      // T-104a's review (D-215): an emailed code never resets someone's
+      // authenticator; the database refuses that pass too.
+      if (factor.kind === "email" && code.kind === "totp") {
+        const theirs = await db.rows(sql`
+          SELECT 1 FROM public.second_factors
+          WHERE user_id = ${targetUserId}::uuid AND kind = 'totp' AND state <> 'revoked'`);
+        if (theirs.length > 0) {
+          return refused(
+            "not_permitted",
+            "Resetting someone's authenticator app needs your own authenticator app or a recovery code. Ask a system manager who uses an authenticator, or use one of your recovery codes.",
+          );
+        }
       }
       checked = await checkCode(db, keys, who, factor, code, "admin_reset");
       if (!checked.ok) return refused(checked.code, checked.message);
