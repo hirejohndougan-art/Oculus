@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 03:46 CT — MT1 — train-MT1-12: 8 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: The Claude assistant chain built by CL1 since the last batch: T-107a, T-107b, S-142, T-107d, S-145, T-107e, T-107c and T-107f (autopilot branches, bottom of the chain first; migrations 0260 to 0262). One conflict: db assistant.ts keeps T-107b's conversations and S-142's re-sealing of the stored Claude key. Catalog fingerprints regenerated.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-12 before the lock · tests_passing 7438 (floor 7372 → 7438) · npm audit clean
+- Next: the next batch
 ## 2026-12-01 04:10 CT — CL1 (manual chat) — T-107f, S-142, S-145, S-146, S-147 The Claude connection's follow-ups
 - Result: built (Stage 2b: build and push only)
 - What changed: T-107f guides (staff "Working with Claude", admin "Claude and the Problems list"); S-142 the reseal command reseals each organization's Claude key; S-145 background jobs' failures in the Problems list; S-147 confirming a risky Claude change needs a recent sign-in (a gap found while building S-146); S-146 site media, logo and theme tools, every upload tool checking its own target.
