@@ -61,7 +61,7 @@ const BROKEN = { ...CONTACT, id: "44444444-4444-4444-8444-444444444444", answers
 function server(routes: Record<string, Reply | ((s: Sent) => Reply)>) {
   return fakeServer({
     "GET /api/me": [200, me([A1])],
-    "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+    "GET /api/working-site": [200, { createKinds: ["object"], review: false, design: true }],
     [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
     ...routes,
   });
@@ -143,6 +143,7 @@ describe("Public submissions (T-088h3a)", () => {
 
   it("tells anyone else who may read them, with no link", async () => {
     server({
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false, design: false }],
       [`GET /api/sites/${SITE_1}/theme`]: [404, { error: "not_found" }],
       [`GET ${BASE}?limit=25&status=new`]: [404, { error: "not_found" }],
     });

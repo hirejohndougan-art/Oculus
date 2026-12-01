@@ -265,7 +265,7 @@ export function Frame() {
                 </NavLink>
               </li>
             ) : null}
-            {design.data !== undefined ? (
+            {abilities.data?.design === true ? (
               // Its managers read what visitors sent (T-088h3a), as they change its design.
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/submissions`}>
