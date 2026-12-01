@@ -1,0 +1,31 @@
+{
+  "publicIcons": ["favicon.ico", "oculus-icon.svg", "apple-touch-icon.png"],
+  "adminIcons": [
+    "favicon.ico",
+    "oculus-icon.svg",
+    "apple-touch-icon.png",
+    "icon-192.png",
+    "icon-512.png",
+    "icon-maskable-512.png"
+  ],
+  "adminManifest": {
+    "name": "Oculus",
+    "short_name": "Oculus",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#042c53",
+    "theme_color": "#042c53",
+    "icons": [
+      { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+      { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+      {
+        "src": "/icon-maskable-512.png",
+        "sizes": "512x512",
+        "type": "image/png",
+        "purpose": "maskable"
+      },
+      { "src": "/oculus-icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    ]
+  }
+}

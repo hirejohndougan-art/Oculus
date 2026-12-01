@@ -50,6 +50,8 @@ export interface DeedFormWords {
   /** The language these words are in (a BCP 47 primary tag). */
   readonly language: string;
   readonly skip: string;
+  /** The footer's "Powered by Oculus" (T-108, D-218): the product's name stays as it is. */
+  readonly poweredBy: string;
   readonly required: string;
   readonly onlyIf: (question: string, options: string) => string;
   readonly onlyIfNot: (question: string, options: string) => string;
@@ -98,6 +100,7 @@ const wording = (words: DeedFormWords): DeedFormWords => Object.freeze(words);
 export const ENGLISH_WORDS = wording({
   language: "en",
   skip: "Skip to the main content",
+  poweredBy: "Powered by Oculus",
   required: "(required)",
   onlyIf: (question, options) => `Only if your answer to “${question}” is ${options}.`,
   onlyIfNot: (question, options) => `Only if your answer to “${question}” isn't ${options}.`,
@@ -169,6 +172,7 @@ export const ENGLISH_WORDS = wording({
 const ES = wording({
   language: "es",
   skip: "Ir al contenido principal",
+  poweredBy: "Funciona con Oculus",
   required: "(obligatorio)",
   onlyIf: (question, options) => `Solo si su respuesta a «${question}» es ${options}.`,
   onlyIfNot: (question, options) => `Solo si su respuesta a «${question}» no es ${options}.`,

@@ -1246,3 +1246,46 @@ describe("exhibits on the public host (T-088i1)", () => {
     expect(about.body).not.toContain("<script>");
   });
 });
+
+describe("the Oculus icon and 'Powered by Oculus' on the public host (T-108, T-109)", () => {
+  it("names the icon in every page's head and serves each icon file with its type", async () => {
+    const { readFileSync } = await import("node:fs");
+    const design = new URL("../../../design/icon/", import.meta.url);
+    for (const path of ["/about", "/no-such-page", "/search"]) {
+      const page = await get(path, BROWSER);
+      expect([
+        path,
+        page.body.includes('<link rel="icon" href="/favicon.ico" sizes="any" />'),
+      ]).toEqual([path, true]);
+      expect(page.body).toContain(
+        '<link rel="icon" href="/oculus-icon.svg" type="image/svg+xml" />',
+      );
+      expect(page.body).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />');
+      expect(page.body).toContain(
+        '<a href="https://github.com/hirejohndougan-art/Oculus" rel="noopener">Powered by Oculus</a>',
+      );
+    }
+    for (const [name, type] of [
+      ["favicon.ico", "image/x-icon"],
+      ["oculus-icon.svg", "image/svg+xml"],
+      ["apple-touch-icon.png", "image/png"],
+    ] as const) {
+      const reply = await get(`/${name}`);
+      expect([name, reply.statusCode, reply.headers["content-type"]?.split(";")[0]]).toEqual([
+        name,
+        200,
+        type,
+      ]);
+      expect(reply.rawPayload.equals(readFileSync(new URL(name, design)))).toBe(true);
+      expect(reply.headers["x-content-type-options"]).toBe("nosniff");
+      if (name.endsWith(".svg")) {
+        // Opened on its own, the SVG can run nothing.
+        expect(reply.headers["content-security-policy"]).toContain("sandbox");
+      }
+    }
+    // Only those three: nothing else from the design folder is served.
+    for (const path of ["/icon-512.png", "/README.md", "/favicon.ico/x", "/oculus-icon-1024.png"]) {
+      expect([path, (await get(path)).statusCode]).toEqual([path, 404]);
+    }
+  });
+});

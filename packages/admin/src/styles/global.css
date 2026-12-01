@@ -44,3 +44,9 @@ a:hover {
   white-space: nowrap;
   border: 0;
 }
+
+/* The Oculus icon (T-109, DESIGN.md §10), copied into the build from
+   design/icon/; drawn beside the wordmark by Frame and AuthLayout. */
+:root {
+  --oculus-icon: url("/oculus-icon.svg");
+}

@@ -103,6 +103,8 @@ const ALL_TABLES = [
   "site_design_publications",
   "site_events",
   "site_field_displays",
+  "site_footer_credit_events",
+  "site_footer_credits",
   "site_header_footers",
   "site_logo_descriptions",
   "site_logo_events",
