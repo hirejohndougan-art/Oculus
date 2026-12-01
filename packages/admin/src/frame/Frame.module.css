@@ -367,3 +367,31 @@
     padding: 0;
   }
 }
+
+/* The notice of a newer release for system managers (T-106c, D-209). */
+.updateNotice {
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--note-blue-border);
+  background: var(--note-blue-bg);
+  color: var(--note-blue-text);
+  font: 0.875rem / 1.5 var(--font-body);
+  display: grid;
+  gap: 8px;
+}
+
+.updateNotice p {
+  margin: 0;
+}
+
+.updateNotes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.updateActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

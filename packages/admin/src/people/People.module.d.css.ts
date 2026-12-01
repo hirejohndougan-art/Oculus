@@ -13,6 +13,7 @@ declare const styles: {
   readonly muted: string;
   readonly nav: string;
   readonly navLink: string;
+  readonly notes: string;
   readonly panel: string;
   readonly panelTitle: string;
   readonly pill: string;

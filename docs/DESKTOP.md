@@ -68,6 +68,9 @@ Close Oculus first. Then, in the Oculus folder, `git pull` (or replace the folde
 
 To undo an update with one of those backups, ask for help: it means making a new, empty database in pgAdmin owned by `oculus_owner`, restoring into it with `npm run db:restore`, and pointing `desktop.json` at it. It rebuilds Oculus and updates the database by itself. After a restore everyone signs in again, and anything changed since that backup (a password, a two-step set-up, a role) is back as it was then. If the update you are undoing was the one that added public sites on this computer (T-071), an older Oculus refuses `desktop.json`'s `publicDatabaseUrl` and `publicPorts`: remove those two lines from the file before starting the older one (S-116).
 
+
+**Knowing when there's a new version (T-106, D-209).** If `OCULUS_UPDATE_KEYS` is set for Oculus with the publisher's public keys, and your copy's `package.json` has a real version (releases set it), system managers see a notice in the admin when a newer signed release is out. The desktop version never updates itself: close Oculus and update the folder as above. (A copy whose `package.json` says `0.0.0` is a development copy and is never told about releases.)
+
 ## If you forget your password
 
 In a Command Prompt in the Oculus folder, run `node packages\api\dist\desktop-password-cli.js` (`npm run desktop:password` on a Mac or Linux). It asks for the account's email address and a new password, twice. It's the same reset as the emailed link, with this computer standing in for the email: anyone signed in to that account is signed out, and your two-step sign-in stays as it is, so you still need your phone's code or a recovery code. An account that hasn't set up two-step sign-in yet can only have its password reset by a system admin, from People. So sign in once and set up two-step sign-in right after the first-time setup, and keep your recovery codes.

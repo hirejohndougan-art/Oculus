@@ -1,0 +1,86 @@
+/**
+ * The notice of a newer Oculus for system managers (T-106c, D-207, D-209):
+ * shown above every screen when the server found a newer release signed
+ * by a trusted key. Nobody else asks for it (and the server refuses them).
+ * The release notes come from the signed manifest and are shown as plain
+ * text, never as HTML or Markdown. "Hide this notice" hides that version
+ * for this person; a newer one shows again.
+ */
+import { Link } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "../api";
+import { Button } from "../components/ui";
+import { when } from "../people/types";
+import styles from "./Frame.module.css";
+
+export const UPDATE_NOTICE_KEY = ["system", "update", "notice"] as const;
+
+export interface UpdateNoticeData {
+  readonly version: string;
+  readonly builtAt: string;
+  readonly publishedAt: string | null;
+  readonly notes: string;
+  readonly changesDatabase: boolean;
+  readonly downloaded: boolean;
+  readonly automatic: {
+    readonly outcome: "installed" | "waiting_for_command" | "failed";
+    readonly message?: string;
+  } | null;
+}
+
+export function UpdateNotice() {
+  const queries = useQueryClient();
+  const notice = useQuery({
+    queryKey: UPDATE_NOTICE_KEY,
+    queryFn: () =>
+      api<{ notice: UpdateNoticeData | null }>("/api/system/update/notice", { background: true }),
+    // The server checks GitHub about once a day; an hour is often enough here.
+    refetchInterval: 60 * 60 * 1000,
+    retry: false,
+  });
+  const n = notice.data?.notice ?? null;
+  if (n === null) return null;
+
+  async function hide(version: string) {
+    try {
+      await api("/api/system/update/notice/dismiss", { body: { version } });
+    } finally {
+      await queries.invalidateQueries({ queryKey: UPDATE_NOTICE_KEY });
+    }
+  }
+
+  const ready = n.downloaded || n.automatic?.outcome === "waiting_for_command";
+  return (
+    <section className={styles.updateNotice} aria-labelledby="update-notice-title">
+      <p id="update-notice-title">
+        <strong>Oculus {n.version} is available.</strong> Built {when(n.builtAt)}
+        {n.publishedAt === null ? "" : `, published ${when(n.publishedAt)}`}. Only system managers
+        see this.
+      </p>
+      {n.notes === "" ? null : <p className={styles.updateNotes}>{n.notes}</p>}
+      <p>
+        {n.changesDatabase
+          ? ready
+            ? "It changes the database. It has been downloaded and checked, and is ready to install with npm run release -- install on the server."
+            : "It changes the database, so it is never installed automatically: after it is downloaded and checked, install it with npm run release -- install on the server."
+          : ready
+            ? "It doesn't change the database. It has been downloaded and checked, and can be installed from the Updates tab."
+            : "It doesn't change the database, so it can be installed from the Updates tab."}
+      </p>
+      {n.automatic?.outcome === "failed" ? (
+        <p role="alert">
+          An automatic update to this version failed
+          {n.automatic.message === undefined || n.automatic.message === ""
+            ? "."
+            : `: ${n.automatic.message}`}
+        </p>
+      ) : null}
+      <div className={styles.updateActions}>
+        <Link to="/settings/updates">Go to Updates</Link>
+        <Button variant="secondary" onPress={() => void hide(n.version)}>
+          Hide this notice
+        </Button>
+      </div>
+    </section>
+  );
+}

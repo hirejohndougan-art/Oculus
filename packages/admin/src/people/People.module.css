@@ -157,3 +157,9 @@
 .navLink[aria-current="page"] {
   background: var(--nav-active);
 }
+
+/* Release notes kept as written, as plain text (T-106c). */
+.notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

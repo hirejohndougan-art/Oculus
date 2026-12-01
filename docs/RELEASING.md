@@ -1,0 +1,53 @@
+# Publishing an Oculus release
+
+How a new version of Oculus reaches the servers that run it (T-106, D-092, D-207 to D-209). Servers look at this project's GitHub Releases, but they trust **only your signature**: a release that isn't signed with a key listed in a server's `OCULUS_UPDATE_KEYS` is never offered, downloaded or installed, whatever GitHub says.
+
+## Once: your signing keys
+
+On your own computer (never on a server, never in this repository, never in a GitHub Actions secret):
+
+1. `npm ci && npm run build`
+2. `npm run release -- keygen --out ~/oculus-keys/main.pem` and `npm run release -- keygen --out <a USB drive>/oculus-backup.pem`. Each prints a public key (`ed25519:…`) and its ID.
+3. Keep the two `.pem` files somewhere only you can reach, the backup apart from the main one. Losing both means servers must be given a new key by hand.
+4. On every server, set `OCULUS_UPDATE_KEYS` to both public keys, separated by a comma. Public keys aren't secret.
+
+## Each release
+
+1. On `main`, with the gate passing, choose the version `X.Y.Z` (newer than the last one; servers never go to an older or equal version).
+2. Set `"version": "X.Y.Z"` in the root `package.json` and commit it ("Release X.Y.Z"). A copy run from the repository, such as the desktop version, uses this to know whether a newer release exists (D-209).
+3. `npm ci && npm run build`, then:
+   `npm run release -- pack --key ~/oculus-keys/main.pem --version X.Y.Z --notes "What changed, in plain words."`
+   This writes three files beside each other:
+   - `oculus-X.Y.Z.zip`: the signed package
+   - `oculus-X.Y.Z.update.json`: a copy of its manifest
+   - `oculus-X.Y.Z.update.sig`: the manifest's signature
+   The notes are shown to system managers exactly as written, as plain text (at most 4000 characters; HTML or Markdown is shown as typed, not formatted).
+4. Check it: `OCULUS_UPDATE_KEYS=<your public keys> npm run release -- verify oculus-X.Y.Z.zip`.
+5. On GitHub, **Releases → Draft a new release**: tag `vX.Y.Z` on that commit, a title, and attach **all three files** with those exact names. Publish it (not as a draft; tick "pre-release" only for a test release, which servers skip unless `OCULUS_UPDATE_PRERELEASES=on`). GitHub's own release text is never shown to anyone by Oculus; write what matters in `--notes`.
+
+Within about a day (`OCULUS_UPDATE_CHECK_HOURS`, default 24) every server with your keys sees it: its system managers get a notice in the admin, and a server with automatic updates turned on installs it in its window if it doesn't change the database.
+
+## What servers do with it
+
+- **The notice** (system managers only): the version, build date and your notes, and whether it changes the database. "Hide this notice" hides that version for that person.
+- **Download and check** in the Updates tab fetches the package and checks every file against your signature, exactly as an uploaded package. Then **Install** (password and a fresh code), or for a release that changes the database, `npm run release -- install <package> --dir <updates folder>` on the server (the running app never holds the database owner's password).
+- **Automatic updates** (off until a system manager turns them on): a release that doesn't change the database is downloaded, checked and installed in the chosen hours; one that does is downloaded and checked and waits for the command above. Every step is in the change log as "automatic".
+
+## If something is wrong with a release
+
+- Don't delete or retag it to replace it: publish a newer version instead. Servers never install the same version twice, and one already installed stays.
+- A release you never want installed: delete it from GitHub before servers download it (they look about once a day), and publish a fixed newer version.
+- A stolen signing key: remove its public key from `OCULUS_UPDATE_KEYS` on every server at once (the backup key keeps working), make a new backup key, and publish the next release with the remaining key.
+
+## Settings on a server
+
+| Variable | Default | What |
+|---|---|---|
+| `OCULUS_UPDATE_KEYS` | none (no check) | Your public keys. Without them nothing is checked or offered. |
+| `OCULUS_UPDATE_SOURCE` | `github:hirejohndougan-art/Oculus` | Another organization's fork: `github:<owner>/<repository>`. `off` never checks. |
+| `OCULUS_UPDATE_GITHUB_TOKEN` | none | Only for a private fork: a read-only token. Never logged or shown. |
+| `OCULUS_UPDATE_CHECK_HOURS` | `24` | How often to look, 1 to 168 hours. |
+| `OCULUS_UPDATE_PRERELEASES` | `off` | `on` also offers releases marked pre-release. |
+| `OCULUS_UPDATE_DIR` and the rest | | The updates folder and install settings (D-092): needed to download and install from the admin. |
+
+The server reaches only `api.github.com` and GitHub's release-asset hosts, over HTTPS. A host that blocks outgoing connections needs those allowed, or set `OCULUS_UPDATE_SOURCE=off` and upload packages by hand in the Updates tab.

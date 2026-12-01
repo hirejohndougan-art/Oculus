@@ -31,6 +31,7 @@ import { KeptPromptPlace } from "./kept";
 import { usePublicAccess } from "../sitesettings/SiteSettings";
 import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
+import { UpdateNotice } from "./UpdateNotice";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
 
@@ -336,6 +337,8 @@ export function Frame() {
           </MenuTrigger>
         </header>
         <main id="main" className={styles.content} tabIndex={-1}>
+          {/* A newer Oculus, for system managers only (T-106c). */}
+          {person.systemAdmin ? <UpdateNotice /> : null}
           {person.secondStepAlerts !== undefined && person.secondStepAlerts.recent > 0 ? (
             <Note tone="amber">
               Someone typed wrong two-step codes for your account{" "}
