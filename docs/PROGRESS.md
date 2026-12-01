@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 15:00 CT — O5 — S-141 merged (own merge, Stage 3)
+- Result: merged, not reviewed
+- What changed: autopilot/S-141 fast-forwarded into main: its full gate passed with main merged in at 982ac06b (7731 tests); main gained only docs since; format check passes; one line in REVIEW-LATER.md. Every branch that adds a migration now commits catalog-fingerprint-detail.ts with catalog-fingerprints.ts (`npm run db:fingerprints` writes both).
+- Decisions: D-205 note
+- Review: n/a (later review)
+- Gate: PASS · tests_passing 7731 · npm audit clean
+- Next: O5's three tasks are done (T-102, T-088c4b, S-141); O5 stops.
+
+## 2026-12-01 14:55 CT — O5 — S-141 Setup: name the table a fingerprint part differs in, and planted file_store_epochs rows
+- Result: built, not reviewed
+- What changed: autopilot/S-141 (67076078): catalog-fingerprint-detail.ts (the last migration's per-name hashes) so setup names the table; setup refuses a file store binding or epoch planted alone; tests for planted bind, renew, purge and adopt rows.
+- Decisions: D-205 note
+- Review: n/a (Stage 2b)
+- Gate: PASS · tests_passing 7731 · npm audit clean
+- Next: O5 merges it.
+
 ## 2026-12-01 14:15 CT — O5 — T-088c4b merged (own merge, Stage 3)
 - Result: merged, not reviewed
 - What changed: autopilot/T-088c4b fast-forwarded into main: its full gate passed with main merged in at 485efdfe (7668 tests); main's later code (T-104, T-105) merged in, typecheck and format check pass; one line in REVIEW-LATER.md.

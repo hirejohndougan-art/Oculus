@@ -22,10 +22,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   FINGERPRINT_PARTS,
+  catalogDetailOf,
   catalogDifferences,
   catalogFingerprint,
   catalogLines,
   tablesWithRows,
+  type CatalogDetail,
   type StoredFingerprint,
 } from "./catalog-fingerprint.js";
 import { openDatabase } from "./client.js";
@@ -35,6 +37,10 @@ import { freshDatabase } from "./test-database.fixtures.js";
 
 const MIGRATIONS = join(import.meta.dirname, "..", "migrations");
 const STORED = join(import.meta.dirname, "catalog-fingerprints.ts");
+const DETAIL = join(import.meta.dirname, "catalog-fingerprint-detail.ts");
+const EMPTY_LINES = Object.fromEntries(
+  FINGERPRINT_PARTS.map((part) => [part, []]),
+) as unknown as Record<(typeof FINGERPRINT_PARTS)[number], string[]>;
 const HOW =
   "Write catalog-fingerprints.ts again: `npm run db:fingerprints` (see catalog-fingerprint.test.ts), and commit it with the migration.";
 
@@ -60,6 +66,36 @@ function fileText(all: Readonly<Record<string, StoredFingerprint>>): string {
   return lines.join("\n");
 }
 
+/** The detail file's text (S-141): the last migration's per-name hashes, as Prettier leaves it. */
+function detailText(migration: string, detail: CatalogDetail): string {
+  const lines = [
+    "// Where each part of the catalog's fingerprint differs, by table (S-141):",
+    "// the last migration's per-name hashes, made by catalog-fingerprint.test.ts",
+    "// with catalog-fingerprints.ts. Never edit it by hand; `npm run",
+    "// db:fingerprints` writes it again.",
+    'import type { CatalogDetail } from "./catalog-fingerprint.js";',
+    "",
+    `export const CATALOG_DETAIL_MIGRATION = ${JSON.stringify(migration)};`,
+    "",
+    "export const CATALOG_DETAIL: CatalogDetail = {",
+  ];
+  for (const part of FINGERPRINT_PARTS) {
+    const names = Object.keys(detail[part]);
+    if (names.length === 0) {
+      lines.push(`  ${part}: {},`);
+      continue;
+    }
+    lines.push(`  ${part}: {`);
+    for (const name of names) {
+      const key = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? name : JSON.stringify(name);
+      lines.push(`    ${key}: ${JSON.stringify(detail[part][name])},`);
+    }
+    lines.push("  },");
+  }
+  lines.push("};", "");
+  return lines.join("\n");
+}
+
 describe("the checked-in catalog fingerprints", () => {
   it("say what each migration in turn leaves, and no table has rows", async () => {
     const files = await readMigrations(MIGRATIONS);
@@ -67,11 +103,13 @@ describe("the checked-in catalog fingerprints", () => {
     const db = openDatabase(testDb.url, { max: 1 });
     const partial = mkdtempSync(join(tmpdir(), "oculus-fingerprints-"));
     const made: Record<string, StoredFingerprint> = {};
+    let detail: CatalogDetail | undefined;
     try {
       for (const file of files) {
         copyFileSync(join(MIGRATIONS, file.name), join(partial, file.name));
         await migrate({ connectionString: testDb.url, dir: partial });
         made[file.name] = { file: file.sha256, ...(await catalogFingerprint(db)) };
+        if (file === files.at(-1)) detail = catalogDetailOf(await catalogLines(db));
         // A migration that seeds rows needs `tablesWithRows` taught first.
         expect([file.name, await tablesWithRows(db)]).toEqual([file.name, []]);
       }
@@ -84,6 +122,7 @@ describe("the checked-in catalog fingerprints", () => {
       // Never in CI or the gate: there the file is only ever compared.
       expect(process.env.CI ?? "").toBe("");
       writeFileSync(STORED, fileText(made));
+      if (detail !== undefined) writeFileSync(DETAIL, detailText(files.at(-1)?.name ?? "", detail));
       return;
     }
     // Read only now, so a file with merge conflict marks in it can still be written again.
@@ -105,6 +144,13 @@ describe("the checked-in catalog fingerprints", () => {
     });
     // Byte for byte what the writer makes, so a hand edit or a reformat shows.
     expect(readFileSync(STORED, "utf8")).toBe(fileText(made));
+    // And the last migration's detail (S-141), the same way.
+    expect({
+      detail:
+        readFileSync(DETAIL, "utf8") ===
+        detailText(files.at(-1)?.name ?? "", detail ?? catalogDetailOf(EMPTY_LINES)),
+      how: HOW,
+    }).toEqual({ detail: true, how: HOW });
   }, 240_000);
 });
 
@@ -132,6 +178,36 @@ describe("catalogFingerprint", () => {
       const after = await catalogFingerprint(db);
       expect(catalogDifferences(after, before)).toEqual(["different indexes"]);
       expect(catalogDifferences(before, before)).toEqual([]);
+      // With each side's detail (S-141), the difference names its table.
+      const beforeDetail = catalogDetailOf(lines);
+      const afterLines = await catalogLines(db);
+      const afterDetail = catalogDetailOf(afterLines);
+      expect(
+        catalogDifferences(after, before, { is: afterDetail, expected: beforeDetail }),
+      ).toEqual(["different indexes (users)"]);
+      // A constraint on a domain is named by the domain; a table only one
+      // side has is named too; past three names, the rest are counted.
+      await db.execute(sql`CREATE DOMAIN public.d AS int CHECK (VALUE > 0)`);
+      await db.execute(sql`CREATE TABLE public.t1 (id int CONSTRAINT t1_pos CHECK (id > 0))`);
+      await db.execute(sql`CREATE TABLE public.t2 (id int CONSTRAINT t2_pos CHECK (id > 0))`);
+      await db.execute(sql`CREATE TABLE public.t3 (id int CONSTRAINT t3_pos CHECK (id > 0))`);
+      await db.execute(sql`CREATE TABLE public.t4 (id int CONSTRAINT t4_pos CHECK (id > 0))`);
+      const more = await catalogLines(db);
+      const moreDetail = catalogDetailOf(more);
+      const moreFingerprint = await catalogFingerprint(db);
+      const said = catalogDifferences(moreFingerprint, after, {
+        is: moreDetail,
+        expected: afterDetail,
+      });
+      expect(said).toContain("different constraints (d, t1, t2 and 2 more)");
+      expect(said).toContain(
+        "different tables (kind, row security, options) (t1, t2, t3 and 1 more)",
+      );
+      // The short hashes are 16 hex digits, one per name.
+      expect(Object.values(moreDetail.constraints).every((h) => /^[0-9a-f]{16}$/.test(h))).toBe(
+        true,
+      );
+      expect(Object.keys(moreDetail.columns)).toContain("users");
     } finally {
       await db.close();
       await testDb.drop();
