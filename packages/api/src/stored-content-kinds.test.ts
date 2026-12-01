@@ -45,7 +45,7 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
   ead_imports: {
     why: "an imported EAD file kept in the row itself (`content bytea`, T-059c2), not in the files folder: the purge has no copy of it to free. S-075's `in_store` column makes it a holder",
     columns:
-      "as_copy byte_size content created_at created_by file_id id organization_id original_name sha256 staff_only_record_ids top_record_id unit_count",
+      "as_copy byte_size content created_at created_by file_id id organization_id original_name scan scanned_at sha256 staff_only_record_ids top_record_id unit_count",
   },
   file_purge_steps: {
     why: "the purge's own steps: a step names a content, it doesn't hold one",
@@ -54,12 +54,12 @@ const NEITHER: Record<string, { why: string; columns: string }> = {
   },
   file_scan_events: {
     why: "the scans' log: a scan reads a content, it doesn't hold one",
-    columns: "actor failure id kind occurred_at organization_id queued sha256 signature",
+    columns: "actor failure id kind occurred_at organization_id queued reason sha256 signature",
   },
   file_scans: {
     why: "a content's scan state, not a copy; an infected one is kept by its own line in stored_content_kept",
     columns:
-      "attempts failure generation leased_until next_attempt_at organization_id quarantined_at rescan_requested_at scanned_at sha256 signature state updated_at",
+      "attempts failure generation leased_until next_attempt_at organization_id quarantined_at released_at rescan_requested_at scanned_at sha256 signature state updated_at",
   },
   oculus_migrations: {
     why: "the hash of a migration file, not of stored content",
@@ -130,6 +130,14 @@ const HOLD: Record<string, (body: Buffer) => Promise<void>> = {
               ${body.length}, 'application/pdf', 'deed.pdf', 'system:test',
               date_trunc('milliseconds', now()))`);
   },
+  // A site has one logo: this is called once, for the first site.
+  site_logos: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.site_logos
+      (organization_id, site_id, id, sha256, byte_size, media_type, width, height, description,
+       set_by)
+      VALUES (${w.a}::uuid, ${w.a1}::uuid, gen_random_uuid(), ${sha(body)}, ${body.length},
+              'image/png', 10, 10, 'An invented logo', ${actorOf(w.root)})`);
+  },
 };
 
 /**
@@ -154,6 +162,12 @@ const PLACING: Record<string, (body: Buffer) => Promise<void>> = {
     await w.db.execute(sql`INSERT INTO public.accession_file_events
       (organization_id, id, kind, file_id, accession_id, sha256, byte_size, actor)
       VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${await accession()}::uuid,
+              ${sha(body)}, ${body.length}, 'system:test')`);
+  },
+  site_logo_events: async (body) => {
+    await w.db.execute(sql`INSERT INTO public.site_logo_events
+      (organization_id, id, kind, logo_id, site_id, sha256, byte_size, actor)
+      VALUES (${w.a}::uuid, gen_random_uuid(), 'placing', gen_random_uuid(), ${w.a1}::uuid,
               ${sha(body)}, ${body.length}, 'system:test')`);
   },
 };
