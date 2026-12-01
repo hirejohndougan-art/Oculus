@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 22:17 CT — MT2 (merge train) — train-MT2-4: T-082b, T-082c, T-087b, T-088a, T-088c1, T-088c2, T-088c3, T-088c4a, T-088e2, T-088e3
+- Result: merged, not reviewed (Stage 2b): ten more Phase 4 branches
+- What changed: merged from autopilot/T-082b, T-082c, T-087b, T-088a, T-088c1, T-088c2, T-088c3, T-088c4a, T-088e2 and T-088e3: field toggles on the public side and in the admin, the edit bar's edit mode, redirects from old links, search and sharing settings (storage, public host, admin) with the sitemap, and site media on the public host and in the Media tab. Migrations renumbered: 0104 to 0233, 0106 to 0234, 0110 to 0235.
+- Fixed by the train: two fields the merges had put outside their interfaces (the page reply's `location`, the public read's `siteFieldToggles`); the field-toggle option kept beside S-104's idle limit; a check main's types made unnecessary; the pages' limit test kept last; catalog fingerprints written again; site media added to the stored-content kinds test (S-077, from MT1), which main had been failing since batch three and this test arrived together.
+- Decisions: none new (they came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
+- Gate: PASS on the batch branch with main merged in · tests_passing 6,800 (floor was 6,589) · npm audit clean
+- Next: train-MT2-5 (collection blocks, theme blocks and the map, global blocks, popups)
+
 ## 2026-11-30 21:23 CT — MT2 (merge train) — train-MT2-3: T-084f1, T-084f2, T-081c, T-081b, T-082a, T-083, T-087a, T-088b, T-088d, T-088e1
 - Result: merged, not reviewed (Stage 2b): ten more Phase 4 branches
 - What changed: merged from autopilot/T-084f1, T-084f2, T-081c, T-081b, T-082, T-083, T-087a, T-088b, T-088d and T-088e1: headers and footers, the starter themes offered on every install with their bundled fonts, field toggles (core, storage, service), the accessibility check at publish, the edit bar on the public site, the dated notice bar, legal pages, and site media's storage and upload. Migrations renumbered: 0102 to 0230, 0103 to 0231, 0107 to 0232 (above MT1's 0200 and 0201, which landed meanwhile).
