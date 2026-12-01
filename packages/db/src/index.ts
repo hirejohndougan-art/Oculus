@@ -92,6 +92,7 @@ export type { RecordCheckOptions } from "./record-checks.js";
 export { deleteRecord } from "./record-delete.js";
 export {
   listPublishedForOai,
+  listShownOnSite,
   oaiRepository,
   oaiStoredStamp,
   writeOaiStamps,
@@ -99,7 +100,28 @@ export {
   MAX_OAI_RESTAMPS,
   OAI_READ_TIME_LIMIT_MS,
 } from "./oai.js";
-export type { OaiCandidate, OaiListOptions, OaiReadOptions } from "./oai.js";
+export type { OaiCandidate, OaiListOptions, OaiReadOptions, ShownRecord } from "./oai.js";
+export {
+  facetsOfSearch,
+  isDecade,
+  isFacetValue,
+  publicSearchDocument,
+  searchShownOnSite,
+  writePublicSearchDocuments,
+  FACET_VALUES_SHOWN,
+  MAX_FACET_HITS,
+  MAX_FACET_VALUE,
+  MAX_FACET_VALUES,
+  MAX_PUBLIC_SEARCH_OFFSET,
+  MAX_PUBLIC_SEARCH_QUERY,
+  MAX_PUBLIC_SEARCH_TEXT,
+} from "./public-search.js";
+export type {
+  FacetCount,
+  PublicSearchDocument,
+  PublicSearchFilters,
+  SearchFacets,
+} from "./public-search.js";
 export {
   changeWorkflowState,
   publishCheckIssues,
@@ -754,3 +776,20 @@ export {
   underUnconfirmedStaffOnly,
 } from "./ead-imports.js";
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
+export { readPublicSiteLook } from "./public-look.js";
+export type { PublicSiteLook } from "./public-look.js";
+export {
+  MAX_CONTENTS_PAGE,
+  readPublicRecordContents,
+  readPublicRecordsNaming,
+} from "./public-contents.js";
+export type { PublicContents, PublicNaming } from "./public-contents.js";
+export {
+  SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES,
+  deleteEndedVisitorUnlocks,
+  readPublicAccess,
+  unlockSiteForVisitor,
+  visitorUnlocked,
+  writePublicAccess,
+} from "./site-public-access.js";
+export type { PublicAccessState, VisitorUnlockResult } from "./site-public-access.js";

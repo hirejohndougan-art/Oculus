@@ -9,6 +9,16 @@ import {
   checkNewSitePassword,
   siteThrottleKey,
   siteThrottleUserKey,
+  PUBLIC_ACCESS,
+  SITE_PUBLIC_THROTTLE,
+  VISITOR_THROTTLE,
+  VISITOR_UNLOCK_SECONDS,
+  hashVisitorToken,
+  isPublicAccess,
+  isVisitorToken,
+  newVisitorToken,
+  siteThrottlePublicKey,
+  visitorThrottleKey,
   type SitePasswordContext,
 } from "./site-passwords.js";
 import { ACCOUNT_THROTTLE, throttleAttempt } from "./sign-in-throttle.js";
@@ -94,5 +104,37 @@ describe("site throttle", () => {
     expect(siteThrottleUserKey(SITE, USER.toUpperCase())).toBe(`site-user:${SITE}:${USER}`);
     expect(() => siteThrottleKey("not-a-site")).toThrow(TypeError);
     expect(() => siteThrottleUserKey(SITE, "site:x")).toThrow(TypeError);
+  });
+});
+
+describe("the public side (T-080f2)", () => {
+  it("knows the three public access settings and nothing else", () => {
+    expect(PUBLIC_ACCESS).toEqual(["open", "password", "restricted"]);
+    expect(isPublicAccess("password")).toBe(true);
+    expect(isPublicAccess("closed")).toBe(false);
+    expect(isPublicAccess(undefined)).toBe(false);
+  });
+
+  it("keeps visitors' counters apart from staff's and from sign-in's", () => {
+    expect(siteThrottlePublicKey(SITE)).toBe(`site-public:${SITE}`);
+    expect(siteThrottlePublicKey(SITE)).not.toBe(siteThrottleKey(SITE));
+    expect(visitorThrottleKey("192.0.2.7")).toBe("visitor:source:v4:192.0.2.7");
+    expect(visitorThrottleKey("2001:db8::1")).toBe("visitor:source:v6:2001:db8:0:0::/64");
+    expect(visitorThrottleKey(undefined)).toBe("visitor:source:other");
+    expect(VISITOR_THROTTLE).toEqual(ACCOUNT_THROTTLE);
+    expect(SITE_PUBLIC_THROTTLE).toEqual(SITE_THROTTLE);
+    expect(VISITOR_UNLOCK_SECONDS).toBe(7 * 24 * 3600);
+  });
+
+  it("makes visitor tokens of 256 bits in one spelling, stored as their SHA-256", () => {
+    const a = newVisitorToken();
+    const b = newVisitorToken();
+    expect(a).not.toBe(b);
+    expect(isVisitorToken(a)).toBe(true);
+    expect(isVisitorToken(a.slice(1))).toBe(false);
+    expect(isVisitorToken(`${a}=`)).toBe(false);
+    expect(isVisitorToken(42)).toBe(false);
+    expect(hashVisitorToken(a)).toHaveLength(32);
+    expect(Buffer.from(hashVisitorToken(a)).equals(Buffer.from(hashVisitorToken(b)))).toBe(false);
   });
 });

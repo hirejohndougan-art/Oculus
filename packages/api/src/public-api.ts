@@ -136,6 +136,7 @@ import {
 } from "./download-limits.js";
 import { Refusal } from "./errors.js";
 import { fileReply, iiifImageReply, iiifInfoReply } from "./file-replies.js";
+import { wantsPage, type PageReply } from "./pages.js";
 import { buildManifest, MANIFEST_IMAGE_TYPES, MAX_MANIFEST_CANVASES } from "./iiif.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
@@ -175,6 +176,30 @@ export function publicPoolOptions(max = PUBLIC_POOL_SIZE): {
   };
 }
 
+/** What a public record's page shows (T-080b): its public output and listed files. */
+export interface PublicItemView {
+  readonly id: string;
+  readonly recordId: string;
+  readonly dublinCore: DublinCoreValues;
+  readonly files: readonly {
+    readonly id: string;
+    readonly url: string;
+    readonly size: number;
+    readonly mediaType: string;
+  }[];
+  readonly sharedFrom?: { readonly site: string; readonly organization: string };
+  /** The page of its contents asked for (`?page=`, from 1), for an archival unit (T-080c). */
+  readonly contentsPage?: number;
+}
+
+/** The server-built pages these routes answer with when a page is asked for (T-080b, D-147). */
+export interface PublicPageHooks {
+  /** A public record's page. */
+  item(site: PublicSite, view: PublicItemView): Promise<PageReply | undefined>;
+  /** The site's page-not-found page (the same bytes as for any unknown path). */
+  notFound(site: PublicSite): Promise<PageReply | undefined>;
+}
+
 export interface PublicApiOptions {
   /** The public reader's pool (D-080), checked at startup (public-sites.ts). */
   readonly db: Database;
@@ -190,6 +215,8 @@ export interface PublicApiOptions {
   readonly log?: (record: ApiLogRecord) => void;
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
   readonly clock?: () => number;
+  /** A limiter shared with the public pages (T-080a, D-147); left out, one made from `rateLimits`. */
+  readonly limiter?: SessionRateLimiter;
   /** Reads allowed at once, at most the public pool's size (default 4, as `admin-cli.ts` opens it). */
   readonly maxConcurrent?: number;
   /** Slots shared with the OAI-PMH routes (T-050c), in place of `maxConcurrent`. */
@@ -198,6 +225,8 @@ export interface PublicApiOptions {
   readonly timeLimitMs?: number;
   /** Records known to be slow (S-043b), shared with the OAI-PMH routes; one of its own when left out. */
   readonly slowReads?: SlowReads;
+  /** Server-built pages for requests that ask for a page (T-080b); left out, JSON only. */
+  readonly pages?: PublicPageHooks;
   /**
    * Published files (T-058a, D-131): the files folder, and the virus
    * scanner's limit when scanning is on (undefined: off). Left out, no
@@ -628,6 +657,13 @@ export const MAX_MANIFEST_SIZINGS = 2;
 /** A stored copy that is missing or isn't right, met while sizing an image. */
 class MissingCopy extends Error {}
 
+/** `?page=N` (1 to 10,000) for an archival unit's contents; 1 when absent or not a page. */
+function contentsPageOf(request: OculusRequest): number {
+  const raw = request.query.page;
+  if (typeof raw !== "string" || !/^[1-9][0-9]{0,4}$/.test(raw)) return 1;
+  return Math.min(Number(raw), 10_000);
+}
+
 const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /**
@@ -751,10 +787,9 @@ const NOT_FOUND = (): Refusal => new Refusal(404, "not_found");
 /** The public read routes, for `buildServer({ routes })` beside the admin's. */
 export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   const byOrigin = new Map(options.sites.map((site) => [site.origin, site]));
-  const limiter = new SessionRateLimiter(
-    { ...DEFAULT_RATE_LIMITS, ...options.rateLimits },
-    options.clock,
-  );
+  const limiter =
+    options.limiter ??
+    new SessionRateLimiter({ ...DEFAULT_RATE_LIMITS, ...options.rateLimits }, options.clock);
   const log = options.log ?? (() => undefined);
   const slots = options.slots ?? new ReadSlots(options.maxConcurrent ?? PUBLIC_POOL_SIZE);
   checkTimeLimit(options.timeLimitMs);
@@ -1188,13 +1223,40 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           },
         ];
 
+  /**
+   * A route whose "not here" (404) is the site's page-not-found page when the
+   * request asks for a page (D-133, D-147), byte for byte the same as an
+   * unknown path's; data requests keep the JSON 404.
+   */
+  const pageOr404 =
+    (handler: (request: OculusRequest, reply: OculusReply) => Promise<unknown>) =>
+    async (request: OculusRequest, reply: OculusReply): Promise<unknown> => {
+      try {
+        return await handler(request, reply);
+      } catch (error) {
+        const pages = options.pages;
+        if (
+          pages !== undefined &&
+          error instanceof Refusal &&
+          error.statusCode === 404 &&
+          wantsPage(request.headers.accept)
+        ) {
+          const origin = originOf(request);
+          const site = origin === undefined ? undefined : byOrigin.get(origin);
+          const page = site === undefined ? undefined : await pages.notFound(site);
+          if (page !== undefined) return page;
+        }
+        throw error;
+      }
+    };
+
   return [
     ...iiifRoutes,
     ...eadRoutes,
     {
       method: "GET",
       path: "/records/:id",
-      handler: async (request) => {
+      handler: pageOr404(async (request) => {
         // Not a public host (the admin's or an unlisted one): an unknown path.
         const site = siteFor(request);
         const id = request.params.id ?? "";
@@ -1266,8 +1328,24 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         } finally {
           slots.give();
         }
+        const pages = wantsPage(request.headers.accept) ? options.pages : undefined;
         if (result.ok) {
           const out = result.value;
+          if (pages !== undefined) {
+            const shown = await pages.item(site, {
+              id: out.id,
+              recordId: id,
+              contentsPage: contentsPageOf(request),
+              dublinCore: out.dublinCore,
+              files: (listed ?? []).map((f) => ({
+                id: f.id,
+                url: `${site.origin}/records/${id}/files/${f.id}`,
+                size: f.size,
+                mediaType: f.mediaType,
+              })),
+            });
+            if (shown !== undefined) return shown;
+          }
           return {
             id: out.id,
             dublinCore: out.dublinCore,
@@ -1290,6 +1368,21 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           const home = shared.value.home;
           // Its files' URLs are its home site's when that is one of ours (one identity, D-111).
           const base = homeOrigin(home) ?? site.origin;
+          if (pages !== undefined) {
+            const shown = await pages.item(site, {
+              id: out.id,
+              recordId: id,
+              dublinCore: out.dublinCore,
+              files: (listed ?? []).map((f) => ({
+                id: f.id,
+                url: `${base}/records/${id}/files/${f.id}`,
+                size: f.size,
+                mediaType: f.mediaType,
+              })),
+              sharedFrom: { site: home.siteName, organization: home.organizationName },
+            });
+            if (shown !== undefined) return shown;
+          }
           return {
             id: out.id,
             dublinCore: out.dublinCore,
@@ -1309,7 +1402,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         }
         // Staff-only reasons (D-016, S-007) never leave; the public sees "not found".
         throw NOT_FOUND();
-      },
+      }),
     },
     {
       // A IIIF Presentation 3.0 manifest of a published asset's images (T-058b, D-131).
@@ -1317,7 +1410,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       path: "/iiif/:id/manifest",
       // Other sites' IIIF viewers fetch manifests (T-058f, D-131).
       anyOrigin: true,
-      handler: async (request, reply) => {
+      handler: pageOr404(async (request, reply) => {
         const site = siteFor(request);
         if (files === undefined) throw NOT_FOUND();
         const id = request.params.id ?? "";
@@ -1391,13 +1484,13 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           dublinCore: output.dublinCore,
           images,
         });
-      },
+      }),
     },
     {
       // One published file, full size, as a download (T-058a, D-131).
       method: "GET",
       path: "/records/:id/files/:fileId",
-      handler: async (request) => {
+      handler: pageOr404(async (request) => {
         const { site, id, fileId } = fileRequest(request);
         if (files === undefined) throw NOT_FOUND();
         const client = `client:${clientKey(request.ip)}`;
@@ -1483,7 +1576,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           else stillChecking.then(release, release);
           throw error;
         }
-      },
+      }),
     },
   ];
 }

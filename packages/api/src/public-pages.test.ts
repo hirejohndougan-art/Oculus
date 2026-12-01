@@ -1,0 +1,214 @@
+// The public sites' look and layout (T-080a, D-147): the default look
+// passes D-132's contrast check; a stored theme is drawn only when core
+// still accepts it and its colours pass; the stylesheet holds checked
+// values only; the layout escapes the site's name and the logo's text.
+// Every name is invented.
+import { describe, expect, it } from "vitest";
+import { contrastReport, THEME_COLOR_ROLES } from "@oculus/core";
+import type { PublicSiteLook } from "@oculus/db";
+import { html } from "./pages.js";
+import { DEFAULT_LOOK, itemPage, layout, lookOf, notFoundPage, siteCss } from "./public-pages.js";
+
+const theme = {
+  format: "oculus-theme",
+  formatVersion: 1,
+  key: "invented-harbour",
+  name: "Invented Harbour",
+  version: "1.0.0",
+  license: "MIT",
+  colors: { ...DEFAULT_LOOK.colors, accent: "#003a70", link: "#003a70" },
+  fonts: { heading: "roboto", body: "open-sans", mono: "system-mono" },
+  text: { baseSize: 17, headingWeight: 600, headingCase: "uppercase", navigationCase: "none" },
+  shape: { corner: 6, borderWidth: 2, shadow: "soft", spacing: "roomy" },
+  header: { style: "centered", rule: "thick" },
+  footer: { rule: "double" },
+  layouts: {
+    item: "side",
+    collection: "list",
+    findingAid: "tree",
+    search: "list",
+    entity: "side",
+    notFound: "standard",
+    restricted: "standard",
+    password: "standard",
+  },
+};
+
+const stored = (extra: Partial<PublicSiteLook> = {}): PublicSiteLook => ({
+  siteName: "Invented <Harbour> & Society",
+  theme: null,
+  adjustments: null,
+  logo: null,
+  ...extra,
+});
+
+describe("the look", () => {
+  it("defaults to a look that passes the contrast check", () => {
+    expect(contrastReport(DEFAULT_LOOK.colors).problems).toEqual([]);
+    expect(Object.keys(DEFAULT_LOOK.colors).sort()).toEqual([...THEME_COLOR_ROLES].sort());
+  });
+
+  it("draws a stored theme core accepts, with the site's adjustments", () => {
+    const look = lookOf(stored({ theme, adjustments: { colors: { link: "#00376b" } } }), false);
+    expect(look.colors.accent).toBe("#003a70");
+    expect(look.colors.link).toBe("#00376b");
+    expect(look.fonts.body).toBe("open-sans");
+    expect(look.text.headingCase).toBe("uppercase");
+  });
+
+  it("falls back to the default for a theme core refuses or colours that fail", () => {
+    for (const bad of [
+      { ...theme, colors: { ...theme.colors, text: "red" } },
+      { ...theme, extra: "unknown key" },
+      "not a theme",
+    ]) {
+      expect(lookOf(stored({ theme: bad, adjustments: {} }), false).colors).toEqual(
+        DEFAULT_LOOK.colors,
+      );
+    }
+    // Adjustments that would fail the contrast check.
+    const failing = lookOf(stored({ theme, adjustments: { colors: { text: "#ffffff" } } }), false);
+    expect(failing.colors).toEqual(DEFAULT_LOOK.colors);
+  });
+
+  it("shows the logo only when it may be shown", () => {
+    const logo = {
+      sha256: "a".repeat(64),
+      size: 10,
+      mediaType: "image/png",
+      width: 300,
+      height: 100,
+      description: 'A "lighthouse" <logo>',
+      version: 2,
+      scan: undefined,
+    };
+    expect(lookOf(stored({ logo }), false).logo).toBeUndefined();
+    expect(lookOf(stored({ logo }), true).logo).toEqual({
+      description: 'A "lighthouse" <logo>',
+      width: 300,
+      height: 100,
+      version: 2,
+    });
+  });
+});
+
+describe("the stylesheet", () => {
+  it("holds only checked colours, sizes and font stacks", () => {
+    const css = siteCss(lookOf(stored({ theme, adjustments: {} }), false));
+    expect(css).toContain("background:#ffffff");
+    expect(css).toContain("html{font-size:17px}");
+    expect(css).toContain("text-transform:uppercase");
+    expect(css).not.toMatch(/url\(|@import|expression|javascript/i);
+    // Every colour in it is #rrggbb.
+    for (const match of css.matchAll(/#[0-9a-zA-Z]+/g)) {
+      if (match[0] !== "#main") expect(match[0]).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+
+  it("refuses to write a value that isn't checked", () => {
+    const look = { ...lookOf(stored(), false), colors: { ...DEFAULT_LOOK.colors, page: "red;}" } };
+    expect(() => siteCss(look)).toThrow();
+  });
+
+  it("takes no name from outside its lists, and no font or weight it hasn't checked", () => {
+    const base = lookOf(stored(), false);
+    // A name every object has (`constructor`) finds no spacing or rule: the default, never code.
+    const odd = siteCss({
+      ...base,
+      shape: { ...base.shape, spacing: "constructor" as never },
+      header: { ...base.header, rule: "toString" as never },
+      footer: { rule: "__proto__" as never },
+    });
+    expect(odd).not.toMatch(/function|native code|\[object/);
+    expect(odd).toContain("border-bottom:none ");
+    expect(odd).toContain("border-top:none ");
+    expect(() =>
+      siteCss({ ...base, fonts: { ...base.fonts, body: "constructor" as never } }),
+    ).toThrow(/not a font/);
+    expect(() =>
+      siteCss({ ...base, fonts: { ...base.fonts, heading: "x;}body{display:none" as never } }),
+    ).toThrow(/not a font/);
+    for (const headingWeight of ["700;}*{display:none", 1000, 650.5] as never[]) {
+      expect(() => siteCss({ ...base, text: { ...base.text, headingWeight } })).toThrow(
+        /not a weight/,
+      );
+    }
+  });
+});
+
+describe("the layout", () => {
+  it("escapes the site's name and the logo's text, with landmarks and a skip link", () => {
+    const look = lookOf(
+      stored({
+        logo: {
+          sha256: "a".repeat(64),
+          size: 10,
+          mediaType: "image/png",
+          width: 300,
+          height: 100,
+          description: '"><script>alert(1)</script>',
+          version: 1,
+          scan: undefined,
+        },
+      }),
+      true,
+    );
+    const page = layout(look, { title: "Page <one>", main: html`<p>Hello</p>` }).toString();
+    expect(page.startsWith("<!doctype html>")).toBe(true);
+    expect(page).toContain("Invented &lt;Harbour&gt; &amp; Society");
+    expect(page).toContain('alt="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"');
+    expect(page).not.toContain("<script");
+    expect(page).toContain('<a class="skip" href="#main">');
+    expect(page).toContain('<main id="main"');
+    expect(page).toContain('role="banner"');
+    expect(page).toContain('role="contentinfo"');
+    expect(page).toContain("<title>Page &lt;one&gt; · ");
+  });
+
+  it("writes the same page-not-found page every time", () => {
+    const look = lookOf(stored(), false);
+    const a = notFoundPage(look);
+    const b = notFoundPage(look);
+    expect(a.status).toBe(404);
+    expect(a.body).toBe(b.body);
+    expect(a.body).toContain("<h1>Page not found</h1>");
+  });
+});
+
+describe("the item page (T-080b)", () => {
+  const view = {
+    id: "https://archive.example.org/records/r",
+    recordId: "00000000-0000-4000-8000-000000000001",
+    dublinCore: {
+      title: ["An invented quilt"],
+      description: ["Pieced <cotton> & wool."],
+      relation: ["javascript:alert(1)", "https://example.org/related"],
+    },
+    files: [],
+  };
+
+  it("links only http(s) values, escapes the rest, and says where a shared item comes from", () => {
+    const page = itemPage(lookOf(stored(), false), {
+      ...view,
+      sharedFrom: { site: "Invented <Library>", organization: "Invented Org" },
+    }).body;
+    expect(page).toContain("Pieced &lt;cotton&gt; &amp; wool.");
+    expect(page).toContain('<a href="https://example.org/related">');
+    expect(page).not.toContain('href="javascript:');
+    expect(page).toContain("javascript:alert(1)");
+    expect(page).toContain("Shared from Invented &lt;Library&gt;, Invented Org");
+    expect(page).not.toContain("IIIF manifest");
+    expect(page).toContain('class="item layout-side"');
+  });
+
+  it("follows the theme's item layout", () => {
+    const look = lookOf(
+      stored({
+        theme: { ...theme, layouts: { ...theme.layouts, item: "stack" } },
+        adjustments: {},
+      }),
+      false,
+    );
+    expect(itemPage(look, view).body).toContain('class="item layout-stack"');
+  });
+});
