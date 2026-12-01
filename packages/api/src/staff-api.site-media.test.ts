@@ -5,7 +5,7 @@
 // its limits; only for people who manage that site's settings (another
 // site's or organization's, or an image of another site: 404); its copy
 // counted in the quota and kept from the purge while an image names it; and
-// 0162's rebuilt content views still holding every kind of file. Every name
+// 0162's content views still holding every kind of file. Every name
 // and byte is invented.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -263,7 +263,7 @@ describe("a site's media", () => {
     ).rejects.toThrow();
   });
 
-  it("leaves the file jobs' views holding every kind of file (0162's rebuild)", async () => {
+  it("leaves the file jobs' views holding every kind of file (0162)", async () => {
     const [views] = await w.db.rows<{ contents: string; events: string; kept: string }>(sql`
       SELECT pg_get_viewdef('public.stored_contents'::regclass) AS contents,
         pg_get_viewdef('public.stored_content_events'::regclass) AS events,
@@ -281,10 +281,5 @@ describe("a site's media", () => {
       expect([log, views?.events.includes(log)]).toEqual([log, true]);
     }
     expect(views?.kept).toContain("infected");
-    // Running it again changes nothing that matters.
-    await w.db.execute(sql`SELECT public.rebuild_stored_content_views()`);
-    const [again] = await w.db.rows<{ contents: string }>(sql`
-      SELECT pg_get_viewdef('public.stored_contents'::regclass) AS contents`);
-    expect(again?.contents).toBe(views?.contents);
   });
 });

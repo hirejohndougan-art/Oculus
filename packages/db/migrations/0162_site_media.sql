@@ -78,88 +78,76 @@ ALTER TABLE public.site_media_events ENABLE ALWAYS TRIGGER site_media_events_sta
 ALTER TABLE public.site_media_events ENABLE ALWAYS TRIGGER site_media_events_append_only;
 ALTER TABLE public.site_media_events ENABLE ALWAYS TRIGGER site_media_events_no_truncate;
 
--- 3. The file jobs' views and checks, rebuilt from every kind of file that
---    exists (D-171). Until now each migration adding a kind of file wrote
---    out the whole list again (0075, 0081, and on other branches 0090 and
---    0097), so the last to run decided the list and could leave out a kind
---    another branch added: the purge would then free files still in use.
---    rebuild_stored_content_views() knows every kind built so far and
---    includes each whose table exists, so it can be run again by any later
---    migration that adds one (add it to the list there) or by one merged
---    in a different order. Only its owner can make it change anything.
-CREATE FUNCTION public.rebuild_stored_content_views() RETURNS void
-LANGUAGE plpgsql
+-- 3. The file jobs' views and checks, with the site's media beside the
+--    other kinds of file (0049, 0133, 0137): every kind written out again,
+--    as those files do. The branch built this as a function,
+--    rebuild_stored_content_views(), that wrote the views and checks by
+--    EXECUTE from whichever kinds' tables exist; the merge train wrote them
+--    out instead (2026-11-30), because the setup check (S-055,
+--    first-setup.ts) holds every function in `public` against the text of
+--    the migration that makes it and so refused the database after 0162
+--    ("not made by Oculus's migrations: function stored_content_kept").
+--    A later migration that adds a kind of file writes all of them out
+--    again, this one's included (D-171's note).
+CREATE OR REPLACE VIEW public.stored_contents AS
+  SELECT organization_id, sha256, byte_size FROM public.stored_files
+  UNION ALL
+  SELECT organization_id, sha256, byte_size FROM public.accession_files
+  UNION ALL
+  SELECT organization_id, sha256, byte_size FROM public.site_logos
+  UNION ALL
+  SELECT organization_id, sha256, byte_size FROM public.site_media;
+
+CREATE OR REPLACE VIEW public.stored_content_events AS
+  SELECT organization_id, id, kind, sha256, byte_size, occurred_at, copy_mtime_ns, touch_failed
+  FROM public.stored_file_events
+  UNION ALL
+  SELECT organization_id, id, kind, sha256, byte_size, occurred_at, copy_mtime_ns, touch_failed
+  FROM public.accession_file_events
+  UNION ALL
+  SELECT organization_id, id, kind, sha256, byte_size, occurred_at, copy_mtime_ns, touch_failed
+  FROM public.site_logo_events
+  UNION ALL
+  SELECT organization_id, id, kind, sha256, byte_size, occurred_at, copy_mtime_ns, touch_failed
+  FROM public.site_media_events;
+
+CREATE OR REPLACE FUNCTION public.stored_content_kept(organization uuid, content text)
+RETURNS boolean
+LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp
 AS $$
-DECLARE
-  -- table, its event log (NULL: none), the condition a row is held under (NULL: always),
-  -- and whether it joins the one-size rule.
-  kinds CONSTANT text[][] := ARRAY[
-    ['stored_files', 'stored_file_events', NULL, 'yes'],
-    ['accession_files', 'accession_file_events', NULL, 'yes'],
-    ['site_logos', 'site_logo_events', NULL, 'yes'],
-    ['deed_form_files', 'deed_form_file_events', NULL, 'yes'],
-    ['ead_imports', NULL, 'in_store', 'no'],
-    ['site_media', 'site_media_events', NULL, 'yes']
-  ];
-  i integer;
-  tbl text;
-  events text;
-  held text;
-  contents text[] := '{}';
-  logs text[] := '{}';
-  kept text[] := '{}';
-  sizes text[] := '{}';
-BEGIN
-  FOR i IN 1 .. array_length(kinds, 1) LOOP
-    tbl := kinds[i][1];
-    events := kinds[i][2];
-    held := kinds[i][3];
-    CONTINUE WHEN to_regclass('public.' || tbl) IS NULL;
-    -- A held-under column that isn't there yet means the kind isn't stored yet.
-    CONTINUE WHEN held IS NOT NULL AND NOT EXISTS (
-      SELECT 1 FROM pg_catalog.pg_attribute a
-      WHERE a.attrelid = to_regclass('public.' || tbl) AND a.attname = held
-        AND NOT a.attisdropped);
-    contents := contents || format(
-      'SELECT organization_id, sha256, byte_size::bigint AS byte_size FROM public.%I%s',
-      tbl, CASE WHEN held IS NULL THEN '' ELSE format(' WHERE %I', held) END);
-    IF events IS NOT NULL AND to_regclass('public.' || events) IS NOT NULL THEN
-      logs := logs || format(
-        'SELECT organization_id, id, kind, sha256, byte_size, occurred_at, copy_mtime_ns, '
-        'touch_failed FROM public.%I', events);
-    END IF;
-    kept := kept || format(
-      'EXISTS (SELECT 1 FROM public.%I k WHERE k.organization_id = $1 AND k.sha256 = $2%s)',
-      tbl, CASE WHEN held IS NULL THEN '' ELSE format(' AND k.%I', held) END);
-    IF kinds[i][4] = 'yes' THEN
-      sizes := sizes || format(
-        'NOT EXISTS (SELECT 1 FROM public.%I k WHERE k.organization_id = $1 '
-        'AND k.sha256 = $2 AND k.byte_size <> $3)', tbl);
-    END IF;
-  END LOOP;
-  EXECUTE 'CREATE OR REPLACE VIEW public.stored_contents AS '
-    || array_to_string(contents, ' UNION ALL ');
-  EXECUTE 'CREATE OR REPLACE VIEW public.stored_content_events AS '
-    || array_to_string(logs, ' UNION ALL ');
-  EXECUTE 'CREATE OR REPLACE FUNCTION public.stored_content_kept(organization uuid, '
-    || 'content text) RETURNS boolean LANGUAGE sql STABLE '
-    || 'SET search_path = pg_catalog, pg_temp AS $f$ SELECT '
-    || array_to_string(kept, ' OR ')
-    || ' OR EXISTS (SELECT 1 FROM public.file_scans s WHERE s.organization_id = $1 '
-    || 'AND s.sha256 = $2 AND s.state = ''infected'') $f$';
-  EXECUTE 'CREATE OR REPLACE FUNCTION public.stored_content_same_size(organization uuid, '
-    || 'content text, bytes bigint) RETURNS boolean LANGUAGE sql STABLE '
-    || 'SET search_path = pg_catalog, pg_temp AS $f$ SELECT '
-    || array_to_string(sizes, ' AND ') || ' $f$';
-END
+  SELECT EXISTS (SELECT 1 FROM public.stored_files f
+                 WHERE f.organization_id = organization AND f.sha256 = content)
+      OR EXISTS (SELECT 1 FROM public.accession_files a
+                 WHERE a.organization_id = organization AND a.sha256 = content)
+      OR EXISTS (SELECT 1 FROM public.site_logos l
+                 WHERE l.organization_id = organization AND l.sha256 = content)
+      OR EXISTS (SELECT 1 FROM public.site_media m
+                 WHERE m.organization_id = organization AND m.sha256 = content)
+      OR EXISTS (SELECT 1 FROM public.file_scans s
+                 WHERE s.organization_id = organization AND s.sha256 = content
+                   AND s.state = 'infected')
 $$;
 
--- No REVOKE: it isn't SECURITY DEFINER, so anyone but the owner calling it
--- fails to replace the owner's views and functions, and a REVOKE would be one
--- more for backups to carry.
-
-SELECT public.rebuild_stored_content_views();
+CREATE OR REPLACE FUNCTION public.stored_content_same_size(organization uuid, content text,
+  bytes bigint)
+RETURNS boolean
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM public.stored_files f
+                     WHERE f.organization_id = organization AND f.sha256 = content
+                       AND f.byte_size <> bytes)
+     AND NOT EXISTS (SELECT 1 FROM public.accession_files a
+                     WHERE a.organization_id = organization AND a.sha256 = content
+                       AND a.byte_size <> bytes)
+     AND NOT EXISTS (SELECT 1 FROM public.site_logos l
+                     WHERE l.organization_id = organization AND l.sha256 = content
+                       AND l.byte_size <> bytes)
+     AND NOT EXISTS (SELECT 1 FROM public.site_media m
+                     WHERE m.organization_id = organization AND m.sha256 = content
+                       AND m.byte_size <> bytes)
+$$;
 
 -- 4. A media row: the same size as every other holder of its content, and
 --    only its description (and version, by one) may change.
