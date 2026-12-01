@@ -150,6 +150,14 @@ export async function lockRecordState(
  * since `recordId`'s version `version` was written: a change whose values
  * the record would show (inherited, D-013) that nobody decided to publish
  * through it. True also when that version can't be found.
+ *
+ * A version's `recorded_at` is its transaction's start, in whole
+ * milliseconds, so "since" means "by a transaction that began no earlier
+ * than the withdrawal's" (`>=`: the same millisecond counts, which errs
+ * toward leaving the record for a person). That is every edit written
+ * after the withdrawal, because the withdrawal is made only when no older
+ * transaction is still open (`olderTransactionOpen`, S-109): an edit that
+ * began before it has by then committed, and was in what the public saw.
  */
 export async function changedAboveSince(
   db: Queryable,
@@ -178,9 +186,50 @@ export async function changedAboveSince(
         OR EXISTS (
           SELECT 1 FROM public.record_versions v JOIN up ON v.record_id = up.id, since
           WHERE v.organization_id = ${organizationId}::uuid
-            AND v.actor <> ${actor} AND v.recorded_at > since.recorded_at
+            AND v.actor <> ${actor}
+            AND v.recorded_at >= since.recorded_at
         ) AS changed`);
   return row?.changed !== false;
+}
+
+/**
+ * Whether another session of this database has a transaction open that
+ * began no later than this one (S-109). Such a transaction could still
+ * write a version stamped before this transaction's own, so a withdrawal
+ * made now couldn't tell that version from one written before it; the pass
+ * runs the record again instead, in a new transaction.
+ *
+ * Call it once, after every lock is taken: the list of sessions is read at
+ * the first look in a transaction and kept. Only sessions this role may see
+ * are counted (its own, which is every staff write through the service);
+ * a transaction of another database role is not seen.
+ */
+export async function olderTransactionOpen(db: Queryable): Promise<boolean> {
+  const [row] = await db.rows<{ open: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1 FROM pg_catalog.pg_stat_activity a
+      WHERE a.datname = pg_catalog.current_database()
+        AND a.pid <> pg_catalog.pg_backend_pid()
+        AND a.backend_type = 'client backend'
+        AND a.xact_start IS NOT NULL AND a.xact_start <= pg_catalog.now()) AS open`);
+  return row?.open === true;
+}
+
+/**
+ * Whether a change of `recordId` is waiting for approval (D-140; S-109): a
+ * record with one is a reviewer's to decide, never the pass's to publish.
+ */
+export async function hasPendingChange(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<boolean> {
+  const rows = await db.rows(sql`
+    SELECT 1 FROM public.pending_record_changes
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+      AND state = 'pending'
+    LIMIT 1`);
+  return rows.length > 0;
 }
 
 /**

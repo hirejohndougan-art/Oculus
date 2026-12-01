@@ -107,7 +107,7 @@ export async function readAccess(
   tx: Queryable,
   organizationId: OrganizationId,
   actor: string,
-  options: { readonly lock?: boolean } = {},
+  options: { readonly lock?: boolean; readonly standing?: boolean } = {},
 ): Promise<{ readonly ok: true; readonly value: Access; readonly userId: UserId } | Refusal> {
   const userId = actorUser(actor);
   if (userId === undefined) return notPermitted();

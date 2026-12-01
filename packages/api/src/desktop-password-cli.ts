@@ -32,6 +32,8 @@ import {
   terminalAsk,
   type Ask,
   type Database,
+  RESTORE_UNFINISHED_MESSAGE,
+  restoreUnfinished,
 } from "@oculus/db";
 import {
   checkSettingsFolder,
@@ -103,6 +105,10 @@ export async function runDesktopPassword(options: DesktopPasswordOptions): Promi
     return 1;
   }
   try {
+    if (await restoreUnfinished(db).catch(() => false)) {
+      err(RESTORE_UNFINISHED_MESSAGE);
+      return 1;
+    }
     // This console is the mailbox: the token stays in this process.
     let token: string | undefined;
     const settled = new Promise<string>((resolve) => {

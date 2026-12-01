@@ -110,9 +110,15 @@ export type {
   AttachCheck,
   AttachOptions,
   AttachedFile,
+  DecidedFileHold,
+  FileHold,
   FileOperations,
+  ListedFileHold,
+  RemovedFile,
+  WaitingFileHold,
   FileScanState,
   FileScanStatus,
+  QuarantineRelease,
   ListedFile,
   FileStoreProblem,
   FileStoreWarning,
@@ -142,11 +148,20 @@ export type { IncomingShare, ShareOperations, ShareSummary } from "./shares.js";
 export type {
   AccessionOperations,
   AccessionPage,
+  DonorList,
+  DonorListEntry,
   AccessionView,
   DonorContactView,
   SavedAccession,
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
+export { MAX_ROLE_HOLDINGS } from "./custom-roles.js";
+export type {
+  CustomRoleOperations,
+  CustomRoleView,
+  DeletedCustomRole,
+  SavedCustomRole,
+} from "./custom-roles.js";
 // T-034f (D-123): the access-holds pass.
 export {
   ACCESS_HOLDS_ACTOR,
@@ -178,3 +193,4 @@ export { blankDeedPdf } from "./deed-pdf.js";
 export type { DeedPdf, DeedPdfValues } from "./deed-pdf.js";
 export type { SiteLogoContent, SiteLogoOperations, SiteLogoView } from "./site-logos.js";
 export type { EadImportOriginal } from "./ead-import.js";
+export type { SitePublicAccessOperations } from "./site-public-access.js";

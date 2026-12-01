@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { openDatabase, type Database, type Queryable } from "./client.js";
 import { defaultMigrationsDir, migrate, MIGRATION_FILE } from "./migrate.js";
+import { BUILT_IN_ROLES } from "@oculus/core";
 import { sql } from "./sql.js";
 import { insertTemplateVersion } from "./catalog.js";
 import type { OrganizationId } from "@oculus/core";
@@ -53,6 +54,23 @@ const COVERED = [
   // shape checks. That table is newer than the seed (0058), so its rows are
   // written and upgraded by a test of their own below.
   "0128_theme_events.sql",
+  // 0142 (S-040a's review, W14; built as 0071, renumbered 0118, 0125, 0142
+  // as main passed it) adds file_scans.released_at and
+  // file_scan_events.reason, and rewrites the events' kind and shape checks.
+  // Both tables are newer than the seed (0048): their rows are written and
+  // upgraded by a test of their own below.
+  "0142_file_scan_release.sql",
+  // 0143 (T-041a's review, W18) replaces role_assignments' CHECK of the
+  // role's name (the seed's grants, one of each built-in role).
+  "0143_custom_roles.sql",
+  // 0152 (T-080f2, W2; built as 0092) widens sign_in_throttles' key check
+  // again, for a visitor's wrong site passwords (the seed's signInKeys, as
+  // for 0072).
+  "0152_site_public_access.sql",
+  // 0155 (T-080d3, W4; built as 0096) adds the facet columns to
+  // public_search_documents. That table is newer than the seed (0154): its
+  // rows are written and upgraded by a test of their own below.
+  "0155_public_search_facets.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -83,6 +101,7 @@ function migrationsUpTo(last: string): string {
 interface Seeded {
   org: string;
   admin: string;
+  member: string;
   siteA: string;
   siteB: string;
   shares: Record<"offered" | "accepted" | "declined" | "withdrawn" | "removed", string>;
@@ -204,7 +223,46 @@ async function seed(db: Database): Promise<Seeded> {
     await db.execute(sql`INSERT INTO public.second_step_alerts (id, user_id, failures)
       VALUES (${id}::uuid, ${admin}::uuid, ${5 + 10 * i})`);
   }
-  return { org, admin, siteA, siteB, shares, records, throttleKeys, signInKeys, events, alerts };
+  // One grant of each built-in role, as 0013's CHECK allowed them (0143
+  // replaces that CHECK with a shape check and a trigger for new grants).
+  const member = randomUUID();
+  await db.transaction(async (q) => {
+    // A member joins by an invitation accepted in the same transaction.
+    const invitation = randomUUID();
+    await q.execute(sql`
+      INSERT INTO public.invitations (organization_id, id, email, token_hash, invited_by, expires_at)
+      VALUES (${org}::uuid, ${invitation}::uuid, 'member@example.test', sha256(${invitation}::bytea),
+              ${admin}::uuid, now() + interval '1 day')`);
+    await q.execute(sql`
+      UPDATE public.invitations SET accepted_at = clock_timestamp(), accepted_by = ${member}::uuid
+      WHERE id = ${invitation}::uuid`);
+    await q.execute(sql`
+      INSERT INTO public.users (id, email, display_name, password_hash, created_by_invitation)
+      VALUES (${member}::uuid, 'member@example.test', 'Member', ${PLACEHOLDER_HASH},
+              ${invitation}::uuid)`);
+    await q.execute(sql`
+      INSERT INTO public.organization_members (organization_id, user_id, invitation_id)
+      VALUES (${org}::uuid, ${member}::uuid, ${invitation}::uuid)`);
+    for (const role of BUILT_IN_ROLES) {
+      await q.execute(sql`
+        INSERT INTO public.role_assignments (organization_id, id, user_id, role, site_id, granted_by)
+        VALUES (${org}::uuid, gen_random_uuid(), ${member}::uuid, ${role}, ${siteA}::uuid,
+                ${admin}::uuid)`);
+    }
+  });
+  return {
+    org,
+    admin,
+    member,
+    siteA,
+    siteB,
+    shares,
+    records,
+    throttleKeys,
+    signInKeys,
+    events,
+    alerts,
+  };
 }
 
 async function migratedTo(last: string | undefined): Promise<{ db: Database; url: string }> {
@@ -288,6 +346,26 @@ describe("upgrading a database that holds data", () => {
     // …and 0040's new key shape is now accepted beside them.
     await db.execute(sql`INSERT INTO public.second_step_throttles (key, failures)
       VALUES (${`wrong:${seeded.admin}`}, 1)`);
+
+    // Roles (0143): every old grant kept under the new shape check; a new
+    // grant still names a built-in role or one of the organization's own.
+    expect(
+      (
+        await db.rows<{ role: string }>(
+          sql`SELECT role FROM public.role_assignments WHERE user_id = ${seeded.member}::uuid`,
+        )
+      )
+        .map((r) => r.role)
+        .sort(),
+    ).toEqual([...BUILT_IN_ROLES].sort());
+    const grant = (role: string, site: string) => sql`
+      INSERT INTO public.role_assignments (organization_id, id, user_id, role, site_id, granted_by)
+      VALUES (${seeded.org}::uuid, gen_random_uuid(), ${seeded.member}::uuid, ${role},
+              ${site}::uuid, ${seeded.admin}::uuid)`;
+    await db.execute(grant("read_only", seeded.siteB));
+    await expect(db.execute(grant("made_up", seeded.siteB))).rejects.toThrow(
+      /built-in role or one of the organization/,
+    );
 
     // The change log: both old rows, unchanged, the new columns empty.
     expect(
@@ -459,6 +537,241 @@ describe("upgrading a database that holds data", () => {
     ).toEqual([{ mode: "A" }]);
     await expect(
       db.execute(sql`UPDATE public.record_versions SET identifiers = NULL
+        WHERE organization_id = ${org}::uuid`),
+    ).rejects.toThrow();
+  });
+
+  it("keeps scan results and their events through 0142's new columns and checks", async () => {
+    // Everything before 0142: scans as 0048 made them.
+    const { db, url } = await migratedTo("0142");
+    const org = randomUUID();
+    const hash = (c: string) => c.repeat(64);
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      // One content in each state a scan leaves, and a rescan request.
+      for (const c of ["a", "b", "c", "d"]) {
+        await q.execute(sql`
+          INSERT INTO public.file_scans (organization_id, sha256, state)
+          VALUES (${org}::uuid, ${hash(c)}, 'pending')`);
+      }
+      await q.execute(sql`
+        UPDATE public.file_scans SET state = 'clean', next_attempt_at = NULL,
+          scanned_at = clock_timestamp()
+        WHERE organization_id = ${org}::uuid AND sha256 = ${hash("a")}`);
+      await q.execute(sql`
+        UPDATE public.file_scans SET state = 'infected', signature = 'Oculus.Invented.Marker',
+          next_attempt_at = NULL, scanned_at = clock_timestamp(), quarantined_at = clock_timestamp()
+        WHERE organization_id = ${org}::uuid AND sha256 = ${hash("b")}`);
+      await q.execute(sql`
+        UPDATE public.file_scans SET state = 'failed', failure = 'unavailable', attempts = 1
+        WHERE organization_id = ${org}::uuid AND sha256 = ${hash("c")}`);
+      await q.execute(sql`
+        INSERT INTO public.file_scan_events (organization_id, id, kind, sha256, signature, failure,
+          queued, actor)
+        VALUES
+          (${org}::uuid, gen_random_uuid(), 'clean', ${hash("a")}, NULL, NULL, NULL,
+           'system:virus-scan'),
+          (${org}::uuid, gen_random_uuid(), 'infected', ${hash("b")}, 'Oculus.Invented.Marker',
+           NULL, NULL, 'system:virus-scan'),
+          (${org}::uuid, gen_random_uuid(), 'failed', ${hash("c")}, NULL, 'unavailable', NULL,
+           'system:virus-scan'),
+          (${org}::uuid, gen_random_uuid(), 'rescan', NULL, NULL, NULL, 2,
+           'system:virus-scan')`);
+    });
+    const scans = () =>
+      db.rows<{ sha256: string; row: Record<string, unknown> }>(sql`
+        SELECT sha256, to_jsonb(s) - 'released_at' AS row FROM public.file_scans s ORDER BY sha256`);
+    const events = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(e) - 'reason' AS row FROM public.file_scan_events e
+        ORDER BY kind, id`);
+    const before = { scans: await scans(), events: await events() };
+    expect(before.scans.map((s) => s.row.state)).toEqual([
+      "clean",
+      "infected",
+      "failed",
+      "pending",
+    ]);
+    expect(before.events).toHaveLength(4);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0142_file_scan_release.sql");
+    // Every row as it was, the new columns empty.
+    expect({ scans: await scans(), events: await events() }).toEqual(before);
+    expect(
+      await db.rows<{ marked: number }>(sql`
+        SELECT (SELECT count(*) FROM public.file_scans WHERE released_at IS NOT NULL)::integer
+             + (SELECT count(*) FROM public.file_scan_events WHERE reason IS NOT NULL)::integer
+               AS marked`),
+    ).toEqual([{ marked: 0 }]);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // And the old infected row can now be released, through the new function only.
+    await expect(
+      db.execute(sql`UPDATE public.file_scans SET state = 'clean', signature = NULL,
+        quarantined_at = NULL WHERE organization_id = ${org}::uuid AND sha256 = ${hash("b")}`),
+    ).rejects.toThrow(/stays quarantined/);
+    expect(
+      await db.rows<{ outcome: string }>(sql`
+        SELECT public.release_file_quarantine(${org}::uuid, ${hash("b")},
+          'Oculus.Invented.Marker', 'user:0f6b8a52-3c1e-4d7a-9b2f-5e8c1a7d3b90',
+          'Flagged by mistake.') AS outcome`),
+    ).toEqual([{ outcome: "released" }]);
+    expect(
+      await db.rows<{ state: string; released: boolean }>(sql`
+        SELECT state, released_at IS NOT NULL AS released FROM public.file_scans
+        WHERE organization_id = ${org}::uuid AND sha256 = ${hash("b")}`),
+    ).toEqual([{ state: "pending", released: true }]);
+  });
+
+  it("writes the deed log from the accessions' kept history (0146), whoever saved them last", async () => {
+    // Everything before 0146: accessions and their versions, no deed log.
+    const { db, url } = await migratedTo("0146");
+    const org = randomUUID();
+    const pat = randomUUID();
+    const lee = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${pat}::uuid, 'pat@example.test', 'Pat Invented', ${PLACEHOLDER_HASH}, true, true)`);
+      // Lee: invited by Pat and accepted, the only way a second account is made.
+      const invitation = randomUUID();
+      await q.execute(sql`
+        INSERT INTO public.invitations
+          (organization_id, id, email, token_hash, invited_by, expires_at)
+        VALUES (${org}::uuid, ${invitation}::uuid, 'lee@example.test', sha256('invented'::bytea),
+                ${pat}::uuid, now() + interval '1 day')`);
+      await q.execute(sql`
+        UPDATE public.invitations SET accepted_at = clock_timestamp(), accepted_by = ${lee}::uuid
+        WHERE id = ${invitation}::uuid`);
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, created_by_invitation)
+        VALUES (${lee}::uuid, 'lee@example.test', 'Lee Invented', ${PLACEHOLDER_HASH},
+                ${invitation}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.organization_members (organization_id, user_id, invitation_id)
+        VALUES (${org}::uuid, ${lee}::uuid, ${invitation}::uuid)`);
+    });
+    const definition = (id: string, number: string, extra: Record<string, unknown>) =>
+      JSON.stringify({
+        id,
+        organizationId: org,
+        number: { type: "accession_number", value: number },
+        receivedOn: "2026-03-14",
+        method: "gift",
+        records: [],
+        ...extra,
+      });
+    const insert = async (number: string, extra: Record<string, unknown>): Promise<string> => {
+      const id = randomUUID();
+      await db.execute(sql`INSERT INTO public.accessions
+        (organization_id, id, definition, number_key, created_by, updated_by)
+        VALUES (${org}::uuid, ${id}::uuid, ${definition(id, number, extra)}::jsonb, ${number},
+                ${pat}::uuid, ${pat}::uuid)`);
+      return id;
+    };
+    const resave = async (
+      id: string,
+      number: string,
+      by: string,
+      version: number,
+      extra: Record<string, unknown>,
+    ): Promise<void> => {
+      await db.execute(sql`UPDATE public.accessions
+        SET definition = ${definition(id, number, extra)}::jsonb, version = ${version}::integer,
+            updated_by = ${by}::uuid
+        WHERE id = ${id}::uuid`);
+    };
+    // Sent, then marked signed by Pat, then a note fixed by Lee.
+    const signed = await insert("2026.001", { deedStatus: "sent" });
+    const mark = { deedStatus: "signed", deedSignedOn: "2026-03-20" };
+    await resave(signed, "2026.001", pat, 2, mark);
+    await resave(signed, "2026.001", lee, 3, { ...mark, materials: "Invented: one box" });
+    // Rows only direct SQL could have written: no deed status, and a day that isn't one.
+    const bare = await insert("2026.002", {});
+    const badDay = await insert("2026.003", { deedStatus: "signed", deedSignedOn: "2026-02-30" });
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0146_accession_deed_events.sql");
+    const log = async (id: string) =>
+      (
+        await db.rows<{ v: number; f: string | null; t: string; d: string | null; by: string }>(sql`
+          SELECT accession_version AS v, from_status AS f, to_status AS t,
+                 to_char(signed_on, 'YYYY-MM-DD') AS d, recorded_by::text AS by
+          FROM public.accession_deed_events WHERE accession_id = ${id}::uuid
+          ORDER BY accession_version`)
+      ).map((r) => [r.v, r.f, r.t, r.d, r.by]);
+    // Pat marked it signed; Lee's later save changed nothing about the deed.
+    expect(await log(signed)).toEqual([
+      [1, null, "sent", null, pat],
+      [2, "sent", "signed", "2026-03-20", pat],
+    ]);
+    expect(await log(bare)).toEqual([]);
+    expect(await log(badDay)).toEqual([[1, null, "signed", null, pat]]);
+    // And such rows still save afterwards, logged or left out the same way.
+    await resave(bare, "2026.002", lee, 2, { materials: "Invented" });
+    await resave(badDay, "2026.003", lee, 2, { deedStatus: "signed", deedSignedOn: "soon" });
+    expect(await log(bare)).toEqual([]);
+    expect(await log(badDay)).toEqual([
+      [1, null, "signed", null, pat],
+      [2, "signed", "signed", null, lee],
+    ]);
+  });
+
+  it("keeps public search documents through 0155's new facet columns", async () => {
+    // Everything before 0155: search documents as 0154 made them.
+    const { db, url } = await migratedTo("0155");
+    const org = randomUUID();
+    const site = randomUUID();
+    const records = [randomUUID(), randomUUID()];
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      for (const [n, record] of records.entries()) {
+        await q.execute(sql`
+          INSERT INTO public.public_search_documents (organization_id, site_id, record_id, document)
+          VALUES (${org}::uuid, ${site}::uuid, ${record}::uuid,
+            to_tsvector('simple', ${n === 0 ? "invented harbour ledger" : "invented lighthouse map"}))`);
+      }
+    });
+    const documents = () =>
+      db.rows<{ record: string; document: string }>(sql`
+        SELECT record_id::text AS record, document::text AS document
+        FROM public.public_search_documents
+        WHERE organization_id = ${org}::uuid ORDER BY record_id`);
+    const before = await documents();
+    expect(before).toHaveLength(2);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0155_public_search_facets.sql");
+
+    // The same rows and words; no facet values until the next pass writes them.
+    expect(await documents()).toEqual(before);
+    expect(
+      await db.rows<{ types: string[]; subjects: string[]; decades: number[] }>(sql`
+        SELECT types, subjects, decades FROM public.public_search_documents
+        WHERE organization_id = ${org}::uuid`),
+    ).toEqual([
+      { types: [], subjects: [], decades: [] },
+      { types: [], subjects: [], decades: [] },
+    ]);
+    // And the new limits hold for them: at most 50 values of a kind.
+    await expect(
+      db.execute(sql`UPDATE public.public_search_documents
+        SET decades = ARRAY(SELECT generate_series(1000, 1500, 10))
         WHERE organization_id = ${org}::uuid`),
     ).rejects.toThrow();
   });

@@ -1037,9 +1037,12 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
         req.end();
       });
     // A paused client doesn't notice the server cutting it off; the
-    // server's log says so (by code only), as for one too slow.
-    const cutOff = () => serverLog.filter((l) => l.includes("file_stream_storage")).length;
+    // server's log says so (by code only), with its own event, not as a
+    // storage fault (S-094b).
+    const cutOff = () => serverLog.filter((l) => l.includes("file_stream_session")).length;
+    const faults = () => serverLog.filter((l) => l.includes("file_stream_storage")).length;
     const before = cutOff();
+    const faultsBefore = faults();
     const cut = await start(ending);
     const kept = await start(staying);
     expect([cut.status, kept.status]).toEqual([200, 200]);
@@ -1057,6 +1060,7 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
     expect(cutOff()).toBe(before + 1);
     await new Promise((r) => setTimeout(r, 1_000));
     expect(cutOff()).toBe(before + 1);
+    expect(faults()).toBe(faultsBefore);
     // The signed-out one ended short; the other one comes whole.
     expect(await cut.read()).toBeLessThan(body.length);
     expect(await kept.read()).toBe(body.length);
@@ -1147,5 +1151,32 @@ describe("review fixes: timeouts, budgets, HEAD, failures and downloads", () => 
     const refused = await send(url, { as: "cataloger", to: perUser });
     expect(refused.status).toBe(429);
     for (const req of stalled2) req.destroy();
+  }, 30_000);
+
+  // S-081 (from T-058a's review): the caps were checked on arrival but a
+  // stream was counted only once the reply opened it, after the service's
+  // reads, so requests arriving together all passed the check.
+  it("keeps a burst from one session to its cap, and frees the count however a request ends (S-081)", async () => {
+    const to = await serveAlso({}, { perSession: 1 });
+    const asset = await makeAs(w, w.a, w.a1, assetDraft("An invented scan asked for three times"));
+    const body = Buffer.concat([makeJpeg(8, 8), Buffer.alloc(8 * 1024 * 1024, 5)]);
+    const id = await add(asset, body, "burst.jpg");
+    const url = fileUrl(asset, id, "content");
+    const burst = await Promise.all([
+      send(url, { as: "cataloger", to }),
+      send(url, { as: "cataloger", to }),
+      send(url, { as: "cataloger", to }),
+    ]);
+    expect(burst.map((r) => r.status).sort()).toEqual([200, 429, 429]);
+    expect(burst.find((r) => r.status === 200)?.body.equals(body)).toBe(true);
+    // Freed after a download sent whole, a refusal (no such file), a HEAD
+    // (nothing opened) and an inline view.
+    expect((await send(url, { as: "cataloger", to })).status).toBe(200);
+    const missing = fileUrl(asset, "00000000-0000-4000-8000-000000000000", "content");
+    expect((await send(missing, { as: "cataloger", to })).status).toBe(404);
+    expect((await send(url, { as: "cataloger", to })).status).toBe(200);
+    expect((await send(url, { as: "cataloger", to, method: "HEAD" })).status).toBe(200);
+    expect((await send(fileUrl(asset, id, "view"), { as: "cataloger", to })).status).toBe(200);
+    expect((await send(url, { as: "cataloger", to })).status).toBe(200);
   }, 30_000);
 });

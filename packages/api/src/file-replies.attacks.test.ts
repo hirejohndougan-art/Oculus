@@ -16,6 +16,7 @@ import {
   FILE_SECURITY_HEADERS,
   INLINE_FILE_TYPES,
   MAX_FILE_NAME_LENGTH,
+  SessionEndedError,
   contentDisposition,
   fileReply,
   isFileReply,
@@ -488,6 +489,45 @@ describe("streamed file replies over real HTTP", () => {
     expect(source.destroyed).toBe(true);
   });
 
+  // S-081 (5): a route that keeps a minimum rate gives the longest a file
+  // of its size can take; the server's own deadline still bounds it.
+  it("cuts a download off at the reply's own shorter deadline, never past the server's", async () => {
+    watch();
+    for (const [deadlineMs, download] of [
+      [300, undefined],
+      [3_600_000, 300],
+    ] as const) {
+      const source = new Source(10_000_000, { chunk: 1024, delayMs: 20 });
+      let ended = 0;
+      const port = await listening(
+        () =>
+          fileReply({
+            body: () => source,
+            size: 10_000_000,
+            mediaType: "image/png",
+            fileName: "p",
+            deadlineMs,
+            ended: () => ended++,
+          }),
+        download === undefined ? undefined : { download },
+      );
+      const started = Date.now();
+      const r = await fetchOver(port, "GET", "/stream");
+      expect(r.complete).toBe(false);
+      expect(Date.now() - started).toBeLessThan(3000);
+      await until(() => source.destroyed && ended === 1);
+      expect([source.destroyed, ended]).toEqual([true, 1]);
+      expect(logLines.some((l) => l.includes("file_stream_deadline"))).toBe(true);
+      await stop();
+    }
+    const base = { body: PNG, size: PNG.byteLength, mediaType: "image/png", fileName: "p.png" };
+    for (const deadlineMs of [0, -1, 1.5, Number.NaN, Infinity, "300" as never]) {
+      expect(() => fileReply({ ...base, deadlineMs })).toThrow(/deadline/);
+    }
+    expect(fileReply({ ...base, deadlineMs: 1 }).deadlineMs).toBe(1);
+    expect("deadlineMs" in fileReply(base)).toBe(false);
+  });
+
   it("stops downloads in flight when the server closes", async () => {
     watch();
     const source = new Source(10_000_000, { chunk: 1024, delayMs: 20 });
@@ -663,6 +703,67 @@ describe("streamed file replies over real HTTP", () => {
     await until(() => source.destroyed);
     await new Promise((r) => setTimeout(r, 100));
     expect(logLines.some((l) => l.includes("file_stream_"))).toBe(false);
+  });
+
+  it("answers a download whose session ended before its first byte with a 401, and logs no fault (S-094b)", async () => {
+    watch();
+    // A source that gives nothing until it is stopped (slow storage).
+    const waiting = new Source(100_000, { delayMs: 60_000 });
+    const early = await listening(() => {
+      setTimeout(() => waiting.destroy(new SessionEndedError()), 100);
+      return fileReply({
+        body: () => waiting,
+        size: 100_000,
+        mediaType: "image/png",
+        fileName: "p",
+      });
+    });
+    const r = await fetchOver(early, "GET", "/stream");
+    expect([r.status, r.complete, r.bytes]).toEqual([401, true, 27]);
+    expect(r.headers["content-disposition"]).toBeUndefined();
+    expect(r.headers["content-security-policy"]).toBe(SECURITY_HEADERS["content-security-policy"]);
+    await until(() => logLines.some((l) => l.includes("file_stream_session")));
+    const lines = logLines.filter((l) => l.includes("file_stream_"));
+    expect(lines).toHaveLength(1);
+    // Its own event, at info (30), not a warning of a storage fault.
+    expect(lines[0]).toContain("file_stream_session");
+    expect((JSON.parse(lines[0] ?? "{}") as { level?: number }).level).toBe(30);
+    expect(logLines.some((l) => l.includes("file_stream_storage"))).toBe(false);
+    await stop();
+
+    // Part way through: cut short, and the same event.
+    const running = new Source(50_000_000, { chunk: 65_536, delayMs: 5 });
+    const late = await listening(() => {
+      setTimeout(() => running.destroy(new SessionEndedError()), 200);
+      return fileReply({
+        body: () => running,
+        size: 50_000_000,
+        mediaType: "image/png",
+        fileName: "p",
+      });
+    });
+    const cut = await fetchOver(late, "GET", "/stream");
+    expect([cut.status, cut.complete]).toEqual([200, false]);
+    expect(cut.bytes).toBeLessThan(50_000_000);
+    await until(() => logLines.some((l) => l.includes("file_stream_session")));
+    expect(logLines.filter((l) => l.includes("file_stream_"))).toHaveLength(1);
+    expect(logLines.some((l) => l.includes("file_stream_session"))).toBe(true);
+    await stop();
+
+    // Only the class counts: a storage error that says the same is a fault.
+    const lying = new Source(100_000, { delayMs: 60_000 });
+    const named = await listening(() => {
+      setTimeout(() => {
+        const error = new Error("the session ended");
+        error.name = "SessionEndedError";
+        lying.destroy(error);
+      }, 100);
+      return fileReply({ body: () => lying, size: 100_000, mediaType: "image/png", fileName: "p" });
+    });
+    expect((await fetchOver(named, "GET", "/stream")).status).toBe(500);
+    await until(() => logLines.some((l) => l.includes("file_stream_storage")));
+    expect(logLines.some((l) => l.includes("file_stream_storage"))).toBe(true);
+    expect(logLines.some((l) => l.includes("file_stream_session"))).toBe(false);
   });
 
   it("answers a stream that is already closed, ended or failed with a 500 at once", async () => {

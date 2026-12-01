@@ -265,3 +265,66 @@ export async function accessionProducing(
   const row = rows[0];
   return row === undefined ? undefined : { accessionId: row.id, deedStatus: row.deed_status };
 }
+
+/** One change of a deed's status or signing date (0146, T-066c). */
+export interface DeedEvent {
+  readonly accessionVersion: number;
+  readonly fromStatus: string | null;
+  readonly toStatus: string;
+  /** The signing day the accession gave then, `YYYY-MM-DD`, if any. */
+  readonly signedOn: string | null;
+  /** The person who saved that version (the service's signed-in person). */
+  readonly recordedBy: string;
+  /** Their name, for a system manager or a present member of the organization; else null. */
+  readonly recordedByName: string | null;
+  readonly recordedAt: string;
+}
+
+/** STAFF ONLY: the accession's deed changes, oldest first (the newest 200 at most). */
+export async function readDeedEvents(
+  db: Queryable,
+  organizationId: OrganizationId,
+  accessionId: string,
+): Promise<readonly DeedEvent[]> {
+  checkOrganization(organizationId);
+  if (!isRecordId(accessionId)) return [];
+  const rows = await db.rows<{
+    accession_version: number;
+    from_status: string | null;
+    to_status: string;
+    signed_on: string | null;
+    recorded_by: string;
+    recorded_by_name: string | null;
+    recorded_at: string;
+  }>(sql`
+    SELECT e.accession_version, e.from_status, e.to_status,
+      to_char(e.signed_on, 'YYYY-MM-DD') AS signed_on, e.recorded_by::text AS recorded_by,
+      u.display_name AS recorded_by_name,
+      to_char(e.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS recorded_at
+    FROM public.accession_deed_events e
+    -- Named as the audit trail names people (people.ts): system managers and
+    -- the organization's present members; anyone else by ID only.
+    LEFT JOIN public.users u ON u.id = e.recorded_by
+      AND (u.system_admin
+           OR EXISTS (SELECT 1 FROM public.organization_members m
+                      WHERE m.organization_id = e.organization_id AND m.user_id = u.id))
+    WHERE e.organization_id = ${organizationId}::uuid AND e.accession_id = ${accessionId}::uuid
+    -- By version: it only goes up, whatever the clock did between saves.
+    ORDER BY e.accession_version DESC
+    LIMIT 200`);
+  // The newest 200 (Stage 2 review: the oldest 200 left the deed panel
+  // showing a stale signing), handed back oldest first.
+  return Object.freeze(
+    rows.reverse().map((r) =>
+      Object.freeze({
+        accessionVersion: r.accession_version,
+        fromStatus: r.from_status,
+        toStatus: r.to_status,
+        signedOn: r.signed_on,
+        recordedBy: r.recorded_by,
+        recordedByName: r.recorded_by_name,
+        recordedAt: r.recorded_at,
+      }),
+    ),
+  );
+}

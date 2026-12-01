@@ -21,6 +21,7 @@ export {
   openDatabase,
   typeParsers,
   ConnectionLostError,
+  IdleLimitError,
   isDatabaseTimeout,
   TimeLimitError,
   createDatabase,
@@ -91,19 +92,43 @@ export type { RecordCheckOptions } from "./record-checks.js";
 export { deleteRecord } from "./record-delete.js";
 export {
   listPublishedForOai,
+  listShownOnSite,
   oaiRepository,
   oaiStoredStamp,
   writeOaiStamps,
   MAX_OAI_CANDIDATES,
+  MAX_OAI_RESTAMPS,
   OAI_READ_TIME_LIMIT_MS,
 } from "./oai.js";
-export type { OaiCandidate, OaiListOptions, OaiReadOptions } from "./oai.js";
+export type { OaiCandidate, OaiListOptions, OaiReadOptions, ShownRecord } from "./oai.js";
+export {
+  facetsOfSearch,
+  isDecade,
+  isFacetValue,
+  publicSearchDocument,
+  searchShownOnSite,
+  writePublicSearchDocuments,
+  FACET_VALUES_SHOWN,
+  MAX_FACET_HITS,
+  MAX_FACET_VALUE,
+  MAX_FACET_VALUES,
+  MAX_PUBLIC_SEARCH_OFFSET,
+  MAX_PUBLIC_SEARCH_QUERY,
+  MAX_PUBLIC_SEARCH_TEXT,
+} from "./public-search.js";
+export type {
+  FacetCount,
+  PublicSearchDocument,
+  PublicSearchFilters,
+  SearchFacets,
+} from "./public-search.js";
 export {
   changeWorkflowState,
   publishCheckIssues,
   readPublicRecord,
   readSharedPublicRecord,
   PUBLIC_READ_TIME_LIMIT_MS,
+  POOL_WAIT_NOTICED_MS,
   MAX_PUBLIC_READ_TIME_LIMIT_MS,
   MAX_PUBLIC_READ_BUDGET_MS,
   publicValueSources,
@@ -255,6 +280,7 @@ export {
   PERMISSION_TABLE_PRIVILEGES,
   loadAccess,
   lockPersonForRoleChange,
+  lockPeopleForRead,
   lockPeopleForRoleChange,
   unitsHolding,
   placesHolding,
@@ -394,11 +420,18 @@ export {
   FILE_SCAN_TABLE_PRIVILEGES,
   SCAN_FAILURES,
   SCAN_STATES,
+  QUARANTINE_FILES_LISTED,
+  QUARANTINE_LISTED,
+  RELEASE_REASON_MAX,
   claimDueScan,
+  isReleaseReason,
   isScanSignature,
+  listQuarantined,
+  namedContentSize,
   queueScan,
   queueUnscanned,
   recordScanResult,
+  releaseQuarantine,
   rescanContents,
   scanCounts,
   scanState,
@@ -406,7 +439,9 @@ export {
 } from "./file-scans.js";
 export type {
   ClaimedScan,
+  QuarantinedContent,
   RecordedScan,
+  ReleasedScan,
   ScanCounts,
   ScanFailure,
   ScanResult,
@@ -480,6 +515,7 @@ export {
   isAuditCursor,
   changedProperties,
   DEFINITION_SUBJECTS,
+  SCAN_EVENT_KINDS,
   PEOPLE_EVENT_KINDS,
   PEOPLE_TABLE_PRIVILEGES,
   MAX_MEMBERS,
@@ -499,6 +535,7 @@ export type {
   AuditEntry,
   DefinitionSubject,
   ShareStep,
+  ScanEventKind,
   AuditPage,
 } from "./people.js";
 export {
@@ -537,6 +574,9 @@ export {
   accessionUses,
   accessionsProducing,
   deleteDonorContact,
+  listDonorContactAgents,
+  listDonorSources,
+  MAX_DONOR_SOURCES,
   insertAccession,
   listAccessions,
   lockAccessionHolds,
@@ -562,9 +602,15 @@ export {
   insertAccessionFile,
   insertAccessionFileEvent,
   listAccessionFiles,
+  readDeedEvents,
 } from "./accession-files.js";
-export type { AccessionFile, NewAccessionFile } from "./accession-files.js";
-export type { SaveOutcome, StoredAccession, StoredDonorContact } from "./accessions.js";
+export type { AccessionFile, DeedEvent, NewAccessionFile } from "./accession-files.js";
+export type {
+  DonorSourceRow,
+  SaveOutcome,
+  StoredAccession,
+  StoredDonorContact,
+} from "./accessions.js";
 export {
   STORAGE_TABLE_PRIVILEGES,
   storageNow,
@@ -576,6 +622,25 @@ export {
   storageUses,
 } from "./storage.js";
 export type { StorageSaveOutcome, StoredDefinition, StoredStorage } from "./storage.js";
+export {
+  CUSTOM_ROLE_TABLE_PRIVILEGES,
+  countHoldings,
+  deleteCustomRole,
+  holdingsOfRole,
+  insertCustomRole,
+  listCustomRoleEvents,
+  listCustomRoles,
+  readCustomRole,
+  recordCustomRoleEvent,
+  shareCustomRole,
+  updateCustomRole,
+} from "./custom-roles.js";
+export type {
+  CustomRoleEvent,
+  RoleHolding,
+  StoredCustomRole,
+  StoredCustomRoleEvent,
+} from "./custom-roles.js";
 export {
   LOAN_TABLE_PRIVILEGES,
   insertConditionCheck,
@@ -598,6 +663,11 @@ export type { NewFilePurgeEvent, NewSystemEvent, SystemEventKind } from "./syste
 export { runSetupCli, terminalAsk } from "./setup-cli.js";
 export type { Ask } from "./setup-cli.js";
 export { backup, BackupError } from "./backup.js";
+export {
+  RESTORE_MARK_SCHEMA,
+  RESTORE_UNFINISHED_MESSAGE,
+  restoreUnfinished,
+} from "./restore-mark.js";
 export type { BackupOptions, BackupResult } from "./backup.js";
 
 export {
@@ -609,6 +679,8 @@ export {
 export {
   MAX_HOLD_CANDIDATES,
   changedAboveSince,
+  hasPendingChange,
+  olderTransactionOpen,
   filesChangedSince,
   lockRecordState,
   organizationDay,
@@ -652,6 +724,17 @@ export {
 } from "./pending-changes.js";
 export type { PendingChange, PendingChangeState } from "./pending-changes.js";
 export {
+  FILE_HOLD_TABLE_PRIVILEGES,
+  MAX_FILE_HOLD_LIST,
+  decideFileHold,
+  insertFileRemovalHold,
+  listWaitingFileHolds,
+  readFileHold,
+  waitingFileHold,
+  waitingFileHoldsOf,
+} from "./file-holds.js";
+export type { FileHold, FileHoldChange, FileHoldState, WaitingFileHold } from "./file-holds.js";
+export {
   LOGO_DESCRIPTION_MAX,
   LOGO_MAX_BYTES,
   LOGO_MAX_SIDE,
@@ -684,3 +767,20 @@ export {
   readEadImportTop,
 } from "./ead-imports.js";
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
+export { readPublicSiteLook } from "./public-look.js";
+export type { PublicSiteLook } from "./public-look.js";
+export {
+  MAX_CONTENTS_PAGE,
+  readPublicRecordContents,
+  readPublicRecordsNaming,
+} from "./public-contents.js";
+export type { PublicContents, PublicNaming } from "./public-contents.js";
+export {
+  SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES,
+  deleteEndedVisitorUnlocks,
+  readPublicAccess,
+  unlockSiteForVisitor,
+  visitorUnlocked,
+  writePublicAccess,
+} from "./site-public-access.js";
+export type { PublicAccessState, VisitorUnlockResult } from "./site-public-access.js";

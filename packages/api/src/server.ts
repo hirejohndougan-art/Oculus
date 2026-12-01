@@ -58,7 +58,8 @@
  * 9. Headers (headers.ts): handlers write only the allowlisted headers
  *    (Content-Language, ETag, Last-Modified, Vary, a same-origin Location,
  *    Retry-After, and the Content-Type through `type()`, never `text/html`:
- *    the public home page is the server's own, rule 13, D-109), and every reply,
+ *    the public home page is the server's own, rule 13, D-109, and pages go out
+ *    only as page replies, rule 14), and every reply,
  *    the router's own errors included, carries nosniff, no-referrer, a CSP
  *    that loads nothing and `Cache-Control: no-store`.
  *
@@ -90,8 +91,15 @@
  * 13. The public home (public-home.ts, T-070, D-109), when
  *    `options.publicHomes` is given: `GET`/`HEAD` of `/` on a listed public
  *    origin only (never the admin's host) answers that site's fixed page,
- *    made at startup, with `PUBLIC_HOME_SECURITY_HEADERS`. It is the only
- *    HTML the server builds; handlers still can't send HTML (rule 9).
+ *    made at startup, with `PUBLIC_HOME_SECURITY_HEADERS`. Handlers still
+ *    can't send HTML by `type()` or a string (rule 9).
+ *
+ * 14. Server-built pages (pages.ts, T-080a, D-147): a handler may return a
+ *    `pageReply` (made only from `html` markup, every value escaped), and
+ *    `options.notFoundPage` may give one for a GET or HEAD no route answers
+ *    on a public host. Either goes out with exactly `PAGE_SECURITY_HEADERS`
+ *    (a policy that runs no script), whatever the handler set; a failure
+ *    after one was chosen is the usual JSON error with the API's headers.
  *
  * Adding another Fastify plugin, parser or error handler is its own decision
  * (D-051).
@@ -131,9 +139,11 @@ import {
 } from "./file-replies.js";
 import { SECURITY_HEADERS } from "./headers.js";
 import { PUBLIC_HOME_SECURITY_HEADERS, publicHomePages, type PublicHome } from "./public-home.js";
+import { isPageReply, PAGE_SECURITY_HEADERS, type PageReply } from "./pages.js";
 import { failsOriginCheck, originsFromEnv } from "./origin.js";
 import { RouteTable, pathOf, pathProblem } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
+import { untilAborted } from "./abortable.js";
 import {
   checkRoute,
   oculusReply,
@@ -214,7 +224,42 @@ export interface ServerOptions {
   readonly publicHomes?: readonly PublicHome[];
   /** Called once when the server closes, after requests have ended (background work, S-038). */
   readonly onClose?: () => Promise<void>;
+  /**
+   * A public host's page-not-found page (T-080a, D-147): asked for every
+   * GET or HEAD no route answers; `undefined` keeps the JSON 404.
+   */
+  readonly notFoundPage?: (request: {
+    readonly protocol: string;
+    readonly host: string;
+    readonly accept: string | undefined;
+    readonly ip: string;
+  }) => Promise<PageReply | undefined>;
+  /**
+   * A public host's gate (T-080f3, D-152): asked before every route and the
+   * page-not-found page, for every request this server takes. An answer
+   * (a page, or JSON with its status) is sent instead of whatever the path
+   * would have answered; `undefined` lets the request through. A gate that
+   * throws answers `503 unavailable`: a fault never opens a closed site.
+   */
+  readonly publicGate?: (request: PublicGateRequest) => Promise<PublicGateAnswer | undefined>;
 }
+
+/** What a public host's gate sees of a request. */
+export interface PublicGateRequest {
+  readonly method: string;
+  readonly path: string;
+  readonly protocol: string;
+  readonly host: string;
+  readonly accept: string | undefined;
+  readonly ip: string;
+  /** The raw Cookie header, read only through cookies.ts's `readOculusCookie`. */
+  readonly cookie: string | undefined;
+}
+
+/** A gate's answer: a page (pages.ts) or a JSON body with its status. */
+export type PublicGateAnswer =
+  | { readonly page: PageReply }
+  | { readonly status: 403 | 503; readonly json: { readonly error: string } };
 
 function chooseTimeouts(overrides: Partial<ServerTimeouts> = {}): ServerTimeouts {
   const result = { ...SERVER_TIMEOUTS };
@@ -361,6 +406,9 @@ const fileReplies = new WeakSet<FastifyRequest>();
 /** Replies made by `iiifImageReply`/`iiifInfoReply` (T-058c3): `IIIF_SECURITY_HEADERS`. */
 const iiifReplies = new WeakSet<FastifyRequest>();
 
+/** Requests answered with a server-built page (T-080a, D-147): `PAGE_SECURITY_HEADERS` in onSend. */
+const pageReplies = new WeakSet<FastifyRequest>();
+
 /**
  * The upload view of an upload route's body (routes.ts `OculusUpload`): the
  * bytes, counted as they arrive and refused past `maxBytes`, read once. The
@@ -382,16 +430,13 @@ function uploadView(
   const declared = declaredLength(request.headers["content-length"]);
   const contentType = (request.headers["content-type"] ?? "").toLowerCase();
   const raw = request.raw;
-  const ended = new Promise<never>((_resolve, reject) => {
-    const fail = (): void => {
-      raw.destroy();
-      reject(new Error("the request has ended"));
-    };
-    if (signal.aborted) fail();
-    else signal.addEventListener("abort", fail, { once: true });
-  });
-  // Nobody may be waiting on it yet; its rejection is handled where raced.
-  ended.catch(() => undefined);
+  // The request has ended (the handler timeout, or the client has gone):
+  // nothing more is read from it.
+  const close = (): void => {
+    raw.destroy();
+  };
+  if (signal.aborted) close();
+  else signal.addEventListener("abort", close, { once: true });
   let taken = false;
   return Object.freeze({
     contentType,
@@ -399,15 +444,19 @@ function uploadView(
     chunks(): AsyncIterable<Uint8Array> {
       if (taken) throw new Error("an upload's bytes can be read once");
       taken = true;
-      const iterator = stream[Symbol.asyncIterator]();
+      // Each wait is its own (abortable.ts): one promise raced against every
+      // read would keep the whole file in memory until the upload ended.
+      const source = untilAborted(
+        stream as AsyncIterable<Uint8Array>,
+        signal,
+        "the request has ended",
+      );
       return (async function* bytes() {
         let total = 0;
-        for (;;) {
-          if (signal.aborted) throw new Error("the request has ended");
-          const next = await Promise.race([iterator.next(), ended]);
-          if (next.done === true) break;
-          const chunk: unknown = next.value;
-          if (!(chunk instanceof Uint8Array)) throw new Error("an upload chunk is bytes");
+        for await (const chunk of source) {
+          if (!((chunk as unknown) instanceof Uint8Array)) {
+            throw new Error("an upload chunk is bytes");
+          }
           total += chunk.byteLength;
           if (total > maxBytes) throw new Refusal(413, "payload_too_large");
           yield chunk;
@@ -451,6 +500,54 @@ function addRoute(
 ): void {
   const credentials = route.credentials === true;
   const handler = route.handler;
+  /** Sends a file reply (file-replies.ts): bytes at once, a stream on the raw response. */
+  const sendFile = (request: FastifyRequest, reply: FastifyReply, file: FileReply): unknown => {
+    // A file (file-replies.ts): exactly its own headers, whatever the
+    // handler set, always a 200, with the file headers.
+    for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
+    if (file.body instanceof Uint8Array) {
+      if (isIiifReply(file)) iiifReplies.add(request);
+      else fileReplies.add(request);
+      // Bytes in hand: nothing is held open for them.
+      file.ended?.();
+      return reply.code(200).headers(file.headers).send(file.body);
+    }
+    // Closing: no new download starts (one already running is stopped).
+    if (downloadsClosed.value) {
+      file.ended?.();
+      return reply.code(503).header("connection", "close").send({ error: "unavailable" });
+    }
+    // A stream: sent on the raw response, outside the handler timeout,
+    // within the download deadline, and stopped if the server closes.
+    void reply.hijack();
+    const entry: { sending?: { stop: () => void }; over?: true } = {};
+    const sending = sendFileStream(
+      reply.raw,
+      request.method,
+      { ...file.headers, ...FILE_SECURITY_HEADERS },
+      SECURITY_HEADERS,
+      file,
+      file.deadlineMs === undefined ? downloadMs : Math.min(downloadMs, file.deadlineMs),
+      (why) => {
+        entry.over = true;
+        file.ended?.();
+        if (entry.sending !== undefined) downloads.delete(entry.sending);
+        // A client going away is ordinary (seeking, leaving the page).
+        if (why === "session") {
+          // Its session ended (signed out, ended, disabled): wanted, so
+          // its own event and no warning of a fault (S-094b).
+          request.log.info({ failure: { code: "file_stream_session" } }, "file reply stopped");
+        } else if (why !== "done" && why !== "client") {
+          request.log.warn({ failure: { code: `file_stream_${why}` } }, "file reply cut off");
+        }
+      },
+    );
+    if (entry.over === undefined) {
+      entry.sending = sending;
+      downloads.add(sending);
+    }
+    return undefined;
+  };
   app.route({
     method: route.method,
     url: route.path,
@@ -479,12 +576,14 @@ function addRoute(
           : uploadView(request, route.upload.maxBytes, controller.signal);
       let body: unknown;
       let file: FileReply | undefined;
+      let page: PageReply | undefined;
       try {
         const result: unknown = await handler(
           oculusRequest(request, controller.signal, upload),
           oculusReply(reply, () => running),
         );
         if (isFileReply(result)) file = result;
+        else if (isPageReply(result)) page = result;
         // Copied as plain data before Fastify sees it: a Response, stream or
         // Buffer would skip the header checks below (routes.ts).
         else body = resultBody(result);
@@ -508,48 +607,30 @@ function addRoute(
         file?.ended?.();
         return undefined;
       }
-      if (file !== undefined) {
-        // A file (file-replies.ts): exactly its own headers, whatever the
-        // handler set, always a 200, with the file headers.
+      if (page !== undefined) {
+        // A page (pages.ts): exactly the page headers, whatever the handler set.
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
-        if (file.body instanceof Uint8Array) {
-          if (isIiifReply(file)) iiifReplies.add(request);
-          else fileReplies.add(request);
-          // Bytes in hand: nothing is held open for them.
+        pageReplies.add(request);
+        return reply.code(page.status).send(page.body);
+      }
+      if (file !== undefined) {
+        // Whatever throws between here and the reply being handed over
+        // (none is known to), the route's `ended` is still called (S-081):
+        // what it holds, its client's count, must not outlive the request.
+        try {
+          return sendFile(request, reply, file);
+        } catch (thrown) {
           file.ended?.();
-          return reply.code(200).headers(file.headers).send(file.body);
+          if (reply.sent) {
+            // Already taken over for a stream: nothing can answer now.
+            request.log.warn({ failure: { code: "file_reply_failed" } }, "file reply cut off");
+            reply.raw.destroy();
+            return undefined;
+          }
+          const fresh = rebuildThrown(thrown);
+          failures.set(request, summarizeThrown(thrown));
+          throw fresh;
         }
-        // Closing: no new download starts (one already running is stopped).
-        if (downloadsClosed.value) {
-          file.ended?.();
-          return reply.code(503).header("connection", "close").send({ error: "unavailable" });
-        }
-        // A stream: sent on the raw response, outside the handler timeout,
-        // within the download deadline, and stopped if the server closes.
-        void reply.hijack();
-        const entry: { sending?: { stop: () => void }; over?: true } = {};
-        const sending = sendFileStream(
-          reply.raw,
-          request.method,
-          { ...file.headers, ...FILE_SECURITY_HEADERS },
-          SECURITY_HEADERS,
-          file,
-          downloadMs,
-          (why) => {
-            entry.over = true;
-            file.ended?.();
-            if (entry.sending !== undefined) downloads.delete(entry.sending);
-            // A client going away is ordinary (seeking, leaving the page).
-            if (why !== "done" && why !== "client") {
-              request.log.warn({ failure: { code: `file_stream_${why}` } }, "file reply cut off");
-            }
-          },
-        );
-        if (entry.over === undefined) {
-          entry.sending = sending;
-          downloads.add(sending);
-        }
-        return undefined;
       }
       return reply.send(body);
     },
@@ -802,6 +883,38 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     done(refusal);
   });
 
+  // A public host's gate (T-080f3, D-152): before every route and the
+  // page-not-found page (Fastify runs preHandler hooks for both). A locked
+  // or restricted site answers here, the same for every path.
+  const publicGate = options.publicGate;
+  if (publicGate !== undefined) {
+    app.addHook("preHandler", async (request, reply) => {
+      let answer: PublicGateAnswer | undefined;
+      try {
+        answer = await publicGate({
+          method: request.method,
+          path: pathOf(request.raw.url ?? ""),
+          protocol: request.protocol,
+          host: request.host,
+          accept: request.headers.accept,
+          ip: request.ip,
+          cookie: typeof request.headers.cookie === "string" ? request.headers.cookie : undefined,
+        });
+      } catch {
+        answer = { status: 503, json: { error: "unavailable" } };
+      }
+      if (answer === undefined) return;
+      if ("page" in answer) {
+        if (!isPageReply(answer.page)) {
+          return reply.code(503).send({ error: "unavailable" });
+        }
+        pageReplies.add(request);
+        return reply.code(answer.page.status).send(answer.page.body);
+      }
+      return reply.code(answer.status).send({ error: answer.json.error });
+    });
+  }
+
   /**
    * An accepted upload (D-086): no byte for `uploadTimeouts.idle` ends it
    * (the socket's own timeout while it runs; Node puts the keep-alive
@@ -854,7 +967,9 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           ? IIIF_SECURITY_HEADERS
           : fileReplies.has(request)
             ? FILE_SECURITY_HEADERS
-            : SECURITY_HEADERS;
+            : pageReplies.has(request)
+              ? PAGE_SECURITY_HEADERS
+              : SECURITY_HEADERS;
     // Whatever this reply was before (a failure after an earlier pass
     // through here), CORS comes only from the two places below: the IIIF
     // Image API's own header set (T-058c3) and a marked route's success.
@@ -903,6 +1018,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
       fileReplies.delete(request);
       homeReplies.delete(request);
+      pageReplies.delete(request);
       iiifReplies.delete(request);
       return reply.code(statusCode).type("application/json; charset=utf-8").send(body);
     } catch {
@@ -944,6 +1060,30 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
       }
     }
     const wrongMethod = allowed.length > 0 && !allowed.includes(request.method);
+    // A public host's page-not-found page (T-080a, D-147), for a request
+    // that asks for a page: the same page for every path nothing answers.
+    const notFoundPage = options.notFoundPage;
+    if (
+      notFoundPage !== undefined &&
+      !wrongMethod &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      return notFoundPage({
+        protocol: request.protocol,
+        host: request.host,
+        accept: request.headers.accept,
+        ip: request.ip,
+      }).then(
+        (page) => {
+          if (page === undefined || !isPageReply(page)) {
+            return reply.code(404).send({ error: "not_found" });
+          }
+          pageReplies.add(request);
+          return reply.code(page.status).send(page.body);
+        },
+        () => reply.code(404).send({ error: "not_found" }),
+      );
+    }
     if (wrongMethod) reply.header("allow", allowed.join(", "));
     return reply
       .code(wrongMethod ? 405 : 404)

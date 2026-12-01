@@ -35,6 +35,9 @@ import { Refusal } from "./errors.js";
 
 export const OCULUS_COOKIES = {
   session: "__Host-oculus_session",
+  // A visitor's unlock of a site with a password (T-080f3, D-152): set only
+  // on that site's own public host.
+  visitor: "__Host-oculus_visitor",
 } as const;
 
 export type OculusCookieName = (typeof OCULUS_COOKIES)[keyof typeof OCULUS_COOKIES];

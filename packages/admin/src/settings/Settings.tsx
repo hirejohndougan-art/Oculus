@@ -212,7 +212,11 @@ export function organizationsOf(me: Me): readonly { id: string; name: string }[]
   return [...out].map(([id, name]) => ({ id, name }));
 }
 
-function SiteRow(props: { readonly site: SiteChoice; readonly here: string }) {
+function SiteRow(props: {
+  readonly site: SiteChoice;
+  readonly here: string;
+  readonly desktopOpen: boolean;
+}) {
   const { site } = props;
   const queries = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -282,6 +286,7 @@ function SiteRow(props: { readonly site: SiteChoice; readonly here: string }) {
           siteName={site.siteName}
           publicOrigin={site.publicOrigin}
           place="settings"
+          desktopOpen={props.desktopOpen}
         />
       </td>
       <td>
@@ -364,7 +369,12 @@ export function SitesSettings() {
               </thead>
               <tbody>
                 {me.sites.map((site) => (
-                  <SiteRow key={site.siteId} site={site} here={me.organizationId} />
+                  <SiteRow
+                    key={site.siteId}
+                    site={site}
+                    here={me.organizationId}
+                    desktopOpen={me.opensPublicSites === "desktop"}
+                  />
                 ))}
               </tbody>
             </table>

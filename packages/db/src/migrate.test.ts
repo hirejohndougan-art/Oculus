@@ -24,6 +24,7 @@ import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
 
 /** Every table the real migrations create, in name order. */
 const ALL_TABLES = [
+  "accession_deed_events",
   "accession_file_events",
   "accession_files",
   "accession_numbers",
@@ -32,6 +33,8 @@ const ALL_TABLES = [
   "accessions",
   "approval_step_events",
   "condition_checks",
+  "custom_role_events",
+  "custom_roles",
   "definition_events",
   "donor_contacts",
   "dublin_core_mappings",
@@ -56,6 +59,7 @@ const ALL_TABLES = [
   "password_resets",
   "pending_record_changes",
   "people_events",
+  "public_search_documents",
   "record_identifiers",
   "record_shares",
   "record_term_index",
@@ -82,7 +86,10 @@ const ALL_TABLES = [
   "site_logos",
   "site_password_events",
   "site_passwords",
+  "site_public_access",
+  "site_public_access_events",
   "site_themes",
+  "site_visitor_unlocks",
   "sites",
   "storage_levels",
   "storage_locations",
@@ -91,6 +98,7 @@ const ALL_TABLES = [
   "stored_content_events",
   "stored_contents",
   "stored_file_events",
+  "stored_file_holds",
   "stored_files",
   "system_events",
   "system_settings",

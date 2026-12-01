@@ -23,6 +23,14 @@
  * a scan is due the list is read again on a timer (`scanPollMs`); only
  * those timed reads are marked `X-Oculus-Background: 1` (they aren't a use
  * of the session).
+ *
+ * The approval step (S-082, D-181): a file added to a published record
+ * while the organization reviews changes waits for approval before the
+ * public site shows it, and taking a public file off waits the same way.
+ * Such a file shows a "Waiting for approval" or "Removal waiting" pill;
+ * people who may publish the record get Approve and Reject, and whoever
+ * asked can take it back. A published record says, by the upload control,
+ * that added files go on its public site.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, FileTrigger } from "react-aria-components";
@@ -54,6 +62,63 @@ export interface StoredFileEntry {
   readonly scan?: ScanState;
   /** A scan of it is queued to run (again) by itself. */
   readonly scanQueued?: boolean;
+  /** Its change waiting for approval (S-082), if one does. */
+  readonly hold?: FileHoldEntry;
+}
+
+/** A file's waiting change, as the server lists it (S-082, D-181). */
+export interface FileHoldEntry {
+  readonly id: string;
+  /** `attach`: not on the public site yet; `remove`: still there until approved. */
+  readonly change: "attach" | "remove";
+  /** The person reading asked for it. */
+  readonly own: boolean;
+  /** The person reading may approve or reject it. */
+  readonly mayDecide: boolean;
+}
+
+/** The pill of a file's waiting change. */
+export function HoldPill(props: { readonly hold: FileHoldEntry | undefined }) {
+  if (props.hold === undefined) return <span className={styles.meta}>None</span>;
+  return (
+    <span className={`${styles.pill} ${styles.amber}`}>
+      {props.hold.change === "attach" ? "Waiting for approval" : "Removal waiting for approval"}
+    </span>
+  );
+}
+
+type HoldMove = "approve" | "reject" | "withdraw";
+
+/** A decision's button label, and what the page says once it is made. */
+function holdWords(
+  hold: FileHoldEntry,
+  move: HoldMove,
+  name: string,
+): { readonly label: string; readonly done: string } {
+  if (hold.change === "attach") {
+    switch (move) {
+      case "approve":
+        return {
+          label: `Approve ${name}`,
+          done: `Approved ${name}. The public site shows it once it has been scanned.`,
+        };
+      case "reject":
+        return { label: `Reject ${name}`, done: `Rejected ${name}. It was taken off this record.` };
+      default:
+        return { label: `Take back ${name}`, done: `Took back ${name}. It is off this record.` };
+    }
+  }
+  switch (move) {
+    case "approve":
+      return { label: `Approve removing ${name}`, done: `Removed ${name}.` };
+    case "reject":
+      return { label: `Keep ${name}`, done: `Kept ${name}. It stays on this record.` };
+    default:
+      return {
+        label: `Cancel removing ${name}`,
+        done: `${name} stays on this record: its removal was cancelled.`,
+      };
+  }
 }
 
 /** How often the list is read again while a new upload is being scanned. */
@@ -233,6 +298,8 @@ interface Props {
   readonly version: number;
   /** May the person add files (the edit permission, or Scanner's). */
   readonly canUpload: boolean;
+  /** The record is published: files added here go on its public site. */
+  readonly published?: boolean;
 }
 
 export function FilesPanel(props: Props) {
@@ -269,6 +336,12 @@ export function FilesPanel(props: Props) {
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<StoredFileEntry>();
   const [removeBusy, setRemoveBusy] = useState(false);
+  /** A decision that takes a waiting file off the record, asked first. */
+  const [dropping, setDropping] = useState<{
+    readonly file: StoredFileEntry;
+    readonly hold: FileHoldEntry;
+    readonly move: HoldMove;
+  }>();
   const [notice, setNotice] = useState<{ tone: "amber" | "green"; text: string }>();
   const [viewing, setViewing] = useState<number>();
   const cancel = useRef<AbortController | undefined>(undefined);
@@ -318,7 +391,9 @@ export function FilesPanel(props: Props) {
       cancel.current = controller;
       update(entry.key, { status: "sending" });
       try {
-        await uploadFile(`/api/records/${encodeURIComponent(recordId)}/files`, file, {
+        const added = await uploadFile<{
+          held?: boolean;
+        }>(`/api/records/${encodeURIComponent(recordId)}/files`, file, {
           ifMatch: props.version,
           site: siteId,
           signal: controller.signal,
@@ -326,7 +401,14 @@ export function FilesPanel(props: Props) {
             update(entry.key, { sent });
           },
         });
-        update(entry.key, { status: "done", sent: file.size, message: "Added." });
+        update(entry.key, {
+          status: "done",
+          sent: file.size,
+          message:
+            added.held === true
+              ? "Added. It waits for approval before the public site shows it."
+              : "Added.",
+        });
         await queries.invalidateQueries({ queryKey: filesKey(recordId) });
       } catch (error) {
         if (error instanceof ApiError && error.code === "cancelled") {
@@ -344,7 +426,7 @@ export function FilesPanel(props: Props) {
   async function remove(file: StoredFileEntry) {
     setRemoveBusy(true);
     try {
-      await api(
+      const reply = await api<{ removed?: boolean } | undefined>(
         `/api/records/${encodeURIComponent(recordId)}/files/${encodeURIComponent(file.id)}`,
         {
           method: "DELETE",
@@ -352,13 +434,21 @@ export function FilesPanel(props: Props) {
           site: siteId,
         },
       );
-      setNotice({ tone: "green", text: `Removed ${file.name}.` });
+      setNotice({
+        tone: "green",
+        text:
+          reply?.removed === false
+            ? `Removing ${file.name} waits for approval. It stays on the public site until someone who may publish this record approves it, here or under Waiting for review.`
+            : `Removed ${file.name}.`,
+      });
       await queries.invalidateQueries({ queryKey: filesKey(recordId) });
     } catch (error) {
       const why =
         error instanceof ApiError && error.code === "not_permitted"
           ? "You may remove only the files you added yourself."
-          : failureText(error);
+          : error instanceof ApiError && error.code === "already_pending"
+            ? "Its removal is already waiting for approval."
+            : failureText(error);
       setNotice({ tone: "amber", text: `${file.name} wasn't removed. ${why}` });
     } finally {
       setRemoveBusy(false);
@@ -366,7 +456,36 @@ export function FilesPanel(props: Props) {
     }
   }
 
+  async function decide(file: StoredFileEntry, hold: FileHoldEntry, move: HoldMove) {
+    setRemoveBusy(true);
+    setNotice(undefined);
+    try {
+      await api(`/api/file-holds/${encodeURIComponent(hold.id)}/${move}`, {
+        method: "POST",
+        site: siteId,
+      });
+      setNotice({ tone: "green", text: holdWords(hold, move, file.name).done });
+    } catch (error) {
+      const why =
+        error instanceof ApiError && error.code === "not_pending"
+          ? "Someone else already decided it."
+          : error instanceof ApiError && error.code === "not_permitted"
+            ? "You may not decide this."
+            : error instanceof ApiError && error.code === "not_found"
+              ? "It is no longer waiting."
+              : problemText(error);
+      setNotice({ tone: "amber", text: `Nothing changed for ${file.name}. ${why}` });
+    } finally {
+      await queries.invalidateQueries({ queryKey: filesKey(recordId) });
+      // The review queue lists the same waiting files.
+      void queries.invalidateQueries({ queryKey: ["file-holds"] });
+      setRemoveBusy(false);
+      setDropping(undefined);
+    }
+  }
+
   const files = list.data?.files ?? [];
+  const held = files.some((f) => f.hold !== undefined);
   const images = files.filter((f) => VIEWABLE.has(f.mediaType) && servable(f));
   const unscanned = files.some((f) => f.scan === "not_scanned");
   const notYet = files.some((f) => f.scan === "not_yet_scanned");
@@ -419,6 +538,12 @@ export function FilesPanel(props: Props) {
         Photos, scans and other files kept with this record. Oculus reads each file to find what it
         really is, whatever its name says.
       </p>
+      {props.canUpload && props.published === true ? (
+        <Note tone="blue">
+          This record is published. A file you add here goes on its public site: at once, or after
+          it is approved if your organization reviews changes to published records.
+        </Note>
+      ) : null}
       {props.canUpload ? (
         <div className={styles.actions}>
           <FileTrigger
@@ -499,6 +624,28 @@ export function FilesPanel(props: Props) {
           It is taken off this record. Its copy on the server is deleted once no record uses it.
         </p>
       </ConfirmPanel>
+      <ConfirmPanel
+        isOpen={dropping !== undefined}
+        title={
+          dropping?.move === "reject"
+            ? `Reject ${dropping.file.name}?`
+            : `Take back ${dropping?.file.name ?? "this file"}?`
+        }
+        confirmLabel={dropping?.move === "reject" ? "Reject the file" : "Take the file back"}
+        danger
+        busy={removeBusy}
+        onCancel={() => {
+          setDropping(undefined);
+        }}
+        onConfirm={() => {
+          if (dropping !== undefined) void decide(dropping.file, dropping.hold, dropping.move);
+        }}
+      >
+        <p>
+          It is taken off this record and never shown on the public site. To have it here again, it
+          must be uploaded again.
+        </p>
+      </ConfirmPanel>
       <p role="status" className={styles.meta}>
         {busy ? "Uploading…" : done > 0 ? `${String(done)} added.` : ""}
       </p>
@@ -529,6 +676,13 @@ export function FilesPanel(props: Props) {
       ) : (
         <>
           {scanNotes}
+          {held ? (
+            <Note tone="blue">
+              A file marked Waiting for approval is not on the public site yet, and one marked
+              Removal waiting for approval is still there, until someone who may publish this record
+              decides.
+            </Note>
+          ) : null}
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <caption>Files on this record</caption>
@@ -540,6 +694,7 @@ export function FilesPanel(props: Props) {
                   <th scope="col">Type</th>
                   <th scope="col">Added</th>
                   <th scope="col">Virus scan</th>
+                  {held ? <th scope="col">Approval</th> : null}
                   <th scope="col">Actions</th>
                 </tr>
               </thead>
@@ -572,6 +727,11 @@ export function FilesPanel(props: Props) {
                     <td>
                       <ScanPill scan={f.scan} />
                     </td>
+                    {held ? (
+                      <td>
+                        <HoldPill hold={f.hold} />
+                      </td>
+                    ) : null}
                     <td>
                       <div className={styles.fileActions}>
                         {servable(f) ? (
@@ -585,7 +745,35 @@ export function FilesPanel(props: Props) {
                         ) : (
                           <span className={styles.meta}>{WITHHELD[f.scan ?? ""] ?? ""}</span>
                         )}
-                        {props.canUpload ? (
+                        {f.hold === undefined
+                          ? null
+                          : (["approve", "reject", "withdraw"] as const)
+                              .filter((move) =>
+                                move === "withdraw" ? f.hold?.own : f.hold?.mayDecide,
+                              )
+                              .map((move) =>
+                                f.hold === undefined ? null : (
+                                  <Button
+                                    key={move}
+                                    variant="link"
+                                    isDisabled={busy || removeBusy}
+                                    onPress={() => {
+                                      if (f.hold === undefined) return;
+                                      // Rejecting or taking back a waiting
+                                      // upload removes it: asked first.
+                                      if (f.hold.change === "attach" && move !== "approve") {
+                                        setNotice(undefined);
+                                        setDropping({ file: f, hold: f.hold, move });
+                                      } else {
+                                        void decide(f, f.hold, move);
+                                      }
+                                    }}
+                                  >
+                                    {holdWords(f.hold, move, f.name).label}
+                                  </Button>
+                                ),
+                              )}
+                        {props.canUpload && f.hold === undefined ? (
                           <Button
                             variant="link"
                             isDisabled={busy || removeBusy}
