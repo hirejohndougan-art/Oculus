@@ -11,7 +11,10 @@
  *   { templateId } }`: a new draft (`201`).
  * - `GET /api/deed-templates/:id` (`?version=N` for an older one): the
  *   template, its approval problems, and `ETag: "v<current version>"`.
- * - `PUT /api/deed-templates/:id` `{ template }` with `If-Match`: the next version.
+ * - `PUT /api/deed-templates/:id` `{ template }` with `If-Match`: the next
+ *   version (its language can't change).
+ * - `POST /api/deed-templates/:id/translations` `{ language }`: a new draft
+ *   in the template's family, in that language (`201`; T-069f).
  * - `POST /api/deed-templates/:id/approve` and `/retire` with `If-Match`:
  *   system managers and Donor relations, signed in within the last 10
  *   minutes (`403 reauthentication_required` otherwise; DEED_TEMPLATES.md
@@ -163,6 +166,20 @@ export function deedTemplateApiRoutes(shared: Shared): OculusRoute[] {
           },
         );
         return viewReply(result, reply);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/deed-templates/:id/translations",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["language"], reply);
+        if (extra) return extra;
+        const result = await service.createDeedTranslation(context, request.params.id ?? "", body);
+        if (!result.ok) return refusedHere(result, reply);
+        reply.status(201);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return { template: result.value };
       }),
     },
     statusRoute("/api/deed-templates/:id/approve", "approveDeedTemplate"),
