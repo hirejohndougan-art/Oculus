@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 19:25 CT — build run — S-096b2 Imported staff-only units: the mark in lists (Stage 2b, build)
+- Result: built, not reviewed
+- What changed: on autopilot/S-096b2 (base autopilot/S-096b): `staffOnlyMarks` (db) finds a page's unconfirmed imported staff-only units and units under one in one query; the service's items list and staff search add `staffOnlyImport` to those rows only where the person may edit or publish the record; the admin's items list shows the mark in words beside the status.
+- Decisions: D-188 note (no confirming without publishing; no arrangement tree in the admin yet); no migration
+- Review: none (Stage 2b: the merge trains merge it; reviewed later)
+- Gate: not run (Stage 1 rules): packages/db, service, api and admin 2828 passed; type check, lint, Prettier clean
+- Next: the next not-started task, or Stage 3's review list once the trains finish
+
 ## 2026-11-30 19:21 CT — W18 — S-071b The organization's EAD settings and their use in every export
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: branch autopilot/S-071b, last commit 9b28afca; base: autopilot/S-071a. System managers set the organization's agency code, country code, name and description language (`/api/organization/ead-settings`, by version, logged); the staff and public EAD exports, both versions, write them into the header with "This finding aid was produced by Oculus on <time>". Migration 0195.
