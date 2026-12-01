@@ -136,7 +136,15 @@ import { shownScanState, type FileStore } from "@oculus/service";
 import { StreamCounter } from "./download-limits.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
-import { html, pageBodyWith, pageReply, wantsPage, redirectReply, type PageReply, type SafeHtml } from "./pages.js";
+import {
+  html,
+  pageBodyWith,
+  pageReply,
+  wantsPage,
+  redirectReply,
+  type PageReply,
+  type SafeHtml,
+} from "./pages.js";
 import { editorBar, landingPath, type EditorPasses } from "./editor-bar.js";
 import {
   clientKey,
@@ -547,6 +555,10 @@ export function siteCss(look: Look): string {
     `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(c.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
     `.page-image{margin:${unit(1.25)} 0}.page-image img{max-width:100%;height:auto}`,
     `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    // The collection blocks (T-085a).
+    `.page-search{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.5)};margin:${unit(1)} 0}.page-search label{flex-basis:100%;font-weight:700}`,
+    `.page-feature{margin:${unit(1.25)} 0}.page-feature img{display:block;max-width:100%;height:auto}.page-feature figcaption{margin-top:${unit(0.5)}}`,
+    `.page-feature figcaption span{display:block;color:${color(c.muted)};font-size:0.9rem}`,
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
     `.item-body{display:grid;gap:${unit(1.5)}}`,
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
@@ -677,6 +689,22 @@ export interface PageMedia {
   readonly height: number;
 }
 
+/**
+ * What a page's collection blocks show (T-085a), read for the request:
+ * each featured record as its own page reads it (missing when it isn't
+ * public on the site now), and the site's most recent records.
+ */
+export interface PageCollections {
+  readonly featured: ReadonlyMap<string, BrowseEntry>;
+  /** Newest first; as many as the largest recent block asks for. */
+  readonly recent: readonly BrowseEntry[];
+}
+
+const NO_COLLECTIONS: PageCollections = { featured: new Map(), recent: [] };
+
+/** The most featured blocks' records read for one page (T-085a). */
+export const MAX_PAGE_FEATURES = 12;
+
 /** One of the site's own pages (D-161), drawn from its checked blocks. */
 export function sitePage(
   look: Look,
@@ -684,9 +712,10 @@ export function sitePage(
   found: PublicSitePage,
   images: ReadonlyMap<string, PageImage> = new Map(),
   media: ReadonlyMap<string, PageMedia> = new Map(),
+  collections: PageCollections = NO_COLLECTIONS,
 ): PageReply {
   const records = new Set(found.publicRecords);
-  const blocks = page.blocks.map((block) => {
+  const blocks = page.blocks.map((block, index) => {
     switch (block.type) {
       case "heading":
       case "text":
@@ -715,6 +744,53 @@ export function sitePage(
           />${block.caption === undefined ? "" : html`<figcaption>${block.caption}</figcaption>`}
         </figure>`;
       }
+      case "search": {
+        // A search box (T-085a): to the site's own search page, no script.
+        const id = `page-search-${String(index + 1)}`;
+        return html`<form class="page-search" action="/search" method="get" role="search">
+          <label for="${id}">${block.label ?? "Search the collection"}</label>
+          <input id="${id}" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" />
+          <button type="submit">Search</button>
+        </form>`;
+      }
+      case "featured": {
+        // Shown only while the record is public on the site (D-080).
+        const entry = records.has(block.recordId)
+          ? collections.featured.get(block.recordId)
+          : undefined;
+        if (entry === undefined) return "";
+        const image = images.get(block.recordId);
+        const href = `/records/${entry.id}`;
+        return html`<figure class="page-feature">
+          ${
+            image === undefined
+              ? ""
+              : html`<a href="${href}"
+                  ><img
+                    src="/site/images/${image.recordId}/${image.fileId}"
+                    alt="${block.description}"
+                /></a>`
+          }
+          <figcaption>
+            <a href="${href}">${entry.title}</a>
+            ${block.caption === undefined ? "" : html`<span>${block.caption}</span>`}
+          </figcaption>
+        </figure>`;
+      }
+      case "recent": {
+        const entries = collections.recent.slice(0, block.count);
+        if (entries.length === 0) return "";
+        return html`<section class="page-recent">
+          <h2>${block.heading ?? "Recent additions"}</h2>
+          ${entryList(entries, "browse")}
+          <p><a href="/browse">Browse the whole collection</a></p>
+        </section>`;
+      }
+      // Drawn from T-085b on: nothing until then.
+      case "facets":
+      case "items":
+      case "tree":
+        return "";
     }
   });
   return pageReply(
@@ -1678,6 +1754,64 @@ export function publicPages(options: PublicPageOptions): {
     };
   };
 
+  /**
+   * What the page's collection blocks show (T-085a): each featured record
+   * that is public on the site, read as its own page reads it (at most
+   * `MAX_PAGE_FEATURES`), and the site's newest records for the recent
+   * blocks (the browse page's list, `listDb`). A block whose read fails or
+   * is refused for load shows nothing; the rest of the page is still drawn.
+   */
+  const pageCollections = async (
+    site: PublicSite,
+    page: SitePage,
+    found: PublicSitePage,
+  ): Promise<PageCollections> => {
+    const records = new Set(found.publicRecords);
+    const wanted = [
+      ...new Set(
+        page.blocks.flatMap((b) =>
+          b.type === "featured" && records.has(b.recordId) ? [b.recordId] : [],
+        ),
+      ),
+    ].slice(0, MAX_PAGE_FEATURES);
+    const recentCount = Math.max(0, ...page.blocks.map((b) => (b.type === "recent" ? b.count : 0)));
+    if (wanted.length === 0 && recentCount === 0) return NO_COLLECTIONS;
+    const featured = new Map<string, BrowseEntry>();
+    const recent: BrowseEntry[] = [];
+    if (!slots.take()) return NO_COLLECTIONS;
+    try {
+      for (const id of wanted) {
+        const entry = await entryOf(site, id);
+        if (entry !== undefined) featured.set(id, entry);
+      }
+      const listDb = options.listDb;
+      if (recentCount > 0 && listDb !== undefined) {
+        // A few extra, for those no longer public since the last pass.
+        const shown = await listShownOnSite(listDb, site.organizationId, site.siteId, {
+          limit: Math.min(recentCount * 2, BROWSE_PAGE_SIZE + 1),
+        });
+        for (const candidate of shown) {
+          if (recent.length >= recentCount) break;
+          const entry = await entryOf(site, candidate.id);
+          if (entry !== undefined) recent.push(entry);
+        }
+      }
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "pageCollections",
+        name: isDatabaseTimeout(error)
+          ? "timeout"
+          : error instanceof Error
+            ? error.constructor.name.slice(0, 40)
+            : "unknown",
+      });
+    } finally {
+      slots.give();
+    }
+    return { featured, recent };
+  };
+
   const failed = (operation: string, error: unknown): Refusal => {
     log({
       event: "service_error",
@@ -1866,7 +2000,9 @@ export function publicPages(options: PublicPageOptions): {
     const wanted = [
       ...new Set(
         page.blocks.flatMap((b) =>
-          b.type === "image" && records.has(b.recordId) ? [b.recordId] : [],
+          (b.type === "image" || b.type === "featured") && records.has(b.recordId)
+            ? [b.recordId]
+            : [],
         ),
       ),
     ].slice(0, MAX_PAGE_IMAGES);
@@ -2506,7 +2642,8 @@ export function publicPages(options: PublicPageOptions): {
             if (images === "unavailable") return undefined;
             const media = await pageMedia(site, page.value);
             if (media === "unavailable") return undefined;
-            return sitePage(look, page.value, found, images, media);
+            const collections = await pageCollections(site, page.value, found);
+            return sitePage(look, page.value, found, images, media, collections);
           }
         }
       }

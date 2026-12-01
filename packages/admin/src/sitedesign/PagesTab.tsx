@@ -53,6 +53,8 @@ export interface BlockRow {
   readonly description: string;
   readonly caption: string;
   readonly links: readonly LinkRow[];
+  /** A collection block (T-085a), sent back exactly as it was read. */
+  readonly kept?: PageBlock;
 }
 
 interface PageRow {
@@ -76,6 +78,12 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   image: "Image",
   media: "Site image",
   links: "Links",
+  search: "Search box",
+  facets: "Browse facets",
+  items: "Item grid",
+  tree: "Finding-aid tree",
+  featured: "Featured item",
+  recent: "Recent additions",
 };
 
 export function sitePagesKey(siteId: string) {
@@ -131,6 +139,9 @@ export function blockRowOf(block: PageBlock): BlockRow {
       };
     case "links":
       return { ...row, links: block.items.map(linkRowOf) };
+    default:
+      // A collection block (T-085a): kept whole, not edited here yet.
+      return { ...row, kept: block };
   }
 }
 
@@ -163,6 +174,8 @@ export function blockOf(row: BlockRow): PageBlock {
       };
     case "links":
       return { type: "links", items: row.links.map(linkItemOf) };
+    default:
+      return row.kept ?? { type: row.type };
   }
 }
 
@@ -636,6 +649,12 @@ export function BlockFields(props: {
             Add a link
           </Button>
         </div>
+      );
+    default:
+      return (
+        <p className={records.meta}>
+          {`${BLOCK_NAMES[block.type]}: kept as it is. Its settings can't be changed here yet.`}
+        </p>
       );
   }
 }

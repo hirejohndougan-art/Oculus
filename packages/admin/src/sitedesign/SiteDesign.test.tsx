@@ -1208,6 +1208,59 @@ describe("pages (T-084d2)", () => {
   });
 });
 
+describe("collection blocks on pages (T-085a)", () => {
+  it("keeps a collection block it can't edit yet exactly as it was read", async () => {
+    const FEATURED = {
+      type: "featured",
+      recordId: "7b3e5d2f-4c6a-4b8e-9f1a-2b3c4d5e6f7a",
+      description: "A brass lantern",
+    };
+    const HOME = {
+      id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+      title: "Collections",
+      address: "/collections",
+      blocks: [
+        { type: "search", label: "Search the letters" },
+        FEATURED,
+        { type: "recent", count: 4 },
+      ],
+    };
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [HOME] }, version: 1 }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, pages: null } }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/pages`);
+    const page = await screen.findByRole("group", { name: "Page: Collections" });
+    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    const featured = screen.getByRole("group", { name: "Block 2: Featured item" });
+    expect(within(featured).getByText(/Featured item: kept as it is/)).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Block 1: Search box" })).toBeTruthy();
+    // Moving it is fine; its settings go back untouched.
+    await userEvent.click(within(featured).getByRole("button", { name: "Move up" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [
+        {
+          ...HOME,
+          blocks: [
+            FEATURED,
+            { type: "search", label: "Search the letters" },
+            { type: "recent", count: 4 },
+          ],
+        },
+      ],
+    });
+  });
+});
+
 describe("headers and footers (T-084f1)", () => {
   it("edits the header and footer as blocks and saves them as a draft", async () => {
     let draft: unknown = null;

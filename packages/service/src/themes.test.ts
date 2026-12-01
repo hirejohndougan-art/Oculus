@@ -1233,12 +1233,21 @@ describe("a site's own pages (T-084d1, D-161)", () => {
             type: "links",
             items: [{ label: "Nobody's", link: { type: "record", recordId: newRecordId() } }],
           },
+          // The collection blocks' records are checked the same way (T-085a).
+          { type: "featured", recordId: theirs, description: "Not ours" },
+          { type: "items", recordId: newRecordId(), count: 6 },
+          { type: "tree", recordId: theirs },
+          { type: "search" },
+          { type: "recent", count: 3 },
         ]),
       ],
     });
     expect(missing.ok ? [] : missing.issues.map((i) => [i.code, i.path])).toEqual([
       ["unknown_record", ["pages", "pages", 0, "blocks", 0, "recordId"]],
       ["unknown_record", ["pages", "pages", 0, "blocks", 1, "items", 0, "link", "recordId"]],
+      ["unknown_record", ["pages", "pages", 0, "blocks", 2, "recordId"]],
+      ["unknown_record", ["pages", "pages", 0, "blocks", 3, "recordId"]],
+      ["unknown_record", ["pages", "pages", 0, "blocks", 4, "recordId"]],
     ]);
     expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages).toBeNull();
   });

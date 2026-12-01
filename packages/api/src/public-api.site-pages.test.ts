@@ -15,6 +15,7 @@ import {
   grantPublicReaderRole,
   openDatabase,
   sql,
+  writeOaiStamps,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -655,5 +656,82 @@ describe("the dated notice on the public host (T-088b, D-168)", () => {
     );
     expect((await get("/about", BROWSER)).body).not.toContain("A drafted notice");
     ok(await w.service.discardSiteDesignDraft(as(), w.a1));
+  });
+});
+
+describe("collection blocks on the public host (T-085a)", () => {
+  it("draw a search box, a featured record and recent additions, only from what is public", async () => {
+    // Digital assets: their mapping was saved for the image blocks above.
+    const asset = (title: string) => ({
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title,
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const lantern = await makeAs(w, w.a, w.a1, asset("An invented <brass> lantern"));
+    await publishAs(w, w.a, lantern);
+    const kettle = await makeAs(w, w.a, w.a1, asset("An invented unpublished kettle"));
+    // The background pass's stamps, as the browse page reads them: the
+    // kettle's too (as if it had been public), so the page must check it.
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [lantern, "1".padStart(64, "0")],
+        [kettle, "2".padStart(64, "0")],
+      ]),
+    );
+    await publishDesign(
+      {
+        pages: [
+          // Kept: the menus and footer link to it.
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "Collections",
+            address: "/our-collection",
+            blocks: [
+              { type: "search", label: "Search the <letters>" },
+              {
+                type: "featured",
+                recordId: lantern,
+                description: "A lantern",
+                caption: "Gift of an <invented> family",
+              },
+              { type: "featured", recordId: kettle, description: "Not yet public" },
+              { type: "recent", heading: "New & noted", count: 5 },
+              { type: "items", recordId: lantern, count: 3 },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/our-collection", BROWSER);
+    expect(page.statusCode).toBe(200);
+    // The search box: to the site's search page, its label as text.
+    expect(page.body).toMatch(
+      /<form class="page-search" action="\/search" method="get" role="search">/,
+    );
+    expect(page.body).toContain('<label for="page-search-1">Search the &lt;letters&gt;</label>');
+    expect(page.body).toContain('id="page-search-1" name="q" type="search"');
+    // The featured record: its public title, linking to its page; no image, as it has none.
+    expect(page.body).toContain(
+      `<a href="/records/${lantern}">An invented &lt;brass&gt; lantern</a>`,
+    );
+    expect(page.body).toContain("<span>Gift of an &lt;invented&gt; family</span>");
+    // The unpublished one is never named, nor its block's words.
+    expect(page.body).not.toContain(kettle);
+    expect(page.body).not.toContain("unpublished kettle");
+    expect(page.body).not.toContain("Not yet public");
+    // Recent additions: the published records, newest first, under the block's heading.
+    expect(page.body).toContain("<h2>New &amp; noted</h2>");
+    const recent = page.body.slice(page.body.indexOf("New &amp; noted"));
+    expect(recent).toContain(`href="/records/${lantern}"`);
+    expect(recent).toContain('<a href="/browse">Browse the whole collection</a>');
+    // Not drawn before T-085b: nothing, not a broken block.
+    expect(page.body).not.toContain("undefined");
   });
 });

@@ -26,7 +26,23 @@
  *     description and caption rules; the service checks it is the site's;
  *   - `links` `{ items }`: 1 to 20 `{ label, link }`, links as the menus'
  *     (site-menus.ts: home, a record, a search, one of the site's pages, an
- *     http(s) address).
+ *     http(s) address);
+ *   - the collection blocks (T-085), drawn on the server from public output
+ *     only, a record's block showing nothing while the record isn't public
+ *     on the site (D-080):
+ *     - `search` `{ label? }`: a search box sending to the site's `/search`
+ *       (the label at most 60 characters; "Search the collection" when
+ *       left out);
+ *     - `facets` `{ heading? }`: the site's browse facets as links to
+ *       searches;
+ *     - `items` `{ recordId, count }`: a grid of a collection's or a
+ *       fonds' published parts, 1 to 48;
+ *     - `tree` `{ recordId }`: a finding aid's published tree;
+ *     - `featured` `{ recordId, description, caption? }`: one record with
+ *       its image (the description required, D-027, as an image block's)
+ *       and its title, linking to it;
+ *     - `recent` `{ heading?, count }`: the site's most recently added or
+ *       changed records, 1 to 12.
  *
  * **Legal pages** (T-088d, D-170): the privacy notice, the terms of use and
  * the accessibility statement have fixed places, `LEGAL_PAGES`
@@ -90,12 +106,22 @@ export const RESERVED_PAGE_SEGMENTS: ReadonlySet<string> = new Set([
   "unlock",
 ]);
 
+export const MAX_SEARCH_LABEL = 60;
+export const MAX_GRID_ITEMS = 48;
+export const MAX_RECENT_ITEMS = 12;
+
 export const PAGE_BLOCK_TYPES = Object.freeze([
   "heading",
   "text",
   "image",
   "media",
   "links",
+  "search",
+  "facets",
+  "items",
+  "tree",
+  "featured",
+  "recent",
 ] as const);
 export type PageBlockType = (typeof PAGE_BLOCK_TYPES)[number];
 
@@ -114,7 +140,28 @@ export type PageBlock =
       readonly description: string;
       readonly caption?: string;
     }
-  | { readonly type: "links"; readonly items: readonly MenuItem[] };
+  | { readonly type: "links"; readonly items: readonly MenuItem[] }
+  | { readonly type: "search"; readonly label?: string }
+  | { readonly type: "facets"; readonly heading?: string }
+  | { readonly type: "items"; readonly recordId: string; readonly count: number }
+  | { readonly type: "tree"; readonly recordId: string }
+  | {
+      readonly type: "featured";
+      readonly recordId: string;
+      readonly description: string;
+      readonly caption?: string;
+    }
+  | { readonly type: "recent"; readonly heading?: string; readonly count: number };
+
+/** The collection blocks' kinds (T-085): drawn from public output, never in a header or footer. */
+export const COLLECTION_BLOCK_TYPES: ReadonlySet<PageBlockType> = new Set([
+  "search",
+  "facets",
+  "items",
+  "tree",
+  "featured",
+  "recent",
+]);
 
 export interface SitePage {
   readonly id: string;
@@ -179,6 +226,30 @@ function checkAddress(value: unknown, path: (string | number)[], issues: Issue[]
       `An address starts with / and has up to ${String(MAX_PAGE_SEGMENTS)} parts of letters, digits and single hyphens, such as /about or /visit/hours (at most ${String(MAX_PAGE_ADDRESS)} characters).`,
     ),
   );
+  return undefined;
+}
+
+function checkRecordId(
+  value: unknown,
+  path: (string | number)[],
+  issues: Issue[],
+): string | undefined {
+  if (isRecordId(value)) return value;
+  issues.push(issue(path, "invalid_record", "Name the record by its ID."));
+  return undefined;
+}
+
+/** A whole number from 1 to `max`. */
+function checkCount(
+  value: unknown,
+  max: number,
+  path: (string | number)[],
+  issues: Issue[],
+): number | undefined {
+  if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= max) {
+    return value;
+  }
+  issues.push(issue(path, "invalid_count", `Show from 1 to ${String(max)}.`));
   return undefined;
 }
 
@@ -300,12 +371,84 @@ export function checkBlock(
       if (items.length !== list.length) return undefined;
       return Object.freeze({ type: "links", items: Object.freeze(items) });
     }
+    case "search": {
+      onlyKeys(value, ["type", "label"], path, issues);
+      if (value.label === undefined) return Object.freeze({ type: "search" });
+      const label = checkPlainText(
+        value.label,
+        MAX_SEARCH_LABEL,
+        [...path, "label"],
+        issues,
+        "A search box's label",
+      );
+      return label === undefined ? undefined : Object.freeze({ type: "search", label });
+    }
+    case "facets":
+    case "recent": {
+      const type = value.type;
+      onlyKeys(
+        value,
+        type === "recent" ? ["type", "heading", "count"] : ["type", "heading"],
+        path,
+        issues,
+      );
+      const heading =
+        value.heading === undefined
+          ? undefined
+          : checkPlainText(value.heading, MAX_HEADING, [...path, "heading"], issues, "A heading");
+      if (value.heading !== undefined && heading === undefined) return undefined;
+      const withHeading = heading === undefined ? {} : { heading };
+      if (type === "facets") return Object.freeze({ type, ...withHeading });
+      const count = checkCount(value.count, MAX_RECENT_ITEMS, [...path, "count"], issues);
+      return count === undefined ? undefined : Object.freeze({ type, ...withHeading, count });
+    }
+    case "items": {
+      onlyKeys(value, ["type", "recordId", "count"], path, issues);
+      const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
+      const count = checkCount(value.count, MAX_GRID_ITEMS, [...path, "count"], issues);
+      if (recordId === undefined || count === undefined) return undefined;
+      return Object.freeze({ type: "items", recordId, count });
+    }
+    case "tree": {
+      onlyKeys(value, ["type", "recordId"], path, issues);
+      const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
+      return recordId === undefined ? undefined : Object.freeze({ type: "tree", recordId });
+    }
+    case "featured": {
+      onlyKeys(value, ["type", "recordId", "description", "caption"], path, issues);
+      const recordId = checkRecordId(value.recordId, [...path, "recordId"], issues);
+      const description = checkPlainText(
+        value.description,
+        MAX_IMAGE_DESCRIPTION,
+        [...path, "description"],
+        issues,
+        "An image's description",
+      );
+      const caption =
+        value.caption === undefined
+          ? undefined
+          : checkPlainText(
+              value.caption,
+              MAX_IMAGE_CAPTION,
+              [...path, "caption"],
+              issues,
+              "A caption",
+            );
+      if (recordId === undefined || description === undefined) return undefined;
+      if (value.caption !== undefined && caption === undefined) return undefined;
+      return Object.freeze({
+        type: "featured",
+        recordId,
+        description,
+        ...(caption === undefined ? {} : { caption }),
+      });
+    }
     default:
       issues.push(
         issue(
           [...path, "type"],
           "unknown_block",
-          "A block is a heading, text, an image or a list of links.",
+          "A block is a heading, text, an image, a list of links, or one of the collection blocks: a search box, browse facets, an item grid, a finding-aid tree, a featured item or recent additions.",
         ),
       );
       return undefined;
@@ -441,12 +584,19 @@ export function validateSitePage(input: unknown): Validated<SitePage> {
   }
 }
 
-/** The record IDs the pages use, in images and links (for the service to check they are the organization's). */
+/** The record IDs the pages use, in images, links and the collection blocks (for the service to check they are the organization's). */
 export function pageRecordIds(pages: SitePages): readonly string[] {
   const ids = new Set<string>();
   for (const page of pages.pages) {
     for (const block of page.blocks) {
-      if (block.type === "image") ids.add(block.recordId);
+      if (
+        block.type === "image" ||
+        block.type === "featured" ||
+        block.type === "items" ||
+        block.type === "tree"
+      ) {
+        ids.add(block.recordId);
+      }
       if (block.type === "links") {
         for (const item of block.items)
           if (item.link.type === "record") ids.add(item.link.recordId);
