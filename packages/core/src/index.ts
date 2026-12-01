@@ -885,6 +885,7 @@ export {
   contrastReport,
   WARN_TEXT_CONTRAST,
   WARN_UI_CONTRAST,
+  THEME_HEADER_STYLES,
 } from "./themes.js";
 export type {
   Theme,

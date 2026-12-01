@@ -273,6 +273,79 @@ describe("the stylesheet", () => {
     }
   });
 
+  it("draws the header styles: bar, plain, centered and sidebar (S-117)", () => {
+    const base = lookOf(stored({ theme: null, adjustments: null }), false);
+    const withStyle = (style: "bar" | "plain" | "centered" | "sidebar") => ({
+      ...base,
+      header: { ...base.header, style },
+    });
+    const bar = siteCss(withStyle("bar"));
+    expect(bar).toContain(`.site-header{background:${base.colors.headerBackground};`);
+    expect(bar).not.toContain("header-sidebar");
+    // Plain: no bar colour, so the header sits on the page's own colour.
+    const plain = siteCss(withStyle("plain"));
+    expect(plain).toContain(".site-header{background:transparent;");
+    expect(plain).not.toContain("header-sidebar");
+    expect(siteCss(withStyle("centered"))).toContain("justify-content:center");
+    // Sidebar: beside the content only from 48rem up; a bar below that.
+    const side = siteCss(withStyle("sidebar"));
+    expect(side).toContain(`.site-header{background:${base.colors.headerBackground};`);
+    expect(side).toMatch(
+      /@media \(min-width:48rem\)\{body\.header-sidebar \.site-shell\{display:grid;/,
+    );
+    const grid = side.slice(
+      side.indexOf("@media (min-width:48rem){body.header-sidebar .site-shell"),
+    );
+    expect(grid.indexOf("}}")).toBeGreaterThan(0);
+    // The page keeps one order (header, main, footer) and carries the style's class.
+    for (const style of ["bar", "plain", "centered", "sidebar"] as const) {
+      const page = layout(withStyle(style), { title: "T", main: html`<p>x</p>` }).toString();
+      expect(page).toContain(`<body class="header-${style}">`);
+      expect(page).toContain('<div class="site-shell">');
+      expect(page.indexOf("<header")).toBeLessThan(page.indexOf("<main"));
+      expect(page.indexOf("<main")).toBeLessThan(page.indexOf("<footer"));
+    }
+  });
+
+  it("falls back to the default look when a plain header's text would be unreadable on the page (S-117)", () => {
+    const colors = {
+      ...DEFAULT_LOOK.colors,
+      page: "#ffffff",
+      headerText: "#ffffff",
+      headerTitle: "#ffffff",
+    };
+    const as = (style: string) =>
+      lookOf(
+        stored({ theme: { ...theme, colors, header: { style, rule: "none" } }, adjustments: {} }),
+        false,
+      );
+    expect(as("bar").header.style).toBe("bar");
+    expect(as("sidebar").header.style).toBe("sidebar");
+    // Unreadable with no bar: never drawn, the default look instead.
+    expect(as("plain")).toMatchObject({ header: DEFAULT_LOOK.header, colors: DEFAULT_LOOK.colors });
+  });
+
+  it("declares the bundled fonts the look uses, once each, and none for system fonts (T-081b)", () => {
+    const fonts = (heading: string, body: string, mono: string) =>
+      siteCss({ ...lookOf(stored(), false), fonts: { heading, body, mono } } as Look);
+    const css = fonts("lora", "lora", "ibm-plex-mono");
+    expect(css.match(/@font-face\{font-family:"Lora"/g)).toHaveLength(3);
+    expect(css.match(/@font-face\{font-family:"IBM Plex Mono"/g)).toHaveLength(3);
+    expect(css).toContain("font-display:swap");
+    expect(css).toContain("h1,h2,h3{color:");
+    expect(css).toContain('font-family:"Lora", Georgia, "Times New Roman", serif');
+    expect(css).toContain('code,pre{font-family:"IBM Plex Mono", ui-monospace');
+    expect(css).not.toContain("Roboto");
+    const system = fonts("system-serif", "system-sans", "system-mono");
+    expect(system).not.toContain("@font-face");
+    expect(system).not.toContain("url(");
+    // Atkinson Hyperlegible has no 600.
+    const atkinson = fonts("atkinson-hyperlegible", "system-sans", "system-mono");
+    expect(atkinson).toContain("atkinson-hyperlegible-latin-400-normal.woff2");
+    expect(atkinson).toContain("atkinson-hyperlegible-latin-700-normal.woff2");
+    expect(atkinson).not.toContain("atkinson-hyperlegible-latin-600");
+  });
+
   it("refuses to write a value that isn't checked", () => {
     const look = { ...lookOf(stored(), false), colors: { ...DEFAULT_LOOK.colors, page: "red;}" } };
     expect(() => siteCss(look)).toThrow();

@@ -862,7 +862,7 @@ export function themeOperations(run: Runner): ThemeOperations {
     version: number,
   ): { ok: true; value: SiteThemeView } | { ok: false; problems: readonly ContrastFinding[] } {
     const effective = effectiveTheme(theme, adjustments);
-    const report = contrastReport(effective.colors);
+    const report = contrastReport(effective.colors, theme.header.style);
     if (report.problems.length > 0) return { ok: false, problems: report.problems };
     return {
       ok: true,
@@ -906,7 +906,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (expected === undefined) return BAD_NUMBER("expectedRevision");
         const theme = validateTheme(input);
         if (!theme.ok) return { ok: false, issues: theme.issues };
-        const report = contrastReport(theme.value.colors);
+        const report = contrastReport(theme.value.colors, theme.value.header.style);
         if (expected > 0) {
           // A new version: every site using it, with its adjustments, must still pass.
           const stored = await readTheme(tx, theme.value.key, { lock: "update" });
@@ -927,7 +927,8 @@ export function themeOperations(run: Runner): ThemeOperations {
               theme.value,
               adjustments.ok ? adjustments.value : {},
             ).colors;
-            if (contrastReport(colors).problems.length > 0) failing.push(site.siteId);
+            if (contrastReport(colors, theme.value.header.style).problems.length > 0)
+              failing.push(site.siteId);
           }
           if (failing.length > 0) {
             return refusal(
