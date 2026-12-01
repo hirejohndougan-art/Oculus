@@ -238,6 +238,12 @@ function TypeForm(props: {
   const key = props.typeKey ?? newKey.trim();
   const leaving = useRef(false);
   const sentKey = useRef("");
+  // After a save the form is made anew for the new tag, which drops the
+  // focus: it goes to the "Saved." note, so the note is read out (S-103b).
+  const savedNote = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (saved) savedNote.current?.focus();
+  }, [saved]);
 
   // Leaving with unsaved changes: ask in the app; the browser asks on reload.
   const blocker = useBlocker(
@@ -340,10 +346,16 @@ function TypeForm(props: {
   }
 
   // `too_many_records`: more records use the type than a change may check at once.
-  const lines =
+  const issues =
     error instanceof ApiError && (error.code === "invalid" || error.code === "too_many_records")
-      ? issuesOf(error.body).map((i) => i.message)
+      ? issuesOf(error.body)
       : [];
+  const lines = issues.map((i) => i.message);
+  // Each problem is also put on the field it names, so the field says so itself (S-103b).
+  const problemsOf = (name: string): string[] | undefined => {
+    const found = issues.filter((i) => i.path.includes(name)).map((i) => i.message);
+    return found.length > 0 ? found : undefined;
+  };
 
   return (
     <form className={records.layout} onSubmit={submit} aria-label="ID number type">
@@ -368,7 +380,7 @@ function TypeForm(props: {
               isRequired
               maxLength={64}
               help="Records name the type of each number by this. It can't change later."
-              errors={keyProblem === undefined ? undefined : [keyProblem]}
+              errors={keyProblem === undefined ? problemsOf("key") : [keyProblem]}
             />
           ) : null}
           <TextInput
@@ -379,6 +391,7 @@ function TypeForm(props: {
               change({ label: v });
             }}
             isRequired
+            errors={problemsOf("label")}
             maxLength={200}
             help="What staff see, such as Accession number."
           />
@@ -390,6 +403,7 @@ function TypeForm(props: {
               change({ pattern: v });
             }}
             maxLength={100}
+            errors={problemsOf("pattern")}
             help="Optional. # is a digit, @ a letter, * either; {4} repeats the one before. For example ####.### or DHS-#{4}."
           />
           <Choice
@@ -430,6 +444,7 @@ function TypeForm(props: {
                 change({ prefix: v });
               }}
               isRequired
+              errors={problemsOf("prefix")}
               maxLength={20}
             />
           ) : null}
@@ -442,6 +457,7 @@ function TypeForm(props: {
                 change({ digits: v });
               }}
               isRequired
+              errors={problemsOf("digits")}
               maxLength={1}
               help="How many digits the running number has (1 to 9), with leading zeros."
             />
@@ -501,7 +517,7 @@ function TypeForm(props: {
           <Problems error={error} />
         )}
         {saved ? (
-          <div aria-live="polite">
+          <div ref={savedNote} tabIndex={-1} role="status">
             <Note tone="green">
               Saved.
               {dropped.length > 0

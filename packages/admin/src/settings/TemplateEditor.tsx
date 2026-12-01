@@ -210,6 +210,12 @@ function TemplateForm(props: {
   const saved = props.justSaved === true && !edited;
   const key = stored?.key ?? newKey.trim();
   const leaving = useRef(false);
+  // After a save the form is made anew for the new version, which drops the
+  // focus: it goes to the "Saved." note, so the note is read out (S-103b).
+  const savedNote = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (saved) savedNote.current?.focus();
+  }, [saved]);
 
   // Leaving with unsaved changes: ask in the app; the browser asks on reload.
   const blocker = useBlocker(
@@ -493,7 +499,7 @@ function TemplateForm(props: {
             <Problems error={error} />
           )}
           {saved ? (
-            <div aria-live="polite">
+            <div ref={savedNote} tabIndex={-1} role="status">
               <Note tone="green">Saved.</Note>
             </div>
           ) : null}

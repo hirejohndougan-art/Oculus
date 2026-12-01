@@ -439,8 +439,14 @@ describe("Settings › ID numbers", () => {
     const { container } = renderAt("/settings/identifier-types/box");
     await user.type(await screen.findByRole("textbox", { name: /^Format/ }), "#{999}");
     await user.click(screen.getByRole("button", { name: "Save ID number type" }));
-    expect(await screen.findByText("A repeat <i>x</i>.")).toBeTruthy();
+    expect((await screen.findAllByText("A repeat <i>x</i>.")).length).toBeGreaterThan(0);
     expect(container.querySelector("i")).toBeNull();
+    // The field it names says so itself (S-103b).
+    const format = screen.getByRole("textbox", { name: /^Format/ });
+    expect(format.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByRole("textbox", { name: /^Name/ }).getAttribute("aria-invalid")).not.toBe(
+      "true",
+    );
   });
 
   it("a new type needs a valid key and is created with If-None-Match", async () => {
