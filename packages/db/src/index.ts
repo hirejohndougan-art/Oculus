@@ -691,6 +691,8 @@ export {
 } from "./access-holds.js";
 export { approvalRequired, readApprovalStep, writeApprovalStep } from "./approval-step.js";
 export type { ApprovalStep } from "./approval-step.js";
+export { readEadSettings, writeEadSettings } from "./ead-settings.js";
+export type { StoredEadSettings } from "./ead-settings.js";
 export {
   listThemes,
   readTheme,

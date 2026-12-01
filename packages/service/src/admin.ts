@@ -41,6 +41,7 @@ import {
   newRecordId,
   newSiteId,
   permits,
+  validateEadSettings,
   type Access,
   type OrganizationId,
   type RoleGrant,
@@ -68,6 +69,9 @@ import {
   readApprovalStep,
   writeApprovalStep,
   type ApprovalStep,
+  readEadSettings,
+  writeEadSettings,
+  type StoredEadSettings,
   readSystemSettings as readStoredSettings,
   renameSite as renameStoredSite,
   sitesForPerson,
@@ -171,6 +175,22 @@ export interface AdminOperations {
     context: ServiceContext,
     timeZone: unknown,
   ): Promise<ServiceResult<{ timeZone: string; today: string }>>;
+  /**
+   * The session's organization's EAD settings (S-071b): its agency and
+   * country codes, its name in EAD files and the language of its
+   * descriptions, with their version (system managers).
+   */
+  readEadSettings(context: ServiceContext): Promise<ServiceResult<StoredEadSettings>>;
+  /**
+   * Replaces them (system managers), from `expectedVersion` (0 before the
+   * first change), checked by core's `validateEadSettings`; every change is
+   * in the change log. Every later export's header carries them.
+   */
+  changeEadSettings(
+    context: ServiceContext,
+    settings: unknown,
+    options: unknown,
+  ): Promise<ServiceResult<StoredEadSettings>>;
 }
 
 function refusal<T>(path: (string | number)[], code: string, message: string): ServiceResult<T> {
@@ -652,6 +672,47 @@ export function adminOperations(run: Runner): AdminOperations {
         const allowed = await systemManager(tx, who);
         if (!allowed.ok) return allowed;
         return writeOrganizationTimeZone(tx, who.organizationId, timeZone, allowed.value);
+      });
+    },
+
+    async readEadSettings(context) {
+      return run("readEadSettings", context, async (tx, who) => {
+        const allowed = await systemManager(tx, who);
+        if (!allowed.ok) return allowed;
+        const found = await readEadSettings(tx, who.organizationId);
+        if (found === undefined) return notPermitted();
+        return { ok: true, value: found };
+      });
+    },
+
+    async changeEadSettings(context, settings, options) {
+      return run("changeEadSettings", context, async (tx, who) => {
+        const allowed = await systemManager(tx, who);
+        if (!allowed.ok) return allowed;
+        if (!hasOnly(options, ["expectedVersion"])) {
+          return refusal(["options"], "invalid_request", "The options are expectedVersion only.");
+        }
+        const expected = own(options, "expectedVersion");
+        if (
+          typeof expected !== "number" ||
+          !Number.isInteger(expected) ||
+          expected < 0 ||
+          expected >= 2 ** 31 - 1
+        ) {
+          return refusal(
+            ["options", "expectedVersion"],
+            "invalid_version",
+            "Name the version the change started from: 0 before the first change.",
+          );
+        }
+        const checked = validateEadSettings(settings);
+        if (!checked.ok) {
+          return {
+            ok: false,
+            issues: checked.issues.map((i) => ({ ...i, path: ["settings", ...i.path] })),
+          };
+        }
+        return writeEadSettings(tx, who.organizationId, checked.value, expected, allowed.value);
       });
     },
   };

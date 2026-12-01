@@ -101,6 +101,7 @@ import {
   isRecordId,
   MAX_EAD_EXPORT_BYTES,
   writeEad,
+  withEadSettings,
   type DublinCoreValues,
   type RecordId,
 } from "@oculus/core";
@@ -1219,12 +1220,14 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                   },
                 );
                 timedOut = !read.ok && read.issues.some((i) => i.code === "timeout");
+                const generatedAt = new Date(options.clock?.() ?? Date.now()).toISOString();
                 // Written while the slots are still held, so they bound this work too.
                 const written = read.ok
-                  ? writeEad(read.value.findingAid, {
-                      version,
-                      generatedAt: new Date(options.clock?.() ?? Date.now()).toISOString(),
-                    })
+                  ? writeEad(
+                      // The organization's EAD settings and how the file was made (S-071b).
+                      withEadSettings(read.value.findingAid, read.value.settings, generatedAt),
+                      { version, generatedAt },
+                    )
                   : undefined;
                 if (
                   written?.ok === true &&

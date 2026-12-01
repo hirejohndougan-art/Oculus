@@ -75,6 +75,9 @@ const COVERED = [
   // public_search_documents. That table is newer than the seed (0154): its
   // rows are written and upgraded by a test of their own below.
   "0155_public_search_facets.sql",
+  // 0195 (S-071b, W18) adds the EAD settings to organizations (the seed's
+  // organization): none set, at version 0.
+  "0195_ead_settings.sql",
   // 0200 (S-074; built as 0088) adds ead_imports.scan and scanned_at. That
   // table is newer than the seed (0127): its rows are written and upgraded
   // by a test of their own below.
@@ -348,6 +351,14 @@ describe("upgrading a database that holds data", () => {
                approval_changed_at::text AS at
         FROM public.organizations WHERE id = ${seeded.org}::uuid`),
     ).toEqual([{ on: false, by: null, at: null }]);
+    // …and (0195) no EAD settings, at version 0, changed by no one.
+    expect(
+      await db.rows(sql`
+        SELECT ead_agency_code AS agency, ead_country_code AS country, ead_agency_name AS name,
+               ead_language_name AS language, ead_settings_version AS version,
+               ead_settings_changed_by::text AS by
+        FROM public.organizations WHERE id = ${seeded.org}::uuid`),
+    ).toEqual([{ agency: null, country: null, name: null, language: null, version: 0, by: null }]);
     // …with 0050's new counts at zero.
     expect(
       await db.rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM public.second_step_throttles
