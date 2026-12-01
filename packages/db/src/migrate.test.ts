@@ -39,6 +39,7 @@ const ALL_TABLES = [
   "donor_contacts",
   "dublin_core_mappings",
   "ead_imports",
+  "ead_staff_only_reviews",
   "file_purge_steps",
   "file_scan_events",
   "file_scans",

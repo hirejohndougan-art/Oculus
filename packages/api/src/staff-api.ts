@@ -686,11 +686,15 @@ export function refused(
   // sound but the record's or the proposal's state doesn't allow it, each
   // with its own `error` so a screen can offer the next step (propose
   // instead of save; read the waiting change).
+  // `staff_only_unconfirmed` (S-096a, D-188): publishing an imported
+  // staff-only unit needs `confirmStaffOnlyRead` in the request.
   for (const code of [
     "review_required",
     "already_pending",
     "not_pending",
     "proposer_not_permitted",
+    "staff_only_unconfirmed",
+    "staff_only_above_unconfirmed",
   ]) {
     if (codes.has(code)) {
       reply.status(409);
@@ -810,11 +814,19 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path,
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const expectedVersion = ifMatchVersion(request);
-        const read = optionalBody(request, ["reason"], reply);
+        // `confirmStaffOnlyRead` (S-096a): publish only; the service checks its type.
+        const read = optionalBody(
+          request,
+          move === "publish" ? ["reason", "confirmStaffOnlyRead"] : ["reason"],
+          reply,
+        );
         if ("error" in read) return read;
         const options: WorkflowOptions = {
           expectedVersion,
           ...(read.body.reason === undefined ? {} : { reason: read.body.reason as string }),
+          ...(read.body.confirmStaffOnlyRead === undefined
+            ? {}
+            : { confirmStaffOnlyRead: read.body.confirmStaffOnlyRead as boolean }),
         };
         const result = await service[move](context, recordId(request), options);
         return answer(result, reply, (value) => {

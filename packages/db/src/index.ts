@@ -737,9 +737,12 @@ export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.
 export {
   EAD_IMPORT_TABLE_PRIVILEGES,
   MAX_EAD_IMPORT_BYTES,
+  confirmStaffOnlyReview,
   findEadImports,
   insertEadImport,
   readEadImportContent,
   readEadImportTop,
+  staffOnlyReviewPending,
+  underUnconfirmedStaffOnly,
 } from "./ead-imports.js";
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
