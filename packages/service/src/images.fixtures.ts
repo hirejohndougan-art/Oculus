@@ -64,6 +64,14 @@ export function gradient(width: number, height: number, alpha = false): Uint8Arr
   return data;
 }
 
+/** Encodes RGBA pixels as a baseline JPEG with jpeg-js (T-074b1's tests). */
+export function encodeJpeg(
+  image: { width: number; height: number; data: Uint8Array },
+  quality: number,
+): Buffer {
+  return jpeg.encode(image, quality).data;
+}
+
 export function makeJpeg(width: number, height: number): Buffer {
   return jpeg.encode({ width, height, data: gradient(width, height) }, 85).data;
 }
