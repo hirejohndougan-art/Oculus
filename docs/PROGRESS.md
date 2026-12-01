@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 23:45 CT — O1 — U-004 Argon2id password hashes
+- Result: built, not reviewed (risky: review first)
+- What changed: autopilot/U-004 (fcd9361b). New password hashes are Argon2id (m=19456, t=2, p=1) from hash-wasm in worker threads; scrypt hashes keep working and move over at the next right sign-in; migration 0252 widens `password_hash_ok` and `site_passwords`' check; every failed check costs the same whatever the stored hash.
+- Decisions: D-202 (D-052 and D-068 notes amended)
+- Review: n/a (Stage 2b); own security check of the diff done (found and fixed: a worker's place in the pool wasn't freed until its exit arrived, which could fail a sign-in with a 500 right after idle workers ended)
+- Gate: full gate on the branch with main merged in: PASS · tests_passing 6931 · baseline untouched
+- Next: S-102. For John: S-139 (when to stop accepting scrypt hashes).
+
 ## 2026-12-01 05:45 CT — S7 — S-069b2 EAD reader and import: the rest of S-069b
 - Result: built, not reviewed (risky: review first)
 - What changed: autopilot/S-069b2 (6724e87f). Core reader notices for lost inline attributes, labels, empty names, link types, trimmed addresses and a title's cut punctuation; the plan lists losses first past its cap and names what each unit dropped; real refused text is tidied to fit; the service reads and plans uploads in a worker thread (own heap and time limits).

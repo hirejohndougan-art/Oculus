@@ -293,7 +293,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0250, D-196, D-197, S-121, S-122 | S7 | S-069b2 and S-097b (D-196: the EAD import job's all-or-nothing rule; 0250: its job table; D-197, S-121, S-122 spare, released if unused) |
 | D-198, D-199, S-131 to S-136, T-103, Q-24 | S4 | S-076 (D-198: which accession screens are kept) and T-073c3b (D-199); S-131 to S-136 follow-ups, T-103 and Q-24 only if a question for John comes up (released if unused) |
 | migration 0251, D-200, S-138, Q-25 (D-201, S-137 released, unused) | O2 | S-112 (0251 and D-200 used, on autopilot/S-112: held file changes in the audit trail, holds closed with their record) and S-088b (D-126 amended, no new decision; S-138 and Q-25 used, on main: the settings check's group and file-system question for John) |
-| migration 0252, D-202, S-139, S-140 | O1 | U-004 (0252: the CHECKs on `users` and `site_passwords` widened for Argon2id; D-202 the Argon2id decision; S-139 and S-140 follow-ups or a (needs John) question, released if unused) |
+| migration 0252, D-202, S-139, S-140 | O1 | U-004 (all used, on autopilot/U-004: 0252 widens the CHECKs on `users` and `site_passwords` for Argon2id; D-202 the decision; S-139 (needs John) when to stop accepting scrypt; S-140 `crypto.argon2` once the floor is Node 24.7) |
 | D-205, S-141, S-142 | O1 | S-102 (D-205: setup's checks of named roles' grants, in one locked transaction; S-141 and S-142 follow-ups or a (needs John) question, released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
