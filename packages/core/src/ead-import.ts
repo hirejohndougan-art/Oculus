@@ -58,7 +58,7 @@ import {
 } from "./ead-model.js";
 import type { EadLevelChange, EadNotice, EadRead } from "./ead-read.js";
 import { issue, type Issue, type Validated } from "./issues.js";
-import { shown, type JsonValue } from "./plain-data.js";
+import { shown, withoutBadText, type JsonValue } from "./plain-data.js";
 import { newRecordId } from "./record-id.js";
 import {
   MAX_TITLE_LENGTH,
@@ -124,6 +124,13 @@ export interface EadImportUnit {
   readonly filled: readonly string[];
   /** Required fields still missing: the import is blocked while any unit has one. */
   readonly missing: readonly string[];
+  /**
+   * What this unit lost, short lines (at most `MAX_DROPPED_PER_UNIT`), kept
+   * even when the report's own lists are past their caps (S-069b2).
+   */
+  readonly dropped: readonly string[];
+  /** How many more it lost than `dropped` names. */
+  readonly droppedMore: number;
 }
 
 /** A name a unit gives (creator or access point), for matching against agent records. */
@@ -189,13 +196,93 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/** What a unit lost: these notices are listed before routine ones when the list overflows (S-069b2 f). */
+const LOSS_CODES: ReadonlySet<string> = new Set(["value_refused", "staff_only_not_kept"]);
+/** Codes of notices that say a value of the unit wasn't imported or was shortened. */
+const DROP_CODES: ReadonlySet<string> = new Set([
+  "value_refused",
+  "staff_only_not_kept",
+  "no_field",
+  "text_cut",
+  "extra_values",
+  "uri_not_kept",
+  "term_not_kept",
+]);
+/** At most this many dropped values are named for each unit; the rest are counted. */
+export const MAX_DROPPED_PER_UNIT = 8;
+const MAX_DROPPED_LENGTH = 200;
+
 class Notices {
-  readonly items: EadNotice[] = [];
-  omitted = 0;
+  private readonly routine: EadNotice[] = [];
+  private readonly losses: EadNotice[] = [];
+  private order: EadNotice[] = [];
+  private routineOmitted = 0;
+  private lossOmitted = 0;
+  /** What each unit lost, kept whatever the lists' caps (S-069b2 f): a short list and a count. */
+  private readonly dropped = new Map<string, { list: string[]; more: number }>();
+
   add(path: string, code: string, message: string): void {
-    if (this.items.length >= MAX_IMPORT_NOTICES) this.omitted += 1;
-    else this.items.push(Object.freeze({ path, code, message }));
+    const notice = Object.freeze({ path, code, message });
+    const loss = LOSS_CODES.has(code);
+    const list = loss ? this.losses : this.routine;
+    if (list.length >= MAX_IMPORT_NOTICES) {
+      if (loss) this.lossOmitted += 1;
+      else this.routineOmitted += 1;
+    } else {
+      list.push(notice);
+      this.order.push(notice);
+    }
+    if (DROP_CODES.has(code)) {
+      const entry = this.dropped.get(path) ?? { list: [], more: 0 };
+      if (entry.list.length < MAX_DROPPED_PER_UNIT) {
+        const line = `${code}: ${message}`;
+        entry.list.push(
+          line.length > MAX_DROPPED_LENGTH ? `${line.slice(0, MAX_DROPPED_LENGTH)}…` : line,
+        );
+      } else entry.more += 1;
+      this.dropped.set(path, entry);
+    }
   }
+
+  /**
+   * Under the cap: every notice in the order it was made. Past it: the
+   * losses first (a value refused, staff-only text not kept), then routine
+   * notices up to the cap, so what a person must act on is never the part
+   * that is only counted.
+   */
+  get items(): EadNotice[] {
+    if (this.order.length <= MAX_IMPORT_NOTICES && this.lossOmitted + this.routineOmitted === 0) {
+      return this.order;
+    }
+    const room = Math.max(0, MAX_IMPORT_NOTICES - this.losses.length);
+    return [...this.losses, ...this.routine.slice(0, room)];
+  }
+
+  get omitted(): number {
+    const listed = this.items.length;
+    return (
+      this.losses.length + this.routine.length - listed + this.lossOmitted + this.routineOmitted
+    );
+  }
+
+  droppedFor(path: string): { readonly list: readonly string[]; readonly more: number } {
+    return this.dropped.get(path) ?? { list: [], more: 0 };
+  }
+}
+
+/**
+ * `text` made to fit what a `text` or `long_text` field takes: no control or
+ * direction-changing characters, one line for `text`, cut to the limit
+ * (S-069b2 h). The same text if nothing needed changing.
+ */
+function fitText(text: string, field: FieldDefinition): string {
+  let value = withoutBadText(text);
+  if (field.kind === "text") value = value.replace(/[\u0085\u2028\u2029\s]+/g, " ").trim();
+  const max =
+    field.kind === "long_text"
+      ? (field.maxLength ?? MAX_LONG_TEXT_LENGTH)
+      : (field.maxLength ?? MAX_TEXT_LENGTH);
+  return cut(value, max);
 }
 
 /** `text` cut to `max` characters, with the cut reported: nothing is shortened silently. */
@@ -778,6 +865,9 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
           "invalid_unit",
           `A unit at ${where} can't be a record: ${message}`,
         );
+      // Fields whose refused real text was already tidied once: a second
+      // refusal drops the value, so the rounds end.
+      const tidied = new Set<string>();
       const check = (): Refusals | Validated<never> => {
         // A record has limits of its own (values and text in all). A unit
         // past them loses its largest field, reported, until it fits: one
@@ -876,6 +966,35 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
               next[key] = value;
               continue;
             }
+            // A real text the template refuses (stray control characters, a
+            // line break in a one-line field, too long) is tidied to fit
+            // once, not replaced by a placeholder (S-069b2 h).
+            const field = fields.get(key);
+            if (
+              !tidied.has(key) &&
+              !filled.includes(key) &&
+              field !== undefined &&
+              (field.kind === "text" || field.kind === "long_text")
+            ) {
+              const state = { changed: false };
+              const fix = (v: FieldValue, index: number): FieldValue => {
+                if (typeof v !== "string" || (bad !== "all" && !bad.has(index))) return v;
+                const fitted = fitText(v, field);
+                if (fitted !== v && fitted !== "") state.changed = true;
+                return fitted !== "" ? fitted : v;
+              };
+              const repaired = Array.isArray(value) ? value.map(fix) : fix(value, 0);
+              if (state.changed) {
+                tidied.add(key);
+                next[key] = repaired;
+                notices.add(
+                  where,
+                  "value_adjusted",
+                  `A value for ${shown(field.label)} didn't fit the template as the file gave it, so it was tidied (control characters, line breaks or length); the original is in the file.`,
+                );
+                continue;
+              }
+            }
             // Only the refused values of a list go; the rest stay.
             const rest =
               bad !== "all" && Array.isArray(value) ? value.filter((_, i) => !bad.has(i)) : [];
@@ -970,6 +1089,8 @@ export function planEadImport(read: EadRead, options: EadImportOptions): Validat
           staffOnly: internal,
           filled: Object.freeze(filled.sort()),
           missing: Object.freeze(missing.sort()),
+          dropped: Object.freeze(notices.droppedFor(where).list.slice()),
+          droppedMore: notices.droppedFor(where).more,
         }),
       );
     }
