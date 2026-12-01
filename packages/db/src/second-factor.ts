@@ -27,7 +27,8 @@
  *   `startAuthenticatorMove` (from a full session with the password and the
  *   emailed code entered in the last 10 minutes) sets up a pending
  *   authenticator beside the email factor, and `confirmAuthenticatorMove`
- *   (a code from the new app) swaps them in one transaction, with new
+ *   (the current emailed code, sent for the move, or a recovery code, and a
+ *   code from the new app) swaps them in one transaction, with new
  *   recovery codes; the database revokes the email factor only as part of
  *   that confirmation. `authenticatorMoveFor` says whether the rule offers
  *   or requires it. Never the other way (a reset).
@@ -1641,7 +1642,8 @@ export async function sendSecondStepCode(
     purpose !== "sign_in" &&
     purpose !== "reauth" &&
     purpose !== "recovery_codes" &&
-    purpose !== "admin_reset"
+    purpose !== "admin_reset" &&
+    purpose !== "move"
   ) {
     return INVALID_REQUEST;
   }
@@ -1662,6 +1664,10 @@ export async function sendSecondStepCode(
     const factor = await liveFactor(db, userId);
     if (factor === undefined) return ENROLMENT_REQUIRED;
     if (factor.kind !== "email" || factor.email === null) return NOT_BY_EMAIL;
+    // T-104d: a move's code only while this session has a move started.
+    if (purpose === "move" && (await pendingMove(db, userId, sessionId)) === undefined) {
+      return MOVE_NOT_STARTED;
+    }
     if (
       factor.state === "pending" &&
       (purpose !== "sign_in" || factor.enrol_session_id !== sessionId)
@@ -2126,9 +2132,9 @@ async function pendingMove(
   q: Queryable,
   userId: UserId,
   sessionId: SessionId,
-): Promise<FactorRow | undefined> {
-  const rows = await q.rows<FactorRow>(sql`
-    SELECT id::text AS id, kind, state, secret_box, email,
+): Promise<(FactorRow & { readonly replaces: string }) | undefined> {
+  const rows = await q.rows<FactorRow & { replaces: string }>(sql`
+    SELECT id::text AS id, kind, state, secret_box, email, replaces::text AS replaces,
            ratchet_generation::text AS generation,
            chain_length, last_step::text AS last_step, enrol_session_id::text AS enrol_session_id
     FROM public.second_factors
@@ -2226,68 +2232,134 @@ export interface AuthenticatorMoveDone {
   readonly recoveryCodes: readonly string[];
   /** The person's other sessions that ended (signed in by email). */
   readonly ended: number;
+  /** The account's address, for the notice that the two-step method changed (never a code). */
+  readonly email: string;
+}
+
+/** The notice after a move (T-104d): the account's address and when; never a code. */
+export interface TwoStepChangedMessage {
+  readonly email: string;
+  /** When it changed (core's ISO form). */
+  readonly changedAt: string;
+}
+
+/** Sends that notice (the mailer's `deliverTwoStepChanged`). Not awaited by the routes; what it rejects with is dropped. */
+export type TwoStepChangedDelivery = (message: TwoStepChangedMessage) => Promise<void>;
+
+/** What `confirmAuthenticatorMove` takes: the new app's code, and the person's current emailed code or a recovery code. */
+export interface AuthenticatorMoveInput {
+  /** The 6 digits from the new authenticator app. */
+  readonly code: string;
+  /** The emailed code sent for this move (`sendSecondStepCode` with `move`). */
+  readonly emailCode?: string;
+  /** Or one of the person's recovery codes. */
+  readonly recoveryCode?: string;
+  /** The client address, for its counter. */
+  readonly source: string;
 }
 
 /**
- * Finishes moving to an authenticator (T-104d, D-220): checks a code from
- * the new app against the secret `startAuthenticatorMove` gave this same
- * session, then in **one transaction** the authenticator comes into use,
+ * Finishes moving to an authenticator (T-104d, D-220): checks the person's
+ * **current emailed code** (sent for this move) or one of their recovery
+ * codes, and a code from the new app against the secret
+ * `startAuthenticatorMove` gave this same session; then in **one
+ * transaction** both passes are written, the authenticator comes into use,
  * the email factor is revoked (so emailed codes stop working), 10 new
  * recovery codes replace the old ones, and every other session of the
- * person ends; this one stays signed in. The database makes the revocation
- * part of the authenticator's confirmation and takes neither without the
- * code's chain link (0268). Counted as every code (the person's counter,
- * this session's: 5 wrong codes sign it out, the client address's).
- * Refused as `move_not_started` when no move was started in this session
- * (or it was replaced), and with the code's own refusals.
+ * person ends; this one stays signed in. So a session cookie alone can't
+ * replace someone's two-step sign-in (the review), as for new recovery
+ * codes. The database takes neither the confirmation nor the revocation
+ * without both codes' passes (0268). Each code is counted as every code (the
+ * person's counter, this session's: 5 wrong codes sign it out, the client
+ * address's). Refused as `move_not_started` when no move was started in
+ * this session (or it was replaced, or the email factor was reset), and
+ * with the codes' own refusals.
  */
 export async function confirmAuthenticatorMove(
   db: Database,
   keys: SecretKeyring,
   token: unknown,
-  input: { readonly code: string; readonly source: string },
+  input: AuthenticatorMoveInput,
   options: SessionCallOptions = {},
 ): Promise<AuthenticatorMoveDone | NoSession | SecondStepRefusal | SessionFailure> {
   assertSecretKeyring(keys);
   const call = safeOptions(options);
-  if (!hasOnly(input, ["code", "source"])) return INVALID_REQUEST;
-  const code = codeInput(input);
+  if (!hasOnly(input, ["code", "emailCode", "recoveryCode", "source"])) return INVALID_REQUEST;
+  const code = codeInput({ code: own(input, "code") });
+  const emailCode = own(input, "emailCode");
+  const recoveryCode = own(input, "recoveryCode");
+  const proof = codeInput(
+    emailCode !== undefined && recoveryCode === undefined
+      ? { code: emailCode }
+      : recoveryCode !== undefined && emailCode === undefined
+        ? { recoveryCode }
+        : {},
+  );
   const source = sourceOf(input);
-  if (code?.kind !== "totp" || source === undefined) return INVALID_REQUEST;
+  if (code?.kind !== "totp" || proof === undefined || source === undefined) {
+    return INVALID_REQUEST;
+  }
   try {
     const current = await resolveSession(db, token, call);
     if (!current.ok) return current;
     const { userId, sessionId } = current.session;
     const factor = await pendingMove(db, userId, sessionId);
-    if (factor === undefined) return MOVE_NOT_STARTED;
+    const emailFactor = await liveFactor(db, userId);
+    if (
+      factor === undefined ||
+      emailFactor?.state !== "active" ||
+      emailFactor.kind !== "email" ||
+      factor.replaces !== emailFactor.id
+    ) {
+      return MOVE_NOT_STARTED;
+    }
     const who: Who = { userId, sessionId, source };
-    const checked = await checkCode(db, keys, who, factor, code, "move");
-    if (!checked.ok) return checked;
+    // The person's emailed (or recovery) code first, then the new app's.
+    const first = await checkCode(db, keys, who, emailFactor, proof, "move");
+    if (!first.ok) return first;
+    const second = await settled(db, first, () => checkCode(db, keys, who, factor, code, "move"));
+    if (!second.ok) {
+      await giveBackCodeAttempt(db, first);
+      return second;
+    }
     const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, () => newRecoveryCode());
     let ended = 0;
-    return await withPass(
-      db,
-      who,
-      checked,
-      { sessionId, purpose: "move" },
-      async (tx) => {
-        await storeRecoveryCodes(tx, userId, factor.id, recoveryCodes);
-        return {
-          ok: true,
-          recoveryCodes: Object.freeze(recoveryCodes),
-          ended,
-        } as const;
-      },
-      // The user row, then the person's sessions (the move ends the others),
-      // then the factor rows: the order a reset takes.
-      async (tx) => {
+    try {
+      await inTransaction(db, async (tx) => {
+        // The user row, then the person's sessions (the move ends the
+        // others), then the factor rows: the order a reset takes.
         await tx.rows(sql`SELECT 1 FROM public.users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`);
         const others = await tx.rows<{ id: string }>(sql`
           SELECT id::text AS id FROM public.sessions
           WHERE user_id = ${userId}::uuid ORDER BY id FOR UPDATE`);
         ended = others.filter((row) => row.id !== sessionId).length;
-      },
-    );
+        await writeSecondStepPass(tx, { userId, sessionId, purpose: "move" }, first.pass);
+        await writeSecondStepPass(tx, { userId, sessionId, purpose: "move" }, second.pass);
+        await storeRecoveryCodes(tx, userId, factor.id, recoveryCodes);
+      });
+    } catch (error) {
+      if (!secondStepGuardRefused(error)) {
+        await giveBackCodeAttempt(db, first).catch(() => undefined);
+        await giveBackCodeAttempt(db, second).catch(() => undefined);
+        throw error;
+      }
+      // A code used meanwhile (a race lost), or the move or the email
+      // factor gone (replaced, reset): neither is a wrong guess.
+      await giveBackCodeAttempt(db, first);
+      await giveBackCodeAttempt(db, second);
+      const constraint = constraintOf(error);
+      return constraint === "second_factors_move" || constraint === "second_step_passes_factor"
+        ? MOVE_NOT_STARTED
+        : INVALID_CODE;
+    }
+    await clearCodeAttempts(db, first);
+    await clearCodeAttempts(db, second);
+    return {
+      ok: true,
+      recoveryCodes: Object.freeze(recoveryCodes),
+      ended,
+      email: emailFactor.email ?? "",
+    };
   } catch (error) {
     return failureFor(error, call);
   }

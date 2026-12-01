@@ -128,10 +128,10 @@ const COVERED = [
   // themes is newer than the seed (0079): its rows are written and
   // upgraded by a test of its own (reading-room-installed.test.ts).
   "0266_reading_room_installed.sql",
-  // 0268 (T-104d, O9) adds second_factors.replaces and presented_link (a
-  // move from emailed codes to an authenticator), replaces the one-live-
-  // factor index with one active and one pending, and widens passes'
-  // purposes with `move`. Factors and passes are newer than the seed
+  // 0268 (T-104d, O9) adds second_factors.replaces (a move from emailed
+  // codes to an authenticator), replaces the one-live-factor index with a
+  // one-active constraint and a one-pending index, and widens passes' and
+  // emailed codes' purposes with `move`. Factors and passes are newer than the seed
   // (0014): a person's factors and pass are written and upgraded by a test
   // of their own below.
   "0268_authenticator_move.sql",
@@ -1344,7 +1344,7 @@ describe("upgrading a database that holds data", () => {
     });
     const rows = () =>
       db.rows<{ row: Record<string, unknown> }>(sql`
-        SELECT to_jsonb(f) - 'email' - 'replaces' - 'presented_link' AS row
+        SELECT to_jsonb(f) - 'email' - 'replaces' AS row
         FROM public.second_factors f
         UNION ALL SELECT to_jsonb(c) FROM public.second_step_recovery_codes c ORDER BY 1`);
     const before = await rows();
@@ -1525,7 +1525,7 @@ describe("upgrading a database that holds data", () => {
     });
     const rows = () =>
       db.rows<{ row: Record<string, unknown> }>(sql`
-        SELECT to_jsonb(f) - 'replaces' - 'presented_link' AS row FROM public.second_factors f
+        SELECT to_jsonb(f) - 'replaces' AS row FROM public.second_factors f
         UNION ALL SELECT to_jsonb(p) FROM public.second_step_passes p ORDER BY 1`);
     const before = await rows();
 
@@ -1533,12 +1533,9 @@ describe("upgrading a database that holds data", () => {
     expect(result.applied).toContain("0268_authenticator_move.sql");
     expect(await rows()).toEqual(before);
     expect(
-      await db.rows(sql`SELECT replaces, presented_link FROM public.second_factors
+      await db.rows(sql`SELECT replaces FROM public.second_factors
                         WHERE user_id = ${person}::uuid`),
-    ).toEqual([
-      { replaces: null, presented_link: null },
-      { replaces: null, presented_link: null },
-    ]);
+    ).toEqual([{ replaces: null }, { replaces: null }]);
     expect(
       await db.rows<{ name: string }>(sql`
         SELECT conname AS name FROM pg_catalog.pg_constraint c
@@ -1562,7 +1559,8 @@ describe("upgrading a database that holds data", () => {
                 ${state === "active" ? new Date() : null}::timestamptz, ${replaces}::uuid,
                 ${kind === "email" ? "mover@example.test" : null})`;
       for (const [kind, state, replaces, code] of [
-        ["totp", "active", null, "23505"],
+        // The one-factor-in-use constraint (an exclusion, checked after each statement).
+        ["totp", "active", null, "23P01"],
         ["email", "pending", email, "23514"],
       ] as const) {
         await q.execute(sql`SAVEPOINT shape`);

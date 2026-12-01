@@ -9,7 +9,13 @@
 // invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { decodeBase32, hotp, type UserId } from "@oculus/core";
-import { readSystemSettings, sql, writeSystemSettings, type EmailCodeMessage } from "@oculus/db";
+import {
+  readSystemSettings,
+  sql,
+  writeSystemSettings,
+  type EmailCodeMessage,
+  type TwoStepChangedMessage,
+} from "@oculus/db";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { TEST_PASSWORD } from "../../service/src/people.fixtures.js";
 import { giveTestFactor, testKeyring } from "../../db/src/second-factor.fixtures.js";
@@ -25,6 +31,7 @@ let w: World;
 let server: FastifyInstance;
 const logged: ApiLogRecord[] = [];
 const sent: EmailCodeMessage[] = [];
+const notices: TwoStepChangedMessage[] = [];
 let nextAddress = 0;
 
 function address(): string {
@@ -137,6 +144,10 @@ beforeAll(async () => {
         keys,
         service: w.service,
         deliverReset: () => Promise.resolve(),
+        deliverTwoStepChanged: (message) => {
+          notices.push(message);
+          return Promise.resolve();
+        },
         deliverTwoStepCode: (message) => {
           sent.push(message);
           return Promise.resolve();
@@ -194,15 +205,47 @@ describe("moving to an authenticator over HTTP", () => {
     });
     const code = hotp(bytes, await stepNow());
     const wrong = code === "000000" ? "000001" : "000000";
-    const refused = await send("POST", "/api/two-step/move/confirm", { code: wrong }, full);
+    // The review's attack: the session and the new app, without the
+    // person's current emailed code.
+    const cookieOnly = await send("POST", "/api/two-step/move/confirm", { code }, full);
+    expect(cookieOnly.statusCode).toBe(400);
+    // The move's emailed code, only for the session that started it.
+    const elsewhereCode = await send(
+      "POST",
+      "/api/two-step/send-code",
+      { purpose: "move" },
+      second,
+    );
+    expect(elsewhereCode.statusCode).toBe(409);
+    expect(elsewhereCode.json()).toEqual({ error: "move_not_started" });
+    const asked = await send("POST", "/api/two-step/send-code", { purpose: "move" }, full);
+    expect(asked.statusCode).toBe(200);
+    expect(sent.at(-1)?.purpose).toBe("move");
+    const emailCode = lastCode();
+    const otherDigits = emailCode === "000000" ? "000001" : "000000";
+    const wrongEmail = await send(
+      "POST",
+      "/api/two-step/move/confirm",
+      { code, emailCode: otherDigits },
+      full,
+    );
+    expect(wrongEmail.statusCode).toBe(422);
+    expect(wrongEmail.json()).toEqual({ error: "invalid_code" });
+    const refused = await send(
+      "POST",
+      "/api/two-step/move/confirm",
+      { code: wrong, emailCode },
+      full,
+    );
     expect(refused.statusCode).toBe(422);
     expect(refused.json()).toEqual({ error: "invalid_code" });
     // Only the session that started it confirms it.
-    const elsewhere = await send("POST", "/api/two-step/move/confirm", { code }, second);
+    const elsewhere = await send("POST", "/api/two-step/move/confirm", { code, emailCode }, second);
     expect(elsewhere.statusCode).toBe(409);
     expect(elsewhere.json()).toEqual({ error: "move_not_started" });
+    expect(notices).toHaveLength(0);
 
-    const done = await send("POST", "/api/two-step/move/confirm", { code }, full);
+    const done = await send("POST", "/api/two-step/move/confirm", { code, emailCode }, full);
     expect(done.statusCode).toBe(200);
     const reply = done.json<{ recoveryCodes: string[]; ended: number }>();
     expect(reply.recoveryCodes).toHaveLength(10);
@@ -225,6 +268,11 @@ describe("moving to an authenticator over HTTP", () => {
     const next = await password(person);
     expect(next.body).toMatchObject({ method: "authenticator" });
     expect((await send("POST", "/api/sign-in/send-code", {}, next)).statusCode).toBe(409);
+    // The person is told, without any code.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(notices).toEqual([
+      { email: await emailOf(person), changedAt: expect.any(String) as unknown },
+    ]);
     // Secrets and codes never reach a log.
     const log = JSON.stringify(logged);
     expect(log).not.toContain(secret);
@@ -301,7 +349,12 @@ describe("moving to an authenticator over HTTP", () => {
     const refused = await send("POST", "/api/two-step/move", {}, full);
     expect(refused.statusCode).toBe(409);
     expect(refused.json()).toEqual({ error: "not_by_email" });
-    const confirm = await send("POST", "/api/two-step/move/confirm", { code: "123456" }, full);
+    const confirm = await send(
+      "POST",
+      "/api/two-step/move/confirm",
+      { code: "123456", recoveryCode: factor.codes[1] },
+      full,
+    );
     expect(confirm.statusCode).toBe(409);
     expect(confirm.json()).toEqual({ error: "move_not_started" });
   });

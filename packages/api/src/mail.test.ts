@@ -29,6 +29,7 @@ import {
   renderPasswordReset,
   renderSecondStepAlert,
   renderTwoStepSetup,
+  renderTwoStepChanged,
   renderTwoStepCode,
 } from "./mail-messages.js";
 import { classifyMailError, createOutbox, laneOf, MailRefusedError } from "./mail-outbox.js";
@@ -168,6 +169,25 @@ describe("the messages", () => {
       `${ORIGIN}/sign-in`,
     ]);
     expect(mail.text).not.toContain("#");
+  });
+
+  it("tells the person their two-step sign-in moved to an app, with no code and only the sign-in link (T-104d)", () => {
+    const mail = renderTwoStepChanged({ email: TO, changedAt: "2026-11-24T17:35:00.000Z" }, ORIGIN);
+    expect(mail.kind).toBe("two_step_changed");
+    expect(mail.subject).toBe("Your Oculus two-step sign-in now uses an authenticator app");
+    expect(mail.text).toContain("17:35 UTC on 24 November 2026");
+    expect(mail.text).toContain("Emailed codes and the old recovery codes no longer work");
+    expect(mail.secrets).toEqual([]);
+    expect(mail.text).not.toMatch(/\b\d{6}\b/);
+    expect([...mail.html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual([
+      `${ORIGIN}/sign-in`,
+    ]);
+    expect(laneOf("two_step_changed")).toBe("notice");
+    const code = renderTwoStepCode(
+      { email: TO, code: "042917", expiresAt: LATER, purpose: "move" },
+      ORIGIN,
+    );
+    expect(code.text).toContain("to start using an authenticator app for Oculus");
   });
 
   it("warns the person, and sends admins one summary by address only with a cap", () => {

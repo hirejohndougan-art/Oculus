@@ -98,6 +98,7 @@ export {
   renderTwoStepSetup,
   renderInvitation,
   renderPasswordChanged,
+  renderTwoStepChanged,
   renderSecondStepAlert,
   escapeHtml,
   checkHeaderValue,

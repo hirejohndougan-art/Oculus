@@ -102,6 +102,7 @@ import {
   type EmailCodeDelivery,
   type FullSession,
   type PasswordChangedDelivery,
+  type TwoStepChangedDelivery,
   type PasswordResetDelivery,
   type ResetRequestOptions,
   type SecretKeyring,
@@ -156,6 +157,12 @@ export interface SignInApiOptions {
    * (the mailer's `deliverPasswordChanged`, D-085). Not awaited; optional.
    */
   readonly deliverPasswordChanged?: PasswordChangedDelivery;
+  /**
+   * Tells the account its two-step sign-in moved to an authenticator app
+   * (T-104d, D-220; the mailer's `deliverTwoStepChanged`), never with a
+   * code. Not awaited; optional (no mail, no notice).
+   */
+  readonly deliverTwoStepChanged?: TwoStepChangedDelivery;
   /** Where fixed-shape log records go; default: one JSON line on standard error. */
   readonly log?: (record: ApiLogRecord) => void;
   /**
@@ -407,6 +414,12 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     typeof options.deliverPasswordChanged !== "function"
   ) {
     throw new TypeError("deliverPasswordChanged is a function.");
+  }
+  if (
+    options.deliverTwoStepChanged !== undefined &&
+    typeof options.deliverTwoStepChanged !== "function"
+  ) {
+    throw new TypeError("deliverTwoStepChanged is a function.");
   }
   if (
     options.deliverTwoStepCode !== undefined &&
@@ -787,7 +800,12 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const { token } = await fullSessionOf(request, true);
         const body = textBody(request, ["purpose"]);
         const purpose = body.purpose;
-        if (purpose !== "reauth" && purpose !== "recovery_codes" && purpose !== "admin_reset") {
+        if (
+          purpose !== "reauth" &&
+          purpose !== "recovery_codes" &&
+          purpose !== "admin_reset" &&
+          purpose !== "move"
+        ) {
           throw new Refusal(400, "bad_body");
         }
         if (deliverCode === undefined) throw fixedAnswer("method_not_allowed");
@@ -852,16 +870,35 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       handler: async (request, reply) => {
         const source = sourceOf(request);
         const { token } = await fullSessionOf(request, true);
-        const body = textBody(request, ["code"]);
-        if (body.code === undefined) throw new Refusal(400, "bad_body");
+        const body = textBody(request, ["code", "emailCode", "recoveryCode"]);
+        // The new app's code and exactly one of the person's emailed code
+        // (sent for this move) or a recovery code: a session cookie alone
+        // doesn't replace anyone's two-step sign-in (the review).
+        if (
+          body.code === undefined ||
+          (body.emailCode === undefined) === (body.recoveryCode === undefined)
+        ) {
+          throw new Refusal(400, "bad_body");
+        }
         const done = await confirmAuthenticatorMove(
           db,
           keys,
           token,
-          { code: body.code, source },
+          {
+            code: body.code,
+            source,
+            ...(body.emailCode === undefined ? {} : { emailCode: body.emailCode }),
+            ...(body.recoveryCode === undefined ? {} : { recoveryCode: body.recoveryCode }),
+          },
           { onError: onError("confirmAuthenticatorMove") },
         );
         if (!done.ok) return secondStepRefusal(reply, token, done);
+        // The notice, after the commit, never awaited and never with a code.
+        if (options.deliverTwoStepChanged !== undefined && done.email !== "") {
+          options
+            .deliverTwoStepChanged({ email: done.email, changedAt: new Date().toISOString() })
+            .catch(() => undefined);
+        }
         return { recoveryCodes: done.recoveryCodes, ended: done.ended };
       },
     },

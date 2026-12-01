@@ -35,6 +35,10 @@ describe("moving to an authenticator app", () => {
     const sent = fakeServer({
       "GET /api/me": () => [200, { ...me([A1]), twoStepMove: moved ? null : "required" }],
       "POST /api/two-step/move": [200, SECRET],
+      "POST /api/two-step/send-code": [
+        200,
+        { sentTo: "a•••@example.org", expiresAt: "2026-11-24T18:00:00.000Z" },
+      ],
       "POST /api/two-step/move/confirm": (request) => {
         const code = (request.body as { code: string }).code;
         if (code !== "123456") return [422, { error: "invalid_code" }];
@@ -54,7 +58,19 @@ describe("moving to an authenticator app", () => {
       await screen.findByRole("heading", { level: 1, name: "Scan the code with your app" }),
     ).toBeTruthy();
     expect(screen.getByText("JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP")).toBeTruthy();
+    // The move's own emailed code is sent as the QR code shows.
+    expect(await screen.findByText(/We sent a code to a•••@example\.org/)).toBeTruthy();
+    expect(sent.find((s) => s.path === "/api/two-step/send-code")?.body).toEqual({
+      purpose: "move",
+    });
+    // The app's code alone isn't enough.
     await userEvent.type(screen.getByLabelText(/^6-digit code from the app/), "000000");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Type the code from your email, or one of your recovery codes.",
+    );
+    expect(sent.some((s) => s.path === "/api/two-step/move/confirm")).toBe(false);
+    await userEvent.type(screen.getByLabelText(/^Code from your email/), "042917");
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect((await screen.findByRole("alert")).textContent).toBe(WRONG_CODE);
     await userEvent.clear(screen.getByLabelText(/^6-digit code from the app/));
@@ -75,6 +91,32 @@ describe("moving to an authenticator app", () => {
     ).toBeTruthy();
     expect(screen.queryByText(CODES[0] ?? "")).toBeNull();
     expect(sent.find((s) => s.path === "/api/two-step/move")?.body).toEqual({});
+    expect(sent.filter((s) => s.path === "/api/two-step/move/confirm").at(-1)?.body).toEqual({
+      code: "123456",
+      emailCode: "042917",
+    });
+  });
+
+  it("takes a recovery code instead of the emailed one when mail can't be sent", async () => {
+    const sent = fakeServer({
+      "GET /api/me": [200, { ...me([A1]), twoStepMove: "required" }],
+      "POST /api/two-step/move": [200, SECRET],
+      "POST /api/two-step/send-code": [409, { error: "method_not_allowed" }],
+      "POST /api/two-step/move/confirm": [200, { recoveryCodes: CODES, ended: 0 }],
+    });
+    renderAt("/");
+    await userEvent.click(await screen.findByRole("button", { name: "Start setting up" }));
+    expect(await screen.findByText(/type one of your recovery codes instead/)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText(/^Code from your email/), CODES[1] ?? "");
+    await userEvent.type(screen.getByLabelText(/^6-digit code from the app/), "123456");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Save your new recovery codes" }),
+    ).toBeTruthy();
+    expect(sent.find((s) => s.path === "/api/two-step/move/confirm")?.body).toEqual({
+      code: "123456",
+      recoveryCode: CODES[1],
+    });
   });
 
   it("asks for the password and a code again when the last entry is old", async () => {

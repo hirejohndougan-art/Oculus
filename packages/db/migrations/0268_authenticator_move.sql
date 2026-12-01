@@ -14,29 +14,31 @@
 --             again). One pending factor and one active factor per person
 --             (the two indexes below replace 0014's one live factor).
 --
--- It is confirmed by a pass of purpose `move` with a code from the new app
--- (the next link of its hash chain, as every TOTP pass), from the session
--- that set it up. Its confirmation **revokes the email factor in the same
--- UPDATE**: the factor guard does it, after it has checked the link and
--- the step, and the email factor's own guard takes that revocation only
--- from there (nested in that UPDATE, with the same link, which must hash to
--- the pending authenticator's anchor). So the writer role can neither
--- revoke someone's email factor without the new authenticator's next link,
--- nor confirm an authenticator without it, nor leave two factors in use.
--- New recovery codes are made in that transaction (0014's guard: a factor
--- confirmed here), which supersedes the old ones. Every other session of
--- the person ends; the one that confirmed stays signed in.
+-- It is confirmed, from the session that set it up, by two passes of
+-- purpose `move` in one transaction: first the person's **current emailed
+-- code** (an emailed code of purpose `move`) or one of their recovery
+-- codes, on the email factor; then a code from the new app (the next link
+-- of its hash chain, as every TOTP pass). The second pass makes the
+-- authenticator active and **revokes the email factor in the same
+-- statement**: the one-factor-in-use constraint is deferred for that
+-- moment only and checked again before the pass is written. The email
+-- factor's guard takes such a revocation only once an authenticator
+-- replacing it has been confirmed in this transaction, with the emailed
+-- (or recovery) code's pass here too. So neither a stolen session cookie
+-- (no current emailed code) nor the writer role without the new app's next
+-- link can revoke someone's email factor, confirm an authenticator, or leave
+-- two factors in use. New recovery codes are made in that transaction
+-- (0014's guard: a factor confirmed here), which supersedes the old ones.
+-- Every other session of the person ends; the one that confirmed stays
+-- signed in.
 --
 -- There is no way back: an email factor is never set up beside an
 -- authenticator (only a system manager's reset, then a new set-up).
 
 -- ---------------------------------------------------------------------------
--- Factors: what a pending authenticator replaces, and the link that
--- revokes it (given only in that UPDATE; checked and cleared).
+-- Factors: what a pending authenticator replaces.
 
 ALTER TABLE public.second_factors ADD COLUMN replaces uuid;
-ALTER TABLE public.second_factors ADD COLUMN presented_link bytea
-  CONSTRAINT second_factors_presented_link_cleared CHECK (presented_link IS NULL);
 ALTER TABLE public.second_factors ADD CONSTRAINT second_factors_replaces_kind
   CHECK (replaces IS NULL OR (kind = 'totp' AND replaces <> id));
 ALTER TABLE public.second_factors ADD CONSTRAINT second_factors_replaces_same_person
@@ -47,9 +49,13 @@ CREATE INDEX second_factors_replaces ON public.second_factors (replaces)
 
 -- One factor in use per person, as before, and at most one being set up;
 -- a set-up beside a factor in use only as a move (the insert guard below).
+-- The first is a constraint checked after each statement, deferred only by
+-- the move's own pass for the moment it swaps the two (second review: a
+-- revocation that only a confirmation in this transaction allows).
 DROP INDEX public.second_factors_one_live;
-CREATE UNIQUE INDEX second_factors_one_active ON public.second_factors (user_id)
-  WHERE state = 'active';
+ALTER TABLE public.second_factors ADD CONSTRAINT second_factors_one_active
+  EXCLUDE USING btree (user_id WITH =) WHERE (state = 'active')
+  DEFERRABLE INITIALLY IMMEDIATE;
 CREATE UNIQUE INDEX second_factors_one_pending ON public.second_factors (user_id)
   WHERE state = 'pending';
 
@@ -72,8 +78,7 @@ BEGIN
   IF NOT (NEW.state = 'pending' AND NEW.ratchet_generation = 0 AND NEW.last_step = -1
           AND NEW.confirmed_at IS NULL AND NEW.confirmed_xact IS NULL
           AND NEW.confirmed_order IS NULL
-          AND NEW.revoked_at IS NULL AND NEW.revoked_by_pass IS NULL
-          AND NEW.presented_link IS NULL) THEN
+          AND NEW.revoked_at IS NULL AND NEW.revoked_by_pass IS NULL) THEN
     RAISE EXCEPTION 'A new second factor starts pending, with its ratchet at the start.'
       USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_factors_new';
   END IF;
@@ -131,10 +136,25 @@ BEGIN
 END
 $$;
 
--- 0264's factor guard, with (T-104d, marked): confirming a move's
--- authenticator first revokes the email factor it replaces, in a nested
--- UPDATE carrying the link just checked; the email factor's revocation is
--- taken only that way (besides a reset and the key loss, as before).
+-- Whether person u passed, in this transaction and from session s, the
+-- move's own emailed (or recovery) code on their email factor f (T-104d).
+CREATE FUNCTION public.second_step_move_code_here(u uuid, f uuid, s uuid) RETURNS boolean
+LANGUAGE sql VOLATILE
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.second_step_passes p
+    WHERE p.user_id = u AND p.factor_id = f AND p.session_id = s AND p.purpose = 'move'
+      AND p.method IN ('email', 'recovery') AND public.second_step_pass_here(p))
+$$;
+
+-- 0264's factor guard, with (T-104d, marked): a move's authenticator is
+-- confirmed only with the person's emailed (or recovery) code passed for
+-- the move in this transaction; the email factor it replaces is revoked
+-- only once that authenticator has been confirmed here (besides a reset
+-- and the key loss, as before); and a reset by emailed code never revokes
+-- an authenticator in use (the review: a pass let in while a move was
+-- pending, used after the move was confirmed).
 CREATE OR REPLACE FUNCTION public.second_factors_check_change() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
@@ -144,7 +164,6 @@ DECLARE
     OR NEW.ratchet_generation IS DISTINCT FROM OLD.ratchet_generation
     OR NEW.last_step IS DISTINCT FROM OLD.last_step;
   now_step bigint := public.totp_step_now();
-  n integer;
 BEGIN
   IF OLD.state = 'revoked' THEN
     RAISE EXCEPTION 'A revoked second factor never changes.'
@@ -177,18 +196,13 @@ BEGIN
   END IF;
   IF NEW.state IS DISTINCT FROM OLD.state THEN
     IF OLD.state = 'pending' AND NEW.state = 'active' AND OLD.kind = 'totp' AND moved THEN
-      IF OLD.replaces IS NOT NULL THEN
-        -- T-104d: the email factor this replaces is revoked first, with the
-        -- link just checked (its own guard checks it again), so the one
-        -- factor in use moves from the one to the other in this UPDATE.
-        UPDATE public.second_factors
-        SET state = 'revoked', presented_link = NEW.ratchet_anchor
-        WHERE id = OLD.replaces AND user_id = OLD.user_id AND kind = 'email' AND state = 'active';
-        GET DIAGNOSTICS n = ROW_COUNT;
-        IF n <> 1 THEN
-          RAISE EXCEPTION 'The emailed-code set-up this replaces is no longer in use.'
-            USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_factors_move';
-        END IF;
+      IF OLD.replaces IS NOT NULL
+         AND NOT public.second_step_move_code_here(OLD.user_id, OLD.replaces,
+                                                    OLD.enrol_session_id) THEN
+        -- T-104d: the person's emailed (or recovery) code too, not only
+        -- the new app's.
+        RAISE EXCEPTION 'Moving to an authenticator needs the emailed code too.'
+          USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_factors_move';
       END IF;
       NEW.confirmed_at := clock_timestamp();
       NEW.confirmed_xact := pg_current_xact_id();
@@ -200,17 +214,17 @@ BEGIN
       NEW.confirmed_order := public.second_step_next_order();
     ELSIF OLD.state = 'active' AND NEW.state = 'revoked' AND OLD.kind = 'email'
           AND NEW.revoked_by_pass IS NULL AND NOT moved
-          AND pg_trigger_depth() > 1
           AND EXISTS (
             SELECT 1 FROM public.second_factors g
             WHERE g.replaces = OLD.id AND g.user_id = OLD.user_id
-              AND g.kind = 'totp' AND g.state = 'pending'
-              AND (sha256(NEW.presented_link) = g.ratchet_anchor) IS TRUE) THEN
-      -- T-104d: revoked by its replacement's confirmation (above), never
-      -- on its own: only from inside that UPDATE, with the new
-      -- authenticator's next link.
+              AND g.kind = 'totp' AND g.state = 'active'
+              AND g.confirmed_xact = pg_current_xact_id() AND g.confirmed_at >= now()
+              AND public.second_step_move_code_here(OLD.user_id, OLD.id, g.enrol_session_id)) THEN
+      -- T-104d: revoked by its replacement's confirmation, never on its
+      -- own: only once the authenticator replacing it has been confirmed in
+      -- this transaction (which needs the app's next link and the emailed
+      -- code's pass).
       NEW.revoked_at := clock_timestamp();
-      NEW.presented_link := NULL;
     ELSIF OLD.state = 'pending' AND NEW.state = 'revoked' AND NEW.revoked_by_pass IS NULL
           AND NOT moved
           AND (NOT public.second_step_token_required(OLD.user_id)
@@ -226,7 +240,9 @@ BEGIN
         SELECT 1 FROM public.second_step_passes p JOIN public.users a ON a.id = p.user_id
         WHERE p.id = NEW.revoked_by_pass AND p.purpose = 'admin_reset'
           AND p.target_user_id = OLD.user_id AND public.second_step_pass_here(p)
-          AND a.system_admin AND a.disabled_at IS NULL) THEN
+          AND a.system_admin AND a.disabled_at IS NULL
+          -- T-104d's review: an emailed code never resets an authenticator.
+          AND NOT (OLD.kind = 'totp' AND p.method = 'email')) THEN
       NEW.revoked_at := clock_timestamp();
     ELSIF NEW.state = 'revoked' AND NEW.revoked_by_pass IS NULL AND NOT moved
           AND public.second_factor_key_loss_here() THEN
@@ -259,7 +275,7 @@ BEGIN
   IF NEW.kind = 'email' AND NEW.revoked_by_pass IS NULL THEN
     SELECT g.enrol_session_id INTO keep FROM public.second_factors g
     WHERE g.replaces = NEW.id AND g.user_id = NEW.user_id
-      AND g.kind = 'totp' AND g.state = 'pending';
+      AND g.kind = 'totp' AND g.state = 'active' AND g.confirmed_xact = pg_current_xact_id();
     IF FOUND THEN
       DELETE FROM public.sessions WHERE user_id = NEW.user_id AND id <> keep;
       RETURN NULL;
@@ -273,16 +289,23 @@ END
 $$;
 
 -- ---------------------------------------------------------------------------
--- Passes: a `move` pass confirms a move's authenticator.
+-- Passes: two `move` passes confirm a move's authenticator: the emailed
+-- code (of purpose `move`, sent for it) or a recovery code, then the app's.
 
 ALTER TABLE public.second_step_passes DROP CONSTRAINT second_step_passes_purpose_check;
 ALTER TABLE public.second_step_passes ADD CONSTRAINT second_step_passes_purpose_check
+  CHECK (purpose IN ('sign_in', 'reauth', 'recovery_codes', 'admin_reset', 'move'));
+ALTER TABLE public.second_step_email_codes DROP CONSTRAINT second_step_email_codes_purpose_check;
+ALTER TABLE public.second_step_email_codes ADD CONSTRAINT second_step_email_codes_purpose_check
   CHECK (purpose IN ('sign_in', 'reauth', 'recovery_codes', 'admin_reset', 'move'));
 
 -- 0265's pass guard, with (T-104d, marked): a pending factor is confirmed
 -- by its own kind at its own set-up's sign-in, or, for a move's
 -- authenticator, by a `move` pass with a code from it, from the full
--- session that set it up; a `move` pass is for nothing else.
+-- session that set it up, after a `move` pass of the person's emailed (or
+-- recovery) code on the email factor it replaces, from that session, in
+-- this transaction; a `move` pass is for nothing else. The app's pass makes
+-- the authenticator active and revokes the email factor in one go.
 CREATE OR REPLACE FUNCTION public.second_step_passes_check_new() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
@@ -340,8 +363,15 @@ BEGIN
          -- T-104d: a move's authenticator, by a code from it, from its session.
          AND NOT (NEW.purpose = 'move' AND NEW.method = 'totp' AND f.replaces IS NOT NULL
                   AND NEW.session_id = f.enrol_session_id))
-     -- T-104d: a move pass confirms a move's authenticator and nothing else.
-     OR (NEW.purpose = 'move' AND NOT (f.state = 'pending' AND f.replaces IS NOT NULL)) THEN
+     -- T-104d: a move pass is the app's code on a move's authenticator, or
+     -- the emailed (or recovery) code on the email factor it replaces, from
+     -- the session that started it; nothing else.
+     OR (NEW.purpose = 'move' AND NOT (
+           (f.state = 'pending' AND f.replaces IS NOT NULL AND NEW.method = 'totp')
+           OR (f.state = 'active' AND f.kind = 'email' AND NEW.method IN ('email', 'recovery')
+               AND EXISTS (SELECT 1 FROM public.second_factors g
+                           WHERE g.replaces = f.id AND g.user_id = f.user_id
+                             AND g.state = 'pending' AND g.enrol_session_id = NEW.session_id)))) THEN
     RAISE EXCEPTION 'That second factor can''t be used for that.'
       USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_step_passes_factor';
   END IF;
@@ -355,9 +385,31 @@ BEGIN
     RAISE EXCEPTION 'Resetting someone''s authenticator needs a system manager''s authenticator or recovery code.'
       USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_step_passes_target';
   END IF;
-  IF NEW.method = 'totp' THEN
-    -- second_factors_check_change checks the link and the step (and, for a
-    -- move, revokes the email factor it replaces).
+  IF NEW.method = 'totp' AND f.replaces IS NOT NULL THEN
+    -- T-104d: the emailed (or recovery) code first, then the swap: the
+    -- authenticator into use (its guard checks the link, the step and that
+    -- code's pass again) and the email factor revoked (its guard takes that
+    -- only once this authenticator is confirmed here), with the one-factor
+    -- constraint deferred between the two and checked again at once.
+    IF NOT public.second_step_move_code_here(NEW.user_id, f.replaces, NEW.session_id) THEN
+      RAISE EXCEPTION 'Moving to an authenticator needs the emailed code too.'
+        USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_step_passes_move_code';
+    END IF;
+    SET CONSTRAINTS public.second_factors_one_active DEFERRED;
+    UPDATE public.second_factors
+    SET ratchet_anchor = NEW.reveal,
+        ratchet_generation = ratchet_generation + 1, last_step = NEW.step, state = 'active'
+    WHERE id = f.id;
+    UPDATE public.second_factors SET state = 'revoked'
+    WHERE id = f.replaces AND user_id = f.user_id AND kind = 'email' AND state = 'active';
+    GET DIAGNOSTICS n = ROW_COUNT;
+    IF n <> 1 THEN
+      RAISE EXCEPTION 'The emailed-code set-up this replaces is no longer in use.'
+        USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_factors_move';
+    END IF;
+    SET CONSTRAINTS public.second_factors_one_active IMMEDIATE;
+  ELSIF NEW.method = 'totp' THEN
+    -- second_factors_check_change checks the link and the step.
     UPDATE public.second_factors
     SET ratchet_anchor = NEW.reveal,
         ratchet_generation = ratchet_generation + 1, last_step = NEW.step, state = 'active'

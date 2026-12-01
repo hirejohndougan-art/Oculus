@@ -16,6 +16,7 @@ import {
   newOrganizationId,
   newSessionId,
   newSessionToken,
+  normalizeRecoveryCode,
   type OrganizationId,
   type SessionId,
   type UserId,
@@ -208,6 +209,30 @@ async function signInByEmail(
   return { token: done.token, sessionId: p.sessionId };
 }
 
+/**
+ * The system manager on emailed codes (set up once for this file), signed
+ * in: their full session and a mailbox for their codes.
+ */
+async function emailAdmin(
+  org: OrganizationId,
+): Promise<{ token: string; sessionId: SessionId; mail: ReturnType<typeof mailbox> }> {
+  const mail = mailbox();
+  const rows = await db.rows<{ kind: string }>(sql`
+    SELECT kind FROM public.second_factors WHERE user_id = ${admin}::uuid AND state = 'active'`);
+  if (rows[0] === undefined) {
+    const p = await pending(admin, org);
+    ok2(await startEmailEnrolment(db, p.token, mail.deliver));
+    const done = await confirmEnrolment(db, keys, p.token, { code: mail.last(), source: source() });
+    if (!done.ok) throw new Error(JSON.stringify(done));
+    return { token: done.token, sessionId: p.sessionId, mail };
+  }
+  const p = await pending(admin, org);
+  ok2(await sendSecondStepCode(db, p.token, "sign_in", mail.deliver));
+  const done = await completeSecondStep(db, keys, p.token, { source: source(), code: mail.last() });
+  if (!done.ok) throw new Error(JSON.stringify(done));
+  return { token: done.token, sessionId: p.sessionId, mail };
+}
+
 async function setRule(rule: "authenticator" | "email" | "either" | undefined): Promise<void> {
   const current = ok(await readSystemSettings(db));
   const rest = Object.fromEntries(
@@ -324,17 +349,46 @@ describe("moving from emailed codes to an authenticator", () => {
     expect(await secondFactorStatus(db, here.token)).toMatchObject({ method: "email" });
     ok2(await sendSecondStepCode(db, waiting.token, "sign_in", person.mail.deliver));
     const lastEmailed = person.mail.last();
+    // The move's own emailed code, to this session.
+    ok2(await sendSecondStepCode(db, here.token, "move", person.mail.deliver));
+    const moveCode = person.mail.last();
+    expect(person.mail.sent.at(-1)?.purpose).toBe("move");
 
-    // A wrong code changes nothing.
     const right = await codeNow(secret);
     const wrong = right === "000000" ? "000001" : "000000";
+    const otherDigits = moveCode === "000000" ? "000001" : "000000";
+    // The review's attack: the session (a stolen cookie) and the new app,
+    // but not the person's current emailed code. Nothing changes.
     expect(
-      await confirmAuthenticatorMove(db, keys, here.token, { code: wrong, source: source() }),
+      await confirmAuthenticatorMove(db, keys, here.token, { code: right, source: source() }),
+    ).toMatchObject({ ok: false, code: "invalid_request" });
+    expect(
+      await confirmAuthenticatorMove(db, keys, here.token, {
+        code: right,
+        emailCode: otherDigits,
+        source: source(),
+      }),
+    ).toMatchObject({ ok: false, code: "invalid_code" });
+    expect(
+      await confirmAuthenticatorMove(db, keys, here.token, {
+        code: right,
+        emailCode: lastEmailed,
+        source: source(),
+      }),
+    ).toMatchObject({ ok: false, code: "invalid_code" });
+    // A wrong app code changes nothing either.
+    expect(
+      await confirmAuthenticatorMove(db, keys, here.token, {
+        code: wrong,
+        emailCode: moveCode,
+        source: source(),
+      }),
     ).toMatchObject({ ok: false, code: "invalid_code" });
     expect((await factorsOf(person.userId)).map((f) => f.state)).toEqual(["active", "pending"]);
 
     const done = await confirmAuthenticatorMove(db, keys, here.token, {
       code: right,
+      emailCode: moveCode,
       source: source(),
     });
     if (!done.ok) throw new Error(JSON.stringify(done));
@@ -377,7 +431,11 @@ describe("moving from emailed codes to an authenticator", () => {
     ).toMatchObject({ ok: true });
     // The same code can't confirm again: there is no move left to confirm.
     expect(
-      await confirmAuthenticatorMove(db, keys, here.token, { code: right, source: source() }),
+      await confirmAuthenticatorMove(db, keys, here.token, {
+        code: right,
+        emailCode: moveCode,
+        source: source(),
+      }),
     ).toMatchObject({ code: "move_not_started" });
     // There is no way back to email by starting again.
     expect(await startAuthenticatorMove(db, keys, here.token)).toMatchObject({
@@ -410,10 +468,13 @@ describe("moving from emailed codes to an authenticator", () => {
     if (!first.ok) throw new Error(JSON.stringify(first));
     const second = await startAuthenticatorMove(db, keys, again.token);
     if (!second.ok) throw new Error(JSON.stringify(second));
+    ok2(await sendSecondStepCode(db, again.token, "move", person.mail.deliver));
+    const moveCode = person.mail.last();
     // The first start's app no longer confirms; the second's does.
     expect(
       await confirmAuthenticatorMove(db, keys, again.token, {
         code: await codeNow(secretOf(first)),
+        emailCode: moveCode,
         source: source(),
       }),
     ).toMatchObject({ code: "invalid_code" });
@@ -425,6 +486,7 @@ describe("moving from emailed codes to an authenticator", () => {
     ok2(
       await confirmAuthenticatorMove(db, keys, again.token, {
         code: await codeNow(secretOf(second)),
+        emailCode: moveCode,
         source: source(),
       }),
     );
@@ -441,9 +503,14 @@ describe("moving from emailed codes to an authenticator", () => {
     expect(
       await confirmAuthenticatorMove(db, keys, other.token, {
         code: await codeNow(secretOf(start)),
+        recoveryCode: person.recoveryCodes[0] ?? "",
         source: source(),
       }),
     ).toMatchObject({ code: "move_not_started" });
+    // Nor is its emailed code sent to another session.
+    expect(await sendSecondStepCode(db, other.token, "move", person.mail.deliver)).toMatchObject({
+      code: "move_not_started",
+    });
     expect((await factorsOf(person.userId)).map((f) => f.state)).toEqual(["active", "pending"]);
   });
 
@@ -496,9 +563,11 @@ describe("moving from emailed codes to an authenticator", () => {
       expect(await authenticatorMoveFor(db, person.userId, true)).toBe("required");
       const start = await startAuthenticatorMove(db, keys, here.token, { mailAvailable: true });
       if (!start.ok) throw new Error(JSON.stringify(start));
+      // With a recovery code instead of an emailed one.
       ok2(
         await confirmAuthenticatorMove(db, keys, here.token, {
           code: await codeNow(secretOf(start)),
+          recoveryCode: person.recoveryCodes[0] ?? "",
           source: source(),
         }),
       );
@@ -517,14 +586,8 @@ describe("moving from emailed codes to an authenticator", () => {
     // The system manager, on emailed codes: the person mid-move is still on
     // email, so their emailed code may reset them (D-215's guard is about
     // an authenticator in use).
-    const managerMail = mailbox();
-    const mp = await pending(admin, org);
-    ok2(await startEmailEnrolment(db, mp.token, managerMail.deliver));
-    const manager = await confirmEnrolment(db, keys, mp.token, {
-      code: managerMail.last(),
-      source: source(),
-    });
-    if (!manager.ok) throw new Error(JSON.stringify(manager));
+    const manager = await emailAdmin(org);
+    const managerMail = manager.mail;
     ok2(await sendSecondStepCode(db, manager.token, "admin_reset", managerMail.deliver));
     const box: EnrolmentMessage[] = [];
     const reset = await resetSecondFactor(
@@ -579,15 +642,18 @@ describe("the database's hold on a move (the writer role)", () => {
       writer.execute(sql`UPDATE public.second_factors SET state = 'revoked'
         WHERE id = ${emailId}::uuid`),
     ).rejects.toMatchObject({ constraint: "second_factors_state" });
+    // 2b. The authenticator into use with the right link but without the
+    // person's emailed (or recovery) code passed for the move.
     await expect(
-      writer.execute(sql`UPDATE public.second_factors SET state = 'revoked', presented_link = ${link}
-        WHERE id = ${emailId}::uuid`),
-    ).rejects.toMatchObject({ constraint: "second_factors_state" });
-    // 3. A link stored, a replacement changed, two factors in use.
-    await expect(
-      writer.execute(sql`UPDATE public.second_factors SET presented_link = ${link}
-        WHERE id = ${totpId}::uuid`),
-    ).rejects.toMatchObject({ code: "23514" });
+      writer.transaction(async (tx) => {
+        await tx.execute(sql`SET CONSTRAINTS public.second_factors_one_active DEFERRED`);
+        await tx.execute(sql`UPDATE public.second_factors
+          SET ratchet_anchor = ${link}, ratchet_generation = 1,
+              last_step = ${step.toString()}::bigint, state = 'active'
+          WHERE id = ${totpId}::uuid`);
+      }),
+    ).rejects.toMatchObject({ constraint: "second_factors_move" });
+    // 3. A replacement changed, two factors in use.
     await expect(
       writer.execute(sql`UPDATE public.second_factors SET replaces = NULL
         WHERE id = ${totpId}::uuid`),
@@ -600,7 +666,10 @@ describe("the database's hold on a move (the writer role)", () => {
           ${Buffer.alloc(60, 4)}, ${Buffer.alloc(32, 5)}, 0, 100, -1, ${here.sessionId}::uuid,
           now(), now(), pg_current_xact_id())`),
     ).rejects.toMatchObject({ constraint: "second_factors_new" });
-    // 4. A move pass for the factor in use, by recovery code, or from another session.
+    // 4. A move pass for the factor in use from another session, by recovery
+    // code on the authenticator, or the app's code from another session or
+    // without the emailed (or recovery) code's pass (the review's stolen
+    // cookie, in the database).
     const other = await signInByEmail(person);
     const movePass = (
       factorId: string,
@@ -614,10 +683,10 @@ describe("the database's hold on a move (the writer role)", () => {
       VALUES (gen_random_uuid(), ${person.userId}::uuid, ${factorId}::uuid, ${sessionId}::uuid,
               'move', ${method}, ${extra.step === undefined ? null : extra.step.toString()}::bigint,
               clock_timestamp(), pg_current_xact_id(), ${extra.reveal ?? null}::bytea,
-              ${extra.recovery ?? null})`;
+              ${extra.recovery === undefined ? null : (normalizeRecoveryCode(extra.recovery) ?? "")})`;
     await expect(
       writer.execute(
-        movePass(emailId, here.sessionId, "recovery", { recovery: person.recoveryCodes[1] ?? "" }),
+        movePass(emailId, other.sessionId, "recovery", { recovery: person.recoveryCodes[1] ?? "" }),
       ),
     ).rejects.toMatchObject({ constraint: "second_step_passes_factor" });
     await expect(
@@ -628,6 +697,16 @@ describe("the database's hold on a move (the writer role)", () => {
     await expect(
       writer.execute(movePass(totpId, other.sessionId, "totp", { reveal: link, step })),
     ).rejects.toMatchObject({ constraint: "second_step_passes_factor" });
+    await expect(
+      writer.execute(movePass(totpId, here.sessionId, "totp", { reveal: link, step })),
+    ).rejects.toMatchObject({ constraint: "second_step_passes_move_code" });
+    // The emailed code's pass in another transaction doesn't count.
+    await writer.execute(
+      movePass(emailId, here.sessionId, "recovery", { recovery: person.recoveryCodes[2] ?? "" }),
+    );
+    await expect(
+      writer.execute(movePass(totpId, here.sessionId, "totp", { reveal: link, step })),
+    ).rejects.toMatchObject({ constraint: "second_step_passes_move_code" });
     // A sign-in pass doesn't confirm a move's authenticator either.
     const waiting = await pending(person.userId, org);
     await expect(
@@ -641,9 +720,15 @@ describe("the database's hold on a move (the writer role)", () => {
     ).rejects.toMatchObject({ constraint: "second_step_passes_factor" });
     // Nothing changed.
     expect((await factorsOf(person.userId)).map((f) => f.state)).toEqual(["active", "pending"]);
-    // With the link (that is, the app's secret) in its own session, the
-    // move goes through, and both changes come together.
-    await writer.execute(movePass(totpId, here.sessionId, "totp", { reveal: link, step }));
+    // With a recovery code and the link (that is, the app's secret), in its
+    // own session and one transaction, the move goes through, and both
+    // changes come together.
+    await writer.transaction(async (tx) => {
+      await tx.execute(
+        movePass(emailId, here.sessionId, "recovery", { recovery: person.recoveryCodes[3] ?? "" }),
+      );
+      await tx.execute(movePass(totpId, here.sessionId, "totp", { reveal: link, step }));
+    });
     expect((await factorsOf(person.userId)).map((f) => f.state)).toEqual(["revoked", "active"]);
     // The link once used is used: a replay is refused.
     await expect(
@@ -724,5 +809,106 @@ describe("the database's hold on a move (the writer role)", () => {
           now())`),
     ).rejects.toMatchObject({ code: "23505" });
     expect((await factorsOf(person.userId)).map((f) => f.state)).toEqual(["active"]);
+  });
+  it("never lets an emailed reset pass, let in while a move waited, revoke the authenticator once it is in use", async () => {
+    await ready();
+    const org = await organization();
+    const writer = await writerDatabase();
+    const person = await emailPerson(org);
+    const here = await signInByEmail(person);
+    const start = await startAuthenticatorMove(db, keys, here.token);
+    if (!start.ok) throw new Error(JSON.stringify(start));
+    const [, totp] = await factorsOf(person.userId);
+    const manager = await emailAdmin(org);
+    ok2(await sendSecondStepCode(db, manager.token, "admin_reset", manager.mail.deliver));
+    const resetCode = manager.mail.last();
+    const managerFactor =
+      (
+        await db.rows<{ id: string }>(sql`
+          SELECT id::text AS id FROM public.second_factors
+          WHERE user_id = ${admin}::uuid AND state = 'active'`)
+      )[0]?.id ?? "";
+    const refused = await writer
+      .transaction(async (tx) => {
+        // The writer's reset pass by the manager's emailed code: let in, as
+        // the person is still on email.
+        const [pass] = await tx.rows<{ id: string }>(sql`
+          INSERT INTO public.second_step_passes
+            (id, user_id, factor_id, session_id, purpose, method, target_user_id, created_at,
+             created_xact, email_code)
+          VALUES (gen_random_uuid(), ${admin}::uuid, ${managerFactor}::uuid,
+                  ${manager.sessionId}::uuid, 'admin_reset', 'email', ${person.userId}::uuid,
+                  clock_timestamp(), pg_current_xact_id(), ${resetCode})
+          RETURNING id::text AS id`);
+        // Meanwhile the person finishes the move on another connection.
+        ok2(await sendSecondStepCode(db, here.token, "move", person.mail.deliver));
+        ok2(
+          await confirmAuthenticatorMove(db, keys, here.token, {
+            code: await codeNow(secretOf(start)),
+            emailCode: person.mail.last(),
+            source: source(),
+          }),
+        );
+        // Then the writer revokes the authenticator now in use with that pass.
+        return tx
+          .execute(
+            sql`
+            UPDATE public.second_factors SET state = 'revoked', revoked_by_pass = ${pass?.id ?? ""}::uuid
+            WHERE id = ${totp?.id ?? ""}::uuid`,
+          )
+          .then(
+            () => undefined,
+            (error: unknown) => error,
+          );
+      })
+      .catch((error: unknown) => error);
+    expect(refused).toMatchObject({ constraint: "second_factors_state" });
+    expect((await factorsOf(person.userId)).map((f) => [f.kind, f.state])).toEqual([
+      ["email", "revoked"],
+      ["totp", "active"],
+    ]);
+  });
+
+  it("never revokes the email factor from a trigger of the writer's own, without a confirmation", async () => {
+    await ready();
+    const org = await organization();
+    const writer = await writerDatabase();
+    const person = await emailPerson(org);
+    const here = await signInByEmail(person);
+    ok2(await startAuthenticatorMove(db, keys, here.token));
+    const [email] = await factorsOf(person.userId);
+    // The review's way past a trigger-depth check: a temporary table with a
+    // trigger whose function revokes the email factor, beside a pending
+    // move of the writer's own whose chain it knows.
+    const outcome = await writer
+      .transaction(async (tx) => {
+        await tx.execute(sql`UPDATE public.second_factors SET state = 'revoked'
+          WHERE user_id = ${person.userId}::uuid AND state = 'pending'`);
+        await tx.execute(sql`
+          INSERT INTO public.second_factors (id, user_id, kind, state, secret_box, ratchet_anchor,
+              ratchet_generation, chain_length, last_step, enrol_session_id, created_at, replaces)
+          VALUES (gen_random_uuid(), ${person.userId}::uuid, 'totp', 'pending',
+            ${Buffer.alloc(60, 4)}, sha256(${Buffer.alloc(32, 9)}), 0, 100, -1,
+            ${here.sessionId}::uuid, now(), ${email?.id ?? ""}::uuid)`);
+        await tx.execute(sql`CREATE TEMP TABLE poke (x integer)`);
+        await tx.execute(sql`CREATE TEMP TABLE target (u uuid)`);
+        await tx.execute(sql`INSERT INTO pg_temp.target VALUES (${person.userId}::uuid)`);
+        await tx.execute(sql`
+          CREATE FUNCTION pg_temp.revoke_it() RETURNS trigger LANGUAGE plpgsql AS $f$
+          BEGIN
+            UPDATE public.second_factors SET state = 'revoked'
+            WHERE user_id IN (SELECT u FROM pg_temp.target) AND kind = 'email';
+            RETURN NEW;
+          END $f$`);
+        await tx.execute(sql`CREATE TRIGGER poke_it BEFORE INSERT ON pg_temp.poke
+          FOR EACH ROW EXECUTE FUNCTION pg_temp.revoke_it()`);
+        await tx.execute(sql`INSERT INTO pg_temp.poke VALUES (1)`);
+      })
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+    expect(outcome).toMatchObject({ constraint: "second_factors_state" });
+    expect((await factorsOf(person.userId)).map((f) => f.state)).toEqual(["active", "pending"]);
   });
 });

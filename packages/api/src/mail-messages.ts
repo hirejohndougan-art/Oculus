@@ -39,6 +39,7 @@ export type MailKind =
   | "two_step_setup"
   | "two_step_code"
   | "two_step_alert"
+  | "two_step_changed"
   | "invitation"
   | "deed_form_link"
   | "deed_copy";
@@ -406,7 +407,7 @@ export interface TwoStepCodeMailInput {
   /** The 6 digits. Secret to the person: in this message only. */
   readonly code: string;
   readonly expiresAt: string;
-  readonly purpose: "sign_in" | "reauth" | "recovery_codes" | "admin_reset";
+  readonly purpose: "sign_in" | "reauth" | "recovery_codes" | "admin_reset" | "move";
 }
 
 const EMAIL_CODE = /^[0-9]{6}$/;
@@ -417,6 +418,7 @@ const CODE_PURPOSES: Readonly<Record<TwoStepCodeMailInput["purpose"], string>> =
   reauth: "to confirm it's you before a change in Oculus",
   recovery_codes: "to make new recovery codes in Oculus",
   admin_reset: "to reset someone's two-step sign-in in Oculus",
+  move: "to start using an authenticator app for Oculus instead of emailed codes",
 };
 
 /**
@@ -527,6 +529,38 @@ export function renderDeedFormLink(
     ],
     [token],
     at,
+  );
+}
+
+/** What `renderTwoStepChanged` needs: `@oculus/db`'s `TwoStepChangedMessage` (T-104d). */
+export interface TwoStepChangedMailInput {
+  readonly email: string;
+  readonly changedAt: string;
+}
+
+/**
+ * The notice after someone moved from emailed codes to an authenticator app
+ * (T-104d, D-220): no code and no link but the sign-in page.
+ */
+export function renderTwoStepChanged(input: TwoStepChangedMailInput, origin: string): RenderedMail {
+  const to = checkAddress(input.email);
+  const at = checkExpiry(input.changedAt);
+  return build(
+    "two_step_changed",
+    to,
+    "Your Oculus two-step sign-in now uses an authenticator app",
+    [
+      {
+        text: `At ${expiryText(at)}, the Oculus account that uses this email address started using an authenticator app for two-step sign-in. Emailed codes and the old recovery codes no longer work for it, and every other session of the account was signed out.`,
+      },
+      { text: "If that was you, there is nothing more to do. Sign in here:" },
+      { link: `${origin}/sign-in` },
+      {
+        text: "If it wasn't you, tell your administrator at once: they can reset your two-step sign-in.",
+      },
+    ],
+    [],
+    at + NOTICE_LIFE_MS,
   );
 }
 

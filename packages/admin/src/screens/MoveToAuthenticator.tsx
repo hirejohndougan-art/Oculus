@@ -12,8 +12,9 @@
  *
  * Steps, as setting up at the first sign-in (SetUp.tsx): start (a new
  * secret; the password and a code again first if the last entry is over 10
- * minutes old), scan the QR code or type the key, confirm with a code from
- * the app; then the new recovery codes are shown **once**. The emailed
+ * minutes old), scan the QR code or type the key, confirm with the code
+ * emailed for the move (sent as the QR code shows; or a recovery code) and
+ * a code from the app; then the new recovery codes are shown **once**. The emailed
  * codes keep working until the app's code is confirmed. The secret and the
  * codes live only in this screen's state: never in storage, a cache or the
  * address bar.
@@ -32,7 +33,7 @@ import { announceSignedOut } from "../idle/channel";
 import { Reauth } from "../people/Reauth";
 import { endSession } from "../session";
 import { WRONG_CODE } from "./Code";
-import { groupedKey } from "./SetUp";
+import { groupedKey, sendProblem } from "./SetUp";
 import styles from "./SetUp.module.css";
 
 interface Secret {
@@ -56,6 +57,10 @@ export function MoveToAuthenticator(props: {
   const [reauth, setReauth] = useState(false);
   const [secret, setSecret] = useState<Secret>();
   const [code, setCode] = useState("");
+  // The person's own emailed code (sent for this move) or a recovery code:
+  // the app's code alone doesn't replace their two-step sign-in (D-220).
+  const [proof, setProof] = useState("");
+  const [emailed, setEmailed] = useState<string>();
   const [recoveryCodes, setRecoveryCodes] = useState<readonly string[]>();
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -101,6 +106,7 @@ export function MoveToAuthenticator(props: {
     try {
       setSecret(await api<Secret>("/api/two-step/move", { body: {} }));
       setReauth(false);
+      await emailCode();
     } catch (error) {
       await failed(error);
     } finally {
@@ -108,9 +114,33 @@ export function MoveToAuthenticator(props: {
     }
   }
 
+  /** A code to the person's email for this move (the server limits how often). */
+  async function emailCode() {
+    setEmailed(undefined);
+    try {
+      const reply = await api<{ sentTo: string }>("/api/two-step/send-code", {
+        body: { purpose: "move" },
+      });
+      setEmailed(
+        `We sent a code to ${reply.sentTo}. It works for 10 minutes. Nobody from your organization will ever ask you for it.`,
+      );
+    } catch (error) {
+      setProblem(
+        error instanceof ApiError && error.code === "method_not_allowed"
+          ? "Oculus can't send email here: type one of your recovery codes instead."
+          : sendProblem(error),
+      );
+    }
+  }
+
   async function confirm(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
+    const typedProof = proof.trim();
+    if (typedProof === "") {
+      setProblem("Type the code from your email, or one of your recovery codes.");
+      return;
+    }
     if (code.trim() === "") {
       setProblem("Type the 6-digit code your app shows now.");
       return;
@@ -119,10 +149,14 @@ export function MoveToAuthenticator(props: {
     setProblem(undefined);
     try {
       const reply = await api<{ recoveryCodes: string[] }>("/api/two-step/move/confirm", {
-        body: { code },
+        body: /^\d{6}$/.test(typedProof)
+          ? { code, emailCode: typedProof }
+          : { code, recoveryCode: typedProof },
       });
       setSecret(undefined);
       setCode("");
+      setProof("");
+      setEmailed(undefined);
       setRecoveryCodes(reply.recoveryCodes);
     } catch (error) {
       await failed(error);
@@ -203,7 +237,7 @@ export function MoveToAuthenticator(props: {
       <Page
         required={props.required}
         title="Scan the code with your app"
-        intro="Open an authenticator app on your phone (for example Google Authenticator, Microsoft Authenticator or 2FAS), add an account, and scan this code. Then type the 6-digit code the app shows."
+        intro="Open an authenticator app on your phone (for example Google Authenticator, Microsoft Authenticator or 2FAS), add an account, and scan this code. Then type the code we emailed you and the 6-digit code the app shows."
       >
         <div className={styles.qr}>
           <QrCode
@@ -218,6 +252,16 @@ export function MoveToAuthenticator(props: {
           </p>
         </div>
         <form className={authStyles.form} onSubmit={(e) => void confirm(e)} noValidate>
+          {emailed === undefined ? null : <Note tone="blue">{emailed}</Note>}
+          <Field
+            label="Code from your email, or a recovery code"
+            name="proof"
+            autoComplete="one-time-code"
+            value={proof}
+            onChange={setProof}
+            isRequired
+            maxLength={64}
+          />
           <Field
             label="6-digit code from the app"
             name="code"
@@ -232,6 +276,11 @@ export function MoveToAuthenticator(props: {
           <div>
             <Button type="submit" isDisabled={busy}>
               {busy ? "Checking…" : "Confirm"}
+            </Button>
+          </div>
+          <div className={authStyles.row}>
+            <Button variant="link" onPress={() => void emailCode()}>
+              Send a new code
             </Button>
           </div>
         </form>

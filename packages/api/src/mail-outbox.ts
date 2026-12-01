@@ -138,7 +138,10 @@ export function classifyMailError(error: unknown): MailErrorClass {
 export type MailLane = "link" | "notice";
 
 export function laneOf(kind: MailKind): MailLane {
-  return kind === "two_step_alert" || kind === "password_changed" || kind === "deed_copy"
+  return kind === "two_step_alert" ||
+    kind === "password_changed" ||
+    kind === "two_step_changed" ||
+    kind === "deed_copy"
     ? "notice"
     : "link";
 }

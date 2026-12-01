@@ -51,6 +51,7 @@ import type {
   EmailCodeDelivery,
   InvitationDelivery,
   PasswordChangedDelivery,
+  TwoStepChangedDelivery,
   PasswordResetDelivery,
   SecondStepAlertDelivery,
 } from "@oculus/db";
@@ -67,6 +68,7 @@ import {
   type DeedCopyMailInput,
   type DeedFormLinkMailInput,
   renderPasswordChanged,
+  renderTwoStepChanged,
   renderPasswordReset,
   renderSecondStepAlert,
   renderTwoStepSetup,
@@ -339,6 +341,8 @@ export interface Mailer {
   readonly deliverInvitation: InvitationDelivery;
   /** For `completePasswordReset`'s `notifyChanged`: the notice after a reset. */
   readonly deliverPasswordChanged: PasswordChangedDelivery;
+  /** After a move to an authenticator app (T-104d, D-220): the notice, never a code. */
+  readonly deliverTwoStepChanged: TwoStepChangedDelivery;
   /** For `sendSecondStepAlertNotices` (D-077): someone is guessing codes. */
   readonly deliverAlert: SecondStepAlertDelivery;
   /** The donor's copy of a deed signed online (T-067f4a, D-157): queued, never awaited. */
@@ -404,6 +408,8 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("deed_form_link", signal, () => renderDeedFormLink(message, options.production)),
     deliverPasswordChanged: (message) =>
       hand("password_changed", undefined, () => renderPasswordChanged(message, origin)),
+    deliverTwoStepChanged: (message) =>
+      hand("two_step_changed", undefined, () => renderTwoStepChanged(message, origin)),
     deliverAlert: (message) =>
       hand("two_step_alert", undefined, () => renderSecondStepAlert(message, origin)),
     deliverDeedCopy: (message) => hand("deed_copy", undefined, () => renderDeedCopy(message)),

@@ -828,6 +828,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       service,
       deliverReset,
       ...(mailer === undefined ? {} : { deliverPasswordChanged: mailer.deliverPasswordChanged }),
+      // The notice after a move to an authenticator app (T-104d, D-220).
+      ...(mailer === undefined ? {} : { deliverTwoStepChanged: mailer.deliverTwoStepChanged }),
       // Emailed two-step codes (T-104b, D-215): only with a real sender.
       ...(mailer === undefined ? {} : { deliverTwoStepCode: mailer.deliverTwoStepCode }),
       mailAvailable: realMail,
