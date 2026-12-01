@@ -270,6 +270,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | S-116 | W18 | T-071's review: the desktop's public sites, smaller notes (filed) |
 | S-069a, S-069b | W14b | S-069 split (no migration or decision number) |
 | migration 0145 | W14b | S-084 (`file_scans_stamp` clears the released mark on INSERT) |
+| migration 0150, D-194 | W8 | S-067: custom roles that manage people (the grant guard widened) |
 | migration 0149 | W8 | S-097c: an EAD import's original removed by a system manager (the row stays) |
 | D-193 | W8 | S-086b2c: which other writes the approval step holds (John to confirm) |
 | migration 0148 | W18 | S-086b2b (used, on autopilot/S-086b2b) |
