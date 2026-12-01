@@ -1818,6 +1818,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             state: value.state,
             can: value.can,
             inherited: value.inherited,
+            // An imported staff-only unit not yet confirmed, or a unit under one (S-096b).
+            ...(value.staffOnlyImport === undefined
+              ? {}
+              : { staffOnlyImport: value.staffOnlyImport }),
           };
         });
       }),

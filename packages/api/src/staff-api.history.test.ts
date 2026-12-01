@@ -624,6 +624,9 @@ describe("the workflow moves", () => {
         headers: { "if-match": '"v1"' },
         ...(body === undefined ? {} : { body }),
       });
+    // The record's read says so to someone who may change or publish it (S-096b).
+    const marked = await call("GET", `/api/records/${target.id}`, { as: "manager" });
+    expect(marked.json.staffOnlyImport).toEqual({ unit: true, above: false });
     const plain = await publish();
     expect([plain.status, plain.json.error]).toEqual([409, "staff_only_unconfirmed"]);
     expect((await publish({ confirmStaffOnlyRead: false })).status).toBe(409);
@@ -644,6 +647,9 @@ describe("the workflow moves", () => {
       WHERE organization_id = ${w.a}::uuid AND record_id = ${target.id}::uuid`);
     expect(kept).toHaveLength(1);
     expect(kept[0]?.by).toMatch(/^user:/);
+    // Confirmed: the read says nothing more about it.
+    const after = await call("GET", `/api/records/${target.id}`, { as: "manager" });
+    expect([after.status, "staffOnlyImport" in after.json]).toEqual([200, false]);
   });
 
   it("an edit of a published record goes live at once, and the record stays published (John)", async () => {

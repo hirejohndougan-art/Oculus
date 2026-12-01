@@ -149,6 +149,12 @@ export interface ReadRecordReply {
   readonly state: WorkflowState;
   readonly can: RecordAbilities;
   readonly inherited: readonly InheritedValue[];
+  /**
+   * An imported unit its finding aid marked staff-only (`unit`), or one
+   * under such a unit (`above`), that nobody has confirmed reading yet
+   * (S-096b, D-188). Left out otherwise.
+   */
+  readonly staffOnlyImport?: { readonly unit: boolean; readonly above: boolean };
 }
 
 export interface ListedRecord {

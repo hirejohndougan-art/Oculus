@@ -630,6 +630,67 @@ describe("EAD import: the Stage 2 review's fixes", () => {
     ).rejects.toThrow();
   });
 
+  it("tells those who may change or publish a unit that it is marked staff-only, or under one, until it is confirmed (S-096b)", async () => {
+    await ready();
+    const w = await world();
+    const content = xml(
+      `<dsc><c level="series" audience="internal"><did><unittitle>Invented donor file</unittitle></did><c level="file"><did><unittitle>Invented appraisal</unittitle></did></c></c><c level="file"><did><unittitle>Open letters</unittitle></did></c></dsc>`,
+    );
+    ok(await service.importEad(at(w, w.cataloger), input({ content })));
+    const idOf = async (title: string): Promise<RecordId> => {
+      const [row] = await s.owner.rows<{ id: RecordId }>(sql`
+        SELECT id::text AS id FROM public.records
+        WHERE organization_id = ${w.org}::uuid AND title = ${title}`);
+      if (row === undefined) throw new Error(`no unit ${title}`);
+      return row.id;
+    };
+    const markOf = async (who: Parameters<typeof at>[1], title: string) =>
+      ok(await service.readRecord(at(w, who), await idOf(title))).staffOnlyImport;
+    // The cataloger may edit it: the unit's own mark, and the one above.
+    expect(await markOf(w.cataloger, "Invented donor file")).toEqual({ unit: true, above: false });
+    expect(await markOf(w.cataloger, "Invented appraisal")).toEqual({ unit: true, above: true });
+    expect(await markOf(w.cataloger, "Open letters")).toBeUndefined();
+    expect(await markOf(w.root, "Invented donor file")).toEqual({ unit: true, above: false });
+    // Someone who can only read it isn't told.
+    expect(await markOf(w.reader, "Invented donor file")).toBeUndefined();
+    expect(await markOf(w.reader, "Invented appraisal")).toBeUndefined();
+    // Confirmed with its publish, the unit's mark is gone, and the unit under it is no longer held by it.
+    const all = await s.owner.rows<{ id: RecordId }>(sql`
+      SELECT id::text AS id FROM public.records WHERE organization_id = ${w.org}::uuid`);
+    for (const { id } of all) {
+      const stored = ok(await readStoredRecord(s.owner, w.org, id));
+      ok(
+        await service.updateRecord(
+          at(w, w.root),
+          id,
+          {
+            ...stored.record,
+            fields: {
+              ...stored.record.fields,
+              rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" },
+            },
+          },
+          { expectedVersion: stored.version },
+        ),
+      );
+    }
+    const [top] = await s.owner.rows<{ id: RecordId; version: number }>(sql`
+      SELECT id::text AS id, version FROM public.records
+      WHERE organization_id = ${w.org}::uuid AND parent_id IS NULL`);
+    if (top === undefined) throw new Error("no top unit");
+    ok(await service.publish(at(w, w.root), top.id, { expectedVersion: top.version }));
+    const series = await idOf("Invented donor file");
+    const read = ok(await service.readRecord(at(w, w.root), series));
+    ok(
+      await service.publish(at(w, w.root), series, {
+        expectedVersion: read.version,
+        confirmStaffOnlyRead: true,
+      }),
+    );
+    expect(await markOf(w.cataloger, "Invented donor file")).toBeUndefined();
+    expect(await markOf(w.cataloger, "Invented appraisal")).toEqual({ unit: true, above: false });
+  });
+
   it("refuses a file with more units than one import makes, before planning, and writes nothing", async () => {
     await ready();
     const w = await world();
