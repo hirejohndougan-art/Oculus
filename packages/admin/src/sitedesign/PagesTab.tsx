@@ -700,7 +700,14 @@ function PagesForm(props: {
                       setSaved(false);
                       setPages((old) => [
                         ...old,
-                        { id, title: legal.title, address: legal.address, blocks: [] },
+                        {
+                          id,
+                          title: legal.title,
+                          address: legal.address,
+                          blocks: [],
+                          popupGlobalId: "",
+                          popupTitle: "",
+                        },
                       ]);
                       setEditing(id);
                     }}

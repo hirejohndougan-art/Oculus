@@ -929,7 +929,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
         if (!isPageReply(answer.page)) {
           return reply.code(503).send({ error: "unavailable" });
         }
-        pageReplies.add(request);
+        pageReplies.set(request, answer.page);
         return reply.code(answer.page.status).send(answer.page.body);
       }
       return reply.code(answer.status).send({ error: answer.json.error });

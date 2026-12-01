@@ -1150,8 +1150,7 @@ export function sitePage(
       main: html`<h1>${page.title}</h1>
         ${blocks}${popup}`,
     }),
-    { editPageId: page.id },
-    drawsMap ? { imageOrigin: tileOrigin(tiles) } : {},
+    { editPageId: page.id, ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}) },
   );
 }
 
