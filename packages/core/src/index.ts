@@ -1118,6 +1118,11 @@ export type {
   SiteNotice,
 } from "./site-header-footer.js";
 export { checkDesignAccessibility } from "./site-accessibility.js";
+export {
+  LEGAL_STARTER_PLACEHOLDERS,
+  legalPlaceholdersLeft,
+  type LegalPlaceholder,
+} from "./legal-starters.js";
 export type {
   AccessibilityFinding,
   AccessibilitySeverity,

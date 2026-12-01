@@ -74,6 +74,9 @@ const VIEW = {
 };
 const DESIGN = `/sites/${SITE_1}/design`;
 
+/** A block as the Pages tab sends it (only what these tests read). */
+type PageBlockSent = Record<string, unknown>;
+
 function server(routes: Record<string, Reply | ((s: Sent) => Reply)>) {
   return fakeServer({
     "GET /api/me": [200, me([A1])],
@@ -2464,7 +2467,7 @@ describe("starter themes (T-081c)", () => {
     server(routes);
     renderAt(`${DESIGN}/themes`);
     await screen.findByRole("button", { name: "Use Reading Room" });
-    expect(screen.queryByRole("heading", { name: "Starter themes" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "More themes" })).toBeNull();
     cleanup();
     const sent = fakeServer({
       "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
@@ -2475,7 +2478,7 @@ describe("starter themes (T-081c)", () => {
       ...routes,
     });
     renderAt(`${DESIGN}/themes`);
-    expect(await screen.findByRole("heading", { name: "Starter themes" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "More themes" })).toBeTruthy();
     expect(screen.getByText("Plain <Access>")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Install Plain <Access>" }));
     expect(
@@ -2484,6 +2487,87 @@ describe("starter themes (T-081c)", () => {
     expect(
       sent.some((x) => x.method === "POST" && x.path === "/api/themes/starters/plain-access"),
     ).toBe(true);
+  });
+});
+
+describe("the designed themes, all offered (T-110c)", () => {
+  const STARTERS = [
+    {
+      key: "timeline",
+      name: "Timeline",
+      description: "Navy and parchment.",
+      notes: "Designed around the Decade bar block: add it to a page in the Pages tab.",
+      colors: {
+        page: "#f7f4ec",
+        surface: "#ffffff",
+        accent: "#e6c15a",
+        headerBackground: "#1b2a4a",
+        // Never reaches the page: only a checked #rrggbb is drawn.
+        text: "red;background:url(https://evil.example/x)",
+      },
+    },
+    { key: "ledger", name: "<b>Ledger</b>", notes: "<script>x</script>" },
+  ];
+
+  function serve(installed: { all: boolean }) {
+    return fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/themes": [200, { themes: THEMES }],
+      [`GET /api/sites/${SITE_1}/logo`]: [404, { error: "not_found" }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      "GET /api/themes/starters": () => [200, { starters: installed.all ? [] : STARTERS }] as Reply,
+      "POST /api/themes/starters": () => {
+        installed.all = true;
+        return [200, { installed: ["timeline", "ledger"] }] as Reply;
+      },
+    });
+  }
+
+  it("shows each with its swatch, description and notes as text, and installs all with one click", async () => {
+    const sent = serve({ all: false });
+    const { container } = renderAt(`${DESIGN}/themes`);
+    expect(await screen.findByRole("heading", { name: "More themes" })).toBeTruthy();
+    expect(
+      screen.getByText("Designed around the Decade bar block: add it to a page in the Pages tab."),
+    ).toBeTruthy();
+    expect(screen.getByText("<b>Ledger</b>")).toBeTruthy();
+    expect(screen.getByText("<script>x</script>")).toBeTruthy();
+    expect(container.querySelector("script")).toBeNull();
+    // Four checked colours drawn for Timeline; the bad one isn't.
+    const card = screen.getByRole("heading", { name: "Timeline" }).closest("li");
+    const fills = [...(card?.querySelectorAll("rect") ?? [])].map((r) => r.getAttribute("fill"));
+    expect(fills).toEqual(["#f7f4ec", "#ffffff", "#e6c15a", "#1b2a4a"]);
+    expect(container.innerHTML).not.toContain("evil.example");
+    // The live region is there before its message, so it is announced.
+    const live = container.querySelector('[aria-live="polite"]');
+    expect(live?.textContent).toBe("");
+    await userEvent.click(screen.getByRole("button", { name: "Install all 2 themes" }));
+    expect(
+      await screen.findByText("2 themes are installed. Sites can choose them now."),
+    ).toBeTruthy();
+    expect(sent.some((x) => x.method === "POST" && x.path === "/api/themes/starters")).toBe(true);
+  });
+
+  it("reads the list again after Install all is refused, as some may be installed", async () => {
+    const sent = fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/themes": [200, { themes: THEMES }],
+      [`GET /api/sites/${SITE_1}/logo`]: [404, { error: "not_found" }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      "GET /api/themes/starters": [200, { starters: STARTERS }],
+      "POST /api/themes/starters": [500, { error: "internal" }],
+    });
+    renderAt(`${DESIGN}/themes`);
+    await userEvent.click(await screen.findByRole("button", { name: "Install all 2 themes" }));
+    await waitFor(() => {
+      expect(
+        sent.filter((x) => x.method === "GET" && x.path === "/api/themes/starters").length,
+      ).toBeGreaterThanOrEqual(2);
+    });
   });
 });
 
@@ -2630,6 +2714,125 @@ describe("legal pages in the Pages tab (T-088d)", () => {
         },
       ],
     });
+  });
+});
+
+describe("the legal pages' starter wording in the Pages tab (T-102)", () => {
+  const VISIT = {
+    id: "2e5a7c9b-1d3f-4b6a-8c0e-4f6a8b0c2d4e",
+    title: "Visit",
+    address: "/visit",
+    blocks: [{ type: "map", places: [{ recordId: "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e" }] }],
+  };
+  const NEW_ID = "9d5e7f4a-6e8a-4ba2-9dce-3f4a5b6c7d8e";
+
+  function legalServer(access: "open" | "password") {
+    let put: Sent | undefined;
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [VISIT] }, version: 1 }],
+      [`GET /api/sites/${SITE_1}/public-access`]: [
+        200,
+        { access, version: 1, passwordSet: access === "password", effective: access },
+      ],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return [
+          200,
+          {
+            pages: { pages: sent.body, version: 1, basedOn: 1, changedAt: "2026-12-01T10:00:00Z" },
+          },
+        ];
+      },
+    });
+    vi.stubGlobal("crypto", { randomUUID: () => NEW_ID });
+    return () => put;
+  }
+
+  it("starts a privacy notice from the wording, with only the features the site uses", async () => {
+    const sent = legalServer("password");
+    renderAt(`${DESIGN}/pages`);
+    const legal = await screen.findByRole("region", { name: "Legal pages" });
+    expect(
+      within(legal).getByText(/have your organization's own attorney check each page/),
+    ).toBeTruthy();
+    const uses = within(legal).getByRole("group", { name: /This site uses/ });
+    // Ticked from the site's settings (Password) and pages (the map); the rest not.
+    await waitFor(() => {
+      expect(
+        within(uses).getByRole<HTMLInputElement>("checkbox", { name: /visitor password/ }).checked,
+      ).toBe(true);
+    });
+    expect(within(uses).getByRole<HTMLInputElement>("checkbox", { name: "Maps" }).checked).toBe(
+      true,
+    );
+    expect(
+      within(uses).getByRole<HTMLInputElement>("checkbox", { name: "Popups that visitors close" })
+        .checked,
+    ).toBe(false);
+    expect(
+      within(uses).getByRole<HTMLInputElement>("checkbox", { name: /online deed of gift/ }).checked,
+    ).toBe(false);
+    expect(
+      within(uses).getByText(/Ticked from the site's settings and pages: A visitor password/),
+    ).toBeTruthy();
+    await userEvent.click(
+      within(legal).getByRole("button", {
+        name: "Add the privacy notice from the starter wording",
+      }),
+    );
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Address/ }).value).toBe(
+      "/privacy",
+    );
+    // The brackets still to fill in are listed above the fields.
+    expect(screen.getByText(/Still in square brackets on this page/)).toBeTruthy();
+    expect(screen.getAllByText("[organization name]").length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    const body = sent()?.body as { pages: { address: string; blocks: PageBlockSent[] }[] };
+    const privacy = body.pages.find((p) => p.address === "/privacy");
+    expect(privacy).toBeDefined();
+    const words = JSON.stringify(privacy?.blocks);
+    expect(words).toContain("protected by a password and you enter it");
+    expect(words).toContain("The map's picture tiles are loaded by your browser");
+    expect(words).not.toContain("If you close an announcement box");
+    expect(words).not.toContain("When you send us a form");
+    expect(words).not.toContain("fill in our deed of gift form");
+    expect(words).not.toContain("Include only if");
+    expect(words).not.toContain("**");
+  });
+
+  it("follows the editor's ticks, and adds an empty page as before", async () => {
+    const sent = legalServer("open");
+    renderAt(`${DESIGN}/pages`);
+    const legal = await screen.findByRole("region", { name: "Legal pages" });
+    const uses = within(legal).getByRole("group", { name: /This site uses/ });
+    await userEvent.click(within(uses).getByRole("checkbox", { name: "Maps" }));
+    await userEvent.click(within(uses).getByRole("checkbox", { name: /online deed of gift/ }));
+    await userEvent.click(
+      within(legal).getByRole("button", {
+        name: "Add the privacy notice from the starter wording",
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    const words = JSON.stringify(sent()?.body);
+    expect(words).not.toContain("The map's picture tiles");
+    expect(words).not.toContain("protected by a password");
+    expect(words).toContain("fill in our deed of gift form");
+  });
+
+  it("shows no bracket list for an ordinary page", async () => {
+    legalServer("open");
+    renderAt(`${DESIGN}/pages`);
+    const legal = await screen.findByRole("region", { name: "Legal pages" });
+    await userEvent.click(within(legal).getByRole("button", { name: "Add the terms of use" }));
+    expect(screen.queryByText(/Still in square brackets/)).toBeNull();
+    const [editVisit] = screen.getAllByRole("button", { name: "Edit" });
+    if (editVisit === undefined) throw new Error("no Edit button");
+    await userEvent.click(editVisit);
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Address/ }).value).toBe("/visit");
+    expect(screen.queryByText(/Still in square brackets/)).toBeNull();
   });
 });
 

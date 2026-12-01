@@ -21,11 +21,23 @@
  *   §1). A template with problems answers `422` with them.
  * - `GET` and `PUT /api/sites/:id/deed-templates` `{ templateIds }`: the
  *   templates a site offers (its managers).
+ * - `GET /api/deed-templates/:id/pdf` (`?accessionId=` to fill it from an
+ *   accession the person may see): the approved version as a printable
+ *   paper form (T-073c3b, D-214; service paper-deed.ts), always downloaded
+ *   (`file-replies.ts`). `409 not_approved` for a template not approved;
+ *   an accession out of sight is `404` like a missing template.
+ * - `GET /api/deed-templates/:id/pdf/check` (the same `?accessionId=`):
+ *   whether that file is faithful (S-123): `{ pages, replaced,
+ *   unprintable, font }`, the characters the font can't print and so
+ *   printed as "?" (each once, at most 20). Only counts and characters of
+ *   what the paper form shows the donor; never the file or staff-only
+ *   content. The screen warns from it before the download.
  *
  * A retired template answers changes with `409` (`retired`).
  */
 import type { RecordService, ServiceRefusal } from "@oculus/service";
 import { Refusal } from "./errors.js";
+import { fileReply } from "./file-replies.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import {
@@ -48,7 +60,7 @@ interface Shared {
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
 }
 
-const MISSING = new Set(["unknown_deed_template", "unknown_version"]);
+const MISSING = new Set(["unknown_deed_template", "unknown_version", "unknown_accession"]);
 
 export function deedTemplateApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
@@ -62,6 +74,7 @@ export function deedTemplateApiRoutes(shared: Shared): OculusRoute[] {
     if (codes.includes("reauthentication_required")) {
       throw new Refusal(403, "reauthentication_required");
     }
+    if (codes.includes("not_approved")) throw new Refusal(409, "not_approved");
     if (codes.includes("retired")) {
       reply.status(409);
       return { error: "retired", issues: result.issues };
@@ -180,6 +193,40 @@ export function deedTemplateApiRoutes(shared: Shared): OculusRoute[] {
         reply.status(201);
         reply.header("etag", `"v${String(result.value.version)}"`);
         return { template: result.value };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/deed-templates/:id/pdf",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const accessionId = queryText(request, "accessionId");
+        const result = await service.paperDeedForm(
+          context,
+          request.params.id ?? "",
+          accessionId === undefined ? {} : { accessionId },
+        );
+        if (!result.ok) return refusedHere(result, reply);
+        return fileReply({
+          body: result.value.pdf,
+          size: result.value.pdf.byteLength,
+          mediaType: "application/pdf",
+          fileName: result.value.fileName,
+        });
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/deed-templates/:id/pdf/check",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const accessionId = queryText(request, "accessionId");
+        const result = await service.paperDeedForm(
+          context,
+          request.params.id ?? "",
+          accessionId === undefined ? {} : { accessionId },
+        );
+        if (!result.ok) return refusedHere(result, reply);
+        const { pages, replaced, unprintable, font } = result.value;
+        return { pages, replaced, unprintable, font };
       }),
     },
     statusRoute("/api/deed-templates/:id/approve", "approveDeedTemplate"),

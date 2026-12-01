@@ -180,6 +180,32 @@
 .legal {
   margin: 18px 0;
 }
+/* The features the starter wording's "include only if" paragraphs follow (T-102). */
+.legalFeatures {
+  margin: 8px 0;
+  padding: 0;
+  border: 0;
+}
+.legalCheck {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--size-small);
+}
+.legalCheck input {
+  width: 20px;
+  height: 20px;
+}
+.legalCheck input:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.legalButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 /* Edit mode for one page (T-087b): the page as visitors see it, between
    the site's locked header and footer. */
 .locked {
