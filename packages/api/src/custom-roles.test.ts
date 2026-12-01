@@ -548,6 +548,7 @@ describe("custom roles that manage people (S-067, D-194)", () => {
     // Managing people is confirmed like publishing (D-036).
     const asked = await w.service.saveCustomRole(rootIn(), coordinator, { expectedVersion: 0 });
     expect(codes(asked)).toEqual(["needs_confirmation"]);
+    expect(asked.ok ? "" : asked.issues[0]?.message).toContain("grant and revoke roles");
     ok(
       await w.service.saveCustomRole(rootIn(), coordinator, {
         expectedVersion: 0,

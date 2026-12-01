@@ -150,6 +150,14 @@ function readOptions(
   return { ok: true, value: options };
 }
 
+/** What each sensitive permission lets people do, for its confirmation (D-036; S-067). */
+const SENSITIVE_WORDS: Readonly<Record<string, string>> = Object.freeze({
+  "records.publish": "publish and withdraw records",
+  "donors.view": "see donors, accessions and deeds of gift",
+  "donors.edit": "change donors, accessions and deeds of gift",
+  "site.people": "grant and revoke roles on their sites (those within their own)",
+});
+
 function holdersIssues(holdings: readonly RoleHolding[], verb: string): Issue[] {
   const n = holdings.length;
   return [
@@ -388,11 +396,7 @@ export function customRoleOperations(run: Runner): CustomRoleOperations {
                 issue(
                   ["confirm", p],
                   "needs_confirmation",
-                  p === "records.publish"
-                    ? "This role would let people publish and withdraw records."
-                    : p === "donors.view"
-                      ? "This role would let people see donors, accessions and deeds of gift."
-                      : "This role would let people change donors, accessions and deeds of gift.",
+                  `This role would let people ${SENSITIVE_WORDS[p] ?? "do more"}.`,
                 ),
               ),
             };
@@ -538,7 +542,7 @@ export function customRoleOperations(run: Runner): CustomRoleOperations {
                 issue(
                   ["confirm", p],
                   "needs_confirmation",
-                  `Moving its holders to that role lets them ${p === "records.publish" ? "publish and withdraw records" : p === "donors.view" ? "see donors, accessions and deeds of gift" : "change donors, accessions and deeds of gift"}.`,
+                  `Moving its holders to that role lets them ${SENSITIVE_WORDS[p] ?? "do more"}.`,
                 ),
               ),
             };
