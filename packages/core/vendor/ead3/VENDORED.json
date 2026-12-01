@@ -1,0 +1,11 @@
+{
+  "note": "The EAD3 1.1.1 W3C XML Schema, unchanged, for the tests that check EAD3 exports (S-068, D-184). Nothing in the product reads it. See README.md.",
+  "files": {
+    "ead3.xsd": {
+      "license": "CC0-1.0",
+      "licenseFile": "LICENSE",
+      "source": "https://github.com/SAA-SDT/EAD3, tag v1.1.1 (commit 8d2481d88a145e8bc6698b7f3c7d7aa06d938456), ead3.xsd; Society of American Archivists, Technical Subcommittee for Encoded Archival Standards",
+      "sha256": "cac7ea4afdadf2167c6cc392c93b6526f518cfbeb0f26f6bec4b45b1a9b13b85"
+    }
+  }
+}

@@ -15,10 +15,10 @@ import {
   parseXml,
   readEad,
   validateFindingAid,
-  writeEad,
   type EadRead,
   type FindingAid,
 } from "./index.js";
+import { writeEad } from "./ead.schema.fixtures.js";
 
 const AT = "2026-11-25T10:00:00Z";
 const NS2002 = 'xmlns="urn:isbn:1-931666-22-9"';

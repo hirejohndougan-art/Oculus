@@ -9,7 +9,8 @@ import {
   FULL_MODEL,
   SAMPLE_MODEL,
 } from "./ead.fixtures.js";
-import { EAD_VERSIONS, readEad, writeEad, type EadVersion, type FindingAid } from "./index.js";
+import { EAD_VERSIONS, readEad, type EadVersion, type FindingAid } from "./index.js";
+import { writeEad } from "./ead.schema.fixtures.js";
 
 const AT = "2026-11-25T10:00:00Z";
 

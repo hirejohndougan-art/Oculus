@@ -78,11 +78,17 @@ function fakeXhr(answer: (n: number) => [number, unknown] | "hang") {
   return sent;
 }
 
-function show(canUpload = true) {
+function show(canUpload = true, published = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <FilesPanel siteId={SITE_1} recordId={RECORD_ID} version={4} canUpload={canUpload} />
+      <FilesPanel
+        siteId={SITE_1}
+        recordId={RECORD_ID}
+        version={4}
+        canUpload={canUpload}
+        published={published}
+      />
     </QueryClientProvider>,
   );
 }
@@ -331,6 +337,32 @@ describe("the files panel", () => {
 describe("virus scans (S-040)", () => {
   const scanned = (scan: string, over: Partial<typeof PHOTO> = {}) => ({ ...PHOTO, ...over, scan });
 
+  it("says a released file waits for a scanner where none is set up, and doesn't keep asking", async () => {
+    // S-084: released from quarantine, never found clean since, no scanner here.
+    const stalled = (scan: string) =>
+      ({ ...PHOTO, scan, scanQueued: false, scanStalled: true }) as Parameters<
+        typeof scanPollMs
+      >[0][number];
+    expect(scanPollMs([stalled("pending")])).toBeUndefined();
+    expect(scanPollMs([stalled("failed")])).toBeUndefined();
+    // Another file's scan is still waited for.
+    expect(scanPollMs([stalled("pending"), { ...stalled("pending"), scanStalled: false }])).toBe(
+      SCAN_POLL_MS,
+    );
+    fakeServer({
+      [LIST]: [200, { files: [{ ...scanned("pending"), scanStalled: true }], maxFileBytes: 1000 }],
+    });
+    show(false);
+    const table = await screen.findByRole("table", { name: "Files on this record" });
+    expect(within(table).getByText("Waiting for a scanner")).toBeTruthy();
+    expect(within(table).queryByText("Scanning…")).toBeNull();
+    expect(
+      within(table).getByText(/Released from quarantine: download once a virus scanner is set up/),
+    ).toBeTruthy();
+    expect(within(table).queryByRole("link", { name: "Download photo.jpg" })).toBeNull();
+    expect(within(table).queryByRole("button", { name: "Preview photo.jpg" })).toBeNull();
+  });
+
   it("shows each file's scan as a pill, and offers only clean files", async () => {
     const files = [
       scanned("clean", { id: "71111111-1111-4111-8111-111111111111", name: "clean.jpg" }),
@@ -440,4 +472,114 @@ describe("virus scans (S-040)", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(sent.filter((s) => s.path === `/api/records/${RECORD_ID}/files`)).toHaveLength(2);
   }, 12_000);
+});
+
+describe("the approval step (S-082)", () => {
+  const HOLD_ID = "77777777-7777-4777-8777-777777777777";
+  const waiting = (change: "attach" | "remove", own: boolean, mayDecide: boolean) => ({
+    ...PAGE,
+    name: "letter.txt",
+    mediaType: "text/plain",
+    hold: { id: HOLD_ID, change, own, mayDecide },
+  });
+
+  it("says a published record's new files go on its public site, and nothing on a draft", async () => {
+    fakeServer({ [LIST]: [200, { files: [], maxFileBytes: 1000 }] });
+    const first = show(true, true);
+    expect(await screen.findByText(/This record is published\. A file you add here/)).toBeTruthy();
+    first.unmount();
+    show(true, false);
+    expect(await screen.findByText("No files yet.")).toBeTruthy();
+    expect(screen.queryByText(/This record is published/)).toBeNull();
+  });
+
+  it("marks a waiting file, with no decision for someone who may not publish", async () => {
+    fakeServer({
+      [LIST]: [200, { files: [FILE, waiting("attach", false, false)], maxFileBytes: 1 }],
+    });
+    show();
+    const table = await screen.findByRole("table", { name: "Files on this record" });
+    expect(within(table).getByRole("columnheader", { name: "Approval" })).toBeTruthy();
+    expect(within(table).getByText("Waiting for approval")).toBeTruthy();
+    expect(screen.getByText(/is not on the public site yet, and one marked/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve letter.txt" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Take back letter.txt" })).toBeNull();
+    // The other file keeps its Remove; the waiting one isn't removed from here.
+    expect(screen.getByRole("button", { name: `Remove ${FILE.name}` })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remove letter.txt" })).toBeNull();
+  });
+
+  it("has no Approval column when nothing waits", async () => {
+    fakeServer({ [LIST]: [200, { files: [FILE], maxFileBytes: 1 }] });
+    show();
+    const table = await screen.findByRole("table", { name: "Files on this record" });
+    expect(within(table).queryByRole("columnheader", { name: "Approval" })).toBeNull();
+  });
+
+  it("lets someone who may publish approve or reject, and says what happened", async () => {
+    let decided = false;
+    const sent = fakeServer({
+      [LIST]: () => [
+        200,
+        { files: [decided ? { ...PAGE, name: "letter.txt" } : waiting("attach", false, true)] },
+      ],
+      [`POST /api/file-holds/${HOLD_ID}/approve`]: () => {
+        decided = true;
+        return [200, { fileKept: true }];
+      },
+    });
+    show();
+    // Rejecting removes the upload, so it is asked first; cancelling sends nothing.
+    await userEvent.click(await screen.findByRole("button", { name: "Reject letter.txt" }));
+    expect(screen.getByRole("region", { name: "Reject letter.txt?" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(sent.some((r) => r.method === "POST")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Approve letter.txt" }));
+    expect(await screen.findByText(/Approved letter\.txt\. The public site shows it/)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByText("Waiting for approval")).toBeNull();
+    });
+    const call = sent.find((s) => s.method === "POST");
+    expect(call?.headers["x-oculus-site"]).toBe(SITE_1);
+    expect(call?.body).toBeUndefined();
+  });
+
+  it("lets whoever asked take it back, and says so when someone else decided first", async () => {
+    fakeServer({
+      [LIST]: [200, { files: [waiting("remove", true, false)], maxFileBytes: 1 }],
+      [`POST /api/file-holds/${HOLD_ID}/withdraw`]: [409, { error: "not_pending" }],
+    });
+    show();
+    expect(await screen.findByText("Removal waiting for approval")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve removing letter.txt" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel removing letter.txt" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "Nothing changed for letter.txt. Someone else already decided it.",
+    );
+  });
+
+  it("says when an upload or a removal waits for approval", async () => {
+    fakeServer({
+      [LIST]: [200, { files: [FILE], maxFileBytes: 4096 }],
+      [`DELETE /api/records/${RECORD_ID}/files/${FILE.id}`]: [
+        202,
+        { removed: false, hold: { id: HOLD_ID, change: "remove" } },
+      ],
+    });
+    fakeXhr(() => [201, { file: PAGE, created: true, held: true }]);
+    show(true, true);
+    await screen.findByRole("table", { name: "Files on this record" });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error("no file input");
+    await userEvent.upload(input, [file("scan.png", 100)]);
+    expect(
+      await screen.findByText("Added. It waits for approval before the public site shows it."),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: `Remove ${FILE.name}` }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove the file" }));
+    expect(
+      await screen.findByText(/waits for approval\. It stays on the public site/),
+    ).toBeTruthy();
+  });
 });

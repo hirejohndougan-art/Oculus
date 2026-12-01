@@ -149,6 +149,12 @@ export interface ReadRecordReply {
   readonly state: WorkflowState;
   readonly can: RecordAbilities;
   readonly inherited: readonly InheritedValue[];
+  /**
+   * An imported unit its finding aid marked staff-only (`unit`), or one
+   * under such a unit (`above`), that nobody has confirmed reading yet
+   * (S-096b, D-188). Left out otherwise.
+   */
+  readonly staffOnlyImport?: { readonly unit: boolean; readonly above: boolean };
 }
 
 export interface ListedRecord {
@@ -197,6 +203,96 @@ export interface Difference {
   readonly change: "added" | "removed" | "changed";
   readonly before?: unknown;
   readonly after?: unknown;
+}
+
+/** The record's own properties as people call them. */
+export const PROPERTY_LABELS: Readonly<Record<string, string>> = {
+  title: "Title",
+  kind: "Kind",
+  siteId: "Site",
+  templateKey: "Template",
+  recordTypeKey: "Record type",
+  workflowState: "Status",
+  level: "Level",
+  parentId: "Filed under",
+  mediaType: "File type",
+  represents: "Scan of",
+  agentType: "Person, family or organization",
+  coordinates: "Map position",
+};
+
+/** A difference's name in words: a property's, or the field's label in the template (its key without one). */
+export function differenceLabel(name: string, template: FieldTemplate | undefined): string {
+  // A change of numbers (S-061): `identifiers.<type key>`.
+  if (name.startsWith("identifiers.")) return `ID numbers (${name.slice(12)})`;
+  if (!name.startsWith("fields.")) return PROPERTY_LABELS[name] ?? name;
+  const key = name.slice(7);
+  return template?.fields.find((f) => f.key === key)?.label ?? key;
+}
+
+/** Whether two JSON values are the same, whatever order their properties come in. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    const other: readonly unknown[] = b;
+    return a.every((item, index) => sameValue(item, other[index]));
+  }
+  const left = a as Readonly<Record<string, unknown>>;
+  const right = b as Readonly<Record<string, unknown>>;
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => Object.hasOwn(right, key) && sameValue(left[key], right[key]))
+  );
+}
+
+/** Never compared: they name the record, are the writer's clock, or (the kind) never change. */
+const NOT_COMPARED: ReadonlySet<string> = new Set([
+  "id",
+  "organizationId",
+  "createdAt",
+  "updatedAt",
+  "kind",
+  "fields",
+]);
+
+/**
+ * What a proposed draft would change in the record as it is now (S-098a),
+ * named and sorted as the server's comparison of two versions is: a draft
+ * is the whole record as it would be saved, so a property or field it
+ * leaves out is one it removes. `undefined` when the draft isn't a record
+ * at all. The server decides what is saved when the change is approved;
+ * this is what the reviewer is shown first.
+ */
+export function draftDifferences(now: StoredRecord, draft: unknown): Difference[] | undefined {
+  if (typeof draft !== "object" || draft === null || Array.isArray(draft)) return undefined;
+  const fieldsOf = (value: unknown): Readonly<Record<string, unknown>> =>
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Readonly<Record<string, unknown>>)
+      : {};
+  const top = (record: Readonly<Record<string, unknown>>): Map<string, unknown> => {
+    const map = new Map<string, unknown>();
+    for (const [key, value] of Object.entries(record)) {
+      if (!NOT_COMPARED.has(key) && value !== undefined && value !== null) map.set(key, value);
+    }
+    for (const [key, value] of Object.entries(fieldsOf(record.fields))) {
+      if (value !== undefined && value !== null) map.set(`fields.${key}`, value);
+    }
+    return map;
+  };
+  const from = top(now as unknown as Readonly<Record<string, unknown>>);
+  const to = top(draft as Readonly<Record<string, unknown>>);
+  const found: Difference[] = [];
+  for (const name of new Set([...from.keys(), ...to.keys()])) {
+    const before = from.get(name);
+    const after = to.get(name);
+    if (before === undefined) found.push({ name, change: "added", after });
+    else if (after === undefined) found.push({ name, change: "removed", before });
+    else if (!sameValue(before, after)) found.push({ name, change: "changed", before, after });
+  }
+  return found.sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
 }
 
 // ---------------------------------------------------------------------------
@@ -475,10 +571,28 @@ const MOVES: Readonly<Record<WorkflowState, readonly WorkflowMove[]>> = {
   withdrawn: ["submit-for-review", "return-to-draft", "publish"],
 };
 
-/** The moves the person may be offered from `state`: edit moves need edit, the others publish. */
-export function offeredMoves(state: WorkflowState, can: RecordAbilities): readonly WorkflowMove[] {
-  return MOVES[state].filter((m) => (m === "publish" || m === "withdraw" ? can.publish : can.edit));
+/**
+ * The moves the person may be offered from `state`: edit moves need edit,
+ * the others publish. While the organization's approval step is on (T-035a,
+ * D-137; S-085b), Publish is offered only for a record that is ready for
+ * review, as core's `workflowMoves` allows it.
+ */
+export function offeredMoves(
+  state: WorkflowState,
+  can: RecordAbilities,
+  options: { readonly approvalRequired?: boolean } = {},
+): readonly WorkflowMove[] {
+  return MOVES[state].filter((m) => {
+    if (m === "publish" && options.approvalRequired === true && state !== "ready_for_review") {
+      return false;
+    }
+    return m === "publish" || m === "withdraw" ? can.publish : can.edit;
+  });
 }
+
+/** Said where Publish is left out because the approval step is on. */
+export const REVIEW_FIRST =
+  "This organization reviews records before they are published: send it for review first.";
 
 export const ACTION_LABELS: Readonly<Record<string, string>> = {
   save: "Saved",

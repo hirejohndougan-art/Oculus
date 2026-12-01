@@ -9,19 +9,25 @@
  *    memory) and connects to `OCULUS_DESKTOP_ADMIN_URL` (default
  *    `postgresql://postgres@localhost:5432/postgres`).
  * 2. Refuses if `desktop.json` already names a database, or if the server
- *    is older than PostgreSQL 15. If the database or either role exists, it
+ *    is older than PostgreSQL 15. If the database or a role exists, it
  *    is refused unless it is an unfinished earlier run's, still empty
  *    (`leftoverProblems`); then it offers to remove it and start again.
- * 3. Makes the owner and writer roles (desktop-database.ts) and the database
- *    owned by the owner, applies the migrations as the owner, and gives the
- *    writer `grantWriterRole`.
- * 4. Saves both roles' passwords in the pgpass file and writes
- *    `desktop.json` with both addresses (no passwords).
+ * 3. Makes the owner, writer and public reader roles (desktop-database.ts)
+ *    and the database owned by the owner, applies the migrations as the
+ *    owner, and gives the writer `grantWriterRole` and the public reader
+ *    `grantPublicReaderRole` (D-080: no table at all; T-071, D-109).
+ * 4. Saves the roles' passwords in the pgpass file and writes
+ *    `desktop.json` with the three addresses (no passwords).
  * 5. Runs the first-time setup questions (organization, site, your name,
  *    email and password).
  *
  * If anything fails after the roles or database are made, it drops what it
  * made (nothing else) so it can simply be run again.
+ *
+ * Run again on a database an earlier version made (no public reader in
+ * `desktop.json`), it finishes the setup questions if needed and then adds
+ * the public reader role only, asking for the `postgres` password again, so
+ * the desktop can show the public sites (T-071).
  *
  * Exit codes: 0 done, 1 refused or failed, 2 usage.
  */
@@ -36,6 +42,7 @@ import {
   describeFound,
   dropDatabase,
   grantIdentityRead,
+  grantPublicReaderRole,
   grantWriterRole,
   identityGrantHint,
   migrate,
@@ -61,6 +68,7 @@ import {
   removePgpassLines,
   DESKTOP_DATABASE,
   DESKTOP_OWNER_ROLE,
+  DESKTOP_PUBLIC_ROLE,
   DESKTOP_WRITER_ROLE,
   newRolePassword,
   pgpassPath,
@@ -84,7 +92,7 @@ export interface DesktopDatabaseOptions {
   platform?: NodeJS.Platform;
   home?: string;
   /** Names (tests run several on one server). */
-  names?: { database: string; owner: string; writer: string };
+  names?: { database: string; owner: string; writer: string; reader?: string };
   /** Called once the last question is answered. */
   finished?: () => void;
 }
@@ -129,6 +137,15 @@ async function formatted(
     );
   });
 }
+
+/**
+ * The exit code when only the public sites' reader couldn't be added to a
+ * database an earlier version made (T-071): Oculus itself works as before,
+ * so the Windows start script goes on to start it (T-071 review).
+ */
+export const READER_ONLY_FAILED = 5;
+
+const ALREADY_SET_UP = "Oculus's database is already set up. Nothing to do.";
 
 /** The lock file that keeps two runs of the helper apart (Stage 2 review of S-034d). */
 export const SETUP_LOCK = "desktop-database.lock";
@@ -198,7 +215,17 @@ export function takeSetupLock(folder: string): (() => void) | undefined {
 }
 
 /** Runs the helper; returns the exit code. One run at a time per settings folder. */
-export async function runDesktopDatabase(options: DesktopDatabaseOptions): Promise<number> {
+export async function runDesktopDatabase(called: DesktopDatabaseOptions): Promise<number> {
+  // `finished` runs at most once, whichever path calls it (T-071 review).
+  let finishedCalled = false;
+  const options: DesktopDatabaseOptions = {
+    ...called,
+    finished: () => {
+      if (finishedCalled) return;
+      finishedCalled = true;
+      called.finished?.();
+    },
+  };
   const platform = options.platform ?? process.platform;
   const home = options.home ?? homedir();
   let release: (() => void) | undefined;
@@ -227,11 +254,12 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
   const { env, ask } = options;
   const platform = options.platform ?? process.platform;
   const home = options.home ?? homedir();
-  const names = options.names ?? {
+  const given = options.names ?? {
     database: DESKTOP_DATABASE,
     owner: DESKTOP_OWNER_ROLE,
     writer: DESKTOP_WRITER_ROLE,
   };
+  const names = { ...given, reader: given.reader ?? DESKTOP_PUBLIC_ROLE };
   const secrets: string[] = [];
   const out: Line = (line) => {
     options.out(scrub(line, secrets));
@@ -248,7 +276,38 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
     const settings = readDesktopSettings(folder);
     if (settings.ownerDatabaseUrl !== undefined) {
       // Made by an earlier run: finish its setup questions if they weren't.
-      return await resume(settings.ownerDatabaseUrl, env, ask, out, err, options.finished);
+      const finished = settings.publicDatabaseUrl === undefined ? undefined : options.finished;
+      const code = await resume(
+        settings.ownerDatabaseUrl,
+        env,
+        ask,
+        settings.publicDatabaseUrl === undefined
+          ? (line) => {
+              // The reader is added next: "Nothing to do" would be wrong.
+              if (line !== ALREADY_SET_UP) out(line);
+            }
+          : out,
+        err,
+        finished,
+      );
+      if (code !== 0 || settings.publicDatabaseUrl !== undefined) {
+        options.finished?.();
+        return code;
+      }
+      // Made before the public sites came to the desktop (T-071): add their reader.
+      const added = await addPublicReader({
+        env,
+        ask,
+        out,
+        err,
+        secrets,
+        folder,
+        ownerAddress: settings.ownerDatabaseUrl,
+        reader: names.reader,
+        pgpassFile: pgpassPath(platform, env, home),
+      });
+      options.finished?.();
+      return added;
     }
     if (settings.databaseUrl !== undefined) {
       err(`${folder} already names a database for Oculus. Nothing was changed.`);
@@ -293,9 +352,11 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
   }
   const ownerPassword = newRolePassword();
   const writerPassword = newRolePassword();
-  secrets.push(ownerPassword, writerPassword);
+  const readerPassword = newRolePassword();
+  secrets.push(ownerPassword, writerPassword, readerPassword);
   const ownerAddress = addressFor(adminBase, names.owner, names.database);
   const writerAddress = addressFor(adminBase, names.writer, names.database);
+  const readerAddress = addressFor(adminBase, names.reader, names.database);
   let made = false;
   let added: string[] = [];
   const pgpassFile = pgpassPath(platform, env, home);
@@ -319,7 +380,8 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
     const existing = await admin.rows<{ what: string }>(sql`
       SELECT 'database ' || datname AS what FROM pg_database WHERE datname = ${names.database}
       UNION ALL
-      SELECT 'role ' || rolname FROM pg_roles WHERE rolname IN (${names.owner}, ${names.writer})`);
+      SELECT 'role ' || rolname FROM pg_roles
+      WHERE rolname IN (${names.owner}, ${names.writer}, ${names.reader})`);
     if (existing.length > 0) {
       const listed = existing.map((r) => r.what).join(" and ");
       const adminInDatabase =
@@ -356,7 +418,7 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
         await removeLeftovers(admin, adminUrl, names);
       } catch {
         err(
-          `Couldn't remove ${listed}. In pgAdmin, remove the database "${names.database}" and the roles "${names.owner}" and "${names.writer}" before trying again.`,
+          `Couldn't remove ${listed}. In pgAdmin, remove the database "${names.database}" and the roles "${names.owner}", "${names.writer}" and "${names.reader}" before trying again.`,
         );
         return 1;
       }
@@ -373,6 +435,10 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
       names.writer,
       scramVerifier(writerPassword),
     ]);
+    await formatted(admin, "CREATE ROLE %I LOGIN PASSWORD %L", [
+      names.reader,
+      scramVerifier(readerPassword),
+    ]);
     // CREATE DATABASE can't run in a transaction block: createDatabase
     // checks the name; then it's handed to the owner.
     await createDatabase(adminUrl, names.database);
@@ -384,6 +450,8 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
     try {
       await owner.transaction(async (tx) => {
         await grantWriterRole(tx, names.writer);
+        // The public sites' reader (D-080): USAGE on the schema and nothing else.
+        await grantPublicReaderRole(tx, names.reader);
       });
     } finally {
       await owner.close();
@@ -410,9 +478,14 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
     added = addPgpassEntries(pgpassFile, [
       { ...target, database: names.database, user: names.owner, password: ownerPassword },
       { ...target, database: names.database, user: names.writer, password: writerPassword },
+      { ...target, database: names.database, user: names.reader, password: readerPassword },
     ]);
     // Last: once desktop.json names the database, a later run resumes instead of starting over.
-    writeDesktopSettings(folder, { databaseUrl: writerAddress, ownerDatabaseUrl: ownerAddress });
+    writeDesktopSettings(folder, {
+      databaseUrl: writerAddress,
+      ownerDatabaseUrl: ownerAddress,
+      publicDatabaseUrl: readerAddress,
+    });
     out(
       `Done. The new accounts' passwords are in ${pgpassFile}; Oculus's settings are in ${folder}.`,
     );
@@ -456,7 +529,9 @@ async function firstSetup(
   finished: (() => void) | undefined,
 ): Promise<number> {
   out("");
-  out("Now the first-time setup: your organization, its first site, and your own account.");
+  out(
+    "Now the first-time setup: your organization, its first site, your own account and your time zone.",
+  );
   const code = await runSetupCli(
     { ...env, OCULUS_DATABASE_URL: ownerUrl },
     ask,
@@ -506,7 +581,7 @@ async function resume(
     await owner.close();
   }
   if (state === "set_up") {
-    out("Oculus's database is already set up. Nothing to do.");
+    out(ALREADY_SET_UP);
     return 0;
   }
   if (state === "other") {
@@ -521,6 +596,51 @@ async function resume(
   }
   out("Oculus's database is made, but the first-time setup wasn't finished.");
   return firstSetup(ownerAddress, env, ask, out, err, finished);
+}
+
+/**
+ * Why roles of these names aren't simply ones this command made, or none
+ * when each that exists is a plain LOGIN role (no superuser, CREATEROLE,
+ * CREATEDB, REPLICATION or BYPASSRLS; no memberships either way) that owns
+ * or holds rights on nothing in any database but `database` (`pg_shdepend`
+ * covers every database of the cluster). `found`: how many of them exist.
+ */
+async function roleProblems(
+  admin: Database,
+  database: string,
+  roleNames: readonly string[],
+): Promise<{ problems: string[]; found: number }> {
+  const problems: string[] = [];
+  const roles = await admin.rows<{ name: string; plain: boolean; members: boolean }>(sql`
+    SELECT r.rolname AS name,
+           r.rolcanlogin AND NOT (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb
+                                  OR r.rolreplication OR r.rolbypassrls) AS plain,
+           EXISTS (SELECT 1 FROM pg_auth_members m
+                   WHERE m.member = r.oid OR m.roleid = r.oid) AS members
+    FROM pg_roles r WHERE r.rolname = ANY (${[...roleNames]}::text[]) ORDER BY r.rolname`);
+  for (const role of roles) {
+    if (!role.plain) problems.push(`the role "${role.name}" has more than Oculus gives it`);
+    if (role.members)
+      problems.push(`the role "${role.name}" is a member of a group, or has members`);
+  }
+  // Anything a role owns or has rights on, in any database, other than
+  // Oculus's database itself and what is inside it (dropped with it).
+  const elsewhere = await admin.rows<{ name: string }>(sql`
+    WITH oculus AS (SELECT (SELECT oid FROM pg_database WHERE datname = ${database}) AS oid)
+    SELECT DISTINCT a.rolname AS name
+    FROM pg_shdepend d JOIN pg_roles a ON a.oid = d.refobjid, oculus
+    WHERE d.refclassid = 'pg_authid'::regclass
+      AND a.rolname = ANY (${[...roleNames]}::text[])
+      AND d.deptype <> 'p'
+      -- With no Oculus database, oculus.oid is null and nothing is excused.
+      AND NOT (d.dbid = 0 AND d.classid = 'pg_database'::regclass
+               AND d.objid IS NOT DISTINCT FROM oculus.oid)
+      AND d.dbid IS DISTINCT FROM oculus.oid
+    ORDER BY 1`);
+  for (const role of elsewhere) {
+    problems.push(`the role "${role.name}" owns or has rights on things outside "${database}"`);
+  }
+  return { problems, found: roles.length };
 }
 
 /**
@@ -545,44 +665,19 @@ async function leftoverProblems(
   admin: Database,
   adminInDatabase: string,
   adminUser: string,
-  names: { database: string; owner: string; writer: string },
+  names: { database: string; owner: string; writer: string; reader: string },
 ): Promise<string[]> {
-  const problems: string[] = [];
-  const roles = await admin.rows<{ name: string; plain: boolean; members: boolean }>(sql`
-    SELECT r.rolname AS name,
-           r.rolcanlogin AND NOT (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb
-                                  OR r.rolreplication OR r.rolbypassrls) AS plain,
-           EXISTS (SELECT 1 FROM pg_auth_members m
-                   WHERE m.member = r.oid OR m.roleid = r.oid) AS members
-    FROM pg_roles r WHERE r.rolname IN (${names.owner}, ${names.writer}) ORDER BY r.rolname`);
-  for (const role of roles) {
-    if (!role.plain) problems.push(`the role "${role.name}" has more than Oculus gives it`);
-    if (role.members)
-      problems.push(`the role "${role.name}" is a member of a group, or has members`);
-  }
+  // The public sites' reader too (T-071's Stage 2 review): a run stopped
+  // after making the roles leaves all three.
+  const { problems, found: roles } = await roleProblems(admin, names.database, [
+    names.owner,
+    names.writer,
+    names.reader,
+  ]);
   const [database] = await admin.rows<{ owner: string }>(sql`
     SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = ${names.database}`);
-  // Anything a role owns or has rights on, in any database, other than
-  // Oculus's database itself and what is inside it (dropped with it).
-  const elsewhere = await admin.rows<{ name: string }>(sql`
-    WITH oculus AS (SELECT (SELECT oid FROM pg_database WHERE datname = ${names.database}) AS oid)
-    SELECT DISTINCT a.rolname AS name
-    FROM pg_shdepend d JOIN pg_roles a ON a.oid = d.refobjid, oculus
-    WHERE d.refclassid = 'pg_authid'::regclass
-      AND a.rolname IN (${names.owner}, ${names.writer})
-      AND d.deptype <> 'p'
-      -- With no Oculus database, oculus.oid is null and nothing is excused.
-      AND NOT (d.dbid = 0 AND d.classid = 'pg_database'::regclass
-               AND d.objid IS NOT DISTINCT FROM oculus.oid)
-      AND d.dbid IS DISTINCT FROM oculus.oid
-    ORDER BY 1`);
-  for (const role of elsewhere) {
-    problems.push(
-      `the role "${role.name}" owns or has rights on things outside "${names.database}"`,
-    );
-  }
   if (database !== undefined) {
-    if (roles.length === 0 && database.owner !== names.owner) {
+    if (roles === 0 && database.owner !== names.owner) {
       problems.push(`the database "${names.database}" may be someone's own`);
     } else if (database.owner !== names.owner && database.owner !== adminUser) {
       problems.push(`the database "${names.database}" belongs to "${database.owner}"`);
@@ -613,9 +708,11 @@ async function leftoverProblems(
 async function removeLeftovers(
   admin: Database,
   adminUrl: string,
-  names: { database: string; owner: string; writer: string },
+  names: { database: string; owner: string; writer: string; reader: string },
 ): Promise<void> {
   await dropDatabase(adminUrl, names.database);
+  // The reader's one right (USAGE on the schema) went with the database.
+  await formatted(admin, "DROP ROLE IF EXISTS %I", [names.reader]);
   await formatted(admin, "DROP ROLE IF EXISTS %I", [names.writer]);
   await formatted(admin, "DROP ROLE IF EXISTS %I", [names.owner]);
 }
@@ -624,7 +721,7 @@ async function removeLeftovers(
 async function undo(
   admin: Database,
   adminUrl: string,
-  names: { database: string; owner: string; writer: string },
+  names: { database: string; owner: string; writer: string; reader: string },
   err: Line,
 ): Promise<void> {
   try {
@@ -632,13 +729,175 @@ async function undo(
       sql`SELECT 1 FROM pg_database WHERE datname = ${names.database}`,
     );
     if (exists !== undefined) await dropDatabase(adminUrl, names.database);
+    await formatted(admin, "DROP ROLE IF EXISTS %I", [names.reader]);
     await formatted(admin, "DROP ROLE IF EXISTS %I", [names.writer]);
     await formatted(admin, "DROP ROLE IF EXISTS %I", [names.owner]);
     err("What was made has been removed; you can run this again.");
   } catch {
     err(
-      `Couldn't remove what was made. In pgAdmin, remove the database "${names.database}" and the roles "${names.owner}" and "${names.writer}" before trying again.`,
+      `Couldn't remove what was made. In pgAdmin, remove the database "${names.database}" and the roles "${names.owner}", "${names.writer}" and "${names.reader}" before trying again.`,
     );
+  }
+}
+
+/**
+ * Adds the public reader role to a database an earlier version made (T-071,
+ * D-109): asks for the `postgres` password once, makes the role (refusing
+ * if it exists), gives it `grantPublicReaderRole` as the owner (through
+ * pgpass), saves its password in pgpass and its address in `desktop.json`.
+ * If anything fails, the role and its pgpass line are removed again.
+ */
+async function addPublicReader(input: {
+  env: Env;
+  ask: Ask;
+  out: Line;
+  err: Line;
+  secrets: string[];
+  folder: string;
+  ownerAddress: string;
+  reader: string;
+  pgpassFile: string;
+}): Promise<number> {
+  const { env, ask, out, err } = input;
+  const adminBase = env[ADMIN_URL_VARIABLE] ?? DEFAULT_ADMIN_URL;
+  let adminUser: string;
+  try {
+    const parsed = new URL(adminBase);
+    if (!/^postgres(ql)?:$/.test(parsed.protocol) || parsed.password !== "") throw new Error();
+    adminUser = decodeURIComponent(parsed.username) || "postgres";
+  } catch {
+    err(`${ADMIN_URL_VARIABLE} must be a postgresql:// address with no password in it.`);
+    return READER_ONLY_FAILED;
+  }
+  out("");
+  out("Oculus can now show your public sites on this computer too. That needs one more");
+  out(
+    `PostgreSQL account, which can only read what the public may see. It asks once more for the "${adminUser}" password (used once, not saved).`,
+  );
+  const adminPassword = await ask(`Password for "${adminUser}": `, { secret: true });
+  if (adminPassword === undefined) {
+    err(
+      "No password was given. Nothing was changed; Oculus works as before, without public sites.",
+    );
+    return READER_ONLY_FAILED;
+  }
+  if (adminPassword !== "") input.secrets.push(adminPassword);
+  const adminUrl = adminPassword === "" ? adminBase : withPassword(adminBase, adminPassword);
+  let admin: Database;
+  try {
+    admin = openDatabase(adminUrl, { applicationName: "oculus-desktop-database", max: 1 });
+  } catch {
+    err(`${ADMIN_URL_VARIABLE} is not a usable postgresql:// address.`);
+    return READER_ONLY_FAILED;
+  }
+  const password = newRolePassword();
+  input.secrets.push(password);
+  let ownerDatabase: string;
+  try {
+    ownerDatabase = decodeURIComponent(new URL(input.ownerAddress).pathname.slice(1));
+  } catch {
+    err('"ownerDatabaseUrl" in desktop.json is not a usable postgresql:// address.');
+    await admin.close();
+    return READER_ONLY_FAILED;
+  }
+  const readerAddress = addressFor(input.ownerAddress, input.reader, ownerDatabase);
+  let made = false;
+  let granted = false;
+  let owner: Database | undefined;
+  let added: string[] = [];
+  try {
+    try {
+      await admin.rows(sql`SELECT 1`);
+    } catch {
+      err(
+        `Couldn't sign in to PostgreSQL as "${adminUser}". Check the password, and that PostgreSQL is running. Nothing was changed.`,
+      );
+      return READER_ONLY_FAILED;
+    }
+    const existing = await admin.rows(sql`SELECT 1 FROM pg_roles WHERE rolname = ${input.reader}`);
+    if (existing.length > 0) {
+      // Left by an earlier add that was stopped before desktop.json was
+      // written (T-071's Stage 2 review)? Only if it is a plain role with
+      // rights nowhere but in Oculus's own database; then, on a typed yes,
+      // its one right is taken back and it is made again. Anything else is
+      // someone's own and is left alone.
+      const { problems } = await roleProblems(admin, ownerDatabase, [input.reader]);
+      if (problems.length > 0) {
+        err(
+          `PostgreSQL already has the role ${input.reader}, and ${problems.join("; ")}. Nothing was changed; Oculus works as before, without public sites.`,
+        );
+        return READER_ONLY_FAILED;
+      }
+      out(
+        `PostgreSQL already has the role ${input.reader}, left by an earlier try that didn't finish. It can only read what the public may see.`,
+      );
+      const answer = await ask("Remove it and make it again? Type yes to remove it: ", {
+        secret: false,
+      });
+      if (answer?.trim().toLowerCase() !== "yes") {
+        err("Nothing was changed; Oculus works as before, without public sites.");
+        return READER_ONLY_FAILED;
+      }
+      const again = await roleProblems(admin, ownerDatabase, [input.reader]);
+      if (again.problems.length > 0) {
+        err(`The role ${input.reader} changed while you were answering. Nothing was changed.`);
+        return READER_ONLY_FAILED;
+      }
+      const asOwner = openDatabase(input.ownerAddress, {
+        applicationName: "oculus-desktop-database",
+        max: 1,
+      });
+      try {
+        // A role that holds a privilege can't be dropped.
+        await formatted(asOwner, "REVOKE USAGE ON SCHEMA public FROM %I", [input.reader]);
+      } finally {
+        await asOwner.close();
+      }
+      await formatted(admin, "DROP ROLE %I", [input.reader]);
+    }
+    await formatted(admin, "CREATE ROLE %I LOGIN PASSWORD %L", [
+      input.reader,
+      scramVerifier(password),
+    ]);
+    // Only now is the role this run's to remove (a failed CREATE made nothing,
+    // and a role of that name made meanwhile by someone else isn't ours).
+    made = true;
+    owner = openDatabase(input.ownerAddress, {
+      applicationName: "oculus-desktop-database",
+      max: 1,
+    });
+    await owner.transaction(async (tx) => {
+      await grantPublicReaderRole(tx, input.reader);
+    });
+    granted = true;
+    added = addPgpassEntries(input.pgpassFile, [
+      { ...pgpassTarget(readerAddress), database: ownerDatabase, user: input.reader, password },
+    ]);
+    writeDesktopSettings(input.folder, { publicDatabaseUrl: readerAddress });
+    made = false;
+    out("Done. Start Oculus as usual; it shows each site's public side too.");
+    return 0;
+  } catch (error) {
+    err(
+      `Adding the public sites' account failed: ${error instanceof Error ? error.message : "unknown error"}`,
+    );
+    if (made) {
+      try {
+        // The schema grant first: a role that holds a privilege can't be dropped.
+        if (granted && owner !== undefined) {
+          await formatted(owner, "REVOKE USAGE ON SCHEMA public FROM %I", [input.reader]);
+        }
+        await formatted(admin, "DROP ROLE IF EXISTS %I", [input.reader]);
+        removePgpassLines(input.pgpassFile, added);
+        err("What was made has been removed; Oculus works as before, and you can run this again.");
+      } catch {
+        err(`Couldn't remove what was made. In pgAdmin, remove the role "${input.reader}".`);
+      }
+    }
+    return READER_ONLY_FAILED;
+  } finally {
+    await owner?.close();
+    await admin.close();
   }
 }
 

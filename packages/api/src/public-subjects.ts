@@ -31,6 +31,7 @@ import {
   publicOutputMarker,
   publicTermCountsForStaff,
   writeOaiStamps,
+  writePublicSearchDocuments,
   type Database,
   type PublicTermCount,
 } from "@oculus/db";
@@ -68,6 +69,25 @@ export interface PublicSubjectsOptions {
    * D-108): `buildAdminServer` turns this on when OAI-PMH is served.
    */
   readonly oaiStamps?: boolean;
+  /**
+   * Also replace each site's public search index from the same pass
+   * (T-080d2, D-153): the words of each shown record's public output only.
+   * `buildAdminServer` turns this on with the public pages.
+   */
+  readonly searchIndex?: boolean;
+  /**
+   * Records the OAI-PMH lists stepped past as too slow that have read again
+   * since (S-105; the server's `SlowReads`): with `oaiStamps`, each pass
+   * gives them a new datestamp, so a harvester asking with `from` meets them.
+   */
+  readonly recovered?: {
+    pending(site: { readonly organizationId: string; readonly siteId: string }): boolean;
+    take(site: { readonly organizationId: string; readonly siteId: string }): string[];
+    putBack(
+      site: { readonly organizationId: string; readonly siteId: string },
+      ids: readonly string[],
+    ): void;
+  };
 }
 
 /** What a public site shows. */
@@ -105,6 +125,8 @@ interface Good extends PublicSubjectsResult {
   readonly marker: string;
   readonly leftOut: Readonly<Record<string, number>>;
   readonly recordsLeftOut: number;
+  /** The IDs of the records counted: those public on the site (T-088c4a's sitemap), sorted. */
+  readonly shown: readonly string[];
 }
 
 interface SiteState {
@@ -247,7 +269,10 @@ export class PublicSubjects {
     if (state.counting || this.stopped) return;
     const now = this.clock();
     const good = state.good;
-    if (good?.marker === marker) {
+    // S-105: a record waiting for its new datestamp is a change to store too.
+    const restampWaiting =
+      this.options.oaiStamps === true && (this.options.recovered?.pending(state.site) ?? false);
+    if (good?.marker === marker && !restampWaiting) {
       state.changedSince = undefined;
     } else {
       state.changedSince ??= now;
@@ -287,14 +312,42 @@ export class PublicSubjects {
         // From the same snapshot the counts came from: a record whose
         // oai_dc changed gets a new datestamp, one no longer shown is marked.
         // A failed write is its own problem: the counts are still kept.
+        // S-105: records the lists stepped past that read again get the time now.
+        const restamp = this.options.recovered?.take(state.site) ?? [];
         try {
-          await writeOaiStamps(this.options.db, organizationId, siteId, result.value.fingerprints);
+          await writeOaiStamps(
+            this.options.db,
+            organizationId,
+            siteId,
+            result.value.fingerprints,
+            restamp,
+          );
           state.oaiStamped = done;
         } catch (error) {
+          this.options.recovered?.putBack(state.site, restamp);
           state.oaiProblem = { code: "unavailable", at: this.clock() };
           this.log({
             event: "service_error",
             operation: "oaiStamps",
+            name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+          });
+        }
+      }
+      if (this.options.searchIndex === true) {
+        // The same snapshot again; a failed write leaves the last set, which
+        // the search page only ever uses as a list of IDs to read again
+        // through the public reader.
+        try {
+          await writePublicSearchDocuments(
+            this.options.db,
+            organizationId,
+            siteId,
+            result.value.searchDocuments,
+          );
+        } catch (error) {
+          this.log({
+            event: "service_error",
+            operation: "publicSearchIndex",
             name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
           });
         }
@@ -313,6 +366,7 @@ export class PublicSubjects {
         marker,
         leftOut: result.value.leftOut,
         recordsLeftOut: result.value.recordsLeftOut,
+        shown: Object.freeze([...result.value.fingerprints.keys()].sort()),
       });
       state.problem = undefined;
       state.refusedAt = undefined;
@@ -339,6 +393,20 @@ export class PublicSubjects {
     if (state.changedSince !== undefined && now - state.changedSince > this.staleMs) return null;
     if (now - good.at > MAX_SERVED_MS) return null;
     return { counts: good.counts, recordsCounted: good.recordsCounted, asOf: good.asOf };
+  }
+
+  /**
+   * The records public on a site as of its last good count (T-088c4a,
+   * D-169), for its sitemap, under exactly the rules `forOrigin` follows
+   * (null when out of step with a change for longer than `staleMs`, or a
+   * day old, or none yet), so a withdrawn record leaves the sitemap no later
+   * than its subjects leave the Subjects page. Undefined for a host that
+   * isn't a public site's.
+   */
+  shownFor(origin: string): readonly string[] | null | undefined {
+    const counts = this.forOrigin(origin);
+    if (counts === undefined || counts === null) return counts;
+    return this.byOrigin.get(origin)?.good?.shown ?? null;
   }
 
   /** What staff see of a site's counts; undefined unless it is one of the organization's public sites. */

@@ -211,6 +211,12 @@ export async function collectRelease(
         files.set(`${at}/${f}`, await readFile(join(base, f)));
       }
     }
+    // The public sites' bundled fonts, their licenses and FONTS.json (T-081b).
+    if (p === "api" && (await isDirectory(join(base, "fonts")))) {
+      for (const f of await walk(join(base, "fonts"), base, false)) {
+        files.set(`${at}/${f}`, await readFile(join(base, f)));
+      }
+    }
   };
   for (const p of SERVER_PACKAGES) {
     await workspace(p, `packages/${p}`);

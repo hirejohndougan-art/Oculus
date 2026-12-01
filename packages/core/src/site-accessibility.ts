@@ -1,0 +1,413 @@
+/**
+ * The accessibility check run when a site's design is published (T-083,
+ * D-027, D-162). It looks at the whole design as it will be live (menus,
+ * pages, header and footer, and the logo's text description) and reports
+ * findings of two kinds:
+ *
+ * - **serious**: the site would break WCAG 2.1 AA and publishing is
+ *   refused until it is fixed: an image (or the logo) whose text
+ *   description says nothing (a file name, a camera number, "image"), a
+ *   link whose label has no letter or digit for a screen reader to read;
+ * - **minor**: likely problems that can't be confirmed automatically; the
+ *   editor sees them and may publish anyway: vague link text ("click
+ *   here"), one label for two different links, a link to an address that
+ *   can't work for visitors or isn't secure, a skipped heading level, a
+ *   heading with nothing to read, a caption that repeats the description,
+ *   long text in capitals, two pages with the same title.
+ *
+ * What the stored parts' own checks already guarantee is not repeated
+ * here: colour contrast (checked whenever a theme or a site's colours are
+ * saved or published, D-135), a description on every image and the logo
+ * (required), a label on every link (required), and 44 × 44 px targets
+ * (the public stylesheet's job, not anything an editor types).
+ *
+ * Pure and total: never throws, never reads anything but its input.
+ */
+import type { SiteHeaderFooter } from "./site-header-footer.js";
+import type { MenuItem, MenuLink, SiteMenus } from "./site-menus.js";
+import type { PageBlock, SitePages } from "./site-pages.js";
+
+export type AccessibilitySeverity = "serious" | "minor";
+
+export interface AccessibilityFinding {
+  readonly severity: AccessibilitySeverity;
+  /** A stable code such as `image_description_unhelpful`. */
+  readonly code: string;
+  /** Where it is, with list positions, e.g. `["pages", 0, "blocks", 2, "description"]`. */
+  readonly path: readonly (string | number)[];
+  /**
+   * The same place named so it survives reordering where it can (a page
+   * by its ID), for confirming a warning: e.g. `pages/<id>/blocks/2`.
+   */
+  readonly key: string;
+  /** Plain English, naming the place. */
+  readonly message: string;
+}
+
+/** The design as it will be live. */
+export interface DesignForAccessibility {
+  readonly menus: SiteMenus;
+  readonly pages: SitePages;
+  readonly headerFooter: SiteHeaderFooter;
+  /** The live logo's text description, when the site has a logo. */
+  readonly logoDescription?: string;
+}
+
+/** Lower case, letters and digits only, single spaces. */
+function plain(text: string): string {
+  return text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+const READABLE = /[\p{L}\p{N}]/u;
+
+/** Descriptions that describe nothing. */
+const EMPTY_DESCRIPTIONS: ReadonlySet<string> = new Set([
+  "alt",
+  "alt text",
+  "alternative text",
+  "banner",
+  "blank",
+  "decorative",
+  "description",
+  "graphic",
+  "icon",
+  "image",
+  "image of",
+  "img",
+  "logo",
+  "n a",
+  "na",
+  "no description",
+  "none",
+  "photo",
+  "photo of",
+  "photograph",
+  "pic",
+  "picture",
+  "picture of",
+  "placeholder",
+  "scan",
+  "spacer",
+  "tbd",
+  "test",
+  "todo",
+  "untitled",
+]);
+
+const FILE_NAME = /^\S+\.(?:jpe?g|jpe|png|gif|webp|tiff?|heic|heif|bmp|svg|jp2|jpx|avif)$/iu;
+/** A camera's or scanner's own name for a file, and nothing else: `IMG_1234`, `PXL_20240101_120000`. */
+const CAMERA_NAME = /^(?:img|dsc|dscn|dscf|pxl|scan|screenshot)[\s_-]*\d[\d\s_-]*$/iu;
+
+/** Why a text description says nothing, or `undefined` when it may be fine. */
+function unhelpfulDescription(description: string): string | undefined {
+  const text = description.trim();
+  if (!READABLE.test(text)) return "has no words in it";
+  if (FILE_NAME.test(text) || CAMERA_NAME.test(text)) return "is a file name";
+  if (EMPTY_DESCRIPTIONS.has(plain(text))) return `only says "${text}"`;
+  return undefined;
+}
+
+/** Link text that says nothing about where it goes (WCAG 2.4.4). */
+const VAGUE_LABELS: ReadonlySet<string> = new Set([
+  "click",
+  "click here",
+  "continue",
+  "details",
+  "go",
+  "here",
+  "info",
+  "learn more",
+  "link",
+  "more",
+  "more info",
+  "more information",
+  "read more",
+  "see more",
+  "this",
+  "this link",
+]);
+
+const TEST_HOSTS = /(?:^|\.)(?:localhost|local|test|example|invalid|internal|lan|home\.arpa)$/u;
+const EXAMPLE_HOSTS = /(?:^|\.)example\.(?:com|net|org)$/u;
+
+/** Whether an IPv4 or IPv6 literal host can't be reached by visitors. */
+function privateAddress(host: string): boolean {
+  if (host.startsWith("[")) {
+    const v6 = host.slice(1, -1).toLowerCase();
+    return v6 === "::1" || v6 === "::" || /^f[cd]/u.test(v6) || /^fe[89ab]/u.test(v6);
+  }
+  const parts = host.split(".");
+  if (parts.length !== 4 || !parts.every((p) => /^\d{1,3}$/u.test(p))) return false;
+  const [a, b] = parts.map(Number) as [number, number];
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127)
+  );
+}
+
+/** A comparable form of where a link goes. */
+function destination(link: MenuLink): string {
+  switch (link.type) {
+    case "home":
+      return "home";
+    case "record":
+      return `record:${link.recordId.toLowerCase()}`;
+    case "page":
+      return `page:${link.pageId.toLowerCase()}`;
+    case "search":
+      return `search:${plain(link.query)}`;
+    case "url":
+      return `url:${link.url}`;
+  }
+}
+
+class Findings {
+  readonly list: AccessibilityFinding[] = [];
+
+  add(
+    severity: AccessibilitySeverity,
+    code: string,
+    path: readonly (string | number)[],
+    key: string,
+    message: string,
+  ): void {
+    this.list.push(Object.freeze({ severity, code, path: Object.freeze([...path]), key, message }));
+  }
+}
+
+/** Checks a list of links (a menu or a links block). */
+function checkLinks(
+  out: Findings,
+  items: readonly MenuItem[],
+  path: readonly (string | number)[],
+  key: string,
+  where: string,
+): void {
+  const seen = new Map<string, string>();
+  items.forEach((item, i) => {
+    const at = [...path, i];
+    const atKey = `${key}/${String(i)}`;
+    const name = `${where}, link ${String(i + 1)} ("${item.label}")`;
+    const label = plain(item.label);
+    if (!READABLE.test(item.label)) {
+      out.add(
+        "serious",
+        "link_no_name",
+        [...at, "label"],
+        atKey,
+        `${name}: the label has no letters or numbers, so a screen reader has nothing to say for it. Give it words that say where it goes.`,
+      );
+    } else if (VAGUE_LABELS.has(label)) {
+      out.add(
+        "minor",
+        "link_text_vague",
+        [...at, "label"],
+        atKey,
+        `${name}: the label doesn't say where the link goes, and people using screen readers often hear links out of context. Consider naming the place.`,
+      );
+    }
+    if (READABLE.test(item.label)) {
+      const to = destination(item.link);
+      const before = seen.get(label);
+      if (before === undefined) seen.set(label, to);
+      else if (before !== to) {
+        out.add(
+          "minor",
+          "link_labels_clash",
+          [...at, "label"],
+          atKey,
+          `${name}: another link here has the same label but goes somewhere else. Give each a label of its own.`,
+        );
+      }
+    }
+    if (item.link.type === "url") {
+      let url: URL | undefined;
+      try {
+        url = new URL(item.link.url);
+      } catch {
+        url = undefined;
+      }
+      const host = url?.hostname.toLowerCase().replace(/\.$/u, "") ?? "";
+      if (
+        url === undefined ||
+        host === "" ||
+        TEST_HOSTS.test(host) ||
+        EXAMPLE_HOSTS.test(host) ||
+        privateAddress(host)
+      ) {
+        out.add(
+          "minor",
+          "link_may_be_broken",
+          [...at, "link", "url"],
+          atKey,
+          `${name}: the address points at a test or private-network address, which visitors can't reach.`,
+        );
+      } else if (url.protocol === "http:") {
+        out.add(
+          "minor",
+          "link_not_secure",
+          [...at, "link", "url"],
+          atKey,
+          `${name}: the address starts with http:, not https:. Many browsers warn visitors before opening it; use the https: address if the site has one.`,
+        );
+      }
+    }
+  });
+}
+
+const CAPITALS_MIN_LETTERS = 20;
+
+/** Checks the blocks of a page, a header or a footer. */
+function checkBlocks(
+  out: Findings,
+  blocks: readonly PageBlock[],
+  path: readonly (string | number)[],
+  key: string,
+  where: string,
+  headingsFromTwo: boolean,
+): void {
+  let sawLevelTwo = false;
+  blocks.forEach((block, i) => {
+    const at = [...path, i];
+    const atKey = `${key}/${String(i)}`;
+    const name = `${where}, block ${String(i + 1)}`;
+    switch (block.type) {
+      case "heading": {
+        if (!READABLE.test(block.text)) {
+          out.add(
+            "minor",
+            "heading_not_descriptive",
+            [...at, "text"],
+            atKey,
+            `${name}: the heading has no letters or numbers, so it says nothing to people who move through the page by headings.`,
+          );
+        }
+        if (block.level === 2) sawLevelTwo = true;
+        else if (headingsFromTwo && !sawLevelTwo) {
+          out.add(
+            "minor",
+            "heading_skipped",
+            [...at, "level"],
+            atKey,
+            `${name}: a smaller heading comes before any main heading on the page, so the page's outline skips a level. Make it a main heading, or put one before it.`,
+          );
+          sawLevelTwo = true;
+        }
+        return;
+      }
+      case "text": {
+        block.paragraphs.forEach((paragraph, p) => {
+          const letters = paragraph.match(/\p{L}/gu) ?? [];
+          if (
+            letters.length >= CAPITALS_MIN_LETTERS &&
+            paragraph === paragraph.toUpperCase() &&
+            paragraph !== paragraph.toLowerCase()
+          ) {
+            out.add(
+              "minor",
+              "text_all_capitals",
+              [...at, "paragraphs", p],
+              `${atKey}/${String(p)}`,
+              `${name}, paragraph ${String(p + 1)}: long text in capitals is harder to read, and some screen readers spell it out letter by letter.`,
+            );
+          }
+        });
+        return;
+      }
+      case "image": {
+        const why = unhelpfulDescription(block.description);
+        if (why !== undefined) {
+          out.add(
+            "serious",
+            "image_description_unhelpful",
+            [...at, "description"],
+            atKey,
+            `${name}: the image's text description ${why}. Say what the picture shows for people who can't see it.`,
+          );
+        } else if (
+          block.caption !== undefined &&
+          plain(block.caption) !== "" &&
+          plain(block.caption) === plain(block.description)
+        ) {
+          out.add(
+            "minor",
+            "image_caption_repeats",
+            [...at, "caption"],
+            atKey,
+            `${name}: the caption repeats the text description, so screen readers read it twice. Let the description say what the picture shows and the caption add to it.`,
+          );
+        }
+        return;
+      }
+      case "links":
+        checkLinks(out, block.items, [...at, "items"], atKey, name);
+        return;
+    }
+  });
+}
+
+/**
+ * Checks the design as it will be live. Serious findings come first, in
+ * the order of the design; both kinds are frozen.
+ */
+export function checkDesignAccessibility(
+  design: DesignForAccessibility,
+): readonly AccessibilityFinding[] {
+  const out = new Findings();
+  if (design.logoDescription !== undefined) {
+    const why = unhelpfulDescription(design.logoDescription);
+    if (why !== undefined) {
+      out.add(
+        "serious",
+        "image_description_unhelpful",
+        ["logo", "description"],
+        "logo",
+        `The logo's text description ${why}. Give the name it shows (usually the organization's or the site's name).`,
+      );
+    }
+  }
+  const menuNames = { main: "Main menu", footer: "Footer menu" } as const;
+  for (const name of ["main", "footer"] as const) {
+    checkLinks(out, design.menus[name], ["menus", name], `menus/${name}`, menuNames[name]);
+  }
+  const titles = new Map<string, string>();
+  design.pages.pages.forEach((page, i) => {
+    const where = `Page "${page.title}"`;
+    const title = plain(page.title);
+    const before = titles.get(title);
+    if (before === undefined) titles.set(title, page.id);
+    else {
+      out.add(
+        "minor",
+        "page_title_duplicate",
+        ["pages", i, "title"],
+        `pages/${page.id}/title`,
+        `${where} (${page.address}): another page has the same title. Each page's title is the first thing a screen reader says and what a browser tab shows; give it one of its own.`,
+      );
+    }
+    checkBlocks(out, page.blocks, ["pages", i, "blocks"], `pages/${page.id}/blocks`, where, true);
+  });
+  const hfNames = { header: "Header", footer: "Footer" } as const;
+  for (const part of ["header", "footer"] as const) {
+    checkBlocks(
+      out,
+      design.headerFooter[part].blocks,
+      ["headerFooter", part, "blocks"],
+      `headerFooter/${part}/blocks`,
+      hfNames[part],
+      false,
+    );
+  }
+  const serious = out.list.filter((f) => f.severity === "serious");
+  const minor = out.list.filter((f) => f.severity === "minor");
+  return Object.freeze([...serious, ...minor]);
+}

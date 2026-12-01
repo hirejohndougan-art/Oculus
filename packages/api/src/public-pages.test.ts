@@ -1,0 +1,342 @@
+// The public sites' look and layout (T-080a, D-147): the default look
+// passes D-132's contrast check; a stored theme is drawn only when core
+// still accepts it and its colours pass; the stylesheet holds checked
+// values only; the layout escapes the site's name and the logo's text.
+// Every name is invented.
+import { describe, expect, it } from "vitest";
+import { contrastReport, starterTheme, THEME_COLOR_ROLES } from "@oculus/core";
+import type { PublicSiteLook } from "@oculus/db";
+import { html } from "./pages.js";
+import { FONT_FILE_NAMES } from "./public-fonts.js";
+import {
+  DEFAULT_LOOK,
+  itemPage,
+  layout,
+  lookOf,
+  notFoundPage,
+  siteCss,
+  type Look,
+} from "./public-pages.js";
+
+/** A plain, high-contrast palette (the default look before T-081c). */
+const BASE_COLORS = {
+  page: "#ffffff",
+  surface: "#f6f6f4",
+  text: "#1b1b1b",
+  heading: "#111111",
+  muted: "#555555",
+  accent: "#1f4e79",
+  onAccent: "#ffffff",
+  highlight: "#8a3b00",
+  link: "#1f4e79",
+  border: "#c8c8c4",
+  inputBorder: "#6b6b6b",
+  inputBackground: "#ffffff",
+  headerBackground: "#1f2a36",
+  headerText: "#ffffff",
+  headerTitle: "#ffffff",
+  footerBackground: "#eeeeea",
+  footerText: "#1b1b1b",
+  placeholderBackground: "#e4e4df",
+  placeholderText: "#333333",
+};
+
+const theme = {
+  format: "oculus-theme",
+  formatVersion: 1,
+  key: "invented-harbour",
+  name: "Invented Harbour",
+  version: "1.0.0",
+  license: "MIT",
+  colors: { ...BASE_COLORS, accent: "#003a70", link: "#003a70" },
+  fonts: { heading: "roboto", body: "open-sans", mono: "system-mono" },
+  text: { baseSize: 17, headingWeight: 600, headingCase: "uppercase", navigationCase: "none" },
+  shape: { corner: 6, borderWidth: 2, shadow: "soft", spacing: "roomy" },
+  header: { style: "centered", rule: "thick" },
+  footer: { rule: "double" },
+  layouts: {
+    item: "side",
+    collection: "list",
+    findingAid: "tree",
+    search: "list",
+    entity: "side",
+    notFound: "standard",
+    restricted: "standard",
+    password: "standard",
+  },
+};
+
+const stored = (extra: Partial<PublicSiteLook> = {}): PublicSiteLook => ({
+  siteName: "Invented <Harbour> & Society",
+  theme: null,
+  adjustments: null,
+  logo: null,
+  ...extra,
+});
+
+describe("the dated notice (T-088b, D-168)", () => {
+  const withNotice = stored({
+    headerFooter: {
+      header: { blocks: [] },
+      footer: { blocks: [] },
+      notice: {
+        text: "Closed <early>",
+        startsAt: "2026-12-24T06:00:00.000Z",
+        endsAt: "2026-12-25T06:00:00.000Z",
+      },
+    },
+  });
+  const start = Date.parse("2026-12-24T06:00:00.000Z");
+  const end = Date.parse("2026-12-25T06:00:00.000Z");
+
+  it("is in the look only while it runs, by the clock given", () => {
+    expect(lookOf(withNotice, false, start - 1).notice).toBeUndefined();
+    expect(lookOf(withNotice, false, start).notice).toBe("Closed <early>");
+    expect(lookOf(withNotice, false, end - 1).notice).toBe("Closed <early>");
+    expect(lookOf(withNotice, false, end).notice).toBeUndefined();
+  });
+
+  it("is drawn as text above the banner, and not at all when there is none", () => {
+    const page = String(
+      layout(lookOf(withNotice, false, start), { title: "Home", main: html`<p>Hi</p>` }),
+    );
+    expect(page).toContain("<p>Closed &lt;early&gt;</p>");
+    expect(page.indexOf("site-notice")).toBeLessThan(page.indexOf('role="banner"'));
+    const none = String(layout(lookOf(stored(), false, start), { title: "Home", main: html`` }));
+    expect(none).not.toContain("site-notice");
+  });
+
+  it("is never drawn from a stored document core refuses", () => {
+    const bad = stored({
+      headerFooter: {
+        notice: { text: "Closed", startsAt: "2026-12-24T06:00Z", endsAt: "soon" },
+      },
+    });
+    expect(lookOf(bad, false, start).notice).toBeUndefined();
+  });
+});
+
+describe("the look", () => {
+  it("defaults to Reading Room, which passes the contrast check (T-081c)", () => {
+    expect(DEFAULT_LOOK.colors).toEqual(starterTheme("reading-room")?.colors);
+    expect(contrastReport(DEFAULT_LOOK.colors).problems).toEqual([]);
+    expect(Object.keys(DEFAULT_LOOK.colors).sort()).toEqual([...THEME_COLOR_ROLES].sort());
+  });
+
+  it("draws a stored theme core accepts, with the site's adjustments", () => {
+    const look = lookOf(stored({ theme, adjustments: { colors: { link: "#00376b" } } }), false);
+    expect(look.colors.accent).toBe("#003a70");
+    expect(look.colors.link).toBe("#00376b");
+    expect(look.fonts.body).toBe("open-sans");
+    expect(look.text.headingCase).toBe("uppercase");
+  });
+
+  it("falls back to the default for a theme core refuses or colours that fail", () => {
+    for (const bad of [
+      { ...theme, colors: { ...theme.colors, text: "red" } },
+      { ...theme, extra: "unknown key" },
+      "not a theme",
+    ]) {
+      expect(lookOf(stored({ theme: bad, adjustments: {} }), false).colors).toEqual(
+        DEFAULT_LOOK.colors,
+      );
+    }
+    // Adjustments that would fail the contrast check.
+    const failing = lookOf(stored({ theme, adjustments: { colors: { text: "#ffffff" } } }), false);
+    expect(failing.colors).toEqual(DEFAULT_LOOK.colors);
+  });
+
+  it("shows the logo only when it may be shown", () => {
+    const logo = {
+      sha256: "a".repeat(64),
+      size: 10,
+      mediaType: "image/png",
+      width: 300,
+      height: 100,
+      description: 'A "lighthouse" <logo>',
+      version: 2,
+      scan: undefined,
+    };
+    expect(lookOf(stored({ logo }), false).logo).toBeUndefined();
+    expect(lookOf(stored({ logo }), true).logo).toEqual({
+      description: 'A "lighthouse" <logo>',
+      width: 300,
+      height: 100,
+      version: 2,
+    });
+  });
+});
+
+describe("the stylesheet", () => {
+  it("holds only checked colours, sizes and font stacks", () => {
+    const css = siteCss(lookOf(stored({ theme, adjustments: {} }), false));
+    expect(css).toContain("background:#ffffff");
+    expect(css).toContain("html{font-size:17px}");
+    expect(css).toContain("text-transform:uppercase");
+    expect(css).not.toMatch(/@import|expression|javascript/i);
+    // The only URLs are the bundled fonts' own files on the site (T-081b).
+    for (const match of css.matchAll(/url\(([^)]*)\)/g)) {
+      expect(match[1]).toMatch(/^"\/site\/fonts\/[a-z-]+-latin-(400|600|700)-normal\.woff2"$/);
+      expect(FONT_FILE_NAMES).toContain(match[1]?.slice('"/site/fonts/'.length, -1));
+    }
+    // Every colour in it is #rrggbb.
+    for (const match of css.matchAll(/#[0-9a-zA-Z]+/g)) {
+      if (match[0] !== "#main") expect(match[0]).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+
+  it("declares the bundled fonts the look uses, once each, and none for system fonts (T-081b)", () => {
+    const fonts = (heading: string, body: string, mono: string) =>
+      siteCss({ ...lookOf(stored(), false), fonts: { heading, body, mono } } as Look);
+    const css = fonts("lora", "lora", "ibm-plex-mono");
+    expect(css.match(/@font-face\{font-family:"Lora"/g)).toHaveLength(3);
+    expect(css.match(/@font-face\{font-family:"IBM Plex Mono"/g)).toHaveLength(3);
+    expect(css).toContain("font-display:swap");
+    expect(css).toContain("h1,h2,h3{color:");
+    expect(css).toContain('font-family:"Lora", Georgia, "Times New Roman", serif');
+    expect(css).toContain('code,pre{font-family:"IBM Plex Mono", ui-monospace');
+    expect(css).not.toContain("Roboto");
+    const system = fonts("system-serif", "system-sans", "system-mono");
+    expect(system).not.toContain("@font-face");
+    expect(system).not.toContain("url(");
+    // Atkinson Hyperlegible has no 600.
+    const atkinson = fonts("atkinson-hyperlegible", "system-sans", "system-mono");
+    expect(atkinson).toContain("atkinson-hyperlegible-latin-400-normal.woff2");
+    expect(atkinson).toContain("atkinson-hyperlegible-latin-700-normal.woff2");
+    expect(atkinson).not.toContain("atkinson-hyperlegible-latin-600");
+  });
+
+  it("refuses to write a value that isn't checked", () => {
+    const look = { ...lookOf(stored(), false), colors: { ...DEFAULT_LOOK.colors, page: "red;}" } };
+    expect(() => siteCss(look)).toThrow();
+  });
+
+  it("takes no name from outside its lists, and no font or weight it hasn't checked", () => {
+    const base = lookOf(stored(), false);
+    // A name every object has (`constructor`) finds no spacing or rule: the default, never code.
+    const odd = siteCss({
+      ...base,
+      shape: { ...base.shape, spacing: "constructor" as never },
+      header: { ...base.header, rule: "toString" as never },
+      footer: { rule: "__proto__" as never },
+    });
+    expect(odd).not.toMatch(/function|native code|\[object/);
+    expect(odd).toContain("border-bottom:none ");
+    expect(odd).toContain("border-top:none ");
+    expect(() =>
+      siteCss({ ...base, fonts: { ...base.fonts, body: "constructor" as never } }),
+    ).toThrow(/not a font/);
+    expect(() =>
+      siteCss({ ...base, fonts: { ...base.fonts, heading: "x;}body{display:none" as never } }),
+    ).toThrow(/not a font/);
+    for (const headingWeight of ["700;}*{display:none", 1000, 650.5] as never[]) {
+      expect(() => siteCss({ ...base, text: { ...base.text, headingWeight } })).toThrow(
+        /not a weight/,
+      );
+    }
+  });
+});
+
+describe("the layout", () => {
+  it("escapes the site's name and the logo's text, with landmarks and a skip link", () => {
+    const look = lookOf(
+      stored({
+        logo: {
+          sha256: "a".repeat(64),
+          size: 10,
+          mediaType: "image/png",
+          width: 300,
+          height: 100,
+          description: '"><script>alert(1)</script>',
+          version: 1,
+          scan: undefined,
+        },
+      }),
+      true,
+    );
+    const page = layout(look, { title: "Page <one>", main: html`<p>Hello</p>` }).toString();
+    expect(page.startsWith("<!doctype html>")).toBe(true);
+    expect(page).toContain("Invented &lt;Harbour&gt; &amp; Society");
+    expect(page).toContain('alt="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"');
+    expect(page).not.toContain("<script");
+    expect(page).toContain('<a class="skip" href="#main">');
+    expect(page).toContain('<main id="main"');
+    expect(page).toContain('role="banner"');
+    expect(page).toContain('role="contentinfo"');
+    expect(page).toContain("<title>Page &lt;one&gt; · ");
+  });
+
+  it("writes the same page-not-found page every time", () => {
+    const look = lookOf(stored(), false);
+    const a = notFoundPage(look);
+    const b = notFoundPage(look);
+    expect(a.status).toBe(404);
+    expect(a.body).toBe(b.body);
+    expect(a.body).toContain("<h1>Page not found</h1>");
+  });
+});
+
+describe("the item page (T-080b)", () => {
+  const view = {
+    id: "https://archive.example.org/records/r",
+    recordId: "00000000-0000-4000-8000-000000000001",
+    dublinCore: {
+      title: ["An invented quilt"],
+      description: ["Pieced <cotton> & wool."],
+      relation: ["javascript:alert(1)", "https://example.org/related"],
+    },
+    files: [],
+  };
+
+  it("links only http(s) values, escapes the rest, and says where a shared item comes from", () => {
+    const page = itemPage(lookOf(stored(), false), {
+      ...view,
+      sharedFrom: { site: "Invented <Library>", organization: "Invented Org" },
+    }).body;
+    expect(page).toContain("Pieced &lt;cotton&gt; &amp; wool.");
+    expect(page).toContain('<a href="https://example.org/related">');
+    expect(page).not.toContain('href="javascript:');
+    expect(page).toContain("javascript:alert(1)");
+    expect(page).toContain("Shared from Invented &lt;Library&gt;, Invented Org");
+    expect(page).not.toContain("IIIF manifest");
+    expect(page).toContain('class="item layout-side"');
+  });
+
+  it("follows the theme's item layout", () => {
+    const look = lookOf(
+      stored({
+        theme: { ...theme, layouts: { ...theme.layouts, item: "stack" } },
+        adjustments: {},
+      }),
+      false,
+    );
+    expect(itemPage(look, view).body).toContain('class="item layout-stack"');
+  });
+});
+
+describe("a site's own pages and menus (T-084d3)", () => {
+  it("reads a request's address as pages store theirs, or not at all", async () => {
+    const { addressOf } = await import("./public-pages.js");
+    expect(addressOf("/About/?x=1")).toBe("/about");
+    expect(addressOf("/visit/hours#top")).toBe("/visit/hours");
+    expect(addressOf("/records/abc")).toBeUndefined();
+    expect(addressOf("/")).toBeUndefined();
+    expect(addressOf("/%E0%A4%A")).toBeUndefined();
+    expect(addressOf("/caf%C3%A9")).toBeUndefined();
+    expect(addressOf(undefined)).toBeUndefined();
+  });
+
+  it("draws a link only where it may go", async () => {
+    const { hrefOf } = await import("./public-pages.js");
+    const id = "3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c";
+    expect(hrefOf({ type: "record", recordId: id }, new Set(), {})).toBeUndefined();
+    expect(hrefOf({ type: "record", recordId: id }, new Set([id]), {})).toBe(`/records/${id}`);
+    expect(hrefOf({ type: "page", pageId: id }, new Set(), {})).toBeUndefined();
+    expect(hrefOf({ type: "page", pageId: id }, new Set(), { [id]: "/about" })).toBe("/about");
+    // A stored address that isn't one is never drawn.
+    expect(
+      hrefOf({ type: "page", pageId: id }, new Set(), { [id]: "javascript:x" }),
+    ).toBeUndefined();
+    expect(hrefOf({ type: "page", pageId: "toString" }, new Set(), {})).toBeUndefined();
+  });
+});

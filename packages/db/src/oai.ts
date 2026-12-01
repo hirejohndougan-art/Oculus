@@ -170,14 +170,26 @@ async function listIn(
  * whose fingerprint changed or that comes back, gets the time now; a stored
  * record not in `shown` is marked deleted, with the time now. One statement,
  * so the time is the write's own. Returns how many rows moved.
+ *
+ * `restamp` (S-105): shown records that get the time now whatever their
+ * fingerprint. The OAI-PMH lists stepped past them while they were too slow
+ * to read, and they read again since, so a harvester asking with `from`
+ * must meet them. One not in `shown` is left to the rules above.
  */
 export async function writeOaiStamps(
   db: Database,
   organizationId: string,
   siteId: string,
   shown: ReadonlyMap<string, string>,
+  restamp: readonly string[] = [],
 ): Promise<number> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  if (restamp.length > MAX_OAI_RESTAMPS) bad();
+  const again: string[] = [];
+  for (const id of restamp) {
+    if (!isRecordId(id)) bad();
+    again.push(id);
+  }
   const ids: string[] = [];
   const prints: string[] = [];
   for (const [id, print] of shown) {
@@ -195,9 +207,12 @@ export async function writeOaiStamps(
     await tx.execute(
       sql`SELECT pg_catalog.pg_advisory_xact_lock(hashtextextended(${`oai:${siteId}`}, 0))`,
     );
-    return writeIn(tx, organizationId, siteId, ids, prints);
+    return writeIn(tx, organizationId, siteId, ids, prints, again);
   });
 }
+
+/** The most records one `writeOaiStamps` call restamps (S-105). */
+export const MAX_OAI_RESTAMPS = 1_000;
 
 async function writeIn(
   tx: Queryable,
@@ -205,6 +220,7 @@ async function writeIn(
   siteId: string,
   ids: readonly string[],
   prints: readonly string[],
+  restamp: readonly string[],
 ): Promise<number> {
   const [row] = await tx.rows<{ moved: string }>(sql`
     -- Never earlier than the site's latest datestamp, so a clock stepping
@@ -226,6 +242,7 @@ async function writeIn(
       ON CONFLICT (organization_id, site_id, record_id) DO UPDATE
         SET stamp = EXCLUDED.stamp, fingerprint = EXCLUDED.fingerprint, deleted = false
         WHERE d.fingerprint <> EXCLUDED.fingerprint OR d.deleted
+           OR d.record_id = ANY(${restamp}::uuid[])
       RETURNING 1
     ),
     gone AS (
@@ -285,4 +302,45 @@ export async function oaiRepository(
     WHERE s.organization_id = ${organizationId}::uuid AND s.id = ${siteId}::uuid`),
   );
   return row === undefined ? undefined : { name: row.name, earliest: row.earliest };
+}
+
+/** A record a site shows, for its browse page (T-080d1): its ID and when its public output last changed. */
+export interface ShownRecord {
+  readonly id: string;
+  /** `YYYY-MM-DDTHH:MM:SS.mmmZ`. */
+  readonly stamp: string;
+}
+
+/**
+ * Up to `limit` (1 to 100) records the site shows now, as the background
+ * pass last stamped them (S-041), newest change first (ties by ID
+ * descending), after `before` in that order. Only rows not marked deleted:
+ * every ID listed is one whose public output the site showed, so a paging
+ * point built from them names nothing that was never public. The caller
+ * still reads each one through the public reader before showing it.
+ */
+export async function listShownOnSite(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  options: { readonly before?: ShownRecord; readonly limit: number },
+): Promise<ShownRecord[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  const { before, limit } = options;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) bad();
+  if (before !== undefined && (!isRecordId(before.id) || !isStamp(before.stamp))) bad();
+  const rows = await db.rows<{ id: string; stamp: string }>(sql`
+    SELECT d.record_id::text AS id,
+           to_char(d.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS stamp
+    FROM public.oai_datestamps d
+    WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+      AND NOT d.deleted
+      ${
+        before === undefined
+          ? sql``
+          : sql`AND (d.stamp, d.record_id) < (${before.stamp}::timestamptz, ${before.id}::uuid)`
+      }
+    ORDER BY d.stamp DESC, d.record_id DESC
+    LIMIT ${limit}`);
+  return rows.map((row) => Object.freeze({ id: row.id, stamp: row.stamp }));
 }

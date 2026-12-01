@@ -75,8 +75,18 @@ export const VIEW_LIMITS: ImageLimits = Object.freeze({ maxPixels: 100_000_000, 
 export const THUMBNAIL_BOXES = Object.freeze({ small: 160, medium: 480 });
 export type ThumbnailSize = keyof typeof THUMBNAIL_BOXES;
 
-/** JPEG quality of the thumbnails (jpeg-js, 1 to 100). */
-const QUALITY = 80;
+/** JPEG quality of the thumbnails and IIIF renderings (jpeg-js, 1 to 100). */
+export const QUALITY = 80;
+
+/**
+ * The version of how renderings are made (S-079b): part of every IIIF
+ * cache key and of every cached thumbnail's name (`<sha256>.r1q80.jpg`),
+ * so a change to the encoder, its quality or the scaling is never served
+ * from renderings made the old way. Raise the `r` number with any change
+ * to how pixels are made; the quality follows `QUALITY` on its own. Only
+ * letters and digits, as it is part of a file name.
+ */
+export const RENDERING_VERSION = `r1q${String(QUALITY)}`;
 
 interface Rgba {
   readonly width: number;

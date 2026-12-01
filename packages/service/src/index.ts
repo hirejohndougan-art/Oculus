@@ -3,7 +3,7 @@
  * (T-032, D-067), checking who may do what in the same transaction (T-041,
  * D-072). No HTTP here; `packages/api` wraps it (T-042).
  */
-export { createService, MAX_VERSION_PAGE } from "./service.js";
+export { createService, MAX_VERSION_PAGE, PENDING_PAGE } from "./service.js";
 export type {
   RecordService,
   ServiceContext,
@@ -11,6 +11,7 @@ export type {
   ServiceResult,
   ServiceRefusal,
   SavedRecord,
+  PendingChangePage,
   DroppedNumber,
   CreateOptions,
   UpdateOptions,
@@ -67,7 +68,7 @@ export type {
   StoreMarker,
 } from "./file-store.js";
 export { MAX_THUMBNAIL_SOURCE_BYTES, VIEW_HEADER_BYTES } from "./files.js";
-export { shownScanState } from "./files.js";
+export { scanStalled, shownScanState } from "./files.js";
 export {
   CLAMD_DEFAULT_STREAM_MAX_BYTES,
   DEFAULT_CHUNK_BYTES,
@@ -110,7 +111,12 @@ export type {
   AttachCheck,
   AttachOptions,
   AttachedFile,
+  DecidedFileHold,
+  FileHold,
   FileOperations,
+  ListedFileHold,
+  RemovedFile,
+  WaitingFileHold,
   FileScanState,
   FileScanStatus,
   QuarantineRelease,
@@ -143,11 +149,20 @@ export type { IncomingShare, ShareOperations, ShareSummary } from "./shares.js";
 export type {
   AccessionOperations,
   AccessionPage,
+  DonorList,
+  DonorListEntry,
   AccessionView,
   DonorContactView,
   SavedAccession,
 } from "./accessions.js";
 export type { RecordStorage, StorageOperations, StorageView } from "./storage.js";
+export { MAX_ROLE_HOLDINGS } from "./custom-roles.js";
+export type {
+  CustomRoleOperations,
+  CustomRoleView,
+  DeletedCustomRole,
+  SavedCustomRole,
+} from "./custom-roles.js";
 // T-034f (D-123): the access-holds pass.
 export {
   ACCESS_HOLDS_ACTOR,
@@ -156,7 +171,17 @@ export {
   applyAccessHolds,
 } from "./access-holds.js";
 export type { AccessHoldsOptions, AccessHoldsReport } from "./access-holds.js";
-export type { InstalledTheme, SiteThemeView, ThemeOperations } from "./themes.js";
+export type {
+  FieldDisplayDraftView,
+  FieldDisplayField,
+  FieldDisplayTemplate,
+  InstalledTheme,
+  SiteDesignDraft,
+  SiteFieldDisplayView,
+  SiteThemeView,
+  ThemeDraftView,
+  ThemeOperations,
+} from "./themes.js";
 export type {
   EadImportOperations,
   EadImportInput,
@@ -179,3 +204,7 @@ export { blankDeedPdf } from "./deed-pdf.js";
 export type { DeedPdf, DeedPdfValues } from "./deed-pdf.js";
 export type { SiteLogoContent, SiteLogoOperations, SiteLogoView } from "./site-logos.js";
 export type { EadImportOriginal } from "./ead-import.js";
+export type { SitePublicAccessOperations } from "./site-public-access.js";
+export type { SiteMediaContent, SiteMediaOperations, SiteMediaView } from "./site-media.js";
+export type { SiteRedirectOperations, SiteRedirectPage } from "./site-redirects.js";
+export type { SiteSearchOperations, SiteSearchView } from "./site-search.js";

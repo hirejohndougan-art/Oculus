@@ -27,7 +27,9 @@
  *   the cleanup never runs. Use refreshes `last_seen_at`.
  * - **One organization** per session (D-019). `switchOrganization` makes a
  *   new session for the other organization (same sign-in, same end) and
- *   ends the old one.
+ *   ends the old one. That also stops the person's own downloads and
+ *   uploads still running under the old session (S-060b), which is wanted
+ *   (S-094b, D-186): a transfer belongs to the session that started it.
  * - **Ending sessions can't race making them** (review B1). Making or
  *   copying a session (`beginSession`'s insert, promotion, switching) holds
  *   the user row FOR SHARE; every path that ends a user's sessions
@@ -87,7 +89,7 @@ import {
   type SignInFailure,
   type VerifiedSignIn,
 } from "./accounts.js";
-import { isDatabaseFailure, type Database, type Queryable } from "./client.js";
+import { isDatabaseFailure, isDatabaseTimeout, type Database, type Queryable } from "./client.js";
 import { readSystemSettings } from "./permissions.js";
 import {
   readSecondStepProof,
@@ -309,7 +311,9 @@ export function failureFor(
     // The log's own failure changes nothing.
   }
   if (state?.startsWith("40") === true) return FAILURES.retry;
-  if (state === "57014" || state === "55P03") return FAILURES.timeout;
+  // A wait for a free pooled connection past the pool's limit (S-063) is
+  // load, like a statement or lock timeout, not an outage.
+  if (state === "57014" || state === "55P03" || isDatabaseTimeout(error)) return FAILURES.timeout;
   return FAILURES.database_unavailable;
 }
 
@@ -1280,6 +1284,8 @@ export interface CleanupResult {
   readonly secondStepThrottles: number;
   /** Alerts written for unexplained wrong codes an hour old (S-045), and for codes whose count never came (S-054d). */
   readonly secondStepAlerts: number;
+  /** Visitors' site unlocks that have ended (T-080f2): past 7 days, or the password changed. */
+  readonly visitorUnlocks: number;
 }
 
 /**
@@ -1379,7 +1385,16 @@ export async function runCleanup(db: Queryable): Promise<CleanupResult> {
     )
     DELETE FROM public.second_step_throttles t USING gone WHERE t.key = gone.key`);
   const passwordResets = await deleteOldPasswordResets(db);
+  // Visitors' site unlocks that have ended (T-080f2, D-152); lookups refuse them anyway.
+  const visitorUnlocks = await db.execute(sql`
+    DELETE FROM public.site_visitor_unlocks u
+    WHERE u.expires_at <= clock_timestamp()
+       OR NOT EXISTS (
+         SELECT 1 FROM public.site_passwords p
+         WHERE p.organization_id = u.organization_id AND p.site_id = u.site_id
+           AND p.password_hash IS NOT NULL AND p.version = u.password_version)`);
   return Object.freeze({
+    visitorUnlocks,
     sessions,
     signInThrottles,
     secondStepThrottles,

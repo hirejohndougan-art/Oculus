@@ -33,6 +33,7 @@ import {
 import type { FileStore } from "./file-store.js";
 import {
   imageDimensions,
+  RENDERING_VERSION,
   THUMBNAIL_HEADER_BYTES,
   THUMBNAIL_LIMITS,
   THUMBNAIL_TYPES,
@@ -100,9 +101,16 @@ export async function iiifInformation(
   return { ok: true, value: iiifImageInformation(id, size.value, IIIF_OUTPUT_LIMITS) };
 }
 
-/** The cache key of a rendering: 32 hex digits of its canonical form's SHA-256. */
+/**
+ * The cache key of a rendering: 32 hex digits of the SHA-256 of the
+ * rendering version and its canonical form (S-079b: a new encoder or quality
+ * never meets an old rendering).
+ */
 export function iiifCacheKey(canonical: string): string {
-  return createHash("sha256").update(canonical, "utf8").digest("hex").slice(0, 32);
+  return createHash("sha256")
+    .update(`${RENDERING_VERSION}\n${canonical}`, "utf8")
+    .digest("hex")
+    .slice(0, 32);
 }
 
 /** One rendering: its JPEG bytes and the request's canonical form (for a `Link` header). */
@@ -166,7 +174,9 @@ export async function iiifImage(
       problem: result.code === "refused" || result.code === "killed" ? "unrenderable" : "busy",
     };
   }
-  if (listed) {
+  // Kept only while the disk has room above the uploads' reserve (S-079b):
+  // a rendering is never worth an upload refused for space.
+  if (listed && !(await store.lowOnSpace(result.jpeg.length).catch(() => true))) {
     await store
       .writeIiifImage(source.organizationId, source.sha256, key, result.jpeg)
       .catch(() => undefined);

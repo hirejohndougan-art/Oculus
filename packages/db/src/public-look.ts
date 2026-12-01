@@ -1,0 +1,237 @@
+/**
+ * What a public site looks like, read through the public reader only
+ * (T-080a, D-147; migration 0150): its name, its theme and adjustments as
+ * stored (the caller checks them with core before drawing anything), and its
+ * logo with its public text and its content's scan result. Nothing
+ * staff-only.
+ */
+import {
+  isOrganizationId,
+  isRecordId,
+  isSha256Hex,
+  isSiteId,
+  type OrganizationId,
+  type SiteId,
+} from "@oculus/core";
+import type { Database } from "./client.js";
+import { SCAN_FAILURES, SCAN_STATES, type StoredScan } from "./file-scans.js";
+import { sql } from "./sql.js";
+import { MAX_PUBLIC_READ_TIME_LIMIT_MS, PUBLIC_READ_TIME_LIMIT_MS } from "./workflow.js";
+
+export interface PublicSiteLook {
+  readonly siteName: string;
+  /** The stored theme JSON, unchecked; `null` while the site has chosen none. */
+  readonly theme: unknown;
+  /** The site's stored adjustments, unchecked; `null` with no theme. */
+  readonly adjustments: unknown;
+  readonly logo: {
+    readonly sha256: string;
+    readonly size: number;
+    readonly mediaType: string;
+    readonly width: number;
+    readonly height: number;
+    readonly description: string;
+    readonly version: number;
+    /** The content's scan result (D-113); `undefined` when never scanned. */
+    readonly scan: StoredScan | undefined;
+  } | null;
+  /** The site's live menus as stored, unchecked (T-084d3, 0159); `null` before any. */
+  readonly menus?: unknown;
+  /** The site's live header and footer as stored, unchecked (T-084f, 0230); `null` before any. */
+  readonly headerFooter?: unknown;
+  /** Each live page's ID and address, as stored (for menu links to pages). */
+  readonly pageAddresses?: Readonly<Record<string, string>>;
+  /** Which records the menus link to are public on the site. */
+  readonly publicRecords?: readonly string[];
+  /** The site's search and sharing settings as stored, unchecked (T-088c2, 0234); `null` before any. */
+  readonly search?: unknown;
+}
+
+/** One of a site's own pages, for its public host (T-084d3, 0159). */
+export interface PublicSitePage {
+  /** The page as stored, unchecked (the caller checks it with core). */
+  readonly page: unknown;
+  readonly pageAddresses: Readonly<Record<string, string>>;
+  /** Which records the page uses are public on the site. */
+  readonly publicRecords: readonly string[];
+}
+
+function addressesOf(value: unknown): Readonly<Record<string, string>> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  const out: Record<string, string> = {};
+  for (const [id, address] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof address === "string") out[id] = address;
+  }
+  return Object.freeze(out);
+}
+
+function idsOf(value: unknown): readonly string[] {
+  return Object.freeze(
+    Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [],
+  );
+}
+
+function logoOf(value: unknown): PublicSiteLook["logo"] {
+  if (value === null || value === undefined) return null;
+  const v = value as Record<string, unknown>;
+  const { sha256, size, mediaType, width, height, description, version } = v;
+  const { scanState, scanFailure, scanQueued, rescanRequested, released } = v;
+  if (
+    !isSha256Hex(sha256) ||
+    typeof size !== "number" ||
+    typeof mediaType !== "string" ||
+    typeof width !== "number" ||
+    typeof height !== "number" ||
+    typeof description !== "string" ||
+    typeof version !== "number" ||
+    (scanState !== null && !(SCAN_STATES as readonly unknown[]).includes(scanState)) ||
+    (scanFailure !== null && !(SCAN_FAILURES as readonly unknown[]).includes(scanFailure))
+  ) {
+    throw new Error("A site's logo doesn't read as one.");
+  }
+  return Object.freeze({
+    sha256,
+    size,
+    mediaType,
+    width,
+    height,
+    description,
+    version,
+    scan:
+      scanState === null
+        ? undefined
+        : Object.freeze({
+            sha256,
+            state: scanState as StoredScan["state"],
+            failure: scanFailure as StoredScan["failure"],
+            signature: null,
+            attempts: 0,
+            scannedAt: null,
+            nextAttemptAt: scanQueued === true ? "queued" : null,
+            rescanRequested: rescanRequested === true,
+            // Released from quarantine and not found clean since (S-040a,
+            // 0142): anything but a plain "no" reads as released, so the
+            // logo isn't sent or shown.
+            released: released !== false,
+          }),
+  });
+}
+
+/** The site's look, or `undefined` for a site that isn't the organization's. */
+export async function readPublicSiteLook(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<PublicSiteLook | undefined> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) return undefined;
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS
+  ) {
+    throw new RangeError("Not a time limit.");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ look: Record<string, unknown> | null }>(sql`
+      SELECT public.public_site_look(${organizationId}::uuid, ${siteId}::uuid) AS look`);
+    const look = rows[0]?.look;
+    if (look === null || look === undefined) return undefined;
+    if (typeof look.siteName !== "string") throw new Error("A site's look doesn't read as one.");
+    // Its search and sharing settings (T-088c2, D-169), in the same snapshot.
+    const search = await tx.rows<{ search: unknown }>(sql`
+      SELECT public.public_site_search(${organizationId}::uuid, ${siteId}::uuid) AS search`);
+    return Object.freeze({
+      siteName: look.siteName,
+      theme: look.theme ?? null,
+      adjustments: look.adjustments ?? null,
+      logo: logoOf(look.logo),
+      menus: look.menus ?? null,
+      headerFooter: look.headerFooter ?? null,
+      pageAddresses: addressesOf(look.pageAddresses),
+      publicRecords: idsOf(look.publicRecords),
+      search: search[0]?.search ?? null,
+    });
+  });
+}
+
+/**
+ * The site's live page at `address` (as stored: lower case, no trailing
+ * slash), or `undefined` when there is none or the site isn't the
+ * organization's.
+ */
+export async function readPublicSitePage(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  address: string,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<PublicSitePage | undefined> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) return undefined;
+  if (address.length > 200) return undefined;
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS
+  ) {
+    throw new RangeError("Not a time limit.");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ found: Record<string, unknown> | null }>(sql`
+      SELECT public.public_site_page(${organizationId}::uuid, ${siteId}::uuid, ${address}) AS found`);
+    const found = rows[0]?.found;
+    if (found === null || found === undefined) return undefined;
+    return Object.freeze({
+      page: found.page,
+      pageAddresses: addressesOf(found.pageAddresses),
+      publicRecords: idsOf(found.publicRecords),
+    });
+  });
+}
+
+/** One image of a site's own media, as its public host sends and draws it (T-088e2, 0235). */
+export type PublicSiteMedia = NonNullable<PublicSiteLook["logo"]>;
+
+/**
+ * One image of the site's media (D-171), or `undefined` when the site has no
+ * such image (another site's included) or the ID isn't one.
+ */
+export async function readPublicSiteMedia(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  mediaId: string,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<PublicSiteMedia | undefined> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(mediaId)) {
+    return undefined;
+  }
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS
+  ) {
+    throw new RangeError("Not a time limit.");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ found: unknown }>(sql`
+      SELECT public.public_site_media(${organizationId}::uuid, ${siteId}::uuid,
+                                      ${mediaId}::uuid) AS found`);
+    return logoOf(rows[0]?.found ?? null) ?? undefined;
+  });
+}

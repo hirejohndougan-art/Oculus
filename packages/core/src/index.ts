@@ -634,8 +634,18 @@ export {
   checkNewSitePassword,
   siteThrottleKey,
   siteThrottleUserKey,
+  PUBLIC_ACCESS,
+  SITE_PUBLIC_THROTTLE,
+  VISITOR_THROTTLE,
+  VISITOR_UNLOCK_SECONDS,
+  hashVisitorToken,
+  isPublicAccess,
+  isVisitorToken,
+  newVisitorToken,
+  siteThrottlePublicKey,
+  visitorThrottleKey,
 } from "./site-passwords.js";
-export type { SitePasswordContext } from "./site-passwords.js";
+export type { PublicAccess, SitePasswordContext } from "./site-passwords.js";
 export type {
   ThrottleRule,
   ThrottleState,
@@ -690,6 +700,16 @@ export {
   ROLE_LABELS,
   ROLE_PERMISSIONS,
   WHOLE_CATALOG_ROLES,
+  CUSTOM_ROLE_PERMISSIONS,
+  CUSTOM_ROLE_KEY_RULE,
+  SENSITIVE_PERMISSIONS,
+  MAX_ROLE_LABEL,
+  MAX_ROLE_DESCRIPTION,
+  addedSensitive,
+  grantPermissions,
+  isCustomRoleKey,
+  isCustomRolePermission,
+  validateCustomRole,
   isBuiltInRole,
   isPermission,
   permits,
@@ -706,6 +726,8 @@ export type {
   RolePermission,
   Permission,
   BuiltInRole,
+  CustomRole,
+  CustomRolePermission,
   RoleGrant,
   Access,
   PermissionTarget,
@@ -806,6 +828,7 @@ export type {
   EadDate,
   EadExtent,
   EadLanguage,
+  EadDescriptionLanguage,
   EadContainer,
   EadLink,
   EadUnit,
@@ -946,3 +969,98 @@ export type {
   TypedSignature,
   SignedDeedContent,
 } from "./deed-submissions.js";
+export {
+  EMPTY_MENUS,
+  MAX_MENU_ITEMS,
+  MAX_MENU_LABEL,
+  MAX_MENU_SEARCH,
+  MAX_MENU_URL,
+  MENU_NAMES,
+  isMenuUrl,
+  menuPageIds,
+  menuRecordIds,
+  validateSiteMenus,
+} from "./site-menus.js";
+export type { MenuItem, MenuLink, MenuName, SiteMenus } from "./site-menus.js";
+export {
+  EMPTY_PAGES,
+  LEGAL_PAGES,
+  MAX_PAGE_ADDRESS,
+  MAX_PAGE_BLOCKS,
+  MAX_PAGE_TITLE,
+  MAX_PAGES,
+  PAGE_BLOCK_TYPES,
+  RESERVED_PAGE_SEGMENTS,
+  isPageAddress,
+  legalPageAt,
+  legalPagesAmong,
+  pageAt,
+  pageLinkIds,
+  pageMediaIds,
+  pageRecordIds,
+  validateSitePage,
+  validateSitePages,
+} from "./site-pages.js";
+export type {
+  LegalPage,
+  LegalPageKind,
+  PageBlock,
+  PageBlockType,
+  SitePage,
+  SitePages,
+} from "./site-pages.js";
+export {
+  STARTER_THEMES,
+  DEFAULT_STARTER_THEME_KEY,
+  FLOOR_STARTER_THEME_KEY,
+  starterTheme,
+  starterThemeFile,
+} from "./starter-themes.js";
+export {
+  EMPTY_HEADER_FOOTER,
+  HEADER_FOOTER_PARTS,
+  MAX_HEADER_FOOTER_BLOCKS,
+  headerFooterLinks,
+  MAX_NOTICE_TEXT,
+  noticeInstant,
+  noticeRunning,
+  validateSiteHeaderFooter,
+} from "./site-header-footer.js";
+export type {
+  HeaderFooterBlock,
+  HeaderFooterPart,
+  SiteHeaderFooter,
+  SiteNotice,
+} from "./site-header-footer.js";
+export { checkDesignAccessibility } from "./site-accessibility.js";
+export type {
+  AccessibilityFinding,
+  AccessibilitySeverity,
+  DesignForAccessibility,
+} from "./site-accessibility.js";
+export {
+  applicableFieldDisplay,
+  EMPTY_FIELD_DISPLAY,
+  fieldDisplayIssues,
+  hiddenFieldsFor,
+  MAX_FIELD_DISPLAY_TEMPLATES,
+  MAX_HIDDEN_FIELDS,
+  validateSiteFieldDisplay,
+  withoutHiddenFields,
+} from "./site-field-display.js";
+export type { SiteFieldDisplay } from "./site-field-display.js";
+export {
+  MAX_REDIRECT_PATH,
+  MAX_SITE_REDIRECTS,
+  redirectFromPath,
+  redirectTarget,
+  validateSiteRedirect,
+} from "./site-redirects.js";
+export type { SiteRedirect } from "./site-redirects.js";
+export {
+  validateSiteSearchSettings,
+  DEFAULT_SITE_SEARCH,
+  MAX_SITE_DESCRIPTION,
+  SITE_INDEXING,
+} from "./site-search.js";
+export type { SiteIndexing, SiteSearchSettings } from "./site-search.js";

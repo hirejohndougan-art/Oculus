@@ -10,6 +10,17 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../api";
+import { makeQueryClient } from "../App";
+import {
+  RECORD_ID,
+  TEMPLATES_REPLY,
+  TYPES_REPLY,
+  VERSIONS_REPLY,
+  recordReply,
+} from "../records/records.fixtures";
+import { forgetLists } from "../records/listMemory";
+import { LOCKS_ASKED_AGAIN_MS, SITE_LOCKS_KEY, asksForLocksAgain, unlockProblem } from "./SiteLock";
 import {
   ORG_A,
   ORG_B,
@@ -24,6 +35,7 @@ import {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  forgetLists();
 });
 
 const A1 = {
@@ -142,8 +154,20 @@ describe("a site with a password, in the frame", () => {
     await user.type(field, "copper meadow ferry 1887");
     await user.click(screen.getByRole("button", { name: "Open site" }));
     expect(await screen.findByText("That isn't this site's password.")).toBeTruthy();
+    // Said on the field itself, which has the focus again (S-099).
+    await waitFor(() => {
+      expect(field.getAttribute("aria-invalid")).toBe("true");
+    });
+    expect(document.activeElement).toBe(field);
+    const described = (field.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+    expect(described).toContain("That isn't this site's password.");
 
     await user.clear(field);
+    expect(field.getAttribute("aria-invalid")).not.toBe("true");
+    expect(screen.queryByText("That isn't this site's password.")).toBeNull();
     await user.type(field, PASSWORD);
     await user.click(screen.getByRole("button", { name: "Open site" }));
     expect(
@@ -169,6 +193,134 @@ describe("a site with a password, in the frame", () => {
     await user.type(await screen.findByLabelText("Site password"), PASSWORD);
     await user.click(screen.getByRole("button", { name: "Open site" }));
     expect(await screen.findByText(/Wait 40 seconds/)).toBeTruthy();
+  });
+
+  it("puts the password page in front of a site locked while someone works in it, and keeps what they typed (S-099)", async () => {
+    const record = `/api/records/${RECORD_ID}`;
+    let lockedNow = false;
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1, A2])],
+      "GET /api/site-locks": () => [200, { locked: lockedNow ? [SITE_1] : [] }],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: true }],
+      "GET /api/record-types": [200, TYPES_REPLY],
+      "GET /api/templates": [200, TEMPLATES_REPLY],
+      "GET /api/records?limit=25": [200, { records: [], next: null }],
+      [`GET ${record}`]: () => (lockedNow ? [404, { error: "not_found" }] : [200, recordReply()]),
+      [`GET ${record}/versions?limit=100`]: [200, VERSIONS_REPLY],
+      [`GET ${record}/shares`]: [200, { shares: [] }],
+      "POST /api/records/check": [200, { issues: [] }],
+      // A locked site answers like one the person has no role on.
+      [`PUT ${record}`]: () =>
+        lockedNow
+          ? [404, { error: "not_found" }]
+          : [200, { record: {}, version: 4, changed: true }],
+      [`POST /api/sites/${SITE_1}/unlock`]: () => {
+        lockedNow = false;
+        return [200, { session: { ...me([A1, A2]), csrfToken: NEW_CSRF } }];
+      },
+    });
+    const user = userEvent.setup();
+    const { router } = renderAt(`/sites/${SITE_1}/records/${RECORD_ID}`);
+    await screen.findByRole("heading", { level: 1, name: "An invented lantern" });
+    await user.type(screen.getByLabelText(/^Shelf/), "Typed before the lock");
+    // A system manager sets a password; the person's save is refused.
+    lockedNow = true;
+    const asked = sent.filter((s) => s.path === "/api/site-locks").length;
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(
+      await screen.findByRole(
+        "heading",
+        { level: 1, name: "Invented archive site has a password" },
+        { timeout: 4000 },
+      ),
+    ).toBeTruthy();
+    // Asked once more (after the quiet two seconds a refusal just before leaves).
+    expect(sent.filter((s) => s.path === "/api/site-locks").length).toBe(asked + 1);
+    // Not a use of the session: the person didn't ask it.
+    expect(
+      sent.filter((s) => s.path === "/api/site-locks").at(-1)?.headers["x-oculus-background"],
+    ).toBe("1");
+    expect(screen.getByText(/What you had open is kept, with anything you typed/)).toBeTruthy();
+    // The screens are out of reach behind the page, not gone.
+    expect(screen.queryByRole("heading", { level: 1, name: "An invented lantern" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /^Shelf/ })).toBeNull();
+    const kept = document.querySelector('[data-screens="kept"]');
+    expect(kept?.hasAttribute("hidden")).toBe(true);
+    expect(kept?.hasAttribute("inert")).toBe(true);
+
+    // Going elsewhere instead still asks about what was typed, in sight
+    // above the password page (the editor that asks is hidden).
+    await act(() => router.navigate(`/sites/${SITE_2}`));
+    const leave = await screen.findByRole("region", { name: "Leave without saving?" });
+    expect(kept?.contains(leave)).toBe(false);
+    await user.click(within(leave).getByRole("button", { name: "Stay on this record" }));
+    expect(router.state.location.pathname).toBe(`/sites/${SITE_1}/records/${RECORD_ID}`);
+
+    await user.type(screen.getByLabelText("Site password"), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Open site" }));
+    await screen.findByRole("heading", { level: 1, name: "An invented lantern" });
+    await waitFor(() => {
+      expect(screen.queryByLabelText("Site password")).toBeNull();
+    });
+    expect(screen.getByLabelText<HTMLInputElement>(/^Shelf/).value).toBe("Typed before the lock");
+    expect(document.querySelector('[data-screens="shown"]')).not.toBeNull();
+    // And the save goes through now.
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    const puts = sent.filter((s) => s.method === "PUT");
+    expect(puts.at(-1)?.body).toMatchObject({
+      record: { fields: { shelf: "Typed before the lock" } },
+    });
+  });
+
+  it("asks for the locks again after a refusal, but not for every refusal at once (S-099)", async () => {
+    let time = 10_000;
+    const client = makeQueryClient();
+    const invalidated = vi.fn(() => Promise.resolve([SITE_1]));
+    const due: (() => void)[] = [];
+    const waits: number[] = [];
+    const check = asksForLocksAgain(
+      client,
+      () => time,
+      (run, ms) => {
+        due.push(run);
+        waits.push(ms);
+      },
+      invalidated,
+    );
+    const refused = new ApiError(404, "not_found", {});
+    check(new ApiError(422, "invalid", {}), "/api/records/check");
+    check(new ApiError(500, "internal_error", {}), "/api/records");
+    check(new Error("not the server's answer"), "/api/records");
+    // Neither the locks question's own refusal nor a wrong password asks again.
+    check(new ApiError(403, "not_permitted", {}), "/api/site-locks");
+    check(new ApiError(403, "wrong_password", {}), `/api/sites/${SITE_1}/unlock`);
+    expect(invalidated).not.toHaveBeenCalled();
+    check(refused, "/api/records/x");
+    expect(invalidated).toHaveBeenCalledTimes(1);
+    // The answer goes where the frame reads it.
+    await Promise.resolve();
+    expect(client.getQueryData(SITE_LOCKS_KEY)).toEqual([SITE_1]);
+    // Refusals just after wait for the two seconds to pass, then ask once.
+    time += 500;
+    check(new ApiError(403, "not_permitted", {}), "/api/people");
+    check(refused, "/api/records/y");
+    expect(invalidated).toHaveBeenCalledTimes(1);
+    expect(waits).toEqual([LOCKS_ASKED_AGAIN_MS - 500]);
+    time += LOCKS_ASKED_AGAIN_MS - 500;
+    due.shift()?.();
+    expect(invalidated).toHaveBeenCalledTimes(2);
+    // Long after, the next refusal asks at once.
+    time += LOCKS_ASKED_AGAIN_MS;
+    check(refused, "/api/records/x");
+    expect(invalidated).toHaveBeenCalledTimes(3);
+    expect(due).toEqual([]);
+  });
+
+  it("says a site that has lost its password is opening, not that something went wrong (S-099)", () => {
+    expect(unlockProblem(new ApiError(409, "not_protected", {}))).toBe(
+      "This site has no password any more. Opening it…",
+    );
   });
 
   it("says to ask a system manager when the stored password can't be checked any more (S-091)", async () => {
@@ -348,6 +500,32 @@ describe("a site's password in System settings", () => {
     await screen.findByRole("button", { name: "Change password of Invented archive site" });
     await screen.findByRole("button", { name: "Set password of Invented second site" });
     expect(screen.queryByText(/Set it again/)).toBeNull();
+  });
+
+  it("says a password someone else removed meanwhile was gone already, not that something went wrong (S-099)", async () => {
+    let has = true;
+    fakeServer({
+      "GET /api/me": [200, admin],
+      [`GET /api/sites/${SITE_1}/password`]: () => [200, { protected: has, version: 3 }],
+      [`GET /api/sites/${SITE_2}/password`]: [200, { protected: false, version: 0 }],
+      [`DELETE /api/sites/${SITE_1}/password`]: () => {
+        has = false;
+        return [409, { error: "not_protected" }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sites");
+    await user.click(
+      await screen.findByRole("button", { name: "Remove the password of Invented archive site" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Remove password" }));
+    expect(await screen.findByText("This site had no password any more.")).toBeTruthy();
+    expect(screen.queryByText(/Something went wrong/)).toBeNull();
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Set password of Invented archive site" }),
+      ).toBeTruthy();
+    });
   });
 
   it("drops a change waiting for the confirmation when its own form is cancelled", async () => {

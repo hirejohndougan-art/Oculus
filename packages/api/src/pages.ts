@@ -1,0 +1,206 @@
+/**
+ * Server-built HTML pages (T-080a, D-147). D-058 refused HTML replies until
+ * server-built public pages had a decision of their own; this is the only
+ * way a handler sends one.
+ *
+ * - **Every value is escaped.** A page is written with the `html` tagged
+ *   template: each `${value}` is text (`&`, `<`, `>`, `"` and `'` escaped),
+ *   numbers are written as numbers, `null`, `undefined` and `false` as
+ *   nothing, arrays one after another, and only a `SafeHtml` that `html`
+ *   itself made goes in as markup. Anything else (an object, a function, a
+ *   symbol) throws, so no value can reach a page unescaped by mistake.
+ *   Attribute values must be quoted in the template (`"${value}"`).
+ * - **A page reply** (`pageReply`) is the only way out: the server sends
+ *   exactly `PAGE_SECURITY_HEADERS` with it (UTF-8 HTML, nosniff, no
+ *   Referer, `no-store`, and a Content-Security-Policy that runs **no
+ *   script at all** and loads styles, images and fonts from the page's own
+ *   origin only, never inline styles, never framed, forms posted only to the
+ *   same origin, no `<base>`), whatever the handler set. A page reply made
+ *   any other way (a copy, a look-alike) is refused like any other value.
+ */
+import { redirectTarget } from "@oculus/core";
+
+/** Makes a `SafeHtml`: this module's alone (set in the class's static block). */
+let make: (text: string) => SafeHtml;
+
+/** Markup made by `html`: only `html` can make one (nothing exported builds it from a string). */
+export class SafeHtml {
+  readonly #text: string;
+  private constructor(text: string) {
+    this.#text = text;
+  }
+  static {
+    make = (text) => new SafeHtml(text);
+  }
+  /** True only for objects really made here (a private-field check). */
+  static is(value: unknown): value is SafeHtml {
+    return typeof value === "object" && value !== null && #text in value;
+  }
+  toString(): string {
+    return this.#text;
+  }
+}
+
+const ESCAPES: Readonly<Record<string, string>> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+/** Text, escaped for HTML text and quoted attribute values. */
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
+}
+
+function piece(value: unknown): string {
+  if (value === null || value === undefined || value === false) return "";
+  if (typeof value === "string") return escapeHtml(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError("Only finite numbers go into a page.");
+    return String(value);
+  }
+  if (SafeHtml.is(value)) return value.toString();
+  if (Array.isArray(value)) return value.map(piece).join("");
+  throw new TypeError("Only text, numbers, html`` markup and lists of them go into a page.");
+}
+
+/** Markup with every interpolated value escaped (see the module header). */
+export function html(strings: TemplateStringsArray, ...values: readonly unknown[]): SafeHtml {
+  // Called as a tag only: a template's own strings are a frozen array with
+  // a frozen `raw` beside it, so text built at run time isn't taken as markup.
+  const given: unknown = strings;
+  const raw: unknown = (given as { raw?: unknown } | null)?.raw;
+  if (
+    !Array.isArray(given) ||
+    !Object.isFrozen(given) ||
+    !Array.isArray(raw) ||
+    !Object.isFrozen(raw) ||
+    given.length !== values.length + 1
+  ) {
+    throw new TypeError("html is a template tag: html`…`.");
+  }
+  let out = strings[0] ?? "";
+  for (const [i, value] of values.entries()) {
+    out += piece(value) + (strings[i + 1] ?? "");
+  }
+  return make(out);
+}
+
+/** Set on every page reply; handlers can't change them. */
+export const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
+  "content-type": "text/html; charset=utf-8",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "content-security-policy":
+    "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "cache-control": "no-store",
+  // A public host answers HTML or JSON by what the request accepts (D-147).
+  vary: "Accept",
+});
+
+/** A page: made only by `pageReply` or `redirectReply`, sent only by the server. */
+export interface PageReply {
+  readonly status: number;
+  readonly body: string;
+  /** The site page's ID when the page is one of the site's own (T-087a: the edit bar's Edit page). */
+  readonly editPageId?: string;
+  /** A redirect's target (`redirectReply`): a path on the same site, sent as `Location`. */
+  readonly location?: string;
+}
+
+/**
+ * Where the layout leaves room for the edit bar (T-087a, D-166). Values put
+ * into a page are escaped (`<` included), so only the layout's own markup
+ * can hold it; `pageBodyWith` replaces the first one when the page is sent.
+ */
+export const EDITOR_BAR_MARKER = "<!--oculus-editor-bar-->";
+
+/** The page's body as sent: the edit bar in the layout's place for it, or nothing there. */
+export function pageBodyWith(page: PageReply, bar?: SafeHtml): string {
+  if (!isPageReply(page)) throw new TypeError("Not a page reply.");
+  if (bar !== undefined && !SafeHtml.is(bar)) throw new TypeError("The bar is html`` markup.");
+  const at = page.body.indexOf(EDITOR_BAR_MARKER);
+  if (at < 0) return page.body;
+  return (
+    page.body.slice(0, at) +
+    (bar === undefined ? "" : bar.toString()) +
+    page.body.slice(at + EDITOR_BAR_MARKER.length)
+  );
+}
+
+const made = new WeakSet<object>();
+const PAGE_STATUSES: ReadonlySet<number> = new Set([200, 401, 403, 404]);
+
+/** Whether `value` is a reply `pageReply` made (a copy or a look-alike isn't). */
+export function isPageReply(value: unknown): value is PageReply {
+  return typeof value === "object" && value !== null && made.has(value);
+}
+
+/** A whole page (`<!doctype html>` first), with its status: 200, 401, 403 or 404. */
+export function pageReply(
+  status: 200 | 401 | 403 | 404,
+  page: SafeHtml,
+  options: { readonly editPageId?: string } = {},
+): PageReply {
+  if (!PAGE_STATUSES.has(status)) throw new TypeError("A page is a 200, 401, 403 or 404.");
+  if (!SafeHtml.is(page)) throw new TypeError("A page is html`` markup.");
+  const body = page.toString();
+  if (!body.startsWith("<!doctype html>"))
+    throw new TypeError("A page starts with <!doctype html>.");
+  const reply = Object.freeze(
+    options.editPageId === undefined
+      ? { status, body }
+      : { status, body, editPageId: options.editPageId },
+  );
+  made.add(reply);
+  return reply;
+}
+
+/**
+ * A permanent redirect to `location`, a path on the same site (T-088a,
+ * D-167): checked again here with core's `redirectTarget` (one `/` first,
+ * never `//` or `/\`, printable ASCII only), so nothing else can become a
+ * `Location` header. Its small body links to the target for anything that
+ * doesn't follow redirects.
+ */
+export function redirectReply(location: string): PageReply {
+  if (redirectTarget(location) !== location) {
+    throw new TypeError("A redirect goes to a path on the same site.");
+  }
+  const body = html`<!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <title>Moved</title>
+      </head>
+      <body>
+        <p>This page has moved to <a href="${location}">${location}</a>.</p>
+      </body>
+    </html>`.toString();
+  const reply = Object.freeze({ status: 301, body, location });
+  made.add(reply);
+  return reply;
+}
+
+/**
+ * Whether a request asks for a page rather than data: its `Accept` header
+ * names `text/html` (as every browser's navigation does) and doesn't prefer
+ * `application/json`. Requests with no `Accept`, `*\/*` only, or JSON get
+ * the API's JSON replies as before.
+ */
+export function wantsPage(accept: string | undefined): boolean {
+  if (accept === undefined) return false;
+  let htmlQ = -1;
+  let jsonQ = -1;
+  for (const part of accept.toLowerCase().split(",")) {
+    const [type = "", ...params] = part.trim().split(";");
+    const q = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
+    const weight = q === undefined ? 1 : Number(q.slice(2));
+    const w = Number.isFinite(weight) ? weight : 0;
+    if (type.trim() === "text/html") htmlQ = Math.max(htmlQ, w);
+    if (type.trim() === "application/json") jsonQ = Math.max(jsonQ, w);
+  }
+  return htmlQ > 0 && htmlQ >= jsonQ;
+}

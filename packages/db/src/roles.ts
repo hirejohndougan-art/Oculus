@@ -23,6 +23,14 @@ import { DEFINITION_EVENT_TABLE_PRIVILEGES } from "./definition-events.js";
 import { SYSTEM_EVENT_TABLE_PRIVILEGES } from "./system-events.js";
 import { EAD_IMPORT_TABLE_PRIVILEGES } from "./ead-imports.js";
 import { SITE_PASSWORD_TABLE_PRIVILEGES } from "./site-passwords.js";
+import { SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES } from "./site-public-access.js";
+import { SITE_DESIGN_TABLE_PRIVILEGES } from "./site-designs.js";
+import { SITE_MENU_TABLE_PRIVILEGES } from "./site-menus.js";
+import { SITE_REDIRECT_TABLE_PRIVILEGES } from "./site-redirects.js";
+import { SITE_PAGE_TABLE_PRIVILEGES } from "./site-pages.js";
+import { SITE_HEADER_FOOTER_TABLE_PRIVILEGES } from "./site-header-footers.js";
+import { SITE_FIELD_DISPLAY_TABLE_PRIVILEGES } from "./site-field-displays.js";
+import { SITE_SEARCH_TABLE_PRIVILEGES } from "./site-search-settings.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
 import { PERMISSION_TABLE_PRIVILEGES } from "./permissions.js";
@@ -36,9 +44,12 @@ import { FILE_SCAN_TABLE_PRIVILEGES } from "./file-scans.js";
 import { ACCESSION_TABLE_PRIVILEGES } from "./accessions.js";
 import { ACCESSION_FILE_TABLE_PRIVILEGES } from "./accession-files.js";
 import { SITE_LOGO_TABLE_PRIVILEGES } from "./site-logos.js";
+import { SITE_MEDIA_TABLE_PRIVILEGES } from "./site-media.js";
 import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
+import { FILE_HOLD_TABLE_PRIVILEGES } from "./file-holds.js";
 import { PENDING_CHANGE_TABLE_PRIVILEGES } from "./pending-changes.js";
 import { STORAGE_TABLE_PRIVILEGES } from "./storage.js";
+import { CUSTOM_ROLE_TABLE_PRIVILEGES } from "./custom-roles.js";
 import { sql } from "./sql.js";
 
 /**
@@ -108,6 +119,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Proposed changes while the approval step is on (T-035b1, D-140):
   // proposed, then decided once; never deleted (0121's guard).
   ...PENDING_CHANGE_TABLE_PRIVILEGES,
+  // Held changes of a published asset's files (S-082, D-181): the attach
+  // hold is written by 0144's trigger as the writer, a removal is asked for
+  // here; decided once, never deleted (0144's guard).
+  ...FILE_HOLD_TABLE_PRIVILEGES,
   // Storage (T-018d, D-115): levels and locations made and changed, never
   // deleted; moves insert only (a mistake is put right by a later move).
   ...STORAGE_TABLE_PRIVILEGES,
@@ -117,6 +132,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...LOAN_TABLE_PRIVILEGES,
   // The change log of people and roles (T-048, D-084): insert only.
   ...PEOPLE_TABLE_PRIVILEGES,
+  // Custom roles (T-041a, D-121): made, changed and deleted (only while
+  // nobody holds one, 0143's guard); their change log insert only.
+  ...CUSTOM_ROLE_TABLE_PRIVILEGES,
   // Two-step alert notices (D-085): one row per alert, only ever added.
   ...ALERT_NOTICE_TABLE_PRIVILEGES,
   // Shares between sites (T-041b, D-094): offered, then moved along their
@@ -128,6 +146,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // Site passwords (T-019d1, D-128): a row per site, changed in place
   // (never deleted); unlocks made and removed; their change log insert only.
   ...SITE_PASSWORD_TABLE_PRIVILEGES,
+  // A site's public access and visitors' unlocks (T-080f2, D-152): the
+  // setting made and changed, its log insert only, unlocks made and deleted.
+  ...SITE_PUBLIC_ACCESS_TABLE_PRIVILEGES,
   // Definitions made or changed (S-064, D-117): append-only, written by
   // migration 0058's triggers.
   ...DEFINITION_EVENT_TABLE_PRIVILEGES,
@@ -136,13 +157,31 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   oai_datestamps: ["INSERT", "UPDATE"],
   // EAD imports (T-059c2, D-142): one row per confirmed import, only added.
   ...EAD_IMPORT_TABLE_PRIVILEGES,
+  // The public search index (T-080d2, D-153): each site's set replaced by
+  // the background pass; a record no longer shown loses its row.
+  public_search_documents: ["INSERT", "UPDATE", "DELETE"],
   // Themes and each site's theme settings (T-079a, D-135): installed and
   // installed again (UPDATE also for the lock a site's save takes), chosen
   // and adjusted; never deleted by the writer.
   themes: ["INSERT", "UPDATE"],
   site_themes: ["INSERT", "UPDATE"],
+  // A site's design drafts (T-084b, D-149): saved and deleted; their log
+  // insert only.
+  ...SITE_DESIGN_TABLE_PRIVILEGES,
+  // A site's live menus (T-084c, D-159): made and changed, never deleted.
+  ...SITE_MENU_TABLE_PRIVILEGES,
+  // A site's redirects from old links (T-088a, D-167): made, changed and removed.
+  ...SITE_REDIRECT_TABLE_PRIVILEGES,
+  ...SITE_PAGE_TABLE_PRIVILEGES,
+  ...SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
+  // A site's field toggles (T-082a, D-164): made and changed, never deleted.
+  ...SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
+  // A site's search and sharing settings (T-088c1, D-169): made and changed, never deleted.
+  ...SITE_SEARCH_TABLE_PRIVILEGES,
   // A site's logo (T-079c, D-138): set, described, replaced or taken off; its log append-only.
   ...SITE_LOGO_TABLE_PRIVILEGES,
+  // A site's own media (T-088e1, D-171): added, described, removed; its log append-only.
+  ...SITE_MEDIA_TABLE_PRIVILEGES,
 });
 
 /**
@@ -659,8 +698,24 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.organization_local_day(uuid)",
   // T-041f (D-111): where an item shared into a public site lives.
   "public.shared_record_home(uuid, uuid, uuid)",
+  // T-080c (D-147): a published archival unit's public parts, by page.
+  "public.public_record_contents(uuid, uuid, uuid, integer, integer)",
+  // T-080e (D-147): the published records that name a person, group or place.
+  "public.public_records_naming(uuid, uuid, uuid, integer, integer)",
   // T-058a (D-131): a published digital asset's files.
   "public.public_record_files(uuid, uuid, uuid)",
+  // T-080a (D-147): a site's name, theme and logo for its public pages.
+  "public.public_site_look(uuid, uuid)",
+  // T-084d3 (D-161): one of a site's own pages, at its address.
+  "public.public_site_page(uuid, uuid, text)",
+  // T-088a (D-167): where one of a site's old links now goes.
+  "public.public_site_redirect(uuid, uuid, text)",
+  // T-082a (D-164): the fields a site hides for one template's records.
+  "public.public_site_hidden_fields(uuid, uuid, text)",
+  // T-088c1 (D-169): a site's search and sharing settings, for its public host.
+  "public.public_site_search(uuid, uuid)",
+  // T-088e2 (D-171): one image of a site's own media.
+  "public.public_site_media(uuid, uuid, uuid)",
 ]);
 
 /**

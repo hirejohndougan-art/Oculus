@@ -609,6 +609,49 @@ describe("the workflow moves", () => {
     expect(await stored(id)).toMatchObject({ version: 1, state: "draft" });
   });
 
+  it("an imported staff-only unit is published only with the confirmation in the request (S-096a)", async () => {
+    const target = await makeObject(w, w.a, w.a1, "Invented staff-only unit");
+    // Marked as an EAD import marks a unit (0127), written as the owner.
+    await w.db.execute(sql`INSERT INTO public.ead_imports
+      (organization_id, id, sha256, byte_size, content, original_name, unit_count,
+       staff_only_record_ids, as_copy, created_by)
+      VALUES (${w.a}::uuid, gen_random_uuid(), encode(sha256('invented'::bytea), 'hex'), 8,
+              'invented'::bytea, 'invented.xml', 1, ARRAY[${target.id}::uuid], false,
+              'system:test')`);
+    const publish = (body?: Record<string, unknown>) =>
+      call("POST", `/api/records/${target.id}/publish`, {
+        as: "manager",
+        headers: { "if-match": '"v1"' },
+        ...(body === undefined ? {} : { body }),
+      });
+    // The record's read says so to someone who may change or publish it (S-096b).
+    const marked = await call("GET", `/api/records/${target.id}`, { as: "manager" });
+    expect(marked.json.staffOnlyImport).toEqual({ unit: true, above: false });
+    const plain = await publish();
+    expect([plain.status, plain.json.error]).toEqual([409, "staff_only_unconfirmed"]);
+    expect((await publish({ confirmStaffOnlyRead: false })).status).toBe(409);
+    expect((await publish({ confirmStaffOnlyRead: "yes" })).status).toBeGreaterThanOrEqual(400);
+    // Only publish takes it.
+    const other = await call("POST", `/api/records/${target.id}/submit-for-review`, {
+      as: "manager",
+      headers: { "if-match": '"v1"' },
+      body: { confirmStaffOnlyRead: true },
+    });
+    expect(other.status).toBe(422);
+    expect(await stored(target.id)).toMatchObject({ version: 1, state: "draft" });
+    const confirmed = await publish({ confirmStaffOnlyRead: true });
+    expect(confirmed.status).toBe(200);
+    expect(await stored(target.id)).toMatchObject({ version: 2, state: "published" });
+    const kept = await w.db.rows<{ by: string }>(sql`
+      SELECT confirmed_by AS by FROM public.ead_staff_only_reviews
+      WHERE organization_id = ${w.a}::uuid AND record_id = ${target.id}::uuid`);
+    expect(kept).toHaveLength(1);
+    expect(kept[0]?.by).toMatch(/^user:/);
+    // Confirmed: the read says nothing more about it.
+    const after = await call("GET", `/api/records/${target.id}`, { as: "manager" });
+    expect([after.status, "staffOnlyImport" in after.json]).toEqual([200, false]);
+  });
+
   it("an edit of a published record goes live at once, and the record stays published (John)", async () => {
     const target = await makeObject(w, w.a, w.a1, "Invented live object");
     await publishAs(w, w.a, target.id);

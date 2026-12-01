@@ -6,12 +6,12 @@ import {
   findingAidFromUnits,
   MAX_EXPORT_UNITS,
   readEad,
-  writeEad,
   type EadExportField,
   type EadExportUnit,
   type FindingAid,
   type RecordId,
 } from "./index.js";
+import { writeEad } from "./ead.schema.fixtures.js";
 
 const ROOT = "11111111-1111-4111-8111-111111111111" as RecordId;
 const SERIES = "22222222-2222-4222-8222-222222222222" as RecordId;

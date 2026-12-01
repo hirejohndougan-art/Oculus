@@ -13,6 +13,8 @@
  *   deed check needs (`AccessionHold`: deed status, access restriction,
  *   produced records among `ids`), locked `FOR SHARE` on request.
  * - `readDonorContact`, `saveDonorContact`, `deleteDonorContact`.
+ * - `listDonorSources`, `listDonorContactAgents`: what the donor list is
+ *   gathered from (T-073c1).
  *
  * STAFF ONLY: nothing here may reach a public reply (the public output gets
  * holds through `public_record_snapshot` only).
@@ -20,6 +22,7 @@
 import {
   isOrganizationId,
   isRecordId,
+  isSiteId,
   validateRecord,
   type Accession,
   type AccessionHold,
@@ -119,27 +122,142 @@ export async function readAccession(
 /**
  * A page of the organization's accessions, newest first (by when they were
  * made, then ID); `before` is the last ID of the page before.
+ *
+ * With `sites`, only the accessions connected to one of those sites
+ * (D-148), chosen in this one statement (S-083): a page is full unless it
+ * is the last, and `before` counts only if it is itself connected, so the
+ * ID of another site's accession answers exactly like one that doesn't
+ * exist (no rows).
+ *
+ * Connected means the source agent, or a record the accession names, or one
+ * filed below them, has its home on one of the sites (`sitesBelow` asks the
+ * same of one accession, from the named records down). Here it is asked
+ * once for the whole statement, from the sites up: `reach` is every record
+ * of those sites and everything they are filed under or represent, and
+ * `mine` the accessions naming one of them (`source_agent_id` and
+ * `accession_records` are kept from the definition by the database). Both
+ * are plain joins, built once: asking each accession in turn whether it
+ * names a record in `reach` made the planner read `reach` again for every
+ * accession (S-083's reviews). The statement still reads the sites' records
+ * and the organization's accession links on every page, so callers give it
+ * a `statement_timeout`.
  */
 export async function listAccessions(
   db: Queryable,
   organizationId: OrganizationId,
-  options: { readonly before?: string; readonly limit?: number } = {},
+  options: {
+    readonly before?: string;
+    readonly limit?: number;
+    readonly sites?: readonly string[];
+  } = {},
 ): Promise<readonly StoredAccession[]> {
   if (!isOrganizationId(organizationId)) return [];
   const limit = Math.min(Math.max(1, Math.trunc(options.limit ?? MAX_ACCESSION_PAGE)), 1000);
+  const sites = options.sites?.filter((site) => isSiteId(site));
+  if (sites?.length === 0) return [];
   const before = options.before;
+  if (before !== undefined && !isRecordId(before)) return [];
+  const scoped = sites !== undefined;
+  const mine = !scoped
+    ? sql``
+    : sql`WITH RECURSIVE reach(id) AS (
+          SELECT r.id FROM public.records r
+          WHERE r.organization_id = ${organizationId}::uuid AND r.site_id = ANY(${sites}::uuid[])
+          UNION
+          SELECT up.id
+          FROM reach
+          JOIN public.records r
+            ON r.organization_id = ${organizationId}::uuid AND r.id = reach.id
+          CROSS JOIN LATERAL (VALUES (r.parent_id), (r.represents_id)) AS up(id)
+          WHERE up.id IS NOT NULL
+        ),
+        mine(id) AS (
+          SELECT ar.accession_id FROM public.accession_records ar
+          JOIN reach ON reach.id = ar.record_id
+          WHERE ar.organization_id = ${organizationId}::uuid
+          UNION
+          SELECT s.id FROM public.accessions s JOIN reach ON reach.id = s.source_agent_id
+          WHERE s.organization_id = ${organizationId}::uuid
+        )`;
   const after =
-    before !== undefined && isRecordId(before)
-      ? sql`AND (created_at, id) < (SELECT created_at, id FROM public.accessions
-                                     WHERE organization_id = ${organizationId}::uuid
-                                       AND id = ${before}::uuid)`
-      : sql``;
+    before === undefined
+      ? sql``
+      : sql`AND (a.created_at, a.id) < (
+              SELECT b.created_at, b.id FROM public.accessions b
+              ${scoped ? sql`JOIN mine shown ON shown.id = b.id` : sql``}
+              WHERE b.organization_id = ${organizationId}::uuid AND b.id = ${before}::uuid)`;
   const rows = await db.rows<AccessionRow>(sql`
-    SELECT ${COLUMNS} FROM public.accessions
-    WHERE organization_id = ${organizationId}::uuid ${after}
-    ORDER BY created_at DESC, id DESC
+    ${mine}
+    SELECT ${COLUMNS} FROM public.accessions a
+    ${scoped ? sql`JOIN mine ON mine.id = a.id` : sql``}
+    WHERE a.organization_id = ${organizationId}::uuid ${after}
+    ORDER BY a.created_at DESC, a.id DESC
     LIMIT ${limit}`);
   return Object.freeze(rows.map(stored));
+}
+
+/** The most accessions `listDonorSources` reads. */
+export const MAX_DONOR_SOURCES = 20000;
+
+/** One accession as `listDonorSources` gives it: its source agent and the agent record's title. */
+export interface DonorSourceRow {
+  readonly agentId: RecordId;
+  /** The agent record's title now, or null if the record is gone. */
+  readonly agentTitle: string | null;
+  readonly definition: unknown;
+}
+
+/**
+ * Every accession of the organization (at most `MAX_DONOR_SOURCES`, newest
+ * first) with its source agent's current title, for the donor list
+ * (T-073c1). Which of them the person may see is the service's.
+ */
+export async function listDonorSources(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<{ readonly rows: readonly DonorSourceRow[]; readonly complete: boolean }> {
+  if (!isOrganizationId(organizationId)) return { rows: [], complete: true };
+  const rows = await db.rows<{ agent_id: string; agent_title: string | null; definition: unknown }>(
+    sql`
+    SELECT a.source_agent_id::text AS agent_id, r.title AS agent_title, a.definition
+    FROM public.accessions a
+    LEFT JOIN public.records r
+      ON r.organization_id = a.organization_id AND r.id = a.source_agent_id
+    WHERE a.organization_id = ${organizationId}::uuid
+    ORDER BY a.created_at DESC, a.id DESC
+    LIMIT ${MAX_DONOR_SOURCES + 1}`,
+  );
+  const complete = rows.length <= MAX_DONOR_SOURCES;
+  return {
+    rows: Object.freeze(
+      rows.slice(0, MAX_DONOR_SOURCES).map((row) =>
+        Object.freeze({
+          agentId: row.agent_id as RecordId,
+          agentTitle: row.agent_title,
+          definition: row.definition,
+        }),
+      ),
+    ),
+    complete,
+  };
+}
+
+/** The agents with saved contact details, with their record's title, in title order. */
+export async function listDonorContactAgents(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly { readonly agentId: RecordId; readonly title: string }[]> {
+  if (!isOrganizationId(organizationId)) return [];
+  const rows = await db.rows<{ agent_id: string; title: string }>(sql`
+    SELECT c.agent_id::text AS agent_id, r.title
+    FROM public.donor_contacts c
+    JOIN public.records r ON r.organization_id = c.organization_id AND r.id = c.agent_id
+    WHERE c.organization_id = ${organizationId}::uuid
+    ORDER BY r.title, c.agent_id
+    LIMIT ${MAX_DONOR_SOURCES}`);
+  return Object.freeze(
+    rows.map((row) => Object.freeze({ agentId: row.agent_id as RecordId, title: row.title })),
+  );
 }
 
 /**

@@ -20,7 +20,7 @@ export interface FieldProps {
   readonly name: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
-  readonly type?: "text" | "email" | "password";
+  readonly type?: "text" | "email" | "password" | "datetime-local";
   readonly autoComplete?: string;
   readonly inputMode?: "text" | "numeric" | "email";
   readonly help?: string;
@@ -66,6 +66,8 @@ export interface ButtonProps {
   readonly type?: "button" | "submit";
   readonly onPress?: () => void;
   readonly isDisabled?: boolean;
+  /** For a button that shows and hides something: whether it is shown now (`aria-expanded`). */
+  readonly expanded?: boolean;
 }
 
 /** A button: dark (Sign in), primary (accent), secondary, or one that reads as a link. */
@@ -78,6 +80,7 @@ export function Button(props: ButtonProps) {
       type={props.type ?? "button"}
       isDisabled={props.isDisabled ?? false}
       {...(props.onPress === undefined ? {} : { onPress: props.onPress })}
+      {...(props.expanded === undefined ? {} : { "aria-expanded": props.expanded })}
     >
       {props.children}
     </AriaButton>

@@ -58,7 +58,21 @@
  * the same content puts it back first (`restoreFromTrash`).
  */
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { closeSync, constants, createReadStream, fstatSync, openSync, rmSync } from "node:fs";
+import {
+  close as closeDescriptor,
+  closeSync,
+  constants,
+  createReadStream,
+  fstat as statDescriptor,
+  fstatSync,
+  open as openDescriptor,
+  openSync,
+  read as readDescriptor,
+  rmSync,
+  type Mode,
+  type OpenMode,
+  type PathLike,
+} from "node:fs";
 import {
   link,
   lstat,
@@ -78,6 +92,7 @@ import { hostname } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { Readable } from "node:stream";
 import { SNIFF_BYTES, isOrganizationId, isSha256Hex, type OrganizationId } from "@oculus/core";
+import { RENDERING_VERSION } from "./thumbnail-worker.js";
 import { LEASE_LOCK, LeaseLockBusy, hostKey, leaseGenerations, leaseLock } from "./lease-lock.js";
 
 /**
@@ -86,6 +101,12 @@ import { LEASE_LOCK, LeaseLockBusy, hostKey, leaseGenerations, leaseLock } from 
  * (`v1.none`) are tried again once.
  */
 const REFUSAL_MARKER = "v2.none";
+/**
+ * A thumbnail's name ends in the version of how it was made (S-079b): one
+ * made the old way (`.v1.jpg`, or an older version) is never read, made
+ * again under the new name, and the old file goes with its copy.
+ */
+const THUMBNAIL_JPEG = `${RENDERING_VERSION}.jpg`;
 
 export { LEASE_LOCK, LeaseLockBusy, leaseGenerations };
 
@@ -320,7 +341,7 @@ export interface FileStore {
    * A cached thumbnail (M-003): its JPEG bytes, `"none"` when an earlier
    * attempt found it can't be made, or `undefined` when nothing is cached.
    * Kept per organization beside the copies (`thumbnails/<size>/<2
-   * hex>/<sha256>.v1.jpg` or `.v2.none`), checked as the copies are.
+   * hex>/<sha256>.r1q80.jpg` (the rendering version) or `.v2.none`), checked as the copies are.
    */
   readThumbnail(
     organizationId: OrganizationId,
@@ -330,7 +351,9 @@ export interface FileStore {
   /**
    * Caches a thumbnail, `"none"` (the decoder refused it: never tried
    * again) or `"timeout"` (too slow: tried again after a while): written
-   * to a temporary file, then renamed into place.
+   * to a temporary file, then renamed into place. Kept only while the
+   * content's copy is in place: one written for a copy that has gone (to
+   * the trash, say) is taken out again at once.
    */
   writeThumbnail(
     organizationId: OrganizationId,
@@ -451,6 +474,39 @@ const MY_UID = typeof process.getuid === "function" ? process.getuid() : undefin
 /** Ours (where uids exist) and not writable by group or others (where modes mean that). */
 /** O_NONBLOCK where there is one (not on Windows, whatever the types say). */
 const NONBLOCK = (constants as { O_NONBLOCK?: number }).O_NONBLOCK ?? 0;
+
+/**
+ * `fs.open` for a stored copy's read stream (S-101b): the open, then a check
+ * that the descriptor is a plain file, both asynchronous. Anything else is
+ * closed and refused before the stream reads a byte.
+ */
+function openPlainFile(
+  path: PathLike,
+  _flags: OpenMode | undefined,
+  mode: Mode | undefined | null,
+  callback: (error: NodeJS.ErrnoException | null, fd: number) => void,
+): void {
+  // The flags are fixed here, whatever the stream asks for. O_NOFOLLOW: no
+  // link put in the copy's place is followed. O_NONBLOCK (review 3): a FIFO
+  // or device renamed over the copy after the check can't hang the open or
+  // the read; the reply fails before it starts instead.
+  const flags = constants.O_RDONLY | constants.O_NOFOLLOW | NONBLOCK;
+  openDescriptor(path, flags, mode, (opening, fd) => {
+    if (opening !== null) {
+      callback(opening, fd);
+      return;
+    }
+    statDescriptor(fd, (checking, info) => {
+      if (checking === null && info.isFile()) {
+        callback(null, fd);
+        return;
+      }
+      closeDescriptor(fd, () => {
+        callback(checking ?? new Error("Not a plain file."), -1);
+      });
+    });
+  });
+}
 
 function safeOwnership(info: { uid: number; mode: number }): boolean {
   if (WINDOWS) return true;
@@ -750,6 +806,22 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
     });
   }
 
+  /**
+   * Whether a content's copy is gone from its place (to the trash, say), for
+   * a cache write deciding whether to take itself back out. Only "no such
+   * file" counts: any other failure to look (permissions, the disk) says
+   * nothing about the copy, and the cached file is left for the purge.
+   */
+  async function copyGone(organizationId: OrganizationId, sha256: string): Promise<boolean> {
+    try {
+      await lstat(pathFor(organizationId, sha256));
+      return false;
+    } catch (error) {
+      const code = (error as { code?: unknown }).code;
+      return code === "ENOENT" || code === "ENOTDIR";
+    }
+  }
+
   /** Moves a content's cached IIIF renderings (T-058c2) into its trash folder. */
   async function moveIiifImages(
     organizationId: OrganizationId,
@@ -800,7 +872,13 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
         if (!entry.isFile() || !entry.name.startsWith(`${sha256}.`)) continue;
         const kind = entry.name.slice(sha256.length + 1);
         if (!/^[a-z0-9.]{1,16}$/.test(kind)) continue;
-        await rename(join(folder, entry.name), join(bin, `thumbnail-${size.name}-${kind}`));
+        try {
+          await rename(join(folder, entry.name), join(bin, `thumbnail-${size.name}-${kind}`));
+        } catch (error) {
+          // A thumbnail placed after its copy left takes itself back out
+          // (writeThumbnail, S-079a): gone already is fine.
+          if ((error as { code?: unknown }).code !== "ENOENT") throw error;
+        }
       }
     }
   }
@@ -1024,19 +1102,17 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       if (path === undefined) return undefined;
       // Opened only when the reply goes out (file-replies.ts); O_NOFOLLOW
       // again at that moment, and the reply's exact length checks the rest.
-      return () => {
-        // O_NONBLOCK and a regular-file check on the descriptor (review 3):
-        // a FIFO or device renamed over the copy after the check can't hang
-        // the open or the read; the reply fails before it starts instead.
-        const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | NONBLOCK);
-        try {
-          if (!fstatSync(fd).isFile()) throw new Error("Not a plain file.");
-        } catch (error) {
-          closeSync(fd);
-          throw error;
-        }
-        return createReadStream("", { fd, autoClose: true });
-      };
+      // The open and the check of what was opened run off the main thread
+      // (S-101b): a storage mount that has stopped answering then holds one
+      // of Node's file threads, not every request of the server, as a
+      // synchronous open did. The stream reads nothing until both are done;
+      // a failure is the stream's error before its first byte (the reply's
+      // ordinary 500).
+      return () =>
+        createReadStream(path, {
+          autoClose: true,
+          fs: { open: openPlainFile, read: readDescriptor, close: closeDescriptor },
+        });
     },
 
     async openContentDescriptor(organizationId, sha256, size) {
@@ -1072,7 +1148,7 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       const parts = thumbnailParts(organizationId, sha256, size);
       const folder = await existingFolder(...parts);
       if (folder === undefined) return undefined;
-      const jpeg = join(folder, `${sha256}.v1.jpg`);
+      const jpeg = join(folder, `${sha256}.${THUMBNAIL_JPEG}`);
       if (await plainFile(jpeg)) {
         const bytes = await readStart(jpeg, MAX_THUMBNAIL_BYTES + 1).catch(() => undefined);
         // A JPEG of a sane size, or nothing (it is made again).
@@ -1147,7 +1223,7 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       // copy is gone now, it takes itself out (Stage 2 review). The trash
       // moves the copy before the renderings, so a rendering placed before
       // that check is moved with them.
-      if ((await lstat(pathFor(organizationId, sha256)).catch(() => undefined)) === undefined) {
+      if (await copyGone(organizationId, sha256)) {
         await rm(join(folder, `${key}.jpg`), { force: true });
         await rmdir(folder).catch(() => undefined);
       }
@@ -1179,9 +1255,21 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
             ? `${sha256}.${REFUSAL_MARKER}`
             : jpeg === "timeout"
               ? `${sha256}.v1.timeout`
-              : `${sha256}.v1.jpg`;
+              : `${sha256}.${THUMBNAIL_JPEG}`;
         await rename(temporaryPath, join(folder, name));
         placed = true;
+        // A thumbnail (or marker) finished after its copy was trashed (a
+        // purge ran while it was made) mustn't stay behind with nothing to
+        // remove it: if the copy is gone now, it takes itself out, as a
+        // IIIF rendering does (S-079a). The trash moves the copy before
+        // the thumbnails, so one placed before that check is moved with
+        // them. Only the name just written is removed. Not covered: a
+        // process killed between the rename and this check, and a late
+        // removal landing on a newer thumbnail written after the copy came
+        // back (remade on the next request); S-079b's sweep is for those.
+        if (await copyGone(organizationId, sha256)) {
+          await rm(join(folder, name), { force: true });
+        }
       } finally {
         if (!placed) await rm(temporaryPath, { force: true });
       }

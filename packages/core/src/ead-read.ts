@@ -5,7 +5,9 @@
  * wrote it) and every EAD3 1.x release into the one model in `ead-model.ts`.
  * The version comes from the root element and its namespace, never from a
  * file name. A file in an EAD namespace Oculus doesn't know (an EAD4) is
- * refused, not guessed at.
+ * refused, not guessed at. An EAD 1.0 file (1998; no namespace either) is
+ * read by the 2002 rules with a warning saying so (S-069a), and EAD 2002's
+ * `descgrp` is read through: its notes become the unit's own.
  *
  * Nothing is dropped silently. Every element, attribute and piece of text
  * that isn't mapped is listed in the report with its path, markup that is
@@ -52,7 +54,7 @@ import { issue, type Validated } from "./issues.js";
 import { shown, textProblem, withoutBadText } from "./plain-data.js";
 import type { ArchivalLevel } from "./records.js";
 import { webUrlProblem } from "./templates.js";
-import { MAX_XML_ATTRIBUTE_LENGTH, parseXml, type XmlElement } from "./xml-tree.js";
+import { MAX_XML_ATTRIBUTE_LENGTH, parseXmlDocument, type XmlElement } from "./xml-tree.js";
 
 export interface EadNotice {
   /** Where in the file, such as `/ead/archdesc/dsc/c01[2]/did/unittitle`. */
@@ -112,6 +114,8 @@ const CARRIES_AUDIENCE: ReadonlySet<string> = new Set([
   "control",
   "archdesc",
   "dsc",
+  // EAD 2002's group of notes: its mark is carried onto each note in it.
+  "descgrp",
   ...C_NAMES,
   ...EAD_NOTE_KINDS,
 ]);
@@ -481,6 +485,7 @@ class Reader {
     this.attrs(el, path, [], []);
     let agencyName: string | undefined;
     let sawId = false;
+    let sawProfile = false;
     for (const { el: child, path: p } of this.children(el, path)) {
       if ((child.name === "eadid" || child.name === "recordid") && !sawId) {
         sawId = true;
@@ -511,8 +516,27 @@ class Reader {
             agencyName = this.textOf(m, mp);
           } else this.unknown(mp, m, "maintenanceagency");
         }
+      } else if (
+        child.name === "profiledesc" &&
+        this.version === "ead2002" &&
+        !sawProfile &&
+        this.publicOnly(child, p)
+      ) {
+        sawProfile = true;
+        this.profiledesc(child, p, h);
+      } else if (
+        child.name === "languagedeclaration" &&
+        this.version === "ead3" &&
+        h.descriptionLanguage === undefined &&
+        this.publicOnly(child, p)
+      ) {
+        this.languagedeclaration(child, p, h);
       } else if (this.version === "ead3" && this.ownBookkeeping(child)) {
-        // Oculus's own maintenance status and history, written afresh on every export.
+        // Oculus's own maintenance status and history, written afresh on
+        // every export; the words it put with its one event are how the
+        // file was made.
+        const said = this.ownCreation(child, p);
+        if (said !== undefined) h.creation = said;
       } else {
         this.unknown(p, child, shown(el.name));
       }
@@ -533,6 +557,8 @@ class Reader {
       delete h.subtitle;
       delete h.author;
       delete h.publisher;
+      delete h.creation;
+      delete h.descriptionLanguage;
     }
     // EAD3 needs an agency name; Oculus writes the publisher (or the code) there.
     if (
@@ -589,8 +615,16 @@ class Reader {
         when.attributes.every(
           (a) => a.ns === "" && a.name === "standarddatetime" && stamp.test(a.value),
         );
+      // The words Oculus puts with its one event (the header's `creation`).
+      const said = by("eventdescription");
+      const saidOk =
+        parts.length === 4 ||
+        (parts.length === 5 &&
+          events.length === 1 &&
+          said?.attributes.length === 0 &&
+          said.children.every((c) => typeof c === "string"));
       return (
-        parts.length === 4 &&
+        saidOk &&
         marker("eventtype", "created") &&
         marker("agenttype", "machine") &&
         whenOk &&
@@ -601,6 +635,112 @@ class Reader {
       );
     });
     return events.length > 0 && own;
+  }
+
+  /** The words with Oculus's own "created" event (see `ownBookkeeping`), if it has any. */
+  private ownCreation(el: XmlElement, path: Path): string | undefined {
+    if (el.name !== "maintenancehistory") return undefined;
+    for (const { el: ev, path: ep } of this.children(el, path, false)) {
+      for (const { el: part, path: pp } of this.children(ev, ep, false)) {
+        if (part.name === "eventdescription") return this.textOf(part, pp);
+      }
+    }
+    return undefined;
+  }
+
+  /** EAD 2002's `profiledesc`: how the file was made and the description's language. */
+  private profiledesc(
+    el: XmlElement,
+    path: Path,
+    h: { -readonly [K in keyof EadHeader]?: EadHeader[K] },
+  ): void {
+    this.attrs(el, path, []);
+    for (const { el: child, path: p } of this.children(el, path)) {
+      if (child.name === "creation" && h.creation === undefined && this.publicOnly(child, p)) {
+        this.attrs(child, p, []);
+        const text = this.textOf(child, p);
+        if (text !== undefined) h.creation = text;
+      } else if (
+        child.name === "langusage" &&
+        h.descriptionLanguage === undefined &&
+        this.publicOnly(child, p)
+      ) {
+        this.attrs(child, p, []);
+        const loose = child.children
+          .filter((c) => typeof c === "string")
+          .join("")
+          .trim();
+        const kids = this.children(child, p, false);
+        for (const [i, { el: l, path: lp }] of kids.entries()) {
+          if (l.name !== "language" || i > 0 || !this.publicOnly(l, lp)) {
+            if (l.name !== "language" || i > 0) this.unknown(lp, l, "langusage");
+            continue;
+          }
+          const a = this.attrs(l, lp, ["langcode", "scriptcode"]);
+          this.descriptionLanguage(
+            h,
+            this.textOf(l, lp),
+            this.code(a.get("langcode"), `${lp}/@langcode`),
+            this.code(a.get("scriptcode"), `${lp}/@scriptcode`),
+          );
+        }
+        if (loose !== "") {
+          if (kids.length === 0) {
+            const label = this.clean(loose, p);
+            if (label !== "") h.descriptionLanguage = { label };
+          } else {
+            this.skip(p, "unmapped_text", `Text around the language isn't kept: ${shown(loose)}.`);
+          }
+        }
+      } else this.unknown(p, child, "profiledesc");
+    }
+  }
+
+  /** EAD3's `languagedeclaration`: the description's language and script. */
+  private languagedeclaration(
+    el: XmlElement,
+    path: Path,
+    h: { -readonly [K in keyof EadHeader]?: EadHeader[K] },
+  ): void {
+    this.attrs(el, path, []);
+    let label: string | undefined;
+    let code: string | undefined;
+    let scriptCode: string | undefined;
+    let sawLanguage = false;
+    let sawScript = false;
+    for (const { el: child, path: p } of this.children(el, path)) {
+      if (child.name === "language" && !sawLanguage) {
+        sawLanguage = true;
+        const a = this.attrs(child, p, ["langcode"]);
+        code = this.code(a.get("langcode"), `${p}/@langcode`);
+        label = this.textOf(child, p);
+      } else if (child.name === "script" && !sawScript) {
+        sawScript = true;
+        const a = this.attrs(child, p, ["scriptcode"]);
+        scriptCode = this.code(a.get("scriptcode"), `${p}/@scriptcode`);
+        // The script's name in words has no place in the model; its code does.
+        const words = this.textOf(child, p);
+        if (words !== undefined && words !== scriptCode) {
+          this.skip(p, "unmapped_text", `The script's name isn't kept: ${shown(words)}.`);
+        }
+      } else this.unknown(p, child, "languagedeclaration");
+    }
+    this.descriptionLanguage(h, label, code, scriptCode);
+  }
+
+  private descriptionLanguage(
+    h: { -readonly [K in keyof EadHeader]?: EadHeader[K] },
+    words: string | undefined,
+    code: string | undefined,
+    scriptCode: string | undefined,
+  ): void {
+    const label = words ?? code;
+    if (label === undefined) return;
+    h.descriptionLanguage = {
+      label,
+      ...(code === undefined ? {} : { code }),
+      ...(scriptCode === undefined ? {} : { scriptCode }),
+    };
   }
 
   private filedesc(
@@ -745,6 +885,8 @@ class Reader {
         } else if (NOTE_KINDS.has(name)) {
           const note = this.note(child, p, name as EadNoteKind);
           if (note !== undefined) u.notes.push(note);
+        } else if (name === "descgrp" && this.version === "ead2002") {
+          this.descgrp(child, p, u, false);
         } else if (name === "controlaccess") {
           this.controlaccess(child, p, u.accessPoints);
         } else if (name === "dsc" && depth === 1) {
@@ -1324,8 +1466,53 @@ class Reader {
     }
   }
 
-  private note(el: XmlElement, path: Path, kind: EadNoteKind): EadNote | undefined {
-    const internal = this.internal(el);
+  /**
+   * EAD 2002's `descgrp`: a group of notes (Archivists' Toolkit wraps the
+   * access, use and acquisition notes in one). Its notes are kept as the
+   * unit's own, in order; the grouping and its heading aren't. A staff-only
+   * group makes each of its notes staff-only, and its access points, which
+   * can't carry the mark, are left out.
+   */
+  private descgrp(
+    el: XmlElement,
+    path: Path,
+    u: { notes: EadNote[]; accessPoints: EadAccessPoint[] },
+    held: boolean,
+  ): void {
+    const internal = held || this.internal(el);
+    this.attrs(el, path, [], ["audience"]);
+    this.skip(
+      path,
+      "structure_flattened",
+      "The notes grouped in this descgrp were kept as separate notes; the grouping isn't kept.",
+    );
+    for (const { el: k, path: p } of this.children(el, path)) {
+      if (this.fatal !== undefined) return;
+      if (NOTE_KINDS.has(k.name)) {
+        const note = this.note(k, p, k.name as EadNoteKind, internal);
+        if (note !== undefined) u.notes.push(note);
+      } else if (k.name === "descgrp") {
+        this.descgrp(k, p, u, internal);
+      } else if (k.name === "controlaccess") {
+        if (internal && this.staffOnly === 0) {
+          this.warn(
+            p,
+            "internal_left_out",
+            `"controlaccess" is in a staff-only descgrp (audience="internal") and can't be kept as staff-only here, so it was left out.`,
+          );
+        } else this.controlaccess(k, p, u.accessPoints);
+      } else this.unknown(p, k, "descgrp");
+    }
+  }
+
+  private note(
+    el: XmlElement,
+    path: Path,
+    kind: EadNoteKind,
+    /** True inside a staff-only `descgrp`: the note is staff-only too. */
+    held = false,
+  ): EadNote | undefined {
+    const internal = held || this.internal(el);
     const inside = internal || this.staffOnly > 0;
     this.attrs(el, path, [], ["audience"]);
     let head: string | undefined;
@@ -1478,6 +1665,37 @@ class Reader {
   }
 }
 
+/** Elements only EAD 1.0 has, directly in an archdesc or a component. */
+const EAD1_ONLY: ReadonlySet<string> = new Set(["admininfo", "add", "organization"]);
+
+/**
+ * Whether a file with no namespace is EAD 1.0 (1998): its DOCTYPE says so
+ * (the public identifier ends "(EAD) Version 1.0)//EN", or names
+ * `ead.dtd` of version 1.0), or its archdesc holds an element only that
+ * version has. EAD 2002 has no namespace either when it is DTD-era.
+ */
+function isEad1(root: XmlElement, doctype: string | undefined): boolean {
+  if (doctype !== undefined && /\(EAD\)\s+Version\s+1\.0\b/i.test(doctype)) return true;
+  if (doctype !== undefined && /\bVersion\s+2002\b/i.test(doctype)) return false;
+  // The archdesc, its dsc and every component below, however deep: a loop
+  // with its own list, so a deep file can't run the stack out.
+  const within: XmlElement[] = [];
+  for (const child of root.children) {
+    if (typeof child !== "string" && child.name === "archdesc") {
+      within.push(child);
+      break;
+    }
+  }
+  for (let unit = within.pop(); unit !== undefined; unit = within.pop()) {
+    for (const child of unit.children) {
+      if (typeof child === "string") continue;
+      if (EAD1_ONLY.has(child.name)) return true;
+      if (child.name === "dsc" || C_NAMES.has(child.name)) within.push(child);
+    }
+  }
+  return false;
+}
+
 function refuse(code: string, message: string): Validated<EadRead> {
   return { ok: false, issues: [issue([], code, message)] };
 }
@@ -1504,7 +1722,13 @@ function versionOf(
     }
     return { version: "ead2002", ns: "" };
   }
-  const later = /ead(\d+)|archivists\.org\/schema/i.exec(root.ns);
+  // Any other namespace of the standard's keepers, or one that names a
+  // numbered EAD ("ead4", "ead/v4", "ead-4"), is an EAD Oculus doesn't know
+  // yet; anything else isn't EAD at all.
+  const later =
+    /(^|[^a-z])ead[^a-z0-9]{0,3}v?\d|^https?:\/\/([a-z0-9-]+\.)*archivists\.org\/|^https?:\/\/(www\.)?loc\.gov\/ead\//i.exec(
+      root.ns,
+    );
   if (later !== null) {
     return {
       code: "unsupported_version",
@@ -1523,12 +1747,19 @@ function versionOf(
  * version Oculus doesn't know. Never throws.
  */
 export function readEad(input: string | Uint8Array): Validated<EadRead> {
-  const parsed = parseXml(input);
+  const parsed = parseXmlDocument(input);
   if (!parsed.ok) return parsed;
-  const root = parsed.value;
+  const { root, doctype } = parsed.value;
   const found = versionOf(root);
   if ("code" in found) return refuse(found.code, found.message);
   const r = new Reader(found.version, found.ns);
+  if (found.ns === "" && isEad1(root, doctype)) {
+    r.warn(
+      "/ead",
+      "ead_1_0",
+      "This file is EAD version 1.0 (1998). It was read by the EAD 2002 rules: what version 1.0 names differently (admininfo, add, organization and others) isn't kept, and each such element is listed in this report.",
+    );
+  }
 
   try {
     r.attrs(root, "/ead", [], ["xsi:schemaLocation"]);
