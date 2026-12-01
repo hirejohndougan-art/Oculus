@@ -1,34 +1,51 @@
 # Oculus
 
-**An open-source collections platform for archives, museums and historical societies.** One system to catalog what you hold, from intake to shelf to finding aid, and publish it live to one or more public websites.
+**An open-source collections platform for archives, museums and historical societies.** One system to catalog what you hold, from a donor's gift to the shelf to the finding aid, and publish it live to one or more public websites. MIT-licensed, self-hosted, with no outside services watching your visitors.
 
-> **Status: planning and design.** No application code yet. This repository holds the plan, the design guide and a click-through mockup. It's being built first for the Dickinson Historical Society in Dickinson, Texas, to replace its Omeka S archive.
+> **Status (December 2026): most of the build is done; not yet in use.** Phases 1 to 4 and the guides are built and merged (see [the roadmap](docs/ROADMAP.md) for the exact count). Everything merged during the build sprint is waiting for a full bug and security review ([docs/REVIEW-LATER.md](docs/REVIEW-LATER.md)), and Oculus is not deployed anywhere yet. Don't run it with real collections until that review is done. It is built first for the Dickinson Historical Society in Dickinson, Texas, to replace its Omeka S archive and its earlier desktop catalog.
 
 An *oculus* is the round opening at the top of a dome, like the Pantheon's: a window for looking in. Here, a window onto the collection.
 
-## The two halves
+## What it does
 
-| Part | Who uses it | What it does |
-|---|---|---|
-| **Admin** (staff back end) | Staff and volunteers | Accessions and deeds of gift, cataloging, scans and OCR, authorities and subjects, arrangement (fonds › series › collection), physical storage, preservation checks, circulation, reports and an audit trail |
-| **Public sites** | Visitors and researchers | Search and browse, item pages, finding aids, exhibits, timeline and map, built with a drag-and-drop page editor. One organization can run several sites. |
+**For staff and volunteers (the admin):**
 
-Records are published live: when you publish a record in the admin, it shows on the public sites chosen for it. There is no export/import step between the catalog and the website.
+- **Cataloging** with templates the organization edits itself, typed ID numbers (old numbers stay searchable), controlled vocabularies (LCSH, LCNAF, LCGFT, Nomenclature, GNIS), EDTF dates and rightsstatements.org rights.
+- **Arrangement** from collection to series to file to item, with values inherited down the tree and finding aids.
+- **Accessions, donors and deeds of gift:** a deed form builder with attorney-approved starter templates, online signing with a finger on a phone or tablet, the donor's emailed copy, and scanned paper deeds kept with the accession.
+- **Loans** in and out, item moves and condition checks.
+- **Files and images:** uploads checked by a virus scanner, thumbnails, deep zoom (IIIF), and preservation copies kept unchanged.
+- **Safeguards:** two-step sign-in, roles and custom roles per site, an optional approval step, full version history with restore, and a change log of who did what.
+- **Several sites in one install,** each with its own ID numbers, people and roles (for example a society's archive and the library it hosts).
+- **EAD** finding-aid import and export (EAD 2002 and EAD3), **OAI-PMH** for harvesters, Dublin Core mapping, updates by uploading a package, and a desktop mode for one computer.
 
-## What's here
+**For visitors (the public sites):** search and browse, item pages with a zoomable viewer, collection pages and finding aids, exhibits, news and events, maps, contact and research-request forms with spam protection, and a page editor with five starter themes and an accessibility check before publishing. Every public site's footer can show a small "Powered by Oculus" link back to this project (on by default, and each site can turn it off).
+
+Records publish live: publish a record in the admin and it appears on the sites chosen for it, with no export step.
+
+## Guides
+
+- **[Staff guide](docs/guide/staff/README.md):** signing in, cataloging, publishing, accessions and deeds, finding aids, the public site's design.
+- **[Admin and install guide](docs/guide/admin/README.md):** server settings, people and roles, virus scanning.
+- **[Developer handbook](docs/guide/developer/README.md):** how the packages fit together and how to change Oculus safely.
+- **[Desktop version](docs/DESKTOP.md):** running Oculus on one Windows computer.
+
+## What's in this repository
 
 | Path | What it is |
 |---|---|
-| [`docs/PLATFORM_PLAN.md`](docs/PLATFORM_PLAN.md) | The plan: goals, decisions, record model, ID numbers, users, media, public sites, replacing Omeka S, technology, phases, risks and open questions. |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/PROGRESS.md`](docs/PROGRESS.md), [`docs/DECISIONS.md`](docs/DECISIONS.md) | What's next, what's been done, and why. Oculus is built nightly by scheduled sessions that follow [`docs/AUTOPILOT.md`](docs/AUTOPILOT.md). |
-| [`design/DESIGN.md`](design/DESIGN.md) | The design guide: colors, type, spacing, layouts, components, behavior patterns, and a list of every screen and wizard. |
-| [`design/tokens/`](design/tokens/) | The colors, fonts and sizes as CSS variables (`tokens.css`) and JSON (`tokens.json`). |
-| [`mockup/`](mockup/) | The 41-screen click-through mockup: public site, back end and six step-by-step wizards. |
-| [`tools/mockup-generator/`](tools/mockup-generator/) | The Python script that produces the mockup's back-end and wizard screens. |
+| `packages/core` | The record model and every rule about records, templates, ID numbers, dates and the public view. |
+| `packages/db` | PostgreSQL access, the migrations, backups and restore, first-time setup. |
+| `packages/service` | The one writer of the catalog: every change goes through it, with permission checks and versions. |
+| `packages/api` | The HTTP server for the admin, the public sites, OAI-PMH, IIIF and the desktop launcher. |
+| `packages/admin` | The staff admin in the browser (React). |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md), [`docs/PROGRESS.md`](docs/PROGRESS.md), [`docs/DECISIONS.md`](docs/DECISIONS.md) | What's next (including future ideas), what's been done, and why (each design decision is numbered, D-001 onward). |
+| [`docs/PLATFORM_PLAN.md`](docs/PLATFORM_PLAN.md) | The original plan and principles. |
+| [`design/`](design/), [`mockup/`](mockup/) | The design guide, color and type tokens, and the click-through mockup. |
 
-## Planned technology
+## How it's built
 
-TypeScript throughout, a Node.js API, PostgreSQL, React for the admin and the page editor, and S3-compatible file storage. Standards: DACS, Spectrum, Dublin Core, EDTF dates, rightsstatements.org rights, with EAD, CSV, OAI-PMH, JSON-LD and IIIF for exchanging data. See the plan for details.
+TypeScript throughout: Node.js with Fastify, PostgreSQL, and React for the admin. Oculus is written largely by Claude (Anthropic's AI) working in scheduled sessions under the rules in [`docs/AUTOPILOT.md`](docs/AUTOPILOT.md) and [`docs/SPRINT.md`](docs/SPRINT.md), and directed by John Dougan. Every change has to pass the full gate (format, lint, type checks, about 7,000 tests including attack tests on permissions, the build, `npm audit` and a license check), and risky changes get an independent review. Only permissively licensed dependencies are used.
 
 ## License
 

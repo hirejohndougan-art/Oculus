@@ -37,6 +37,10 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 - **Desktop version (new task T-105):** when Oculus is installed as a desktop app, two-step sign-in isn't required. Details on T-105's line.
 - Both touch sign-in, so they count as "most serious first" for builders and as risky in docs/REVIEW-LATER.md. Reserved: T-104, T-105 (the builder reserves its migration and decision numbers at the claim).
 
+## John's answers (2026-12-01 02:09 CT)
+
+- **New: T-107, the Claude connection** (risky): an on/off switch, Claude uploading files, changing data, setting up sites and building the public sites, levels of access a system manager gives (whole system or chosen sites), and Oculus reporting its own errors and bugs for Claude to diagnose and fix. Built by its own Opus chat (CL1). Reserved: T-107a to T-107f, D-210 to D-212, migrations 0260 and 0261. John's exception to D-004, recorded in D-210.
+
 ## John's answers (2026-12-01 01:43 CT)
 
 - **New: T-106, updates from GitHub** (risky): the project's GitHub Releases as the update source, a notice for system managers when a newer signed release exists, and automatic updates they can turn on (code-only releases install automatically; database-changing ones are downloaded and checked, then wait for the command on the server). Built by its own Opus chat (O6). Reserved: T-106, D-207 to D-209.
@@ -316,6 +320,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0252, D-202, S-139, S-140 | O1 | U-004 (all used, on autopilot/U-004: 0252 widens the CHECKs on `users` and `site_passwords` for Argon2id; D-202 the decision; S-139 (needs John) when to stop accepting scrypt; S-140 `crypto.argon2` once the floor is Node 24.7) |
 | D-205, S-141 | O1 | S-102 (both used: D-205 on autopilot/S-102; S-141 its follow-up task. S-142 released, unused) |
 | T-104, T-105 | manual chat (John, 2026-12-01 00:10 CT) | Two-step methods chosen by the organization, with emailed codes (T-104); no two-step on the desktop version (T-105) |
+| migration 0253, D-207 to D-209, T-106a to T-106c, S-143, Q-26 | O6 | T-106: updates from GitHub (D-207 the source, check and notice; D-208 automatic updates and 0253 their change-log kinds; D-209 the admin and desktop, released if unused; S-143 T-106's follow-ups; Q-26 a question for John about update keys) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
