@@ -318,3 +318,4 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | migrations 0150 to 0189 | MT2 | The Phase 4 chain as the train merges it: each branch's migration is renumbered above main's highest when its batch is built (0150 to 0155 used by train-MT2-1, 0156 to 0159 by train-MT2-2; the branches' old numbers 0086 to 0116 are free). Unused ones are released when MT2 stops. |
 | S-118 | W18 | S-103c's follow-up: a public ID number type more published records carry than can be listed, confirmed by count (used, on autopilot/S-118) |
 | S-117 | W18 | S-113's follow-up: the header styles `plain` and `sidebar` |
+| S-112, Q-20 | F3 | S-082's follow-ups (S-112, filed again 2026-12-01: its line was lost when the train merged integrate-S-082) and its question for John (Q-20) |
