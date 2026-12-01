@@ -197,7 +197,8 @@ export type {
   EadImportEarlier,
   EadImportUnitSummary,
 } from "./ead-import.js";
-export { MAX_EAD_IMPORT_UNITS } from "./ead-import.js";
+export { MAX_EAD_IMPORT_UNITS, MAX_EAD_JOB_UNITS } from "./ead-import.js";
+export type { EadImportJobStarted, EadImportJobStatus, EadJobState } from "./ead-import-jobs.js";
 export type {
   DeedTemplateOperations,
   DeedTemplateSummary,

@@ -161,6 +161,16 @@
  * transfer at a time and the process `MAX_EAD_TRANSFERS` (`429
  * too_many_imports`); a session that ends while the file arrives makes
  * nothing (`401`).
+ * A file of more units than one request imports (`needsJob` in the dry
+ * run) is imported in the background (S-097b, D-197): `POST
+ * /api/ead-imports/jobs`, the same upload and query as the import, answers
+ * `202` with `{ jobId }` once who may import, the session and the input are
+ * checked; `GET /api/ead-imports/jobs/:jobId` reads its stage, its units made
+ * and in all, and its end (the import's answer, or why nothing was made),
+ * and `POST /api/ead-imports/jobs/:jobId/cancel` asks it to stop. Only the
+ * person who started a job reads or stops it (anyone else: `404 not_found`);
+ * a second job for the organization is `409 import_running`, too many in
+ * the process `429 busy`.
  * `GET /api/ead-imports/:id/original` downloads the original file, always
  * as an attachment, for those who may edit its top unit; anyone else, and
  * an import that doesn't exist, get the same `404 not_found`. With a files
@@ -711,6 +721,8 @@ export function refused(
         (i.code === "unknown_loan" && onPath(i, "loanId")) ||
         // An EAD import that isn't there or isn't the person's to read (T-059c3).
         (i.code === "unknown_import" && onPath(i, "importId")) ||
+        // A background import that isn't there or isn't this person's (S-097b).
+        (i.code === "unknown_job" && onPath(i, "jobId")) ||
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
         // Another site's submission and a missing one alike (T-088h3a).
         (i.code === "unknown_submission" && onPath(i, "submissionId")) ||
@@ -1258,6 +1270,50 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           });
         }),
       ),
+    },
+    {
+      // The import as a background job (S-097b, D-197): all or nothing as
+      // the import is, run after this request is answered.
+      method: "POST",
+      path: "/api/ead-imports/jobs",
+      upload: { maxBytes: MAX_EAD_IMPORT_BYTES },
+      handler: signedIn("import", true, (request, reply, { session, context }) =>
+        oneEadTransfer(session, async () => {
+          const read = await eadInput(request, reply, session, context);
+          if ("refusal" in read) return read.refusal;
+          const result = await service.startEadImportJob(context, read.input);
+          if (!result.ok && result.issues.some((i) => i.code === "no_session")) {
+            throw new Refusal(401, "unauthenticated");
+          }
+          if (!result.ok && result.issues.some((i) => i.code === "import_running")) {
+            reply.status(409);
+            return { error: "import_running", issues: result.issues };
+          }
+          if (!result.ok && result.issues.some((i) => i.code === "busy")) {
+            throw new Refusal(429, "busy");
+          }
+          return answer(result, reply, (value) => {
+            reply.status(202).header("location", `/api/ead-imports/jobs/${value.jobId}`);
+            return value;
+          });
+        }),
+      ),
+    },
+    {
+      method: "GET",
+      path: "/api/ead-imports/jobs/:jobId",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.eadImportJob(context, request.params.jobId ?? "");
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/ead-imports/jobs/:jobId/cancel",
+      handler: signedIn("import", true, async (request, reply, { context }) => {
+        const result = await service.cancelEadImportJob(context, request.params.jobId ?? "");
+        return answer(result, reply, (value) => value);
+      }),
     },
     {
       // The original file (D-142), for those who may edit its top unit:

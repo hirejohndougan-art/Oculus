@@ -162,8 +162,13 @@ import {
   findEadImports,
   planFromInput,
   readImportInput,
+  MAX_EAD_IMPORT_UNITS,
+  type CheckedImportInput,
+  type EadImportDone,
+  type EadImportHooks,
   type EadImportOperations,
 } from "./ead-import.js";
+import { createEadImportJobs } from "./ead-import-jobs.js";
 import { peopleOperations, type PeopleOperations } from "./people.js";
 import { shareOperations, type ShareOperations } from "./shares.js";
 import { accessionOperations, type AccessionOperations } from "./accessions.js";
@@ -3368,6 +3373,179 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // Deciding a held file change changes what the public sees (S-082).
     (tx, who, recordId) => publicChangeRefused(tx, who, recordId, "publish"),
   );
+  const eadJobs = createEadImportJobs({ clock });
+
+  /** How often (in units) an import checks that its session is still live. */
+  const EAD_SESSION_CHECK_EVERY = 250;
+
+  /**
+   * The import (see importEad), with hooks for the background job (S-097b,
+   * D-197): its stage, its progress, a cancel checked between units, and
+   * the cap on units.
+   */
+  async function importEadChecked(
+    context: unknown,
+    checked: CheckedImportInput,
+    hooks: EadImportHooks = {},
+  ): Promise<ServiceResult<EadImportDone>> {
+    // Who may import, and with a live session, before the scanner is
+    // asked anything (S-074); both are checked again in the import's own
+    // transaction below.
+    const may = await run("mayImportEad", context, async (tx, who) => {
+      const allowed = await accessFor(tx, who, "read");
+      if (!allowed.ok) return allowed;
+      if (checked.sessionId !== undefined) {
+        const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+        if (user === undefined || !(await sessionIsUsable(tx, checked.sessionId, user))) {
+          return refusal([], "no_session", "Sign in again.");
+        }
+      }
+      const denied = await mayImportHere(allowed.value, who);
+      return denied ?? { ok: true as const, value: who.organizationId };
+    });
+    if (!may.ok) return may;
+    // The original is kept, so it is scanned first, outside any
+    // transaction (S-074, D-142): infected or unanswered, nothing is
+    // imported and nothing stored.
+    hooks.stage?.("scanning");
+    const scan = await scanOriginal(checked.content);
+    if (!scan.ok) return scan;
+    // With a files store, the original also goes there (S-075): received
+    // into a temporary file now, placed last in the import's transaction.
+    const received = await receiveOriginal(may.value, checked.content);
+    if (!received.ok) return received;
+    const original = received.value;
+    hooks.stage?.("planning");
+    /** Whether the session the import was started from is still this person's and live. */
+    const sessionLive = async (tx: Queryable, who: Who): Promise<boolean> => {
+      if (checked.sessionId === undefined) return true;
+      const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+      return user !== undefined && (await sessionIsUsable(tx, checked.sessionId, user));
+    };
+    const imported = await run("importEad", context, async (tx, who) => {
+      const allowed = await accessFor(tx, who);
+      if (!allowed.ok) return allowed;
+      // The upload may have taken minutes: still this person's live
+      // session (S-060b, as attachFile; the person's row is held by now).
+      if (checked.sessionId !== undefined) {
+        const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+        if (user === undefined || !(await sessionIsUsable(tx, checked.sessionId, user))) {
+          return refusal([], "no_session", "Sign in again.");
+        }
+      }
+      const denied = await mayImportHere(allowed.value, who);
+      if (denied) return denied;
+      // Read and planned before the lock is taken: it costs a second or two
+      // for a large file, and everyone else's arrangement work waits on the lock.
+      const planned = await planFromInput(
+        tx,
+        who.organizationId,
+        checked,
+        hooks.maxUnits ?? MAX_EAD_IMPORT_UNITS,
+      );
+      if (!planned.ok) return planned;
+      // One import at a time per organization, so "imported before?" holds
+      // until COMMIT; units are made under it anyway (D-065).
+      await lockArrangement(tx, who.organizationId);
+      const earlier = await findEadImports(tx, who.organizationId, checked.sha256);
+      if (earlier.length > 0 && checked.asCopy !== true) {
+        // S-097c: say so when every earlier import's units were deleted since.
+        return refusal(
+          ["content"],
+          "already_imported",
+          earlier.every((e) => e.topRecordId === null)
+            ? "This file was imported before, and the units it made have been deleted since. Import it as a new copy to make them again."
+            : "This file was imported before. Import it as a new copy to make its units again.",
+        );
+      }
+      const plan = planned.value.plan;
+      if (plan.report.blocked) return { ok: false, issues: blockedIssues(plan) };
+      hooks.stage?.("making");
+      hooks.progress?.(0, plan.units.length);
+      const ids: RecordId[] = [];
+      const staffOnlyRecordIds: RecordId[] = [];
+      for (const [index, unit] of plan.units.entries()) {
+        // A person's cancel rolls the whole import back (all or nothing).
+        if (hooks.cancelled?.() === true) {
+          return refusal([], "cancelled", "The import was stopped, and nothing was made.");
+        }
+        // A background import runs for minutes after its request was
+        // answered: the session that started it must still be live, or it
+        // rolls back (MT1, with S-060b's rule for uploads).
+        if (index > 0 && index % EAD_SESSION_CHECK_EVERY === 0 && !(await sessionLive(tx, who))) {
+          return refusal([], "no_session", "Sign in again.");
+        }
+        const parentId = unit.parent === null ? undefined : ids[unit.parent];
+        if (unit.parent !== null && parentId === undefined) {
+          return refusal(["units", index], "unreadable", "The file's arrangement can't be read.");
+        }
+        const draft = {
+          kind: "archival_unit",
+          templateKey: planned.value.template.key,
+          level: unit.level,
+          title: unit.title,
+          fields: unit.fields,
+          ...(parentId === undefined ? {} : { parentId }),
+        };
+        const identifiers =
+          unit.identifiers.length === 0
+            ? undefined
+            : {
+                current: unit.identifiers.map((id, i) => ({ ...id, primary: i === 0 })),
+                former: [],
+              };
+        const made = await createOne(tx, who, draft, identifiers, "EAD import", allowed.value);
+        if (!made.ok) {
+          return {
+            ok: false,
+            issues: made.issues.map((i) => issue(["units", index, ...i.path], i.code, i.message)),
+          };
+        }
+        ids.push(made.value.record.id);
+        hooks.progress?.(ids.length, plan.units.length);
+        if (unit.staffOnly) staffOnlyRecordIds.push(made.value.record.id);
+      }
+      const [topRecordId] = ids;
+      if (topRecordId === undefined) {
+        return refusal(["content"], "unreadable", "The file holds no units.");
+      }
+      // The original into the files store first (S-075): its total is
+      // checked before the import's row names the content.
+      // And once more before anything is kept.
+      if (!(await sessionLive(tx, who))) return refusal([], "no_session", "Sign in again.");
+      hooks.stage?.("keeping");
+      if (original !== undefined) {
+        const kept = await keepInStore(tx, who, original);
+        if (kept) return kept;
+      }
+      const importId = await insertEadImport(tx, {
+        organizationId: who.organizationId,
+        fileId: storedFileId(plan.report.fileId),
+        sha256: checked.sha256,
+        content: checked.content,
+        originalName: checked.fileName,
+        unitCount: ids.length,
+        topRecordId,
+        staffOnlyRecordIds,
+        asCopy: checked.asCopy === true,
+        createdBy: who.actor,
+        scan: scan.value,
+        inStore: original !== undefined,
+      });
+      return {
+        ok: true,
+        value: Object.freeze({
+          importId,
+          topRecordId,
+          created: ids.length,
+          staffOnly: staffOnlyRecordIds.length,
+        }),
+      };
+    }).finally(() => original?.store.discard(original.file).catch(() => undefined));
+    if (imported.ok && original !== undefined) scanQueue?.kick();
+    return imported;
+  }
+
   return Object.freeze({
     async createRecord(context, draftInput, createOptions) {
       return run("createRecord", context, async (tx, who) => {
@@ -4800,133 +4978,53 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     async importEad(context, input) {
       const checked = readImportInput(input);
       if (!checked.ok) return checked;
-      // Who may import, and with a live session, before the scanner is
-      // asked anything (S-074); both are checked again in the import's own
-      // transaction below.
-      const may = await run("mayImportEad", context, async (tx, who) => {
-        const allowed = await accessFor(tx, who, "read");
+      return importEadChecked(context, checked.value);
+    },
+
+    async startEadImportJob(context, input) {
+      const checked = readImportInput(input);
+      if (!checked.ok) return checked;
+      const who = await run("startEadImportJob", context, async (tx, w) => {
+        const allowed = await accessFor(tx, w, "read");
         if (!allowed.ok) return allowed;
         if (checked.value.sessionId !== undefined) {
-          const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+          const user = w.actor.startsWith("user:") ? w.actor.slice(5) : undefined;
           if (user === undefined || !(await sessionIsUsable(tx, checked.value.sessionId, user))) {
             return refusal([], "no_session", "Sign in again.");
           }
         }
-        const denied = await mayImportHere(allowed.value, who);
-        return denied ?? { ok: true as const, value: who.organizationId };
+        const denied = await mayImportHere(allowed.value, w);
+        return (
+          denied ?? {
+            ok: true as const,
+            value: { organizationId: w.organizationId, actor: w.actor },
+          }
+        );
       });
-      if (!may.ok) return may;
-      // The original is kept, so it is scanned first, outside any
-      // transaction (S-074, D-142): infected or unanswered, nothing is
-      // imported and nothing stored.
-      const scan = await scanOriginal(checked.value.content);
-      if (!scan.ok) return scan;
-      // With a files store, the original also goes there (S-075): received
-      // into a temporary file now, placed last in the import's transaction.
-      const received = await receiveOriginal(may.value, checked.value.content);
-      if (!received.ok) return received;
-      const original = received.value;
-      const imported = await run("importEad", context, async (tx, who) => {
-        const allowed = await accessFor(tx, who);
-        if (!allowed.ok) return allowed;
-        // The upload may have taken minutes: still this person's live
-        // session (S-060b, as attachFile; the person's row is held by now).
-        if (checked.value.sessionId !== undefined) {
-          const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
-          if (user === undefined || !(await sessionIsUsable(tx, checked.value.sessionId, user))) {
-            return refusal([], "no_session", "Sign in again.");
-          }
-        }
-        const denied = await mayImportHere(allowed.value, who);
-        if (denied) return denied;
-        // Read and planned before the lock is taken: it costs a second or two
-        // for a large file, and everyone else's arrangement work waits on the lock.
-        const planned = await planFromInput(tx, who.organizationId, checked.value);
-        if (!planned.ok) return planned;
-        // One import at a time per organization, so "imported before?" holds
-        // until COMMIT; units are made under it anyway (D-065).
-        await lockArrangement(tx, who.organizationId);
-        const earlier = await findEadImports(tx, who.organizationId, checked.value.sha256);
-        if (earlier.length > 0 && checked.value.asCopy !== true) {
-          // S-097c: say so when every earlier import's units were deleted since.
-          return refusal(
-            ["content"],
-            "already_imported",
-            earlier.every((e) => e.topRecordId === null)
-              ? "This file was imported before, and the units it made have been deleted since. Import it as a new copy to make them again."
-              : "This file was imported before. Import it as a new copy to make its units again.",
-          );
-        }
-        const plan = planned.value.plan;
-        if (plan.report.blocked) return { ok: false, issues: blockedIssues(plan) };
-        const ids: RecordId[] = [];
-        const staffOnlyRecordIds: RecordId[] = [];
-        for (const [index, unit] of plan.units.entries()) {
-          const parentId = unit.parent === null ? undefined : ids[unit.parent];
-          if (unit.parent !== null && parentId === undefined) {
-            return refusal(["units", index], "unreadable", "The file's arrangement can't be read.");
-          }
-          const draft = {
-            kind: "archival_unit",
-            templateKey: planned.value.template.key,
-            level: unit.level,
-            title: unit.title,
-            fields: unit.fields,
-            ...(parentId === undefined ? {} : { parentId }),
-          };
-          const identifiers =
-            unit.identifiers.length === 0
-              ? undefined
-              : {
-                  current: unit.identifiers.map((id, i) => ({ ...id, primary: i === 0 })),
-                  former: [],
-                };
-          const made = await createOne(tx, who, draft, identifiers, "EAD import", allowed.value);
-          if (!made.ok) {
-            return {
-              ok: false,
-              issues: made.issues.map((i) => issue(["units", index, ...i.path], i.code, i.message)),
-            };
-          }
-          ids.push(made.value.record.id);
-          if (unit.staffOnly) staffOnlyRecordIds.push(made.value.record.id);
-        }
-        const [topRecordId] = ids;
-        if (topRecordId === undefined) {
-          return refusal(["content"], "unreadable", "The file holds no units.");
-        }
-        // The original into the files store first (S-075): its total is
-        // checked before the import's row names the content.
-        if (original !== undefined) {
-          const kept = await keepInStore(tx, who, original);
-          if (kept) return kept;
-        }
-        const importId = await insertEadImport(tx, {
-          organizationId: who.organizationId,
-          fileId: storedFileId(plan.report.fileId),
-          sha256: checked.value.sha256,
-          content: checked.value.content,
-          originalName: checked.value.fileName,
-          unitCount: ids.length,
-          topRecordId,
-          staffOnlyRecordIds,
-          asCopy: checked.value.asCopy === true,
-          createdBy: who.actor,
-          scan: scan.value,
-          inStore: original !== undefined,
-        });
-        return {
-          ok: true,
-          value: Object.freeze({
-            importId,
-            topRecordId,
-            created: ids.length,
-            staffOnly: staffOnlyRecordIds.length,
-          }),
-        };
-      }).finally(() => original?.store.discard(original.file).catch(() => undefined));
-      if (imported.ok && original !== undefined) scanQueue?.kick();
-      return imported;
+      if (!who.ok) return who;
+      return eadJobs.start(who.value, (hooks) => importEadChecked(context, checked.value, hooks));
+    },
+
+    async eadImportJob(context, jobId) {
+      const who = await run("eadImportJob", context, (_tx, w) =>
+        Promise.resolve({
+          ok: true as const,
+          value: { organizationId: w.organizationId, actor: w.actor },
+        }),
+      );
+      if (!who.ok) return who;
+      return eadJobs.status(who.value, jobId);
+    },
+
+    async cancelEadImportJob(context, jobId) {
+      const who = await run("cancelEadImportJob", context, (_tx, w) =>
+        Promise.resolve({
+          ok: true as const,
+          value: { organizationId: w.organizationId, actor: w.actor },
+        }),
+      );
+      if (!who.ok) return who;
+      return eadJobs.cancel(who.value, jobId);
     },
 
     async eadImportOriginal(context, importId) {
