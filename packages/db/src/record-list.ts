@@ -177,6 +177,8 @@ export interface RecordTypeSummary {
   readonly description?: string;
   readonly kind: string;
   readonly defaultTemplateKey: string;
+  /** Its current version: what an edit starts from (T-047b1). */
+  readonly version: number;
 }
 
 /**
@@ -190,8 +192,8 @@ export async function listRecordTypes(
   organizationId: OrganizationId,
 ): Promise<readonly RecordTypeSummary[]> {
   if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
-  const rows = await db.rows<{ key: string; definition: unknown }>(sql`
-    SELECT DISTINCT ON (key) key, definition
+  const rows = await db.rows<{ key: string; definition: unknown; version: number }>(sql`
+    SELECT DISTINCT ON (key) key, definition, version
     FROM public.record_type_versions
     WHERE organization_id = ${organizationId}::uuid
     ORDER BY key, version DESC
@@ -217,6 +219,7 @@ export async function listRecordTypes(
         label,
         kind,
         defaultTemplateKey,
+        version: row.version,
         ...(typeof description === "string" ? { description } : {}),
       }),
     );

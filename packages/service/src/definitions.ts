@@ -58,16 +58,19 @@ import {
   holdsAnywhere,
   identifierTypeChanges,
   isPlainObject,
+  isRecordTypeKey,
   isTemplateKey,
   issue,
   permits,
   readPlainData,
+  recordTypeChanges,
   templateChanges,
   validateIdentifierType,
   validateNewIdentifierType,
   RIGHTS_FIELD_KEY,
   RIGHTS_REQUIRED_KINDS,
   validateDublinCoreMapping,
+  validateRecordType,
   validateTemplate,
   type Access,
   type FieldTemplate,
@@ -76,10 +79,12 @@ import {
   type JsonValue,
   type OrganizationId,
   type RecordId,
+  type RecordType,
 } from "@oculus/core";
 import {
   identifierKeyInUse,
   insertIdentifierType,
+  insertRecordTypeVersion,
   insertTemplateVersion,
   listTemplates as listStoredTemplates,
   lockDefinition,
@@ -90,6 +95,8 @@ import {
   countPublishedUsingTemplate,
   readIdentifierTypes,
   readRecordPlace,
+  readRecordType as readStoredRecordType,
+  readRecordsOfRecordType,
   readRecordsUsingTemplate,
   readDublinCoreMapping as readStoredMapping,
   readRecordsForChecks,
@@ -123,6 +130,13 @@ export interface TaggedIdentifierType {
 /** A saved template version, with the published records it changed at once (D-076). */
 export interface SavedTemplate extends TemplateVersion {
   readonly publishedRecords: readonly RecordId[];
+}
+
+/** A saved record type version (T-047b1). */
+export interface SavedRecordType {
+  readonly key: string;
+  readonly version: number;
+  readonly recordType: RecordType;
 }
 
 /** A saved identifier type, with the published records it changed at once (D-076). */
@@ -169,6 +183,23 @@ export interface DefinitionOperations {
     template: unknown,
     options: unknown,
   ): Promise<ServiceResult<SavedTemplate>>;
+  /**
+   * Stores `recordType` as the next version of its key (T-047b1, D-037,
+   * D-053), for those who may change definitions: `expectedVersion` is the
+   * version the edit started from, 0 for a new key. The type is checked by
+   * core against its default template as stored. A change of kind that
+   * leaves records of the type with another kind (they then fail
+   * `wrong_kind` until moved) is refused with `needs_confirmation` until
+   * `confirm` names it (`{ code: "kind_changed", key }`). The label,
+   * description and default template change nothing a record holds or
+   * shows, so they ask nothing; nor does a type change by itself show or
+   * hide anything on the public sites, so there is no `confirmPublished`.
+   */
+  saveRecordType(
+    context: ServiceContext,
+    recordType: unknown,
+    options: unknown,
+  ): Promise<ServiceResult<SavedRecordType>>;
   /** A template's stored Dublin Core mapping (T-050b, D-096), for anyone who may read templates. */
   readDublinCoreMapping(
     context: ServiceContext,
@@ -626,6 +657,113 @@ export function definitionOperations(
             version: saved.value.version,
             template: saved.value.template,
             publishedRecords: Object.freeze([...(affected ?? [])]),
+          }),
+        };
+      });
+    },
+
+    async saveRecordType(context, typeInput, saveOptions) {
+      return run("saveRecordType", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await writerAccess(tx, who);
+        if (!access.ok) return access;
+        const opts = readOptions(saveOptions, ["expectedVersion", "confirm"]);
+        if (!opts.ok) return opts;
+        const expected = opts.value.expectedVersion;
+        if (
+          typeof expected !== "number" ||
+          !Number.isInteger(expected) ||
+          expected < 0 ||
+          expected >= 2 ** 31 - 1
+        ) {
+          return refusal(
+            ["options", "expectedVersion"],
+            "invalid_version",
+            "Name the version the edit started from: 0 for a new record type.",
+          );
+        }
+        const confirm = readConfirm(opts.value);
+        if (!confirm.ok) return confirm;
+        const copied = plainObject(typeInput, "record type");
+        if (!copied.ok) return copied;
+        const named = copied.value.organizationId;
+        if (named !== undefined && named !== org) {
+          return refusal(["organizationId"], "wrong_organization", WRONG_ORGANIZATION);
+        }
+        const input: Readonly<Record<string, JsonValue>> = { ...copied.value, organizationId: org };
+        const key = input.key;
+        if (typeof key !== "string" || !isRecordTypeKey(key)) {
+          return refusal(
+            ["key"],
+            "invalid_key",
+            "A record type's key is 1 to 64 lower case letters, digits, hyphens and underscores, starting with a letter.",
+          );
+        }
+        // The arrangement lock first, then the type's own, exclusive until
+        // COMMIT: record saves, which check against the type (shared), wait.
+        const checker = new RecordAccess(tx, org, access.value);
+        await checker.settle();
+        await lockDefinition(tx, org, "record_type", key, true);
+        const current = await readStoredRecordType(tx, org, key);
+        if (current !== undefined && !current.ok) {
+          return refusal(
+            ["key"],
+            "unreadable_record_type",
+            "The stored record type no longer reads as a record type (its default template may have changed); it needs repair.",
+          );
+        }
+        const storedVersion = current?.value.version ?? 0;
+        if (storedVersion !== expected) {
+          return refusal(
+            ["options", "expectedVersion"],
+            "version_conflict",
+            storedVersion === 0
+              ? "There is no such record type yet; save it as a new one (version 0)."
+              : `The record type was saved by someone else; it is now at version ${String(storedVersion)}. Read it again.`,
+          );
+        }
+        // Checked against its default template as stored, before anything
+        // is compared or asked: nobody confirms a change that can't be saved.
+        // (insertRecordTypeVersion checks again, and stores only if that
+        // template is still the one checked.)
+        const templateKey = input.defaultTemplateKey;
+        const template =
+          typeof templateKey === "string" && isTemplateKey(templateKey)
+            ? await readStoredTemplate(tx, org, templateKey)
+            : undefined;
+        if (template?.ok === true) {
+          const valid = validateRecordType(input, template.value.template);
+          if (!valid.ok) return valid;
+        }
+        let needed: { code: string; key: string; message: string }[] = [];
+        // Only a change of kind can strand records (the key is the path's,
+        // so it never changes here); the records are read only then.
+        if (current !== undefined && current.value.recordType.kind !== input.kind) {
+          const was = current.value.recordType;
+          const records = await readRecordsOfRecordType(tx, org, key, MAX_TEMPLATE_RECORDS);
+          if (records === undefined || records.length > MAX_RECORD_SET) {
+            return refusal(
+              [],
+              "too_many_records",
+              "Too many records use this record type to check the change here.",
+            );
+          }
+          const compared = recordTypeChanges(was, input, { recordTypes: [was], records });
+          if (!compared.ok) return compared;
+          needed = compared.value.changes
+            .filter((c) => c.needsConfirmation)
+            .map((c) => ({ code: c.code, key: c.type, message: c.message }));
+        }
+        const notConfirmed = unconfirmed(needed, confirm.value);
+        if (notConfirmed.length > 0) return { ok: false, issues: notConfirmed };
+        const saved = await insertRecordTypeVersion(tx, input);
+        if (!saved.ok) return saved;
+        return {
+          ok: true,
+          value: Object.freeze({
+            key,
+            version: saved.value.version,
+            recordType: saved.value.recordType,
           }),
         };
       });

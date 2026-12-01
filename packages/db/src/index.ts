@@ -218,6 +218,7 @@ export type {
 } from "./vocabularies.js";
 export {
   listTemplates,
+  readRecordsOfRecordType,
   readRecordsUsingTemplate,
   publishedAmong,
   publishedHoldingType,
