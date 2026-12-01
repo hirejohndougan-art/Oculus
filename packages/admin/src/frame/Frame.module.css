@@ -350,6 +350,8 @@
 }
 .publicNoneLight .publicReason {
   color: var(--text-muted);
+}
+
 /* Printing (T-073c3a): only the page itself, without the sidebar and top bar. */
 @media print {
   .skip,
