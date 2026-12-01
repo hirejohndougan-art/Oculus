@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 12:52 CT — O4 — S-123 The deed form's PDF route warns when letters were left out
+- Result: built, not reviewed
+- What changed: autopilot/S-123: `unprintable` and `font` from `blankDeedPdf`, `GET /api/deed-templates/:id/pdf/check`, the deed screen's warning; and fixes to T-073c3b from an independent read (long gift descriptions left blank, not cut; Mark the deed's status message and focus; the day's error tied to the field). S-153 filed.
+- Decisions: D-214 amended
+- Review: an independent subagent read T-073c3b and S-123: no security finding; fixed what is listed above; S-153 left
+- Gate: PASS on autopilot/S-123 with main merged in · tests_passing 7651 (floor 7608) · npm audit clean
+- Next: O4 merges it.
 ## 2026-12-01 13:15 CT — O5 — T-102 merged (own merge, Stage 3)
 - Result: merged, not reviewed
 - What changed: autopilot/T-102 fast-forwarded into main with main merged in; the full gate passed on the branch with main merged in (7625 tests), then typecheck and format check after main's later code; one line in REVIEW-LATER.md.
