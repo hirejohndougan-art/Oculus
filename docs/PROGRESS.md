@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:22 CT — build run — T-041g1 Admin: the custom roles screen
+- Result: built, not reviewed (Stage 2b)
+- What changed: on autopilot/T-041g1 (fa7fc03e): Settings › Custom roles (`CustomRoles.tsx`): the organization's roles with permissions and holders; make and change one, with D-121's confirmations asked in the page and sent back exactly; delete one, moving its holders to a chosen role. T-041a's routes only. T-041g split into g1 to g3 (g2: the audit trail; g3: the lock and batched deletes).
+- Decisions: none
+- Review: none (Stage 2b: the trains merge it; listed for the later review)
+- Gate: not run in full (Stage 1 rule); admin tests (36), the settings e2e walk, typecheck, lint, Prettier passed
+- Next: the trains merge it; the build run takes the next not-started task
+
 ## 2026-11-30 18:21 CT — W8 (Stage 2b) — S-067 Custom roles that manage people.
 - Result: built, not reviewed
 - What changed: branch autopilot/S-067, last commit 5c7b049b; base: main; migration 0150, D-194 (John to confirm). Tests run: core permissions, api custom-roles, people-api, admin-cli-role, public-subjects, service permissions and holds-role-on, db migrate and migrate-upgrade (0150 named in COVERED with its own upgrade test), audit trail paging and scale, typecheck, lint, Prettier. For the reviewer: core mayManageRole (whole-site grants only; a custom people manager grants only roles without site.people within the union of their whole-site grants' permissions); 0150 rewrites 0018's guard with public.role_permissions and locks the granted custom role FOR SHARE; managedSites reads site.people instead of the role name.
