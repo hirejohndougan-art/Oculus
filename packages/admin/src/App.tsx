@@ -54,6 +54,7 @@ import { Code } from "./screens/Code";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { PublishingSettings } from "./settings/Publishing";
+import { TimeZoneSettings } from "./settings/TimeZone";
 import { DublinCoreScreen } from "./settings/DublinCoreEditor";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
@@ -194,6 +195,8 @@ export const ROUTES: RouteObject[] = [
               { path: "sign-in", element: <SignInSettings /> },
               // The review step (S-085a).
               { path: "publishing", element: <PublishingSettings /> },
+              // The organization's time zone (T-034g).
+              { path: "time-zone", element: <TimeZoneSettings /> },
               // Virus scanning (S-040).
               { path: "files", element: <FileScanSettings /> },
               // Software updates (T-060).

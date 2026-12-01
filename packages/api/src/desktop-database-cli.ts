@@ -529,7 +529,9 @@ async function firstSetup(
   finished: (() => void) | undefined,
 ): Promise<number> {
   out("");
-  out("Now the first-time setup: your organization, its first site, and your own account.");
+  out(
+    "Now the first-time setup: your organization, its first site, your own account and your time zone.",
+  );
   const code = await runSetupCli(
     { ...env, OCULUS_DATABASE_URL: ownerUrl },
     ask,

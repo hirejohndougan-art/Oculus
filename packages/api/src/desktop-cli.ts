@@ -602,7 +602,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       }
       if (holds.unknownDay > 0) {
         out(
-          "Access restrictions weren't checked: your organization's time zone is no longer known to the database. Ask whoever looks after Oculus to set it again (the time zone setting isn't on a screen yet).",
+          "Access restrictions weren't checked: your organization's time zone is no longer known to the database. A system manager can set it again in System settings › Time zone.",
         );
       }
     } catch {

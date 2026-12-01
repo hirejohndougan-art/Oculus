@@ -370,6 +370,8 @@ describe("npm run setup", () => {
     INPUT.siteName,
     INPUT.displayName,
     INPUT.email,
+    // The organization's time zone (T-034g): asked before the password.
+    "America/Chicago",
     PASSWORD,
     PASSWORD,
   ];
@@ -381,7 +383,15 @@ describe("npm run setup", () => {
       expect(run.code).toBe(0);
       expect(run.out).toContain("Done.");
       expect(run.out).not.toContain(PASSWORD);
-      expect(run.asked.map((a) => a.secret)).toEqual([false, false, false, false, true, true]);
+      expect(run.asked.map((a) => a.secret)).toEqual([
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+      ]);
       const db = openDatabase(testDb.url, { max: 1 });
       try {
         expect(await counts(db)).toEqual({
@@ -413,6 +423,7 @@ describe("npm run setup", () => {
         OCULUS_SETUP_SITE: INPUT.siteName,
         OCULUS_SETUP_NAME: INPUT.displayName,
         OCULUS_SETUP_EMAIL: INPUT.email,
+        OCULUS_SETUP_TIME_ZONE: "Europe/London",
         OCULUS_SETUP_PASSWORD: PASSWORD,
       },
       ["Another invented passphrase 2026", "Another invented passphrase 2026"],
@@ -423,10 +434,127 @@ describe("npm run setup", () => {
     expect(r.ok).toBe(false);
   });
 
+  it("asks for the organization's time zone and saves it as the first manager's choice (T-034g)", async () => {
+    const zoneOf = async (db: Database) =>
+      (
+        await db.rows<{ time_zone: string; by_admin: boolean; today: string | null }>(sql`
+          SELECT o.time_zone, o.time_zone_changed_by = u.id AS by_admin,
+                 public.organization_local_day(o.id) AS today
+          FROM public.organizations o LEFT JOIN public.users u ON u.system_admin`)
+      )[0];
+    const runWith = async (
+      env: Record<string, string>,
+      answers: readonly string[],
+      systemTimeZone: string,
+    ) => {
+      const { db, url } = await migrated();
+      const lines: string[] = [];
+      const s = scripted(answers);
+      const code = await runSetupCli(
+        { OCULUS_DATABASE_URL: url, ...env },
+        s.ask,
+        (l) => lines.push(l),
+        (l) => lines.push(l),
+        undefined,
+        undefined,
+        { systemTimeZone },
+      );
+      return { db, code, out: lines.join("\n"), asked: s.asked };
+    };
+    const [org, site, name, email] = typed;
+    const before = [org ?? "", site ?? "", name ?? "", email ?? ""];
+
+    // Typed: saved, stamped with the new system manager, and said at the end.
+    const chosen = await runWith({}, [...before, "America/Chicago", PASSWORD, PASSWORD], "UTC");
+    expect(chosen.code).toBe(0);
+    expect(chosen.out).toContain("- Time zone: America/Chicago");
+    expect(await zoneOf(chosen.db)).toMatchObject({ time_zone: "America/Chicago", by_admin: true });
+    expect((await zoneOf(chosen.db))?.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+    // Enter takes this computer's zone, which the question names.
+    const entered = await runWith({}, [...before, "", PASSWORD, PASSWORD], "Europe/London");
+    expect(entered.code).toBe(0);
+    expect(entered.asked[4]?.question).toBe("Time zone (press Enter for Europe/London): ");
+    expect((await zoneOf(entered.db))?.time_zone).toBe("Europe/London");
+
+    // A computer whose zone the database doesn't take is offered UTC, and a
+    // new organization in UTC is left exactly as the migration makes it.
+    for (const here of ["localtime", "US/Central", "Mars/Olympus_Mons", ""]) {
+      const utc = await runWith({}, [...before, " ", PASSWORD, PASSWORD], here);
+      expect([here, utc.code]).toEqual([here, 0]);
+      expect(utc.asked[4]?.question).toBe("Time zone (press Enter for UTC): ");
+      expect(await zoneOf(utc.db)).toMatchObject({ time_zone: "UTC", by_admin: null });
+    }
+
+    // A name Oculus doesn't know is asked for again, before the password.
+    const retried = await runWith(
+      {},
+      [
+        ...before,
+        "Chicago",
+        "America/Chicago'; DROP TABLE users;--",
+        "Asia/Tokyo",
+        PASSWORD,
+        PASSWORD,
+      ],
+      "UTC",
+    );
+    expect(retried.code).toBe(0);
+    expect(retried.asked.map((a) => a.secret)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(retried.out).toContain("That isn't a time zone Oculus knows.");
+    expect((await zoneOf(retried.db))?.time_zone).toBe("Asia/Tokyo");
+
+    // Three wrong names, or a wrong one from the environment: nothing saved,
+    // and no password asked for.
+    const gaveUp = await runWith({}, [...before, "x", "y", "z", PASSWORD, PASSWORD], "UTC");
+    expect(gaveUp.code).toBe(1);
+    expect(gaveUp.asked.some((a) => a.secret)).toBe(false);
+    expect(await counts(gaveUp.db)).toMatchObject({ users: 0, organizations: 0 });
+    const badEnv = await runWith(
+      { OCULUS_SETUP_TIME_ZONE: "Central Time" },
+      [...before, PASSWORD, PASSWORD],
+      "UTC",
+    );
+    expect(badEnv.code).toBe(1);
+    expect(badEnv.out).toContain("OCULUS_SETUP_TIME_ZONE isn't a time zone Oculus knows");
+    expect(badEnv.asked.some((a) => a.secret)).toBe(false);
+    expect(await counts(badEnv.db)).toMatchObject({ users: 0, organizations: 0 });
+    // From the environment: not asked.
+    const fromEnv = await runWith(
+      { OCULUS_SETUP_TIME_ZONE: "Pacific/Auckland" },
+      [...before, PASSWORD, PASSWORD],
+      "UTC",
+    );
+    expect(fromEnv.code).toBe(0);
+    expect(fromEnv.asked).toHaveLength(6);
+    expect((await zoneOf(fromEnv.db))?.time_zone).toBe("Pacific/Auckland");
+  }, 120_000);
+
+  it("setUpFirstInstall refuses a time zone the database doesn't know, saving nothing", async () => {
+    const { db } = await migrated();
+    for (const timeZone of ["Central", "localtime", "America/Nowhere", 7, null, ""]) {
+      const r = await setUpFirstInstall(db, { ...INPUT, password: PASSWORD, timeZone });
+      expect(r.ok ? [] : r.issues.map((i) => [i.path[0], i.code])).toEqual([
+        ["timeZone", "unknown_time_zone"],
+      ]);
+    }
+    expect(await counts(db)).toMatchObject({ users: 0, organizations: 0 });
+  });
+
   it("saves nothing when the passwords differ, an answer is bad, or input ends", async () => {
     const { db, url } = await migrated();
     const differ = await runCli({ OCULUS_DATABASE_URL: url }, [
-      ...typed.slice(0, 5),
+      ...typed.slice(0, 6),
       `${PASSWORD} typo`,
     ]);
     expect(differ.code).toBe(1);
@@ -434,6 +562,7 @@ describe("npm run setup", () => {
     const bad = await runCli({ OCULUS_DATABASE_URL: url }, [
       ...typed.slice(0, 3),
       "not an address",
+      "America/Chicago",
       PASSWORD,
       PASSWORD,
     ]);

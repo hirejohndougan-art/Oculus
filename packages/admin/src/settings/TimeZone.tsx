@@ -1,0 +1,233 @@
+/**
+ * Settings › Time zone (T-034g; T-034e, D-103): the organization's time
+ * zone, the day it is there now, and the form that changes it. The zone
+ * decides the day an access restriction ends (a Texas evening is already
+ * tomorrow in UTC), so a change is confirmed in the page first, saying what
+ * it does. The server decides who may: system managers only, with a recent
+ * sign-in, asked for here when the server wants one; it also decides which
+ * names it knows (`422 unknown_time_zone`). The zone belongs to the
+ * signed-in organization, which the page names.
+ *
+ * What the panel offers is fixed when it opens, as in Publishing: editing
+ * the field or a refetch meanwhile doesn't change what confirming sends.
+ */
+import { useRef, useState, type SubmitEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useOutletContext } from "react-router";
+import { api } from "../api";
+import { Button, Field, Note } from "../components/ui";
+import { ConfirmPanel } from "../records/controls";
+import records from "../records/Records.module.css";
+import { useReauthenticated } from "../people/Reauth";
+import { Problems, type SettingsContext } from "./Settings";
+
+/** What `GET` and `PUT /api/organization/time-zone` answer. */
+interface OrganizationTimeZone {
+  readonly timeZone: string;
+  /** The organization's day, `YYYY-MM-DD`; empty if the server no longer knows the zone. */
+  readonly today: string;
+}
+
+export const TIME_ZONE_KEY = ["organization-time-zone"] as const;
+
+/** `UTC` or an IANA Area/Location name: the shape the server takes (D-103). */
+const ZONE_NAME =
+  /^(UTC|(Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)\/[A-Za-z0-9_+-]+(\/[A-Za-z0-9_+-]+)?)$/;
+
+/** Whether `value` has the shape of a zone name the server could take. */
+export function looksLikeTimeZone(value: string): boolean {
+  return value.length <= 64 && ZONE_NAME.test(value);
+}
+
+/** This browser's time zone, if it has the shape the server takes. */
+function browserTimeZone(): string | undefined {
+  try {
+    const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return looksLikeTimeZone(zone) ? zone : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A `YYYY-MM-DD` day in words; nothing for one that can't be read. */
+function dayInWords(day: string): string | undefined {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (parts === null) return undefined;
+  // Read as that calendar day itself, in no zone (never shifted by the browser's).
+  const when = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])));
+  if (Number.isNaN(when.getTime())) return undefined;
+  return when.toLocaleDateString("en-US", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+export function TimeZoneSettings() {
+  const queries = useQueryClient();
+  const { me } = useOutletContext<SettingsContext>();
+  const [typed, setTyped] = useState("");
+  const [problem, setProblem] = useState<string>();
+  /** The zone the open panel would set; undefined while it is closed. */
+  const [target, setTarget] = useState<string>();
+  /** The zone this person's last change set, for the note. */
+  const [changedTo, setChangedTo] = useState<string>();
+  const read = useQuery({
+    queryKey: TIME_ZONE_KEY,
+    queryFn: () => api<OrganizationTimeZone>("/api/organization/time-zone"),
+  });
+  const change = useMutation({
+    mutationFn: (timeZone: string) =>
+      api<OrganizationTimeZone>("/api/organization/time-zone", {
+        method: "PUT",
+        body: { timeZone },
+      }),
+    onSuccess: (reply) => {
+      setChangedTo(reply.timeZone);
+      setTyped("");
+      queries.setQueryData(TIME_ZONE_KEY, reply);
+    },
+  });
+  const reauth = useReauthenticated("To change the time zone");
+  const form = useRef<HTMLFormElement>(null);
+  if (read.data === undefined) {
+    return read.error === null ? <p role="status">Loading…</p> : <Problems error={read.error} />;
+  }
+  const { timeZone, today } = read.data;
+  const day = dayInWords(today);
+  const here = browserTimeZone();
+  const busy = change.isPending || target !== undefined || reauth.form !== null;
+
+  /**
+   * A refusal made here goes under the field, and focus goes back to the
+   * field, so the message is read out with it (the field's error text is
+   * not a live region; review).
+   */
+  function refuse(message: string) {
+    setProblem(message);
+    form.current?.querySelector<HTMLInputElement>('input[name="timeZone"]')?.focus();
+  }
+
+  function ask(zone: string) {
+    const wanted = zone.trim();
+    setChangedTo(undefined);
+    change.reset();
+    if (!looksLikeTimeZone(wanted)) {
+      refuse(
+        "Type a time zone as an area and a place, such as America/Chicago or Europe/London, or UTC.",
+      );
+      return;
+    }
+    if (wanted === timeZone) {
+      refuse(`The time zone is already ${timeZone}.`);
+      return;
+    }
+    setProblem(undefined);
+    setTarget(wanted);
+  }
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (!busy) ask(typed);
+  }
+
+  return (
+    <>
+      <section className={records.panel} aria-labelledby="time-zone">
+        <h2 id="time-zone" className={records.sectionTitle}>
+          Time zone
+        </h2>
+        <p className={records.meta}>For {me.organizationName} only.</p>
+        {day === undefined ? (
+          <Note tone="amber">
+            The time zone is {timeZone}, but the database no longer knows that name, so Oculus can’t
+            tell what day it is there. Until a current name is chosen below, records can’t be
+            published or shown on the public sites.
+          </Note>
+        ) : (
+          <Note tone="blue">
+            The time zone is {timeZone}. Today is {day} there.
+          </Note>
+        )}
+        <p className={records.meta}>
+          An access restriction that ends on a date ends when that day begins in this time zone.
+        </p>
+        <div aria-live="polite">
+          {changedTo === undefined ? null : (
+            <Note tone="green">The time zone is now {changedTo}.</Note>
+          )}
+        </div>
+      </section>
+      <form
+        ref={form}
+        className={records.panel}
+        onSubmit={submit}
+        aria-labelledby="time-zone-change"
+      >
+        <h2 id="time-zone-change" className={records.sectionTitle}>
+          Change the time zone
+        </h2>
+        <Field
+          label="New time zone"
+          name="timeZone"
+          value={typed}
+          onChange={(value) => {
+            setTyped(value);
+            setProblem(undefined);
+          }}
+          help="An area and a place, such as America/Chicago, America/New_York or Europe/London, or UTC."
+          error={problem}
+          maxLength={64}
+          autoComplete="off"
+        />
+        <Problems error={change.error} />
+        <div className={records.actions}>
+          <Button type="submit" variant="secondary" isDisabled={busy}>
+            Change the time zone
+          </Button>
+          {here === undefined || here === timeZone ? null : (
+            <Button
+              variant="link"
+              isDisabled={busy}
+              onPress={() => {
+                setTyped(here);
+                ask(here);
+              }}
+            >
+              Use this computer’s time zone ({here})
+            </Button>
+          )}
+        </div>
+      </form>
+      <ConfirmPanel
+        isOpen={target !== undefined}
+        title={`Change the time zone to ${target ?? ""}?`}
+        confirmLabel="Change it"
+        busy={change.isPending}
+        onCancel={() => {
+          setTarget(undefined);
+        }}
+        onConfirm={() => {
+          const sent = target;
+          setTarget(undefined);
+          if (sent === undefined) return;
+          void reauth
+            .run(async () => {
+              await change.mutateAsync(sent);
+            })
+            .catch(() => undefined);
+        }}
+      >
+        <p>
+          From then on, {me.organizationName}’s day begins and ends in {target}. A record held back
+          until a date becomes public when that day begins there, which can be some hours earlier or
+          later than it is now. Records already public or held back are brought into line at the
+          next daily check of access restrictions.
+        </p>
+      </ConfirmPanel>
+      {reauth.form}
+    </>
+  );
+}
