@@ -364,3 +364,112 @@ describe("tablet mode (T-067d2)", () => {
     expect((await page(at)).statusCode).toBe(404);
   });
 });
+
+describe("file problems and tablet mode in the template's language (T-089)", () => {
+  it("answers a file's problem in Spanish only where the Spanish wording may be used, and asks for the tablet back in Spanish", async () => {
+    const donors = { organizationId: w.a, actor: actorOf(w.donor) };
+    const spanish = ok(
+      await w.service.createDeedTranslation(donors, templateId, { language: "es" }),
+    );
+    ok(
+      await w.service.approveDeedTemplate(donors, spanish.id, {
+        expectedVersion: 1,
+        recentlySignedIn: true,
+      }),
+    );
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const draftPages = publicPages({
+      db: reader,
+      sites,
+      deedForms: w.service,
+      files: { store },
+      clock: () => now,
+      formSeal: new FormSeal(Buffer.alloc(32, 7)),
+      deedFormDraftWording: true,
+    });
+    const drafts = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      routes: draftPages.routes,
+      notFoundPage: draftPages.notFoundPage,
+    });
+    try {
+      const send = (on: FastifyInstance, seal: string, bytes: Buffer) =>
+        on.inject({
+          method: "POST",
+          url: `/deed-of-gift/${spanish.id}/files`,
+          remoteAddress: "198.51.100.77",
+          headers: {
+            host: "127.0.0.1",
+            origin: PUBLIC,
+            accept: "*/*",
+            "content-type": "application/octet-stream",
+            "x-oculus-file-block": "photos",
+            "x-oculus-file-name": "inventado.bin",
+            "x-oculus-form-seal": seal,
+          },
+          payload: bytes,
+        });
+      const shown = await drafts.inject({
+        method: "GET",
+        url: `/deed-of-gift/${spanish.id}`,
+        headers: { host: "127.0.0.1", accept: BROWSER },
+      });
+      expect(shown.body).toContain("No se pueden agregar fotos ni archivos sin JavaScript");
+      const seal = sealOf(shown.body);
+      const program = Buffer.from("MZ\x90\x00 an invented program");
+      const refused = await send(drafts, seal, program);
+      expect([refused.statusCode, refused.json<{ error: string }>().error]).toEqual([
+        415,
+        "file_type_not_accepted",
+      ]);
+      expect(refused.json<{ message: string }>().message).toBe(
+        "Solo se aceptan fotos, archivos PDF y texto sin formato.",
+      );
+      const broken = await send(drafts, `${seal.slice(0, -2)}xx`, jpeg());
+      expect(broken.statusCode).toBe(403);
+      expect(broken.json<{ message: string }>().message).toContain("Vuelva a cargar la página");
+      // The same form where the draft isn't shown: the code is the same, the words English.
+      const english = await send(app, seal, program);
+      expect(english.json<{ error: string }>().error).toBe("file_type_not_accepted");
+      expect(english.json<{ message: string }>().message).not.toContain("Solo se aceptan");
+      // A good file is still taken, with nothing but its ID, name and size.
+      const taken = await send(drafts, seal, jpeg());
+      expect(taken.statusCode, taken.body).toBe(201);
+      expect(Object.keys(taken.json<object>())).toEqual(["file"]);
+
+      // Tablet mode on a Spanish form's link.
+      const link = ok(
+        await w.service.createDeedFormLink(donors, { siteId: w.a1, templateId: spanish.id }),
+      );
+      const at = `/deed-of-gift/link?t=${link.token}&tablet=1`;
+      const form = await drafts.inject({
+        method: "GET",
+        url: at,
+        headers: { host: "127.0.0.1", accept: BROWSER },
+      });
+      expect(form.statusCode).toBe(200);
+      expect(form.body).toContain("Firmar y enviar");
+      now += 20_000;
+      const sent = await drafts.inject({
+        method: "POST",
+        url: at,
+        remoteAddress: "198.51.100.78",
+        headers: {
+          host: "127.0.0.1",
+          origin: PUBLIC,
+          accept: BROWSER,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        payload: new URLSearchParams(good(sealOf(form.body))).toString(),
+      });
+      expect(sent.statusCode, sent.body).toBe(200);
+      expect(sent.body).toContain('<html lang="es">');
+      expect(sent.body).toContain("Por favor, devuelva esta tableta a un miembro del personal.");
+      expect(sent.body).not.toContain("Invented Ada Example");
+      expect(sent.body).not.toContain("Guarde esta referencia");
+    } finally {
+      await drafts.close();
+    }
+  });
+});

@@ -611,6 +611,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           deedForms: service,
           // The donor's emailed copy (T-067f4b), when mail is set up (D-085).
           ...(mailer === undefined ? {} : { deliverDeedCopy: mailer.deliverDeedCopy }),
+          // T-089: read a translation's draft on a test install before John approves it.
+          deedFormDraftWording: env.OCULUS_DEED_FORM_DRAFT_WORDING === "on",
           // A page, its stylesheet and its logo share one read of the look (S-113).
           lookCacheMs: lookCacheFromEnv(env),
           files: {

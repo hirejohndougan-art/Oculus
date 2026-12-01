@@ -182,9 +182,18 @@ import {
   deedFormPage,
   deedReceivedPage,
   deedHandBackPage,
+  signScriptPath,
   type DeedFormState,
 } from "./deed-form-page.js";
-import { SIGN_SCRIPT } from "./deed-sign-script.js";
+import {
+  APPROVED_WORDINGS,
+  DEED_FORM_WORDINGS,
+  deedFormWords,
+  fileProblemWords,
+  problemWords,
+  type DeedFormWords,
+} from "./deed-form-words.js";
+import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import { ZOOM_SCRIPT } from "./zoom-script.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
@@ -233,6 +242,14 @@ import type { DeedCopyMailInput } from "./mail-messages.js";
 
 /** The drawing pad's script, made once. */
 const SIGN_ASSET = scriptAsset(SIGN_SCRIPT);
+/** The script in every other language there is wording for (T-089), by language. */
+const SIGN_ASSETS: Readonly<Record<string, ReturnType<typeof scriptAsset>>> = Object.freeze(
+  Object.fromEntries(
+    Object.entries(DEED_FORM_WORDINGS)
+      .filter(([language]) => language !== "en")
+      .map(([language, words]) => [language, scriptAsset(signScript(words.script))]),
+  ),
+);
 /** The item page's deep zoom (T-058d, D-163), made once. */
 const ZOOM_ASSET = scriptAsset(ZOOM_SCRIPT);
 
@@ -769,6 +786,10 @@ export function layout(
      * site's).
      */
     readonly share?: { readonly url?: string; readonly description?: string };
+    /** The language of the page's own wording (T-089); English when left out. */
+    readonly lang?: string;
+    /** The skip link's words in that language. */
+    readonly skip?: string;
   },
 ): SafeHtml {
   const search = look.search ?? DEFAULT_SITE_SEARCH;
@@ -793,7 +814,7 @@ export function layout(
           height="${look.logo.height}"
         />`;
   return html`<!doctype html>
-    <html lang="en">
+    <html lang="${page.lang ?? "en"}">
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -802,7 +823,7 @@ export function layout(
         <link rel="stylesheet" href="/site.css" />
       </head>
       <body class="header-${look.header.style}">
-        <a class="skip" href="#main">Skip to the main content</a>
+        <a class="skip" href="#main">${page.skip ?? "Skip to the main content"}</a>
         <!--oculus-editor-bar-->
         ${
           look.notice === undefined
@@ -2510,6 +2531,12 @@ export interface PublicPageOptions {
   readonly deliverDeedCopy?: (message: DeedCopyMailInput) => Promise<void>;
   /** The form seal's key (tests); a fresh random key per process otherwise. */
   readonly formSeal?: FormSeal;
+  /**
+   * Show the form's own wording in languages whose translation isn't
+   * approved yet (T-089): for reading a draft on a test install, never on a
+   * live one (`OCULUS_DEED_FORM_DRAFT_WORDING=on`).
+   */
+  readonly deedFormDraftWording?: boolean;
 }
 
 /** The header carrying the form page's seal on a file upload or removal (T-067c2c2). */
@@ -2577,14 +2604,20 @@ const FILE_STATUS: Readonly<Record<string, number>> = {
   disk_full: 507,
 };
 
-/** The service's first problem, as `fileProblem` (its words are written for people). */
+/** The service's first problem, as `fileProblem` (its words are written for people), in the form's language where there are words for its code (T-089). */
 function serviceProblem(
   reply: { status(code: number): unknown },
   issues: readonly { readonly code: string; readonly message: string }[],
+  words: DeedFormWords,
 ): { readonly error: string; readonly message: string } {
   const first = issues[0];
   const code = first?.code ?? "refused";
-  return fileProblem(reply, FILE_STATUS[code] ?? 422, code, first?.message ?? "Not taken.");
+  return fileProblem(
+    reply,
+    FILE_STATUS[code] ?? 422,
+    code,
+    fileProblemWords(words, code, first?.message ?? "Not taken."),
+  );
 }
 
 /** A sent file's name (`x-oculus-file-name`, percent-encoded UTF-8); "untitled" when unusable. */
@@ -3470,6 +3503,10 @@ export function publicPages(options: PublicPageOptions): {
     return site;
   };
 
+  /** The form page's own wording for a template (T-089): its language's approved wording, else English. */
+  const wordsFor = (template: { readonly language: string }): DeedFormWords =>
+    deedFormWords(template.language, { drafts: options.deedFormDraftWording === true });
+
   /**
    * Where a file sent from the form goes (T-067c2c2): the site's offered
    * form, a seal this server made for it (opened at most 24 hours ago; the
@@ -3483,6 +3520,7 @@ export function publicPages(options: PublicPageOptions): {
         readonly forms: NonNullable<PublicPageOptions["deedForms"]>;
         readonly store: FileStore;
         readonly context: ServiceContext;
+        readonly words: DeedFormWords;
         readonly target: {
           readonly siteId: string;
           readonly templateId: string;
@@ -3497,16 +3535,22 @@ export function publicPages(options: PublicPageOptions): {
     const forms = options.deedForms;
     const store = options.files?.store;
     if (forms === undefined) throw new Refusal(404, "not_found");
+    const context = { organizationId: site.organizationId, actor: DEED_FORM_ACTOR };
+    const form = await formOf(forms, context, site, request);
+    if (!form.ok) throw new Refusal(404, "not_found");
+    // Problems in the form's own language (T-089), by their code.
+    const words = wordsFor(form.value.template);
     if (store === undefined) {
       return {
         status: 503,
         error: "files_unavailable",
-        message: "Files can't be taken here. Please send them to the organization separately.",
+        message: fileProblemWords(
+          words,
+          "files_unavailable",
+          "Files can't be taken here. Please send them to the organization separately.",
+        ),
       };
     }
-    const context = { organizationId: site.organizationId, actor: DEED_FORM_ACTOR };
-    const form = await formOf(forms, context, site, request);
-    if (!form.ok) throw new Refusal(404, "not_found");
     const token = request.headers[FORM_SEAL_HEADER];
     const sealed =
       typeof token === "string"
@@ -3524,7 +3568,11 @@ export function publicPages(options: PublicPageOptions): {
       return {
         status: 403,
         error: "form_expired",
-        message: "This form was opened too long ago. Reload the page and add the files again.",
+        message: fileProblemWords(
+          words,
+          "form_expired",
+          "This form was opened too long ago. Reload the page and add the files again.",
+        ),
       };
     }
     if (
@@ -3533,13 +3581,19 @@ export function publicPages(options: PublicPageOptions): {
       return {
         status: 429,
         error: "too_many_files",
-        message: "Too many files have been sent from here. Please send the rest separately.",
+        // The address's hourly limit; the service's own `too_many_files` is a form's count.
+        message: fileProblemWords(
+          words,
+          "too_many_sends",
+          "Too many files have been sent from here. Please send the rest separately.",
+        ),
       };
     }
     return {
       forms,
       store,
       context,
+      words,
       target: {
         siteId: site.siteId,
         templateId: form.value.templateId,
@@ -3596,7 +3650,12 @@ export function publicPages(options: PublicPageOptions): {
     };
     return deedFormPage(
       look,
-      { ...form.value, seal: deedSeal.seal(key, now), action: actionOf(request, form.value) },
+      {
+        ...form.value,
+        seal: deedSeal.seal(key, now),
+        action: actionOf(request, form.value),
+        words: wordsFor(form.value.template),
+      },
       new Date(now).toISOString().slice(0, 10),
     );
   };
@@ -3631,6 +3690,7 @@ export function publicPages(options: PublicPageOptions): {
     // the files held for it (T-067c2c2, D-158) stay with the form.
     const sealed = deedSeal.check(fields.seal, key, now);
     const kept = sealed === "ok" || sealed === "too_soon" ? fields.seal : undefined;
+    const words = wordsFor(form.value.template);
     const again = async (problems: Record<string, string[]>, status: 422 | 429 = 422) => {
       const held =
         kept === undefined ? undefined : await forms.heldDeedFormFiles(context, formKeyOf(kept));
@@ -3641,22 +3701,19 @@ export function publicPages(options: PublicPageOptions): {
         problems,
         files: held?.ok === true ? held.value : [],
         action: actionOf(request, form.value),
+        words,
       };
       return deedFormPage(look, state, today, status);
     };
     // The honeypot: a person never fills it in.
     if ((fields.website ?? "") !== "") {
-      return again({ "": ["This form couldn't be sent. Try again."] });
+      return again({ "": [words.notSent] });
     }
     if (sealed === "too_soon") {
-      return again({ "": ["Please read the form before signing it, then send it again."] });
+      return again({ "": [words.readFirst] });
     }
     if (sealed !== "ok") {
-      return again({
-        "": [
-          "This form was opened too long ago, or on another page. Check your answers and send it again.",
-        ],
-      });
+      return again({ "": [words.openedTooLongAgo] });
     }
     if (
       !deedCounter.take(
@@ -3666,14 +3723,7 @@ export function publicPages(options: PublicPageOptions): {
       ) ||
       !deedCounter.take(`site:${site.siteId}`, DEED_FORM_LIMITS.perSitePerDay, 86_400_000)
     ) {
-      return again(
-        {
-          "": [
-            `Too many forms have been sent from here. Please contact ${form.value.organizationName} instead.`,
-          ],
-        },
-        429,
-      );
+      return again({ "": [words.tooManyForms(form.value.organizationName)] }, 429);
     }
     const result = await forms.submitDeedForm(context, {
       siteId: site.siteId,
@@ -3686,10 +3736,17 @@ export function publicPages(options: PublicPageOptions): {
     });
     if (!result.ok) {
       const problems: Record<string, string[]> = {};
+      const blocks = form.value.template.sections.flatMap((s) => s.blocks);
       for (const issue of result.issues) {
         const block =
           issue.path[0] === "answers" && typeof issue.path[1] === "string" ? issue.path[1] : "";
-        (problems[block] ??= []).push(issue.message);
+        // In the form's own language, by the problem's code (T-089).
+        const said = problemWords(
+          words,
+          issue,
+          blocks.find((b) => b.id === block),
+        );
+        if (!(problems[block] ??= []).includes(said)) problems[block].push(said);
       }
       return again(problems);
     }
@@ -3698,11 +3755,12 @@ export function publicPages(options: PublicPageOptions): {
     if (options.deliverDeedCopy !== undefined) {
       sendDeedCopy(forms, options.deliverDeedCopy, context, result.value.id, log);
     }
-    if (tabletOf(request)) return deedHandBackPage(look, form.value.organizationName);
+    if (tabletOf(request)) return deedHandBackPage(look, form.value.organizationName, words);
     return deedReceivedPage(
       look,
       { title: form.value.template.title, organizationName: form.value.organizationName },
       result.value,
+      words,
     );
   };
 
@@ -3711,15 +3769,17 @@ export function publicPages(options: PublicPageOptions): {
     const site = siteOf(request);
     const sent = await fileTarget(request);
     if ("error" in sent) return fileProblem(reply, sent.status, sent.error, sent.message);
-    const { forms, store, context, target } = sent;
+    const { forms, store, context, target, words } = sent;
+    const problem = (status: number, code: string, message: string) =>
+      fileProblem(reply, status, code, fileProblemWords(words, code, message));
     const upload = request.upload;
     if (upload === undefined) throw new Refusal(400, "bad_body");
     const declared = upload.declaredBytes;
-    if (declared === 0) return fileProblem(reply, 400, "empty_file", "The file is empty.");
+    if (declared === 0) return problem(400, "empty_file", "The file is empty.");
     const check = await forms.mayAddDeedFormFile(context, target, {
       ...(declared === undefined ? {} : { declaredBytes: declared }),
     });
-    if (!check.ok) return serviceProblem(reply, check.issues);
+    if (!check.ok) return serviceProblem(reply, check.issues, words);
     const received = await store.receive(site.organizationId, upload.chunks(), {
       signal: request.signal,
       usedBytes: check.value.usedBytes,
@@ -3728,17 +3788,16 @@ export function publicPages(options: PublicPageOptions): {
     if (!received.ok) {
       switch (received.code) {
         case "empty_file":
-          return fileProblem(reply, 400, "empty_file", "The file is empty.");
+          return problem(400, "empty_file", "The file is empty.");
         case "quota_exceeded":
         case "disk_full":
-          return fileProblem(
-            reply,
+          return problem(
             507,
             "no_room",
             `Files can't be taken now. Please send them to the organization separately.`,
           );
         default:
-          return fileProblem(reply, 413, "file_too_large", "Each file can be at most 25 MB.");
+          return problem(413, "file_too_large", "Each file can be at most 25 MB.");
       }
     }
     const result = await forms.addDeedFormFile(context, target, received.file, {
@@ -3748,7 +3807,7 @@ export function publicPages(options: PublicPageOptions): {
         : {}),
       clientAddress: request.ip,
     });
-    if (!result.ok) return serviceProblem(reply, result.issues);
+    if (!result.ok) return serviceProblem(reply, result.issues, words);
     reply.status(result.value.created ? 201 : 200);
     const file = result.value.file;
     return { file: { id: file.id, name: file.name, size: file.size } };
@@ -3763,7 +3822,7 @@ export function publicPages(options: PublicPageOptions): {
       sent.target.formKey,
       request.params.fileId ?? "",
     );
-    if (!result.ok) return serviceProblem(reply, result.issues);
+    if (!result.ok) return serviceProblem(reply, result.issues, sent.words);
     return { removed: true };
   };
 
@@ -4347,6 +4406,22 @@ export function publicPages(options: PublicPageOptions): {
           return SIGN_ASSET;
         },
       },
+      // The same script with its words in another language (T-089): only a
+      // language whose wording a form here may use; any other is not found.
+      ...Object.keys(SIGN_ASSETS).map((language) => ({
+        method: "GET" as const,
+        path: signScriptPath(language),
+        handler: (request: OculusRequest) => {
+          siteOf(request);
+          if (
+            options.deedForms === undefined ||
+            !(APPROVED_WORDINGS.has(language) || options.deedFormDraftWording === true)
+          ) {
+            throw new Refusal(404, "not_found");
+          }
+          return SIGN_ASSETS[language];
+        },
+      })),
       // Files sent with the online deed form (T-067c2c2, D-158): one at a
       // time from the form's script, held for the page's seal, as JSON.
       {

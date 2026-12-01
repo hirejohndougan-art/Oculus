@@ -31,6 +31,8 @@ let w: World;
 let reader: Database;
 let readerRole: string;
 let app: FastifyInstance;
+/** The same site on a server started to show translations' drafts (T-089). */
+let drafts: FastifyInstance;
 let now = Date.UTC(2026, 10, 30, 12, 0, 0);
 let templateId = "";
 let unapproved = "";
@@ -46,11 +48,16 @@ async function withRole(q: Queryable, statement: string, role: string): Promise<
   END $$`);
 }
 
-const page = (url: string) =>
-  app.inject({ method: "GET", url, headers: { host: "127.0.0.1", accept: BROWSER } });
+const page = (url: string, on: FastifyInstance = app) =>
+  on.inject({ method: "GET", url, headers: { host: "127.0.0.1", accept: BROWSER } });
 
-function post(url: string, fields: Record<string, string>, ip = "198.51.100.7") {
-  return app.inject({
+function post(
+  url: string,
+  fields: Record<string, string>,
+  ip = "198.51.100.7",
+  on: FastifyInstance = app,
+) {
+  return on.inject({
     method: "POST",
     url,
     remoteAddress: ip,
@@ -153,10 +160,25 @@ beforeAll(async () => {
     routes: pages.routes,
     notFoundPage: pages.notFoundPage,
   });
+  const draftPages = publicPages({
+    db: reader,
+    sites,
+    deedForms: w.service,
+    clock: () => now,
+    formSeal: new FormSeal(Buffer.alloc(32, 7)),
+    deedFormDraftWording: true,
+  });
+  drafts = await buildServer({
+    env: { OCULUS_ORIGINS: PUBLIC },
+    logger: false,
+    routes: draftPages.routes,
+    notFoundPage: draftPages.notFoundPage,
+  });
 }, 120_000);
 
 afterAll(async () => {
   await app.close();
+  await drafts.close();
   await reader.close();
   await w.db.close();
   await w.testDb.drop();
@@ -382,5 +404,94 @@ describe("the donor's emailed copy (T-067f4b)", () => {
     expect(asDonorStaff.ok ? [] : asDonorStaff.issues.map((i) => i.code)).toEqual([
       "not_permitted",
     ]);
+  });
+});
+
+describe("the form's own wording in the template's language (T-089)", () => {
+  it("stays English on a Spanish form until the translation is approved", async () => {
+    const r = await page(`/deed-of-gift/${spanishId}`);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain('<html lang="en">');
+    expect(r.body).toContain("Sign and send");
+    expect(r.body).toContain('<script src="/deed-of-gift/sign.js"></script>');
+    // The template's wording is Spanish's; the page's own English says so.
+    expect(r.body).toMatch(/<span class="muted" lang="en">\(required\)<\/span>/);
+    expect(r.body).not.toContain("Firmar y enviar");
+    // The draft's script isn't served either.
+    const script = await page("/deed-of-gift/sign.es.js");
+    expect(script.statusCode).toBe(404);
+  });
+
+  it("words the page, its script and its problems in Spanish where drafts are shown, and leaves the English form alone", async () => {
+    const english = await page(`/deed-of-gift/${templateId}`, drafts);
+    expect(english.body).toContain('<html lang="en">');
+    expect(english.body).toContain("Sign and send");
+    expect(english.body).toContain('<script src="/deed-of-gift/sign.js"></script>');
+    expect(english.body).toMatch(
+      /<span class="muted" >\(required\)<\/span>|<span class="muted"\s*>\(required\)<\/span>/,
+    );
+
+    const r = await page(`/deed-of-gift/${spanishId}`, drafts);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain('<html lang="es">');
+    expect(r.body).toContain("Ir al contenido principal");
+    expect(r.body).toContain("Firmar y enviar");
+    expect(r.body).toContain("(obligatorio)");
+    expect(r.body).toContain("Escriba su nombre completo para firmar.");
+    expect(r.body).toContain('aria-label="Idioma"');
+    expect(r.body).toContain("Descripción, fila 1");
+    expect(r.body).not.toContain("Sign and send");
+    expect(r.body).not.toContain("(required)");
+    expect(r.body).not.toContain('lang="en">(');
+    expect(r.body).toContain('<script src="/deed-of-gift/sign.es.js"></script>');
+    // Still no inline script, and the script is this server's own.
+    expect(r.body).not.toMatch(/<script(?![^>]*\ssrc=)/);
+    expect(r.headers["content-security-policy"]).toBe(english.headers["content-security-policy"]);
+
+    const script = await page("/deed-of-gift/sign.es.js", drafts);
+    expect(script.statusCode).toBe(200);
+    expect(script.headers["content-type"]).toBe(
+      (await page("/deed-of-gift/sign.js", drafts)).headers["content-type"],
+    );
+    expect(script.body).toContain('"next":"Siguiente"');
+    expect(script.body).not.toContain('"next":"Next"');
+    expect((await page("/deed-of-gift/sign.fr.js", drafts)).statusCode).toBe(404);
+
+    // Too soon: the whole form's problem, in Spanish, with what was typed kept.
+    const seal = sealOf(r.body);
+    const before = await submissions();
+    const soon = await post(`/deed-of-gift/${spanishId}`, good(seal), "198.51.100.61", drafts);
+    expect(soon.statusCode).toBe(422);
+    expect(soon.body).toContain('<html lang="es">');
+    expect(soon.body).toContain("Algunas respuestas deben revisarse antes de poder firmar.");
+    expect(soon.body).toContain("Por favor, lea el formulario antes de firmarlo");
+    expect(soon.body).toContain('value="Invented Ada Example"');
+    now += 20_000;
+    // Core's problems beside their fields, by code, with the block's own label.
+    const missing = await post(
+      `/deed-of-gift/${spanishId}`,
+      good(seal, { "a.donor-signature": "", "a.ownership": "", "a.donor-name": "" }),
+      "198.51.100.61",
+      drafts,
+    );
+    expect(missing.statusCode).toBe(422);
+    expect(missing.body).toMatch(
+      /<p class="problem" id="p-donor-signature"\s*>«[^<]+» necesita una respuesta\.<\/p>/,
+    );
+    expect(missing.body).toMatch(
+      /<p class="problem" id="p-ownership"\s*>Debe aceptar «[^<]+»\.<\/p>/,
+    );
+    expect(missing.body).not.toContain("needs an answer");
+    expect(missing.body).not.toContain("must be agreed to");
+    expect(await submissions()).toBe(before);
+    // A good form is taken and thanked in Spanish.
+    const taken = await post(`/deed-of-gift/${spanishId}`, good(seal), "198.51.100.61", drafts);
+    expect(taken.statusCode, taken.body).toBe(200);
+    expect(taken.body).toContain('<html lang="es">');
+    expect(taken.body).toContain("<h1>Gracias</h1>");
+    expect(taken.body).toContain("Guarde esta referencia:");
+    expect(taken.body).toContain("El personal revisará su donación");
+    expect(taken.body).not.toContain("Thank you");
+    expect(await submissions()).toBe(before + 1);
   });
 });
