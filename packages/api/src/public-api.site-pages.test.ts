@@ -179,7 +179,10 @@ describe("a site's own pages and menus on its public host", () => {
           { label: "Secret", link: { type: "record", recordId: hidden } },
         ],
         footer: [
-          { label: "Donate", link: { type: "url", url: "https://example.org/give?a=1&b=2" } },
+          {
+            label: "Donate",
+            link: { type: "url", url: "https://museum.invented-county.org/give?a=1&b=2" },
+          },
         ],
       },
     );
@@ -204,7 +207,7 @@ describe("a site's own pages and menus on its public host", () => {
     expect(body).toContain('href="/about"');
     expect(body).toContain('href="/search?q=lantern%20%26%20lamp"');
     expect(body).toContain('<nav class="site-nav" aria-label="Footer">');
-    expect(body).toContain('href="https://example.org/give?a=1&amp;b=2"');
+    expect(body).toContain('href="https://museum.invented-county.org/give?a=1&amp;b=2"');
     // Case and a trailing slash don't matter; a query is ignored.
     for (const path of ["/About/", "/ABOUT?x=1", "/visit/hours/"]) {
       expect([path, (await get(path, BROWSER)).statusCode]).toEqual([path, 200]);

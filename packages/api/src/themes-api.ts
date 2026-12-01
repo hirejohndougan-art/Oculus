@@ -32,9 +32,14 @@
  * - `PUT /api/sites/:id/design/theme` `{ themeKey, adjustments }` (with
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves the theme settings as a draft, checked as the live ones are.
- * - `POST /api/sites/:id/design/publish` `{}`: publishes every draft
- *   (`409`-style refusals: `published_changed` when the live settings
- *   changed since the draft started, `nothing_to_publish`).
+ * - `POST /api/sites/:id/design/publish` `{}` or `{ confirm }`: publishes
+ *   every draft (`409`-style refusals: `published_changed` when the live
+ *   settings changed since the draft started, `nothing_to_publish`). The
+ *   accessibility check (T-083, D-162) runs first on the whole design as it
+ *   would be live: serious findings are `422 invalid` with their own codes;
+ *   warnings are `409 confirmation_required`, one `needs_confirmation`
+ *   issue each with path `["confirm", code, key]`, until `confirm` lists
+ *   exactly those `{ code, key }` pairs.
  * - `DELETE /api/sites/:id/design/draft`: throws the drafts away.
  * - `GET /api/sites/:id/menus`: the site's live menus (T-084c, D-159),
  *   `{ menus: { main, footer }, version }` (version 0 before any).
@@ -321,9 +326,13 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/sites/:id/design/publish",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, [], reply);
+        const extra = onlyKeys(body, ["confirm"], reply);
         if (extra) return extra;
-        const result = await service.publishSiteDesign(context, request.params.id ?? "");
+        const result = await service.publishSiteDesign(
+          context,
+          request.params.id ?? "",
+          body.confirm === undefined ? {} : { confirm: body.confirm },
+        );
         if (!result.ok) return refused(result, reply, log);
         return result.value;
       }),

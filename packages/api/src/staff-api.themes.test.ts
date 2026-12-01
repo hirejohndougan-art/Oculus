@@ -457,7 +457,9 @@ describe("a site's menus over HTTP (T-084c)", () => {
     ]);
     const menus = {
       main: [{ label: "Home", link: { type: "home" } }],
-      footer: [{ label: "Visit", link: { type: "url", url: "https://example.org/visit" } }],
+      footer: [
+        { label: "Visit", link: { type: "url", url: "https://museum.invented-county.org/visit" } },
+      ],
     };
     expect(
       (await call("PUT", `/api/sites/${site}/design/menus`, { as: "manager", body: menus })).status,
@@ -656,5 +658,51 @@ describe("the starter themes over HTTP (T-081c)", () => {
     const again = await call("POST", "/api/themes/starters/plain-access", { as: "root", body: {} });
     expect(again.status).toBeGreaterThanOrEqual(400);
     expect((await call("GET", "/api/themes/starters", { as: "cataloger" })).status).toBe(403);
+  });
+});
+
+describe("the accessibility check at publish over HTTP (T-083, D-162)", () => {
+  const draftMenus = (main: unknown[]) =>
+    call("PUT", `/api/sites/${w.a1}/design/menus`, {
+      as: "manager",
+      headers: { "if-none-match": "*" },
+      body: { main, footer: [] },
+    });
+  const publish = (body: unknown) =>
+    call("POST", `/api/sites/${w.a1}/design/publish`, { as: "manager", body });
+
+  it("answers 422 for a serious finding, and confirming doesn't get past it", async () => {
+    expect((await draftMenus([{ label: "»", link: { type: "home" } }])).status).toBe(200);
+    const refused = await publish({});
+    expect([refused.status, issueCodes(refused)]).toEqual([422, ["link_no_name"]]);
+    const confirm = [{ code: "link_no_name", key: "menus/main/0" }];
+    expect((await publish({ confirm })).status).toBe(422);
+    expect(
+      (await call("DELETE", `/api/sites/${w.a1}/design/draft`, { as: "manager" })).status,
+    ).toBe(200);
+  });
+
+  it("answers 409 with the warnings, then publishes when exactly those are confirmed", async () => {
+    expect((await draftMenus([{ label: "Click here", link: { type: "home" } }])).status).toBe(200);
+    const held = await publish({});
+    expect(held.status).toBe(409);
+    const body = held.json as {
+      error: string;
+      issues: { code: string; path: [string, string, string] }[];
+    };
+    expect(body.error).toBe("confirmation_required");
+    expect(body.issues).toContainEqual(
+      expect.objectContaining({
+        code: "needs_confirmation",
+        path: ["confirm", "link_text_vague", "menus/main/0"],
+      }),
+    );
+    const confirm = body.issues.map((i) => ({ code: i.path[1], key: i.path[2] }));
+    // Leaving the vague link's warning out: still held.
+    expect((await publish({ confirm: confirm.slice(1) })).status).toBe(409);
+    expect((await publish({ confirm: "all" })).status).toBe(422);
+    expect((await publish({ confirm, other: 1 })).status).toBeGreaterThanOrEqual(400);
+    const published = await publish({ confirm });
+    expect([published.status, published.json]).toEqual([200, { published: ["menus"] }]);
   });
 });

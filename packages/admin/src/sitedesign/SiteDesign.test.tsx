@@ -247,6 +247,75 @@ describe("publishing", () => {
     expect(await screen.findByText(/Your changes were thrown away/)).toBeTruthy();
     expect(sent.some((s) => s.method === "DELETE")).toBe(true);
   });
+
+  it("shows the accessibility check's warnings and publishes anyway only when asked (T-083)", async () => {
+    let draft: unknown = DRAFT({});
+    const warning = {
+      path: ["confirm", "link_text_vague", "menus/main/0"],
+      code: "needs_confirmation",
+      message: 'Main menu, link 1 ("Click here"): the label doesn\'t say where the link goes.',
+    };
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: draft } }],
+      [`POST /api/sites/${SITE_1}/design/publish`]: (s) => {
+        const body = s.body as { confirm?: unknown };
+        if (body.confirm === undefined) {
+          return [409, { error: "confirmation_required", issues: [warning] }];
+        }
+        draft = null;
+        return [200, { published: ["menus"] }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/themes`);
+    await user.click(await screen.findByRole("button", { name: "Publish changes" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("the label doesn't say where the link goes");
+    expect(alert.textContent).toContain("Check them before you publish");
+    // Going back publishes nothing.
+    await user.click(screen.getByRole("button", { name: "Go back and fix them" }));
+    expect(screen.queryByRole("button", { name: "Publish anyway" })).toBeNull();
+    expect(sent.filter((s) => s.method === "POST")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Publish changes" }));
+    await user.click(await screen.findByRole("button", { name: "Publish anyway" }));
+    expect(
+      await screen.findByText(/Published. The public site shows your changes now./),
+    ).toBeTruthy();
+    const posts = sent.filter((s) => s.method === "POST");
+    expect(posts.map((p) => p.body)).toEqual([
+      {},
+      {},
+      { confirm: [{ code: "link_text_vague", key: "menus/main/0" }] },
+    ]);
+  });
+
+  it("lists serious problems as things to fix, with no way to publish past them (T-083)", async () => {
+    const draft: unknown = DRAFT({});
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: draft } }],
+      [`POST /api/sites/${SITE_1}/design/publish`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["pages", 0, "blocks", 1, "description"],
+              code: "image_description_unhelpful",
+              message: 'Page "About", block 2: the image\'s text description is a file name.',
+            },
+          ],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/themes`);
+    await user.click(await screen.findByRole("button", { name: "Publish changes" }));
+    expect(await screen.findByText(/text description is a file name/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Publish anyway" })).toBeNull();
+    expect(sent.filter((s) => s.method === "POST")).toHaveLength(1);
+  });
 });
 
 describe("theme settings", () => {

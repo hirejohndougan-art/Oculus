@@ -1004,6 +1004,12 @@ export type {
   HeaderFooterPart,
   SiteHeaderFooter,
 } from "./site-header-footer.js";
+export { checkDesignAccessibility } from "./site-accessibility.js";
+export type {
+  AccessibilityFinding,
+  AccessibilitySeverity,
+  DesignForAccessibility,
+} from "./site-accessibility.js";
 export {
   applicableFieldDisplay,
   EMPTY_FIELD_DISPLAY,
