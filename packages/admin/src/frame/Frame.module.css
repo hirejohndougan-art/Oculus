@@ -45,7 +45,7 @@
   flex: none;
   width: 28px;
   height: 28px;
-  background: url("/oculus-icon.svg") center / contain no-repeat;
+  background: var(--oculus-icon) center / contain no-repeat;
 }
 .organization {
   font-size: var(--size-caption);
