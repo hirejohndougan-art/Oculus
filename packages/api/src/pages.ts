@@ -106,6 +106,8 @@ export interface PageReply {
   readonly body: string;
   /** The site page's ID when the page is one of the site's own (T-087a: the edit bar's Edit page). */
   readonly editPageId?: string;
+  /** A redirect's target (`redirectReply`): a path on the same site, sent as `Location`. */
+  readonly location?: string;
 }
 
 /**
@@ -126,8 +128,6 @@ export function pageBodyWith(page: PageReply, bar?: SafeHtml): string {
     (bar === undefined ? "" : bar.toString()) +
     page.body.slice(at + EDITOR_BAR_MARKER.length)
   );
-  /** A redirect's target (`redirectReply`): a path on the same site, sent as `Location`. */
-  readonly location?: string;
 }
 
 const made = new WeakSet<object>();

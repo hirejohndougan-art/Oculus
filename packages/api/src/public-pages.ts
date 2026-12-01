@@ -136,7 +136,15 @@ import { shownScanState, type FileStore } from "@oculus/service";
 import { StreamCounter } from "./download-limits.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
-import { html, pageBodyWith, pageReply, wantsPage, redirectReply, type PageReply, type SafeHtml } from "./pages.js";
+import {
+  html,
+  pageBodyWith,
+  pageReply,
+  wantsPage,
+  redirectReply,
+  type PageReply,
+  type SafeHtml,
+} from "./pages.js";
 import { editorBar, landingPath, type EditorPasses } from "./editor-bar.js";
 import {
   clientKey,
