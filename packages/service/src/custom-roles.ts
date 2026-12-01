@@ -5,12 +5,13 @@
  *   in (D-036: they create, edit and delete roles; site managers grant the
  *   roles that exist). The staff API asks for a recent sign-in as well.
  * - **What a role may hold:** core's `validateCustomRole` (catalog
- *   permissions and `site.settings`; never a system permission, and not
- *   `site.people` yet, S-067). So a custom role never reaches beyond what a
- *   site manager already holds, and granting one changes nothing about who
- *   may grant roles (0018's guard, `mayManage`).
+ *   permissions and both site permissions; never a system permission). So
+ *   a custom role never reaches beyond what a site manager already holds;
+ *   one that manages people (`site.people`, S-067, D-194) grants only roles
+ *   that manage no one and hold nothing beyond its holder's (core's
+ *   `mayManageRole`, 0202's guard).
  * - **Sensitive permissions** (`records.publish`, `donors.view`,
- *   `donors.edit`) added to a role, new or changed, are refused
+ *   `donors.edit`, `site.people`) added to a role, new or changed, are refused
  *   (`needs_confirmation`, one issue per permission at `["confirm",
  *   permission]`) until `confirm` lists exactly them.
  * - **People affected:** changing the permissions of, or deleting, a role
@@ -145,6 +146,14 @@ function readOptions(
   }
   return { ok: true, value: options };
 }
+
+/** What each sensitive permission lets people do, for its confirmation (D-036; S-067). */
+const SENSITIVE_WORDS: Readonly<Record<string, string>> = Object.freeze({
+  "records.publish": "publish and withdraw records",
+  "donors.view": "see donors, accessions and deeds of gift",
+  "donors.edit": "change donors, accessions and deeds of gift",
+  "site.people": "grant and revoke roles on their sites (those within their own)",
+});
 
 function holdersIssues(holdings: readonly RoleHolding[], verb: string): Issue[] {
   const n = holdings.length;
@@ -390,11 +399,7 @@ export function customRoleOperations(run: Runner): CustomRoleOperations {
                 issue(
                   ["confirm", p],
                   "needs_confirmation",
-                  p === "records.publish"
-                    ? "This role would let people publish and withdraw records."
-                    : p === "donors.view"
-                      ? "This role would let people see donors, accessions and deeds of gift."
-                      : "This role would let people change donors, accessions and deeds of gift.",
+                  `This role would let people ${SENSITIVE_WORDS[p] ?? "do more"}.`,
                 ),
               ),
             };
@@ -540,7 +545,7 @@ export function customRoleOperations(run: Runner): CustomRoleOperations {
                 issue(
                   ["confirm", p],
                   "needs_confirmation",
-                  `Moving its holders to that role lets them ${p === "records.publish" ? "publish and withdraw records" : p === "donors.view" ? "see donors, accessions and deeds of gift" : "change donors, accessions and deeds of gift"}.`,
+                  `Moving its holders to that role lets them ${SENSITIVE_WORDS[p] ?? "do more"}.`,
                 ),
               ),
             };

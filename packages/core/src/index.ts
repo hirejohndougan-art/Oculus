@@ -706,6 +706,7 @@ export {
   MAX_ROLE_LABEL,
   MAX_ROLE_DESCRIPTION,
   addedSensitive,
+  mayManageRole,
   grantPermissions,
   isCustomRoleKey,
   isCustomRolePermission,

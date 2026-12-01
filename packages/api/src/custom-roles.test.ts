@@ -1,6 +1,7 @@
 // Custom roles (T-041a, D-036, D-121): system managers make, change and
 // delete an organization's roles from the permission list; nobody else
-// may. A custom role can't hold a system power or manage people; another
+// may. A custom role can't hold a system power; one that manages people
+// (S-067) grants only roles within its own; another
 // organization's role can't be granted; sensitive permissions and people
 // affected are confirmed first; a role people hold is deleted only by
 // moving them, after which its access is gone; a change takes effect on the
@@ -81,13 +82,13 @@ async function call(method: string, url: string, as: string, body?: unknown, hea
 }
 
 describe("making and changing custom roles", () => {
-  it("only a system manager may, and never with a system power or people management", async () => {
+  it("only a system manager may, and never with a system power", async () => {
     const role = { key: "describer", label: "Describer", permissions: ["records.view"] };
     expect(
       codes(await w.service.saveCustomRole(asUser(w.manager), role, { expectedVersion: 0 })),
     ).toEqual(["not_permitted"]);
     expect(codes(await w.service.listCustomRoles(asUser(w.manager)))).toEqual(["not_permitted"]);
-    for (const p of ["system.settings", "system.users", "catalog.definitions", "site.people"]) {
+    for (const p of ["system.settings", "system.users", "catalog.definitions"]) {
       expect(
         codes(
           await w.service.saveCustomRole(
@@ -739,5 +740,148 @@ describe("custom roles: a lock when making one, and batched moves (T-041g3)", ()
       { kind: "role_granted", n: 4 },
       { kind: "role_revoked", n: 5 },
     ]);
+  });
+});
+
+describe("custom roles that manage people (S-067, D-194)", () => {
+  /** The holder of the role that manages people on A1, and a volunteer there (made by the first test). */
+  let cora = "";
+  let vic = "";
+  const coordinator = {
+    key: "coordinator",
+    label: "Volunteer coordinator",
+    permissions: [
+      "records.view",
+      "records.create",
+      "records.edit",
+      "records.history",
+      "media.attach",
+      "site.people",
+    ],
+  };
+
+  it("are confirmed first, and their holders grant and revoke only roles within theirs, on their site", async () => {
+    // Managing people is confirmed like publishing (D-036).
+    const asked = await w.service.saveCustomRole(rootIn(), coordinator, { expectedVersion: 0 });
+    expect(codes(asked)).toEqual(["needs_confirmation"]);
+    expect(asked.ok ? "" : asked.issues[0]?.message).toContain("grant and revoke roles");
+    ok(
+      await w.service.saveCustomRole(rootIn(), coordinator, {
+        expectedVersion: 0,
+        confirm: ["site.people"],
+      }),
+    );
+    cora = await w.member(w.a, "Cora");
+    ok(
+      await w.service.grantRole(rootIn(), {
+        userId: cora,
+        role: "coordinator",
+        siteId: w.a1,
+        scope: null,
+      }),
+    );
+    // A volunteer with a read-only role on A1 (so seen by those who manage people there).
+    vic = await w.member(w.a, "Vic");
+    const seen = ok(
+      await w.service.grantRole(rootIn(), {
+        userId: vic,
+        role: "read_only",
+        siteId: w.a1,
+        scope: null,
+      }),
+    );
+    const asCora = asUser(cora);
+    const grant = (role: string, siteId: string = w.a1, scope: string | null = null) =>
+      w.service.grantRole(asCora, { userId: vic, role, siteId, scope });
+    // Within hers: the cataloger's and the scanner's permissions.
+    const cataloging = ok(await grant("cataloger"));
+    ok(await grant("scanner"));
+    // Beyond hers: publishing, deleting, donors, a site manager's, another
+    // role that manages people (even her own), every site, another site.
+    for (const role of ["reviewer", "donor_relations", "site_manager", "coordinator"]) {
+      expect(codes(await grant(role)), role).toEqual(["not_permitted"]);
+    }
+    expect(
+      codes(
+        await w.service.grantRole(asCora, {
+          userId: vic,
+          role: "read_only",
+          siteId: null,
+          scope: null,
+        }),
+      ),
+    ).toEqual(["not_permitted"]);
+    expect(codes(await grant("read_only", w.a2))).toEqual(["not_permitted"]);
+    // She revokes what she could grant, not more.
+    ok(await w.service.revokeRole(asCora, cataloging.id));
+    const reviewing = ok(
+      await w.service.grantRole(rootIn(), {
+        userId: vic,
+        role: "reviewer",
+        siteId: w.a1,
+        scope: null,
+      }),
+    );
+    expect(codes(await w.service.revokeRole(asCora, reviewing.id))).toEqual(["unknown_assignment"]);
+    ok(await w.service.revokeRole(asCora, seen.id));
+    // A site manager still grants the role that manages people, for a whole site only.
+    const other = await w.member(w.a, "Otto");
+    ok(
+      await w.service.grantRole(rootIn(), {
+        userId: other,
+        role: "read_only",
+        siteId: w.a1,
+        scope: null,
+      }),
+    );
+    ok(
+      await w.service.grantRole(asUser(w.manager), {
+        userId: other,
+        role: "coordinator",
+        siteId: w.a1,
+        scope: null,
+      }),
+    );
+    const unit = await makeObject(w, w.a, w.a1, "An invented box");
+    expect(
+      codes(
+        await w.service.grantRole(asUser(w.manager), {
+          userId: other,
+          role: "coordinator",
+          siteId: w.a1,
+          scope: unit.id,
+        }),
+      ),
+    ).toEqual(["whole_catalog_only"]);
+  });
+
+  it("the database refuses a grant recorded by a people manager beyond their role, and knows every role's permissions", async () => {
+    const insert = (role: string, siteId: string) =>
+      w.db.execute(sql`
+        INSERT INTO public.role_assignments (organization_id, id, user_id, role, site_id, granted_by)
+        VALUES (${w.a}::uuid, gen_random_uuid(), ${vic}::uuid, ${role}, ${siteId}::uuid, ${cora}::uuid)`);
+    for (const [role, siteId] of [
+      ["reviewer", w.a1],
+      ["coordinator", w.a1],
+      ["site_manager", w.a1],
+      ["read_only", w.a2],
+    ] as const) {
+      await expect(insert(role, siteId), `${role} on ${siteId}`).rejects.toMatchObject({
+        constraint: "role_assignments_granted_by",
+      });
+    }
+    await insert("read_only", w.a1);
+    // 0202's built-in list is core's.
+    const { ROLE_PERMISSIONS } = await import("@oculus/core");
+    for (const [role, permissions] of Object.entries(ROLE_PERMISSIONS)) {
+      const [row] = await w.db.rows<{ p: string[] }>(
+        sql`SELECT public.role_permissions(${w.a}::uuid, ${role}) AS p`,
+      );
+      expect([...(row?.p ?? [])].sort(), role).toEqual([...permissions].sort());
+    }
+    const [mine] = await w.db.rows<{ p: string[] | null }>(
+      sql`SELECT public.role_permissions(${w.b}::uuid, 'coordinator') AS p`,
+    );
+    expect(mine?.p).toBeNull();
   });
 });
