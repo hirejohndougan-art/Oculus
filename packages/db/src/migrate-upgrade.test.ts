@@ -112,6 +112,11 @@ const COVERED = [
   // 0263 (T-106b, O6; built as 0253) rewrites system_events' kind, source and shape checks
   // for automatic updates (the seed's events, which must still pass).
   "0263_automatic_updates.sql",
+  // 0266 (T-110b, O8) lets themes.installed_by be NULL (Oculus's own
+  // install) and installs Reading Room on an install that has people.
+  // themes is newer than the seed (0079): its rows are written and
+  // upgraded by a test of its own (reading-room-installed.test.ts).
+  "0266_reading_room_installed.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -504,7 +509,16 @@ describe("upgrading a database that holds data", () => {
 
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0128_theme_events.sql");
-    expect(await log()).toEqual(before);
+    // Every row kept; the one new row is 0266's install of Reading Room
+    // (T-110b: an install with people gets it, logged as Oculus's own).
+    const now = await log();
+    const added = now.filter((r) => !before.some((b) => b.id === r.id));
+    expect(added.map((r) => `${r.subject} ${r.action}`)).toEqual(["theme created"]);
+    expect(JSON.parse(added[0]?.row ?? "{}")).toMatchObject({
+      actor: "system:oculus",
+      subject_key: "reading-room",
+    });
+    expect(now.filter((r) => before.some((b) => b.id === r.id))).toEqual(before);
     expect(
       await db.rows<{ name: string }>(sql`
         SELECT conname AS name FROM pg_catalog.pg_constraint c
@@ -513,7 +527,7 @@ describe("upgrading a database that holds data", () => {
     ).toEqual([]);
     // And the old subjects still log through the replaced function.
     await db.execute(sql`UPDATE public.sites SET name = 'Archives again' WHERE id = ${site}::uuid`);
-    expect((await log()).length).toBe(before.length + 1);
+    expect((await log()).length).toBe(before.length + 2);
   });
 
   it("gives each record's latest version an identifier snapshot at 0123, and keeps the rest", async () => {
