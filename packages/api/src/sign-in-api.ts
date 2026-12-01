@@ -605,7 +605,6 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         if (!state.ok) throw fixedAnswer(state.code);
         return {
           expiresAt: state.expiresAt,
-          next: state.next,
           setUpLinkRequired: state.enrolmentTokenRequired,
           ...twoStepView(state),
           csrfToken: csrfTokenFor(started.token) ?? null,
@@ -622,7 +621,6 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         if (!state.ok) throw fixedAnswer(state.code);
         return {
           expiresAt: state.expiresAt,
-          next: state.next,
           setUpLinkRequired: state.enrolmentTokenRequired,
           ...twoStepView(state),
           csrfToken: csrfTokenFor(token) ?? null,
@@ -1081,7 +1079,6 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           joined: true,
           signedIn: true,
           expiresAt: state.expiresAt,
-          next: state.next,
           setUpLinkRequired: state.enrolmentTokenRequired,
           ...twoStepView(state),
           csrfToken: csrfTokenFor(started.token) ?? null,

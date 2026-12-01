@@ -459,10 +459,6 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
         // The public sites' reader (D-080): USAGE on the schema and nothing else.
         await grantPublicReaderRole(tx, names.reader);
       });
-      // A desktop install's database (T-105b, D-216): two-step sign-in is
-      // optional here. Only the owner can make this mark; setup and a
-      // server install never do.
-      await markDesktopInstall(owner);
     } finally {
       await owner.close();
     }
@@ -576,6 +572,10 @@ async function firstSetup(
     // grants and the reader's are expected (S-102); anyone else's are not.
     { identityGrant: false, roles },
   );
+  // A desktop install's database (T-105b, D-216): two-step sign-in is
+  // optional here. Only the owner can make this mark; setup and a server
+  // install never do. After setup, whose check wants the tables empty.
+  if (code === 0 && (await markDesktop(ownerUrl, err)) === undefined) return 1;
   out("");
   out(
     code === 0

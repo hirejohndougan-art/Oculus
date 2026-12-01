@@ -105,7 +105,12 @@ async function setUpByEmail(userId: UserId) {
   const waiting = await password(userId);
   const started = await send("POST", "/api/sign-in/set-up", { method: "email" }, waiting);
   expect(started.statusCode).toBe(200);
-  const confirmed = await send("POST", "/api/sign-in/set-up/confirm", { code: lastCode() }, waiting);
+  const confirmed = await send(
+    "POST",
+    "/api/sign-in/set-up/confirm",
+    { code: lastCode() },
+    waiting,
+  );
   expect(confirmed.statusCode).toBe(200);
   const cookie = cookieOf(confirmed);
   if (cookie === undefined) throw new Error("no cookie");
@@ -142,14 +147,14 @@ afterAll(async () => {
 
 describe("emailed codes over HTTP", () => {
   it("offers both methods with mail, only an authenticator without it", async () => {
-    const a = await w.member(w.a, "Invented Offer A");
+    const a = await w.member(w.a, "OfferA");
     expect((await password(a)).body).toMatchObject({
       next: "set_up",
       method: null,
       sentTo: null,
       methods: ["authenticator", "email"],
     });
-    const b = await w.member(w.a, "Invented Offer B");
+    const b = await w.member(w.a, "OfferB");
     const waiting = await password(b, noMail);
     expect(waiting.body.methods).toEqual(["authenticator"]);
     const refused = await send(
@@ -169,7 +174,7 @@ describe("emailed codes over HTTP", () => {
   });
 
   it("sets up by email, then signs in with a code sent again; the code is never in a reply or a log", async () => {
-    const person = await w.member(w.a, "Invented Emailed Person");
+    const person = await w.member(w.a, "EmailedPerson");
     const waiting = await password(person);
     const started = await send("POST", "/api/sign-in/set-up", { method: "email" }, waiting);
     expect(started.statusCode).toBe(200);
@@ -206,7 +211,7 @@ describe("emailed codes over HTTP", () => {
   });
 
   it("sends nothing to someone with an authenticator", async () => {
-    const person = await w.member(w.a, "Invented Authenticator Person");
+    const person = await w.member(w.a, "AuthenticatorPerson");
     await giveTestFactor(w.db, keys, person, 3);
     const before = sent.length;
     const waiting = await password(person);
@@ -218,7 +223,7 @@ describe("emailed codes over HTTP", () => {
   });
 
   it("sends a code for re-entering the password from a full session, only for its purposes", async () => {
-    const person = await w.member(w.a, "Invented Reentry Person");
+    const person = await w.member(w.a, "ReentryPerson");
     const full = await setUpByEmail(person);
     expect(
       (await send("POST", "/api/two-step/send-code", { purpose: "sign_in" }, full)).statusCode,
@@ -239,7 +244,7 @@ describe("emailed codes over HTTP", () => {
     ).toBe(401);
   });
 
-  it("refuses the rule \"emailed code only\" while mail isn't set up", async () => {
+  it('refuses the rule "emailed code only" while mail isn\'t set up', async () => {
     const factor = await giveTestFactor(w.db, keys, w.root, 3);
     const signIn = async (server: FastifyInstance) => {
       const waiting = await password(w.root, server);
@@ -255,7 +260,11 @@ describe("emailed codes over HTTP", () => {
         csrf: done.json<{ session: { csrfToken: string } }>().session.csrfToken,
       };
     };
-    const settings = { sessionIdleMinutes: 30, sessionAbsoluteMinutes: 720, secondStepMethods: "email" };
+    const settings = {
+      sessionIdleMinutes: 30,
+      sessionAbsoluteMinutes: 720,
+      secondStepMethods: "email",
+    };
     const without = await signIn(noMail);
     const refused = await send(
       "PUT",
@@ -274,7 +283,7 @@ describe("emailed codes over HTTP", () => {
     );
     expect(taken.statusCode).toBe(200);
     // Under "email only", the set-up offer is email alone.
-    const person = await w.member(w.a, "Invented Email Only Person");
+    const person = await w.member(w.a, "EmailOnlyPerson");
     expect((await password(person)).body.methods).toEqual(["email"]);
     expect((await password(person, noMail)).body.methods).toEqual(["authenticator"]);
   });

@@ -4,7 +4,7 @@
  * organizations then chooses one; the same code is sent again with it
  * (nothing was used up). Five wrong codes end the waiting session.
  */
-import { useEffect, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { endSession } from "../session";
@@ -38,15 +38,7 @@ export function Code() {
   // The desktop version (T-105b, D-216): someone with no two-step set-up is
   // signed in without a code; only a choice of organization may be asked.
   const desktop = pending?.next === "desktop";
-  const [desktopTried, setDesktopTried] = useState(false);
-  useEffect(() => {
-    if (desktop && !desktopTried) {
-      setDesktopTried(true);
-      void finish();
-    }
-    // finish reads the current state; it runs once when the desktop answer arrives.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [desktop, desktopTried]);
+  const desktopTried = useRef(false);
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -129,6 +121,13 @@ export function Code() {
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (desktop && !desktopTried.current) {
+      desktopTried.current = true;
+      void finish();
+    }
+  });
 
   async function cancel() {
     // Back to sign in only once the waiting session has really ended (or

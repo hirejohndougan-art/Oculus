@@ -120,6 +120,26 @@ describe("the code screen", () => {
     expect(post?.headers["x-oculus-csrf"]).toBe(CSRF);
   });
 
+  it("on the desktop version, signs in someone with no set-up without asking a code (T-105b)", async () => {
+    const sent = fakeServer({
+      "GET /api/sign-in/pending": [200, { ...PENDING, next: "desktop" }],
+      "POST /api/sign-in/desktop": [
+        200,
+        { session: { organizationId: ORG_A, csrfToken: "n".repeat(43) } },
+      ],
+      "GET /api/me": [200, ONE_SITE],
+    });
+    renderAt("/sign-in/code");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText(/^6-digit code/)).toBeNull();
+    const posts = sent.filter((s) => s.path === "/api/sign-in/desktop");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.body).toEqual({});
+    expect(sent.some((s) => s.path === "/api/sign-in/code")).toBe(false);
+  });
+
   it("says a wrong code is wrong, and offers a recovery code instead", async () => {
     const sent = fakeServer({
       "GET /api/sign-in/pending": [200, PENDING],

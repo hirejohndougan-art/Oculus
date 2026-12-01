@@ -95,7 +95,7 @@ afterAll(async () => {
 
 describe("signing in on the desktop version", () => {
   it("asks for two-step sign-in while the database has no desktop mark, even from the launcher", async () => {
-    const person = await w.member(w.a, "Invented Unmarked Person");
+    const person = await w.member(w.a, "UnmarkedPerson");
     const waiting = await password(desktop, person);
     expect(waiting.next).toBe("set_up");
     const refused = await post(desktop, "/api/sign-in/desktop", {}, waiting);
@@ -106,7 +106,7 @@ describe("signing in on the desktop version", () => {
   it("signs in someone with no set-up with the password alone, only from the launcher", async () => {
     await markDesktopInstall(w.db);
     try {
-      const person = await w.member(w.a, "Invented Desktop Person");
+      const person = await w.member(w.a, "DesktopPerson");
       // npm run admin's routes never skip it, mark or not.
       const onServer = await password(server, person);
       expect(onServer.next).toBe("set_up");
@@ -132,7 +132,7 @@ describe("signing in on the desktop version", () => {
       expect(again.statusCode).toBe(200);
 
       // Someone who set up a second step is asked for it.
-      const careful = await w.member(w.a, "Invented Careful Person");
+      const careful = await w.member(w.a, "CarefulPerson");
       await giveTestFactor(w.db, keys, careful, 2);
       const asked = await password(desktop, careful);
       expect(asked.next).toBe("code");
