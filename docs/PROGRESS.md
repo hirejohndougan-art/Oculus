@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 23:09 CT — MT2 (merge train) — train-MT2-6: T-088h1, T-088h2, T-088h3a, T-088h3b, T-088i1, T-088i2, T-088j1, T-088j2, T-088j3, T-088j4
+- Result: merged, not reviewed (Stage 2b): forms and Public submissions, exhibits, news and events: the last of Phase 4's built branches
+- What changed: merged from autopilot/T-088h1, T-088h2, T-088h3a, T-088h3b, T-088i1, T-088i2, T-088j1, T-088j2, T-088j3 and T-088j4. Migrations renumbered: 0109 to 0239, 0111 to 0240, 0112 to 0241, 0114 to 0242; 0240's public_site_page keeps the global blocks and the popup beside the exhibit, as T-088i1's own note asked.
+- Fixed by the train: the form block in core's block list beside the collection and theme blocks; a refused form's page redrawn with all its blocks; the form statuses (422, 429) allowed at run time; fields and setup misplaced by merges put back (the exhibits list, the forms option); a test that the locked-site gate covers every public route built beside it (T-084d3's and T-084d4's notes); catalog fingerprints written again.
+- Decisions: none new (they came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
+- Gate: the full gate on the batch branch passed every step but the audit: a critical advisory for cross-spawn (GHSA-ghv9-86vm-4v8m, a dependency of ESLint) was published while it ran. `npm audit fix` moved cross-spawn 7.0.6 to 7.1.2 (the lock file only); then npm ci, lint, the audit (clean), the licence check and the baseline passed · tests_passing 6,920 (floor was 6,852)
+- Next: train-MT2-7 (Phase 4's follow-ups: T-084a2a, T-084a2b1, S-108, S-113, T-077a, T-088d2)
+
 ## 2026-11-30 23:25 CT — O2 — S-112 Held file changes: what S-082 left
 - Result: built, not reviewed (RISKY: review first). Branch autopilot/S-112 (d86877b5).
 - What changed: held file changes and their decisions in the audit trail; holds closed when their asset is deleted (migration 0251, state `closed`); `GET /api/file-holds` paged; Remove for an editor on someone else's waiting upload; a test of a held file on a receiving site; the review queue counts files added after a record was sent for review (item 6's decision).
