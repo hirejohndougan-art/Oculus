@@ -5,16 +5,24 @@
 // OCULUS_ORIGINS and OCULUS_ADMIN_ORIGIN).
 import react from "@vitejs/plugin-react-swc";
 import { defineConfig, type Plugin } from "vite";
-import { ADMIN_ICONS, adminManifest, iconBytes } from "../../scripts/icons.mjs";
+import { readFileSync } from "node:fs";
 
 /**
  * The Oculus icon (T-109, D-219): copied from design/icon/ into the build,
  * with the app manifest, and served the same way by the dev server.
  */
 function oculusIcons(): Plugin {
+  const root = new URL("../../", import.meta.url);
+  const list = JSON.parse(readFileSync(new URL("scripts/icons.json", root), "utf8")) as {
+    readonly adminIcons: readonly string[];
+    readonly adminManifest: unknown;
+  };
   const files = (): [string, Uint8Array | string][] => [
-    ...ADMIN_ICONS.map((n): [string, Uint8Array] => [n, iconBytes(n)]),
-    ["manifest.webmanifest", adminManifest()],
+    ...list.adminIcons.map((n): [string, Uint8Array] => [
+      n,
+      readFileSync(new URL(`design/icon/${n}`, root)),
+    ]),
+    ["manifest.webmanifest", JSON.stringify(list.adminManifest, null, 2) + "\n"],
   ];
   return {
     name: "oculus-icons",
