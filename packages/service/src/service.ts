@@ -110,6 +110,7 @@ import {
   findingAidFromUnits,
   MAX_EAD_EXPORT_BYTES,
   valueFitsField,
+  permits,
   writeEad,
   type EadExportField,
   type EadExportUnit,
@@ -530,6 +531,12 @@ export interface SiteAbilities {
   readonly createKinds: readonly string[];
   /** Whether they may publish anywhere, so the approval queue answers them. */
   readonly review: boolean;
+  /**
+   * Whether they may change the working site's look (`site.settings` on it,
+   * or a system manager): the admin's Design link is decided from this, not
+   * from whether the site's theme happened to load (T-084a2b2).
+   */
+  readonly design: boolean;
 }
 
 /** A page of the items list (T-046): records with their state, newest change first or by title. */
@@ -4006,6 +4013,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             value: Object.freeze({
               createKinds: Object.freeze(kinds),
               review: holdsAnywhere(access.value, "records.publish"),
+              design:
+                site !== null &&
+                permits(access.value, "site.settings", { on: "site", siteId: site }),
             }),
           };
         },
