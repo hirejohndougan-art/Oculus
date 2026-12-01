@@ -31,6 +31,10 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 **Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
 
+## John's answers (2026-11-30 22:15 CT)
+
+- **The attorney approved, as written:** the nine starter deed templates including S-087's seven points (S-087 marked `[x]`), the legal pages draft (docs/LEGAL_PAGES.md, T-088d2), and the online deed form's e-signature wording (T-067). No wording changes. Starters still ship as draft for other organizations; the Society approves its own copies in its install. New task T-102: offer the approved legal-page wording in the Pages tab. Reserved: T-102.
+
 ## John's answers (2026-11-30 17:43 CT)
 
 - **Q-14: A.** Keep OAI-PMH's "deleted" listing for once-public records (as built). Q-14 marked `[x]`.
