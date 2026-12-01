@@ -21,6 +21,7 @@
  */
 import type { Queryable, Problem, ProblemReport } from "@oculus/db";
 import { recordProblem } from "@oculus/db";
+import type { ApiLogRecord } from "./staff-api.js";
 
 /** Where Oculus's issues are reported (the project's public repository). */
 export const ISSUES_URL = "https://github.com/hirejohndougan-art/Oculus/issues/new";
@@ -164,4 +165,28 @@ export function bugReportLink(problem: Problem): {
   ].join("\n");
   const url = `${ISSUES_URL}?${new URLSearchParams({ title, body, labels: "bug" }).toString()}`;
   return { title, body, url };
+}
+
+/**
+ * The log for background jobs (S-145, D-212): every record goes to `log`
+ * as before, and a job's failure (`service_error`, `mail_failed`) is also
+ * reported as a problem, by the job's name and the error's class and code.
+ */
+export function jobProblemLogger(
+  log: (record: ApiLogRecord) => void,
+  recorder: Pick<ProblemRecorder, "report">,
+): (record: ApiLogRecord) => void {
+  return (record) => {
+    log(record);
+    if (record.event !== "service_error" && record.event !== "mail_failed") return;
+    recorder.report({
+      source: "job",
+      place:
+        record.operation !== undefined && /^[A-Za-z][A-Za-z0-9_]{0,60}$/.test(record.operation)
+          ? record.operation
+          : record.event,
+      ...(record.name === undefined ? {} : { errorName: record.name }),
+      ...(record.code === undefined ? {} : { errorCode: record.code }),
+    });
+  };
 }

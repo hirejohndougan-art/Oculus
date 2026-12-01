@@ -8,7 +8,13 @@ import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
 import { recordProblem, sql } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
-import { createProblemRecorder, framesOf, bugReportLink, ISSUES_URL } from "./problems.js";
+import {
+  bugReportLink,
+  createProblemRecorder,
+  framesOf,
+  ISSUES_URL,
+  jobProblemLogger,
+} from "./problems.js";
 import { screenOf } from "./problems-api.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
@@ -223,6 +229,27 @@ describe("problems over HTTP", () => {
     const rows = await w.db.rows<{ place: string }>(sql`
       SELECT place FROM public.system_problems WHERE source = 'check'`);
     expect(rows.map((x) => x.place)).toEqual(["virus scanning"]);
+  });
+});
+
+describe("background jobs (S-145)", () => {
+  it("logs as before and reports a job's failure by its name, class and code only", () => {
+    const logged: unknown[] = [];
+    const reported: unknown[] = [];
+    const jobLog = jobProblemLogger((r) => logged.push(r), { report: (r) => reported.push(r) });
+    jobLog({ event: "cleanup", code: "3" });
+    jobLog({
+      event: "service_error",
+      operation: "sweepFiles",
+      name: "TimeLimitError",
+      code: "57014",
+    });
+    jobLog({ event: "mail_failed", operation: "an operation with spaces!" });
+    expect(logged).toHaveLength(3);
+    expect(reported).toEqual([
+      { source: "job", place: "sweepFiles", errorName: "TimeLimitError", errorCode: "57014" },
+      { source: "job", place: "mail_failed" },
+    ]);
   });
 });
 
