@@ -1,3 +1,5 @@
+<img src="design/icon/oculus-icon.svg" alt="Oculus icon: pointed sky-blue rays around an orange circle on midnight blue" width="96" height="96">
+
 # Oculus
 
 **An open-source collections platform for archives, museums and historical societies.** One system to catalog what you hold, from a donor's gift to the shelf to the finding aid, and publish it live to one or more public websites. MIT-licensed, self-hosted, with no outside services watching your visitors.
