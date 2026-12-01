@@ -23,6 +23,14 @@
  *   hashes and counted like authenticator codes. Someone with an
  *   authenticator is never sent or accepted one. Weaker than an
  *   authenticator: the writer role can pass it (D-215).
+ * - **Moving from emailed codes to an authenticator** (T-104d, D-220, 0268):
+ *   `startAuthenticatorMove` (from a full session with the password and the
+ *   emailed code entered in the last 10 minutes) sets up a pending
+ *   authenticator beside the email factor, and `confirmAuthenticatorMove`
+ *   (a code from the new app) swaps them in one transaction, with new
+ *   recovery codes; the database revokes the email factor only as part of
+ *   that confirmation. `authenticatorMoveFor` says whether the rule offers
+ *   or requires it. Never the other way (a reset).
  * - **The secret** is sealed with `OCULUS_SECRET_KEY` (AES-256-GCM) and opened
  *   only here, for one check, then wiped. It is never returned (except once
  *   at set-up), logged or put into an error. Database errors reach
@@ -98,6 +106,7 @@ import {
   passedSecondStep,
   secondStepGuardRefused,
   writeSecondStepPass,
+  type CodePurpose,
   type PassMaterial,
   type PassPurpose,
 } from "./second-step.js";
@@ -246,6 +255,12 @@ export type SecondStepRefusal =
        */
       readonly code: "code_required";
       readonly message: string;
+    }
+  | {
+      readonly ok: false;
+      /** No move to an authenticator was started in this session, or it was replaced (T-104d). */
+      readonly code: "move_not_started";
+      readonly message: string;
     };
 
 const INVALID_CODE = CODE_REFUSED as SecondStepRefusal;
@@ -324,6 +339,20 @@ const CODE_REQUIRED: SecondStepRefusal = Object.freeze({
   ok: false,
   code: "code_required",
   message: "Enter the code from your two-step sign-in.",
+});
+
+const MOVE_NOT_STARTED: SecondStepRefusal = Object.freeze({
+  ok: false,
+  code: "move_not_started",
+  message:
+    "Start setting up the authenticator app again: scan the new QR code, then type its code.",
+});
+
+const NOT_MOVED_FROM_AUTHENTICATOR: SecondStepRefusal = Object.freeze({
+  ok: false,
+  code: "not_by_email",
+  message:
+    "Your two-step sign-in already uses an authenticator app. To use another app, ask a system manager to reset it.",
 });
 
 /** The pass for no second step, on a desktop install (T-105a, 0265). */
@@ -431,7 +460,10 @@ async function liveFactor(q: Queryable, userId: UserId): Promise<FactorRow | und
     SELECT id::text AS id, kind, state, secret_box, email,
            ratchet_generation::text AS generation,
            chain_length, last_step::text AS last_step, enrol_session_id::text AS enrol_session_id
-    FROM public.second_factors WHERE user_id = ${userId}::uuid AND state <> 'revoked'`);
+    FROM public.second_factors WHERE user_id = ${userId}::uuid AND state <> 'revoked'
+    -- T-104d: a move's authenticator may be pending beside the factor in use.
+    ORDER BY state = 'active' DESC
+    LIMIT 1`);
   return rows[0];
 }
 
@@ -1411,7 +1443,7 @@ export interface EmailCodeMessage {
   /** When it stops working (core's ISO form): 10 minutes after it was made. */
   readonly expiresAt: string;
   /** What it is for: signing in, re-entering the password, new recovery codes, or a reset. */
-  readonly purpose: PassPurpose;
+  readonly purpose: CodePurpose;
 }
 
 /** Sends an emailed code (T-104b makes it email). Rejects if it couldn't be sent. */
@@ -1495,7 +1527,7 @@ async function sendEmailCode(
   deliver: EmailCodeDelivery,
   email: string,
   stored: { readonly code: string; readonly expiresAt: string },
-  purpose: PassPurpose,
+  purpose: CodePurpose,
 ): Promise<EmailCodeSent | SecondStepRefusal> {
   try {
     await deliver(
@@ -1683,7 +1715,8 @@ async function enrolmentRefusal(
     valid: boolean;
   }>(sql`
     SELECT (SELECT state FROM public.second_factors
-            WHERE user_id = ${userId}::uuid AND state <> 'revoked') AS state,
+            WHERE user_id = ${userId}::uuid AND state <> 'revoked'
+            ORDER BY state = 'active' DESC LIMIT 1) AS state,
            (SELECT count(*)::int FROM public.second_factors
             WHERE enrol_session_id = ${sessionId}::uuid) AS starts,
            public.second_step_token_required(${userId}::uuid) AS required,
@@ -1832,7 +1865,7 @@ async function withPass<T>(
   checked: ({ readonly pass: PassMaterial } & Counted) | { readonly pass: typeof DESKTOP_PASS },
   pass: {
     readonly sessionId: SessionId;
-    readonly purpose: "reauth" | "recovery_codes" | "admin_reset";
+    readonly purpose: "reauth" | "recovery_codes" | "admin_reset" | "move";
     readonly targetUserId?: UserId;
   },
   then: (tx: Queryable, passId: string) => Promise<T>,
@@ -2056,6 +2089,204 @@ export async function regenerateRecoveryCodes(
         return { ok: true, recoveryCodes: Object.freeze(recoveryCodes) } as const;
       },
       lockSessionRow(sessionId),
+    );
+  } catch (error) {
+    return failureFor(error, call);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Moving from emailed codes to an authenticator (T-104d, D-220, 0268)
+
+/**
+ * Whether the person may, or must, move from emailed codes to an
+ * authenticator app (T-104d, D-220): `required` when the System settings'
+ * rule, with mail as it is (`mailAvailable`), no longer allows emailed codes
+ * (core's `allowedSecondStepMethods`), `offered` when it allows both, `null`
+ * for someone not on emailed codes or when the rule allows only email.
+ */
+export async function authenticatorMoveFor(
+  db: Queryable,
+  userId: UserId,
+  mailAvailable: boolean,
+): Promise<"required" | "offered" | null> {
+  const rows = await db.rows<{ kind: string }>(sql`
+    SELECT kind FROM public.second_factors
+    WHERE user_id = ${userId}::uuid AND state = 'active'`);
+  if (rows[0]?.kind !== "email") return null;
+  const stored = await readSystemSettings(db);
+  const rule = stored.ok ? secondStepMethodsOf(stored.value.settings) : "either";
+  const allowed = allowedSecondStepMethods(rule, mailAvailable);
+  if (!allowed.includes("authenticator")) return null;
+  return allowed.includes("email") ? "offered" : "required";
+}
+
+/** A move's authenticator being set up in this session, if any. */
+async function pendingMove(
+  q: Queryable,
+  userId: UserId,
+  sessionId: SessionId,
+): Promise<FactorRow | undefined> {
+  const rows = await q.rows<FactorRow>(sql`
+    SELECT id::text AS id, kind, state, secret_box, email,
+           ratchet_generation::text AS generation,
+           chain_length, last_step::text AS last_step, enrol_session_id::text AS enrol_session_id
+    FROM public.second_factors
+    WHERE user_id = ${userId}::uuid AND state = 'pending' AND kind = 'totp'
+      AND replaces IS NOT NULL AND enrol_session_id = ${sessionId}::uuid`);
+  return rows[0];
+}
+
+/**
+ * Starts moving the signed-in person from emailed codes to an authenticator
+ * app (T-104d, D-220): a new 160-bit secret and its hash chain, sealed and
+ * stored as a pending authenticator **beside** their email factor, which
+ * keeps working until the move is confirmed; returned once as base32 text
+ * and an `otpauth://` link, as `startEnrolment` does. Needs the password
+ * and the second step (their emailed code) in the last 10 minutes: signing
+ * in, or `reauthenticate` (`reauthentication_required` otherwise), which the
+ * database checks too (0268). Starting again replaces an unconfirmed move
+ * (at most `MAX_ENROLMENT_STARTS` per session). Refused as `not_by_email`
+ * for someone whose two-step sign-in is already an authenticator (there is
+ * no move back: a reset), `enrolment_required` with no set-up at all, and
+ * `method_not_allowed` when the rule allows only emailed codes.
+ */
+export async function startAuthenticatorMove(
+  db: Database,
+  keys: SecretKeyring,
+  token: unknown,
+  options: Omit<EnrolmentOptions, "enrolmentToken"> = {},
+): Promise<EnrolmentStart | NoSession | SecondStepRefusal | SessionFailure> {
+  assertSecretKeyring(keys);
+  const call = safeOptions(options, ["issuer", "mailAvailable"]);
+  const issuer = own(options, "issuer") ?? DEFAULT_TOTP_ISSUER;
+  if (typeof issuer !== "string") throw new TypeError("issuer is text.");
+  const mailAvailable = own(options, "mailAvailable") === true;
+  try {
+    const current = await resolveSession(db, token, call);
+    if (!current.ok) return current;
+    const { userId, sessionId } = current.session;
+    const factor = await liveFactor(db, userId);
+    if (factor?.state !== "active") return ENROLMENT_REQUIRED;
+    if (factor.kind !== "email") return NOT_MOVED_FROM_AUTHENTICATOR;
+    if (!(await methodAllowed(db, "authenticator", mailAvailable))) return METHOD_NOT_ALLOWED;
+    if (!current.session.recentlyAuthenticated) return REAUTHENTICATION_REQUIRED;
+    const starts = await db.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM public.second_factors
+      WHERE enrol_session_id = ${sessionId}::uuid`);
+    if ((starts[0]?.n ?? 0) >= MAX_ENROLMENT_STARTS) return TOO_MANY_STARTS;
+    const secret = newTotpSecret();
+    try {
+      const factorId = randomUUID();
+      const box = sealSecret(keys, secret, secretContext(factorId, userId));
+      const anchor = chainLink(secret, factorId, TOTP_CHAIN_LENGTH);
+      const email = await inTransaction(db, async (tx) => {
+        // One set-up at a time per person, users before factors (as every path).
+        const users = await tx.rows<{ email: string }>(sql`
+          SELECT email FROM public.users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`);
+        const address = users[0]?.email;
+        if (address === undefined) return undefined;
+        await tx.execute(sql`
+          UPDATE public.second_factors SET state = 'revoked'
+          WHERE user_id = ${userId}::uuid AND state = 'pending'`);
+        // The database checks the email factor is still in use, the session
+        // is this person's own and full, and its password and second step
+        // are from the last 10 minutes.
+        await tx.execute(sql`
+          INSERT INTO public.second_factors
+            (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation,
+             chain_length, last_step, enrol_session_id, created_at, replaces)
+          VALUES (${factorId}::uuid, ${userId}::uuid, 'totp', 'pending', ${box}, ${anchor}, 0,
+                  ${TOTP_CHAIN_LENGTH}, -1, ${sessionId}::uuid, clock_timestamp(),
+                  ${factor.id}::uuid)`);
+        return address;
+      });
+      if (email === undefined) return NO_SESSION;
+      return {
+        ok: true,
+        secret: encodeBase32(secret),
+        otpauthUri: otpauthUri(secret, { issuer, account: email }),
+      };
+    } finally {
+      secret.fill(0);
+    }
+  } catch (error) {
+    const constraint = constraintOf(error);
+    if (constraint === "second_factors_move_session") return REAUTHENTICATION_REQUIRED;
+    // The email factor was reset or replaced meanwhile.
+    if (constraint === "second_factors_move") return MOVE_NOT_STARTED;
+    return failureFor(error, call);
+  }
+}
+
+/** A finished move: the new recovery codes, shown once. */
+export interface AuthenticatorMoveDone {
+  readonly ok: true;
+  /** 10 single-use recovery codes, formatted; the old ones no longer work. Shown once. */
+  readonly recoveryCodes: readonly string[];
+  /** The person's other sessions that ended (signed in by email). */
+  readonly ended: number;
+}
+
+/**
+ * Finishes moving to an authenticator (T-104d, D-220): checks a code from
+ * the new app against the secret `startAuthenticatorMove` gave this same
+ * session, then in **one transaction** the authenticator comes into use,
+ * the email factor is revoked (so emailed codes stop working), 10 new
+ * recovery codes replace the old ones, and every other session of the
+ * person ends; this one stays signed in. The database makes the revocation
+ * part of the authenticator's confirmation and takes neither without the
+ * code's chain link (0268). Counted as every code (the person's counter,
+ * this session's: 5 wrong codes sign it out, the client address's).
+ * Refused as `move_not_started` when no move was started in this session
+ * (or it was replaced), and with the code's own refusals.
+ */
+export async function confirmAuthenticatorMove(
+  db: Database,
+  keys: SecretKeyring,
+  token: unknown,
+  input: { readonly code: string; readonly source: string },
+  options: SessionCallOptions = {},
+): Promise<AuthenticatorMoveDone | NoSession | SecondStepRefusal | SessionFailure> {
+  assertSecretKeyring(keys);
+  const call = safeOptions(options);
+  if (!hasOnly(input, ["code", "source"])) return INVALID_REQUEST;
+  const code = codeInput(input);
+  const source = sourceOf(input);
+  if (code?.kind !== "totp" || source === undefined) return INVALID_REQUEST;
+  try {
+    const current = await resolveSession(db, token, call);
+    if (!current.ok) return current;
+    const { userId, sessionId } = current.session;
+    const factor = await pendingMove(db, userId, sessionId);
+    if (factor === undefined) return MOVE_NOT_STARTED;
+    const who: Who = { userId, sessionId, source };
+    const checked = await checkCode(db, keys, who, factor, code, "move");
+    if (!checked.ok) return checked;
+    const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, () => newRecoveryCode());
+    let ended = 0;
+    return await withPass(
+      db,
+      who,
+      checked,
+      { sessionId, purpose: "move" },
+      async (tx) => {
+        await storeRecoveryCodes(tx, userId, factor.id, recoveryCodes);
+        return {
+          ok: true,
+          recoveryCodes: Object.freeze(recoveryCodes),
+          ended,
+        } as const;
+      },
+      // The user row, then the person's sessions (the move ends the others),
+      // then the factor rows: the order a reset takes.
+      async (tx) => {
+        await tx.rows(sql`SELECT 1 FROM public.users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`);
+        const others = await tx.rows<{ id: string }>(sql`
+          SELECT id::text AS id FROM public.sessions
+          WHERE user_id = ${userId}::uuid ORDER BY id FOR UPDATE`);
+        ended = others.filter((row) => row.id !== sessionId).length;
+      },
     );
   } catch (error) {
     return failureFor(error, call);

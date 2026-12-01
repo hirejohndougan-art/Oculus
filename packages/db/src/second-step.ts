@@ -66,8 +66,14 @@ export type PassMaterial =
       readonly factorId: null;
     };
 
-/** Why a pass is written. */
-export type PassPurpose = "sign_in" | "reauth" | "recovery_codes" | "admin_reset";
+/** What an emailed code may be asked for (0264). */
+export type CodePurpose = "sign_in" | "reauth" | "recovery_codes" | "admin_reset";
+
+/**
+ * Why a pass is written: a code's purposes, and `move` (T-104d, 0268): a
+ * code from a new authenticator app that replaces the person's emailed codes.
+ */
+export type PassPurpose = CodePurpose | "move";
 
 /** A second step that passed, for one session. Opaque: only this module can make one. */
 export interface SecondStepProof {

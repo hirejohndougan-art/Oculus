@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0267_site_footer_credits.sql";
+export const CATALOG_DETAIL_MIGRATION = "0268_authenticator_move.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -193,7 +193,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "5a4f3c7fbcb0563f",
     role_assignments: "2d7fd5db891eb823",
     second_factor_key_losses: "4eceddce0b638682",
-    second_factors: "d79d3c46fef97728",
+    second_factors: "5143296614763592",
     second_step_alert_notices: "eeb4cc5b3e8ec696",
     second_step_alerts: "7cc6d6ffb746821f",
     second_step_code_checks: "be037132972e1f78",
@@ -312,13 +312,13 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "0a9adfebe390110d",
     role_assignments: "3afc87654b12904d",
     second_factor_key_losses: "768ded89e49e0506",
-    second_factors: "903b085feb7cc6d0",
+    second_factors: "516ccf8f04bea2b3",
     second_step_alert_notices: "d1a31dafe5d6cf4e",
     second_step_alerts: "818d4d2318069531",
     second_step_code_checks: "272f094d5d2a5cbe",
     second_step_email_codes: "b67908ddf71aa658",
     second_step_enrolment_tokens: "e63362ab186cc97d",
-    second_step_passes: "2b95dc22e8e3d5a4",
+    second_step_passes: "adce8736a5443012",
     second_step_recovery_codes: "caf39b25aca8028e",
     second_step_throttles: "07bd41fba64fb406",
     session_site_unlocks: "fa1d3370e441e49e",
@@ -429,7 +429,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "47c584c3948aa3dd",
     role_assignments: "7da4160c3f7596bd",
     second_factor_key_losses: "25a3cd1b3f7114d8",
-    second_factors: "d03212ffd759d115",
+    second_factors: "25fe9aa3c624c8e7",
     second_step_alert_notices: "73ecce616e4d7bc1",
     second_step_alerts: "5226816eb88da660",
     second_step_code_checks: "473fbaf080b7042e",
@@ -605,9 +605,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_factor_key_loss_here: "220c7da033e4b81a",
     second_factor_key_losses_check_change: "87c37d426139fc4c",
     second_factor_key_losses_check_new: "c02cc463e1bd2fd0",
-    second_factors_check_change: "3479e4390d8f69d9",
-    second_factors_check_new: "d532b66180e416ba",
-    second_factors_reset_ends_sessions: "c90b39fa0fe25544",
+    second_factors_check_change: "30d17bb905587bbe",
+    second_factors_check_new: "7de8144c14bb8a50",
+    second_factors_reset_ends_sessions: "2b1141b5a9d5dabe",
     second_step_alert_notices_check_new: "124ba0da43390360",
     second_step_alert_notices_no_change: "634ce082c2b581df",
     second_step_email_code_here: "c5407e9165f85b8f",
@@ -620,7 +620,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_next_order: "8c345d2d48455fea",
     second_step_pass_here: "fac7d5dc948a10df",
     second_step_passes_append_only: "b4f648a83897e440",
-    second_step_passes_check_new: "032d6dd6b2dfb031",
+    second_step_passes_check_new: "dd9c88338433425a",
     second_step_recovery_codes_check_change: "8b1c1dc6217545cc",
     second_step_recovery_codes_check_new: "b185ae58abd580dd",
     second_step_recovery_codes_supersede: "a29b88bf77afe011",
@@ -734,7 +734,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "c28c88761493c558",
     role_assignments: "e7a472389eb148cf",
     second_factor_key_losses: "a99ac6c72477db38",
-    second_factors: "d0f09d8a7c7b7a35",
+    second_factors: "01e2e9e643747b03",
     second_step_alert_notices: "0f12bcc83c24b2be",
     second_step_email_codes: "9867317f6b6a82a4",
     second_step_enrolment_tokens: "aa57d5e7e4675b22",

@@ -128,6 +128,13 @@ const COVERED = [
   // themes is newer than the seed (0079): its rows are written and
   // upgraded by a test of its own (reading-room-installed.test.ts).
   "0266_reading_room_installed.sql",
+  // 0268 (T-104d, O9) adds second_factors.replaces and presented_link (a
+  // move from emailed codes to an authenticator), replaces the one-live-
+  // factor index with one active and one pending, and widens passes'
+  // purposes with `move`. Factors and passes are newer than the seed
+  // (0014): a person's factors and pass are written and upgraded by a test
+  // of their own below.
+  "0268_authenticator_move.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -1337,7 +1344,8 @@ describe("upgrading a database that holds data", () => {
     });
     const rows = () =>
       db.rows<{ row: Record<string, unknown> }>(sql`
-        SELECT to_jsonb(f) - 'email' AS row FROM public.second_factors f
+        SELECT to_jsonb(f) - 'email' - 'replaces' - 'presented_link' AS row
+        FROM public.second_factors f
         UNION ALL SELECT to_jsonb(c) FROM public.second_step_recovery_codes c ORDER BY 1`);
     const before = await rows();
 
@@ -1472,6 +1480,105 @@ describe("upgrading a database that holds data", () => {
       }
       await q.execute(sql`ALTER TABLE public.second_step_passes
         ENABLE ALWAYS TRIGGER second_step_passes_check_new`);
+    });
+  });
+
+  it("keeps factors and passes through 0268, with one factor in use and one being set up per person", async () => {
+    const { db, url } = await migratedTo("0267");
+    const person = randomUUID();
+    const email = randomUUID();
+    const totp = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${person}::uuid, 'mover@example.test', 'Mover', ${PLACEHOLDER_HASH}, true, true)`);
+      // As set-up and a reset leave them, written by the owner with the
+      // guards off for this transaction only (as second-factor.fixtures.ts).
+      await q.execute(
+        sql`ALTER TABLE public.second_factors DISABLE TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        DISABLE TRIGGER second_step_passes_check_new`);
+      await q.execute(sql`
+        INSERT INTO public.second_factors
+          (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation, chain_length,
+           last_step, enrol_session_id, created_at, revoked_at)
+        VALUES (${totp}::uuid, ${person}::uuid, 'totp', 'revoked', ${Buffer.alloc(60, 1)},
+                ${Buffer.alloc(32, 2)}, 3, 300, 5, gen_random_uuid(), clock_timestamp(),
+                clock_timestamp())`);
+      await q.execute(sql`
+        INSERT INTO public.second_factors
+          (id, user_id, kind, state, chain_length, ratchet_generation, last_step,
+           enrol_session_id, created_at, confirmed_at, confirmed_xact, email)
+        VALUES (${email}::uuid, ${person}::uuid, 'email', 'active', 1, 0, -1, gen_random_uuid(),
+                clock_timestamp(), clock_timestamp(), pg_current_xact_id(), 'mover@example.test')`);
+      await q.execute(sql`
+        INSERT INTO public.second_step_passes
+          (id, user_id, factor_id, session_id, purpose, method, created_at, created_xact)
+        VALUES (gen_random_uuid(), ${person}::uuid, ${email}::uuid, gen_random_uuid(),
+                'reauth', 'email', clock_timestamp(), pg_current_xact_id())`);
+      await q.execute(
+        sql`ALTER TABLE public.second_factors ENABLE ALWAYS TRIGGER second_factors_check_new`,
+      );
+      await q.execute(sql`ALTER TABLE public.second_step_passes
+        ENABLE ALWAYS TRIGGER second_step_passes_check_new`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(f) - 'replaces' - 'presented_link' AS row FROM public.second_factors f
+        UNION ALL SELECT to_jsonb(p) FROM public.second_step_passes p ORDER BY 1`);
+    const before = await rows();
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0268_authenticator_move.sql");
+    expect(await rows()).toEqual(before);
+    expect(
+      await db.rows(sql`SELECT replaces, presented_link FROM public.second_factors
+                        WHERE user_id = ${person}::uuid`),
+    ).toEqual([
+      { replaces: null, presented_link: null },
+      { replaces: null, presented_link: null },
+    ]);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // Still one factor in use per person; a move only to an authenticator
+    // (the shape alone, with the guard off inside this transaction only).
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`ALTER TABLE public.second_factors DISABLE TRIGGER second_factors_check_new`,
+      );
+      const factor = (kind: string, state: string, replaces: string | null) => sql`
+        INSERT INTO public.second_factors
+          (id, user_id, kind, state, secret_box, ratchet_anchor, ratchet_generation, chain_length,
+           last_step, enrol_session_id, created_at, confirmed_at, replaces, email)
+        VALUES (gen_random_uuid(), ${person}::uuid, ${kind}, ${state},
+                ${kind === "totp" ? Buffer.alloc(60, 1) : null}::bytea,
+                ${kind === "totp" ? Buffer.alloc(32, 2) : null}::bytea, 0,
+                ${kind === "totp" ? 300 : 1}, -1, gen_random_uuid(), clock_timestamp(),
+                ${state === "active" ? new Date() : null}::timestamptz, ${replaces}::uuid,
+                ${kind === "email" ? "mover@example.test" : null})`;
+      for (const [kind, state, replaces, code] of [
+        ["totp", "active", null, "23505"],
+        ["email", "pending", email, "23514"],
+      ] as const) {
+        await q.execute(sql`SAVEPOINT shape`);
+        await expect(q.execute(factor(kind, state, replaces))).rejects.toMatchObject({ code });
+        await q.execute(sql`ROLLBACK TO SAVEPOINT shape`);
+      }
+      // A pending authenticator beside the factor in use is the move's shape.
+      expect(await q.execute(factor("totp", "pending", email))).toBe(1);
+      await q.execute(sql`SAVEPOINT shape`);
+      await expect(q.execute(factor("totp", "pending", null))).rejects.toMatchObject({
+        code: "23505",
+      });
+      await q.execute(sql`ROLLBACK TO SAVEPOINT shape`);
+      await q.execute(
+        sql`ALTER TABLE public.second_factors ENABLE ALWAYS TRIGGER second_factors_check_new`,
+      );
     });
   });
 
