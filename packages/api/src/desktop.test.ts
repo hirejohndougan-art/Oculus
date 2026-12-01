@@ -1187,9 +1187,17 @@ describe("the settings check: groups, drives without permissions, access lists (
       const theirs = join(folder, "theirs");
       mkdirSync(theirs, { mode: 0o755 });
       chownSync(theirs, 65_534, 65_534);
-      const link = join(theirs, "accept");
-      symlinkSync(file, link);
-      expect(readSettingsAcceptances(link)).toEqual([]);
+      // A link to root's folder, in a folder someone else owns: they could
+      // point it at a folder of their own after the check.
+      const link = join(theirs, "etc-link");
+      symlinkSync(join(folder, "etc-oculus"), link);
+      expect(readSettingsAcceptances(join(link, "desktop-settings-accept"))).toEqual([]);
+      chownSync(theirs, 0, 0);
+      expect(readSettingsAcceptances(join(link, "desktop-settings-accept"))).toHaveLength(1);
+      // The file itself a link: never read.
+      const fileLink = join(folder, "etc-oculus", "accept-link");
+      symlinkSync(file, fileLink);
+      expect(readSettingsAcceptances(fileLink)).toEqual([]);
       // As written by root, it is used.
       expect(refused()).toBe("passed");
     },
