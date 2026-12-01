@@ -235,6 +235,8 @@ export interface ServerOptions {
     readonly ip: string;
     /** The request's path and query (T-084d3: a site's own page may be there). */
     readonly url?: string;
+    /** The Cookie header, for a page that depends on a cookie (T-088g2: closed popups); read only through cookies.ts. */
+    readonly cookie?: string;
   }) => Promise<PageReply | undefined>;
   /**
    * A page's body as sent (T-087a, D-166: the edit bar on a public host);
@@ -1095,6 +1097,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
         accept: request.headers.accept,
         ip: request.ip,
         url: request.url,
+        ...(typeof request.headers.cookie === "string" ? { cookie: request.headers.cookie } : {}),
       }).then(
         (page) => {
           if (page === undefined || !isPageReply(page)) {
