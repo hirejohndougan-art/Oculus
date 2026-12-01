@@ -1,4 +1,4 @@
--- A site's news posts and events (T-088j1, D-176). Numbered 0112, reserved
+-- A site's news posts and events (T-088j1, D-176). Numbered 0171, reserved
 -- in docs/SPRINT.md.
 --
 -- One row per post or event, its content one document as core's

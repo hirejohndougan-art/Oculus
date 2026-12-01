@@ -1,5 +1,5 @@
 /**
- * A site's news posts and events (T-088j1, D-176; migration 0112). Reads
+ * A site's news posts and events (T-088j1, D-176; migration 0171). Reads
  * return the stored document as it is; the service checks it with core
  * (`validateNewsPost`, `validateSiteEvent`) before writing and again when
  * reading. Nothing here decides who may do what. Every query names one
@@ -20,7 +20,7 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0112's tables (D-067 allow-list, roles.ts). */
+/** The writer's grants on 0171's tables (D-067 allow-list, roles.ts). */
 export const SITE_NEWS_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     site_news_posts: Object.freeze(["INSERT", "UPDATE", "DELETE"]),

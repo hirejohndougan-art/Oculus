@@ -1,4 +1,4 @@
-// A site's news posts and events (T-088j1, D-176, migration 0112) over the
+// A site's news posts and events (T-088j1, D-176, migration 0171) over the
 // staff API against a fresh migrated database: made as drafts or published,
 // listed, saved again from the version read, deleted; checked whole by core;
 // an address one post per site; only for people who manage that site

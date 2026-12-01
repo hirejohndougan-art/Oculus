@@ -1,6 +1,6 @@
 /**
  * A site's news posts and events through the service (T-088j1, D-176;
- * storage: migration 0112).
+ * storage: migration 0171).
  *
  * **Who.** As every part of a site's design: `site.settings` on that site
  * (system managers and the site's managers). Another organization's site,

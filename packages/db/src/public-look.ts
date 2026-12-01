@@ -61,7 +61,7 @@ export interface PublicSitePage {
   readonly publicRecords: readonly string[];
   /**
    * The exhibit the page is the cover or one of the pages of (T-088i1,
-   * migration 0111): the stored exhibit, unchecked (the caller checks it
+   * migration 0170): the stored exhibit, unchecked (the caller checks it
    * with core), and its live pages in order, the cover first.
    */
   readonly exhibit?: { readonly exhibit: unknown; readonly parts: readonly ExhibitPart[] };

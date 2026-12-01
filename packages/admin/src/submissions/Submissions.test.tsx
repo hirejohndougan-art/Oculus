@@ -38,7 +38,7 @@ const CONTACT = {
   answers: {
     name: "Invented Visitor",
     email: "visitor@example.org",
-    phone: "+1 555 0100",
+    phone: "+1 555 0158",
     message: "Do you hold the <mill> ledgers?\nThe 1890s ones.",
   },
   receivedAt: "2026-11-30T10:05:00.123456Z",
@@ -82,7 +82,7 @@ describe("Public submissions (T-088h3a)", () => {
     if (card === undefined) throw new Error("no card");
     expect(within(card).getByText("Invented Visitor")).toBeTruthy();
     expect(within(card).getByText("visitor@example.org")).toBeTruthy();
-    expect(within(card).getByText("+1 555 0100")).toBeTruthy();
+    expect(within(card).getByText("+1 555 0158")).toBeTruthy();
     // The message as text, markup and line breaks kept as written.
     const message = within(card).getByText(/Do you hold the <mill> ledgers\?/);
     expect(message.textContent).toBe("Do you hold the <mill> ledgers?\nThe 1890s ones.");

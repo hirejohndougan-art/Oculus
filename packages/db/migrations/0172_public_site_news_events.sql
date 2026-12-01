@@ -1,7 +1,7 @@
 -- A site's news posts and events on its public host (T-088j2, D-176).
--- Numbered 0114, reserved in docs/SPRINT.md.
+-- Numbered 0172, reserved in docs/SPRINT.md.
 --
--- The public reader can read no table (D-080), so, like 0101's
+-- The public reader can read no table (D-080), so, like 0159's
 -- public_site_page, SECURITY DEFINER functions owned by the migrating
 -- owner, search_path pinned, every name qualified, EXECUTE left to PUBLIC
 -- (D-064), listed in roles.ts's PUBLIC_READER_FUNCTIONS. They return

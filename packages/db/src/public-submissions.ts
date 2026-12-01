@@ -1,6 +1,6 @@
 /**
  * Public submissions: what visitors send through a site's forms (T-088h1,
- * D-173; migration 0109). Reads return the stored answers as they are; the
+ * D-173; migration 0169). Reads return the stored answers as they are; the
  * service checks them with core (`validateFormAnswers`) before writing and
  * again when reading. Staff only: nothing here is a public reader function.
  * Nothing here decides who may do what.
@@ -18,7 +18,7 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0109's table (D-067 allow-list, roles.ts). */
+/** The writer's grants on 0169's table (D-067 allow-list, roles.ts). */
 export const PUBLIC_SUBMISSION_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Made when a form is sent; only its status changes; never deleted here.

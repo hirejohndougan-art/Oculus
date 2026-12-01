@@ -1,6 +1,6 @@
 /**
  * A site's published news posts and events, read through the public reader
- * only (T-088j2, D-176; migration 0114). Documents come back as stored: the
+ * only (T-088j2, D-176; migration 0172). Documents come back as stored: the
  * caller checks each with core before drawing it. Drafts never come back.
  */
 import {
