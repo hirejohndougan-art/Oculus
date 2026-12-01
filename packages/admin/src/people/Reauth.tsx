@@ -26,9 +26,14 @@ export function Reauth(props: {
     setBusy(true);
     setProblem(undefined);
     const typed = code.trim();
-    const body = /^\d{6}$/.test(typed)
-      ? { password, code: typed }
-      : { password, recoveryCode: typed };
+    // No code: the desktop version, for someone with no two-step set-up
+    // (T-105b, D-216); the server asks for one otherwise.
+    const body =
+      typed === ""
+        ? { password }
+        : /^\d{6}$/.test(typed)
+          ? { password, code: typed }
+          : { password, recoveryCode: typed };
     try {
       await api("/api/reauthenticate", { body });
       setPassword("");
@@ -39,7 +44,10 @@ export function Reauth(props: {
         error instanceof ApiError &&
           (error.code === "invalid_credentials" || error.code === "invalid_code")
           ? "That password or code isn't right."
-          : problemText(error),
+          : error instanceof ApiError &&
+              (error.code === "code_required" || error.code === "bad_body")
+            ? "Enter a code too: from your app or email, or a recovery code."
+            : problemText(error),
       );
     } finally {
       setBusy(false);
@@ -78,7 +86,7 @@ export function Reauth(props: {
         </Note>
       )}
       <div className={styles.actions}>
-        <Button type="submit" variant="dark" isDisabled={busy || password === "" || code === ""}>
+        <Button type="submit" variant="dark" isDisabled={busy || password === ""}>
           Confirm and continue
         </Button>
         <Button variant="secondary" onPress={props.onCancel}>

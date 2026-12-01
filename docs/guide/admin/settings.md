@@ -171,7 +171,7 @@ An IPv6 address is counted by its /64, the block one connection usually has. Eve
 5. **The secret key** is random, kept outside the repository and the web folders, and saved somewhere the backups aren't.
 6. **Mail** uses `starttls` or `implicit`, and the password is in a file only the server's account can read.
 7. **`NODE_ENV` is unset or `production`.** `development` turns off the strict checks and must never be used on a server others can reach.
-8. **Two-step sign-in** is set up by each person at first sign-in, and no setting turns it off on a server. Which methods people may use is yours to choose: see [two-step methods](#two-step-methods).
+8. **Two-step sign-in** is set up by each person at first sign-in, and no setting turns it off on a server. A database that came from the desktop version carries its mark (two-step sign-in optional there, D-216): `npm run admin` says so at start; remove it with `npm run db:require-two-step` as the owner before staff use the server. Which methods people may use is yours to choose: see [two-step methods](#two-step-methods).
 
 ## Two-step methods
 

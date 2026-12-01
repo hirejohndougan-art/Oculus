@@ -40,6 +40,11 @@ export interface PendingSignInState {
   readonly sentTo: string | null;
   /** The System settings' two-step rule (T-104b, D-215), for the set-up screen's choice. */
   readonly rule: SecondStepMethods;
+  /**
+   * A desktop install's database (the owner's mark, T-105b, D-216) and no
+   * set-up in use: the desktop launcher signs this person in without a code.
+   */
+  readonly desktop: boolean;
 }
 
 /**
@@ -59,12 +64,14 @@ export async function pendingSignInState(
       kind: "totp" | "email" | null;
       email: string | null;
       required: boolean;
+      marked: boolean;
     }>(sql`
       SELECT (SELECT f.kind FROM public.second_factors f
               WHERE f.user_id = ${pending.session.userId}::uuid AND f.state = 'active') AS kind,
              (SELECT f.email FROM public.second_factors f
               WHERE f.user_id = ${pending.session.userId}::uuid AND f.state = 'active') AS email,
-             public.second_step_token_required(${pending.session.userId}::uuid) AS required`);
+             public.second_step_token_required(${pending.session.userId}::uuid) AS required,
+             public.desktop_install_marked() AS marked`);
     const row = rows[0];
     const active = row?.kind === "totp" || row?.kind === "email";
     const stored = await readSystemSettings(db);
@@ -76,6 +83,7 @@ export async function pendingSignInState(
       method: !active ? null : row.kind === "email" ? "email" : "authenticator",
       sentTo: row?.kind === "email" && row.email !== null ? maskEmailAddress(row.email) : null,
       rule: stored.ok ? secondStepMethodsOf(stored.value.settings) : "either",
+      desktop: !active && row?.marked === true,
     });
   } catch (error) {
     try {

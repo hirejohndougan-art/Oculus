@@ -35,9 +35,26 @@ export function Code() {
     if (pending?.next === "set_up") void navigate("/sign-in/set-up", { replace: true });
   }, [pending, navigate]);
 
+  // The desktop version (T-105b, D-216): someone with no two-step set-up is
+  // signed in without a code; only a choice of organization may be asked.
+  const desktop = pending?.next === "desktop";
+  const [desktopTried, setDesktopTried] = useState(false);
+  useEffect(() => {
+    if (desktop && !desktopTried) {
+      setDesktopTried(true);
+      void finish();
+    }
+    // finish reads the current state; it runs once when the desktop answer arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [desktop, desktopTried]);
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (busy) return;
+    if (desktop) {
+      await finish();
+      return;
+    }
     if (code.trim() === "") {
       setProblem(recovery ? "Type one of your recovery codes." : "Type the 6-digit code.");
       return;
@@ -46,12 +63,21 @@ export function Code() {
       setProblem("Choose the organization to work in.");
       return;
     }
+    await finish();
+  }
+
+  /** Sends the code (or, on the desktop, nothing) with the organization if one was chosen. */
+  async function finish() {
+    if (desktop && organizations !== undefined && organizationId === undefined) {
+      setProblem("Choose the organization to work in.");
+      return;
+    }
     setBusy(true);
     setProblem(undefined);
     try {
-      await api("/api/sign-in/code", {
+      await api(desktop ? "/api/sign-in/desktop" : "/api/sign-in/code", {
         body: {
-          ...(recovery ? { recoveryCode: code } : { code }),
+          ...(desktop ? {} : recovery ? { recoveryCode: code } : { code }),
           ...(organizationId === undefined ? {} : { organizationId }),
         },
       });
@@ -78,6 +104,12 @@ export function Code() {
         setProblem(
           "Codes from your app can't be checked just now. Use one of your recovery codes instead.",
         );
+      } else if (error.code === "code_required") {
+        // The desktop's mark went, or a set-up came into use meanwhile.
+        await navigate("/sign-in", {
+          replace: true,
+          state: { notice: "Two-step sign-in is needed here. Sign in again." },
+        });
       } else if (error.code === "set_up_required") {
         await navigate("/sign-in/set-up", { replace: true });
       } else if (error.code === "too_many_attempts" || error.code === "unauthenticated") {
@@ -115,17 +147,25 @@ export function Code() {
 
   return (
     <AuthLayout
-      title={organizations === undefined ? "Enter your code" : "Choose an organization"}
+      title={
+        organizations !== undefined
+          ? "Choose an organization"
+          : desktop
+            ? "Signing you in"
+            : "Enter your code"
+      }
       intro={
         organizations !== undefined
           ? "You work for more than one organization. Oculus keeps their records apart, so choose the one to work in now; you can switch later."
-          : recovery
-            ? "Type one of the recovery codes you saved when you set up two-step sign-in. Each code works once."
-            : "Open your authenticator app and type the 6-digit code it shows for Oculus. This second step keeps your account safe even if someone learns your password."
+          : desktop
+            ? "On this computer, two-step sign-in is optional, and you haven't set it up."
+            : recovery
+              ? "Type one of the recovery codes you saved when you set up two-step sign-in. Each code works once."
+              : "Open your authenticator app and type the 6-digit code it shows for Oculus. This second step keeps your account safe even if someone learns your password."
       }
     >
       <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>
-        {organizations === undefined ? (
+        {organizations === undefined && desktop ? null : organizations === undefined ? (
           recovery ? (
             <Field
               key="recovery"
@@ -180,7 +220,7 @@ export function Code() {
           {busy ? "Checking…" : "Continue"}
         </Button>
         <div className={authStyles.row}>
-          {organizations === undefined ? (
+          {organizations === undefined && !desktop ? (
             <Button
               variant="link"
               onPress={() => {

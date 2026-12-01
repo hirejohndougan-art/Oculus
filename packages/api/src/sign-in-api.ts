@@ -64,6 +64,7 @@ import {
   acceptInvitation,
   acceptInvitationForUser,
   beginSession,
+  completeDesktopSignIn,
   completePasswordReset,
   completeSecondStep,
   confirmEnrolment,
@@ -126,6 +127,13 @@ export interface SignInApiOptions {
    * `GET /api/me` then says `opensPublicSites: "desktop"`.
    */
   readonly desktopOpensPublicSites?: boolean;
+  /**
+   * Started by the desktop launcher (T-105b, D-216): on a database with the
+   * owner's desktop mark, someone with no two-step set-up signs in with the
+   * password alone (`POST /api/sign-in/desktop`). Never set by `npm run
+   * admin`; the database refuses it without the mark anyway.
+   */
+  readonly desktop?: boolean;
   /**
    * Sends a password reset link (T-040 makes the email; D-078's rules:
    * honour the signal, never log or keep the token). Required: the startup
@@ -268,6 +276,8 @@ const SECOND_STEP_ANSWERS: Readonly<Record<string, readonly [number, string]>> =
   // authenticator asked for an emailed code; the code couldn't be sent.
   method_not_allowed: [409, "method_not_allowed"],
   not_by_email: [409, "not_by_email"],
+  // T-105b (D-216): a code is needed (not a desktop install, or a set-up in use).
+  code_required: [409, "code_required"],
   delivery_failed: [503, "mail_failed"],
   retry: [503, "retry"],
   timeout: [503, "timeout"],
@@ -535,11 +545,16 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
    * the rule's methods given whether mail goes out, never empty.
    */
   function twoStepView(state: {
+    readonly next: "code" | "set_up";
     readonly method: "authenticator" | "email" | null;
     readonly sentTo: string | null;
     readonly rule: "authenticator" | "email" | "either";
+    readonly desktop: boolean;
   }) {
     return {
+      // T-105b (D-216): the desktop launcher signs in without a code someone
+      // with no set-up, on a database with the owner's mark.
+      next: options.desktop === true && state.desktop ? ("desktop" as const) : state.next,
       method: state.method,
       sentTo: state.sentTo,
       methods: allowedSecondStepMethods(state.rule, mailAvailable),
@@ -703,6 +718,30 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       },
     },
     {
+      // T-105b (D-216): signing in without a second step, from the desktop
+      // launcher only, for someone with no set-up, on a database carrying
+      // the owner's desktop mark (the database checks both again).
+      method: "POST",
+      path: "/api/sign-in/desktop",
+      credentials: true,
+      handler: async (request, reply) => {
+        const source = sourceOf(request);
+        if (options.desktop !== true) throw new Refusal(404, "not_found");
+        const token = cookieToken(request, true);
+        const body = textBody(request, ["organizationId"]);
+        limitAddress(source);
+        const organizationId = organizationOf(body.organizationId);
+        const done = await completeDesktopSignIn(
+          db,
+          token,
+          { source, ...(organizationId === undefined ? {} : { organizationId }) },
+          { onError: onError("completeDesktopSignIn") },
+        );
+        if (done.ok) return signedIn(reply, done.token, done.session);
+        return secondStepRefusal(reply, token, done);
+      },
+    },
+    {
       // T-104b (D-215): a new emailed code for the sign-in waiting for its
       // second step (30 seconds apart, 5 a sign-in, 10 a person an hour).
       method: "POST",
@@ -782,9 +821,14 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const source = sourceOf(request);
         const { token } = await fullSessionOf(request, true);
         const body = textBody(request, ["password", "code", "recoveryCode"]);
+        // No code at all only from the desktop launcher (T-105b, D-216); the
+        // database still asks for one unless this is a desktop install and
+        // the person has no set-up.
+        const noCode = body.code === undefined && body.recoveryCode === undefined;
         if (
           body.password === undefined ||
-          (body.code === undefined) === (body.recoveryCode === undefined)
+          (body.code !== undefined && body.recoveryCode !== undefined) ||
+          (noCode && options.desktop !== true)
         ) {
           throw new Refusal(400, "bad_body");
         }

@@ -359,6 +359,12 @@ export interface AdminServerOptions {
    * its own `extraRoutes`; the admin is told so in `GET /api/me`.
    */
   readonly desktopOpensPublicSites?: boolean;
+  /**
+   * Started by the desktop launcher (T-105b, D-216): someone with no
+   * two-step set-up signs in without a code on a database carrying the
+   * owner's desktop mark. Only `npm run desktop` sets it.
+   */
+  readonly desktop?: boolean;
   /** Passed on to the sign-in routes (tests). */
   readonly signIn?: Pick<SignInApiOptions, "rateLimits" | "clock" | "resetOptions">;
   /** The public forms' clock in milliseconds, for their seal and counts (T-088h2; tests). */
@@ -803,6 +809,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       // The "View public site" button (T-070, D-109): checked origins only.
       publicOrigins: publicOriginsBySite(publicSites),
       ...(options.desktopOpensPublicSites === true ? { desktopOpensPublicSites: true } : {}),
+      ...(options.desktop === true ? { desktop: true } : {}),
       ...options.signIn,
     }),
     ...(publicDb === undefined || publicSites.length === 0

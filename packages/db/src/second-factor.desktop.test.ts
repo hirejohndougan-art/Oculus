@@ -25,6 +25,7 @@ import {
 import { insertOrganization } from "./catalog.js";
 import { openDatabase, type Database, type Queryable } from "./client.js";
 import { markDesktopInstall, unmarkDesktopInstall } from "./desktop-install.js";
+import { runRequireTwoStepCli } from "./require-two-step-cli.js";
 import { migrate } from "./migrate.js";
 import { checkWriterConnection, grantWriterRole } from "./roles.js";
 import {
@@ -281,5 +282,48 @@ describe("a desktop database (the owner's mark)", () => {
     expect(await completeDesktopSignIn(db, q.token, { source: source() })).toMatchObject({
       code: "code_required",
     });
+  });
+
+  it("npm run db:require-two-step removes the mark as the owner, and only as the owner", async () => {
+    expect(await markDesktopInstall(db)).toBe(true);
+    const lines: string[] = [];
+    const errors: string[] = [];
+    const writerUrl = new URL(testDb.url);
+    writerUrl.username = `oculus_test_t105w_${String(process.pid)}`;
+    expect(
+      await runRequireTwoStepCli(
+        { OCULUS_DATABASE_URL: writerUrl.toString() },
+        (l) => lines.push(l),
+        (l) => errors.push(l),
+      ),
+    ).toBe(1);
+    expect(errors.join("\n")).toContain("Only the database owner");
+    expect(await desktopInstall(db)).toBe(true);
+    expect(
+      await runRequireTwoStepCli(
+        { OCULUS_DATABASE_URL: testDb.url },
+        (l) => lines.push(l),
+        (l) => errors.push(l),
+      ),
+    ).toBe(0);
+    expect(lines.at(-1)).toContain("required again");
+    expect(await desktopInstall(db)).toBe(false);
+    expect(
+      await runRequireTwoStepCli(
+        { OCULUS_DATABASE_URL: testDb.url },
+        (l) => lines.push(l),
+        (l) => errors.push(l),
+      ),
+    ).toBe(0);
+    expect(lines.at(-1)).toContain("Nothing to do");
+    expect(
+      await runRequireTwoStepCli(
+        {},
+        () => undefined,
+        () => undefined,
+      ),
+    ).toBe(2);
+    // The URL is never printed.
+    expect([...lines, ...errors].join("\n")).not.toContain(testDb.url);
   });
 });

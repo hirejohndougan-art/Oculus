@@ -35,8 +35,15 @@ export interface Me {
 
 export interface PendingState {
   readonly expiresAt: string;
-  readonly next: "code" | "set_up";
+  /** `desktop`: the desktop version signs this person in without a code (T-105b, D-216). */
+  readonly next: "code" | "set_up" | "desktop";
   readonly setUpLinkRequired: boolean;
+  /** How the code comes when set up (T-104b): an authenticator or email. */
+  readonly method?: "authenticator" | "email" | null;
+  /** For email: the masked address the codes go to. */
+  readonly sentTo?: string | null;
+  /** The methods set-up may offer (T-104b). */
+  readonly methods?: readonly ("authenticator" | "email")[];
   readonly csrfToken: string | null;
 }
 
