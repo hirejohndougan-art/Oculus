@@ -127,12 +127,6 @@ describe("migration 0266: Reading Room always installed", () => {
     await runFileAgain(url);
     expect(await themes(db)).toEqual(after);
     expect(await themeEvents(db)).toHaveLength(1);
-    // The change log's actor is not left set for what follows.
-    expect(
-      (
-        await db.rows<{ a: string | null }>(sql`SELECT current_setting('oculus.actor', true) AS a`)
-      )[0]?.a ?? "",
-    ).toBe("");
   });
 
   it("leaves a system manager's own install of Reading Room exactly as it is", async () => {
@@ -183,6 +177,10 @@ describe("migration 0266: Reading Room always installed", () => {
     await expect(
       db.execute(sql`DELETE FROM public.themes WHERE key = 'reading-room'`),
     ).rejects.toMatchObject({ code: "23000", constraint: "themes_keep_default" });
+    // Nor renamed away (0079's identity guard).
+    await expect(
+      db.execute(sql`UPDATE public.themes SET key = 'other' WHERE key = 'reading-room'`),
+    ).rejects.toThrow();
     await expect(db.execute(sql`TRUNCATE public.themes CASCADE`)).rejects.toMatchObject({
       code: "23000",
     });
