@@ -1083,8 +1083,10 @@ export {
   STARTER_THEMES,
   DEFAULT_STARTER_THEME_KEY,
   FLOOR_STARTER_THEME_KEY,
+  STARTER_THEME_NOTES,
   starterTheme,
   starterThemeFile,
+  starterThemeNotes,
 } from "./starter-themes.js";
 export {
   FORM_FIELDS,

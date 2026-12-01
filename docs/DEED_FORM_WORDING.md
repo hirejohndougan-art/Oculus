@@ -1,6 +1,6 @@
 # The deed of gift form's own wording
 
-Everything a donor reads on the online deed of gift form that isn't the organization's own template: buttons, hints, problems and the thank-you pages (T-089). Each translation is read by a fluent speaker and approved by John before a public form uses it; until then the form's own wording stays English.
+Everything a donor reads on the online deed of gift form that isn't the organization's own template: buttons, hints, problems and the thank-you pages (T-089); and the paper form's heading over the organization's countersignature, "Accepted for the organization" (`acceptedForOrganization`, S-128). Each translation is read by a fluent speaker and approved by John before a public form uses it; until then the form's own wording stays English.
 
 This file is written from `packages/api/src/deed-form-words.ts` (run `OCULUS_WRITE_WORDING_SHEET=1 npx vitest run packages/api/src/deed-form-words.test.ts` after changing the table). Words in [square brackets] or {curly brackets} are filled in on the page: an organization's name, a question, a file's name, a number.
 
@@ -37,6 +37,7 @@ Status: draft, not yet approved; not shown on public forms.
 | `staffWillReview` | Staff will review your gift and contact you. | El personal revisará su donación y se comunicará con usted. |
 | `receivedForm` | [organization] received your signed form. | [organization] recibió su formulario firmado. |
 | `handBack` | Please hand this tablet back to a member of staff. | Por favor, devuelva esta tableta a un miembro del personal. |
+| `acceptedForOrganization` | Accepted for the organization | Aceptado en nombre de la organización |
 | `notSent` | This form couldn't be sent. Try again. | No se pudo enviar este formulario. Inténtelo de nuevo. |
 | `readFirst` | Please read the form before signing it, then send it again. | Por favor, lea el formulario antes de firmarlo y luego envíelo de nuevo. |
 | `openedTooLongAgo` | This form was opened too long ago, or on another page. Check your answers and send it again. | Este formulario se abrió hace demasiado tiempo, o en otra página. Revise sus respuestas y envíelo de nuevo. |
