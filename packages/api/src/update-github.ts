@@ -920,7 +920,12 @@ export class UpdateChecker {
     try {
       const manifestBytes = await this.readKept(PROOF_MANIFEST, MAX_MANIFEST_BYTES);
       const signatureBytes = await this.readKept(PROOF_SIGNATURE, MAX_SIGNATURE_BYTES);
-      if (manifestBytes === null || signatureBytes === null) return null;
+      if (manifestBytes === null || signatureBytes === null) {
+        this.log("update_check_kept_refused", {});
+        return null;
+      }
+      // A kept pre-release isn't offered once pre-releases are turned off (S-143's review).
+      if (kept.prerelease && !this.prereleases) return null;
       const { manifest, keyId } = checkSignedManifest(manifestBytes, signatureBytes, this.keys);
       if (manifest.version !== kept.version) return null;
       const have = await migrationsOf(this.runningRoot);
@@ -949,9 +954,11 @@ export class UpdateChecker {
     if (file === undefined) return null;
     let handle;
     try {
+      // O_NONBLOCK: a named pipe can't hang the load (S-143's review).
       handle = await open(
         file,
-        constants.O_RDONLY | (process.platform === "win32" ? 0 : constants.O_NOFOLLOW),
+        constants.O_RDONLY |
+          (process.platform === "win32" ? 0 : constants.O_NOFOLLOW | constants.O_NONBLOCK),
       );
     } catch {
       return null;

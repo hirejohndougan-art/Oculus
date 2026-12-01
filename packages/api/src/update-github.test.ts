@@ -505,6 +505,13 @@ describe("the check", () => {
     expect(events.map((e) => e.event)).toContain("update_check_kept_refused");
   });
 
+  it("drops a kept pre-release once pre-releases are turned off (S-143's review)", async () => {
+    github.releases = [signedRelease(key, "2.0.0", { firstId: 200, prerelease: true })];
+    await checker({ prereleases: true }).check();
+    expect((await checker({ prereleases: true }).state()).available?.version).toBe("2.0.0");
+    expect((await checker().state()).available).toBeNull();
+  });
+
   it("refuses a kept manifest that is a link (S-143)", async () => {
     github.releases = [signedRelease(key, "1.1.0")];
     await checker().check();
