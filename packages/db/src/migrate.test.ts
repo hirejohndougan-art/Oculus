@@ -35,6 +35,7 @@ const ALL_TABLES = [
   "condition_checks",
   "custom_role_events",
   "custom_roles",
+  "deed_submissions",
   "deed_template_events",
   "deed_template_sites",
   "deed_template_versions",
