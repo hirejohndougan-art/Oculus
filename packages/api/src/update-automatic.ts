@@ -82,6 +82,8 @@ function isRun(v: unknown): v is AutomaticRun {
   return (
     plainObject(v) &&
     typeof v.at === "string" &&
+    !Number.isNaN(Date.parse(v.at)) &&
+    (v.step === undefined || v.step === "download" || v.step === "install") &&
     isVersion(v.version) &&
     (v.outcome === "installed" || v.outcome === "waiting_for_command" || v.outcome === "failed")
   );
@@ -165,15 +167,27 @@ export class AutomaticUpdates {
     return this.loaded;
   }
 
-  private async save(): Promise<void> {
-    await mkdir(this.manager.home, { recursive: true, mode: 0o700 });
-    const temp = `${this.file}.${randomBytes(6).toString("hex")}`;
-    await writeFile(
-      temp,
-      JSON.stringify({ settings: this.settings, last: this.last }, null, 1) + "\n",
-      { mode: 0o600 },
-    );
-    await rename(temp, this.file);
+  private saving: Promise<void> = Promise.resolve();
+
+  /**
+   * Writes the settings and the last step, one write at a time and each
+   * with the values as they are when it runs, so overlapping changes can't
+   * leave an older setting on disk (review).
+   */
+  private save(): Promise<void> {
+    const write = async () => {
+      await mkdir(this.manager.home, { recursive: true, mode: 0o700 });
+      const temp = `${this.file}.${randomBytes(6).toString("hex")}`;
+      await writeFile(
+        temp,
+        JSON.stringify({ settings: this.settings, last: this.last }, null, 1) + "\n",
+        { mode: 0o600 },
+      );
+      await rename(temp, this.file);
+    };
+    const next = this.saving.then(write, write);
+    this.saving = next.catch(() => undefined);
+    return next;
   }
 
   async status(): Promise<AutomaticStatus> {
@@ -258,13 +272,25 @@ export class AutomaticUpdates {
   tick(): Promise<void> {
     if (this.stopped) return Promise.resolve();
     this.running ??= (async () => {
+      let version: string | undefined;
       try {
         await this.load();
+        version = (await this.checker.state()).available?.version;
         await this.once();
       } catch (error) {
-        this.log("update_failed", {
-          code: error instanceof UpdateRefusal ? error.code : "automatic_failed",
-        });
+        const code = error instanceof UpdateRefusal ? error.code : "automatic_failed";
+        this.log("update_failed", { code });
+        // Recorded and logged like a failed download, so it waits an hour (review).
+        if (version !== undefined) {
+          await this.record({
+            at: new Date(this.clock()).toISOString(),
+            version,
+            outcome: "failed",
+            step: "download",
+            code,
+            message: "Automatic updates couldn't go on. They try again later.",
+          }).catch(() => undefined);
+        }
       } finally {
         this.running = undefined;
       }
@@ -297,11 +323,18 @@ export class AutomaticUpdates {
       try {
         await this.checker.startDownload(this.manager, version);
       } catch (error) {
-        if (error instanceof UpdateRefusal && error.code === "busy") return;
+        // Busy, or the check moved on meanwhile: the next round looks again.
+        if (
+          error instanceof UpdateRefusal &&
+          (error.code === "busy" || error.code === "not_available")
+        ) {
+          return;
+        }
         throw error;
       }
       await this.manager.idle();
       status = await this.manager.status();
+      if (status.job?.kind === "download" && status.job.error === "busy") return;
       if (status.job?.kind === "download" && status.job.state === "failed") {
         await this.record({
           at: new Date(this.clock()).toISOString(),
@@ -326,6 +359,13 @@ export class AutomaticUpdates {
       });
       return;
     }
+    // Turned off, or the window closed, while it downloaded (review).
+    if (
+      !this.settings.enabled ||
+      !inWindow(this.hourOf(this.clock()), this.settings.windowStart, this.settings.windowEnd)
+    ) {
+      return;
+    }
     this.log("update_installing", { version });
     try {
       this.manager.startInstall(version, AUTOMATIC);
@@ -335,6 +375,16 @@ export class AutomaticUpdates {
     }
     await this.manager.idle();
     const after = await this.manager.status();
+    // The folder was busy with the release command: not a failure (review).
+    if (after.job?.kind === "install" && after.job.error === "busy") return;
+    if (after.job?.kind === "install" && after.job.error === "automatic_needs_command") {
+      await this.record({
+        at: new Date(this.clock()).toISOString(),
+        version,
+        outcome: "waiting_for_command",
+      });
+      return;
+    }
     if (after.job?.kind === "install" && after.job.state === "done") {
       // The manager wrote the change log's row (as automatic) after the switch.
       await this.record({

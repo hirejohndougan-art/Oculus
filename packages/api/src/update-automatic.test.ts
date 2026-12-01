@@ -281,6 +281,49 @@ describe("automatic updates", () => {
     expect(await readlink(join(home, "current"))).toBe(join("releases", "1.1.0"));
   });
 
+  it("don't install when turned off or the window closed while it downloaded (review)", async () => {
+    const r = signedRelease(key, "1.1.0");
+    github.releases = [r];
+    await checker.check();
+    const a = automatic();
+    await on(a);
+    github.overrides.set("https://objects.githubusercontent.com/assets/100?signed=1", () => {
+      hourNow = 12;
+      return { status: 200, headers: { "content-length": String(r.zip.length) }, body: r.zip };
+    });
+    await a.tick();
+    expect((await m.status()).pending?.version).toBe("1.1.0");
+    expect(await readlink(join(home, "current"))).toBe(join("releases", "1.0.0"));
+    expect(history).toEqual([]);
+  });
+
+  it("the install itself refuses an automatic install that changes the database (review)", async () => {
+    const withOwner = new UpdateManager({
+      home,
+      keys: key.trusted,
+      runScript,
+      runningRoot: join(home, "current"),
+      migrateUrl: "postgresql://owner@db.example.org/invented",
+      writerRole: "oculus_writer",
+    });
+    await withOwner.verifyInto(
+      await writeTemp(
+        scratch,
+        "more.zip",
+        testPackage(key, "1.1.0", ["0001_start.sql", "0002_more.sql"]),
+      ),
+    );
+    let code = "accepted";
+    try {
+      await withOwner.install("1.1.0", "automatic");
+    } catch (error) {
+      if (error instanceof UpdateRefusal) code = error.code;
+    }
+    expect(code).toBe("automatic_needs_command");
+    expect(scripts).toEqual([]);
+    expect(await readlink(join(home, "current"))).toBe(join("releases", "1.0.0"));
+  });
+
   it("leave a person's job alone", async () => {
     github.releases = [signedRelease(key, "1.1.0")];
     await checker.check();

@@ -952,6 +952,15 @@ export class UpdateManager {
       // they were started by, so a link anywhere in the folder's path would
       // make them do nothing (review).
       const target = await realpath(this.releasePath(version));
+      // Automatic updates never change the database (T-106b, D-208), decided
+      // here under the lock from the waiting release itself (review).
+      if (by === AUTOMATIC && pending.newMigrations.length > 0) {
+        throw new UpdateRefusal(
+          "automatic_needs_command",
+          409,
+          "This update changes the database, so it is never installed automatically. Install it with npm run release -- install on the server.",
+        );
+      }
       if (pending.newMigrations.length > 0) {
         const ownerUrl = this.migrateUrl ?? options.fallbackUrl;
         if (ownerUrl === undefined) {
