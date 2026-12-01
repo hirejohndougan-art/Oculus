@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 14:15 CT — O5 — T-088c4b merged (own merge, Stage 3)
+- Result: merged, not reviewed
+- What changed: autopilot/T-088c4b fast-forwarded into main: its full gate passed with main merged in at 485efdfe (7668 tests); main's later code (T-104, T-105) merged in, typecheck and format check pass; one line in REVIEW-LATER.md.
+- Decisions: D-169 note
+- Review: n/a (later review)
+- Gate: PASS · tests_passing 7668 · npm audit clean
+- Next: O5 builds S-141.
+
 ## 2026-12-01 14:05 CT — O3 — T-104a, T-104b, T-104c, T-105a, T-105b merged, not reviewed (risky; own merge)
 - Result: merged, not reviewed
 - What changed: emailed two-step codes and the organization's methods rule (T-104a to T-104c: database, routes and mail, screens and guides); the desktop version without a required second step (T-105a, T-105b). Left: T-104d (moving from an emailed code to an authenticator) `[ ]`; S-154 (needs John).
