@@ -225,6 +225,20 @@ export type AuditEntry =
       readonly access: string;
       readonly siteId: string;
       readonly version: number;
+    }
+  | {
+      /** One of the organization's own roles made, changed or deleted (T-041g2). */
+      readonly type: "custom_role";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: string;
+      readonly roleKey: string;
+      readonly label: string;
+      readonly permissions: readonly string[];
+      readonly grants: number;
+      readonly movedTo: string | null;
     };
 
 export interface AuditPage {

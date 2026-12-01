@@ -439,6 +439,72 @@ describe("the audit trail", () => {
     expect(screen.getByText("Entered the password of Invented archive site")).toBeTruthy();
   });
 
+  it("says in words when a custom role was made, changed or deleted (T-041g2)", async () => {
+    const role = {
+      type: "custom_role",
+      actor: "user:y",
+      actorName: "Root Invented",
+      roleKey: "describer",
+    };
+    fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/people": [200, { people: [person()], truncated: false, rights: SYSTEM }],
+      "GET /api/audit?limit=1": [200, { entries: [], next: null }],
+      "GET /api/audit?limit=50": [
+        200,
+        {
+          entries: [
+            {
+              ...role,
+              at: "2026-11-30T12:00:00.000Z",
+              eventId: GRANT,
+              kind: "role_deleted",
+              label: "Describer, senior",
+              permissions: ["records.view", "records.edit"],
+              grants: 2,
+              movedTo: "cataloger",
+            },
+            {
+              ...role,
+              at: "2026-11-30T11:00:00.000Z",
+              eventId: PERSON,
+              kind: "role_changed",
+              label: "Describer, senior",
+              permissions: ["records.view", "records.edit"],
+              grants: 1,
+              movedTo: null,
+            },
+            {
+              ...role,
+              at: "2026-11-30T10:00:00.000Z",
+              eventId: SITE_1,
+              kind: "role_created",
+              label: "Describer",
+              permissions: ["records.view"],
+              grants: 0,
+              movedTo: null,
+            },
+          ],
+          next: null,
+        },
+      ],
+    });
+    renderAt("/audit");
+    expect(
+      await screen.findByText(
+        "Deleted the role “Describer, senior”; moved 2 grants of it to the role Cataloger",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Changed the role “Describer, senior” (held through 1 grant)"),
+    ).toBeTruthy();
+    expect(screen.getByText("Made the role “Describer” (nobody held it)")).toBeTruthy();
+    // The permissions in the admin's own words, never their codes.
+    expect(screen.getByText("It allows: See records")).toBeTruthy();
+    expect(screen.getAllByText(/^It allow(s|ed): See records, /)).toHaveLength(2);
+    expect(screen.queryByText(/records\.view/)).toBeNull();
+  });
+
   it("shows installs and rollbacks of Oculus and purge steps, from the admin and the command line", async () => {
     fakeServer({
       "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
