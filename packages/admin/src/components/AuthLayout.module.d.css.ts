@@ -4,6 +4,7 @@ declare const styles: {
   readonly caption: string;
   readonly column: string;
   readonly form: string;
+  readonly icon: string;
   readonly intro: string;
   readonly page: string;
   readonly panel: string;

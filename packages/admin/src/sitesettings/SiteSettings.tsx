@@ -14,6 +14,10 @@
  * A change needs the person's password entered in the last 10 minutes (the
  * re-entry form appears in place) and starts from the version read; it is
  * in the audit trail.
+ *
+ * And "Show 'Powered by Oculus' in the footer" (T-108, D-218): on by
+ * default, live when saved, in the audit trail. It needs no password again
+ * (it changes only one line of the footer).
  */
 import { useState, type SubmitEvent } from "react";
 import { useOutletContext, useParams } from "react-router";
@@ -104,7 +108,108 @@ export function SiteSettings() {
       ) : (
         <PublicAccessForm siteId={siteId} current={state.data} />
       )}
+      {state.data === undefined ? null : <FooterCreditSection siteId={siteId} />}
     </>
+  );
+}
+
+interface FooterCreditState {
+  readonly shown: boolean;
+  readonly version: number;
+}
+
+export function footerCreditKey(siteId: string) {
+  return ["site", siteId, "footer-credit"] as const;
+}
+
+/** Whether the site's footer shows "Powered by Oculus" (T-108). */
+export function useFooterCredit(siteId: string | undefined) {
+  return useQuery({
+    queryKey: footerCreditKey(siteId ?? ""),
+    queryFn: () =>
+      api<FooterCreditState>(`/api/sites/${encodeURIComponent(siteId ?? "")}/footer-credit`),
+    enabled: siteId !== undefined && siteId !== "",
+  });
+}
+
+function FooterCreditSection(props: { readonly siteId: string }) {
+  const state = useFooterCredit(props.siteId);
+  if (state.data === undefined) {
+    return state.error === null ? null : (
+      <Note tone="amber" alert>
+        {problemText(state.error)}
+      </Note>
+    );
+  }
+  return <FooterCreditForm siteId={props.siteId} current={state.data} />;
+}
+
+function FooterCreditForm(props: { readonly siteId: string; readonly current: FooterCreditState }) {
+  const { siteId, current } = props;
+  const queries = useQueryClient();
+  const [shown, setShown] = useState(current.shown);
+  const [saved, setSaved] = useState(false);
+  const save = useMutation({
+    mutationFn: (value: boolean) =>
+      api<FooterCreditState>(`/api/sites/${encodeURIComponent(siteId)}/footer-credit`, {
+        method: "PUT",
+        body: { shown: value },
+        ...(current.version === 0 ? { ifNoneMatch: true } : { ifMatch: current.version }),
+      }),
+    onSuccess: (reply) => {
+      queries.setQueryData(footerCreditKey(siteId), reply);
+      setSaved(true);
+    },
+  });
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    setSaved(false);
+    save.mutate(shown);
+  }
+
+  return (
+    <form className={records.panel} onSubmit={submit} aria-labelledby="footer-credit-title">
+      <h2 id="footer-credit-title" className={records.sectionTitle}>
+        Footer
+      </h2>
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          name="footer-credit"
+          checked={shown}
+          aria-describedby="footer-credit-help"
+          onChange={(event) => {
+            setShown(event.currentTarget.checked);
+            setSaved(false);
+          }}
+        />
+        <span>
+          Show &lsquo;Powered by Oculus&rsquo; in the footer
+          <span id="footer-credit-help" className={records.meta}>
+            {" "}
+            A small line at the end of every public page&apos;s footer, linking to the Oculus
+            project on GitHub. Visitors&apos; browsers fetch nothing from GitHub unless they follow
+            the link.
+          </span>
+        </span>
+      </label>
+      <Problems error={save.error} />
+      {saved ? (
+        <div aria-live="polite">
+          <Note tone="green">Saved. Visitors see the change at once.</Note>
+        </div>
+      ) : null}
+      <div className={records.actions}>
+        <Button
+          type="submit"
+          variant="primary"
+          isDisabled={save.isPending || shown === current.shown}
+        >
+          Save footer
+        </Button>
+      </div>
+    </form>
   );
 }
 

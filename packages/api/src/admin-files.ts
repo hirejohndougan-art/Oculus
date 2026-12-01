@@ -52,6 +52,9 @@ export const ADMIN_FILE_TYPES: Readonly<Record<string, string>> = Object.freeze(
   ".json": "application/json; charset=utf-8",
   ".png": "image/png",
   ".ico": "image/x-icon",
+  // The Oculus icon and the app manifest (T-109).
+  ".svg": "image/svg+xml",
+  ".webmanifest": "application/manifest+json",
 });
 
 export const MAX_ADMIN_FILES = 500;

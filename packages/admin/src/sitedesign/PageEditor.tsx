@@ -27,6 +27,7 @@ import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { siteHeaderFooterKey } from "./HeadersFootersTab";
 import { reasonsAt } from "./links";
+import { useFooterCredit } from "../sitesettings/SiteSettings";
 import {
   BLOCK_CHOICES,
   BLOCK_NAMES,
@@ -109,12 +110,18 @@ function LockedPart(props: {
   readonly blocks: readonly PageBlock[];
 }) {
   const name = props.which === "header" ? "The site's header" : "The site's footer";
+  // "Powered by Oculus" ends the footer as on the public pages (T-108),
+  // unless the site turned it off; while the setting loads it is drawn.
+  const credit = useFooterCredit(props.which === "footer" ? props.siteId : undefined);
   return (
     <section className={styles.locked} aria-label={`${name} (locked)`}>
       {props.which === "header" ? <p className={styles.previewHeading}>{props.siteName}</p> : null}
       {props.blocks.map((block, i) => (
         <BlockPreview key={i} block={block} />
       ))}
+      {props.which === "footer" && credit.data?.shown !== false ? (
+        <p className={records.meta}>Powered by Oculus</p>
+      ) : null}
       <p className={records.meta}>
         {name} is locked here. Change it under{" "}
         <TextLink href={`/sites/${props.siteId}/design/headers-footers`}>
