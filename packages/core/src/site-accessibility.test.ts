@@ -96,6 +96,24 @@ describe("the accessibility check at publish", () => {
     expect(findings[0]?.message).toContain('Page "About the invented archive", block 1');
   });
 
+  it("checks the global blocks too, where they are kept (T-088f1)", () => {
+    const globalId = "0c9a7e52-41d3-4b6f-8a2e-5d7f1c3b9e04";
+    const pages: SitePages = {
+      pages: [
+        { id: pageId, title: "About", address: "/about", blocks: [{ type: "global", globalId }] },
+      ],
+      globals: [{ id: globalId, name: "Opening hours", blocks: [image("image.jpg")] }],
+    };
+    const findings = checkDesignAccessibility(design({ pages }));
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+      severity: "serious",
+      code: "image_description_unhelpful",
+      path: ["pages", "globals", 0, "blocks", 0, "description"],
+      key: `globals/${globalId}/blocks/0`,
+    });
+  });
+
   it("blocks a logo whose description says nothing, and passes a real one", () => {
     expect(found(design({ logoDescription: "logo.png" }))).toEqual([
       "serious:image_description_unhelpful",

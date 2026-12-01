@@ -16,6 +16,8 @@ import {
   sql,
   type Database,
   facetsOfSearch,
+  facetsOfSite,
+  decadesOfSite,
   publicSearchDocument,
   publicTermCountsForStaff,
   searchShownOnSite,
@@ -280,6 +282,19 @@ describe("the search page (T-080d2)", () => {
     expect(facets.types).toEqual([
       { value: "http://purl.org/dc/dcmitype/PhysicalObject", count: 1 },
     ]);
+    // The whole site's facets, nothing typed (T-085b): the same public values.
+    const site = await facetsOfSite(w.db, w.a, w.a1);
+    expect(site.subjects).toEqual([{ value: "Lanterns & <lamps>", count: 1 }]);
+    expect(site.decades).toEqual([{ value: "1950", count: 1 }]);
+    expect(site.types.map((t) => t.value)).toContain("http://purl.org/dc/dcmitype/PhysicalObject");
+    // The decade bar's counts (T-086a): every decade, earliest first.
+    expect(await decadesOfSite(w.db, w.a, w.a1)).toEqual([{ value: "1950", count: 1 }]);
+    expect(await decadesOfSite(w.db, w.a, w.a2)).toEqual([]);
+    await expect(decadesOfSite(w.db, w.a, "not-a-site")).rejects.toThrow(TypeError);
+    // Another site's are its own (none here).
+    expect(await facetsOfSite(w.db, w.a, w.a2)).toEqual({ types: [], subjects: [], decades: [] });
+    await expect(facetsOfSite(w.db, w.a, "not-a-site")).rejects.toThrow(TypeError);
+    await expect(facetsOfSite(w.db, w.a, w.a1, { timeLimitMs: 0 })).rejects.toThrow(TypeError);
     for (const bad of [
       "q=a&decade=1955",
       "q=a&decade=01950",

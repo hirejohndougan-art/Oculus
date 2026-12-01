@@ -11,7 +11,9 @@ import {
   legalPageAt,
   legalPagesAmong,
   pageAt,
+  pageMediaIds,
   pageRecordIds,
+  validateExhibit,
   validateSitePages,
   type SitePages,
 } from "./site-pages.js";
@@ -245,5 +247,280 @@ describe("legal pages' fixed places (T-088d, D-170)", () => {
       })),
     };
     expect(validateSitePages(pages).ok).toBe(true);
+  });
+});
+
+describe("media blocks (T-088e2, D-171)", () => {
+  it("show one of the site's images by ID, with a required description, and are listed", () => {
+    const media = newRecordId();
+    const result = validateSitePages({
+      pages: [
+        page({
+          blocks: [
+            { type: "media", mediaId: media, description: " A harbour banner ", caption: "1909" },
+            { type: "media", mediaId: media, description: "Again" },
+          ],
+        }),
+      ],
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.issues));
+    expect(result.value.pages[0]?.blocks[0]).toEqual({
+      type: "media",
+      mediaId: media,
+      description: "A harbour banner",
+      caption: "1909",
+    });
+    expect(pageMediaIds(result.value)).toEqual([media]);
+    expect(pageRecordIds(result.value)).toEqual([]);
+  });
+
+  it("refuse a missing or malformed ID, no description, and a record ID in its place", () => {
+    const one = (block: Record<string, unknown>) => codes({ pages: [page({ blocks: [block] })] });
+    expect(one({ type: "media", description: "x" })).toEqual(["invalid_media"]);
+    expect(one({ type: "media", mediaId: "nope", description: "x" })).toEqual(["invalid_media"]);
+    expect(one({ type: "media", mediaId: newRecordId() })).toEqual(["not_text"]);
+    expect(one({ type: "media", recordId: newRecordId(), description: "x" })).toEqual([
+      "unknown_key",
+      "invalid_media",
+    ]);
+  });
+});
+
+describe("the collection blocks (T-085a)", () => {
+  const one = (block: Record<string, unknown>) => ({ pages: [page({ blocks: [block] })] });
+  const blockOf = (block: Record<string, unknown>) => {
+    const result = validateSitePages(one(block));
+    return result.ok ? result.value.pages[0]?.blocks[0] : undefined;
+  };
+
+  it("accepts each kind, with its optional parts left out or given", () => {
+    const record = newRecordId();
+    expect(blockOf({ type: "search" })).toEqual({ type: "search" });
+    expect(blockOf({ type: "search", label: " Search the letters " })).toEqual({
+      type: "search",
+      label: "Search the letters",
+    });
+    expect(blockOf({ type: "facets" })).toEqual({ type: "facets" });
+    expect(blockOf({ type: "facets", heading: "Browse by decade" })).toEqual({
+      type: "facets",
+      heading: "Browse by decade",
+    });
+    expect(blockOf({ type: "items", recordId: record, count: 12 })).toEqual({
+      type: "items",
+      recordId: record,
+      count: 12,
+    });
+    expect(blockOf({ type: "tree", recordId: record })).toEqual({ type: "tree", recordId: record });
+    expect(
+      blockOf({ type: "featured", recordId: record, description: "A brass lantern", caption: "c" }),
+    ).toEqual({ type: "featured", recordId: record, description: "A brass lantern", caption: "c" });
+    expect(blockOf({ type: "recent", count: 6 })).toEqual({ type: "recent", count: 6 });
+    expect(blockOf({ type: "recent", heading: "New this month", count: 1 })).toEqual({
+      type: "recent",
+      heading: "New this month",
+      count: 1,
+    });
+  });
+
+  it("refuses bad counts, records, descriptions, labels and extra keys", () => {
+    const record = newRecordId();
+    expect(codes(one({ type: "items", recordId: record, count: 0 }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "items", recordId: record, count: 49 }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "items", recordId: record, count: 2.5 }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "items", recordId: record }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "recent", count: 13 }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "recent", count: "6" }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "tree", recordId: "not-an-id" }))).toEqual(["invalid_record"]);
+    expect(codes(one({ type: "featured", recordId: record }))).not.toEqual([]);
+    expect(codes(one({ type: "featured", recordId: record, description: "" }))).not.toEqual([]);
+    expect(codes(one({ type: "search", label: "x".repeat(61) }))).not.toEqual([]);
+    expect(codes(one({ type: "search", label: "<b>bold</b>\u0007" }))).not.toEqual([]);
+    expect(codes(one({ type: "facets", count: 3 }))).toContain("unknown_key");
+    expect(codes(one({ type: "search", recordId: record }))).toContain("unknown_key");
+    expect(codes(one({ type: "chart" }))).toEqual(["unknown_block"]);
+  });
+
+  it("names its records among the pages' records", () => {
+    const [a, b, c] = [newRecordId(), newRecordId(), newRecordId()];
+    const result = validateSitePages({
+      pages: [
+        page({
+          blocks: [
+            { type: "items", recordId: a, count: 3 },
+            { type: "tree", recordId: b },
+            { type: "featured", recordId: c, description: "A kettle" },
+            { type: "recent", count: 3 },
+          ],
+        }),
+      ],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect([...pageRecordIds(result.value)].sort()).toEqual([a, b, c].sort());
+  });
+});
+
+describe("the theme blocks (T-086a)", () => {
+  const one = (block: Record<string, unknown>) => ({ pages: [page({ blocks: [block] })] });
+  const blockOf = (block: Record<string, unknown>) => {
+    const result = validateSitePages(one(block));
+    return result.ok ? result.value.pages[0]?.blocks[0] : undefined;
+  };
+
+  it("accepts each kind, with its optional parts left out or given", () => {
+    const record = newRecordId();
+    expect(blockOf({ type: "decades" })).toEqual({ type: "decades" });
+    expect(blockOf({ type: "decades", heading: "By decade" })).toEqual({
+      type: "decades",
+      heading: "By decade",
+    });
+    const other = newRecordId();
+    expect(blockOf({ type: "filmstrip", frames: [{ recordId: record }] })).toEqual({
+      type: "filmstrip",
+      frames: [{ recordId: record }],
+    });
+    expect(
+      blockOf({
+        type: "filmstrip",
+        heading: "Proofs",
+        frames: [{ recordId: record }, { recordId: other }],
+      }),
+    ).toEqual({
+      type: "filmstrip",
+      heading: "Proofs",
+      frames: [{ recordId: record }, { recordId: other }],
+    });
+    expect(blockOf({ type: "departures", count: 8 })).toEqual({ type: "departures", count: 8 });
+    expect(
+      blockOf({
+        type: "postcard",
+        recordId: record,
+        description: "A depot",
+        message: " Wish you were here ",
+      }),
+    ).toEqual({
+      type: "postcard",
+      recordId: record,
+      description: "A depot",
+      message: "Wish you were here",
+    });
+  });
+
+  it("refuses bad counts, records, descriptions, messages and extra keys", () => {
+    const record = newRecordId();
+    const many = Array.from({ length: 13 }, () => ({ recordId: newRecordId() }));
+    expect(codes(one({ type: "filmstrip", frames: many }))).toEqual(["invalid_frames"]);
+    expect(codes(one({ type: "filmstrip", frames: [] }))).toEqual(["invalid_frames"]);
+    expect(codes(one({ type: "filmstrip", frames: [{ recordId: "x" }] }))).toEqual([
+      "invalid_record",
+    ]);
+    expect(
+      codes(one({ type: "filmstrip", frames: [{ recordId: record }, { recordId: record }] })),
+    ).toEqual(["duplicate_record"]);
+    expect(codes(one({ type: "filmstrip", frames: [{ recordId: record, title: "x" }] }))).toEqual([
+      "unknown_key",
+    ]);
+    expect(codes(one({ type: "departures", count: 0 }))).toEqual(["invalid_count"]);
+    expect(codes(one({ type: "decades", count: 3 }))).toContain("unknown_key");
+    expect(codes(one({ type: "postcard", recordId: record }))).not.toEqual([]);
+    expect(
+      codes(
+        one({ type: "postcard", recordId: record, description: "x", message: "m".repeat(501) }),
+      ),
+    ).not.toEqual([]);
+    expect(
+      codes(one({ type: "postcard", recordId: record, description: "x", message: "<p>\u0000" })),
+    ).not.toEqual([]);
+  });
+
+  it("names its records among the pages' records", () => {
+    const [a, b] = [newRecordId(), newRecordId()];
+    const result = validateSitePages({
+      pages: [
+        page({
+          blocks: [
+            { type: "filmstrip", frames: [{ recordId: a }] },
+            { type: "postcard", recordId: b, description: "A depot" },
+            { type: "decades" },
+            { type: "departures", count: 4 },
+          ],
+        }),
+      ],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect([...pageRecordIds(result.value)].sort()).toEqual([a, b].sort());
+  });
+});
+
+describe("exhibits (T-088i1)", () => {
+  const [cover, one, two, other] = [newRecordId(), newRecordId(), newRecordId(), newRecordId()];
+  const pages = [
+    page({ id: cover, address: "/depot" }),
+    page({ id: one, address: "/depot/arrival" }),
+    page({ id: two, address: "/depot/moving-day" }),
+    page({ id: other, address: "/visit" }),
+  ];
+  const exhibit = (extra: Record<string, unknown> = {}) => ({
+    id: newRecordId(),
+    title: "Saving the invented depot",
+    coverPageId: cover,
+    pageIds: [one, two],
+    ...extra,
+  });
+
+  it("accepts an exhibit of the site's pages, with its optional parts, and leaves out none", () => {
+    const keys = (input: unknown) => {
+      const result = validateSitePages(input);
+      return result.ok ? Object.keys(result.value) : [];
+    };
+    expect(keys({ pages })).toEqual(["pages"]);
+    const e = exhibit({
+      summary: " A depot saved. ",
+      opensOn: "2026-01-01",
+      closesOn: "2026-12-31",
+    });
+    const result = validateSitePages({ pages, exhibits: [e] });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.exhibits).toEqual([{ ...e, summary: "A depot saved." }]);
+    expect(keys({ pages, exhibits: [] })).toEqual(["pages"]);
+  });
+
+  it("refuses pages it doesn't have, a page in two exhibits, bad days and extra keys", () => {
+    const stranger = newRecordId();
+    expect(codes({ pages, exhibits: [exhibit({ pageIds: [stranger] })] })).toEqual([
+      "unknown_page",
+    ]);
+    expect(codes({ pages, exhibits: [exhibit({ coverPageId: stranger })] })).toEqual([
+      "unknown_page",
+    ]);
+    expect(
+      codes({ pages, exhibits: [exhibit(), exhibit({ coverPageId: other, pageIds: [two] })] }),
+    ).toEqual(["page_in_two_exhibits"]);
+    expect(codes({ pages, exhibits: [exhibit({ pageIds: [one, one] })] })).toEqual([
+      "duplicate_page",
+    ]);
+    expect(codes({ pages, exhibits: [exhibit({ pageIds: [cover] })] })).toEqual(["duplicate_page"]);
+    expect(codes({ pages, exhibits: [exhibit({ pageIds: [] })] })).toEqual(["invalid_pages"]);
+    expect(codes({ pages, exhibits: [exhibit({ opensOn: "2026-02-30" })] })).toEqual([
+      "invalid_day",
+    ]);
+    expect(
+      codes({ pages, exhibits: [exhibit({ opensOn: "2026-05-01", closesOn: "2026-04-30" })] }),
+    ).toEqual(["closes_before_opening"]);
+    expect(codes({ pages, exhibits: [exhibit({ summary: "<b>\u0000" })] })).not.toEqual([]);
+    expect(codes({ pages, exhibits: [exhibit({ style: "x" })] })).toContain("unknown_key");
+    const same = exhibit();
+    expect(
+      codes({ pages, exhibits: [same, { ...same, coverPageId: other, pageIds: [] }] }),
+    ).toContain("invalid_pages");
+    expect(codes({ pages, exhibits: "x" })).toEqual(["not_a_list"]);
+  });
+
+  it("checks one stored exhibit on its own", () => {
+    expect(validateExhibit(exhibit()).ok).toBe(true);
+    expect(validateExhibit({ ...exhibit(), id: "x" }).ok).toBe(false);
+    expect(validateExhibit(null).ok).toBe(false);
   });
 });

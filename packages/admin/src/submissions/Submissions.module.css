@@ -1,0 +1,60 @@
+/* A site's Public submissions (T-088h3a), after design/DESIGN.md: the
+   status filter as the settings tabs look, cards from the item screens'
+   panels, each answer's label over its text. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--border);
+}
+.filter {
+  display: inline-flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--text);
+  font: 600 var(--size-small) var(--font-heading);
+  cursor: pointer;
+}
+.filter[aria-pressed="true"] {
+  border-bottom-color: var(--accent);
+}
+.filter:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.newMark {
+  font-size: var(--size-small);
+  color: var(--text);
+}
+.answers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0;
+}
+.answer dt {
+  font-weight: 600;
+  color: var(--text-label);
+}
+.answer dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.text {
+  white-space: pre-wrap;
+}
