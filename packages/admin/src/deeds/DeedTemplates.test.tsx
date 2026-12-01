@@ -119,8 +119,14 @@ describe("Deed of gift templates", () => {
     const body = made?.body as { template: DeedTemplate };
     expect(body.template.format).toBe("oculus-deed-template");
     await router.navigate("/deed-templates");
-    await userEvent.click(await screen.findByRole("button", { name: /Or copy a starter/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Standard deed of gift" }));
+    // Longer waits than the default second: under a loaded machine's full admin run the
+    // list came back after it (the starters' request, then the popover).
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Or copy a starter/ }, { timeout: 5000 }),
+    );
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Standard deed of gift" }, { timeout: 5000 }),
+    );
     await userEvent.click(screen.getByRole("button", { name: "Copy this starter" }));
     await waitFor(() => {
       expect(sent.filter((s) => s.method === "POST")).toHaveLength(2);
