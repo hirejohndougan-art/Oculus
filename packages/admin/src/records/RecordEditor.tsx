@@ -20,11 +20,13 @@
  * Record text is shown as text only. The page's address holds nothing but
  * the record's ID.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useBlocker, useLocation, useNavigate } from "react-router";
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
+import { KeptPromptPlace } from "../frame/kept";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { FieldInput } from "./FieldInput";
@@ -329,6 +331,7 @@ function Editor(props: EditorProps) {
   const formProblems = showAll ? (byTarget.get("form") ?? []) : [];
 
   // Leaving with unsaved changes: ask in the app; the browser asks on reload.
+  const promptPlace = useContext(KeptPromptPlace);
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       dirty &&
@@ -645,21 +648,27 @@ function Editor(props: EditorProps) {
         )}
       </div>
 
-      <ConfirmPanel
-        isOpen={blocker.state === "blocked"}
-        title="Leave without saving?"
-        confirmLabel="Leave and discard my changes"
-        cancelLabel="Stay on this record"
-        danger
-        onCancel={() => {
-          blocker.reset?.();
-        }}
-        onConfirm={() => {
-          blocker.proceed?.();
-        }}
-      >
-        <p>You have changes to this record that are not saved.</p>
-      </ConfirmPanel>
+      {/* In sight even while this screen waits hidden behind a site's password page (S-099). */}
+      {(() => {
+        const leave = (
+          <ConfirmPanel
+            isOpen={blocker.state === "blocked"}
+            title="Leave without saving?"
+            confirmLabel="Leave and discard my changes"
+            cancelLabel="Stay on this record"
+            danger
+            onCancel={() => {
+              blocker.reset?.();
+            }}
+            onConfirm={() => {
+              blocker.proceed?.();
+            }}
+          >
+            <p>You have changes to this record that are not saved.</p>
+          </ConfirmPanel>
+        );
+        return promptPlace === null ? leave : createPortal(leave, promptPlace);
+      })()}
       {conflict === undefined ? null : (
         <div className={styles.panel} role="alert">
           <Note tone="amber">
