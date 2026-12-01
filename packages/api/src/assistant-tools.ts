@@ -44,6 +44,17 @@ export interface AssistantTool {
   readonly kind: ToolKind;
   /** What the action log keeps of an input: no values. */
   summary(input: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
+  /**
+   * For `upload` tools: what the target holds under the ID the browser
+   * reported, read as Claude for the person, or `undefined` when it holds
+   * no such thing (so a report can't claim an upload that didn't happen).
+   */
+  uploaded?(
+    service: RecordService,
+    context: ServiceContext,
+    input: Readonly<Record<string, unknown>>,
+    id: string,
+  ): Promise<unknown>;
   /** Runs it, as Claude for the person. Not called for `upload` (the browser runs those). */
   run(
     service: RecordService,
@@ -414,7 +425,63 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       recordId: str(input, "recordId"),
       attachment: str(input, "attachment"),
     }),
+    uploaded: async (service, context, input, id) => {
+      const listed = await service.listFiles(context, recordIdOf(input));
+      return listed.ok ? listed.value.find((f) => f.id === id) : undefined;
+    },
     run: () => Promise.resolve({ ok: false, code: "runs_in_browser", issues: [] }),
+  },
+  {
+    name: "upload_site_media",
+    description:
+      "Adds an image the person added to this conversation (a1, a2…) to a site's media, for use on its pages, with a text description for people who can't see it. The person's browser sends it when they confirm.",
+    input_schema: schema(
+      {
+        attachment: { type: "string" },
+        siteId: SITE_ID,
+        description: { type: "string", description: "What the image shows, for screen readers." },
+      },
+      ["attachment", "siteId", "description"],
+    ),
+    kind: "upload",
+    summary: (input) => ({ siteId: str(input, "siteId"), attachment: str(input, "attachment") }),
+    uploaded: async (service, context, input, id) => {
+      const listed = await service.listSiteMedia(context, str(input, "siteId"));
+      return listed.ok ? listed.value.find((m) => m.id === id) : undefined;
+    },
+    run: () => Promise.resolve({ ok: false, code: "runs_in_browser", issues: [] }),
+  },
+  {
+    name: "set_site_logo",
+    description:
+      "Makes an image the person added to this conversation a site's logo, with a text description. The person's browser sends it when they confirm. The new logo shows on the public site at once.",
+    input_schema: schema(
+      { attachment: { type: "string" }, siteId: SITE_ID, description: { type: "string" } },
+      ["attachment", "siteId", "description"],
+    ),
+    kind: "upload",
+    summary: (input) => ({ siteId: str(input, "siteId"), attachment: str(input, "attachment") }),
+    uploaded: async (service, context, input, id) => {
+      const logo = await service.readSiteLogo(context, str(input, "siteId"));
+      return logo.ok && logo.value?.id === id ? logo.value : undefined;
+    },
+    run: () => Promise.resolve({ ok: false, code: "runs_in_browser", issues: [] }),
+  },
+  {
+    name: "install_theme",
+    description:
+      "Installs a new theme (system managers only): its key, name, colours and text styles as list_themes shows them. Sites can then choose it.",
+    input_schema: schema({ theme: { type: "object" } }, ["theme"]),
+    kind: "risky",
+    summary: (input) => {
+      const key =
+        typeof input.theme === "object" && input.theme !== null
+          ? (input.theme as Record<string, unknown>).key
+          : undefined;
+      return { key: typeof key === "string" ? key.slice(0, 64) : "" };
+    },
+    run: async (service, context, input) =>
+      outcome(await service.installTheme(context, input.theme, { expectedRevision: 0 })),
   },
   {
     name: "remove_file",
