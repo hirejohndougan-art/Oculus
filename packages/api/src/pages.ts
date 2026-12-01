@@ -18,6 +18,7 @@
  *   same origin, no `<base>`), whatever the handler set. A page reply made
  *   any other way (a copy, a look-alike) is refused like any other value.
  */
+import { redirectTarget } from "@oculus/core";
 
 /** Makes a `SafeHtml`: this module's alone (set in the class's static block). */
 let make: (text: string) => SafeHtml;
@@ -99,12 +100,19 @@ export const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.fr
   vary: "Accept",
 });
 
-/** A page: made only by `pageReply`, sent only by the server. */
+/** A page: made only by `pageReply` or `redirectReply`, sent only by the server. */
 export interface PageReply {
   readonly status: number;
   readonly body: string;
   /** The site page's ID when the page is one of the site's own (T-087a: the edit bar's Edit page). */
   readonly editPageId?: string;
+  /** A redirect's target (`redirectReply`): a path on the same site, sent as `Location`. */
+  readonly location?: string;
+  /**
+   * The one other origin the page may load images from (a map's tile
+   * provider, T-086b1, D-179): an https origin, checked by `pageReply`.
+   */
+  readonly imageOrigin?: string;
 }
 
 /**
@@ -127,6 +135,28 @@ export function pageBodyWith(page: PageReply, bar?: SafeHtml): string {
   );
 }
 
+const HTTPS_ORIGIN =
+  /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/;
+
+/**
+ * The headers a page is sent with: `PAGE_SECURITY_HEADERS`, except that a
+ * page with an `imageOrigin` may load images from that origin too and sends
+ * only the site's origin as the Referer to it (a tile provider such as
+ * OpenStreetMap asks for one). Nothing else is loosened.
+ */
+export function pageSecurityHeaders(page: PageReply | undefined): Readonly<Record<string, string>> {
+  const origin = page?.imageOrigin;
+  if (origin === undefined || !HTTPS_ORIGIN.test(origin)) return PAGE_SECURITY_HEADERS;
+  return Object.freeze({
+    ...PAGE_SECURITY_HEADERS,
+    "referrer-policy": "strict-origin",
+    "content-security-policy": (PAGE_SECURITY_HEADERS["content-security-policy"] ?? "").replace(
+      "img-src 'self'",
+      `img-src 'self' ${origin}`,
+    ),
+  });
+}
+
 const made = new WeakSet<object>();
 const PAGE_STATUSES: ReadonlySet<number> = new Set([200, 401, 403, 404]);
 
@@ -135,22 +165,57 @@ export function isPageReply(value: unknown): value is PageReply {
   return typeof value === "object" && value !== null && made.has(value);
 }
 
-/** A whole page (`<!doctype html>` first), with its status: 200, 401, 403 or 404. */
+/**
+ * A whole page (`<!doctype html>` first), with its status: 200, 401, 403 or
+ * 404. `imageOrigin` (an https origin, lower case, no path) lets it load
+ * images from there too (a map's tiles).
+ */
 export function pageReply(
   status: 200 | 401 | 403 | 404,
   page: SafeHtml,
-  options: { readonly editPageId?: string } = {},
+  options: { readonly editPageId?: string; readonly imageOrigin?: string } = {},
 ): PageReply {
   if (!PAGE_STATUSES.has(status)) throw new TypeError("A page is a 200, 401, 403 or 404.");
   if (!SafeHtml.is(page)) throw new TypeError("A page is html`` markup.");
   const body = page.toString();
   if (!body.startsWith("<!doctype html>"))
     throw new TypeError("A page starts with <!doctype html>.");
-  const reply = Object.freeze(
-    options.editPageId === undefined
-      ? { status, body }
-      : { status, body, editPageId: options.editPageId },
-  );
+  const origin = options.imageOrigin;
+  if (origin !== undefined && !HTTPS_ORIGIN.test(origin)) {
+    throw new TypeError("An image origin is https://host[:port].");
+  }
+  const reply = Object.freeze({
+    status,
+    body,
+    ...(options.editPageId === undefined ? {} : { editPageId: options.editPageId }),
+    ...(origin === undefined ? {} : { imageOrigin: origin }),
+  });
+  made.add(reply);
+  return reply;
+}
+
+/**
+ * A permanent redirect to `location`, a path on the same site (T-088a,
+ * D-167): checked again here with core's `redirectTarget` (one `/` first,
+ * never `//` or `/\`, printable ASCII only), so nothing else can become a
+ * `Location` header. Its small body links to the target for anything that
+ * doesn't follow redirects.
+ */
+export function redirectReply(location: string): PageReply {
+  if (redirectTarget(location) !== location) {
+    throw new TypeError("A redirect goes to a path on the same site.");
+  }
+  const body = html`<!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <title>Moved</title>
+      </head>
+      <body>
+        <p>This page has moved to <a href="${location}">${location}</a>.</p>
+      </body>
+    </html>`.toString();
+  const reply = Object.freeze({ status: 301, body, location });
   made.add(reply);
   return reply;
 }

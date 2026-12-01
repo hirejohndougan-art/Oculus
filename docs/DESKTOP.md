@@ -48,12 +48,12 @@ Oculus also shows each site's public side, the pages visitors will see, on this 
 
 **If you set up Oculus before the public sites came** (the black window says "The public sites aren't set up on this computer yet"): close Oculus, then in a Command Prompt in the Oculus folder run `node packages\api\dist\desktop-database-cli.js` (`npm run desktop:database` on a Mac or Linux). It asks for the `postgres` password once more and adds the read-only account. Then start Oculus as usual. If adding it fails, nothing else changes: Oculus still starts as before, without the public sites, and you can try again later.
 
-Things to know about the public side on this computer (S-116, D-195):
+Things to know about the public side on this computer (S-116, D-206):
 
 - **The View public site button** opens your default browser. If this computer can't start one, the button shows the address in a new tab of the window you are in instead.
 - **Restrictions that begin while Oculus is open** (a donor's access restriction, T-034f) are applied when Oculus starts, not while it runs. A record whose restriction begins today may still show on the public side here until you close and start Oculus again.
-- **Other web pages in your browser can read what the public sites publish**, as on a server: published records and images are answered to any page (`Access-Control-Allow-Origin: *`). Nothing private is in them (D-195).
-- **Cookies are shared between the public sites here**, because browsers don't tell `localhost` ports apart. The public side sets no cookie today; when site passwords for visitors (T-080f) or "show a popup once" (T-088g2) set one, each cookie's name must carry its site's ID (D-195).
+- **Other web pages in your browser can read what the public sites publish**, as on a server: published records and images are answered to any page (`Access-Control-Allow-Origin: *`). Nothing private is in them (D-206).
+- **Cookies are shared between the public sites here**, because browsers don't tell `localhost` ports apart. The public side sets no cookie today; when site passwords for visitors (T-080f) or "show a popup once" (T-088g2) set one, each cookie's name must carry its site's ID (D-206).
 
 ## Keep these safe
 
