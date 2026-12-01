@@ -60,6 +60,7 @@ import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
 import { StarterThemes } from "./StarterThemes";
+import { Swatch } from "./Swatch";
 import { ExhibitsTab } from "./ExhibitsTab";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
@@ -522,17 +523,6 @@ function useThemes() {
     queryKey: ["themes"],
     queryFn: async () => (await api<{ themes: InstalledTheme[] }>("/api/themes")).themes,
   });
-}
-
-function Swatch(props: { readonly color: string }) {
-  // Only a checked #rrggbb ever reaches a style.
-  if (!isColor(props.color)) return null;
-  // An SVG fill, not a style attribute: the admin's CSP allows no inline style.
-  return (
-    <svg className={styles.swatch} viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <rect x="0.5" y="0.5" width="19" height="19" rx="3" fill={props.color} />
-    </svg>
-  );
 }
 
 function ThemesTab(props: {
