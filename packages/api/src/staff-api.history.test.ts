@@ -627,6 +627,25 @@ describe("the workflow moves", () => {
     // The record's read says so to someone who may change or publish it (S-096b).
     const marked = await call("GET", `/api/records/${target.id}`, { as: "manager" });
     expect(marked.json.staffOnlyImport).toEqual({ unit: true, above: false });
+    // So do the items list and staff search (S-096b2).
+    const inLists = async () => {
+      const listed = await call("GET", "/api/records?limit=100", { as: "manager" });
+      const searched = await call("GET", `/api/search?q=${encodeURIComponent("staff-only unit")}`, {
+        as: "manager",
+      });
+      expect([listed.status, searched.status]).toEqual([200, 200]);
+      const row = (listed.json.records as { recordId: string }[]).find(
+        (r) => r.recordId === target.id,
+      );
+      const hit = (searched.json.hits as { recordId: string }[]).find(
+        (r) => r.recordId === target.id,
+      );
+      if (row === undefined || hit === undefined) throw new Error("not listed");
+      return [row, hit] as Record<string, unknown>[];
+    };
+    for (const entry of await inLists()) {
+      expect(entry.staffOnlyImport).toEqual({ unit: true, above: false });
+    }
     const plain = await publish();
     expect([plain.status, plain.json.error]).toEqual([409, "staff_only_unconfirmed"]);
     expect((await publish({ confirmStaffOnlyRead: false })).status).toBe(409);
@@ -650,6 +669,7 @@ describe("the workflow moves", () => {
     // Confirmed: the read says nothing more about it.
     const after = await call("GET", `/api/records/${target.id}`, { as: "manager" });
     expect([after.status, "staffOnlyImport" in after.json]).toEqual([200, false]);
+    for (const entry of await inLists()) expect(entry).not.toHaveProperty("staffOnlyImport");
   });
 
   it("an edit of a published record goes live at once, and the record stays published (John)", async () => {

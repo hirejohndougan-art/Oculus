@@ -628,13 +628,22 @@ describe("deed scans scoped by site (S-059b, D-148; Q-13: A)", () => {
       (await send(`/api/accessions/${accessionB}/files/${scan}/content`, { as: "managerB" }))
         .status,
     ).toBe(200);
-    // A1's manager, though able to see A2's item, doesn't get its deed panel.
+    // A1's manager, though able to see A2's item, doesn't get its deed panel:
+    // answered as for a record no accession produced, so it doesn't tell them
+    // one exists (S-095a; a 403 here did).
     const { grant: give } = await import("../../service/src/people.fixtures.js");
     await give(w.service, w.root, w.a, { userId: w.manager, role: "read_only", siteId: w.a2 });
     expect((await send(`/api/records/${onA2.id}`, { as: "manager" })).status).toBe(200);
-    expect((await send(`/api/records/${onA2.id}/deed-of-gift`, { as: "manager" })).status).toBe(
-      403,
-    );
+    const hidden = await send(`/api/records/${onA2.id}/deed-of-gift`, { as: "manager" });
+    expect([hidden.status, hidden.json]).toEqual([200, { accession: null }]);
+    // A newer accession of the same item that reaches A1 is the one shown to
+    // A1's manager; A2's manager still sees the oldest, which reaches A2 (S-095a).
+    const onA1 = await makeObject(w, w.a, w.a1, "An invented lamp on A1");
+    const accessionC = await accession(w.db, w.a, w.root, "2026.778", [onA2.id, onA1.id]);
+    const newer = await send(`/api/records/${onA2.id}/deed-of-gift`, { as: "manager" });
+    expect((newer.json.accession as { id: string } | null)?.id).toBe(accessionC);
+    const oldest = await send(`/api/records/${onA2.id}/deed-of-gift`, { as: "managerB" });
+    expect((oldest.json.accession as { id: string } | null)?.id).toBe(accessionB);
     // Each reaches its own.
     expect((await send(`/api/accessions/${accessionB}/files`, { as: "managerB" })).status).toBe(
       200,
@@ -648,5 +657,108 @@ describe("deed scans scoped by site (S-059b, D-148; Q-13: A)", () => {
     const panel = await send(`/api/records/${onA2.id}/deed-of-gift`, { as: "managerB" });
     expect(panel.status).toBe(200);
     expect((panel.json.accession as { id: string }).id).toBe(accessionB);
+  });
+
+  it("lets a manager of either site remove a two-site accession's scan, logged with who and when, the copy kept (S-095c; John, 2026-11-30)", async () => {
+    const { grant } = await import("../../service/src/people.fixtures.js");
+    // Two people, each working with donors on one of the accession's two sites.
+    const second = await w.member(w.a, "SecondSiteManager");
+    await grant(w.service, w.root, w.a, { userId: second, role: "site_manager", siteId: w.a2 });
+    tokens.second = (await fullSession(w.db, second, w.a)).token;
+    const donorsB = await w.member(w.a, "SecondSiteDonors");
+    await grant(w.service, w.root, w.a, { userId: donorsB, role: "donor_relations", siteId: w.a2 });
+    tokens.donorsB = (await fullSession(w.db, donorsB, w.a)).token;
+    const onA1 = await makeObject(w, w.a, w.a1, "An invented trunk on A1");
+    const onA2 = await makeObject(w, w.a, w.a2, "An invented trunk key on A2");
+    const both = await accession(w.db, w.a, w.root, "2026.780", [onA1.id, onA2.id]);
+    const attach = async (): Promise<{ id: string; bytes: Buffer }> => {
+      const bytes = pdf();
+      const made = await send(`/api/accessions/${both}/files`, {
+        as: "root",
+        method: "POST",
+        body: bytes,
+      });
+      expect(made.status).toBe(201);
+      return { id: (made.json.file as { id: string }).id, bytes };
+    };
+    // Each of them, holding nothing on the other site, removes a scan:
+    // the second site's manager, its Donor relations person, and the first
+    // site's Donor relations person.
+    for (const [who, userId] of [
+      ["second", second],
+      ["donorsB", donorsB],
+      ["donor", w.donor],
+    ] as const) {
+      const scan = await attach();
+      const removed = await send(`/api/accessions/${both}/files/${scan.id}`, {
+        as: who,
+        method: "DELETE",
+      });
+      expect(removed.status, who).toBe(200);
+      expect(
+        filesOf(await send(`/api/accessions/${both}/files`, { as: "root" })).map((f) => f.id),
+      ).not.toContain(scan.id);
+      // The change log says who removed it and when.
+      const events = await w.db.rows<{ kind: string; actor: string; recent: boolean }>(sql`
+        SELECT kind, actor, occurred_at > clock_timestamp() - interval '5 minutes' AS recent
+        FROM public.accession_file_events
+        WHERE organization_id = ${w.a}::uuid AND file_id = ${scan.id}::uuid
+        ORDER BY occurred_at`);
+      expect(events.map((e) => e.kind)).toEqual(["placing", "attached", "removed"]);
+      expect(events[2]?.actor).toBe(`user:${userId}`);
+      expect(events[2]?.recent).toBe(true);
+      // The copy is still in the store, for recovery, until the cleanup's own wait has passed.
+      expect(await store.copyStamp(w.a, sha(scan.bytes))).toBeDefined();
+    }
+    // Someone with no donor work on either site still can't: a cataloger is refused.
+    const kept = await attach();
+    expect(
+      (
+        await send(`/api/accessions/${both}/files/${kept.id}`, {
+          as: "cataloger",
+          method: "DELETE",
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      filesOf(await send(`/api/accessions/${both}/files`, { as: "root" })).map((f) => f.id),
+    ).toContain(kept.id);
+  });
+});
+
+describe("a deed scan's upload while its accession changes (S-095a)", () => {
+  it("waits for a save in progress and is refused once the accession left the person's sites", async () => {
+    const onA1 = await makeObject(w, w.a, w.a1, "An invented lantern on A1");
+    const onA2 = await makeObject(w, w.a, w.a2, "An invented table on A2");
+    const id = await accession(w.db, w.a, w.root, "2026.779", [onA1.id]);
+    let finish: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    // A save moving the accession to A2's item only, still open.
+    const saving = w.db.transaction(async (tx) => {
+      await tx.execute(sql`
+        UPDATE public.accessions
+        SET definition = jsonb_set(definition, '{records}',
+              ${JSON.stringify([{ recordId: onA2.id, label: "Invented" }])}::jsonb),
+            version = version + 1
+        WHERE organization_id = ${w.a}::uuid AND id = ${id}::uuid`);
+      await held;
+    });
+    // A1's manager uploads meanwhile: it must not go through on the old row.
+    const upload = send(`/api/accessions/${id}/files`, {
+      as: "manager",
+      method: "POST",
+      body: pdf(),
+    });
+    await new Promise((r) => setTimeout(r, 400));
+    finish();
+    await saving;
+    const r = await upload;
+    expect(r.status).toBe(404);
+    expect(
+      await w.db.rows(sql`SELECT 1 FROM public.accession_files
+        WHERE organization_id = ${w.a}::uuid AND accession_id = ${id}::uuid`),
+    ).toEqual([]);
   });
 });

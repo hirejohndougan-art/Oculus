@@ -70,6 +70,8 @@ export interface OculusRouteConfig {
   readonly upload?: boolean;
   /** A public read any web page may fetch: 2xx replies get `Access-Control-Allow-Origin: *` (T-058f). */
   readonly anyOrigin?: boolean;
+  /** A IIIF Image API route: its 303, 400 and 501 replies get CORS too (S-089b2). */
+  readonly imageService?: boolean;
 }
 
 declare module "fastify" {

@@ -103,18 +103,26 @@ function pgError(error: unknown): { code?: string; constraint?: string } {
   };
 }
 
-/** The organization's accession `id`, or undefined. With `lock`, its row is locked `FOR UPDATE`. */
+/**
+ * The organization's accession `id`, or undefined. With `lock`, its row is
+ * locked `FOR UPDATE`; with `lock: "share"`, `FOR SHARE` (a deed scan's
+ * upload or removal holds it so the accession can't change under it, S-095a).
+ */
 export async function readAccession(
   db: Queryable,
   organizationId: OrganizationId,
   id: string,
-  options: { readonly lock?: boolean } = {},
+  options: { readonly lock?: boolean | "share" } = {},
 ): Promise<StoredAccession | undefined> {
   if (!isOrganizationId(organizationId) || !isRecordId(id)) return undefined;
   const query = sql`SELECT ${COLUMNS} FROM public.accessions
     WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid`;
   const [row] = await db.rows<AccessionRow>(
-    options.lock === true ? sql`${query} FOR UPDATE` : query,
+    options.lock === true
+      ? sql`${query} FOR UPDATE`
+      : options.lock === "share"
+        ? sql`${query} FOR SHARE`
+        : query,
   );
   return row === undefined ? undefined : stored(row);
 }

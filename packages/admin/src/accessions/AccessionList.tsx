@@ -99,7 +99,10 @@ export function AccessionList() {
             catalog the individual items inside. It keeps the chain of custody from donor to shelf.
           </p>
         </div>
-        <TextLink href="/accessions/new">Log an accession</TextLink>
+        <div className={styles.actions}>
+          <TextLink href="/accessions/register">Print accession register</TextLink>
+          <TextLink href="/accessions/new">Log an accession</TextLink>
+        </div>
       </div>
       {pages.data === undefined && failed !== null ? failed : null}
       {loaded.length === 0 ? null : (
