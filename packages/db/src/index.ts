@@ -763,3 +763,19 @@ export {
   writeSiteFieldDisplay,
 } from "./site-field-displays.js";
 export type { StoredSiteFieldDisplay } from "./site-field-displays.js";
+export {
+  SITE_MEDIA_MAX_BYTES,
+  SITE_MEDIA_MAX_PER_SITE,
+  SITE_MEDIA_MAX_SIDE,
+  SITE_MEDIA_TABLE_PRIVILEGES,
+  SITE_MEDIA_TYPES,
+  countSiteMedia,
+  deleteSiteMedia,
+  insertSiteMedia,
+  insertSiteMediaEvent,
+  isSiteMediaDescription,
+  listSiteMedia,
+  readSiteMedia,
+  updateSiteMediaDescription,
+} from "./site-media.js";
+export type { SiteMedia } from "./site-media.js";

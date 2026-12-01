@@ -165,6 +165,7 @@ import {
   type SitePublicAccessOperations,
 } from "./site-public-access.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
+import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import {
   approvalRequired,
   changeWorkflowState,
@@ -584,6 +585,7 @@ export interface RecordService
     ThemeOperations,
     SitePublicAccessOperations,
     SiteLogoOperations,
+    SiteMediaOperations,
     LoanOperations,
     EadImportOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
@@ -3949,6 +3951,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ),
     // A site's logo (T-079c, D-138): a file of its own, through the same queue.
     ...siteLogoOperations(run, options.files, scanQueue, fileWarning),
+    ...siteMediaOperations(run, options.files, scanQueue, fileWarning),
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),
     ...storageOperations(run),

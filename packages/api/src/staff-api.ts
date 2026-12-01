@@ -161,6 +161,7 @@ import {
   keepSessionInUse,
   LOGO_MAX_BYTES,
   resolveSession,
+  SITE_MEDIA_MAX_BYTES,
   type FullSession,
   type Queryable,
 } from "@oculus/db";
@@ -649,6 +650,8 @@ export function refused(
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
         // A site with no logo (T-079c): as any missing thing.
         (i.code === "no_logo" && onPath(i, "siteId")) ||
+        // Another site's image and a missing one alike (T-088e1).
+        (i.code === "unknown_media" && onPath(i, "mediaId")) ||
         // A share offered to a site that doesn't exist (or to its own home
         // site): the same 404 as any other unknown site (S-050).
         (i.code === "unknown_site" && onPath(i, "targetSiteId")),
@@ -1497,6 +1500,128 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           });
         }),
       ),
+    },
+    // A site's own media (T-088e1, D-171): listed, added (an upload, its
+    // description in `?description=`), described again (If-Match), removed,
+    // and shown. site.settings on that site; another's site or image answers 404.
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/media",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listSiteMedia(context, request.params.siteId ?? "");
+        return answer(result, reply, (value) => ({ media: value }));
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:siteId/media",
+      upload: { maxBytes: SITE_MEDIA_MAX_BYTES },
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const upload = request.upload;
+        if (upload === undefined) throw new Refusal(400, "bad_body");
+        if (files === undefined) throw new Refusal(503, "files_unavailable");
+        // Its text description (D-027) rides in the query, as the logo's.
+        const description = queryText(request, "description");
+        const siteId = request.params.siteId ?? "";
+        const declared = upload.declaredBytes;
+        if (declared === 0) throw new Refusal(400, "empty_file");
+        const check = await service.mayAddSiteMedia(context, siteId, {
+          ...(declared === undefined ? {} : { declaredBytes: declared }),
+        });
+        if (!check.ok) {
+          const fixed = fileRefusal(check);
+          if (fixed !== undefined) throw fixed;
+          return refused(check, reply, log);
+        }
+        const received = await files.receive(context.organizationId, upload.chunks(), {
+          signal: request.signal,
+          usedBytes: check.value.usedBytes,
+          maxBytes: check.value.maxFileBytes,
+        });
+        if (!received.ok) {
+          switch (received.code) {
+            case "empty_file":
+              throw new Refusal(400, "empty_file");
+            case "quota_exceeded":
+              throw new Refusal(413, "quota_exceeded");
+            case "disk_full":
+              throw new Refusal(507, "disk_full");
+            default:
+              throw new Refusal(413, "payload_too_large");
+          }
+        }
+        const result = await service.addSiteMedia(context, siteId, received.file, { description });
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        reply.status(201);
+        return { media: result.value };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:siteId/media/:mediaId/description",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["description"], reply);
+        if (extra) return extra;
+        const result = await service.describeSiteMedia(
+          context,
+          request.params.siteId ?? "",
+          request.params.mediaId ?? "",
+          body.description,
+          { expectedVersion },
+        );
+        return answer(result, reply, (value) => ({ media: value }));
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:siteId/media/:mediaId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const result = await service.removeSiteMedia(
+          context,
+          request.params.siteId ?? "",
+          request.params.mediaId ?? "",
+        );
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // An image itself, to show in the admin: inline, a plain image by its sniffed type.
+      method: "GET",
+      path: "/api/sites/:siteId/media/:mediaId/content",
+      handler: signedIn("read", false, async (request, reply, { session, context }) => {
+        const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
+        if (
+          streaming.count(keys[0] ?? "") >= downloadLimits.perSession ||
+          streaming.count(keys[1] ?? "") >= downloadLimits.perUser
+        ) {
+          throw new Refusal(429, "too_many_downloads");
+        }
+        const result = await service.siteMediaContent(
+          context,
+          request.params.siteId ?? "",
+          request.params.mediaId ?? "",
+        );
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        const { media, open } = result.value;
+        return fileReply({
+          body: streaming.wrap(keys, open),
+          size: media.size,
+          mediaType: media.mediaType,
+          fileName: `image.${media.mediaType === "image/jpeg" ? "jpg" : media.mediaType.slice(6)}`,
+          disposition: "inline",
+        });
+      }),
     },
     {
       // Remove one file from an accession (T-066a): donors.edit. Its copy
