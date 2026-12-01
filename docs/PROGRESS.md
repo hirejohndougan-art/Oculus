@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 00:05 CT — S2 — S-117 Public pages: the header styles plain and sidebar
+- Result: built, not reviewed
+- What changed: autopilot/S-117 (48cd3153), on autopilot/T-077a (which holds S-113) with main merged in. `plain` draws the header on the page's colour; `sidebar` puts it in a column beside the content from 48rem up (same order, a bar below). `THEME_CONTRAST_PAIRS` pairs may name `headerStyles`: `headerText` and `headerTitle` are checked on `page` for `plain`, and on `headerBackground` for the other styles; a stored `plain` theme that fails is drawn as the default look.
+- Decisions: none (no migration)
+- Review: n/a (Stage 2b)
+- Gate: full gate on the branch with main merged in: tests 6923 passed, 6 failed, all in public-api.pages and public-api.site-pages and from S-113's look cache (a stale look after a menu, notice or legal page is published), not from this change; train-MT2-7 merges S-113 and must settle it
+- Next: T-088g2, then T-088c4b when T-058d is on main
+
 ## 2026-11-30 23:45 CT — O1 — U-004 Argon2id password hashes
 - Result: built, not reviewed (risky: review first)
 - What changed: autopilot/U-004 (fcd9361b). New password hashes are Argon2id (m=19456, t=2, p=1) from hash-wasm in worker threads; scrypt hashes keep working and move over at the next right sign-in; migration 0252 widens `password_hash_ok` and `site_passwords`' check; every failed check costs the same whatever the stored hash.
