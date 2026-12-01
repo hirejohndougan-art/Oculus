@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 04:24 CT — MT1 — train-MT1-13: 2 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: S-147 and S-146 (autopilot branches), follow-ups to the Claude assistant (T-107), merged cleanly; no migrations. One small fix at the gate: S-146's tool test now checks `typeof t.uploaded` (ESLint's unbound-method failed the gate); what it checks is unchanged.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-13 before the lock · tests_passing 7440 (floor 7438 → 7440) · npm audit clean
+- Next: the next batch
 ## 2026-12-01 04:05 CT — O6 — T-106a, T-106b, T-106c: updates from GitHub (built, not reviewed, risky)
 - Result: built, not reviewed (Stage 2b: left for the merge trains, which pushed in the last 90 minutes)
 - What changed: T-106 split into three parts on stacked branches: autopilot/T-106a (the GitHub Releases source; a release trusted only through its signed manifest published beside the package; HTTPS to GitHub's hosts only, redirects and addresses checked; a paced, resumable download through D-092's own check; the notice and its dismissal; `pack` writes the manifest and signature beside the package), autopilot/T-106b (automatic updates, off by default, turned on with a fresh code, a window of hours; code-only releases installed by "automatic", database-changing ones only downloaded; migration 0253 for the change log), autopilot/T-106c (the admin's notice and Updates tab, the desktop told of releases, docs/RELEASING.md).
