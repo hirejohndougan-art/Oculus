@@ -276,7 +276,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0149 | W8 | S-097c: an EAD import's original removed by a system manager (the row stays) |
 | D-193 | W8 | S-086b2c: which other writes the approval step holds (John to confirm) |
 | migration 0148 | W18 | S-086b2b (used, on autopilot/S-086b2b) |
-| migrations 0200 to 0229 | MT1 | Stage 2b: new numbers for old branches' migrations that must move above main's highest as MT1 merges them (0200: S-074's 0088; 0201: S-075's 0090). MT2's renumbering counts up from 0150 |
+| migrations 0200 to 0229 | MT1 | Stage 2b: new numbers for old branches' migrations that must move above main's highest as MT1 merges them (0200: S-074's 0088; 0201: S-075's 0090; 0202: S-067's 0150, which MT2's train had used). MT2's renumbering counts up from 0150 |
 | S-119 | W22 | U-012a: a command that reseals two-step secrets under a new secret key (filed) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
