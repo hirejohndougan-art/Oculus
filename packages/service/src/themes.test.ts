@@ -1453,6 +1453,42 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     expect(ok(await service.readSiteMenus(as_(w, w.manager), w.site)).version).toBe(0);
   });
 
+  // T-102, D-213: a legal page still holding the starter wording's placeholders.
+  it("refuse to publish a legal page with the starter's [placeholders] left, keeping the draft", async () => {
+    await ready();
+    const w = await world();
+    const privacy = (text: string) => ({
+      pages: [
+        {
+          id: "3f6b8d0a-2c4e-4a7b-9d1f-5a7c9e1b3d5f",
+          title: "Privacy notice",
+          address: "/privacy",
+          blocks: [{ type: "text", paragraphs: [text] }],
+        },
+      ],
+    });
+    const left = privacy("Write to us at [contact email].");
+    ok(await service.saveSitePagesDraft(as_(w, w.manager), w.site, left, { expectedVersion: 0 }));
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual([
+      "legal_placeholder_left",
+    ]);
+    const confirm = [
+      {
+        code: "legal_placeholder_left",
+        key: "pages/3f6b8d0a-2c4e-4a7b-9d1f-5a7c9e1b3d5f/blocks/0",
+      },
+    ];
+    expect(codes(await service.publishSiteDesign(as_(w, w.manager), w.site, { confirm }))).toEqual([
+      "legal_placeholder_left",
+    ]);
+    expect(ok(await service.readSitePages(as_(w, w.manager), w.site)).version).toBe(0);
+    const filled = privacy("Write to us at info@invented.org.");
+    ok(await service.saveSitePagesDraft(as_(w, w.manager), w.site, filled, { expectedVersion: 1 }));
+    expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
+      published: ["pages"],
+    });
+  });
+
   it("hold back on warnings until exactly the warnings shown are confirmed", async () => {
     await ready();
     const w = await world();
