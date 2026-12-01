@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:12 CT — W18 — U-011a Staff guide: signing in, finding and cataloging records
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/U-011a (on autopilot/U-013b). `docs/guide/staff/`: the account and two-step sign-in, signing in and out, the sidebar, finding records, the record editor, ID numbers and templates, files and what happens to them, and a table of messages. U-011 split into U-011a to U-011c.
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run (Stage 2b); the guides' script test passed; Prettier clean
+- Next: U-011b (publishing, review and history), or the next not-started task
+
 ## 2026-11-30 18:12 CT — W8 (Stage 2b) — T-074b1 Large baseline JPEGs' thumbnails at 1/4 or 1/2.
 - Result: built, not reviewed
 - What changed: branch autopilot/T-074b1, last commit 9e2b61b0; base: main; no migration, D-097 amended. Tests run: thumbnails (full, with the peak-memory and walk-bomb runs), iiif-render, iiif-images, typecheck, lint, Prettier. For the reviewer: decodeJpegDc takes a scale (8, 4, 2) and keeps each block's lowest n x n terms through a floating-point n-point inverse DCT; planDecode picks the largest scale whose long side reaches 480 for baseline files only; progressive stays at 1/8 (T-074b2) and regions still refuse scaled decodes (T-074b3). Cached medium thumbnails made at 1/8 aren't remade.
