@@ -27,6 +27,10 @@
  *   - `links` `{ items }`: 1 to 20 `{ label, link }`, links as the menus'
  *     (site-menus.ts: home, a record, a search, one of the site's pages, an
  *     http(s) address);
+ *   - `form` `{ kind, intro? }` (T-088h1, D-173): a contact form, research
+ *     request or donation offer with its fixed fields (site-forms.ts) and
+ *     an optional plain-text introduction of at most 1,000 characters; at
+ *     most one form on a page, and never in a header or footer;
  *   - the collection blocks (T-085), drawn on the server from public output
  *     only, a record's block showing nothing while the record isn't public
  *     on the site (D-080):
@@ -83,6 +87,18 @@
  * button that needs no script. The global block must be the site's, as
  * for a placement, so one shown as a popup can't be removed either.
  *
+ * Exhibits (T-088i1, D-175): `exhibits` (left out, none), at most 20, each
+ * `{ id, title, coverPageId, pageIds, summary?, opensOn?, closesOn? }`: a
+ * story told across the site's own pages. The cover is one of the site's
+ * pages (its blocks are the exhibit's cover: a featured record, a postcard,
+ * text); `pageIds` are 1 to 30 more of the site's pages in the order they
+ * are read. A page belongs to at most one exhibit, as its cover or one of
+ * its pages, so its exhibit menu is never ambiguous. `summary` is plain
+ * text of at most 1,000 characters; `opensOn` and `closesOn` are days
+ * (`YYYY-MM-DD`), the closing day never before the opening one, shown on
+ * the cover only (an exhibit is drafted and published with the pages,
+ * D-149; its days don't hide it).
+ *
  * At most 50 pages a site. Plain text everywhere follows the menus' rule:
  * NFC, trimmed, no control or format characters. Nothing else is
  * accepted: unknown keys and block types are refused.
@@ -90,6 +106,7 @@
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import { IssueList, readPlainData } from "./plain-data.js";
 import { isRecordId } from "./record-id.js";
+import { FORM_KINDS, MAX_FORM_INTRO, isFormKind, type FormKind } from "./site-forms.js";
 import { checkMenuLink, checkPlainText, onlyKeys, type MenuItem } from "./site-menus.js";
 
 export const MAX_PAGES = 50;
@@ -121,12 +138,14 @@ export const RESERVED_PAGE_SEGMENTS: ReadonlySet<string> = new Set([
   "browse",
   "collections",
   "deed-of-gift",
+  "events",
   "favicon",
   "files",
   "fonts",
   "health",
   "iiif",
   "items",
+  "news",
   "oai",
   "pages",
   "places",
@@ -155,6 +174,7 @@ export const PAGE_BLOCK_TYPES = Object.freeze([
   "image",
   "media",
   "links",
+  "form",
   "search",
   "facets",
   "items",
@@ -185,6 +205,7 @@ export type PageBlock =
       readonly caption?: string;
     }
   | { readonly type: "links"; readonly items: readonly MenuItem[] }
+  | { readonly type: "form"; readonly kind: FormKind; readonly intro?: string }
   | { readonly type: "search"; readonly label?: string }
   | { readonly type: "facets"; readonly heading?: string }
   | { readonly type: "items"; readonly recordId: string; readonly count: number }
@@ -265,6 +286,205 @@ export interface SitePages {
   readonly pages: readonly SitePage[];
   /** The site's global blocks; left out when it has none. */
   readonly globals?: readonly GlobalBlock[];
+  /** Left out when the site has none (T-088i1). */
+  readonly exhibits?: readonly Exhibit[];
+}
+
+/** An exhibit (T-088i1, D-175): a cover page and the pages it leads through, in order. */
+export interface Exhibit {
+  readonly id: string;
+  readonly title: string;
+  readonly coverPageId: string;
+  readonly pageIds: readonly string[];
+  readonly summary?: string;
+  readonly opensOn?: string;
+  readonly closesOn?: string;
+}
+
+export const MAX_EXHIBITS = 20;
+export const MAX_EXHIBIT_PAGES = 30;
+export const MAX_EXHIBIT_SUMMARY = 1000;
+
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** A real calendar day written `YYYY-MM-DD`, years 1000 to 9999. */
+function isDay(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const m = ISO_DAY.exec(value);
+  if (m === null) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (year < 1000 || month < 1 || month > 12 || day < 1) return false;
+  return day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/**
+ * One exhibit's own shape, checked (untrusted), without looking its pages
+ * up: `validateSitePages` checks those against the site's pages; the
+ * public pages check what the database gives them with this alone.
+ */
+function checkExhibitShape(
+  value: unknown,
+  path: (string | number)[],
+  issues: Issue[],
+): Exhibit | undefined {
+  if (!isPlainObject(value)) {
+    issues.push(issue(path, "not_an_object", "An exhibit is { id, title, coverPageId, pageIds }."));
+    return undefined;
+  }
+  const before = issues.length;
+  onlyKeys(
+    value,
+    ["id", "title", "coverPageId", "pageIds", "summary", "opensOn", "closesOn"],
+    path,
+    issues,
+  );
+  const id = value.id;
+  if (!isRecordId(id)) {
+    issues.push(issue([...path, "id"], "invalid_id", "An exhibit's ID is a random UUID."));
+  }
+  const title = checkPlainText(value.title, MAX_PAGE_TITLE, [...path, "title"], issues, "A title");
+  const cover = value.coverPageId;
+  if (!isRecordId(cover)) {
+    issues.push(
+      issue(
+        [...path, "coverPageId"],
+        "invalid_page",
+        "Choose one of the site's pages as the cover.",
+      ),
+    );
+  }
+  const list = value.pageIds;
+  const pageIds: string[] = [];
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_EXHIBIT_PAGES) {
+    issues.push(
+      issue(
+        [...path, "pageIds"],
+        "invalid_pages",
+        `An exhibit leads through 1 to ${String(MAX_EXHIBIT_PAGES)} of the site's pages.`,
+      ),
+    );
+  } else {
+    const seen = new Set<string>();
+    list.forEach((pageId: unknown, i) => {
+      if (!isRecordId(pageId)) {
+        issues.push(issue([...path, "pageIds", i], "invalid_page", "Name a page by its ID."));
+      } else if (seen.has(pageId) || pageId === cover) {
+        issues.push(
+          issue(
+            [...path, "pageIds", i],
+            "duplicate_page",
+            "Each page is in an exhibit once, and the cover isn't one of its pages.",
+          ),
+        );
+      } else {
+        seen.add(pageId);
+        pageIds.push(pageId);
+      }
+    });
+  }
+  const summary =
+    value.summary === undefined
+      ? undefined
+      : checkPlainText(
+          value.summary,
+          MAX_EXHIBIT_SUMMARY,
+          [...path, "summary"],
+          issues,
+          "A summary",
+        );
+  for (const key of ["opensOn", "closesOn"] as const) {
+    if (value[key] !== undefined && !isDay(value[key])) {
+      issues.push(
+        issue([...path, key], "invalid_day", "A day is written YYYY-MM-DD, such as 2026-11-30."),
+      );
+    }
+  }
+  const opensOn = isDay(value.opensOn) ? value.opensOn : undefined;
+  const closesOn = isDay(value.closesOn) ? value.closesOn : undefined;
+  if (opensOn !== undefined && closesOn !== undefined && closesOn < opensOn) {
+    issues.push(
+      issue([...path, "closesOn"], "closes_before_opening", "It can't close before it opens."),
+    );
+  }
+  if (issues.length > before || !isRecordId(id) || !isRecordId(cover) || title === undefined) {
+    return undefined;
+  }
+  return Object.freeze({
+    id,
+    title,
+    coverPageId: cover,
+    pageIds: Object.freeze(pageIds),
+    ...(summary === undefined ? {} : { summary }),
+    ...(opensOn === undefined ? {} : { opensOn }),
+    ...(closesOn === undefined ? {} : { closesOn }),
+  });
+}
+
+/** Checks one stored exhibit (untrusted) on its own, its pages not looked up. Never throws. */
+export function validateExhibit(input: unknown): Validated<Exhibit> {
+  try {
+    const readIssues = new IssueList(20);
+    const data = readPlainData(input, [], LIMITS, readIssues);
+    if (data === undefined) return { ok: false, issues: readIssues.items };
+    const issues: Issue[] = [];
+    const exhibit = checkExhibitShape(data, [], issues);
+    if (exhibit === undefined || issues.length > 0) return { ok: false, issues };
+    return { ok: true, value: exhibit };
+  } catch {
+    return { ok: false, issues: [issue([], "unreadable", "This exhibit could not be read.")] };
+  }
+}
+
+/** The exhibits of `pages`, each against the site's pages: a page in one exhibit at most. */
+function checkExhibits(
+  value: unknown,
+  pageIds: ReadonlySet<string>,
+  issues: Issue[],
+): Exhibit[] | undefined {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    issues.push(issue(["exhibits"], "not_a_list", '"exhibits" is a list.'));
+    return undefined;
+  }
+  if (value.length > MAX_EXHIBITS) {
+    issues.push(
+      issue(["exhibits"], "too_many", `A site holds at most ${String(MAX_EXHIBITS)} exhibits.`),
+    );
+    return undefined;
+  }
+  const out: Exhibit[] = [];
+  const ids = new Set<string>();
+  const used = new Set<string>();
+  value.forEach((e: unknown, i) => {
+    const path = ["exhibits", i];
+    const exhibit = checkExhibitShape(e, path, issues);
+    if (exhibit === undefined) return;
+    if (ids.has(exhibit.id)) {
+      issues.push(issue([...path, "id"], "duplicate_id", "Two exhibits can't share an ID."));
+      return;
+    }
+    ids.add(exhibit.id);
+    const pages: [string, (string | number)[]][] = [
+      [exhibit.coverPageId, [...path, "coverPageId"]],
+      ...exhibit.pageIds.map((id, n): [string, (string | number)[]] => [
+        id,
+        [...path, "pageIds", n],
+      ]),
+    ];
+    for (const [pageId, at] of pages) {
+      if (!pageIds.has(pageId)) {
+        issues.push(issue(at, "unknown_page", "This site has no such page."));
+      } else if (used.has(pageId)) {
+        issues.push(issue(at, "page_in_two_exhibits", "A page can be in one exhibit only."));
+      } else {
+        used.add(pageId);
+      }
+    }
+    out.push(exhibit);
+  });
+  return out;
 }
 
 /** A site with no pages yet. */
@@ -654,12 +874,33 @@ export function checkBlock(
         ...(caption === undefined ? {} : { caption }),
       });
     }
+    case "form": {
+      onlyKeys(value, ["type", "kind", "intro"], path, issues);
+      const kind = value.kind;
+      if (!isFormKind(kind)) {
+        issues.push(
+          issue([...path, "kind"], "unknown_form", `A form is one of ${FORM_KINDS.join(", ")}.`),
+        );
+      }
+      const intro =
+        value.intro === undefined
+          ? undefined
+          : checkPlainText(
+              value.intro,
+              MAX_FORM_INTRO,
+              [...path, "intro"],
+              issues,
+              "An introduction",
+            );
+      if (!isFormKind(kind) || (value.intro !== undefined && intro === undefined)) return undefined;
+      return Object.freeze({ type: "form", kind, ...(intro === undefined ? {} : { intro }) });
+    }
     default:
       issues.push(
         issue(
           [...path, "type"],
           "unknown_block",
-          "A block is a heading, text, an image, a list of links, one of the collection blocks (a search box, browse facets, an item grid, a finding-aid tree, a featured item, recent additions) or one of the theme blocks (a decade bar, a film strip, a departure board, a postcard, a map).",
+          "A block is a heading, text, an image, a list of links, a form, one of the collection blocks (a search box, browse facets, an item grid, a finding-aid tree, a featured item, recent additions) or one of the theme blocks (a decade bar, a film strip, a departure board, a postcard, a map).",
         ),
       );
       return undefined;
@@ -797,6 +1038,10 @@ function checkPage(
   });
   const popup =
     value.popup === undefined ? undefined : checkPopup(value.popup, [...path, "popup"], issues);
+  if (blocks.filter((b) => b.type === "form").length > 1) {
+    issues.push(issue([...path, "blocks"], "one_form", "A page holds at most one form."));
+    return undefined;
+  }
   if (!isRecordId(id) || title === undefined || address === undefined) return undefined;
   if (blocks.length !== list.length) return undefined;
   if (value.popup !== undefined && popup === undefined) return undefined;
@@ -822,7 +1067,7 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
         issues: [issue([], "not_an_object", "A site's pages are { pages, globals }.")],
       };
     }
-    onlyKeys(data, ["pages", "globals"], [], issues);
+    onlyKeys(data, ["pages", "globals", "exhibits"], [], issues);
     const globalList = data.globals ?? [];
     if (!Array.isArray(globalList)) {
       return { ok: false, issues: [issue(["globals"], "not_a_list", '"globals" is a list.')] };
@@ -947,11 +1192,14 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
       linksIn(global.blocks, ["globals", g, "blocks"]);
     });
     if (issues.length > 0) return { ok: false, issues };
+    const exhibits = checkExhibits(data.exhibits, ids, issues);
+    if (exhibits === undefined || issues.length > 0) return { ok: false, issues };
     return {
       ok: true,
       value: Object.freeze({
         pages: Object.freeze(pages),
         ...(globals.length === 0 ? {} : { globals: Object.freeze(globals) }),
+        ...(exhibits.length === 0 ? {} : { exhibits: Object.freeze(exhibits) }),
       }),
     };
   } catch {
@@ -1077,6 +1325,14 @@ export function legalPageAt(address: string): LegalPage | undefined {
 export function legalPagesAmong(addresses: Iterable<string>): readonly LegalPage[] {
   const have = new Set(addresses);
   return LEGAL_PAGES.filter((l) => have.has(l.address));
+}
+
+/** The page's form block (at most one, T-088h1), if it has one. */
+export function pageForm(
+  page: SitePage,
+): Extract<PageBlock, { readonly type: "form" }> | undefined {
+  for (const block of page.blocks) if (block.type === "form") return block;
+  return undefined;
 }
 
 /** The page IDs the pages' and global blocks' links blocks link to (each must be one of the site's pages). */
