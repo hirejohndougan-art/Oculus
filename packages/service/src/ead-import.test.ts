@@ -36,7 +36,12 @@ import {
   testServerUrl,
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
+import { openFileStore } from "./file-store.js";
 import type { FileScanner } from "./file-scans.js";
 import { MAX_EAD_IMPORT_UNITS } from "./ead-import.js";
 import { EAD2002_SAMPLE } from "../../core/src/ead.fixtures.js";
@@ -437,6 +442,109 @@ describe("EAD import through the service", () => {
       s.owner.execute(sql`UPDATE public.ead_imports SET scan = 'clean', scanned_at = now()
                           WHERE organization_id = ${w.org}::uuid`),
     ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+  });
+
+  it("keeps the original in the files store too, scanned and rescanned like any upload (S-075)", async () => {
+    await ready();
+    const w = await world();
+    const dir = mkdtempSync(join(tmpdir(), "oculus-ead-store-"));
+    try {
+      const store = await openFileStore({ dir, maxFileBytes: 4 * 1024 * 1024 });
+      expect(await createService(s.owner, { files: store }).bindFileStore()).toEqual({ ok: true });
+      let verdict: Awaited<ReturnType<FileScanner["scan"]>> = { ok: true, verdict: "clean" };
+      // The scans before an import (S-074) answer at once; once `free` is
+      // used up the queue's scan waits until released, so "pending" can be
+      // seen whenever the queue's worker starts (MT1).
+      let free = Number.POSITIVE_INFINITY;
+      let release = (): void => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const scanner: FileScanner = {
+        maxBytes: 1024 * 1024,
+        timeoutMs: 1000,
+        scan: async (source) => {
+          // Reads it all, as clamd would.
+          let size = 0;
+          for await (const chunk of source) size += (chunk as Buffer).length;
+          expect(size).toBe(FILE.byteLength);
+          if (free > 0) free -= 1;
+          else await gate;
+          return verdict;
+        },
+      };
+      const scanned = createService(s.writer, { files: store, scanner });
+      // The same folder with no room left for the organization, and one that takes only tiny files.
+      const full = createService(s.writer, {
+        files: { ...store, maxOrganizationBytes: 10 },
+        scanner,
+      });
+      const tiny = createService(s.writer, {
+        files: {
+          ...store,
+          receive: (organization, chunks, options) =>
+            store.receive(organization, chunks, { ...options, maxBytes: 10 }),
+        },
+        scanner,
+      });
+      try {
+        const sha = createHash("sha256").update(FILE).digest("hex");
+        // A store that can't take the file refuses the import (MT1): nothing
+        // made, nothing kept, nothing queued, no copy placed.
+        expect(codes(await full.importEad(at(w, w.cataloger), input()))).toEqual([
+          "quota_exceeded",
+        ]);
+        expect(codes(await tiny.importEad(at(w, w.cataloger), input()))).toEqual([
+          "file_too_large",
+        ]);
+        expect(await recordCount(w.org)).toBe(0);
+        const [none] = await s.owner.rows<{ imports: number; scans: number }>(sql`
+          SELECT (SELECT count(*)::int FROM public.ead_imports
+                  WHERE organization_id = ${w.org}::uuid) AS imports,
+                 (SELECT count(*)::int FROM public.file_scans
+                  WHERE organization_id = ${w.org}::uuid) AS scans`);
+        expect(none).toEqual({ imports: 0, scans: 0 });
+        expect(existsSync(store.pathFor(w.org, sha))).toBe(false);
+        free = 1;
+        const done = ok(await scanned.importEad(at(w, w.cataloger), input()));
+        const [row] = await s.owner.rows<{ in_store: boolean; id: string }>(sql`
+          SELECT in_store, id::text AS id FROM public.ead_imports
+          WHERE organization_id = ${w.org}::uuid`);
+        expect(row?.in_store).toBe(true);
+        // The bytes are at their content path, counted, and never purged.
+        expect(readFileSync(store.pathFor(w.org, sha)).equals(Buffer.from(FILE))).toBe(true);
+        const [kept] = await s.owner.rows<{ kept: boolean; bytes: string }>(sql`
+          SELECT public.stored_content_kept(${w.org}::uuid, ${sha}) AS kept,
+                 (SELECT sum(byte_size)::text FROM public.stored_contents
+                  WHERE organization_id = ${w.org}::uuid) AS bytes`);
+        expect(kept).toEqual({ kept: true, bytes: String(FILE.byteLength) });
+        // Queued with the import; handed out only once clean.
+        const id = row?.id ?? "";
+        expect(codes(await scanned.eadImportOriginal(at(w, w.cataloger), id))).toEqual([
+          "scan_pending",
+        ]);
+        release();
+        await scanned.scanQueuedFiles();
+        expect(ok(await scanned.eadImportOriginal(at(w, w.cataloger), id)).name).toBe(
+          "example-family.xml",
+        );
+        // "Scan every file again" reaches it; found infected now, it is never handed out.
+        ok(await scanned.rescanFiles(at(w, w.root)));
+        verdict = { ok: true, verdict: "infected", signature: "Eicar-Test-Signature" };
+        await scanned.scanQueuedFiles();
+        expect(codes(await scanned.eadImportOriginal(at(w, w.cataloger), id))).toEqual([
+          "quarantined",
+        ]);
+        expect(done.created).toBe(5);
+      } finally {
+        release();
+        await scanned.stopFileScans();
+        await full.stopFileScans();
+        await tiny.stopFileScans();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

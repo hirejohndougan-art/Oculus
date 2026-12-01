@@ -118,6 +118,7 @@ import {
   type CatalogRecord,
   type Issue,
   type JsonValue,
+  isUserId,
   type OrganizationId,
   type Access,
   type Permission,
@@ -142,10 +143,16 @@ import {
 } from "./access.js";
 import { adminOperations, type AdminOperations } from "./admin.js";
 import { definitionOperations, type DefinitionOperations } from "./definitions.js";
-import type { FileStore } from "./file-store.js";
+import type { FileStore, PlaceCheck, ReceivedFile } from "./file-store.js";
 import { fileScanQueue, type FileScanner, type FileScanQueueOptions } from "./file-scans.js";
 import type { ThumbnailRenderer } from "./thumbnails.js";
-import { fileOperations, type FileOperations } from "./files.js";
+import {
+  fileOperations,
+  scanRefusalFor,
+  scanStalled,
+  shownScanState,
+  type FileOperations,
+} from "./files.js";
 import {
   blockedIssues,
   dryRunOf,
@@ -179,6 +186,12 @@ import {
   confirmStaffOnlyReview,
   MAX_REASON_LENGTH,
   insertEadImport,
+  insertSystemEvent,
+  lockOrganizationFiles,
+  organizationFileBytes,
+  organizationHasContent,
+  queueScan,
+  scanState,
   readEadImportContent,
   readEadImportTop,
   sessionIsUsable,
@@ -2703,6 +2716,102 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     return { ok: true, value: { state: "clean", at: clock() } };
   }
 
+  /** An EAD original received into the files store, waiting to be placed (S-075). */
+  interface ReceivedOriginal {
+    readonly store: FileStore;
+    readonly file: ReceivedFile;
+    readonly prior: PlaceCheck | undefined;
+  }
+
+  /**
+   * Receives an EAD original into the files store's temporary folder, when
+   * a store is set up (S-075, D-142): hashed and counted there as any
+   * upload, and inspected before the import's transaction so nothing is
+   * hashed under the organization's file lock. Undefined with no store.
+   * The caller discards the temporary file when the import is over.
+   */
+  async function receiveOriginal(
+    organizationId: OrganizationId,
+    content: Uint8Array,
+  ): Promise<ServiceResult<ReceivedOriginal | undefined>> {
+    const store = options.files;
+    if (store === undefined) return { ok: true, value: undefined };
+    const got = await store.receive(
+      organizationId,
+      Readable.from([Buffer.from(content.buffer, content.byteOffset, content.byteLength)]),
+      { declaredBytes: content.byteLength },
+    );
+    if (!got.ok) {
+      switch (got.code) {
+        case "disk_full":
+          return refusal(["content"], "disk_full", "The server is running out of disk space.");
+        case "quota_exceeded":
+          return refusal(
+            ["content"],
+            "quota_exceeded",
+            "Your organization has used all its space for files.",
+          );
+        default:
+          return refusal(
+            ["content"],
+            "file_too_large",
+            "The file is larger than this server keeps.",
+          );
+      }
+    }
+    const prior = await store.inspect(got.file).catch(() => undefined);
+    return { ok: true, value: { store, file: got.file, prior } };
+  }
+
+  /**
+   * Places an EAD import's original in the files store, in the import's
+   * transaction (S-075, D-142), as an upload is placed (`attachFile`):
+   * under the organization's file lock, a copy the purge had trashed
+   * brought back (logged), the organization's total checked when the
+   * content is new, its scan queued as any upload's, and the bytes placed
+   * last. The import's row (`in_store`) then names the content for good,
+   * so the purge never takes it. A refusal rolls the import back.
+   */
+  async function keepInStore(
+    tx: Queryable,
+    who: Who,
+    original: ReceivedOriginal,
+  ): Promise<ServiceRefusal | undefined> {
+    const { store, file, prior } = original;
+    if (file.organizationId !== who.organizationId) {
+      return refusal(
+        ["content"],
+        "wrong_organization",
+        "The file was received for another organization.",
+      );
+    }
+    await lockOrganizationFiles(tx, who.organizationId);
+    const back = await store.restoreFromTrash(who.organizationId, file.sha256);
+    if (back !== "none") {
+      const user = who.actor.startsWith("user:") ? who.actor.slice(5) : "";
+      await insertSystemEvent(tx, {
+        actorId: isUserId(user) ? user : null,
+        kind: "files_restored",
+        files: 1,
+        bytes: file.size,
+      });
+    }
+    if (!(await organizationHasContent(tx, who.organizationId, file.sha256))) {
+      const used = await organizationFileBytes(tx, who.organizationId);
+      if (used + file.size > store.maxOrganizationBytes) {
+        return refusal(
+          ["content"],
+          "quota_exceeded",
+          "Your organization has used all its space for files.",
+        );
+      }
+    }
+    if (scanQueue !== undefined) await queueScan(tx, who.organizationId, file.sha256);
+    await store.place(file, prior);
+    await store.touch(who.organizationId, file.sha256);
+    return undefined;
+  }
+
   /** Whether the actor may make a top-level archival unit at the working site (an import's top). */
   async function mayImportHere(access: RecordAccess, who: Who): Promise<Refusal | undefined> {
     if (who.siteId !== null && !(await access.worksOn(who.siteId))) {
@@ -4223,7 +4332,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }
         }
         const denied = await mayImportHere(allowed.value, who);
-        return denied ?? { ok: true as const, value: true };
+        return denied ?? { ok: true as const, value: who.organizationId };
       });
       if (!may.ok) return may;
       // The original is kept, so it is scanned first, outside any
@@ -4231,7 +4340,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       // imported and nothing stored.
       const scan = await scanOriginal(checked.value.content);
       if (!scan.ok) return scan;
-      return run("importEad", context, async (tx, who) => {
+      // With a files store, the original also goes there (S-075): received
+      // into a temporary file now, placed last in the import's transaction.
+      const received = await receiveOriginal(may.value, checked.value.content);
+      if (!received.ok) return received;
+      const original = received.value;
+      const imported = await run("importEad", context, async (tx, who) => {
         const allowed = await accessFor(tx, who);
         if (!allowed.ok) return allowed;
         // The upload may have taken minutes: still this person's live
@@ -4297,6 +4411,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (topRecordId === undefined) {
           return refusal(["content"], "unreadable", "The file holds no units.");
         }
+        // The original into the files store first (S-075): its total is
+        // checked before the import's row names the content.
+        if (original !== undefined) {
+          const kept = await keepInStore(tx, who, original);
+          if (kept) return kept;
+        }
         const importId = await insertEadImport(tx, {
           organizationId: who.organizationId,
           fileId: storedFileId(plan.report.fileId),
@@ -4309,6 +4429,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           asCopy: checked.value.asCopy === true,
           createdBy: who.actor,
           scan: scan.value,
+          inStore: original !== undefined,
         });
         return {
           ok: true,
@@ -4319,7 +4440,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             staffOnly: staffOnlyRecordIds.length,
           }),
         };
-      });
+      }).finally(() => original?.store.discard(original.file).catch(() => undefined));
+      if (imported.ok && original !== undefined) scanQueue?.kick();
+      return imported;
     },
 
     async eadImportOriginal(context, importId) {
@@ -4331,6 +4454,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (found?.topRecordId === undefined || found.topRecordId === null) return unknown;
         const allowed = await mayChange(tx, who, found.topRecordId, "share", ["records.edit"]);
         if (!allowed.ok) return unknown;
+        // Kept in the files store (S-075): its scan decides, as any upload's
+        // (D-113), only after the person may have the file. An original
+        // found infected later is never handed out.
+        if (found.inStore) {
+          const scanning = scanQueue !== undefined;
+          const stored = await scanState(tx, who.organizationId, found.sha256);
+          const unscanned = scanRefusalFor(
+            shownScanState(scanning, stored),
+            scanStalled(scanning, stored),
+            ["importId"],
+          );
+          if (unscanned !== undefined) return unscanned;
+        }
         const content = await readEadImportContent(tx, who.organizationId, importId);
         if (content === undefined) return unknown;
         return { ok: true, value: Object.freeze({ name: found.name, content }) };

@@ -143,7 +143,11 @@
  * nothing (`401`).
  * `GET /api/ead-imports/:id/original` downloads the original file, always
  * as an attachment, for those who may edit its top unit; anyone else, and
- * an import that doesn't exist, get the same `404 not_found`.
+ * an import that doesn't exist, get the same `404 not_found`. With a files
+ * store the original is kept there too (S-075) and its virus scan decides,
+ * as any file's: `409 scan_pending`, `409 scan_failed`, `423 quarantined`;
+ * an import the store can't take is `413 payload_too_large`,
+ * `413 quota_exceeded` or `507 disk_full`.
  *
  * Not here: signing in, the second step, password reset and signing out
  * (T-045 adds those routes beside these, with `credentials: true` for the
@@ -1180,6 +1184,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             if (codes.has("infected_file")) throw new Refusal(422, "infected_file");
             if (codes.has("too_large_to_scan")) throw new Refusal(413, "too_large_to_scan");
             if (codes.has("scan_failed")) throw new Refusal(503, "scan_failed");
+            // The files store, which keeps the original too (S-075), can't take it.
+            if (codes.has("file_too_large")) throw new Refusal(413, "payload_too_large");
+            if (codes.has("quota_exceeded")) throw new Refusal(413, "quota_exceeded");
+            if (codes.has("disk_full")) throw new Refusal(507, "disk_full");
           }
           return answer(result, reply, (value) => {
             reply.status(201).header("location", `/api/records/${value.topRecordId}`);
@@ -1198,7 +1206,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         // Held whole in memory on its way out, so counted like an upload.
         oneEadTransfer(session, async () => {
           const result = await service.eadImportOriginal(context, request.params.id ?? "");
-          if (!result.ok) return refused(result, reply, log);
+          if (!result.ok) {
+            // Kept in the files store, its scan decides (S-075), as any file's.
+            const fixed = fileRefusal(result);
+            if (fixed !== undefined) throw fixed;
+            return refused(result, reply, log);
+          }
           return fileReply({
             body: result.value.content,
             size: result.value.content.byteLength,

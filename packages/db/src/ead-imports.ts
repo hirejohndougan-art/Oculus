@@ -100,6 +100,8 @@ export interface NewEadImport {
    * never stored.
    */
   readonly scan: { readonly state: "clean"; readonly at: Date } | { readonly state: "not_scanned" };
+  /** The bytes were also placed in the files store (S-075, migration 0201). */
+  readonly inStore: boolean;
 }
 
 /** Records one import, stamped now by the database; returns its ID. */
@@ -108,13 +110,14 @@ export async function insertEadImport(tx: Queryable, entry: NewEadImport): Promi
   await tx.execute(sql`
     INSERT INTO public.ead_imports
       (organization_id, id, file_id, sha256, byte_size, content, original_name, unit_count,
-       top_record_id, staff_only_record_ids, as_copy, created_by, scan, scanned_at)
+       top_record_id, staff_only_record_ids, as_copy, created_by, scan, scanned_at, in_store)
     VALUES (${entry.organizationId}::uuid, ${id}::uuid, ${entry.fileId ?? null}::text,
             ${entry.sha256}, ${entry.content.byteLength}::integer, ${Buffer.from(entry.content)},
             ${entry.originalName}, ${entry.unitCount}::integer, ${entry.topRecordId}::uuid,
             ${[...entry.staffOnlyRecordIds]}::uuid[],
             ${entry.asCopy}, ${entry.createdBy}, ${entry.scan.state},
-            ${entry.scan.state === "clean" ? entry.scan.at.toISOString() : null}::timestamptz)`);
+            ${entry.scan.state === "clean" ? entry.scan.at.toISOString() : null}::timestamptz,
+            ${entry.inStore})`);
   return id;
 }
 
@@ -123,20 +126,41 @@ const IMPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
 /**
  * Where one import's units begin and what its file was called, without its
  * bytes (T-059c3): read first, so the right to have the file is checked
- * before up to 50 MiB are read. Undefined when there is no such import.
+ * before up to 50 MiB are read; with its content's SHA-256 and whether
+ * the bytes are also in the files store (S-075), where their virus scan
+ * decides whether they are handed out. Undefined when there is no such
+ * import.
  */
 export async function readEadImportTop(
   db: Queryable,
   organizationId: OrganizationId,
   importId: string,
-): Promise<{ readonly topRecordId: RecordId | null; readonly name: string } | undefined> {
+): Promise<
+  | {
+      readonly topRecordId: RecordId | null;
+      readonly name: string;
+      readonly sha256: string;
+      readonly inStore: boolean;
+    }
+  | undefined
+> {
   if (!isOrganizationId(organizationId) || !IMPORT_ID.test(importId)) return undefined;
-  const [row] = await db.rows<{ top: string | null; name: string }>(sql`
-    SELECT top_record_id::text AS top, original_name AS name
+  const [row] = await db.rows<{
+    top: string | null;
+    name: string;
+    sha256: string;
+    in_store: boolean;
+  }>(sql`
+    SELECT top_record_id::text AS top, original_name AS name, sha256, in_store
     FROM public.ead_imports
     WHERE organization_id = ${organizationId}::uuid AND id = ${importId}::uuid`);
   if (row === undefined) return undefined;
-  return Object.freeze({ topRecordId: row.top as RecordId | null, name: row.name });
+  return Object.freeze({
+    topRecordId: row.top as RecordId | null,
+    name: row.name,
+    sha256: row.sha256,
+    inStore: row.in_store,
+  });
 }
 
 /** One import's original bytes (T-059c3); undefined when there is no such import. */

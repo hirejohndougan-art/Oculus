@@ -67,6 +67,8 @@ const COVERED = [
   // table is newer than the seed (0127): its rows are written and upgraded
   // by a test of their own below.
   "0200_ead_import_scans.sql",
+  // 0201 (S-075; built as 0090) adds ead_imports.in_store: the same test.
+  "0201_ead_originals_in_store.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -723,7 +725,7 @@ describe("upgrading a database that holds data", () => {
     ]);
   });
 
-  it("keeps recorded EAD imports through 0200's scan columns, as not scanned", async () => {
+  it("keeps recorded EAD imports through 0200's scan columns and 0201's in_store, as not scanned and not in the store", async () => {
     // Everything before 0200: imports as 0127 and 0139 made them.
     const { db, url } = await migratedTo("0200");
     const org = randomUUID();
@@ -744,19 +746,28 @@ describe("upgrading a database that holds data", () => {
     });
     const imports = () =>
       db.rows<{ row: Record<string, unknown> }>(sql`
-        SELECT to_jsonb(e) - 'scan' - 'scanned_at' AS row FROM public.ead_imports e
+        SELECT to_jsonb(e) - 'scan' - 'scanned_at' - 'in_store' AS row FROM public.ead_imports e
         ORDER BY sha256`);
     const before = await imports();
     expect(before).toHaveLength(2);
 
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0200_ead_import_scans.sql");
-    // Every row as it was; nothing says an old original was scanned.
+    expect(result.applied).toContain("0201_ead_originals_in_store.sql");
+    // Every row as it was; nothing says an old original was scanned, or
+    // that its bytes are in the files store: the file jobs don't count it.
     expect(await imports()).toEqual(before);
     expect(
-      await db.rows<{ scan: string; at: string | null }>(sql`
-        SELECT DISTINCT scan, scanned_at::text AS at FROM public.ead_imports`),
-    ).toEqual([{ scan: "not_scanned", at: null }]);
+      await db.rows<{ scan: string; at: string | null; in_store: boolean }>(sql`
+        SELECT DISTINCT scan, scanned_at::text AS at, in_store FROM public.ead_imports`),
+    ).toEqual([{ scan: "not_scanned", at: null, in_store: false }]);
+    expect(
+      await db.rows<{ n: number; kept: boolean }>(sql`
+        SELECT (SELECT count(*)::int FROM public.stored_contents
+                WHERE organization_id = ${org}::uuid) AS n,
+               bool_or(public.stored_content_kept(organization_id, sha256)) AS kept
+        FROM public.ead_imports WHERE organization_id = ${org}::uuid`),
+    ).toEqual([{ n: 0, kept: false }]);
     expect(
       await db.rows<{ name: string }>(sql`
         SELECT conname AS name FROM pg_catalog.pg_constraint c
@@ -766,6 +777,10 @@ describe("upgrading a database that holds data", () => {
     // And the result stays fixed, like the rest of the row.
     await expect(
       db.execute(sql`UPDATE public.ead_imports SET scan = 'clean', scanned_at = now()
+                     WHERE organization_id = ${org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    await expect(
+      db.execute(sql`UPDATE public.ead_imports SET in_store = true
                      WHERE organization_id = ${org}::uuid`),
     ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
   });

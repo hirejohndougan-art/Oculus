@@ -37,16 +37,11 @@ import { INC, makeAs, makeWorld, type World } from "./staff-api.fixtures.js";
 /**
  * Tables with a SHA-256 column that hold no stored content and log none of
  * its events, each with why, and its columns when that was decided: a
- * migration that adds a column to one (as `in_store` will make EAD imports
- * holders) must sort it again. Anything else with such a column must be in
+ * migration that adds a column to one (as `in_store`, S-075's 0201, made EAD
+ * imports holders) must sort it again. Anything else with such a column must be in
  * the views and functions.
  */
 const NEITHER: Record<string, { why: string; columns: string }> = {
-  ead_imports: {
-    why: "an imported EAD file kept in the row itself (`content bytea`, T-059c2), not in the files folder: the purge has no copy of it to free. S-075's `in_store` column makes it a holder",
-    columns:
-      "as_copy byte_size content created_at created_by file_id id organization_id original_name scan scanned_at sha256 staff_only_record_ids top_record_id unit_count",
-  },
   file_purge_steps: {
     why: "the purge's own steps: a step names a content, it doesn't hold one",
     columns:
@@ -110,6 +105,18 @@ async function accession(): Promise<string> {
 }
 
 /**
+ * An EAD import's row with these bytes as its original, with no top unit
+ * (as one whose top unit was deleted later), in the files store or not.
+ */
+async function eadImport(body: Buffer, inStore: boolean): Promise<void> {
+  await w.db.execute(sql`INSERT INTO public.ead_imports
+    (organization_id, id, sha256, byte_size, content, original_name, unit_count, as_copy,
+     created_by, in_store)
+    VALUES (${w.a}::uuid, gen_random_uuid(), ${sha(body)}, ${body.length}, ${body},
+            'invented.xml', 1, false, 'system:test', ${inStore})`);
+}
+
+/**
  * For each holder table, the least that makes it hold a content: one row,
  * written as the owner, with no event beside it (so only
  * `stored_content_kept` stands between the content and the purge).
@@ -138,6 +145,8 @@ const HOLD: Record<string, (body: Buffer) => Promise<void>> = {
       VALUES (${w.a}::uuid, ${w.a1}::uuid, gen_random_uuid(), ${sha(body)}, ${body.length},
               'image/png', 10, 10, 'An invented logo', ${actorOf(w.root)})`);
   },
+  // An EAD import whose original was also placed in the files store (S-075).
+  ead_imports: (body) => eadImport(body, true),
 };
 
 /**
@@ -145,7 +154,10 @@ const HOLD: Record<string, (body: Buffer) => Promise<void>> = {
  * `WHERE in_store`), a row that does NOT meet it. Such a row must be neither
  * counted nor kept, so the view's condition and the function's stay the same.
  */
-const UNHELD: Record<string, (body: Buffer) => Promise<void>> = {};
+const UNHELD: Record<string, (body: Buffer) => Promise<void>> = {
+  // The original kept in the row only (no files store when it was imported).
+  ead_imports: (body) => eadImport(body, false),
+};
 
 /**
  * For each log, a `placing` event of that kind with no row beside it: an
@@ -421,6 +433,13 @@ describe("every kind of stored file is in what the file jobs read (S-077)", () =
         ),
         `${kind} not kept`,
       ).toBe(false);
+      // So the purge takes it, as the control's (and nothing is left for
+      // the tests below to find).
+      expect(await candidates(), kind).toContain(content);
+      const report = await service.purgeFiles({ apply: true });
+      if (!report.ok) throw new Error(report.problem);
+      expect(report.value.trashed.files, kind).toBe(1);
+      expect(existsSync(store.pathFor(w.a, content)), `${kind}: the copy is gone`).toBe(false);
     }
   });
 

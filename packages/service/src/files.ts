@@ -700,6 +700,58 @@ function listedHold(
   };
 }
 
+/**
+ * Whether a file in this scan state may be read (D-113): with a scanner,
+ * only `clean`; without one, anything but `infected`, which is never read.
+ * One rule for every kind of stored file: an asset's, and an EAD import's
+ * original kept in the files store (S-075). `path` is where the refusal
+ * points.
+ */
+export function scanRefusalFor(
+  state: FileScanState,
+  stalled = false,
+  path: (string | number)[] = ["fileId"],
+): ServiceRefusal | undefined {
+  // Released from quarantine, with no scanner here to scan it afresh
+  // (S-084): the same codes, said as it is (nothing is scanning it).
+  if (stalled && (state === "pending" || state === "failed")) {
+    return refusal(
+      [...path],
+      state === "failed" ? "scan_failed" : "scan_pending",
+      "This file was released from quarantine and hasn't been scanned since. No virus scanner is set up on this server, so it can't be opened until one is and finds it clean.",
+    );
+  }
+  switch (state) {
+    // Stored before scanning was on (not_yet_scanned): served until its
+    // first scan (D-113).
+    // too_large_to_scan: stored before scanning was on, or clean before
+    // the scanner's limit was lowered: served, never scanned (D-113).
+    case "clean":
+    case "not_scanned":
+    case "not_yet_scanned":
+    case "too_large_to_scan":
+      return undefined;
+    case "infected":
+      return refusal(
+        [...path],
+        "quarantined",
+        "A virus was found in this file. It is quarantined and can't be opened.",
+      );
+    case "failed":
+      return refusal(
+        [...path],
+        "scan_failed",
+        "This file couldn't be scanned for viruses yet, so it can't be opened. It is tried again.",
+      );
+    default:
+      return refusal(
+        [...path],
+        "scan_pending",
+        "This file is being scanned for viruses. Try again in a moment.",
+      );
+  }
+}
+
 /** service.ts's `mayChange`: access, the row locked, the place checked. */
 export type PlaceCheck = (
   tx: Queryable,
@@ -877,50 +929,7 @@ export function fileOperations(
     });
   }
 
-  /**
-   * Whether a file in this scan state may be read (D-113): with a scanner,
-   * only `clean`; without one, anything but `infected`, which is never read.
-   */
-  function scanRefusal(state: FileScanState, stalled = false): ServiceRefusal | undefined {
-    // Released from quarantine, with no scanner here to scan it afresh
-    // (S-084): the same codes, said as it is (nothing is scanning it).
-    if (stalled && (state === "pending" || state === "failed")) {
-      return refusal(
-        ["fileId"],
-        state === "failed" ? "scan_failed" : "scan_pending",
-        "This file was released from quarantine and hasn't been scanned since. No virus scanner is set up on this server, so it can't be opened until one is and finds it clean.",
-      );
-    }
-    switch (state) {
-      // Stored before scanning was on (not_yet_scanned): served until its
-      // first scan (D-113).
-      // too_large_to_scan: stored before scanning was on, or clean before
-      // the scanner's limit was lowered: served, never scanned (D-113).
-      case "clean":
-      case "not_scanned":
-      case "not_yet_scanned":
-      case "too_large_to_scan":
-        return undefined;
-      case "infected":
-        return refusal(
-          ["fileId"],
-          "quarantined",
-          "A virus was found in this file. It is quarantined and can't be opened.",
-        );
-      case "failed":
-        return refusal(
-          ["fileId"],
-          "scan_failed",
-          "This file couldn't be scanned for viruses yet, so it can't be opened. It is tried again.",
-        );
-      default:
-        return refusal(
-          ["fileId"],
-          "scan_pending",
-          "This file is being scanned for viruses. Try again in a moment.",
-        );
-    }
-  }
+  const scanRefusal = scanRefusalFor;
 
   const missingCopy = (): ServiceRefusal =>
     refusal(["files"], "internal_error", "The file's stored copy can't be read.");
