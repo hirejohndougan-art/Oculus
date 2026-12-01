@@ -2314,7 +2314,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(
           body,
-          ["identifierType", "confirm", "confirmPublished", "confirmDropped"],
+          [
+            "identifierType",
+            "confirm",
+            "confirmPublished",
+            "confirmPublishedCount",
+            "confirmDropped",
+          ],
           reply,
         );
         if (extra) return extra;
@@ -2347,6 +2353,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(body.confirmPublished === undefined
               ? {}
               : { confirmPublished: body.confirmPublished }),
+            // Past the list's limit, the count confirms instead (S-118, as S-039).
+            ...(body.confirmPublishedCount === undefined
+              ? {}
+              : { confirmPublishedCount: body.confirmPublishedCount }),
             ...(body.confirmDropped === undefined ? {} : { confirmDropped: body.confirmDropped }),
           },
         );

@@ -23,7 +23,7 @@ import {
 } from "@oculus/core";
 import { readRecordsForChecks } from "./catalog.js";
 import type { Queryable } from "./client.js";
-import { sql } from "./sql.js";
+import { sql, type Sql } from "./sql.js";
 
 const BAD_ORGANIZATION = "The organization ID must be a lowercase version 4 UUID.";
 
@@ -137,6 +137,31 @@ export async function publishedAmong(
 }
 
 /**
+ * The records that hold a number of the type, by its holdings or in a
+ * field's value, and every record below or representing one (`down`): the
+ * start of the statements that list or count the published ones.
+ */
+function holdersOfType(organizationId: OrganizationId, typeKey: string): Sql {
+  return sql`
+    WITH RECURSIVE holders(id) AS (
+      SELECT h.record_id FROM public.identifier_holdings h
+      WHERE h.organization_id = ${organizationId}::uuid AND h.type_key = ${typeKey}
+      UNION
+      SELECT r.id FROM public.records r
+      WHERE r.organization_id = ${organizationId}::uuid
+        AND jsonb_path_exists(r.fields, '$.** ? (@.type == $k)',
+                              jsonb_build_object('k', ${typeKey}::text))
+    ), down(id) AS (
+      SELECT id FROM holders
+      UNION
+      SELECT r.id FROM down
+      JOIN public.records r
+        ON r.organization_id = ${organizationId}::uuid
+       AND (r.parent_id = down.id OR r.represents_id = down.id)
+    )`;
+}
+
+/**
  * The organization's published records that show, or would show, a number
  * of the identifier type `typeKey`: those holding one (as a current or
  * former identifier, or as a `{ type, value }` in a template `identifier`
@@ -156,26 +181,18 @@ export async function publishedHoldingType(
   db: Queryable,
   organizationId: OrganizationId,
   typeKey: string,
-  options: { readonly lock?: boolean } = {},
+  options: { readonly lock?: boolean; readonly limit?: number } = {},
 ): Promise<readonly RecordId[] | undefined> {
   if (!isOrganizationId(organizationId)) throw new TypeError(BAD_ORGANIZATION);
-  const tree = sql`
-    WITH RECURSIVE holders(id) AS (
-      SELECT h.record_id FROM public.identifier_holdings h
-      WHERE h.organization_id = ${organizationId}::uuid AND h.type_key = ${typeKey}
-      UNION
-      SELECT r.id FROM public.records r
-      WHERE r.organization_id = ${organizationId}::uuid
-        AND jsonb_path_exists(r.fields, '$.** ? (@.type == $k)',
-                              jsonb_build_object('k', ${typeKey}::text))
-    ), down(id) AS (
-      SELECT id FROM holders
-      UNION
-      SELECT r.id FROM down
-      JOIN public.records r
-        ON r.organization_id = ${organizationId}::uuid
-       AND (r.parent_id = down.id OR r.represents_id = down.id)
-    )`;
+  // The most listed: `MAX_AFFECTED_PUBLISHED` unless a smaller limit is given (S-118; tests).
+  const most =
+    options.limit !== undefined &&
+    Number.isInteger(options.limit) &&
+    options.limit >= 0 &&
+    options.limit <= MAX_AFFECTED_PUBLISHED
+      ? options.limit
+      : MAX_AFFECTED_PUBLISHED;
+  const tree = holdersOfType(organizationId, typeKey);
   if (options.lock === true) {
     await db.rows(sql`${tree}
       SELECT r.id FROM public.records r
@@ -189,9 +206,28 @@ export async function publishedHoldingType(
       AND r.workflow_state = 'published'
       AND r.id IN (SELECT id FROM down)
     ORDER BY r.id
-    LIMIT ${MAX_AFFECTED_PUBLISHED + 1}::integer`);
-  if (rows.length > MAX_AFFECTED_PUBLISHED) return undefined;
+    LIMIT ${most + 1}::integer`);
+  if (rows.length > most) return undefined;
   return Object.freeze(rows.map((r) => r.id as RecordId));
+}
+
+/**
+ * How many published records `publishedHoldingType` would list, however
+ * many (S-118): for a change confirmed by its count when there are too many
+ * to list. Read in the caller's transaction, under the type's lock.
+ */
+export async function countPublishedHoldingType(
+  db: Queryable,
+  organizationId: OrganizationId,
+  typeKey: string,
+): Promise<number> {
+  if (!isOrganizationId(organizationId)) throw new TypeError(BAD_ORGANIZATION);
+  const [row] = await db.rows<{ n: number }>(sql`${holdersOfType(organizationId, typeKey)}
+    SELECT count(*)::integer AS n FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND r.workflow_state = 'published'
+      AND r.id IN (SELECT id FROM down)`);
+  return row?.n ?? 0;
 }
 
 /**

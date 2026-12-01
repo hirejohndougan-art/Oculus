@@ -220,6 +220,7 @@ export {
   readRecordsUsingTemplate,
   publishedAmong,
   publishedHoldingType,
+  countPublishedHoldingType,
   lockIdentifierType,
   identifierKeyInUse,
   organizationSiteIds,

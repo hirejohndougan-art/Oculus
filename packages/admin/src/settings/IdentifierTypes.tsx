@@ -322,7 +322,12 @@ function TypeForm(props: {
             ? {}
             : {
                 ...(confirmation.confirm.length > 0 ? { confirm: confirmation.confirm } : {}),
-                ...(confirmation.publishedRecords > 0 ? { confirmPublished: true } : {}),
+                ...(confirmation.publishedRecords > 0
+                  ? confirmation.counted === true
+                    ? // Too many to list: the count itself is what is confirmed (S-118).
+                      { confirmPublishedCount: confirmation.publishedRecords }
+                    : { confirmPublished: true }
+                  : {}),
                 ...(confirmation.dropped.length > 0
                   ? { confirmDropped: confirmation.dropped }
                   : {}),
@@ -615,6 +620,9 @@ function TypeForm(props: {
                 This change shows at once on {asked.publishedRecords} published{" "}
                 {asked.publishedRecords === 1 ? "record" : "records"} that{" "}
                 {asked.publishedRecords === 1 ? "carries a number" : "carry numbers"} of this type.
+                {asked.counted === true
+                  ? " That is too many to list one by one: saving confirms that number, and asks again if it has changed meanwhile."
+                  : null}
                 <RecordLinks ids={asked.publishedIds ?? []} label="Show these records" />
               </li>
             ) : null}
