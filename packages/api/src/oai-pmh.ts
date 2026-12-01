@@ -9,7 +9,8 @@
  *
  * Every record shown is read through the public reader (`readPublicRecord`,
  * D-080) with the template's stored mapping (D-096), as `GET /records/:id`
- * reads it (D-100): its `oai_dc` is core's `oaiDcXml`. The lists come from
+ * reads it (D-100): its `oai_dc` is core's `oaiDcXml`. A site's field
+ * toggles don't apply (D-026, D-164): the feed follows the mapping. The lists come from
  * the staff connection (`listPublishedForOai`, as D-095 counts subjects), in
  * datestamp order, and every listed record is read again through the public
  * reader; one that doesn't come back (public output holds it back) is left
@@ -479,6 +480,9 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     try {
       result = await readPublicRecord(options.publicDb, site.organizationId, site.siteId, id, {
         baseUrl: `${site.origin}/records/`,
+        // D-026: a feed for the whole organization follows the Dublin Core
+        // mapping, not a site's field toggles (T-082b).
+        siteFieldToggles: false,
         timeLimitMs: limit.timeLimitMs,
         budgetMs,
       });
