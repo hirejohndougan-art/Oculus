@@ -100,6 +100,19 @@ export const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.fr
   vary: "Accept",
 });
 
+/**
+ * The same headers for the one kind of page allowed a script (T-067c2a):
+ * scripts from the page's own origin only (`script-src 'self'`), never
+ * inline, never another origin's, never `eval`; the script may send
+ * requests to its own origin only (`connect-src 'self'`, the deed form's
+ * file uploads, T-067c2c2).
+ */
+export const PAGE_SCRIPT_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
+  ...PAGE_SECURITY_HEADERS,
+  "content-security-policy":
+    "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+});
+
 /** A page: made only by `pageReply` or `redirectReply`, sent only by the server. */
 export interface PageReply {
   readonly status: number;
@@ -113,6 +126,44 @@ export interface PageReply {
    * provider, T-086b1, D-179): an https origin, checked by `pageReply`.
    */
   readonly imageOrigin?: string;
+  /** The page loads a script of this server's own (`PAGE_SCRIPT_SECURITY_HEADERS`); left out for none. */
+  readonly script?: true;
+}
+
+/** Sent with a script of this server's own (T-067c2a). */
+export const SCRIPT_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
+  "content-type": "text/javascript; charset=utf-8",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+  "cross-origin-resource-policy": "same-origin",
+  "cache-control": "no-store",
+});
+
+/** A script: made only by `scriptAsset`, from code written in Oculus itself, sent only by the server. */
+export interface ScriptAsset {
+  readonly code: string;
+}
+
+const scripts = new WeakSet<object>();
+
+/**
+ * A script of Oculus's own to send (T-067c2a). Only code written in this
+ * repository goes here (a constant), never anything read from a request
+ * or the database.
+ */
+export function scriptAsset(code: string): ScriptAsset {
+  if (typeof code !== "string" || code.length === 0 || code.length > 64 * 1024) {
+    throw new TypeError("A script is up to 64 KiB of code.");
+  }
+  const asset = Object.freeze({ code });
+  scripts.add(asset);
+  return asset;
+}
+
+/** Whether `value` is a script `scriptAsset` made. */
+export function isScriptAsset(value: unknown): value is ScriptAsset {
+  return typeof value === "object" && value !== null && scripts.has(value);
 }
 
 /**
@@ -145,12 +196,14 @@ const HTTPS_ORIGIN =
  * OpenStreetMap asks for one). Nothing else is loosened.
  */
 export function pageSecurityHeaders(page: PageReply | undefined): Readonly<Record<string, string>> {
+  // A page with this server's own script (T-067c2a) starts from its headers.
+  const base = page?.script === true ? PAGE_SCRIPT_SECURITY_HEADERS : PAGE_SECURITY_HEADERS;
   const origin = page?.imageOrigin;
-  if (origin === undefined || !HTTPS_ORIGIN.test(origin)) return PAGE_SECURITY_HEADERS;
+  if (origin === undefined || !HTTPS_ORIGIN.test(origin)) return base;
   return Object.freeze({
-    ...PAGE_SECURITY_HEADERS,
+    ...base,
     "referrer-policy": "strict-origin",
-    "content-security-policy": (PAGE_SECURITY_HEADERS["content-security-policy"] ?? "").replace(
+    "content-security-policy": (base["content-security-policy"] ?? "").replace(
       "img-src 'self'",
       `img-src 'self' ${origin}`,
     ),
@@ -173,7 +226,11 @@ export function isPageReply(value: unknown): value is PageReply {
 export function pageReply(
   status: 200 | 401 | 403 | 404 | 422 | 429,
   page: SafeHtml,
-  options: { readonly editPageId?: string; readonly imageOrigin?: string } = {},
+  options: {
+    readonly editPageId?: string;
+    readonly imageOrigin?: string;
+    readonly script?: boolean;
+  } = {},
 ): PageReply {
   if (!PAGE_STATUSES.has(status))
     throw new TypeError("A page is a 200, 401, 403, 404, 422 or 429.");
@@ -190,6 +247,7 @@ export function pageReply(
     body,
     ...(options.editPageId === undefined ? {} : { editPageId: options.editPageId }),
     ...(origin === undefined ? {} : { imageOrigin: origin }),
+    ...(options.script === true ? { script: true as const } : {}),
   });
   made.add(reply);
   return reply;

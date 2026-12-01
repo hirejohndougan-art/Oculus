@@ -169,6 +169,8 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
+import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
+import { deedSubmissionOperations, type DeedSubmissionOperations } from "./deed-submissions.js";
 import {
   sitePublicAccessOperations,
   type SitePublicAccessOperations,
@@ -677,7 +679,9 @@ export interface RecordService
     SiteMediaOperations,
     LoanOperations,
     EadImportOperations,
-    CustomRoleOperations {
+    CustomRoleOperations,
+    DeedTemplateOperations,
+    DeedSubmissionOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -4712,6 +4716,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...storageOperations(run),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
+    ...deedTemplateOperations(run),
+    ...deedSubmissionOperations(run),
     // A site's search and sharing settings (T-088c1, D-169).
     ...siteSearchOperations(run),
     // What visitors send through a site's forms (T-088h1, D-173).

@@ -1,0 +1,182 @@
+# Signing in, finding and cataloging records
+
+<!-- Written from main on 2026-11-30 (U-011a), from the admin's screens as they were then. Site passwords and "View public site" were on main; the public pages themselves (T-080) were built but not merged, so this page says only that a published record "is on the public site". -->
+
+## Your account
+
+### Joining
+
+You join by invitation. Your administrator sends an email with a link; open it, type your name and choose a password, and your account is ready ("You've joined"). The link works once.
+
+Choose a long password you don't use anywhere else. A sentence of several words is easier to remember and harder to guess than a short mix of symbols.
+
+### Two-step sign-in
+
+Every Oculus account signs in with **a password and a code from an authenticator app on your phone**. This second step keeps your account safe even if someone learns your password. Setting it up takes a minute, the first time you sign in:
+
+1. Install an authenticator app on your phone if you don't have one (for example Google Authenticator, Microsoft Authenticator or 2FAS).
+2. In Oculus, choose **Start setting up**. A square code (a QR code) appears.
+3. In the app, add an account and scan the code. If you can't scan it, type the key shown under "Can't scan it? Type this key into the app instead".
+4. Type the 6-digit code the app now shows.
+5. Oculus shows your **recovery codes**. **Save them now**: print them, or write them down and keep them somewhere safe that isn't your phone. They are shown only this once. If you lose your phone, each recovery code lets you sign in one time.
+6. Tick "I have saved these codes" and continue.
+
+### Signing in each day
+
+1. Type your email address and password, and choose **Sign in**.
+2. Open your authenticator app and type the 6-digit code it shows for Oculus.
+3. If you work for more than one organization, choose the one to work in. Oculus keeps their records apart; you can switch later by choosing one of the other organization's sites in the site selector.
+
+If the code is refused, wait for the app to show the next one and type that. Codes change every 30 seconds and each works once. After too many wrong codes Oculus asks you to sign in again from the start.
+
+**No phone with you?** Choose **Use a recovery code instead** and type one of the codes you saved. Each works once, so cross it off.
+
+**Lost your phone, or your recovery codes?** Ask your administrator to reset your two-step sign-in. They send an email with a one-time set-up code, and you set it up again as above.
+
+**Forgot your password?** On the sign-in screen choose **Forgot your password?**, type the email address you sign in with, and choose **Send the link**. If the address belongs to an account, a link arrives by email. It works once, for 30 minutes. You still need the code from your app afterwards. If nothing arrives, ask your administrator.
+
+### Staying signed in, and signing out
+
+- If you don't use Oculus for a while, it signs you out by itself and clears the screen. A minute before, it warns you ("You'll be signed out in…"); choose **Stay signed in** to carry on. Your administrator sets how long "a while" is.
+- **Save before you step away.** Changes you haven't saved are lost when you are signed out.
+- To sign out, open the menu on your name at the top of the screen. From the same menu you can sign out of every *other* place you are signed in (another computer, another browser) while staying signed in here. Do that if you think you left Oculus open somewhere.
+- On a shared computer, always sign out when you finish.
+
+## Finding your way around
+
+The **sidebar** on the left has:
+
+- **The site selector** at the top ("Choose a site"). Everything you see below it is for the site you choose. If you have a role on only one site, it is already chosen.
+- **View public site**: opens the chosen site's public pages in a new tab. If it says "This site has no public address yet", the site hasn't been put online.
+- **Item records**: the site's catalog. This is where you will spend most of your time.
+- **Shared with this site**: records another site has offered to show on this one.
+- **Waiting for review**: records sent for review, if your role lets you publish.
+- **People**, **Roles** and **Audit trail**: if your role includes managing people or reading the audit trail.
+- **System settings**: for system managers only (sites, templates, ID number types, sign-in rules, publishing, files and updates).
+
+You see only what your role allows. If a colleague has a link in their sidebar that you don't, their role is different; that is not a fault.
+
+**A site with a password.** A site manager can put a password on a site as an extra lock. If you choose such a site, Oculus asks for the **site password** before it shows anything. Ask the site's manager for it. System managers are not asked.
+
+## Finding records
+
+Choose **Item records**. You get a table of the site's records: title, kind and type, status, and when each was last changed.
+
+- **Search** ("Search this site's records"): type words from titles or fields, or an ID number, and press Enter. Old ID numbers a record used to have are found too. Search results come best match first.
+- **Status**: show only drafts, records ready for review, or published ones.
+- **Record type**: show only one of your organization's types, such as Photograph.
+- **Order**: last changed first, or title A to Z.
+- Use the page buttons under the table for more. **Clear search** shows everything again.
+
+Your search and filters are remembered while the tab stays open, so going into a record and back returns you to the same list.
+
+If the table says "No records match", try other words or clear the filters. If it says "This site has no records yet", choose **Catalog the first item**.
+
+## Cataloging a record
+
+### A new record
+
+1. On **Item records**, choose **New record** ("Catalog an item").
+2. **Kind of record**: what sort of thing it is. An object; an archival unit (then choose its **Level**: a fonds holds everything from one source, and series, collection, file and item sit below it); a digital file; a person, family or organization; a place; or an event.
+3. **Record type** (optional): your organization's own types, such as Photograph or Oral history.
+4. **Template**: which set of fields to use. Often there is only one that fits.
+5. **Title** (required).
+6. Fill in the fields. Choose **Save as a draft**.
+
+A new record is a **draft**: only staff can see it.
+
+### The fields
+
+The form is built from the record's template, so different kinds of record show different fields. Each field shows:
+
+- its label, and "(required)" if it must be filled in before the record can be published;
+- **Staff only** if the public will never see it, whatever happens to the record. Notes about condition, value, donors or where something is kept belong in staff-only fields;
+- a line of help, if your organization wrote one.
+
+Some kinds of field check what you type:
+
+- **Dates** are typed in a standard form so they sort and search correctly: `1923`, `1923-06`, `1923-06-14`, `1923/1925` for a range, `1923~` for "about 1923", `1923?` for "possibly 1923". If Oculus doesn't accept a date, it says why beside the field.
+- **Rights**: choose the statement that fits. A record can't be published without one.
+- **Controlled terms** (subjects, names, places): choose from your organization's list so the same thing is always spelled the same way.
+- **Links to other records**: choose the record; Oculus shows its title.
+- **Web links** must be complete addresses, starting `https://`.
+
+**Inherited values.** A record filed under another (an item in a file, a file in a series) shows the values it inherits from above, marked as inherited. You don't need to type them again; type a value only where this record differs.
+
+**Filing a unit.** "Filed under" is the unit this one sits in. A unit can only be filed under one of a higher level (an item under a file, not a file under an item).
+
+Oculus checks the fields as you go and when you save. A problem appears **beside the field it belongs to**, in words. "Not saved: fix the problems marked beside the fields" means nothing was saved; fix them and save again.
+
+### Saving
+
+- **Save changes** saves the record and keeps the old version in its history. Nothing is ever overwritten for good.
+- **Discard changes** throws away what you changed since the last save.
+- If you try to leave with unsaved changes, Oculus asks first ("Leave without saving?").
+- **If the record is published**, the button says **Save and update the public site**: the change is public as soon as you save. Read it once more first. (If your organization uses the approval step, your change is sent for approval instead; see part 2 of this guide.)
+
+**Two people, one record.** If someone else saved the record while you had it open, Oculus doesn't let your save overwrite theirs. It tells you the record was changed elsewhere and offers to load the latest version. Note what you were changing, reload, and make your change again. This is rare, and it means nobody's work is lost silently.
+
+**You can read but not edit?** "You can read this record. Your role doesn't include editing it" means exactly that. Ask a site manager if you think your role should.
+
+### ID numbers
+
+<!-- On main when this was written, a record's ID numbers were entered through fields of the kind "ID number" in its template; the screens for ID number types were under System settings (S-103a and S-103b were improving them on branches). -->
+
+Every record has an internal ID that never changes; you rarely need it. The numbers *you* use (an accession number, an object number, a call number, a barcode, a number from an old system) are **ID numbers**. A record can have several, each of a **type** your organization defined (a system manager sets the types up under System settings, ID number types).
+
+- In the record's form, an ID number field has two parts: choose the **type**, then type the **number**. A repeatable field has **Add another** for a second number.
+- A type may have a **format**: Oculus says beside the field if a number doesn't fit it. A type may be **unique**: Oculus says if another record already has that number.
+- A type is either public or for staff. A staff-only type's numbers never appear on the public site.
+- **Old numbers are kept.** A number a record used to have still finds it in search. Never reuse an old number for a different thing.
+
+### Templates
+
+A **template** decides which fields a kind of record has, which are required, and which the public may see. Staff who catalog don't change templates; a system manager does, under System settings, Templates. If a field you need is missing, or a field's help is unclear, ask them: adding a field is a setting, not a programming job.
+
+Two things about templates are worth knowing even if you never edit one:
+
+- A field marked **Staff only** in the template is never shown to the public. If a template changes a field from staff-only to public, Oculus asks the person making the change to confirm, because values already stored would become public.
+- A record can be published only if its template has a **Dublin Core mapping** (how its fields are named for the public site). If the editor says "its template has no Dublin Core mapping that fits it", the record can be published but no public site will show it until a system manager adds the mapping.
+
+### Deleting
+
+**Delete this record** is at the bottom of the editor, if your role allows it. Oculus asks you to confirm. A published record must be unpublished first. The record's history is kept even after it is deleted, so the change log still shows that it existed and who deleted it, but the record itself can't be opened again. If you are not sure, leave it as a draft instead.
+
+## Adding photos, scans and other files
+
+Files are kept on a record of the kind **digital file**. Usually that record says which object or archival unit it is a scan or recording of ("Scan of"). Open the record and find the **Files** section.
+
+### Uploading
+
+1. Choose **Add files** and pick one or more files from your computer. Each shows its progress under "Uploads".
+2. When an upload finishes, the file appears in the table "Files on this record" with its name, type, size, when it was added, and its virus scan.
+
+What happens to a file after you add it:
+
+- **Oculus works out the file's type by reading it**, not from its name. A file named `photo.jpg` that is really something else is listed as what it is.
+- **It is checked for viruses**, if your install has a scanner. Until the scan finishes, the file can't be downloaded or shown ("Download once the scan is done"). This usually takes seconds. A file found to be infected is **quarantined**: nobody can download or open it. Remove it, and tell your administrator where the file came from.
+- **A preview is made** for images, so you can look at a photo without downloading it.
+- **The original is kept exactly as you uploaded it.** Oculus never changes or recompresses your file.
+- **Its name is kept for staff, never shown to the public.** Published files are named by their ID.
+
+If an upload is refused, the message says why: the file is larger than the server takes, larger than the virus scanner accepts, your organization has used all its space for files, or someone else changed the record while you were uploading (reload and try again).
+
+### Looking at, downloading and removing files
+
+- **Preview** opens an image in the page. Very large images, and files that aren't plain images, say to download them instead.
+- **Download** saves the original to your computer.
+- **Remove** takes a file off the record, after asking. You can remove files you added yourself; removing someone else's needs a role that allows it. A removed file is not destroyed at once: a system manager clears removed files later, so a mistake can be put right if you say so quickly.
+
+**If the record is published,** a file you add is on the public site as soon as it passes its scan, and a file you remove is gone from it at once. Add the right file, to the right record.
+
+## If something goes wrong
+
+| What you see | What it means | What to do |
+|---|---|---|
+| "That email address and password don't match an account that can sign in here." | A wrong address or password, or the account is disabled. Oculus doesn't say which, on purpose. | Check for typing mistakes; use **Forgot your password?**; ask your administrator. |
+| "Too many wrong codes. Sign in again." | Several wrong codes in a row. | Sign in again and type the code your app shows *now*. Check the phone's clock is set automatically. |
+| "There is no such record, or it isn't one you can open." | The record was deleted, belongs to another site, or your role doesn't reach it. | Check the site selector. Ask a site manager. |
+| "Not saved: fix the problems marked beside the fields." | A field has a problem. | Scroll through the form; each problem is in words beside its field. |
+| A message that the record was changed elsewhere | Someone saved it while you had it open. | Reload, then make your change again. |
+| "Your role on this site doesn't include making records." | Your role lets you look, not create. | Ask a site manager. |
+| You were signed out and lost a change | Oculus wasn't used for the idle time. | Save often. Use **Stay signed in** when the warning appears. |

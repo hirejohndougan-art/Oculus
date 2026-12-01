@@ -89,6 +89,11 @@ const COVERED = [
   // newer than the seed (0143): its rows are written and upgraded by a test
   // of their own below.
   "0202_custom_roles_manage_people.sql",
+  // 0204 (T-069f; built as 0085) adds deed_templates.family_id and language,
+  // filled for templates already made. deed_templates is newer than the
+  // seed (0203): its rows are written and upgraded by a test of their own
+  // below.
+  "0204_deed_template_translations.sql",
   // 0251 (S-112, O2) adds stored_file_holds.decision_reason and the state
   // `closed`, and closes the holds of assets already deleted. That table is
   // newer than the seed (0144): its rows are written and upgraded by a test
@@ -601,6 +606,76 @@ describe("upgrading a database that holds data", () => {
     expect(result.applied).toContain("0202_custom_roles_manage_people.sql");
     expect(await rows()).toEqual(before);
     await db.execute(coordinator);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+  });
+
+  it("keeps deed templates through 0204, each a family of one in its current version's language", async () => {
+    const { db, url } = await migratedTo("0204");
+    const org = randomUUID();
+    const user = randomUUID();
+    const draft = randomUUID();
+    const retired = randomUUID();
+    const definition = (language: string) =>
+      JSON.stringify({ format: "oculus-deed-template", language, title: "A deed" });
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${user}::uuid, 'upgrader@example.test', 'Upgrader', ${PLACEHOLDER_HASH}, true, true)`);
+      // A draft at version 1 in English; a template approved at version 1,
+      // saved again in Spanish and then retired.
+      await q.execute(sql`
+        INSERT INTO public.deed_templates
+          (organization_id, id, status, current_version, approved_version, created_by)
+        VALUES (${org}::uuid, ${draft}::uuid, 'draft', 1, NULL, ${user}::uuid),
+               (${org}::uuid, ${retired}::uuid, 'retired', 2, 1, ${user}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.deed_template_versions
+          (organization_id, template_id, version, definition, saved_by)
+        VALUES (${org}::uuid, ${draft}::uuid, 1, ${definition("en")}::jsonb, ${user}::uuid),
+               (${org}::uuid, ${retired}::uuid, 1, ${definition("en")}::jsonb, ${user}::uuid),
+               (${org}::uuid, ${retired}::uuid, 2, ${definition("es")}::jsonb, ${user}::uuid)`);
+    });
+    const rows = () =>
+      db.rows<{ id: string; row: Record<string, unknown> }>(sql`
+        SELECT id::text AS id, to_jsonb(t) AS row FROM public.deed_templates t
+        WHERE organization_id = ${org}::uuid ORDER BY id`);
+    const before = await rows();
+    expect(before).toHaveLength(2);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0204_deed_template_translations.sql");
+    const after = await rows();
+    // Nothing else changed; each is its own family, in its current version's language.
+    expect(
+      after.map(({ id, row }) => {
+        const { family_id: family, language, ...rest } = row;
+        return { id, rest, family, language };
+      }),
+    ).toEqual(
+      before.map(({ id, row }) => ({
+        id,
+        rest: row,
+        family: id,
+        language: id === retired ? "es" : "en",
+      })),
+    );
+    // The change check is on again, firing always: the retired one stays as it is.
+    expect(
+      await db.rows(sql`SELECT tgenabled::text AS mode FROM pg_catalog.pg_trigger
+        WHERE tgname = 'deed_templates_check_change'`),
+    ).toEqual([{ mode: "A" }]);
+    await expect(
+      db.execute(sql`UPDATE public.deed_templates SET changed_at = now()
+        WHERE organization_id = ${org}::uuid AND id = ${retired}::uuid`),
+    ).rejects.toThrow();
     expect(
       await db.rows<{ name: string }>(sql`
         SELECT conname AS name FROM pg_catalog.pg_constraint c

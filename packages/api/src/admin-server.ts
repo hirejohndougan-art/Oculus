@@ -607,6 +607,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           log,
           slots: publicSlots,
           limiter: publicLimiter,
+          // The online deed of gift form (T-067c1, D-150), as system:deed-form.
+          deedForms: service,
           // A page, its stylesheet and its logo share one read of the look (S-113).
           lookCacheMs: lookCacheFromEnv(env),
           files: {
@@ -762,6 +764,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         log({ event: "service_error", operation: "sweepFiles", code: "partial" });
     } catch (error) {
       log({ event: "service_error", operation: "sweepFiles", ...redactedError(error) });
+    }
+    // Files sent with deed forms that ran out unsent (T-067c2c2, D-158).
+    try {
+      await service.expireDeedFormFiles();
+    } catch (error) {
+      log({ event: "service_error", operation: "expireDeedFormFiles", ...redactedError(error) });
     }
   };
   await sweep();

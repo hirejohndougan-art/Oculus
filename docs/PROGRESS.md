@@ -2,6 +2,36 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 00:25 CT — MT1 — train-MT1-8: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: The deed template and deed form chains' first ten: T-069c, T-069d, T-069e, T-069f, T-067b, T-067c1 (autopilot/T-067c), T-067c2a, T-067c2b, T-067c2c1 and T-067c2c2. They were built on a base holding the old, never-merged accession screens of autopilot/T-073 and old copies of T-066a/b/c, so a helper session carried each over as its own change only (branch port-deeds, one merge commit per branch); nothing of admin/src/intake/ or accessions-api.ts came in. Migrations renumbered: 0084 to 0203, 0085 to 0204 (in the upgrade test, with a new test), 0089 to 0205, 0097 to 0206. **0232 (MT2's site media, already on main) was edited:** it rewrites the file jobs' views and runs after 0206, so without the edit the purge could delete files donors send with a signed deed; its four lists now name deed_form_files and deed_form_file_events (noted in 0232 and D-158). Other fixes made in the port: `holdsSomewhere` counts custom roles' permissions (it read built-in roles by name); T-069e's diff would have undone T-069c's date-format fix, kept; `pageReply` allows 422 and 429; one incoming admin test's waits raised to 5 s (it timed out under load). At the merge with main the deed form's script headers moved into main's pageSecurityHeaders, and its counter and seal were renamed (DeedFormCounter, deedSeal) beside main's site forms'; the deed form's address (`/deed-of-gift/...`)  is not on main's list of reserved page addresses (for the review).
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-8 before the lock · tests_passing 7108 (floor 7108 → 7108) · npm audit clean · gated together with train-MT1-7 (see that entry)
+- Next: the next batch
+## 2026-12-01 00:25 CT — MT1 — train-MT1-7: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: T-047b1, T-047b2, S-103b, S-103c, S-118, U-013a, U-013b, U-011a, U-011b and U-012a (autopilot branches). Conflicts kept both sides: the Custom roles and Record types settings tabs, routes and end-to-end steps (T-041g1 and T-047b2).
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-7 before the lock · tests_passing 7108 (floor 6933 → 7108) · npm audit clean · train-MT1-7 and train-MT1-8 gated together, on main as of 23:50 CT (a helper session merged main into them: the deed form's routes beside MT2's public-site work)
+- Next: the next batch
+## 2026-12-01 07:00 CT — S7 — S-097b EAD import as a background job with progress
+- Result: built, not reviewed (risky: review first)
+- What changed: autopilot/S-097b (3cc0373f), based on autopilot/S-069b2. The import runs as a job after the request (`POST /api/ead-imports/jobs`, poll `GET …/jobs/:jobId`, `POST …/cancel`), still all or nothing; progress and stage in memory; one job per organization; the job cap is 25,000 units (a request's is 5,000).
+- Decisions: D-196 (new). S-121 (admin screen) and S-122 (past 25,000 units: batches, needs John's choice) filed.
+- Review: n/a (Stage 2b; the later review takes it first)
+- Gate: PASS · tests_passing from the gate run on the branch · baseline untouched
+- Next: the merge trains merge autopilot/S-069b2 and then autopilot/S-097b
+
+## 2026-12-01 00:15 CT — O1 — S-102 Setup: named roles' grants, one snapshot, checked again under locks
+- Result: built, not reviewed (risky: review first)
+- What changed: autopilot/S-102 (632efcd1). Setup refuses grants, memberships and settings of roles it wasn't told about (the writer's and reader's own pass when named); the check is one read-only snapshot, and setup locks every table and checks again as it writes; three tables must be plain before they are read; the desktop says "can't reach" only when it can't. `npm run setup` takes OCULUS_WRITER_ROLE and OCULUS_PUBLIC_READER_ROLE.
+- Decisions: D-205 (D-190's "Left for S-102" points to it)
+- Review: n/a (Stage 2b); own security check of the diff done (found and fixed: a member of the writer or reader role holds their rights and wasn't refused)
+- Gate: full gate on the branch with main merged in: PASS · tests_passing 6923 · baseline untouched
+- Next: merging is the trains' (both active). Follow-up S-141.
+
 ## 2026-12-01 00:01 CT — MT2 (merge train) — train-MT2-7: T-084a2a, T-084a2b1, S-108, S-113, T-077a, T-088d2
 - Result: merged, not reviewed (Stage 2b): Phase 4's follow-ups (the Site Design review's two fixes, the logo's description trail, the look's keeping and focus rings, the contrast pairs, the legal pages draft)
 - What changed: merged from autopilot/T-084a2a, T-084a2b1, S-108, S-113, T-077a and T-088d2. S-108's migration 0147 is now 0243.
@@ -10,6 +40,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md. T-088d2 is a draft held for John and his attorney, merged as a file only
 - Gate: PASS on the batch branch with main merged in · tests_passing 6,933 (floor was 6,920); under the lock main (MT1's EAD work, migrations 0195 and 0202) was merged in and the type check, Prettier, the fingerprints and the migration and setup tests passed · npm audit clean
 - Next: no Phase 4 branch is left built; MT2 waits for new ones as Stage 2b says
+
+## 2026-12-01 00:35 CT — S2 — T-088g2 Popups: shown once per visitor
+- Result: built, not reviewed (risky: a new cookie on the public sites; John approved it, with a notice)
+- What changed: autopilot/T-088g2 (4aa55bc2), on main. A popup's Close is a plain form post to `/site/popup/close` that sets the host-only cookie `__Host-oculus_popups` (the popups' record IDs, a year); the page leaves a closed popup out; the box says it will save one small cookie. No script, no migration.
+- Decisions: D-203 (D-177 notes it)
+- Review: n/a (Stage 2b)
+- Gate: PASS · full gate on the branch with main merged in, 6923 tests
+- Next: T-088c4b when T-058d is on main. For John: the starter privacy wording (T-088d2) must carry D-203's sentence about this cookie.
 
 ## 2026-12-01 00:05 CT — S2 — S-117 Public pages: the header styles plain and sidebar
 - Result: built, not reviewed

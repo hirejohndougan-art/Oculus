@@ -219,6 +219,7 @@ import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
 import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
@@ -2459,6 +2460,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     }),
     // Loans and condition checks (T-076a, D-191).
     ...loanApiRoutes({ service, log, signedIn }),
+    // Deed of gift templates (T-069d, D-145).
+    ...deedTemplateApiRoutes({ service, log, signedIn }),
     // A site's Public submissions (T-088h3a, D-173): staff-only.
     ...submissionsApiRoutes({ service, log, signedIn }),
     ...newsApiRoutes({ service, log, signedIn }),
@@ -2515,6 +2518,50 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(body.confirmPublished === undefined
               ? {}
               : { confirmPublished: body.confirmPublished }),
+          },
+        );
+        return answer(result, reply, (value) => {
+          if (precondition === "new") reply.status(201);
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    // Saving a record type (T-047b1, D-037): those who may change
+    // definitions, from the version the edit started from (`If-Match: "v<n>"`,
+    // or `If-None-Match: *` for a new key). A change of kind that strands
+    // records answers 409 `confirmation_required` until `confirm` names it.
+    {
+      method: "PUT",
+      path: "/api/record-types/:key",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["recordType", "confirm"], reply);
+        if (extra) return extra;
+        // As templates: a definition change wants a recent sign-in (S-060a).
+        recentSignIn(session);
+        const recordType = body.recordType;
+        const key = request.params.key;
+        if (typeof recordType !== "object" || recordType === null || Array.isArray(recordType)) {
+          throw new Refusal(400, "bad_body");
+        }
+        const named = (recordType as Record<string, unknown>).key;
+        if (named !== undefined && named !== key) {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [
+              issue(["recordType", "key"], "wrong_key", "The record type's key is the path's."),
+            ],
+          };
+        }
+        const result = await service.saveRecordType(
+          context,
+          { ...(recordType as Record<string, unknown>), key },
+          {
+            expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+            ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
           },
         );
         return answer(result, reply, (value) => {
@@ -2589,7 +2636,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(
           body,
-          ["identifierType", "confirm", "confirmPublished", "confirmDropped"],
+          [
+            "identifierType",
+            "confirm",
+            "confirmPublished",
+            "confirmPublishedCount",
+            "confirmDropped",
+          ],
           reply,
         );
         if (extra) return extra;
@@ -2622,6 +2675,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(body.confirmPublished === undefined
               ? {}
               : { confirmPublished: body.confirmPublished }),
+            // Past the list's limit, the count confirms instead (S-118, as S-039).
+            ...(body.confirmPublishedCount === undefined
+              ? {}
+              : { confirmPublishedCount: body.confirmPublishedCount }),
             ...(body.confirmDropped === undefined ? {} : { confirmDropped: body.confirmDropped }),
           },
         );

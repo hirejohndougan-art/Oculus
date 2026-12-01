@@ -28,6 +28,7 @@ import { setSessionEnding } from "./idle/unsaved";
 import { announceSignedOut } from "./idle/channel";
 import { ME_KEY } from "./frame/useMe";
 import type { Me } from "./types";
+import { DeedTemplateList, DeedTemplateScreen } from "./deeds/DeedTemplates";
 import { Frame } from "./frame/Frame";
 import { Home } from "./frame/Home";
 import {
@@ -69,6 +70,7 @@ import { DublinCoreScreen } from "./settings/DublinCoreEditor";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
 import { CustomRoleList, CustomRoleScreen } from "./settings/CustomRoles";
+import { RecordTypeList, RecordTypeScreen } from "./settings/RecordTypes";
 import { AcceptInvitation } from "./screens/AcceptInvitation";
 import { ResetComplete } from "./screens/ResetComplete";
 import { ResetRequest } from "./screens/ResetRequest";
@@ -204,6 +206,9 @@ export const ROUTES: RouteObject[] = [
           { path: "people/:userId", element: <Person /> },
           { path: "roles", element: <Roles /> },
           { path: "audit", element: <Audit /> },
+          // Deed of gift templates (T-069e).
+          { path: "deed-templates", element: <DeedTemplateList /> },
+          { path: "deed-templates/:id", element: <DeedTemplateScreen /> },
           {
             path: "settings",
             element: <SettingsLayout />,
@@ -222,6 +227,9 @@ export const ROUTES: RouteObject[] = [
               { path: "roles", element: <CustomRoleList /> },
               { path: "roles/:key", element: <CustomRoleScreen /> },
               { path: "new-role", element: <CustomRoleScreen isNew /> },
+              { path: "record-types", element: <RecordTypeList /> },
+              { path: "record-types/:key", element: <RecordTypeScreen /> },
+              { path: "new-record-type", element: <RecordTypeScreen isNew /> },
               { path: "sign-in", element: <SignInSettings /> },
               // The review step (S-085a).
               { path: "publishing", element: <PublishingSettings /> },

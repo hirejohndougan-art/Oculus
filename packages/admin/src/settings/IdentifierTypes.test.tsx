@@ -120,8 +120,14 @@ describe("the form model", () => {
       confirm: [{ code: "format_changed", key: "box" }],
       messages: ["m"],
       publishedRecords: 1,
+      // The records the server listed, kept for their links (S-103c).
+      publishedIds: ["r3"],
       dropped: ["r1", "r2"],
     });
+    // A later answer that lists none keeps the ones confirmed before.
+    expect(mergedConfirmation(mergedConfirmation(first, second), first).publishedIds).toEqual([
+      "r3",
+    ]);
     expect(numberingText(ACCESSION.type)).toBe("Year.000");
     expect(numberingText(BOX.type)).toBe("Typed in");
   });
@@ -425,6 +431,187 @@ describe("Settings › ID numbers", () => {
     expect(await screen.findByText(/Someone else changed this ID number type/)).toBeTruthy();
   });
 
+  it("confirms by the count when the server says there are too many records to list (S-118)", async () => {
+    let calls = 0;
+    const sent = server({
+      "PUT /api/identifier-types/accession_number": () => {
+        calls += 1;
+        if (calls === 1) {
+          return [
+            409,
+            {
+              error: "confirmation_required",
+              issues: [
+                { path: ["confirmPublishedCount"], code: "publishes_records", message: "x" },
+                {
+                  path: ["publishedRecordCount", 5200],
+                  code: "published_records_counted",
+                  message: "x",
+                },
+              ],
+            },
+          ];
+        }
+        return [200, { ...ACCESSION, tag: "f".repeat(32), publishedRecords: [] }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/identifier-types/accession_number");
+    await user.type(await screen.findByRole("textbox", { name: /^Name/ }), "s");
+    await user.click(screen.getByRole("button", { name: "Save ID number type" }));
+    expect(
+      await screen.findByText(
+        /This change shows at once on 5200 published records that carry numbers of this type\. That is too many to list one by one: saving confirms that number/,
+      ),
+    ).toBeTruthy();
+    // No list to show: nothing offers one, and nothing is read.
+    expect(screen.queryByRole("button", { name: "Show these records" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save with these changes" }));
+    await waitFor(() => {
+      expect(sent.filter((s) => s.method === "PUT").length).toBe(2);
+    });
+    const puts = sent
+      .filter((s) => s.method === "PUT")
+      .map((s) => s.body as Record<string, unknown>);
+    expect(puts[0]?.confirmPublishedCount).toBeUndefined();
+    expect(puts[1]?.confirmPublishedCount).toBe(5200);
+    // The count is what is confirmed, not a plain yes.
+    expect(puts[1]?.confirmPublished).toBeUndefined();
+    expect(sent.some((s) => s.path.startsWith("/api/records/"))).toBe(false);
+  });
+
+  it("lists the records a change touches as links, read only when asked for (S-103c)", async () => {
+    const R1 = "11111111-1111-4111-8111-111111111111";
+    const R2 = "22222222-2222-4222-8222-222222222222";
+    const R3 = "33333333-3333-4333-8333-333333333333";
+    const sent = server({
+      "PUT /api/identifier-types/accession_number": [
+        409,
+        {
+          error: "confirmation_required",
+          issues: [
+            { path: ["confirmPublished"], code: "publishes_records", message: "x" },
+            { path: ["publishedRecords", R1], code: "published_record_affected", message: "x" },
+            { path: ["publishedRecords", R2], code: "published_record_affected", message: "x" },
+            { path: ["droppedFromPublic", R3], code: "published_record_dropped", message: "x" },
+          ],
+        },
+      ],
+      [`GET /api/records/${R1}`]: [
+        200,
+        { record: { id: R1, title: "An invented <b>lantern</b>", siteId: SITE_1 }, version: 2 },
+      ],
+      [`GET /api/records/${R2}`]: [404, { error: "not_found" }],
+      [`GET /api/records/${R3}`]: [200, { record: { id: R3, title: "An invented ledger" } }],
+    });
+    const user = userEvent.setup();
+    const { container } = renderAt("/settings/identifier-types/accession_number");
+    await user.type(await screen.findByRole("textbox", { name: /^Name/ }), "s");
+    await user.click(screen.getByRole("button", { name: "Save ID number type" }));
+    const shows = await screen.findByRole("button", { name: "Show these records" });
+    // Nothing is read until asked for.
+    expect(sent.some((s) => s.path.startsWith("/api/records/"))).toBe(false);
+    await user.click(shows);
+    const link = await screen.findByRole("link", { name: "An invented <b>lantern</b>" });
+    expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/records/${R1}`);
+    expect(container.querySelector("b")).toBeNull();
+    expect(
+      await screen.findByText(
+        /A record that can't be opened now \(it may have been deleted or moved\)/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hide these records" })).toBeTruthy();
+    // The records a new format takes off, on their own button; one with no site is named, not linked.
+    await user.click(screen.getByRole("button", { name: "Show the records this takes off" }));
+    expect(await screen.findByText(/An invented ledger \(it belongs to no site\)/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "An invented ledger" })).toBeNull();
+    // Each record is asked for without a site, once.
+    const reads = sent.filter((s) => s.path.startsWith("/api/records/"));
+    expect(reads.map((s) => s.path).sort()).toEqual(
+      [R1, R2, R3].map((id) => `/api/records/${id}`).sort(),
+    );
+    expect(reads.every((s) => s.headers["x-oculus-site"] === undefined)).toBe(true);
+  });
+
+  it("keeps what was typed when a newer version arrives from an old cached list, and says so (S-103c)", async () => {
+    let lists = 0;
+    const NEWER = {
+      type: { ...BOX.type, label: "Box label, renamed elsewhere" },
+      tag: "e".repeat(32),
+    };
+    server({
+      "GET /api/identifier-types": () => [
+        200,
+        { identifierTypes: [ACCESSION, ++lists === 1 ? BOX : NEWER] },
+      ],
+    });
+    // The list's second read (the editor's, behind the cached list) waits until released.
+    const inner = globalThis.fetch as (input: string, init?: RequestInit) => Promise<Response>;
+    let asked = 0;
+    let release: (() => void) | undefined;
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+      if (input === "/api/identifier-types" && (init?.method ?? "GET") === "GET" && ++asked === 2) {
+        return new Promise<Response>((resolve) => {
+          release = () => {
+            resolve(inner(input, init));
+          };
+        });
+      }
+      return inner(input, init);
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/identifier-types");
+    await user.click(await screen.findByRole("link", { name: "Box label" }));
+    const name = await screen.findByRole<HTMLInputElement>("textbox", { name: /^Name/ });
+    expect(name.value).toBe("Box label");
+    await user.type(name, " for maps");
+    await waitFor(() => {
+      expect(release).toBeDefined();
+    });
+    release?.();
+    // The newer version is there, but the form and what was typed stay.
+    expect(
+      await screen.findByText(
+        /This ID number type was changed somewhere else since this page read it/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Name/ }).value).toBe(
+      "Box label for maps",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Load the latest version and discard my changes" }),
+    );
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Name/ }).value).toBe(
+        "Box label, renamed elsewhere",
+      );
+    });
+    expect(screen.queryByText(/was changed somewhere else/)).toBeNull();
+  });
+
+  it("takes a newer version at once when nothing has been typed", async () => {
+    let lists = 0;
+    const NEWER = {
+      type: { ...BOX.type, label: "Box label, renamed elsewhere" },
+      tag: "e".repeat(32),
+    };
+    server({
+      "GET /api/identifier-types": () => [
+        200,
+        { identifierTypes: [ACCESSION, ++lists === 1 ? BOX : NEWER] },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/identifier-types");
+    await user.click(await screen.findByRole("link", { name: "Box label" }));
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Name/ }).value).toBe(
+        "Box label, renamed elsewhere",
+      );
+    });
+    expect(screen.queryByText(/was changed somewhere else/)).toBeNull();
+  });
+
   it("shows the server's problems as text", async () => {
     server({
       "PUT /api/identifier-types/box": [
@@ -439,8 +626,14 @@ describe("Settings › ID numbers", () => {
     const { container } = renderAt("/settings/identifier-types/box");
     await user.type(await screen.findByRole("textbox", { name: /^Format/ }), "#{999}");
     await user.click(screen.getByRole("button", { name: "Save ID number type" }));
-    expect(await screen.findByText("A repeat <i>x</i>.")).toBeTruthy();
+    expect((await screen.findAllByText("A repeat <i>x</i>.")).length).toBeGreaterThan(0);
     expect(container.querySelector("i")).toBeNull();
+    // The field it names says so itself (S-103b).
+    const format = screen.getByRole("textbox", { name: /^Format/ });
+    expect(format.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByRole("textbox", { name: /^Name/ }).getAttribute("aria-invalid")).not.toBe(
+      "true",
+    );
   });
 
   it("a new type needs a valid key and is created with If-None-Match", async () => {
