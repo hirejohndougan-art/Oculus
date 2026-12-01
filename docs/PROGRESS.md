@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 23:45 CT — S1 — T-001b TypeScript 7 and Vite 8 (rechecked, still waiting) and S-078 locked sites' events out of the import list (built, not reviewed)
+- Result: T-001b: done as a decision note (the upgrade waits); S-078: built, not reviewed
+- What changed: branch autopilot/T-001b (3d4d2d3a): D-195 and a recheck line in ROADMAP (typescript-eslint 8.74.0 still peers `<6.1.0`, Vite 8.4.0 still needs MPL-2.0 `lightningcss`). Branch autopilot/S-078 (bb925e00; base train-MT2-6, because T-088j3 isn't on main yet): `listImportableEvents` and `readImportableEvent` offer only sites with no public access setting or `open`; a locked site's event answers 404 on import; D-178 amended.
+- Decisions: D-195 (new); D-178 amended
+- Review: none (Stage 2b)
+- Gate: not run in full for these two (the first full run hit the 25-minute limit of a slow runner; T-001b is Markdown only); S-078's api news tests (11), the db public-access tests, typecheck of all packages, lint and Prettier on the changed files pass
+- Next: the trains merge autopilot/T-001b and, after train-MT2-6, autopilot/S-078
+
 ## 2026-11-30 22:17 CT — MT2 (merge train) — train-MT2-4: T-082b, T-082c, T-087b, T-088a, T-088c1, T-088c2, T-088c3, T-088c4a, T-088e2, T-088e3
 - Result: merged, not reviewed (Stage 2b): ten more Phase 4 branches
 - What changed: merged from autopilot/T-082b, T-082c, T-087b, T-088a, T-088c1, T-088c2, T-088c3, T-088c4a, T-088e2 and T-088e3: field toggles on the public side and in the admin, the edit bar's edit mode, redirects from old links, search and sharing settings (storage, public host, admin) with the sitemap, and site media on the public host and in the Media tab. Migrations renumbered: 0104 to 0233, 0106 to 0234, 0110 to 0235.
