@@ -1791,16 +1791,6 @@ export interface BrowseEntry {
   /** Its public type and date, when its public output has them. */
   readonly type?: string;
   readonly date?: string;
-  /**
-   * Forms on the site's pages (T-088h2, D-173): the service's
-   * `receivePublicSubmission`; without it forms are left out of pages.
-   */
-  readonly forms?: {
-    readonly submit: RecordService["receivePublicSubmission"];
-    readonly seal?: SubmissionSeal;
-    /** Milliseconds now, for the seal and the counts (tests). */
-    readonly clock?: () => number;
-  };
 }
 
 /** How many records a browse page lists. */
@@ -1839,10 +1829,6 @@ export function browsePage(
     }),
   );
 }
-const forms = options.forms;
-const formClock = forms?.clock ?? Date.now;
-const seal = forms?.seal ?? new SubmissionSeal();
-const formCounts = new FormCounter(formClock);
 
 /** How many hits a search page lists. */
 export const SEARCH_PAGE_SIZE = 20;
@@ -2269,6 +2255,16 @@ export interface PublicPageOptions {
    * only.
    */
   readonly shownRecords?: (origin: string) => readonly string[] | null | undefined;
+  /**
+   * Forms on the site's pages (T-088h2, D-173): the service's
+   * `receivePublicSubmission`; without it forms are left out of pages.
+   */
+  readonly forms?: {
+    readonly submit: RecordService["receivePublicSubmission"];
+    readonly seal?: SubmissionSeal;
+    /** Milliseconds now, for the seal and the counts (tests). */
+    readonly clock?: () => number;
+  };
 }
 
 /**
@@ -2312,6 +2308,10 @@ export function publicPages(options: PublicPageOptions): {
     windowMs: logoLimits?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   });
   const fonts = options.fonts ?? loadPublicFonts();
+  const forms = options.forms;
+  const formClock = forms?.clock ?? Date.now;
+  const seal = forms?.seal ?? new SubmissionSeal();
+  const formCounts = new FormCounter(formClock);
   /** The clock the notice is shown by (T-088b); the rate limiter's too. */
   const now = (): number => (options.clock ?? Date.now)();
 

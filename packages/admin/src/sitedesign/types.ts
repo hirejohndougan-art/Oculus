@@ -344,6 +344,8 @@ export interface SitePages {
   readonly pages: readonly SitePage[];
   /** The site's global blocks (T-088f, D-172); left out when it has none. */
   readonly globals?: readonly GlobalBlock[];
+  /** The site's exhibits (T-088i1, core's site-pages.ts): kept as read until the Exhibits tab edits them. */
+  readonly exhibits?: readonly unknown[];
 }
 
 /** A named list of blocks, edited once and placed on many pages (T-088f, D-172). */
@@ -351,8 +353,6 @@ export interface GlobalBlock {
   readonly id: string;
   readonly name: string;
   readonly blocks: readonly PageBlock[];
-  /** The site's exhibits (T-088i1, core's site-pages.ts): kept as read until the Exhibits tab edits them. */
-  readonly exhibits?: readonly unknown[];
 }
 
 export const MAX_GLOBAL_BLOCKS = 50;
