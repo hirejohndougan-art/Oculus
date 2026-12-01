@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 05:50 UTC — S6 — T-074b2 and T-074b3 (built, not reviewed; both risky)
+- Result: built, not reviewed (Stage 2b): large progressive JPEGs at 1/4 and 1/2 (autopilot/T-074b2, d23d2b18) and IIIF regions of large JPEGs through a scaled decode (autopilot/T-074b3, 6e41cbcd); both based on autopilot/T-074b1, which the trains still hold. Merge in that order.
+- What changed: the thumbnail decoder reads a progressive file's AC scans at 1/4 and 1/2 (lowest terms kept, nonzero history for refinements, strict order and band checks, a work limit); regions of JPEGs too large to decode whole are cut from the scaled decode through the scale factor when asked for at half their size or less.
+- Decisions: none new (D-097 amended twice)
+- Review: none (Sprint Stage 2b); both marked risky for the later review: decoder code reading untrusted files, and a public route's output
+- Gate: full gate on autopilot/T-074b3 (contains T-074b2): 6141 tests pass, build and end-to-end pass; the audit step failed only on cross-spawn GHSA-ghv9-86vm-4v8m, published during the run and fixed on main by MT2 (ca005922)
+- Next: the trains merge T-074b1, T-074b2 and T-074b3 in that order
+
 ## 2026-12-01 00:12 CT — S1 — S-120 the lost-key reset checks that Oculus isn't running (built, not reviewed)
 - Result: built, not reviewed
 - What changed: branch autopilot/S-120 (670e0ba9; base main): `npm run desktop:two-step-reset` asks the launcher's lock (`probeLock`) first and refuses, changing nothing, while Oculus is running, starting or busy on this computer; a stale lock goes on. Two tests (starting; running, answering at its address) fail without the change; a third checks the stale lock. DESKTOP.md and D-129 say so.
