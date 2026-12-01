@@ -126,7 +126,8 @@ interface StoredState {
 }
 
 export interface JobStatus {
-  readonly kind: "verify" | "install" | "rollback";
+  /** `download`: a release fetched from GitHub, then checked as an upload is (T-106, D-207). */
+  readonly kind: "verify" | "download" | "install" | "rollback";
   readonly state: "running" | "failed" | "done";
   readonly step: string;
   readonly version?: string;
@@ -257,7 +258,8 @@ export async function releaseVersion(root: string): Promise<string | null> {
   return null;
 }
 
-async function migrationsOf(root: string): Promise<string[]> {
+/** The migration file names a release folder carries, sorted. */
+export async function migrationsOf(root: string): Promise<string[]> {
   try {
     const names = await readdir(join(root, "packages", "db", "migrations"));
     return migrationsIn(names.map((n) => `packages/db/migrations/${n}`));
@@ -268,6 +270,23 @@ async function migrationsOf(root: string): Promise<string[]> {
 
 function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/**
+ * The trusted update keys from `OCULUS_UPDATE_KEYS`, or `undefined` when it
+ * isn't set. Throws, naming the variable but never its value, when it is
+ * malformed.
+ */
+export function updateKeysFromEnv(
+  env: Readonly<Record<string, string | undefined>>,
+): readonly TrustedKey[] | undefined {
+  const text = env[UPDATE_KEYS_ENV]?.trim() ?? "";
+  if (text === "") return undefined;
+  try {
+    return parseTrustedKeys(text);
+  } catch {
+    throw new Error(`${UPDATE_KEYS_ENV} must list the update signing keys (ed25519:…).`);
+  }
 }
 
 /**
@@ -598,6 +617,8 @@ export class UpdateManager {
     for (const name of await readdir(this.path("uploads"))) {
       await rm(this.path("uploads", name), { force: true, recursive: true });
     }
+    // A download or check may have started while this waited (review).
+    this.assertIdle();
     const uploadId = randomBytes(16).toString("hex");
     const handle = await open(this.uploadFile(uploadId), "wx", 0o600);
     await handle.close();
@@ -685,8 +706,58 @@ export class UpdateManager {
     });
   }
 
+  /**
+   * Fetches a package with `download` (T-106, D-207: from GitHub), then
+   * checks it exactly as an uploaded one (`verifyInto`), as one background
+   * job. `version` is what the package must turn out to be: a package that
+   * says it is another version is refused and nothing is kept. The file is
+   * `downloads/github-<version>.part`; it is kept after a failed download so
+   * the next one can resume, and removed once it has been checked.
+   * (The file is in `downloads/`, not `uploads/`.)
+   */
+  startDownload(
+    version: unknown,
+    download: (file: string, step: (name: string) => void) => Promise<void>,
+  ): void {
+    this.assertIdle();
+    if (!isVersion(version)) {
+      throw new UpdateRefusal("invalid_version", 422, "Name the version to download.");
+    }
+    if (this.upload !== undefined) {
+      throw new UpdateRefusal("busy", 409, "A package is being uploaded. Finish or stop it first.");
+    }
+    this.startJob("download", version, async (step) => {
+      await mkdir(this.path("downloads"), { recursive: true, mode: 0o700 });
+      // Other versions' partial downloads are of no further use.
+      for (const name of await readdir(this.path("downloads"))) {
+        if (name !== `github-${version}.part`) {
+          await rm(this.path("downloads", name), { force: true, recursive: true });
+        }
+      }
+      const file = this.downloadFile(version);
+      step("downloading");
+      await download(file, step);
+      try {
+        await this.verifyInto(file, step, { expectVersion: version });
+      } finally {
+        await rm(file, { force: true });
+      }
+    });
+  }
+
+  /** Where a download from GitHub is written while it arrives. */
+  downloadFile(version: string): string {
+    // Its own folder, so a new upload (which clears `uploads/`) never throws
+    // away a download that can resume (review).
+    return this.path("downloads", `github-${version}.part`);
+  }
+
   /** Verifies a package file and unpacks it as the waiting release (also used by release-cli.ts). */
-  async verifyInto(file: string, step: (name: string) => void = () => undefined): Promise<string> {
+  async verifyInto(
+    file: string,
+    step: (name: string) => void = () => undefined,
+    options: { readonly expectVersion?: string } = {},
+  ): Promise<string> {
     const unlock = await this.lock();
     try {
       await this.removeLeftovers();
@@ -708,6 +779,13 @@ export class UpdateManager {
       const { manifest, keyId } = verified;
       try {
         step("placing");
+        if (options.expectVersion !== undefined && manifest.version !== options.expectVersion) {
+          throw new UpdateRefusal(
+            "wrong_version",
+            422,
+            `The downloaded package is version ${manifest.version}, not ${options.expectVersion}, so it was refused.`,
+          );
+        }
         const running = await releaseVersion(this.runningRoot);
         if (running !== null && compareVersions(manifest.version, running) <= 0) {
           throw new UpdateRefusal(
@@ -1078,7 +1156,11 @@ export class UpdateManager {
       try {
         await work(step);
         this.job = { ...base, state: "done", step: "done", endedAt: this.now() };
-        if (kind !== "verify" && this.restart === "exit" && this.requestRestart !== undefined) {
+        if (
+          (kind === "install" || kind === "rollback") &&
+          this.restart === "exit" &&
+          this.requestRestart !== undefined
+        ) {
           const restart = this.requestRestart;
           this.log("update_restarting", { kind });
           setTimeout(restart, 1500).unref();

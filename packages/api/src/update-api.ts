@@ -20,6 +20,17 @@
  * - `DELETE /api/system/update/pending`: removes the waiting update.
  * - `POST /api/system/update/install` `{ version }`: 202 (fresh entry).
  * - `POST /api/system/update/rollback` `{ version }`: 202 (fresh entry).
+ *
+ * Updates from GitHub (T-106, D-207), when a checker is set up:
+ * - the status's `github`: the last check (`update-github.ts` `CheckState`),
+ *   or `null` when checking is off or no update keys are set.
+ * - `POST /api/system/update/check`: checks now (at most once a minute).
+ * - `POST /api/system/update/download` `{ version }`: 202; the available
+ *   release is downloaded and checked as an upload is (poll the status).
+ * - `GET /api/system/update/notice`: `{ notice }`, the newer signed release
+ *   for this system manager, or `null`. Nobody else may read it.
+ * - `POST /api/system/update/notice/dismiss` `{ version }`: hides that
+ *   version's notice for this person.
  */
 import { issue } from "@oculus/core";
 import type { PeopleContext, RecordService, ServiceContext, ServiceResult } from "@oculus/service";
@@ -39,12 +50,15 @@ import {
   releaseVersion,
   type UpdateManager,
 } from "./update-manager.js";
+import type { UpdateChecker } from "./update-github.js";
 
 export interface UpdateApiOptions {
   /** `undefined` when updates aren't set up: the status says how, every change answers 503. */
   readonly manager: UpdateManager | undefined;
   /** The running code's root, for the version when not set up (default `RUNNING_ROOT`). */
   readonly runningRoot?: string;
+  /** Updates from GitHub (T-106); `undefined` when checking is off or no keys are set. */
+  readonly checker?: UpdateChecker;
 }
 
 interface Shared {
@@ -73,6 +87,8 @@ export function decodePart(text: unknown, max: number): Buffer {
 export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
   const manager = options.manager;
+  const checker = options.checker;
+  const github = async () => (checker === undefined ? null : await checker.state());
 
   function updateContext(request: OculusRequest, context: ServiceContext): PeopleContext {
     const token = request.cookies[OCULUS_COOKIES.session];
@@ -143,9 +159,69 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
             configured: false,
             runningVersion: await releaseVersion(options.runningRoot ?? RUNNING_ROOT),
             variables: [UPDATE_DIR_ENV, UPDATE_KEYS_ENV, UPDATE_RESTART_ENV, UPDATE_BACKUP_ENV],
+            github: await github(),
           };
         }
-        return answer(reply, () => manager.status());
+        return answer(reply, async () => ({ ...(await manager.status()), github: await github() }));
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/update/check",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const who = await allowed(request, reply, context, false);
+        if ("refusal" in who) return who.refusal;
+        const read = body(request, reply, []);
+        if ("refusal" in read) return read.refusal;
+        if (checker === undefined) throw new Refusal(503, "update_check_off");
+        return answer(reply, async () => ({ github: await checker.checkNow() }));
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/update/download",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const who = await allowed(request, reply, context, false);
+        if ("refusal" in who) return who.refusal;
+        const read = body(request, reply, ["version"]);
+        if ("refusal" in read) return read.refusal;
+        const m = configured();
+        if (checker === undefined) throw new Refusal(503, "update_check_off");
+        return answer(reply, async () => {
+          await checker.startDownload(m, read.value.version);
+          reply.status(202);
+          return { ...(await m.status()), github: await github() };
+        });
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/system/update/notice",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const who = await allowed(request, reply, context, false);
+        if ("refusal" in who) return who.refusal;
+        if (checker === undefined) return { notice: null };
+        return answer(reply, async () => {
+          const notice = await checker.notice(who.userId);
+          if (notice === null) return { notice: null };
+          const pending = manager === undefined ? null : (await manager.status()).pending;
+          return { notice: { ...notice, downloaded: pending?.version === notice.version } };
+        });
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/update/notice/dismiss",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const who = await allowed(request, reply, context, false);
+        if ("refusal" in who) return who.refusal;
+        const read = body(request, reply, ["version"]);
+        if ("refusal" in read) return read.refusal;
+        if (checker === undefined) throw new Refusal(503, "update_check_off");
+        return answer(reply, async () => {
+          await checker.dismiss(who.userId, read.value.version);
+          return { dismissed: true };
+        });
       }),
     },
     {

@@ -246,6 +246,24 @@ export function buildPackage(
     readonly key: string;
   },
 ): Buffer {
+  return buildRelease(files, options).zip;
+}
+
+/**
+ * The signed package and copies of its two control files (the manifest's
+ * exact bytes and its signature), which are published beside the package
+ * on GitHub so a server can check a release before downloading it (T-106,
+ * D-207).
+ */
+export function buildRelease(
+  files: readonly ZipInput[],
+  options: {
+    readonly version: string;
+    readonly builtAt: string;
+    readonly notes: string;
+    readonly key: string;
+  },
+): { readonly zip: Buffer; readonly manifest: Buffer; readonly signature: Buffer } {
   const privateKey = readSigningKey(options.key);
   const manifest: UpdateManifest = {
     format: PACKAGE_FORMAT,
@@ -257,11 +275,29 @@ export function buildPackage(
     files: files.map((f) => ({ path: f.name, size: f.data.length, sha256: sha256Hex(f.data) })),
   };
   const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 1) + "\n");
-  return writeZip([
+  const signature = signManifest(manifestBytes, privateKey);
+  const zip = writeZip([
     { name: MANIFEST_NAME, data: manifestBytes },
-    { name: SIGNATURE_NAME, data: signManifest(manifestBytes, privateKey) },
+    { name: SIGNATURE_NAME, data: signature },
     ...files,
   ]);
+  return { zip, manifest: manifestBytes, signature };
+}
+
+/**
+ * The two files published beside a package, in the package's folder and
+ * named for the version whatever the package is called, since servers look
+ * for exactly `oculus-<version>.update.json` and `.update.sig` (review).
+ */
+export function controlFileNames(
+  packageFile: string,
+  version: string,
+): { readonly manifest: string; readonly signature: string } {
+  const folder = dirname(packageFile);
+  return {
+    manifest: join(folder, `oculus-${version}.update.json`),
+    signature: join(folder, `oculus-${version}.update.sig`),
+  };
 }
 
 function flags(args: readonly string[]): { positional: string[]; named: Map<string, string> } {
@@ -334,16 +370,30 @@ export async function runReleaseCli(
         }
         const builtAt = new Date().toISOString();
         const files = await collectRelease(root, version, builtAt);
-        const zip = buildPackage(files, {
+        const release = buildRelease(files, {
           version,
           builtAt,
           notes: named.get("notes") ?? "",
           key: await readFile(at(keyFile), "utf8"),
         });
         const file = at(named.get("out") ?? `oculus-${version}.zip`);
-        await writeFile(file, zip, { flag: "wx" });
+        const control = controlFileNames(file, version);
+        // Nothing is written when any of the three is already there (review).
+        for (const path of [file, control.manifest, control.signature]) {
+          if ((await lstat(path).catch(() => undefined)) !== undefined) {
+            err(`${path} already exists; nothing was written.`);
+            return 1;
+          }
+        }
+        await writeFile(file, release.zip, { flag: "wx" });
+        await writeFile(control.manifest, release.manifest, { flag: "wx" });
+        await writeFile(control.signature, release.signature, { flag: "wx" });
         out(
-          `Wrote ${file}: Oculus ${version}, ${String(files.length)} files, ${String(zip.length)} bytes.`,
+          `Wrote ${file}: Oculus ${version}, ${String(files.length)} files, ${String(release.zip.length)} bytes.`,
+        );
+        // T-106 (D-207): servers read these two before downloading the package.
+        out(
+          `Wrote ${control.manifest} and ${control.signature}. Attach all three files to the GitHub release (docs/RELEASING.md).`,
         );
         return 0;
       }
