@@ -1,0 +1,642 @@
+/**
+ * Settings › Custom roles (T-041g1; T-041a, D-036, D-121): the organization's own
+ * roles, named sets of permissions a system manager makes, and an editor
+ * for one of them.
+ *
+ * Everything goes through T-041a's routes; the server decides who may
+ * (system managers only, with a recent sign-in, asked for here when the
+ * server wants one) and what needs confirming:
+ *
+ * - **Sensitive permissions** (publishing, donor details) added to a role,
+ *   or gained by people moved to another role, are named one by one
+ *   (`409 confirmation_required`, `needs_confirmation`), and the save is
+ *   sent again with exactly those confirmations only when the person says so.
+ * - **People affected:** changing what a role allows, or deleting one,
+ *   while people hold it lists who (`affects_people`), and is sent again
+ *   with their number as the server counted it. If the number changed
+ *   meanwhile, the server asks again and the panel shows the new list.
+ * - **Deleting** a role people hold moves each of them to a role chosen
+ *   here (a built-in role below site manager, or another of the
+ *   organization's roles), then deletes it.
+ *
+ * An edit made on an old copy is refused (`412`) and the editor offers the
+ * latest version instead of overwriting. Role text is shown as text by
+ * React, never as HTML; a key goes into an address only once it matches
+ * core's key rule.
+ */
+import { useState, type SubmitEvent } from "react";
+import { useNavigate, useOutletContext, useParams } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckboxButton, CheckboxField } from "react-aria-components";
+import { ApiError, api } from "../api";
+import { Button, Note, TextLink } from "../components/ui";
+import { Choice, ConfirmPanel, TextInput } from "../records/controls";
+import records from "../records/Records.module.css";
+import { useReauthenticated } from "../people/Reauth";
+import { PERMISSION_NAMES, ROLE_NAMES } from "../people/types";
+import { Problems, type SettingsContext } from "./Settings";
+import { issuesOf, type Issue } from "./templateForm";
+import styles from "./Settings.module.css";
+
+/**
+ * The permissions a custom role may hold, in core's order
+ * (`CUSTOM_ROLE_PERMISSIONS`; a test checks the two agree).
+ */
+export const ROLE_PERMISSIONS = [
+  "records.view",
+  "records.create",
+  "records.edit",
+  "records.delete",
+  "records.history",
+  "records.publish",
+  "media.attach",
+  "donors.view",
+  "donors.edit",
+  "site.settings",
+] as const;
+
+/** Adding these needs a confirmation (core's `SENSITIVE_PERMISSIONS`). */
+export const SENSITIVE = new Set<string>(["records.publish", "donors.view", "donors.edit"]);
+
+/** Built-in roles a deleted role's holders may be moved to (never site manager). */
+const MOVE_TO_BUILT_IN = ["cataloger", "reviewer", "read_only", "scanner", "donor_relations"];
+
+/** A custom role's key (core's `isCustomRoleKey`, less the built-in names checked by the server). */
+export const ROLE_KEY = /^[a-z][a-z_]{0,39}$/;
+
+/** A role as `GET /api/custom-roles` gives it. */
+export interface CustomRole {
+  readonly key: string;
+  readonly label: string;
+  readonly description?: string;
+  readonly permissions: readonly string[];
+  readonly version: number;
+  readonly grants: number;
+}
+
+/** Someone holding a role (`GET /api/custom-roles/:key/holders`). */
+interface Holder {
+  readonly assignmentId: string;
+  readonly displayName: string;
+  readonly siteId: string | null;
+}
+
+const rolesKey = (organizationId: string) => ["custom-roles", organizationId] as const;
+
+/** What the server asked to confirm, as this screen shows and answers it. */
+export interface RoleConfirmation {
+  /** Sensitive permissions, with the server's sentence for each. */
+  readonly permissions: readonly { readonly permission: string; readonly message: string }[];
+  /** The people affected, by name, and how many grants the server counted. */
+  readonly people: readonly string[];
+  readonly grants: number;
+}
+
+/** Reads a `409 confirmation_required`'s issues; undefined when it asks for nothing shown here. */
+export function roleConfirmationOf(issues: readonly Issue[]): RoleConfirmation | undefined {
+  const permissions = issues
+    .filter((i) => i.code === "needs_confirmation" && i.path[0] === "confirm")
+    .map((i) => ({ permission: String(i.path[1] ?? ""), message: i.message }))
+    .filter((p) => SENSITIVE.has(p.permission));
+  const holders = issues.filter((i) => i.code === "holder" && i.path[0] === "holders");
+  const asksPeople = issues.some((i) => i.code === "affects_people" || i.code === "role_in_use");
+  if (permissions.length === 0 && !asksPeople) return undefined;
+  return {
+    permissions,
+    // The server's own sentence names each person ("<name> holds this role.").
+    people: holders.map((h) => h.message),
+    grants: asksPeople ? holders.length : 0,
+  };
+}
+
+function permissionsText(permissions: readonly string[]): string {
+  return permissions.map((p) => PERMISSION_NAMES[p] ?? p).join(", ");
+}
+
+function useRoles(organizationId: string) {
+  return useQuery({
+    queryKey: rolesKey(organizationId),
+    queryFn: async () => (await api<{ roles: CustomRole[] }>("/api/custom-roles")).roles,
+    // A form starts from what it read: a background refetch would drop typed edits.
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Settings › Custom roles: the list. */
+export function CustomRoleList() {
+  const { me } = useOutletContext<SettingsContext>();
+  const list = useRoles(me.organizationId);
+  return (
+    <section className={records.panel} aria-labelledby="roles-list">
+      <div className={records.header}>
+        <div>
+          <h2 id="roles-list" className={records.sectionTitle}>
+            Custom roles of {me.organizationName}
+          </h2>
+          <p className={records.meta}>
+            Besides the built-in roles, an organization can have its own: a name and the permissions
+            it gives on a site. Site managers grant them like any other role.
+          </p>
+        </div>
+        <TextLink href="/settings/new-role">+ New custom role</TextLink>
+      </div>
+      {list.data === undefined ? (
+        list.error === null ? (
+          <p role="status">Loading…</p>
+        ) : (
+          <Problems error={list.error} />
+        )
+      ) : list.data.length === 0 ? (
+        <p className={records.meta}>This organization has no roles of its own yet.</p>
+      ) : (
+        <div className={records.tableWrap}>
+          <table className={records.table}>
+            <thead>
+              <tr>
+                <th scope="col">Role</th>
+                <th scope="col">Permissions</th>
+                <th scope="col">People</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.data.map((r) => (
+                <tr key={r.key}>
+                  <td>
+                    {ROLE_KEY.test(r.key) ? (
+                      <TextLink href={`/settings/roles/${r.key}`}>{r.label}</TextLink>
+                    ) : (
+                      r.label
+                    )}
+                    <div className={styles.muted}>{r.key}</div>
+                  </td>
+                  <td>{permissionsText(r.permissions)}</td>
+                  <td>{r.grants === 0 ? "Nobody" : String(r.grants)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Settings › Custom roles › one role (or a new one). */
+export function CustomRoleScreen(props: { readonly isNew?: boolean }) {
+  const { me } = useOutletContext<SettingsContext>();
+  const { key = "" } = useParams();
+  const known = props.isNew !== true && ROLE_KEY.test(key);
+  const list = useRoles(me.organizationId);
+  const [savedVersion, setSavedVersion] = useState<number>();
+  if (props.isNew === true) {
+    return <RoleForm key="new" organizationId={me.organizationId} others={list.data ?? []} />;
+  }
+  const stored = list.data?.find((r) => r.key === key);
+  if (!known || (list.data !== undefined && stored === undefined)) {
+    return (
+      <Note tone="amber">
+        There is no role with that key in {me.organizationName}.{" "}
+        <TextLink href="/settings/roles">Back to the custom roles</TextLink>
+      </Note>
+    );
+  }
+  if (stored === undefined || list.data === undefined) {
+    return list.error === null ? <p role="status">Loading…</p> : <Problems error={list.error} />;
+  }
+  return (
+    <>
+      <RoleForm
+        key={`${key}-${String(stored.version)}`}
+        organizationId={me.organizationId}
+        stored={stored}
+        others={list.data.filter((r) => r.key !== key)}
+        justSaved={savedVersion === stored.version}
+        onSaved={setSavedVersion}
+      />
+      <DeleteRole
+        key={`delete-${key}-${String(stored.version)}`}
+        organizationId={me.organizationId}
+        role={stored}
+        others={list.data.filter((r) => r.key !== key)}
+      />
+    </>
+  );
+}
+
+function Check(props: {
+  readonly label: string;
+  readonly isSelected: boolean;
+  readonly isDisabled?: boolean;
+  readonly onChange: (value: boolean) => void;
+}) {
+  return (
+    <CheckboxField
+      isSelected={props.isSelected}
+      isDisabled={props.isDisabled ?? false}
+      onChange={props.onChange}
+    >
+      <CheckboxButton className={styles.check}>
+        <span className={styles.box} aria-hidden="true" />
+        {props.label}
+      </CheckboxButton>
+    </CheckboxField>
+  );
+}
+
+/** What the confirmation panel lists. */
+function Asked(props: { readonly asked: RoleConfirmation; readonly verb: string }) {
+  const { asked } = props;
+  return (
+    <>
+      {asked.permissions.length === 0 ? null : (
+        <>
+          <p>This gives people more than before:</p>
+          <ul>
+            {asked.permissions.map((p) => (
+              <li key={p.permission}>
+                <strong>{PERMISSION_NAMES[p.permission] ?? p.permission}.</strong> {p.message}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {asked.grants === 0 ? null : (
+        <>
+          <p>
+            {asked.grants === 1 ? "1 grant" : `${String(asked.grants)} grants`} of this role{" "}
+            {props.verb}:
+          </p>
+          <ul>
+            {asked.people.map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function RoleForm(props: {
+  readonly organizationId: string;
+  readonly stored?: CustomRole;
+  readonly others: readonly CustomRole[];
+  readonly justSaved?: boolean;
+  readonly onSaved?: (version: number) => void;
+}) {
+  const { stored, organizationId } = props;
+  const navigate = useNavigate();
+  const queries = useQueryClient();
+  const [newKey, setNewKey] = useState("");
+  const [label, setLabel] = useState(stored?.label ?? "");
+  const [description, setDescription] = useState(stored?.description ?? "");
+  const [permissions, setPermissions] = useState<readonly string[]>(stored?.permissions ?? []);
+  const [asked, setAsked] = useState<RoleConfirmation>();
+  const [edited, setEdited] = useState(false);
+  const reauth = useReauthenticated("To save this role");
+  const key = stored?.key ?? newKey.trim();
+
+  const save = useMutation({
+    mutationFn: (confirmation: RoleConfirmation | undefined) =>
+      api<{ role: CustomRole }>(`/api/custom-roles/${key}`, {
+        method: "PUT",
+        body: {
+          role: {
+            key,
+            label: label.trim(),
+            ...(description.trim() === "" ? {} : { description: description.trim() }),
+            // Core's order, whatever order they were ticked in.
+            permissions: ROLE_PERMISSIONS.filter((p) => permissions.includes(p)),
+          },
+          ...(confirmation === undefined || confirmation.permissions.length === 0
+            ? {}
+            : { confirm: confirmation.permissions.map((p) => p.permission) }),
+          ...(confirmation === undefined || confirmation.grants === 0
+            ? {}
+            : { confirmHolders: confirmation.grants }),
+        },
+        ...(stored === undefined ? { ifNoneMatch: true } : { ifMatch: stored.version }),
+      }),
+    onSuccess: async (reply) => {
+      setAsked(undefined);
+      setEdited(false);
+      props.onSaved?.(reply.role.version);
+      await queries.invalidateQueries({ queryKey: rolesKey(organizationId) });
+      if (stored === undefined) await navigate(`/settings/roles/${reply.role.key}`);
+    },
+    onError: (error) => {
+      const next =
+        error instanceof ApiError && error.code === "confirmation_required"
+          ? roleConfirmationOf(issuesOf(error.body))
+          : undefined;
+      setAsked(next);
+    },
+  });
+
+  function change(apply: () => void) {
+    // While a save is on its way the form stays as sent.
+    if (save.isPending) return;
+    apply();
+    setEdited(true);
+    setAsked(undefined);
+    if (save.error !== null) save.reset();
+  }
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (!ROLE_KEY.test(key) || label.trim() === "" || permissions.length === 0) return;
+    void reauth
+      .run(async () => {
+        await save.mutateAsync(undefined);
+      })
+      .catch(() => undefined);
+  }
+
+  const error = save.error;
+  const conflict = error instanceof ApiError && error.status === 412;
+  const confirming = asked !== undefined;
+  const keyProblem =
+    stored === undefined && newKey !== "" && !ROLE_KEY.test(newKey.trim())
+      ? "Use 1 to 40 lower case letters and underscores, starting with a letter."
+      : stored === undefined && Object.hasOwn(ROLE_NAMES, newKey.trim())
+        ? "That is a built-in role's name."
+        : undefined;
+  const missing = label.trim() === "" || permissions.length === 0 || !ROLE_KEY.test(key);
+
+  return (
+    <form className={records.layout} onSubmit={submit} aria-label="Role">
+      <div className={records.panel}>
+        <div>
+          <h2 className={records.sectionTitle}>
+            {stored === undefined ? "New role" : label.trim() || stored.key}
+          </h2>
+          {stored === undefined ? null : (
+            <p className={records.meta}>
+              Key {stored.key} ·{" "}
+              {stored.grants === 0
+                ? "nobody holds it"
+                : `${String(stored.grants)} grant${stored.grants === 1 ? "" : "s"}`}
+            </p>
+          )}
+        </div>
+        <div className={records.grid}>
+          {stored === undefined ? (
+            <TextInput
+              label="Key"
+              value={newKey}
+              isReadOnly={save.isPending}
+              onChange={(v) => {
+                change(() => {
+                  setNewKey(v);
+                });
+              }}
+              isRequired
+              maxLength={40}
+              help="Grants and the change log name the role by this. It can't change later."
+              errors={keyProblem === undefined ? undefined : [keyProblem]}
+            />
+          ) : null}
+          <TextInput
+            label="Name"
+            value={label}
+            isReadOnly={save.isPending}
+            onChange={(v) => {
+              change(() => {
+                setLabel(v);
+              });
+            }}
+            isRequired
+            maxLength={100}
+            help="What staff see, such as Volunteer cataloger."
+          />
+          <TextInput
+            label="Description"
+            value={description}
+            isReadOnly={save.isPending}
+            onChange={(v) => {
+              change(() => {
+                setDescription(v);
+              });
+            }}
+            maxLength={500}
+            help="Optional. Who the role is for."
+          />
+        </div>
+        <fieldset className={records.fieldset}>
+          <legend className={records.legend}>Permissions on the site where it is granted</legend>
+          <div className={styles.checks}>
+            {ROLE_PERMISSIONS.map((p) => (
+              <Check
+                key={p}
+                label={`${PERMISSION_NAMES[p] ?? p}${SENSITIVE.has(p) ? " (asks to confirm)" : ""}`}
+                isSelected={permissions.includes(p)}
+                isDisabled={save.isPending}
+                onChange={(on) => {
+                  change(() => {
+                    setPermissions((now) => (on ? [...now, p] : now.filter((x) => x !== p)));
+                  });
+                }}
+              />
+            ))}
+          </div>
+          <p className={records.meta}>
+            Adding, editing, deleting, publishing and seeing old versions also need “See records”,
+            and editing donor details needs “See donor details”. A role can't manage people or
+            change system settings.
+          </p>
+        </fieldset>
+        <div aria-live="polite">
+          {props.justSaved === true && !edited ? <Note tone="green">Saved.</Note> : null}
+        </div>
+        {conflict ? (
+          <div role="alert">
+            <Note tone="amber">
+              Someone else changed this role while you were editing.{" "}
+              <Button
+                variant="link"
+                onPress={() => {
+                  void queries.invalidateQueries({ queryKey: rolesKey(organizationId) });
+                }}
+              >
+                Show the latest version
+              </Button>{" "}
+              (your changes here are dropped).
+            </Note>
+          </div>
+        ) : confirming ? null : (
+          <Problems error={error} />
+        )}
+        <div className={records.actions}>
+          <Button
+            type="submit"
+            isDisabled={save.isPending || confirming || missing || reauth.form !== null}
+          >
+            {stored === undefined ? "Make the role" : "Save"}
+          </Button>
+        </div>
+      </div>
+      <ConfirmPanel
+        isOpen={asked !== undefined}
+        title="Save this role?"
+        confirmLabel="Save it"
+        busy={save.isPending}
+        onCancel={() => {
+          setAsked(undefined);
+          save.reset();
+        }}
+        onConfirm={() => {
+          const sent = asked;
+          void reauth
+            .run(async () => {
+              await save.mutateAsync(sent);
+            })
+            .catch(() => undefined);
+        }}
+      >
+        {asked === undefined ? null : (
+          <Asked asked={asked} verb="change what their holders may do" />
+        )}
+      </ConfirmPanel>
+      {reauth.form}
+    </form>
+  );
+}
+
+function DeleteRole(props: {
+  readonly organizationId: string;
+  readonly role: CustomRole;
+  readonly others: readonly CustomRole[];
+}) {
+  const { role, organizationId } = props;
+  const navigate = useNavigate();
+  const queries = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [moveTo, setMoveTo] = useState("");
+  const [asked, setAsked] = useState<RoleConfirmation>();
+  const reauth = useReauthenticated("To delete this role");
+  const holders = useQuery({
+    queryKey: ["custom-role-holders", organizationId, role.key, role.version],
+    queryFn: async () =>
+      (await api<{ holders: Holder[] }>(`/api/custom-roles/${role.key}/holders`)).holders,
+    enabled: open && role.grants > 0,
+  });
+  const remove = useMutation({
+    mutationFn: (confirmation: RoleConfirmation | undefined) =>
+      api(`/api/custom-roles/${role.key}/delete`, {
+        method: "POST",
+        ifMatch: role.version,
+        body: {
+          ...(role.grants === 0 ? {} : { moveTo }),
+          ...(confirmation === undefined || confirmation.permissions.length === 0
+            ? {}
+            : { confirm: confirmation.permissions.map((p) => p.permission) }),
+          ...(confirmation === undefined || confirmation.grants === 0
+            ? {}
+            : { confirmHolders: confirmation.grants }),
+        },
+      }),
+    onSuccess: async () => {
+      setAsked(undefined);
+      setOpen(false);
+      await queries.invalidateQueries({ queryKey: rolesKey(organizationId) });
+      await navigate("/settings/roles", { replace: true });
+    },
+    onError: (error) => {
+      setAsked(
+        error instanceof ApiError && error.code === "confirmation_required"
+          ? roleConfirmationOf(issuesOf(error.body))
+          : undefined,
+      );
+    },
+  });
+  const targets = [
+    ...MOVE_TO_BUILT_IN.map((r) => ({ id: r, label: ROLE_NAMES[r] ?? r })),
+    ...props.others.filter((r) => ROLE_KEY.test(r.key)).map((r) => ({ id: r.key, label: r.label })),
+  ];
+  const needsTarget = role.grants > 0;
+  return (
+    <section className={records.panel} aria-labelledby="delete-role">
+      <h2 id="delete-role" className={records.sectionTitle}>
+        Delete this role
+      </h2>
+      {needsTarget ? (
+        <>
+          <p className={records.meta}>
+            People hold this role. Choose the role they get instead; each grant moves on the same
+            site, and the change log records it.
+          </p>
+          <Choice
+            label="Move its holders to"
+            value={moveTo}
+            placeholder="Choose a role"
+            options={targets}
+            isDisabled={remove.isPending}
+            onChange={(v) => {
+              setMoveTo(v);
+              setAsked(undefined);
+              if (remove.error !== null) remove.reset();
+            }}
+          />
+        </>
+      ) : (
+        <p className={records.meta}>Nobody holds this role.</p>
+      )}
+      {asked === undefined ? <Problems error={remove.error} /> : null}
+      <div className={records.actions}>
+        <Button
+          variant="secondary"
+          isDisabled={remove.isPending || open || (needsTarget && moveTo === "")}
+          onPress={() => {
+            setOpen(true);
+          }}
+        >
+          Delete the role
+        </Button>
+      </div>
+      <ConfirmPanel
+        isOpen={open}
+        danger
+        title={`Delete “${role.label}”?`}
+        confirmLabel="Delete it"
+        busy={remove.isPending}
+        onCancel={() => {
+          setOpen(false);
+          setAsked(undefined);
+          remove.reset();
+        }}
+        onConfirm={() => {
+          const sent = asked;
+          void reauth
+            .run(async () => {
+              await remove.mutateAsync(sent);
+            })
+            .catch(() => undefined);
+        }}
+      >
+        {asked !== undefined ? (
+          <Asked
+            asked={asked}
+            verb={`move to ${targets.find((t) => t.id === moveTo)?.label ?? moveTo}`}
+          />
+        ) : needsTarget ? (
+          <>
+            <p>
+              Its holders move to {targets.find((t) => t.id === moveTo)?.label ?? moveTo}, then the
+              role is deleted. This can't be undone.
+            </p>
+            {holders.data === undefined ? null : (
+              <ul>
+                {holders.data.map((h) => (
+                  <li key={h.assignmentId}>{h.displayName}</li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : (
+          <p>The role is deleted. This can't be undone.</p>
+        )}
+      </ConfirmPanel>
+      {reauth.form}
+    </section>
+  );
+}

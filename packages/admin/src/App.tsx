@@ -56,6 +56,7 @@ import { PublishingSettings } from "./settings/Publishing";
 import { DublinCoreScreen } from "./settings/DublinCoreEditor";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
+import { CustomRoleList, CustomRoleScreen } from "./settings/CustomRoles";
 import { AcceptInvitation } from "./screens/AcceptInvitation";
 import { ResetComplete } from "./screens/ResetComplete";
 import { ResetRequest } from "./screens/ResetRequest";
@@ -188,6 +189,10 @@ export const ROUTES: RouteObject[] = [
               { path: "identifier-types", element: <IdentifierTypeList /> },
               { path: "identifier-types/:key", element: <IdentifierTypeScreen /> },
               { path: "new-identifier-type", element: <IdentifierTypeScreen isNew /> },
+              // The organization's own roles (T-041g1).
+              { path: "roles", element: <CustomRoleList /> },
+              { path: "roles/:key", element: <CustomRoleScreen /> },
+              { path: "new-role", element: <CustomRoleScreen isNew /> },
               { path: "sign-in", element: <SignInSettings /> },
               // The review step (S-085a).
               { path: "publishing", element: <PublishingSettings /> },

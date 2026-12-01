@@ -10,6 +10,7 @@
  *   (TemplateEditor.tsx).
  * - **ID numbers:** the session organization's identifier types
  *   (IdentifierTypes.tsx, T-047a).
+ * - **Custom roles:** the session organization's own roles (CustomRoles.tsx, T-041g1).
  * - **Sign-in rules:** how long a session may sit unused and how long it
  *   lasts at most (`/api/system-settings`, with the version it started from).
  * - **Virus scanning:** whether uploads are scanned, and scanning every
@@ -147,6 +148,11 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/identifier-types">
               ID numbers
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/roles">
+              Custom roles
             </NavLink>
           </li>
           <li>
