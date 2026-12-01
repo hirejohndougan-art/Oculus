@@ -1,5 +1,5 @@
 -- A site's own media (T-088e1, D-171): images for its pages, such as
--- banners, kept apart from the catalog's files. Numbered 0107, reserved in
+-- banners, kept apart from the catalog's files. Numbered 0162, reserved in
 -- docs/SPRINT.md.
 --
 -- Like the logo (0081, D-138), each is the organization's content-addressed

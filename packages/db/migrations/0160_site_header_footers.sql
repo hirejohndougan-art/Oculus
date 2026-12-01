@@ -1,4 +1,4 @@
--- A site's header and footer, live (T-084f1, D-161). Numbered 0102, reserved
+-- A site's header and footer, live (T-084f1, D-161). Numbered 0160, reserved
 -- in docs/SPRINT.md.
 --
 -- site_header_footers: one row per site whose header and footer were ever
@@ -6,9 +6,9 @@
 -- validateSiteHeaderFooter accepts it (checked whole by the service before
 -- it writes, and again when read), a version every change raises by 1, who
 -- changed it and when. Never deleted. The draft is the `header_footer` part
--- of site_design_drafts (0087).
+-- of site_design_drafts (0156).
 --
--- public_site_look (0086, 0101) gains `headerFooter`, the live document as
+-- public_site_look (0150, 0159) gains `headerFooter`, the live document as
 -- stored, and its `publicRecords` now also covers the records the header
 -- and footer link to; the public pages draw them (T-084f2).
 --

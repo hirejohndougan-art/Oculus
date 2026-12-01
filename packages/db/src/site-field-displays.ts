@@ -1,6 +1,6 @@
 /**
  * Which fields a site's public pages leave out, live (T-082a, D-164;
- * migration 0103). Reads return the stored JSON as it is; the service
+ * migration 0161). Reads return the stored JSON as it is; the service
  * checks it with core (`validateSiteFieldDisplay`) before writing and again
  * when reading. The draft is site-designs.ts's (part `page_templates`).
  * Nothing here decides who may do what.
@@ -18,7 +18,7 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0103's table (D-067 allow-list, roles.ts). */
+/** The writer's grants on 0161's table (D-067 allow-list, roles.ts). */
 export const SITE_FIELD_DISPLAY_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Made at the first publish, then changed; never deleted.

@@ -131,7 +131,6 @@ import {
   type PageReply,
   type SafeHtml,
 } from "./pages.js";
-import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import { editorBar, landingPath, type EditorPasses } from "./editor-bar.js";
 import {
   clientKey,

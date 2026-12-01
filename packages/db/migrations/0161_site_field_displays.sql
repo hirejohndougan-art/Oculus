@@ -1,12 +1,12 @@
 -- Which fields a site's public pages leave out (T-082a, D-164, D-026).
--- Numbered 0103, reserved in docs/SPRINT.md.
+-- Numbered 0161, reserved in docs/SPRINT.md.
 --
 -- site_field_displays: one row per site whose field toggles were ever
 -- published: `{ hidden: { <template key>: [<field key>, ...] } }` as core's
 -- validateSiteFieldDisplay accepts it (checked whole by the service before
 -- it writes, and again when read), a version every change raises by 1, who
 -- changed it and when. Never deleted (hiding nothing is `{ "hidden": {} }`).
--- The draft is the `page_templates` part of site_design_drafts (0087).
+-- The draft is the `page_templates` part of site_design_drafts (0156).
 --
 -- public_site_hidden_fields(org, site, template) is what the public output
 -- reads (T-082b): the field keys the live document hides for records of
