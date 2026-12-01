@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 12:15 CT — O3 — T-104a, T-104b, T-105a, T-105b built, not reviewed (risky)
+- Result: built, not reviewed (merging next, as one stack, Stage 2b's train steps)
+- What changed: emailed two-step codes and the organization's methods rule (T-104a: migration 0264, db and core; T-104b: routes and the mail message); the desktop version without a required second step (T-105a: migration 0265, the owner-only mark; T-105b: launcher, `desktop:database`, `/api/sign-in/desktop`, `npm run db:require-two-step`, docs). T-104c (screens and docs) and T-104d (moving from email to an authenticator) are still `[ ]`.
+- Decisions: D-215 (amends D-052, D-077), D-216 (amends D-052, D-077, D-088)
+- Review: own security check of the diff, and one independent subagent review: high finding fixed (an email-using system manager's reset could be passed by the writer role to take over an authenticator user), lock-order and minor findings fixed; filed S-154 (needs John).
+- Gate: run on the stack before merging (next entry)
+- **For John:** S-154; and emailed codes are weaker than an authenticator (the admin guide's "Two-step methods" says why).
+- Next: O3 merges the stack.
+
 ## 2026-12-01 11:58 CT — O7 — S-150 merged, not reviewed (risky; Stage 2b's steps, own merge)
 - Result: merged, not reviewed
 - What changed: the publisher's public update keys ship in `packages/api/update-keys.txt` (no keys yet: John pastes his main and backup public keys there, docs/RELEASING.md "Once"), read when `OCULUS_UPDATE_KEYS` is unset; the variable wins and `none` trusts nothing; private-key shapes and malformed lines refused; `pack` refuses a release whose shipped file doesn't list its signing key (or is empty, unless `--shipped-keys none`). autopilot/S-150 fast-forwarded into main under the lock; main had gained code (T-110a, S-128) since the branch's gate, so typecheck and Prettier ran on the merge (step 4).
