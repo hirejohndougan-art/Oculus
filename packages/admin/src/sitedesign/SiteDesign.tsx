@@ -56,7 +56,6 @@ import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
-import { issuesOf } from "../settings/templateForm";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
@@ -446,7 +445,12 @@ function isConflict(error: unknown): boolean {
  * person's version (the house pattern, System settings); everything else
  * is `Problems`'s wording.
  */
-function SaveProblems(props: { readonly error: unknown; readonly onReload: () => void }) {
+function SaveProblems(props: {
+  readonly error: unknown;
+  /** Reads the other person's version; rejects when it can't be read. */
+  readonly onReload: () => Promise<void>;
+}) {
+  const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
   if (!isConflict(props.error)) return <Problems error={props.error} />;
   return (
     <div role="alert">
@@ -454,18 +458,42 @@ function SaveProblems(props: { readonly error: unknown; readonly onReload: () =>
         Someone else changed this while you had it open, so your change wasn&apos;t saved. Load
         their version, then make your change again.
       </Note>
-      <Button variant="secondary" onPress={props.onReload}>
+      {state === "failed" ? (
+        <Note tone="amber">
+          Their version couldn&apos;t be loaded. Check your connection and try again.
+        </Note>
+      ) : null}
+      <Button
+        variant="secondary"
+        isDisabled={state === "loading"}
+        onPress={() => {
+          setState("loading");
+          props.onReload().catch(() => {
+            // Still here (the refusal stands): say so, with the button to try again.
+            setState("failed");
+          });
+        }}
+      >
         Load their version
       </Button>
     </div>
   );
 }
 
+/** What "Load their version" says once it has (focus comes to it: its button is gone). */
+const LOADED = "Their version is loaded. Make your change again.";
+
 /** A message focus moves to after the control that was pressed has gone (WCAG 2.4.3). */
 function Status(props: { readonly children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    ref.current?.focus();
+    // Only when focus has nowhere to be (the pressed control went with the
+    // change): someone already typing elsewhere keeps their place, and the
+    // message is still announced (role status).
+    const active = document.activeElement;
+    if (active === null || active === document.body || !active.isConnected) {
+      ref.current?.focus();
+    }
   }, []);
   return (
     <div ref={ref} tabIndex={-1} role="status" className={styles.status}>
@@ -512,6 +540,7 @@ function ThemesTab(props: {
   const queries = useQueryClient();
   const save = useSaveTheme(props.siteId, props.draft);
   const [chosen, setChosen] = useState<string>();
+  const [loaded, setLoaded] = useState(0);
   if (themes.data === undefined) {
     return themes.error === null ? (
       <p role="status">Loading…</p>
@@ -577,13 +606,27 @@ function ThemesTab(props: {
         {props.current?.unreadableAdjustments === true ? <Unreadable /> : null}
         <SaveProblems
           error={save.error}
-          onReload={() => {
-            save.reset();
+          onReload={async () => {
             // The draft the save is checked against (T-084b), and the live settings under it.
-            void queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
-            void queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
+            await Promise.all([
+              queries.refetchQueries(
+                { queryKey: designDraftKey(props.siteId) },
+                { throwOnError: true },
+              ),
+              queries.refetchQueries(
+                { queryKey: siteThemeKey(props.siteId) },
+                { throwOnError: true },
+              ),
+            ]);
+            save.reset();
+            setLoaded((n) => n + 1);
           }}
         />
+        {loaded > 0 && save.isIdle ? (
+          <Status key={`loaded-${String(loaded)}`}>
+            <Note tone="blue">{LOADED}</Note>
+          </Status>
+        ) : null}
         {save.isSuccess && chosen !== undefined ? (
           // Focus comes here: the button that was pressed is gone.
           <Status key={save.data.settings.version}>
@@ -649,6 +692,9 @@ function ThemeSettingsTab(props: {
   // shown (and focused) here, since the form below starts again from every
   // new version (its own saves and anyone else's).
   const [savedVersion, setSavedVersion] = useState<number>();
+  // "Load their version" answered: said here too, for the same reason.
+  const [loaded, setLoaded] = useState(0);
+  const queries = useQueryClient();
   if (props.current === null) {
     return (
       <Note tone="blue">
@@ -667,8 +713,30 @@ function ThemeSettingsTab(props: {
         siteId={props.siteId}
         current={current}
         draft={props.draft}
-        onSaved={setSavedVersion}
+        onSaved={(version) => {
+          setSavedVersion(version);
+          setLoaded(0);
+        }}
+        onReload={async () => {
+          // The draft the save is checked against (T-084b), and the live settings under it.
+          await Promise.all([
+            queries.refetchQueries(
+              { queryKey: designDraftKey(props.siteId) },
+              { throwOnError: true },
+            ),
+            queries.refetchQueries(
+              { queryKey: siteThemeKey(props.siteId) },
+              { throwOnError: true },
+            ),
+          ]);
+          setLoaded((n) => n + 1);
+        }}
       />
+      {loaded > 0 ? (
+        <Status key={`loaded-${String(loaded)}`}>
+          <Note tone="blue">{LOADED}</Note>
+        </Status>
+      ) : null}
       {savedVersion === current.version ? (
         <Status key={`saved-${String(savedVersion)}`}>
           <Note tone="green">Colours and fonts saved.</Note>
@@ -715,11 +783,13 @@ function ColoursAndFonts(props: {
   readonly draft: SiteThemeView | null;
   /** The version a save made; `undefined` when a new try starts (its message goes). */
   readonly onSaved: (version: number | undefined) => void;
+  /** Reads the other person's version (the form then starts again from it). */
+  readonly onReload: () => Promise<void>;
 }) {
   const { current } = props;
-  const queries = useQueryClient();
   // The theme's own values (what an empty field gives), not the site's.
-  const base = useThemes().data?.find((t) => t.theme.key === current.themeKey)?.theme;
+  const themes = useThemes();
+  const base = themes.data?.find((t) => t.theme.key === current.themeKey)?.theme;
   const form = useRef<HTMLFormElement>(null);
   // Malformed colours are marked once Save has been tried, not at the first key.
   const [tried, setTried] = useState(0);
@@ -797,7 +867,14 @@ function ColoursAndFonts(props: {
         letters a to f, for example #1d4f73. Saving checks that text stays readable on its
         background.
       </p>
-      <fieldset className={records.fieldset}>
+      {themes.error === null ? null : (
+        <Note tone="amber">
+          The theme&apos;s own colours and fonts couldn&apos;t be loaded, so they aren&apos;t shown
+          beside the fields. You can still change and save the site&apos;s.
+        </Note>
+      )}
+      {/* Nothing is typed into a save on its way: the form starts again from its answer. */}
+      <fieldset className={records.fieldset} disabled={save.isPending}>
         <legend className={records.legend}>Colours</legend>
         <div className={styles.colorGrid}>
           {COLOR_ROLES.map((role) => (
@@ -806,7 +883,13 @@ function ColoursAndFonts(props: {
                 color={
                   isColor(colors[role])
                     ? colors[role]
-                    : (base?.colors[role] ?? current.effective.colors[role])
+                    : // An empty field gives the theme's colour. Without the
+                      // themes list, the settings' own answer is the theme's
+                      // only where the site has changed nothing.
+                      (base?.colors[role] ??
+                      (current.adjustments.colors?.[role] === undefined
+                        ? current.effective.colors[role]
+                        : ""))
                 }
               />
               <TextInput
@@ -830,7 +913,7 @@ function ColoursAndFonts(props: {
           ))}
         </div>
       </fieldset>
-      <fieldset className={records.fieldset}>
+      <fieldset className={records.fieldset} disabled={save.isPending}>
         <legend className={records.legend}>Fonts</legend>
         <div className={records.grid}>
           {FONT_USES.map((use) => (
@@ -865,11 +948,10 @@ function ColoursAndFonts(props: {
       ) : (
         <SaveProblems
           error={save.error}
-          onReload={() => {
+          onReload={async () => {
+            await props.onReload();
+            // The same version again (nothing to start from afresh): the refusal goes.
             save.reset();
-            // The draft the save is checked against (T-084b), and the live settings under it.
-            void queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
-            void queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
           }}
         />
       )}
@@ -1033,6 +1115,9 @@ function logoFailure(error: unknown): string | undefined {
   }
 }
 
+/** How often a logo waiting for its scan is read again. */
+const SCAN_CHECK_MS = 15_000;
+
 /** Scan results the server sends a logo's image for (as it does files, D-113). */
 const SHOWN_SCANS = ["clean", "not_scanned", "not_yet_scanned", "too_large_to_scan"];
 
@@ -1051,7 +1136,20 @@ function Logo(props: { readonly siteId: string }) {
         throw error;
       }
     },
+    // A logo waiting for its virus scan is asked about again until it is shown or refused.
+    refetchInterval: (query) => {
+      const scan = query.state.data?.scan;
+      return scan !== undefined && scan !== "infected" && !SHOWN_SCANS.includes(scan)
+        ? SCAN_CHECK_MS
+        : false;
+    },
   });
+  // Where focus goes back to when the description form is cancelled.
+  const actions = useRef<HTMLDivElement>(null);
+  const [cancelled, setCancelled] = useState(0);
+  useEffect(() => {
+    if (cancelled > 0) actions.current?.focus();
+  }, [cancelled]);
   const [file, setFile] = useState<File>();
   const [description, setDescription] = useState("");
   const [newDescription, setNewDescription] = useState<string>();
@@ -1164,10 +1262,17 @@ function Logo(props: { readonly siteId: string }) {
               }}
               onNo={() => {
                 setConfirming(false);
+                setCancelled((n) => n + 1);
               }}
             />
           ) : newDescription === undefined ? (
-            <div className={settings.row}>
+            <div
+              ref={actions}
+              tabIndex={-1}
+              role="group"
+              aria-label="The site's logo"
+              className={settings.row}
+            >
               <p className={records.meta}>Description: {current.description}</p>
               <Button
                 variant="secondary"
@@ -1215,6 +1320,7 @@ function Logo(props: { readonly siteId: string }) {
                 variant="secondary"
                 onPress={() => {
                   setNewDescription(undefined);
+                  setCancelled((n) => n + 1);
                 }}
               >
                 Cancel
@@ -1255,11 +1361,12 @@ function Logo(props: { readonly siteId: string }) {
       {isConflict(describe.error) || isConflict(remove.error) ? (
         <SaveProblems
           error={describe.error ?? remove.error}
-          onReload={() => {
+          onReload={async () => {
+            await queries.refetchQueries({ queryKey: logoKey(siteId) }, { throwOnError: true });
             start();
             setNewDescription(undefined);
             setConfirming(false);
-            void queries.invalidateQueries({ queryKey: logoKey(siteId) });
+            setDone(LOADED);
           }}
         />
       ) : logoFailure(upload.error) !== undefined ? (
