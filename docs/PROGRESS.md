@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 05:02 CT — MT1 — merge train MT1 stops; Stage 3 starts
+- Result: Stage 2b finished. MT1 merged 120 items in 14 batches (train-MT1-1 to train-MT1-14), every batch through the full gate before the lock; none held back.
+- What changed: SPRINT.md's Status line now says Stage 3 (review later). Carried over by hand (built on bases that no longer matched main): S-074, S-075, S-086b2b, T-066b, the deed template and deed form chains (T-069c to T-069f, T-067b to T-067f4b, T-058d), S-097c, S-097b and T-089; their notes are in REVIEW-LATER.md. Tasks filed on merged branches and dropped by the roadmap merges were put back (S-116, S-102, S-121, S-122).
+- Decisions: none of its own; reserved migrations 0200 to 0209 (0200 to 0208 used) and 0263 (T-106b).
+- Review: none (Stage 2b); REVIEW-LATER.md lists every merged item for Stage 3.
+- Gate: last run PASS on train-MT1-14 · tests_passing 7554 · npm audit clean (cross-spawn 7.1.2 taken on 2026-11-30 for a critical advisory; two days old when taken).
+- **For John:** (1) migrations merged out of number order: 0200 to 0208 (MT1) sort below MT2's 0230 to 0243, so a database already migrated past 0232 would refuse them (`out_of_order`); nothing is deployed, but this must be settled before anything is; (2) MT2's 0232 (site media) was edited after it reached main, so the file purge keeps donors' deed-form files and removed EAD originals' logs (noted in 0232, D-158 and D-142); (3) S-090 (the paper deed form's other scripts) was claimed by S5 but never marked built; its branch is stale; (4) T-089's Spanish deed-form wording is merged but unused until you approve it; S-097b, U-004 and T-089 carry follow-ups needing your choice (S-122, S-139).
+- Next: Stage 3, risky and security-sensitive items in REVIEW-LATER.md first.
 ## 2026-12-01 05:01 CT — MT1 — train-MT1-14: 3 built branches merged, not reviewed (Stage 2b)
 - Result: merged, not reviewed
 - What changed: T-106a, T-106b and T-106c (updates from GitHub, a notice for system managers and automatic updates; autopilot branches, in order). T-106b's migration renumbered 0253 to 0263: main had reached 0262 (T-107) before it merged. Catalog fingerprints regenerated.

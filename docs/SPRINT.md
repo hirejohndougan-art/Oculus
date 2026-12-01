@@ -4,7 +4,7 @@ John's instructions (2026-11-25 18:01 CT): from Monday 2026-11-30, 2:00 AM Centr
 
 While this file says the sprint is in force, its rules **override** AUTOPILOT.md where they differ (one task per run, deps all `[x]`, merging after each task). All of AUTOPILOT.md's "Rules that never change" still apply: never force-push or rewrite `main`, never weaken the gate, no secrets or private data (the repo is public), no copyleft code, no code from John's private repos, never touch a live site or server, never deploy, never decide a `(needs John)` item.
 
-**Status: IN FORCE. Stage 2b (merge train), started 2026-11-30 17:16 CT (John).** Stage 2's per-task reviews are paused; see the next section, which overrides Stage 2 and "The merge lock" wherever they differ.
+**Status: Stage 3 (review later), started 2026-12-01 05:02 CT (MT1).** Stage 2b's merge trains are done: no built branch was left unmerged and no Building claim was live (MT1 merged 120 items in 14 batches, MT2 76; S-090 was claimed by S5 but never marked built and its branch had no push for over six hours, so it is a stale claim and was not merged). Work through [REVIEW-LATER.md](REVIEW-LATER.md) as "Stage 3" below says, risky and security-sensitive items first. Stage 2b's text below is kept for the record.
 
 ## Stage 2b: merge now, review later (John, 2026-11-30 17:16 CT)
 
