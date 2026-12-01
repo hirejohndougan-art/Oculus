@@ -237,6 +237,14 @@ export interface ServerOptions {
     readonly url?: string;
   }) => Promise<PageReply | undefined>;
   /**
+   * A page's body as sent (T-087a, D-166: the edit bar on a public host);
+   * without it, `pageBodyWith(page)`: the page with no bar.
+   */
+  readonly pageBody?: (
+    request: { readonly protocol: string; readonly host: string; readonly cookie: unknown },
+    page: PageReply,
+  ) => string;
+  /**
    * A public host's gate (T-080f3, D-152): asked before every route and the
    * page-not-found page, for every request this server takes. An answer
    * (a page, or JSON with its status) is sent instead of whatever the path
@@ -256,14 +264,6 @@ export interface PublicGateRequest {
   readonly ip: string;
   /** The raw Cookie header, read only through cookies.ts's `readOculusCookie`. */
   readonly cookie: string | undefined;
-  /**
-   * A page's body as sent (T-087a, D-166: the edit bar on a public host);
-   * without it, `pageBodyWith(page)`: the page with no bar.
-   */
-  readonly pageBody?: (
-    request: { readonly protocol: string; readonly host: string; readonly cookie: unknown },
-    page: PageReply,
-  ) => string;
 }
 
 /** A gate's answer: a page (pages.ts) or a JSON body with its status. */
