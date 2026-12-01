@@ -103,6 +103,9 @@ export {
 export type { OaiCandidate, OaiListOptions, OaiReadOptions, ShownRecord } from "./oai.js";
 export {
   facetsOfSearch,
+  facetsOfSite,
+  decadesOfSite,
+  MAX_DECADES_SHOWN,
   isDecade,
   isFacetValue,
   publicSearchDocument,
@@ -817,13 +820,19 @@ export {
   writeSiteHeaderFooter,
 } from "./site-header-footers.js";
 export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
-export { readPublicSitePage, type PublicSitePage } from "./public-look.js";
+export { readPublicMapTiles, readPublicPlacePoints, type PublicPlacePoint } from "./public-look.js";
+export {
+  readPublicSitePage,
+  readPublicSiteMedia,
+  type PublicSitePage,
+  type PublicSiteMedia,
+} from "./public-look.js";
 export {
   SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
   readSiteFieldDisplay,
   writeSiteFieldDisplay,
+  type StoredSiteFieldDisplay,
 } from "./site-field-displays.js";
-export type { StoredSiteFieldDisplay } from "./site-field-displays.js";
 export {
   SITE_MEDIA_MAX_BYTES,
   SITE_MEDIA_MAX_PER_SITE,
@@ -836,7 +845,26 @@ export {
   insertSiteMediaEvent,
   isSiteMediaDescription,
   listSiteMedia,
+  mediaNotOnSite,
   readSiteMedia,
   updateSiteMediaDescription,
 } from "./site-media.js";
 export type { SiteMedia } from "./site-media.js";
+export {
+  MAX_REDIRECT_PAGE,
+  SITE_REDIRECT_TABLE_PRIVILEGES,
+  countSiteRedirects,
+  deleteSiteRedirect,
+  listSiteRedirects,
+  readPublicSiteRedirect,
+  readSiteRedirect,
+  writeSiteRedirect,
+} from "./site-redirects.js";
+export type { StoredSiteRedirect } from "./site-redirects.js";
+export {
+  SITE_SEARCH_TABLE_PRIVILEGES,
+  readPublicSiteSearch,
+  readSiteSearch,
+  writeSiteSearch,
+} from "./site-search-settings.js";
+export type { StoredSiteSearch } from "./site-search-settings.js";

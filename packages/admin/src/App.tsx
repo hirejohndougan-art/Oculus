@@ -48,6 +48,7 @@ import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
 import { SignedForm, SignedForms } from "./accessions/SignedForms";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
+import { PageEditor } from "./sitedesign/PageEditor";
 import { SiteDesign } from "./sitedesign/SiteDesign";
 import { Invite } from "./people/Invite";
 import { PeopleList } from "./people/PeopleList";
@@ -56,6 +57,7 @@ import { Roles } from "./people/Roles";
 import { Updates } from "./settings/Updates";
 import { FileCleanup } from "./settings/FileCleanup";
 import { Code } from "./screens/Code";
+import { MapSettings } from "./settings/MapSettings";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { PublishingSettings } from "./settings/Publishing";
@@ -172,6 +174,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/settings", element: <SiteSettings /> },
           { path: "sites/:siteId/design", element: <SiteDesign /> },
           { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
+          // Edit mode for one page, from the public site's edit bar (T-087b).
+          { path: "sites/:siteId/design/pages/:pageId", element: <PageEditor /> },
           // Accessions, deeds and donors, for Donor relations (T-073b).
           { path: "accessions", element: <AccessionList /> },
           { path: "accessions/new", element: <AccessionScreen isNew /> },
@@ -209,6 +213,7 @@ export const ROUTES: RouteObject[] = [
               { path: "sign-in", element: <SignInSettings /> },
               // The review step (S-085a).
               { path: "publishing", element: <PublishingSettings /> },
+              { path: "maps", element: <MapSettings /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },
               // Virus scanning (S-040).
