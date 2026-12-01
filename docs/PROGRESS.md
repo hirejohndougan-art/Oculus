@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 11:52 CT — O4 — S-128 merged, not reviewed (Stage 2b, own merge)
+- Result: merged, not reviewed
+- What changed: autopilot/S-128 fast-forwarded into main under the merge lock (Stage 3: no merge train has pushed in the last 90 minutes). Main gained only docs since the branch's gate; Prettier checked.
+- Decisions: D-147 extended (on the branch)
+- Review: none (Stage 2b); listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on autopilot/S-128 before the lock · tests_passing 7555 (floor 7554 → 7555) · npm audit clean
+- Next: T-073c3b, then S-123
 ## 2026-12-01 11:48 CT — O4 — S-128 "Accepted for the organization" joins T-089's list of deed wording
 - Result: built, not reviewed
 - What changed: autopilot/S-128 (7c00af98): `acceptedForOrganization` in every deed form wording table (Spanish draft), the sheet docs/DEED_FORM_WORDING.md regenerated, a test that it is used only once approved. The heading is drawn only by S-090 (not on main); S-152 filed for S-090's PDF to use it.
