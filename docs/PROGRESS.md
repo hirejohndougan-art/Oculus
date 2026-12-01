@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 21:02 CT — build run — S-119 re-seal two-step secrets under a new key (built, not reviewed)
+- Result: built, not reviewed
+- What changed: branch autopilot/S-119 (last commit e77d57ed; base autopilot/U-012a). `npm run reseal-secrets` and `npm run desktop:reseal-secrets` seal every live two-step secret again under the current key and say when the old key may be dropped; the admin guide and DESKTOP.md say how to change the key. 10 new tests.
+- Decisions: none (secret-key.ts's rotation note under D-077 updated)
+- Review: none (Sprint Stage 2b; listed for the trains and the later review)
+- Gate: not run in full; packages/db, packages/api and scripts 2203 passed, typecheck, lint and Prettier on the changed files
+- Next: the trains merge it after U-012a; the next build run takes the next not-started task
 ## 2026-11-30 20:53 CT — MT1 — train-MT1-4: 12 built branches merged, not reviewed (Stage 2b)
 - Result: merged, not reviewed
 - What changed: T-034g, S-111, S-079b, S-101b, S-085b, S-086b1, S-086b2a, S-086b2c and S-088a (autopilot branches), S-101a (integrate-S-101a), S-086b2b (branch port-S-086b2b) and T-066b (branch port-T-066b). Twelve items, two over ten: the two ports were built on this batch and S-086b2b's also fixes a test the batch broke (S-086a's and S-086b2a's tests both used a person named Erin). S-086b2b met S-086a, S-086b1 and S-086b2a in the service and pending-changes.ts; a helper session combined them by hand: approving a change the new trigger closed as record_changed still answers `409 version_conflict` (S-086b1), the size cap and the proposer's rights at approval hold for restore proposals too, and `storeProposal` asks what approval asks. Two existing tests were changed because the closing trigger makes their old setups impossible (the end of S-086b1's API test: the stale change is now closed, so reject answers 409 not_pending; S-109's access-holds test: its waiting change is now inserted at the current version). T-066b was built on the old intake screens of autopilot/T-073, which were never merged (T-073a/b replaced them): a helper session carried its deed scans and the item's Deed of gift panel over onto T-073b's screens (accessions/DeedScans.tsx); nothing of intake/ or accessions-api.ts came in. Also: S-079a's and S-079b's thumbnail tests made to agree (the rendering version's names; a stored copy). Conflicts elsewhere kept both sides (README, DESKTOP.md, admin-server.ts, RecordEditor.tsx, queries.ts, staff-api.ts).
