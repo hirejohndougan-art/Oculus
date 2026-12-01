@@ -161,6 +161,16 @@ export interface OculusRoute {
    */
   readonly anyOrigin?: boolean;
   /**
+   * A IIIF Image API route (S-089b2): a GET route, not a form, credentials
+   * or upload route. Its image and information replies carry CORS through
+   * their own header set (T-058c3); this adds `Access-Control-Allow-Origin: *`
+   * to its `303` redirect and the spec's `400` and `501` replies too, which
+   * it sends only for a file already found public, so another site's viewer
+   * can follow the base URI and read why a request was refused. Never to a
+   * 404, 429 or 503.
+   */
+  readonly imageService?: boolean;
+  /**
    * Returns the body to send: plain data is sent as JSON, a string as it is,
    * `undefined` sends nothing. Anything else is a 500.
    */
@@ -174,6 +184,7 @@ const ROUTE_KEYS: ReadonlySet<string> = new Set([
   "credentials",
   "upload",
   "anyOrigin",
+  "imageService",
   "handler",
 ]);
 
@@ -196,6 +207,7 @@ export function checkRoute(route: unknown): OculusRoute {
   const credentials = r.credentials;
   const upload = r.upload;
   const anyOrigin = r.anyOrigin;
+  const imageService = r.imageService;
   const handler = r.handler;
   if (typeof method !== "string" || !ROUTE_METHODS.includes(method as RouteMethod)) {
     throw new Error(`route method not allowed: ${String(method)}`);
@@ -205,6 +217,7 @@ export function checkRoute(route: unknown): OculusRoute {
     ["form", form],
     ["credentials", credentials],
     ["anyOrigin", anyOrigin],
+    ["imageService", imageService],
   ] as const) {
     if (value !== undefined && typeof value !== "boolean") {
       throw new Error(`route ${flag} must be true or false`);
@@ -244,6 +257,14 @@ export function checkRoute(route: unknown): OculusRoute {
       "only a GET route that isn't a form, credentials or upload route is open to any origin",
     );
   }
+  if (
+    imageService === true &&
+    (method !== "GET" || form === true || credentials === true || upload !== undefined)
+  ) {
+    throw new Error(
+      "only a GET route that isn't a form, credentials or upload route is an image service",
+    );
+  }
   return Object.freeze({
     method: method as RouteMethod,
     path,
@@ -251,6 +272,7 @@ export function checkRoute(route: unknown): OculusRoute {
     credentials: credentials === true,
     ...(maxBytes === undefined ? {} : { upload: Object.freeze({ maxBytes }) }),
     ...(anyOrigin === true ? { anyOrigin: true } : {}),
+    ...(imageService === true ? { imageService: true } : {}),
     handler: handler as OculusRoute["handler"],
   });
 }
@@ -480,6 +502,7 @@ export function routeConfig(route: OculusRoute): { readonly oculus: OculusRouteC
       credentials: route.credentials === true,
       ...(route.upload === undefined ? {} : { upload: true }),
       ...(route.anyOrigin === true ? { anyOrigin: true } : {}),
+      ...(route.imageService === true ? { imageService: true } : {}),
     }),
   });
 }

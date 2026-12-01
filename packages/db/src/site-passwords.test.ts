@@ -604,7 +604,82 @@ describe("unlocking a site", () => {
         SELECT 1 FROM public.session_site_unlocks WHERE session_id = ${id}::uuid`),
     ).toHaveLength(0);
     expect((await eventsOf(siteId)).map((e) => e.kind)).toEqual(["password_set"]);
+    // The password was right: neither counter keeps the try or its time (S-114).
+    const counters = await db.rows<{ failures: number; last: string | null }>(sql`
+      SELECT failures, last_failure_at::text AS last FROM public.sign_in_throttles
+      WHERE key IN (${siteThrottleUserKey(siteId, person)}, ${siteThrottleKey(siteId)})`);
+    expect(counters.map((c) => [c.failures, c.last])).toEqual([
+      [0, null],
+      [0, null],
+    ]);
   });
+
+  it("gives a right password back when the site's password changed as it was checked (S-114)", async () => {
+    const { organizationId, siteId } = await place();
+    const adminToken = await session(admin, organizationId);
+    ok(await setSitePassword(db, adminToken, { organizationId, siteId, password: SITE_PASSWORD }));
+    const person = await member(organizationId, siteId);
+    const token = await session(person, organizationId);
+    const secondAdminToken = await session(admin, organizationId);
+    // Someone made 35 wrong tries; the last was 40 minutes ago.
+    const key = siteThrottleKey(siteId);
+    await db.execute(sql`
+      INSERT INTO public.sign_in_throttles (key, failures, last_failure_at)
+      VALUES (${key}, 35, clock_timestamp() - interval '40 minutes')
+      ON CONFLICT (key) DO UPDATE SET failures = 35,
+        last_failure_at = clock_timestamp() - interval '40 minutes'`);
+    const site = async () => {
+      const [row] = await db.rows<{ failures: number; last: string | null }>(sql`
+        SELECT failures, last_failure_at::text AS last
+        FROM public.sign_in_throttles WHERE key = ${key}`);
+      return row;
+    };
+    const before = await site();
+    // The password's version moves on after the try was counted and before
+    // the unlock is recorded (the unlock's transaction starts with a read).
+    let changed = false;
+    const changedMeanwhile: Database = {
+      rows: (query) => db.rows(query),
+      execute: (query) => db.execute(query),
+      close: () => db.close(),
+      transaction: async (work) => {
+        let first = true;
+        return db.transaction((tx) =>
+          work({
+            rows: async (query) => {
+              if (first && !changed) {
+                changed = true;
+                ok(
+                  await setSitePassword(db, secondAdminToken, {
+                    organizationId,
+                    siteId,
+                    password: OTHER_SITE_PASSWORD,
+                  }),
+                );
+              }
+              first = false;
+              return tx.rows(query);
+            },
+            execute: (query) => {
+              first = false;
+              return tx.execute(query);
+            },
+          }),
+        );
+      },
+    };
+    const r = await unlockSite(changedMeanwhile, token, { siteId, password: SITE_PASSWORD });
+    expect(changed).toBe(true);
+    expect(r).toMatchObject({ ok: false, code: "password_changed" });
+    // The site's counter is as it was, and the person's holds nothing.
+    const after = await site();
+    expect(after?.failures).toBe(35);
+    expect(after?.last?.slice(0, 19)).toBe(before?.last?.slice(0, 19));
+    const [own] = await db.rows<{ failures: number; last: string | null }>(sql`
+      SELECT failures, last_failure_at::text AS last FROM public.sign_in_throttles
+      WHERE key = ${siteThrottleUserKey(siteId, person)}`);
+    expect([own?.failures, own?.last]).toEqual([0, null]);
+  }, 120_000);
 
   it("doesn't count a right password against the site, or start its wait or its hour again (S-091)", async () => {
     const { organizationId, siteId } = await place();

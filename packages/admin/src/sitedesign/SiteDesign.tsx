@@ -15,6 +15,8 @@
  *   saved as a draft (`PUT /api/sites/:id/design/menus`); MenusTab.tsx.
  * - **Pages** (T-084d2, D-161): the site's own pages, from blocks, saved as
  *   a draft (`PUT /api/sites/:id/design/pages`); PagesTab.tsx.
+ * - **Exhibits** (T-088i2): a cover page and the pages it leads through,
+ *   saved with the pages as they were read; ExhibitsTab.tsx.
  * - **Page templates** (T-084e): each kind of page's layout; and which of
  *   each record template's public fields the site shows (T-082c, D-164),
  *   saved as a draft (`PUT /api/sites/:id/design/field-display`);
@@ -31,6 +33,9 @@
  *   drafted; SearchTab.tsx.
  * - **Media** (T-088e3, D-171): the site's own images, added, described and
  *   removed at once (files, like the logo, aren't drafted); MediaTab.tsx.
+ * - **News** and **Events** (T-088j4, D-176): posts and events, each saved
+ *   on its own as a draft or published, and other sites' events imported
+ *   (D-028); NewsEventsTabs.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
  *   the live settings; a bar above the tabs says what isn't published yet
@@ -55,6 +60,7 @@ import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
 import { StarterThemes } from "./StarterThemes";
+import { ExhibitsTab } from "./ExhibitsTab";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
 import { OpenSiteButton } from "./OpenSite";
@@ -62,6 +68,7 @@ import { FieldDisplay, siteFieldDisplayKey } from "./FieldDisplay";
 import { RedirectsTab } from "./RedirectsTab";
 import { SearchTab } from "./SearchTab";
 import { MediaTab } from "./MediaTab";
+import { EventsTab, NewsTab } from "./NewsEventsTabs";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -88,6 +95,7 @@ import {
 export const TABS = [
   { path: "menus", label: "Menus" },
   { path: "pages", label: "Pages" },
+  { path: "exhibits", label: "Exhibits" },
   { path: "themes", label: "Themes" },
   { path: "theme-settings", label: "Theme settings" },
   { path: "page-templates", label: "Page templates" },
@@ -95,6 +103,8 @@ export const TABS = [
   { path: "redirects", label: "Redirects" },
   { path: "search", label: "Search and sharing" },
   { path: "media", label: "Media" },
+  { path: "news", label: "News" },
+  { path: "events", label: "Events" },
 ] as const;
 
 export function siteThemeKey(siteId: string) {
@@ -196,6 +206,8 @@ export function SiteDesign() {
         <SearchTab siteId={siteId} />
       ) : known.path === "pages" ? (
         <PagesTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
+      ) : known.path === "exhibits" ? (
+        <ExhibitsTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
       ) : known.path === "page-templates" ? (
         <>
           <PageTemplatesTab
@@ -209,6 +221,10 @@ export function SiteDesign() {
         <RedirectsTab siteId={siteId} />
       ) : known.path === "media" ? (
         <MediaTab siteId={siteId} />
+      ) : known.path === "news" ? (
+        <NewsTab siteId={siteId} />
+      ) : known.path === "events" ? (
+        <EventsTab siteId={siteId} />
       ) : (
         <HeadersFootersTab
           siteId={siteId}

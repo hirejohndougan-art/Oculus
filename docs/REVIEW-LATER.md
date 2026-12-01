@@ -99,3 +99,33 @@ Format: `- [ ] <id> · <title> · branch · risky or not · merged by, batch · 
 - [ ] T-088f1 · Global blocks: in the pages document, read and drawn on the public host · autopilot/T-088f · risky · MT2, train-MT2-5 · never reviewed; global blocks; migration 0108 is now 0236. Train: the accessibility check at publish (T-083) now walks global blocks too (test); global blocks can't hold site media, forms or collection blocks in the admin (the public host reads those for a page's own blocks only): check core refuses them too
 - [ ] T-088f2 · Global blocks: edited and placed in the Pages tab · autopilot/T-088f2 · not risky · MT2, train-MT2-5 · never reviewed; the Pages tab for global blocks, combined by hand with the media and collection choices
 - [ ] T-088g · Site editor: popups · autopilot/T-088g · not risky · MT2, train-MT2-5 · never reviewed; popups; migration 0115 is now 0237
+- [ ] T-088h1 · Forms: the decision, form blocks and submissions in core, storage and the service · autopilot/T-088h1 · risky · MT2, train-MT2-6 · never reviewed; form blocks and submissions in core and storage (donor and visitor data); migration 0109 is now 0239
+- [ ] T-088h2 · Forms: drawn and taken on the public host · autopilot/T-088h2 · risky · MT2, train-MT2-6 · never reviewed; forms taken on the public host (a public POST: the seal, the honeypot, the counts). Train re-placed its options and seal setup after a merge misplaced them, and a refused form's page is redrawn with its media and collection blocks
+- [ ] T-088h3a · Public submissions: the staff routes and the screen · autopilot/T-088h3a · risky · MT2, train-MT2-6 · never reviewed; the Public submissions staff routes and screen (who may read submissions)
+- [ ] T-088h3b · Forms: form blocks in the Pages tab · autopilot/T-088h3b · not risky · MT2, train-MT2-6 · never reviewed; form blocks in the Pages tab (one a page; none in headers, footers or global blocks)
+- [ ] T-088i1 · Exhibits: in the pages document, checked by core and the service, and drawn on the public host · autopilot/T-088i1 · risky · MT2, train-MT2-6 · never reviewed; exhibits; migration 0111 is now 0240. Its own note asked that whichever of it and the global blocks merged later keep both: 0240's public_site_page is 0237's (global blocks and popup) with the exhibit added
+- [ ] T-088i2 · Exhibits: the Exhibits tab on Design · autopilot/T-088i2 · not risky · MT2, train-MT2-6 · never reviewed; the Exhibits tab
+- [ ] T-088j1 · News and events: core's documents, storage, the service and staff routes · autopilot/T-088j1 · risky · MT2, train-MT2-6 · never reviewed; news and events storage; migration 0112 is now 0241
+- [ ] T-088j2 · News and events on the public host · autopilot/T-088j2 · risky · MT2, train-MT2-6 · never reviewed; news and events on the public host; migration 0114 is now 0242
+- [ ] T-088j3 · Events: importing another site's published events (D-028) · autopilot/T-088j3 · risky · MT2, train-MT2-6 · never reviewed; importing other sites' published events (the one cross-organization read: check it reads only what the other site publishes)
+- [ ] T-088j4 · News and events in the admin · autopilot/T-088j4 · not risky · MT2, train-MT2-6 · never reviewed; the News and Events tabs
+- [ ] S-069b1 · EAD import plan: the template checked once per plan · autopilot/S-069b1 · not risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-089b2 · IIIF routes: cancelling queued decodes, remembering failed renderings, caching headers for tiles, CORS on the redirect · autopilot/S-089b2 · risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-093 · Tests that decode real AC data in subsampled and progressive JPEGs at 1/8 · integrate-S-093 · not risky · MT1, train-MT1-5 · tests only; its light review and gate were done
+- [ ] T-074b1 · Large baseline JPEGs' thumbnails at 1/4 or 1/2 · autopilot/T-074b1 · risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-096b2 · Imported staff-only units: the mark in lists, and confirming without publishing · autopilot/S-096b2 · not risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-098b · Review queue: a Propose button in the editor, withdrawing one's own proposal, and "more than these" · autopilot/S-098b · not risky · MT1, train-MT1-5 · never reviewed; combined by hand in Frame.tsx and RecordEditor.tsx
+- [ ] S-071b · The organization's EAD settings and their use in every export · autopilot/S-071b · risky · MT1, train-MT1-5 · never reviewed (migration 0195)
+- [ ] S-071c · Admin: the EAD settings screen · autopilot/S-071c · not risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-097a · EAD import: what a unit costs, and a higher cap · autopilot/S-097a · risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-114 · Counters: the second step's address counter after right codes, and right site passwords that end unrecorded · autopilot/S-114 · not risky · MT1, train-MT1-5 · never reviewed
+- [ ] T-076a · Loans and condition checks: staff API routes · autopilot/T-076a · risky · MT1, train-MT1-6 · never reviewed
+- [ ] S-095a · Deed scans: the access check holds the accession, the panel's 403 and its choice of accession · autopilot/S-095a · risky · MT1, train-MT1-6 · never reviewed
+- [ ] S-095b1 · Deed scans attached and removed in the audit trail · autopilot/S-095b1 · risky · MT1, train-MT1-6 · never reviewed; its audit trail part wrapped in the paging by hand; accession_file_events has no (organization, time) index for it
+- [ ] S-095b2 · Deed changes in the audit trail · autopilot/S-095b2 · risky · MT1, train-MT1-6 · never reviewed; shares the cursor letter g with T-080f4's site access entries
+- [ ] S-095c · Removing a two-site accession's deed scan: a manager of either site may (John, 2026-11-30 17:43 CT) · autopilot/S-095c · not risky · MT1, train-MT1-6 · never reviewed
+- [ ] T-041g1 · Admin: the custom roles screen (list, make, change, delete) · autopilot/T-041g1 · risky · MT1, train-MT1-6 · never reviewed
+- [ ] T-041g2 · Custom role changes in the audit trail · autopilot/T-041g2 · risky · MT1, train-MT1-6 · never reviewed
+- [ ] T-041g3 · Custom roles: a lock when making one, and batched deletes · autopilot/T-041g3 · risky · MT1, train-MT1-6 · never reviewed
+- [ ] S-067 · Custom roles that manage people · autopilot/S-067 · risky · MT1, train-MT1-6 · never reviewed: custom roles that manage people (migration 0202, built as 0150)
+- [ ] T-073c3a · Accessions and donors: a thank-you letter and the printed accession register · autopilot/T-073c3a · risky · MT1, train-MT1-6 · never reviewed; merged as its own change only

@@ -13,6 +13,7 @@ import {
   pageAt,
   pageMediaIds,
   pageRecordIds,
+  validateExhibit,
   validateSitePages,
   type SitePages,
 } from "./site-pages.js";
@@ -449,5 +450,77 @@ describe("the theme blocks (T-086a)", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect([...pageRecordIds(result.value)].sort()).toEqual([a, b].sort());
+  });
+});
+
+describe("exhibits (T-088i1)", () => {
+  const [cover, one, two, other] = [newRecordId(), newRecordId(), newRecordId(), newRecordId()];
+  const pages = [
+    page({ id: cover, address: "/depot" }),
+    page({ id: one, address: "/depot/arrival" }),
+    page({ id: two, address: "/depot/moving-day" }),
+    page({ id: other, address: "/visit" }),
+  ];
+  const exhibit = (extra: Record<string, unknown> = {}) => ({
+    id: newRecordId(),
+    title: "Saving the invented depot",
+    coverPageId: cover,
+    pageIds: [one, two],
+    ...extra,
+  });
+
+  it("accepts an exhibit of the site's pages, with its optional parts, and leaves out none", () => {
+    const keys = (input: unknown) => {
+      const result = validateSitePages(input);
+      return result.ok ? Object.keys(result.value) : [];
+    };
+    expect(keys({ pages })).toEqual(["pages"]);
+    const e = exhibit({
+      summary: " A depot saved. ",
+      opensOn: "2026-01-01",
+      closesOn: "2026-12-31",
+    });
+    const result = validateSitePages({ pages, exhibits: [e] });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.exhibits).toEqual([{ ...e, summary: "A depot saved." }]);
+    expect(keys({ pages, exhibits: [] })).toEqual(["pages"]);
+  });
+
+  it("refuses pages it doesn't have, a page in two exhibits, bad days and extra keys", () => {
+    const stranger = newRecordId();
+    expect(codes({ pages, exhibits: [exhibit({ pageIds: [stranger] })] })).toEqual([
+      "unknown_page",
+    ]);
+    expect(codes({ pages, exhibits: [exhibit({ coverPageId: stranger })] })).toEqual([
+      "unknown_page",
+    ]);
+    expect(
+      codes({ pages, exhibits: [exhibit(), exhibit({ coverPageId: other, pageIds: [two] })] }),
+    ).toEqual(["page_in_two_exhibits"]);
+    expect(codes({ pages, exhibits: [exhibit({ pageIds: [one, one] })] })).toEqual([
+      "duplicate_page",
+    ]);
+    expect(codes({ pages, exhibits: [exhibit({ pageIds: [cover] })] })).toEqual(["duplicate_page"]);
+    expect(codes({ pages, exhibits: [exhibit({ pageIds: [] })] })).toEqual(["invalid_pages"]);
+    expect(codes({ pages, exhibits: [exhibit({ opensOn: "2026-02-30" })] })).toEqual([
+      "invalid_day",
+    ]);
+    expect(
+      codes({ pages, exhibits: [exhibit({ opensOn: "2026-05-01", closesOn: "2026-04-30" })] }),
+    ).toEqual(["closes_before_opening"]);
+    expect(codes({ pages, exhibits: [exhibit({ summary: "<b>\u0000" })] })).not.toEqual([]);
+    expect(codes({ pages, exhibits: [exhibit({ style: "x" })] })).toContain("unknown_key");
+    const same = exhibit();
+    expect(
+      codes({ pages, exhibits: [same, { ...same, coverPageId: other, pageIds: [] }] }),
+    ).toContain("invalid_pages");
+    expect(codes({ pages, exhibits: "x" })).toEqual(["not_a_list"]);
+  });
+
+  it("checks one stored exhibit on its own", () => {
+    expect(validateExhibit(exhibit()).ok).toBe(true);
+    expect(validateExhibit({ ...exhibit(), id: "x" }).ok).toBe(false);
+    expect(validateExhibit(null).ok).toBe(false);
   });
 });

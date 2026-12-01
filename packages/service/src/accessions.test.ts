@@ -7,6 +7,7 @@
 // records back from the publish check and the public output at once, while
 // nothing of an accession ever reaches public output. Every person, record
 // and number here is invented.
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   newOrganizationId,
@@ -30,6 +31,7 @@ import {
   lockAccessionHolds,
   migrate,
   openDatabase,
+  isAuditCursor,
   readAuditTrail,
   publishCheckIssues,
   readPublicRecord,
@@ -388,6 +390,183 @@ describe("accessions through the service (T-018c)", () => {
     const root = await service.auditTrail(ctx(w, w.root), {});
     if (!root.ok) throw new Error("no trail");
     expect(root.value.entries.some((e) => e.type === "accession")).toBe(true);
+  });
+
+  it("shows deed scans attached and removed, by accession number only, under the same rule (S-095b1)", async () => {
+    await ready();
+    const w = await world();
+    const input = accessionInput(w);
+    const made = ok(await service.createAccession(ctx(w, w.donorStaff), input));
+    const fileId = randomUUID();
+    const hash = "ab".repeat(32);
+    // The log as attaching and removing a scan write it (0133); a placing is no line.
+    for (const kind of ["placing", "attached", "removed"]) {
+      await s.owner.execute(sql`INSERT INTO public.accession_file_events
+        (organization_id, id, kind, file_id, accession_id, sha256, byte_size, actor)
+        VALUES (${w.org}::uuid, gen_random_uuid(), ${kind}, ${fileId}::uuid,
+                ${made.accession.id}::uuid, ${hash}, 2048, ${actorOf(w.donorStaff)})`);
+    }
+    const scope = (accessions: boolean) => ({
+      records: "all" as const,
+      people: "all" as const,
+      accessions,
+    });
+    const lines = async (accessions = true, filter: Record<string, unknown> = {}) =>
+      (
+        await readAuditTrail(s.owner, w.org, scope(accessions), { limit: 100, ...filter })
+      ).entries.filter((e) => e.type === "deed_scan");
+    const all = await lines();
+    expect(all).toEqual([
+      expect.objectContaining({
+        kind: "removed",
+        actor: actorOf(w.donorStaff),
+        accessionId: made.accession.id,
+        number: input.number.value,
+        fileId,
+        bytes: 2048,
+      }),
+      expect.objectContaining({ kind: "attached", number: input.number.value }),
+    ]);
+    // Never the content's hash, the donor or a file name.
+    expect(JSON.stringify(all)).not.toContain(hash);
+    expect(JSON.stringify(all)).not.toContain(w.donor.title);
+    // Only with donors.view on every site, and never on one record's history.
+    expect(await lines(false)).toEqual([]);
+    expect(await lines(true, { recordId: w.donor.id })).toEqual([]);
+    expect(await lines(true, { actorId: w.cataloger })).toEqual([]);
+    expect((await lines(true, { actorId: w.donorStaff })).length).toBe(2);
+    const cataloger = await service.auditTrail(ctx(w, w.cataloger), {});
+    if (!cataloger.ok) throw new Error("no trail");
+    expect(cataloger.value.entries.some((e) => e.type === "deed_scan")).toBe(false);
+    const root = await service.auditTrail(ctx(w, w.root), {});
+    if (!root.ok) throw new Error("no trail");
+    expect(root.value.entries.filter((e) => e.type === "deed_scan").length).toBe(2);
+    // Another organization's trail has none of it.
+    const other = await world();
+    expect(
+      (await readAuditTrail(s.owner, other.org, scope(true), { limit: 100 })).entries.some(
+        (e) => e.type === "deed_scan",
+      ),
+    ).toBe(false);
+    // The trail pages through these lines by their own cursor.
+    const first = await readAuditTrail(s.owner, w.org, scope(true), { limit: 1 });
+    expect(first.entries[0]?.type).toBe("deed_scan");
+    expect(isAuditCursor(first.next)).toBe(true);
+    const second = await readAuditTrail(s.owner, w.org, scope(true), {
+      limit: 1,
+      after: first.next ?? "",
+    });
+    expect(second.entries[0]).toEqual(
+      expect.objectContaining({ type: "deed_scan", kind: "attached" }),
+    );
+  });
+
+  it("shows deed changes by accession number only, under the accession saves' rule (S-095b2)", async () => {
+    await ready();
+    const w = await world();
+    const input = accessionInput(w);
+    const made = ok(await service.createAccession(ctx(w, w.donorStaff), input));
+    const scope = (accessions: boolean) => ({
+      records: "all" as const,
+      people: "all" as const,
+      accessions,
+    });
+    const lines = async (accessions = true, filter: Record<string, unknown> = {}) =>
+      (
+        await readAuditTrail(s.owner, w.org, scope(accessions), { limit: 100, ...filter })
+      ).entries.filter((e) => e.type === "deed");
+    // A new accession with no deed yet is no line of its own.
+    expect(await lines()).toEqual([]);
+    ok(
+      await service.updateAccession(
+        ctx(w, w.donorStaff),
+        made.accession.id,
+        { ...input, deedStatus: "sent" },
+        { expectedVersion: 1 },
+      ),
+    );
+    ok(
+      await service.updateAccession(
+        ctx(w, w.root),
+        made.accession.id,
+        { ...input, deedStatus: "signed", deedSignedOn: "2026-04-01" },
+        { expectedVersion: 2 },
+      ),
+    );
+    // A save that changes nothing about the deed adds no line.
+    ok(
+      await service.updateAccession(
+        ctx(w, w.donorStaff),
+        made.accession.id,
+        { ...input, deedStatus: "signed", deedSignedOn: "2026-04-01" },
+        { expectedVersion: 3 },
+      ),
+    );
+    const all = await lines();
+    expect(all).toEqual([
+      expect.objectContaining({
+        actor: actorOf(w.root),
+        accessionId: made.accession.id,
+        number: input.number.value,
+        version: 3,
+        from: "sent",
+        to: "signed",
+        signedOn: "2026-04-01",
+      }),
+      expect.objectContaining({
+        actor: actorOf(w.donorStaff),
+        version: 2,
+        from: "missing",
+        to: "sent",
+        signedOn: null,
+      }),
+    ]);
+    // Never the donor.
+    expect(JSON.stringify(all)).not.toContain(w.donor.title);
+    expect(JSON.stringify(all)).not.toContain(w.donor.id);
+    // Only with donors.view on every site, and never on one record's history.
+    expect(await lines(false)).toEqual([]);
+    expect(await lines(true, { recordId: w.donor.id })).toEqual([]);
+    expect(await lines(true, { actorId: w.cataloger })).toEqual([]);
+    expect((await lines(true, { actorId: w.root })).length).toBe(1);
+    const cataloger = await service.auditTrail(ctx(w, w.cataloger), {});
+    if (!cataloger.ok) throw new Error("no trail");
+    expect(cataloger.value.entries.some((e) => e.type === "deed")).toBe(false);
+    // A site manager of the only site holds donors.view on every site.
+    const manager = await folks.member(w.org, `deed-manager-${randomUUID().slice(0, 8)}`);
+    await grant(service, w.root, w.org, { userId: manager, role: "site_manager", siteId: w.site });
+    const whole = await service.auditTrail(ctx(w, manager), {});
+    if (!whole.ok) throw new Error("no trail");
+    expect(whole.value.entries.filter((e) => e.type === "deed").length).toBe(2);
+    // Once the organization has a second site, the same manager no longer
+    // sees who recorded a deed change (as accession saves, S-064).
+    await makeSite(service, w.root, w.org, `Second invented site ${randomUUID().slice(0, 8)}`);
+    const oneSite = await service.auditTrail(ctx(w, manager), {});
+    if (!oneSite.ok) throw new Error("no trail");
+    expect(oneSite.value.entries.some((e) => e.type === "deed")).toBe(false);
+    expect(oneSite.value.entries.some((e) => e.type === "accession")).toBe(false);
+    const root = await service.auditTrail(ctx(w, w.root), {});
+    if (!root.ok) throw new Error("no trail");
+    expect(root.value.entries.filter((e) => e.type === "deed").length).toBe(2);
+    // Another organization's trail has none of it.
+    const other = await world();
+    expect(
+      (await readAuditTrail(s.owner, other.org, scope(true), { limit: 100 })).entries.some(
+        (e) => e.type === "deed",
+      ),
+    ).toBe(false);
+    // The trail pages through these lines by their own cursor.
+    const page = await readAuditTrail(s.owner, w.org, scope(true), { limit: 100 });
+    const at = page.entries.findIndex((e) => e.type === "deed");
+    const upTo = await readAuditTrail(s.owner, w.org, scope(true), { limit: at + 1 });
+    expect(upTo.entries.at(-1)?.type).toBe("deed");
+    expect(isAuditCursor(upTo.next)).toBe(true);
+    expect(upTo.next).toMatch(/_g[0-9a-f-]{36}$/);
+    const after = await readAuditTrail(s.owner, w.org, scope(true), {
+      limit: 100,
+      after: upTo.next ?? "",
+    });
+    expect(after.entries).toEqual(page.entries.slice(at + 1));
   });
 
   it("never gives an all-time number to a second accession, even after the first gave it up", async () => {

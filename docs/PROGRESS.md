@@ -2,6 +2,53 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 23:37 CT — MT1 — train-MT1-6: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: T-076a, S-095a, S-095b1, S-095b2, S-095c, T-041g1, T-041g2, T-041g3, S-067 and T-073c3a (autopilot branches). The audit trail (db people.ts, admin Audit.tsx and types.ts) was changed by four of them and by MT2's T-080f4: all parts kept, S-095b1's deed scans paged like the others (S-066), cursor letters c (deed scans), k (custom roles) and g (deed changes) in the cursor's pattern. S-067's migration renumbered 0150 to 0202 (MT2's train had used 0150), references fixed, in the upgrade test; fingerprints regenerated. T-073c3a applied as its own change since autopilot/T-073c1. **For the later review:** T-080f4 (MT2's) gives a site's public access entries the cursor letter g but never added it to the cursor's pattern, so paging the audit trail past such an entry was refused; S-095b2 uses g too and adds it to the pattern, which lets both through, but two kinds now share a letter. At the gate two items met each other and were fixed small, each covered by an existing test: the Custom roles screen (T-041g1) now offers "Manage the site's people" with a confirmation, as S-067 added to core (its in-step test caught it), and S-095c's deed-files test uses its own accession number (2026.780; S-059b's test had 2026.778). Also: cross-spawn 7.0.6 to 7.1.2 in the lockfile (ESLint's only) for a critical advisory published this weekend (GHSA-ghv9-86vm-4v8m), which made npm audit fail the gate on main too; 7.1.2 is two days old and was read before taking it (the escaping fix only).
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-6 before the lock · tests_passing 6829 (floor 6920 → 6920) · npm audit clean · gated together with train-MT1-5 (see that entry)
+- Next: the next batch
+## 2026-11-30 23:37 CT — MT1 — train-MT1-5: 10 built branches merged, not reviewed (Stage 2b)
+- Result: merged, not reviewed
+- What changed: S-069b1, S-089b2, T-074b1, S-096b2, S-098b, S-071b, S-071c, S-097a and S-114 (autopilot branches) and S-093 (integrate-S-093). Conflicts kept both sides: iiif-images.test.ts and service.ts imports; Frame.tsx, RecordEditor.tsx and records/queries.ts (S-098b, itself built on S-085b and S-086b2a, with S-099's, S-096b's, T-059c4's and MT2's Site settings and Design links); the migration lists (S-071b's 0195 before 0200); App.tsx and Settings.tsx (the Time zone and Finding aids tabs). Catalog fingerprints regenerated. S-097c was taken out: it meets S-074 and S-075 in six files and has to be carried over by hand. Also put back on main: S-116 and S-102, tasks filed on merged branches that the trains' roadmap merges had dropped (F3 had put S-112 back); each batch is now checked for that.
+- Decisions: none of its own (each branch's entries came with it)
+- Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on train-MT1-5 before the lock · tests_passing 6829 (floor 6920 → 6920) · npm audit clean · train-MT1-5 passed alone (6643); after main's 0230 to 0232 it failed the quick checks (stored-content-kinds.test.ts had no row-makers for site media: fixed in the test, nothing else changed), so the lock was released and train-MT1-5 and train-MT1-6 were gated together: first run, 2 failures from the batch (fixed, see train-MT1-6); second run, 4 timing failures while a helper's tests loaded the machine (all 4 pass alone, unchanged); third run, alone, below
+- Next: the next batch
+## 2026-12-01 05:50 UTC — S6 — T-074b2 and T-074b3 (built, not reviewed; both risky)
+- Result: built, not reviewed (Stage 2b): large progressive JPEGs at 1/4 and 1/2 (autopilot/T-074b2, d23d2b18) and IIIF regions of large JPEGs through a scaled decode (autopilot/T-074b3, 6e41cbcd); both based on autopilot/T-074b1, which the trains still hold. Merge in that order.
+- What changed: the thumbnail decoder reads a progressive file's AC scans at 1/4 and 1/2 (lowest terms kept, nonzero history for refinements, strict order and band checks, a work limit); regions of JPEGs too large to decode whole are cut from the scaled decode through the scale factor when asked for at half their size or less.
+- Decisions: none new (D-097 amended twice)
+- Review: none (Sprint Stage 2b); both marked risky for the later review: decoder code reading untrusted files, and a public route's output
+- Gate: full gate on autopilot/T-074b3 (contains T-074b2): 6141 tests pass, build and end-to-end pass; the audit step failed only on cross-spawn GHSA-ghv9-86vm-4v8m, published during the run and fixed on main by MT2 (ca005922)
+- Next: the trains merge T-074b1, T-074b2 and T-074b3 in that order
+
+## 2026-12-01 00:12 CT — S1 — S-120 the lost-key reset checks that Oculus isn't running (built, not reviewed)
+- Result: built, not reviewed
+- What changed: branch autopilot/S-120 (670e0ba9; base main): `npm run desktop:two-step-reset` asks the launcher's lock (`probeLock`) first and refuses, changing nothing, while Oculus is running, starting or busy on this computer; a stale lock goes on. Two tests (starting; running, answering at its address) fail without the change; a third checks the stale lock. DESKTOP.md and D-129 say so.
+- Decisions: D-129 amended
+- Review: none (Stage 2b)
+- Gate: FAIL only in stored-content-kinds.test.ts (3 tests, S-077 and site media's tables, which main fails too: the trains' item) · tests 6724 passed · everything before and after the tests step not reached
+- Next: the trains merge it
+
+## 2026-11-30 23:09 CT — MT2 (merge train) — train-MT2-6: T-088h1, T-088h2, T-088h3a, T-088h3b, T-088i1, T-088i2, T-088j1, T-088j2, T-088j3, T-088j4
+- Result: merged, not reviewed (Stage 2b): forms and Public submissions, exhibits, news and events: the last of Phase 4's built branches
+- What changed: merged from autopilot/T-088h1, T-088h2, T-088h3a, T-088h3b, T-088i1, T-088i2, T-088j1, T-088j2, T-088j3 and T-088j4. Migrations renumbered: 0109 to 0239, 0111 to 0240, 0112 to 0241, 0114 to 0242; 0240's public_site_page keeps the global blocks and the popup beside the exhibit, as T-088i1's own note asked.
+- Fixed by the train: the form block in core's block list beside the collection and theme blocks; a refused form's page redrawn with all its blocks; the form statuses (422, 429) allowed at run time; fields and setup misplaced by merges put back (the exhibits list, the forms option); a test that the locked-site gate covers every public route built beside it (T-084d3's and T-084d4's notes); catalog fingerprints written again.
+- Decisions: none new (they came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
+- Gate: the full gate on the batch branch passed every step but the audit: a critical advisory for cross-spawn (GHSA-ghv9-86vm-4v8m, a dependency of ESLint) was published while it ran. `npm audit fix` moved cross-spawn 7.0.6 to 7.1.2 (the lock file only); then npm ci, lint, the audit (clean), the licence check and the baseline passed · tests_passing 6,920 (floor was 6,852)
+- Next: train-MT2-7 (Phase 4's follow-ups: T-084a2a, T-084a2b1, S-108, S-113, T-077a, T-088d2)
+
+## 2026-11-30 23:25 CT — O2 — S-112 Held file changes: what S-082 left
+- Result: built, not reviewed (RISKY: review first). Branch autopilot/S-112 (d86877b5).
+- What changed: held file changes and their decisions in the audit trail; holds closed when their asset is deleted (migration 0251, state `closed`); `GET /api/file-holds` paged; Remove for an editor on someone else's waiting upload; a test of a held file on a receiving site; the review queue counts files added after a record was sent for review (item 6's decision).
+- Decisions: D-200 (D-181 points to it). Item 7 is Q-20 (John).
+- Review: n/a (Stage 2b); own security check of the diff: scope of the new trail lines, the trigger, the unlocked list, attack tests included.
+- Gate: PASS on the branch (6813 tests, floor 6800) after one fix: npm audit failed on main's cross-spawn 7.0.6 (critical, GHSA-ghv9-86vm-4v8m, eslint's, dev only); the branch carries the bump to 7.1.2, which main needs too (the trains: whichever branch merges first brings it).
+- Next: S-088b (O2).
+
 ## 2026-12-01 ~00:40 CT — S5 — S-090, T-076b1, T-076b2
 - Result: built, not reviewed (all three RISKY: review first). S-090: branch autopilot/S-090 (e6b798b6, main merged in). T-076b1: autopilot/T-076b1 (dc1bfc34). T-076b2: autopilot/T-076b2 (9584ecea, includes T-076b1; both wait for T-076a, which is in train-MT1-6/7). T-076b split into b1 to b5; b2b and S-129 left `[ ]`; b5 closed (nothing to build after John's S-125 A).
 - What changed: S-090: the paper deed form prints a fixed "Accepted for the organization" block when the organization's signature sits in a staff-only section (nothing else of that section); the PDF is tagged (structure tree, artifacts, `/Lang`, title shown); Noto Sans (OFL) is bundled for Greek, Cyrillic, Vietnamese and Latin Extended, chosen only when the form needs it; `blankDeedPdf` now also returns `unprintable` and `font` (S-123 files the route's warning). T-076b1: loans are read whole only by people who may edit every record they name, others get them restricted (no lender or borrower, valuation, insurance, terms, note, authoriser), a check's loan and a fit warning's check never name a loan the reader can't see (the test found `fitToday.check` leaking it), ISO 4217 currencies, `kept` and `renewed` phases. T-076b2: the loan book, a loan, overdue, unexplained moves and the "never sent/received" mark.

@@ -97,6 +97,10 @@
  * the changes also need a recent sign-in (`403 reauthentication_required`).
  * `GET`/`PUT /api/organization/time-zone` read the organization's time
  * zone and local day, and set it (system managers, recent sign-in; T-034e).
+ * `GET`/`PUT /api/organization/ead-settings` read and replace its EAD
+ * settings (S-071b: agency and country codes, its name in EAD files, the
+ * language of its descriptions; system managers, recent sign-in, the
+ * version as the ETag like the sign-in rules).
  * Proposed changes (T-035b2, D-140): while the approval step is on,
  * `POST /api/records/:id/proposals` (the body `PUT /api/records/:id` takes,
  * `If-Match` the version it starts from) proposes an edit of a published
@@ -212,7 +216,10 @@ import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
+import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import { submissionsApiRoutes } from "./submissions-api.js";
+import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 
@@ -639,6 +646,9 @@ const SERVER_FAULTS: ReadonlySet<string> = new Set([
   "unreadable_types",
   // A stored theme core no longer accepts (T-079a): the server's, never the request's.
   "unreadable_theme",
+  // Stored loans, moves or condition checks core no longer accepts (T-076a).
+  "unreadable_loans",
+  "unreadable_checks",
   "invalid_time",
 ]);
 const CONTEXT_CODES: ReadonlySet<string> = new Set([
@@ -679,15 +689,23 @@ export function refused(
         // sight, or a missing one alike (S-082).
         ((i.code === "unknown_hold" || i.code === "unknown_file") && onPath(i, "holdId")) ||
         (i.code === "unknown_share" && onPath(i, "shareId")) ||
+        // Another organization's loan, one naming a record out of sight and
+        // a missing one alike (T-076a).
+        (i.code === "unknown_loan" && onPath(i, "loanId")) ||
         // An EAD import that isn't there or isn't the person's to read (T-059c3).
         (i.code === "unknown_import" && onPath(i, "importId")) ||
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
+        // Another site's submission and a missing one alike (T-088h3a).
+        (i.code === "unknown_submission" && onPath(i, "submissionId")) ||
         // A site with no logo (T-079c): as any missing thing.
         (i.code === "no_logo" && onPath(i, "siteId")) ||
         // Another site's image and a missing one alike (T-088e1).
         (i.code === "unknown_media" && onPath(i, "mediaId")) ||
         // A site with no redirect from that old link (T-088a).
         (i.code === "unknown_redirect" && onPath(i, "from")) ||
+        // Another site's news post or event and a missing one alike (T-088j1).
+        (i.code === "unknown_post" && onPath(i, "postId")) ||
+        (i.code === "unknown_event" && onPath(i, "eventId")) ||
         // A share offered to a site that doesn't exist (or to its own home
         // site): the same 404 as any other unknown site (S-050).
         (i.code === "unknown_site" && onPath(i, "targetSiteId")) ||
@@ -2423,6 +2441,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       signedIn,
       ...(options.editor === undefined ? {} : { editor: options.editor }),
     }),
+    // Loans and condition checks (T-076a, D-191).
+    ...loanApiRoutes({ service, log, signedIn }),
+    // A site's Public submissions (T-088h3a, D-173): staff-only.
+    ...submissionsApiRoutes({ service, log, signedIn }),
+    ...newsApiRoutes({ service, log, signedIn }),
     {
       method: "GET",
       path: "/api/templates",
@@ -2865,6 +2888,38 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
         return answer(result, reply, (value) => {
           reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // S-071b: the organization's EAD settings (its agency and country
+      // codes, its name in EAD files, the language of its descriptions).
+      // System managers; the version is the ETag, 0 before the first change.
+      method: "GET",
+      path: "/api/organization/ead-settings",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.readEadSettings(context);
+        return answer(result, reply, (value) => {
+          if (value.version > 0) reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/organization/ead-settings",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["settings"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        const result = await service.changeEadSettings(context, body.settings, {
+          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+        });
+        return answer(result, reply, (value) => {
+          if (value.version > 0) reply.header("etag", `"v${String(value.version)}"`);
           return value;
         });
       }),

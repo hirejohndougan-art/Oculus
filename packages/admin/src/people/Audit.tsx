@@ -13,7 +13,7 @@ import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
 import styles from "./People.module.css";
 import { grantText, refused, siteNames, usePeople } from "./shared";
-import { when, type AuditEntry, type AuditPage } from "./types";
+import { PERMISSION_NAMES, ROLE_NAMES, when, type AuditEntry, type AuditPage } from "./types";
 
 interface Filter {
   readonly person: string;
@@ -162,6 +162,42 @@ function scanText(entry: Extract<AuditEntry, { type: "scan" }>): string {
     : `Quarantined ${file}: the virus scanner found ${entry.signature ?? "something"}`;
 }
 
+/** A custom role made, changed or deleted (T-041g2), in words. */
+function customRoleText(entry: Extract<AuditEntry, { type: "custom_role" }>): string {
+  const role = `the role “${entry.label}”`;
+  if (entry.kind === "role_deleted") {
+    if (entry.grants === 0) return `Deleted ${role}, which nobody held`;
+    const moved = `${String(entry.grants)} grant${entry.grants === 1 ? "" : "s"} of it`;
+    return `Deleted ${role}; moved ${moved} to ${entry.movedTo === null ? "another role" : `the role ${ROLE_NAMES[entry.movedTo] ?? `“${entry.movedTo}”`}`}`;
+  }
+  const held =
+    entry.grants === 0
+      ? "nobody held it"
+      : `held through ${String(entry.grants)} grant${entry.grants === 1 ? "" : "s"}`;
+  return `${entry.kind === "role_created" ? "Made" : "Changed"} ${role} (${held})`;
+}
+
+const DEED_NOW: Readonly<Record<string, string>> = {
+  missing: "missing",
+  sent: "sent to the donor",
+  signed: "signed",
+  not_needed: "not needed",
+};
+
+/** "Marked the deed of gift for accession 2026.014 signed (signed on 2026-03-20; it was sent to the donor)". */
+function deedText(entry: Extract<AuditEntry, { type: "deed" }>): string {
+  const number = entry.number === null ? "an accession" : `accession ${entry.number}`;
+  const to = DEED_NOW[entry.to] ?? entry.to;
+  const day = entry.signedOn === null ? null : `signed on ${entry.signedOn}`;
+  // The status stayed: only the signing day was corrected or taken off.
+  if (entry.from === entry.to) {
+    return `Changed the signing day of the deed of gift for ${number} (${day ?? "no day now"})`;
+  }
+  const was = entry.from === null ? null : `it was ${DEED_NOW[entry.from] ?? entry.from}`;
+  const notes = [day, was].filter((n) => n !== null);
+  return `Marked the deed of gift for ${number} ${to}${notes.length === 0 ? "" : ` (${notes.join("; ")})`}`;
+}
+
 function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "definition") return definitionText(entry, sites);
   if (entry.type === "site_public_access") {
@@ -171,6 +207,7 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "site_password") {
     return `${SITE_PASSWORD_EVENTS[entry.kind] ?? entry.kind} ${sites.get(entry.siteId) ?? "a site"}`;
   }
+  if (entry.type === "custom_role") return customRoleText(entry);
   if (entry.type === "file") {
     const kb = Math.max(1, Math.round(entry.bytes / 1024));
     return `${entry.kind === "removed" ? "Removed a file from" : "Attached a file to"} ${recordName(entry.title)} (${String(kb)} KB)`;
@@ -182,6 +219,12 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     const number = entry.number === null ? "an accession" : `accession ${entry.number}`;
     return `${entry.version === 1 ? "Added" : "Saved"} ${number} (version ${String(entry.version)})`;
   }
+  if (entry.type === "deed_scan") {
+    const kb = Math.max(1, Math.round(entry.bytes / 1024));
+    const number = entry.number === null ? "an accession" : `accession ${entry.number}`;
+    return `${entry.kind === "removed" ? "Removed a deed scan from" : "Attached a deed scan to"} ${number} (${String(kb)} KB)`;
+  }
+  if (entry.type === "deed") return deedText(entry);
   if (entry.type === "scan") return scanText(entry);
   if (entry.type === "share") {
     const site =
@@ -396,7 +439,9 @@ export function Audit() {
                       ? `Changed: ${e.changes.join(", ")}`
                       : e.type === "scan" && e.reason !== null
                         ? `Reason: ${e.reason}`
-                        : ""}
+                        : e.type === "custom_role"
+                          ? `${e.kind === "role_deleted" ? "It allowed" : "It allows"}: ${e.permissions.map((p) => PERMISSION_NAMES[p] ?? p).join(", ")}`
+                          : ""}
                 </td>
               </tr>
             ))}
