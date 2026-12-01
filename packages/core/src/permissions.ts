@@ -353,23 +353,54 @@ export function hasScopedGrants(access: Access): boolean {
 // Custom roles (T-041a, D-036, D-121)
 
 /**
- * The permissions a custom role may hold: every catalog permission and the
- * site's settings. Never a system permission (D-036), and not `site.people`
- * yet: granting roles is checked by the database for site managers only
- * (0018's guard), so a custom role that manages people waits for S-067.
+ * The permissions a custom role may hold: every catalog permission and
+ * both site permissions. Never a system permission (D-036). Managing
+ * people (`site.people`, S-067, D-194) lets its holder grant and revoke,
+ * on the sites where they hold it for the whole site, only roles that
+ * manage no one and hold nothing they don't (`mayManageRole`).
  */
 export const CUSTOM_ROLE_PERMISSIONS = Object.freeze([
   ...CATALOG_PERMISSIONS,
   "site.settings",
+  "site.people",
 ] as const);
 export type CustomRolePermission = (typeof CUSTOM_ROLE_PERMISSIONS)[number];
 
-/** Adding one of these to a role needs a confirmation (D-036: publish, donor data). */
+/** Adding one of these to a role needs a confirmation (D-036: publish, donor data, managing people). */
 export const SENSITIVE_PERMISSIONS: ReadonlySet<CustomRolePermission> = new Set([
   "records.publish",
   "donors.view",
   "donors.edit",
+  "site.people",
 ]);
+
+/**
+ * Whether `access` may grant or revoke a grant of `role` (holding
+ * `permissions`) on `siteId` (D-025, D-072; S-067, D-194). A system manager
+ * any. Otherwise never a site manager's role or a grant on every site, and
+ * only where `site.people` is held for the whole site: a site manager there
+ * (the built-in role, unscoped, on that site or every site) grants any
+ * other role; someone whose `site.people` comes from a custom role grants
+ * only a role that manages no one and holds nothing beyond what their own
+ * whole-site grants there hold, so no role hands out more than its holder has.
+ */
+export function mayManageRole(
+  access: Access,
+  role: string,
+  permissions: readonly string[],
+  siteId: SiteId | null,
+): boolean {
+  if (access.systemManager) return true;
+  if (role === "site_manager" || siteId === null) return false;
+  if (!permits(access, "site.people", { on: "site", siteId })) return false;
+  const whole = access.grants.filter(
+    (g) => g.scope === null && (g.siteId === null || g.siteId === siteId),
+  );
+  if (whole.some((g) => g.role === "site_manager")) return true;
+  if (permissions.includes("site.people")) return false;
+  const held = new Set<string>(whole.flatMap((g) => grantPermissions(g)));
+  return permissions.every((p) => held.has(p));
+}
 
 /** A custom role's key: lower case letters and underscores, as stored grants and the change log hold role names. */
 const CUSTOM_ROLE_KEY = /^[a-z][a-z_]{0,39}$/;
@@ -425,7 +456,7 @@ const CUSTOM_ROLE_NEEDS_VIEW: Readonly<
 /**
  * Checks a custom role as sent: exactly these keys, a valid key, a label
  * of one line, permissions from `CUSTOM_ROLE_PERMISSIONS` only (a system
- * permission or `site.people` is refused by name), each once. Returns the
+ * permission is refused by name), each once. Returns the
  * role with its permissions in the list's order.
  */
 export function validateCustomRole(input: unknown): Validated<CustomRole> {
@@ -491,7 +522,7 @@ export function validateCustomRole(input: unknown): Validated<CustomRole> {
           issue(
             ["permissions", i],
             "permission_not_allowed",
-            "A custom role can't hold this permission: system managers' powers and managing people stay with built-in roles.",
+            "A custom role can't hold this permission: system managers' powers stay with system managers.",
           ),
         );
       } else {

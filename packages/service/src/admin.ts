@@ -31,6 +31,8 @@
  */
 import {
   BUILT_IN_ROLES,
+  ROLE_PERMISSIONS,
+  grantPermissions,
   isBuiltInRole,
   isCustomRoleKey,
   isOrganizationId,
@@ -40,6 +42,7 @@ import {
   issue,
   newRecordId,
   newSiteId,
+  mayManageRole,
   permits,
   type Access,
   type OrganizationId,
@@ -209,19 +212,41 @@ export function managedSites(access: Access): "all" | ReadonlySet<SiteId> {
   if (access.systemManager) return "all";
   const sites = new Set<SiteId>();
   for (const g of access.grants) {
-    if (g.role !== "site_manager" || g.scope !== null) continue;
+    // Whoever holds `site.people` for the whole site: a site manager, or a
+    // custom role that manages people (S-067, D-194).
+    if (!grantPermissions(g).includes("site.people") || g.scope !== null) continue;
     if (g.siteId === null) return "all";
     sites.add(g.siteId);
   }
   return sites;
 }
 
-/** Whether `access` may grant or revoke this kind of assignment. */
-export function mayManage(access: Access, role: string, siteId: SiteId | null): boolean {
-  if (access.systemManager) return true;
-  // Site managers and roles on every site are system managers' (D-025).
-  if (role === "site_manager" || siteId === null) return false;
-  return permits(access, "site.people", { on: "site", siteId });
+/**
+ * Whether `access` may grant or revoke this kind of assignment (core's
+ * `mayManageRole`): site managers and roles on every site are system
+ * managers' (D-025); a custom role that manages people grants only roles
+ * holding no more than it does (S-067, D-194). `permissions` is the role's,
+ * as stored now (`roleHolds`); `undefined` (no such role) is never managed.
+ */
+export function mayManage(
+  access: Access,
+  role: string,
+  permissions: readonly string[] | undefined,
+  siteId: SiteId | null,
+): boolean {
+  if (permissions === undefined) return access.systemManager;
+  return mayManageRole(access, role, permissions, siteId);
+}
+
+/** What a role holds: a built-in role's permissions, or the organization's custom role's; `undefined` for neither. */
+export async function roleHolds(
+  tx: Queryable,
+  org: OrganizationId,
+  role: string,
+): Promise<readonly string[] | undefined> {
+  if (isBuiltInRole(role)) return ROLE_PERMISSIONS[role];
+  if (!isCustomRoleKey(role)) return undefined;
+  return (await readCustomRole(tx, org, role))?.permissions;
 }
 
 interface Who {
@@ -316,19 +341,26 @@ export async function grantRoleIn(
   // person is a member, before any row is locked.
   const first = await readAccess(tx, org, who.actor, { lock: false });
   if (!first.ok) return first;
-  if (!mayManage(first.value, role, siteId)) return notPermitted();
-  if (!isBuiltInRole(role) && (await readCustomRole(tx, org, role)) === undefined) {
+  // Whether they may grant roles here at all first (nobody learns another
+  // organization's role names), then what this role holds.
+  if (!mayManage(first.value, "", [], siteId)) return notPermitted();
+  const holds = await roleHolds(tx, org, role);
+  if (holds === undefined) {
     return refusal(
       ["role"],
       "unknown_role",
       `A role is one of ${BUILT_IN_ROLES.join(", ")}, or one of the organization's own.`,
     );
   }
-  if (role === "site_manager" && scope !== null) {
+  if (!mayManage(first.value, role, holds, siteId)) return notPermitted();
+  // Managing people is held for a whole site only (`site.people` counts
+  // only from a grant without a scope): a site manager's role, and a
+  // custom role that manages people (S-067).
+  if ((role === "site_manager" || holds.includes("site.people")) && scope !== null) {
     return refusal(
       ["scope"],
       "whole_catalog_only",
-      "A site manager manages a whole site, never one collection.",
+      "A role that manages people manages a whole site, never one collection.",
     );
   }
   if (!(await isMember(tx, org, userId)) || !(await seenBy(tx, org, first.value, userId))) {
@@ -341,7 +373,10 @@ export async function grantRoleIn(
   await lockPeopleForRoleChange(tx, [first.userId, userId]);
   const access = await readAccess(tx, org, who.actor);
   if (!access.ok) return access;
-  if (!mayManage(access.value, role, siteId)) return notPermitted();
+  // The role as it stands now: a change of it locks its holders' rows,
+  // this actor's among them when it is their own (so it is settled here).
+  const holdsNow = await roleHolds(tx, org, role);
+  if (!mayManage(access.value, role, holdsNow, siteId)) return notPermitted();
   if (!(await isMember(tx, org, userId)) || !(await seenBy(tx, org, access.value, userId))) {
     return refusal(["userId"], "unknown_person", UNKNOWN_PERSON);
   }
@@ -423,7 +458,10 @@ export async function revokeRoleIn(
   );
   const seen = await readRoleAssignment(tx, org, assignmentId);
   // One the actor can't manage is answered as one that doesn't exist.
-  if (seen === undefined || !mayManage(first.value, seen.role, seen.siteId)) {
+  if (
+    seen === undefined ||
+    !mayManage(first.value, seen.role, await roleHolds(tx, org, seen.role), seen.siteId)
+  ) {
     return unknown;
   }
   // Both people's rows in ID order (grantRole), then the checks again.
@@ -431,7 +469,10 @@ export async function revokeRoleIn(
   const access = await readAccess(tx, org, who.actor);
   if (!access.ok) return access;
   const found = await readRoleAssignment(tx, org, assignmentId);
-  if (found?.userId !== seen.userId || !mayManage(access.value, found.role, found.siteId)) {
+  if (
+    found?.userId !== seen.userId ||
+    !mayManage(access.value, found.role, await roleHolds(tx, org, found.role), found.siteId)
+  ) {
     return unknown;
   }
   if (!(await deleteRoleAssignment(tx, org, assignmentId))) return unknown;
@@ -522,9 +563,10 @@ export function adminOperations(run: Runner): AdminOperations {
           ok: true,
           value: await listRoleAssignments(tx, who.organizationId, {
             ...(sites === "all" ? {} : { siteIds: [...sites] }),
-            // Only what they may revoke (mayManage): a site manager, even on
-            // every site, manages neither site managers nor grants on every
-            // site.
+            // A site manager, even on every site, manages neither site
+            // managers nor grants on every site. Someone who manages people
+            // through a custom role (S-067) is shown the same and may revoke
+            // fewer of them (`mayManage`).
             ...(access.value.systemManager
               ? {}
               : { siteSpecificOnly: true, exceptRole: "site_manager" as const }),

@@ -5,12 +5,13 @@
  *   in (D-036: they create, edit and delete roles; site managers grant the
  *   roles that exist). The staff API asks for a recent sign-in as well.
  * - **What a role may hold:** core's `validateCustomRole` (catalog
- *   permissions and `site.settings`; never a system permission, and not
- *   `site.people` yet, S-067). So a custom role never reaches beyond what a
- *   site manager already holds, and granting one changes nothing about who
- *   may grant roles (0018's guard, `mayManage`).
+ *   permissions and both site permissions; never a system permission). So
+ *   a custom role never reaches beyond what a site manager already holds;
+ *   one that manages people (`site.people`, S-067, D-194) grants only roles
+ *   that manage no one and hold nothing beyond its holder's (core's
+ *   `mayManageRole`, 0150's guard).
  * - **Sensitive permissions** (`records.publish`, `donors.view`,
- *   `donors.edit`) added to a role, new or changed, are refused
+ *   `donors.edit`, `site.people`) added to a role, new or changed, are refused
  *   (`needs_confirmation`, one issue per permission at `["confirm",
  *   permission]`) until `confirm` lists exactly them.
  * - **People affected:** changing the permissions of, or deleting, a role
