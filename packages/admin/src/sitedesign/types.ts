@@ -181,6 +181,21 @@ export interface SiteLogo {
   readonly scan: string;
 }
 
+/** One of a site's own images (T-088e3, D-171). */
+export interface SiteMedia {
+  readonly id: string;
+  readonly size: number;
+  readonly mediaType: string;
+  readonly width: number;
+  readonly height: number;
+  readonly description: string;
+  /** Pass it as If-Match when changing the description. */
+  readonly version: number;
+  readonly setAt: string;
+  /** Its virus scan (D-113): shown only when "clean" or "not_scanned". */
+  readonly scan: string;
+}
+
 /** A draft of the site's theme settings (T-084b). */
 export interface ThemeDraftView {
   readonly settings: SiteThemeView;

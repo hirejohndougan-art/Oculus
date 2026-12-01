@@ -1,5 +1,5 @@
 /**
- * A site's Design (T-084a, D-025, D-132, D-135, D-138): one page with six
+ * A site's Design (T-084a, D-025, D-132, D-135, D-138): one page with seven
  * tabs, for the site's managers and system managers (the server decides:
  * anyone else's `GET /api/sites/:id/theme` is 404, and the page says so).
  *
@@ -29,6 +29,8 @@
  * - **Search and sharing** (T-088c3, D-169): whether search engines are
  *   asked not to list the site, and its description; saved live, not
  *   drafted; SearchTab.tsx.
+ * - **Media** (T-088e3, D-171): the site's own images, added, described and
+ *   removed at once (files, like the logo, aren't drafted); MediaTab.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
  *   the live settings; a bar above the tabs says what isn't published yet
@@ -59,6 +61,7 @@ import { OpenSiteButton } from "./OpenSite";
 import { FieldDisplay, siteFieldDisplayKey } from "./FieldDisplay";
 import { RedirectsTab } from "./RedirectsTab";
 import { SearchTab } from "./SearchTab";
+import { MediaTab } from "./MediaTab";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -91,6 +94,7 @@ export const TABS = [
   { path: "headers-footers", label: "Headers and Footers" },
   { path: "redirects", label: "Redirects" },
   { path: "search", label: "Search and sharing" },
+  { path: "media", label: "Media" },
 ] as const;
 
 export function siteThemeKey(siteId: string) {
@@ -203,6 +207,8 @@ export function SiteDesign() {
         </>
       ) : known.path === "redirects" ? (
         <RedirectsTab siteId={siteId} />
+      ) : known.path === "media" ? (
+        <MediaTab siteId={siteId} />
       ) : (
         <HeadersFootersTab
           siteId={siteId}

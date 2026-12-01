@@ -104,7 +104,7 @@ describe("who sees Design", () => {
     expect(within(sidebar).queryByRole("link", { name: "Design" })).toBeNull();
   });
 
-  it("has its tabs (Redirects since T-088a, Search and sharing since T-088c3)", async () => {
+  it("has its tabs", async () => {
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
       [`GET /api/sites/${SITE_1}/header-footer`]: [
@@ -127,6 +127,7 @@ describe("who sees Design", () => {
       "Headers and Footers",
       "Redirects",
       "Search and sharing",
+      "Media",
     ]);
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`${DESIGN}/themes`);
@@ -809,6 +810,161 @@ describe("fields shown (T-082c)", () => {
     const put = sent.find((x) => x.method === "PUT");
     expect(put?.headers["if-match"]).toBe('"v4"');
     expect(put?.body).toEqual({ hidden: { "t-object": ["maker"] } });
+  });
+});
+
+describe("media (T-088e3)", () => {
+  const IMAGE = {
+    id: "5a5a5a5a-1111-4222-8333-444455556666",
+    size: 20_480,
+    mediaType: "image/png",
+    width: 1200,
+    height: 400,
+    description: "An invented <harbour> banner",
+    version: 1,
+    setAt: "2026-11-30T10:00:00.000Z",
+    scan: "clean",
+  };
+  const SCANNING = {
+    ...IMAGE,
+    id: "6b6b6b6b-1111-4222-8333-444455556666",
+    description: "A banner being checked",
+    scan: "pending",
+  };
+  const MEDIA = `/api/sites/${SITE_1}/media`;
+
+  function fakeXhr(answer: [number, unknown]) {
+    const sent: { url: string; headers: Record<string, string>; body: unknown }[] = [];
+    class FakeXhr {
+      upload: { onprogress: (() => void) | null } = { onprogress: null };
+      status = 0;
+      responseText = "";
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      private url = "";
+      private headers: Record<string, string> = {};
+      open(_method: string, url: string) {
+        this.url = url;
+      }
+      setRequestHeader(name: string, value: string) {
+        this.headers[name] = value;
+      }
+      send(body: unknown) {
+        sent.push({ url: this.url, headers: this.headers, body });
+        setTimeout(() => {
+          this.status = answer[0];
+          this.responseText = JSON.stringify(answer[1]);
+          this.onload?.();
+        }, 0);
+      }
+      abort() {
+        setTimeout(() => this.onabort?.(), 0);
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    return sent;
+  }
+
+  it("lists the site's images, shows only scanned ones, and adds one with its description", async () => {
+    let list: unknown[] = [IMAGE, SCANNING];
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET ${MEDIA}`]: () => [200, { media: list }],
+    });
+    const uploads = fakeXhr([201, { media: { ...IMAGE, id: "added" } }]);
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/media`);
+    const image = await screen.findByRole("img", { name: "An invented <harbour> banner" });
+    expect(image.getAttribute("src")).toBe(`${MEDIA}/${IMAGE.id}/content`);
+    expect(screen.getAllByText("PNG, 1200 × 400 pixels, 20 KB")).toHaveLength(2);
+    // One still being checked for viruses is listed, not shown.
+    expect(screen.queryByRole("img", { name: "A banner being checked" })).toBeNull();
+    expect(screen.getByText("This image is being checked for viruses.")).toBeTruthy();
+    const add = screen.getByRole("button", { name: "Add image" });
+    expect(add.hasAttribute("disabled") || add.getAttribute("aria-disabled") === "true").toBe(true);
+    const picked = new File([new Uint8Array([137, 80, 78, 71])], "Private name.png", {
+      type: "image/png",
+    });
+    await user.upload(screen.getByLabelText("Image"), picked);
+    await user.type(
+      screen.getByRole("textbox", { name: /What the image shows/ }),
+      "  A harbour & its boats ",
+    );
+    list = [{ ...IMAGE, id: "added", description: "A harbour & its boats" }, IMAGE, SCANNING];
+    await user.click(screen.getByRole("button", { name: "Add image" }));
+    expect(await screen.findByText("Image added.")).toBeTruthy();
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]?.url).toBe(
+      `${MEDIA}?description=${encodeURIComponent("A harbour & its boats")}`,
+    );
+    expect(uploads[0]?.headers["x-oculus-site"]).toBe(SITE_1);
+    expect(await screen.findByRole("img", { name: "A harbour & its boats" })).toBeTruthy();
+  });
+
+  it("describes an image again with If-Match, and removes one only after asking", async () => {
+    let list: unknown[] = [IMAGE];
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET ${MEDIA}`]: () => [200, { media: list }],
+      [`PUT ${MEDIA}/${IMAGE.id}/description`]: (put) => {
+        list = [
+          { ...IMAGE, description: (put.body as { description: string }).description, version: 2 },
+        ];
+        return [200, { media: list[0] }];
+      },
+      [`DELETE ${MEDIA}/${IMAGE.id}`]: () => {
+        list = [];
+        return [200, { removed: true }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/media`);
+    await screen.findByRole("img", { name: "An invented <harbour> banner" });
+    await user.click(screen.getByRole("button", { name: "Change description" }));
+    const box = screen.getByRole("textbox", { name: /The image's description/ });
+    await user.clear(box);
+    await user.type(box, "The new banner");
+    await user.click(screen.getByRole("button", { name: "Save description" }));
+    expect(await screen.findByText("Description saved.")).toBeTruthy();
+    const put = sent.find((x) => x.method === "PUT");
+    expect(put?.headers["if-match"]).toBe('"v1"');
+    expect(put?.body).toEqual({ description: "The new banner" });
+    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    expect(sent.some((x) => x.method === "DELETE")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Remove it" }));
+    expect(await screen.findByText("No images yet.")).toBeTruthy();
+    expect(sent.filter((x) => x.method === "DELETE")).toHaveLength(1);
+  });
+
+  it("shows the server's refusal", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET ${MEDIA}`]: [200, { media: [] }],
+    });
+    fakeXhr([
+      422,
+      {
+        error: "invalid",
+        issues: [
+          {
+            path: ["file"],
+            code: "not_a_media_image",
+            message: "An image is a PNG, JPEG or WebP of at most 8,000 pixels a side.",
+          },
+        ],
+      },
+    ]);
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/media`);
+    await screen.findByText("No images yet.");
+    await user.upload(
+      screen.getByLabelText("Image"),
+      new File([new Uint8Array([1, 2, 3])], "x.png", { type: "image/png" }),
+    );
+    await user.type(screen.getByRole("textbox", { name: /What the image shows/ }), "Something");
+    await user.click(screen.getByRole("button", { name: "Add image" }));
+    expect(await screen.findByText(/An image is a PNG, JPEG or WebP/)).toBeTruthy();
   });
 });
 
