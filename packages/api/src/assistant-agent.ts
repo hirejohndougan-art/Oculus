@@ -634,13 +634,10 @@ export function createAgent(options: AgentOptions): Agent {
       await log(context, conversationId, tool.name, summary, true, code);
       return resultBlock(call.toolUseId, { ok: false, code, issues: [] });
     }
-    const recordId = typeof call.input.recordId === "string" ? call.input.recordId : "";
-    const listed = await service.listFiles(claudeContext(context), recordId as never);
-    const file = listed.ok
-      ? (listed.value as readonly { id?: string; name?: string; size?: number }[]).find(
-          (f) => f.id === report.fileId,
-        )
-      : undefined;
+    const file =
+      tool.uploaded === undefined
+        ? undefined
+        : await tool.uploaded(service, claudeContext(context), call.input, report.fileId);
     if (file === undefined) {
       await log(context, conversationId, tool.name, summary, true, "not_uploaded");
       return resultBlock(call.toolUseId, { ok: false, code: "not_uploaded", issues: [] });

@@ -228,22 +228,38 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
       if (decision === "confirm") {
         for (const call of pending.calls.filter((c) => c.kind === "upload")) {
           const file = files.current.get(String(call.input.attachment));
-          const recordId = String(call.input.recordId);
           if (file === undefined) {
             uploads.push({ toolUseId: call.toolUseId, error: "attachment_missing" });
             continue;
           }
+          // Where each kind of upload goes, and the ID its reply names.
+          const site = encodeURIComponent(String(call.input.siteId));
+          const described = `?description=${encodeURIComponent(typeof call.input.description === "string" ? call.input.description : "")}`;
           try {
-            const record = await api<{ version: number }>(`/api/records/${recordId}`);
-            const stored = await uploadFile<{ file: { id: string } }>(
-              `/api/records/${recordId}/files`,
-              file,
-              {
-                ifMatch: record.version,
-                assistant: true,
-              },
-            );
-            uploads.push({ toolUseId: call.toolUseId, fileId: stored.file.id });
+            if (call.tool === "upload_site_media") {
+              const stored = await uploadFile<{ media: { id: string } }>(
+                `/api/sites/${site}/media${described}`,
+                file,
+                { site: String(call.input.siteId), assistant: true },
+              );
+              uploads.push({ toolUseId: call.toolUseId, fileId: stored.media.id });
+            } else if (call.tool === "set_site_logo") {
+              const stored = await uploadFile<{ logo: { id: string } }>(
+                `/api/sites/${site}/logo${described}`,
+                file,
+                { site: String(call.input.siteId), assistant: true },
+              );
+              uploads.push({ toolUseId: call.toolUseId, fileId: stored.logo.id });
+            } else {
+              const recordId = encodeURIComponent(String(call.input.recordId));
+              const record = await api<{ version: number }>(`/api/records/${recordId}`);
+              const stored = await uploadFile<{ file: { id: string } }>(
+                `/api/records/${recordId}/files`,
+                file,
+                { ifMatch: record.version, assistant: true },
+              );
+              uploads.push({ toolUseId: call.toolUseId, fileId: stored.file.id });
+            }
           } catch (error) {
             uploads.push({
               toolUseId: call.toolUseId,

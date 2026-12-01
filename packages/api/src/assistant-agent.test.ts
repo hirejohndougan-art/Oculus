@@ -466,6 +466,34 @@ describe("building the public sites (T-107e)", () => {
   });
 });
 
+describe("site media and logos (S-146)", () => {
+  it("checks a reported site image against the site's own media, as Claude for the person", async () => {
+    await settings(true, "every_change");
+    await level(w.manager, { reach: "sites", sites: [w.a1], abilities: ["site_setup"] });
+    const id = await start("manager");
+    script = [
+      calls({
+        name: "upload_site_media",
+        input: { attachment: "a1", siteId: w.a1, description: "Invented view of the bayou" },
+      }),
+      says("OK"),
+    ];
+    const asked = await call("POST", `/api/assistant/conversations/${id}/messages`, "manager", {
+      text: "Add this picture to the site.",
+      attachments: [{ ref: "a1", name: "bayou.jpg", type: "image/jpeg", size: 900 }],
+    });
+    const pending = asked.json.pending as { id: string; calls: { toolUseId: string }[] };
+    await call("POST", `/api/assistant/conversations/${id}/decide`, "manager", {
+      proposal: pending.id,
+      decision: "confirm",
+      uploads: [
+        { toolUseId: pending.calls[0]?.toolUseId, fileId: "00000000-0000-4000-8000-0000000000ee" },
+      ],
+    });
+    expect(lastResults()[0]?.content).toContain("not_uploaded");
+  });
+});
+
 describe("a recent sign-in for risky changes (S-147)", () => {
   it("won't confirm a risky change from a session without one, and runs nothing", async () => {
     await settings(true, "every_change");
@@ -510,10 +538,17 @@ describe("the tool list", () => {
       "save_site_search",
       "save_site_redirect",
       "save_news_post",
+      "install_theme",
     ]) {
       expect(kinds[risky]).toBe("risky");
     }
     expect(kinds.upload_file).toBe("upload");
+    expect(kinds.upload_site_media).toBe("upload");
+    expect(kinds.set_site_logo).toBe("upload");
+    // Every upload tool checks what the browser reports.
+    for (const t of ASSISTANT_TOOLS.filter((x) => x.kind === "upload")) {
+      expect(t.uploaded, t.name).toBeTypeOf("function");
+    }
     // No tool touches the Claude settings or levels.
     expect(names.some((n) => /assistant|level|key/.test(n))).toBe(false);
   });
