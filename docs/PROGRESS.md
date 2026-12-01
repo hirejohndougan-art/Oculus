@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:12 CT — W8 (Stage 2b) — T-074b1 Large baseline JPEGs' thumbnails at 1/4 or 1/2.
+- Result: built, not reviewed
+- What changed: branch autopilot/T-074b1, last commit 9e2b61b0; base: main; no migration, D-097 amended. Tests run: thumbnails (full, with the peak-memory and walk-bomb runs), iiif-render, iiif-images, typecheck, lint, Prettier. For the reviewer: decodeJpegDc takes a scale (8, 4, 2) and keeps each block's lowest n x n terms through a floating-point n-point inverse DCT; planDecode picks the largest scale whose long side reaches 480 for baseline files only; progressive stays at 1/8 (T-074b2) and regions still refuse scaled decodes (T-074b3). Cached medium thumbnails made at 1/8 aren't remade.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 ## 2026-11-30 18:10 CT — MT1 — train-MT1-1: 10 built branches merged, not reviewed (Stage 2b)
 - Result: merged, not reviewed
 - What changed: S-063 (integrate-S-063), S-066 (integrate-S-066), T-066c (integrate-T-066c), T-073a (integrate-T-073a), T-041a (integrate-T-041a), S-103a (integrate-S-103a), T-071 (integrate-T-071), then T-073b, T-073c1 and T-073c2 (autopilot branches). Those three were built on autopilot/T-073a, whose base holds older copies of S-059a/b and T-066c, so only each one's own change since its parent was applied (three-way, per file) on top of integrate-T-073a; files they did not touch stay as on the train. Conflicts: README.md, DECISIONS.md and PROGRESS.md keep both sides; ROADMAP.md keeps main's lines; migrate-upgrade.test.ts lists both 0142 and 0143; service accessions.test.ts keeps both sides' new tests. Migrations still land out of number order (as earlier in the sprint): one for the end-of-sprint sweep.
