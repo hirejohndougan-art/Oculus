@@ -287,6 +287,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-195 | S1 | T-001b: the recheck of TypeScript 7 and Vite 8 (a short decision note) |
 | D-196, S-123 to S-130, Q-21 to Q-23 | S5 | T-076b (D-196 the loans screens; S-123 to S-130 follow-ups and (needs John) questions filed from it; S-090 uses no new number: it amends D-143) |
 | migration 0250, D-196, D-197, S-121, S-122 | S7 | S-069b2 and S-097b (D-196: the EAD import job's all-or-nothing rule; 0250: its job table; D-197, S-121, S-122 spare, released if unused) |
+| D-198, D-199, S-131 to S-136, T-103, Q-24 | S4 | S-076 (D-198: which accession screens are kept) and T-073c3b (D-199); S-131 to S-136 follow-ups, T-103 and Q-24 only if a question for John comes up (released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
