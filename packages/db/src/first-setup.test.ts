@@ -911,7 +911,7 @@ describe("npm run setup", () => {
       await db.execute(sql`DROP TRIGGER zzzz_records_arrangement_update ON public.records`);
       await db.execute(sql`SELECT pg_temp.run_text(${guard.def})`);
       // Made as written, but not yet set to fire always, as the migrations leave it (S-080).
-      expect((await checkBeforeSetup(db)).found).toEqual(["different triggers"]);
+      expect((await checkBeforeSetup(db)).found).toEqual(["different triggers (records)"]);
       await db.execute(
         sql`ALTER TABLE public.records ENABLE ALWAYS TRIGGER zzzz_records_arrangement_update`,
       );
@@ -998,7 +998,7 @@ describe("npm run setup", () => {
                 CHECK (pg_catalog.pg_notify('leak', to_jsonb(users)::text) IS NULL) NOT VALID`,
           ],
           [sql`ALTER TABLE public.users DROP CONSTRAINT leak`],
-          ["different constraints"],
+          ["different constraints (users)"],
         ],
         // A default of someone else's, and one taken away.
         [
@@ -1010,13 +1010,13 @@ describe("npm run setup", () => {
             sql`ALTER TABLE public.users ALTER COLUMN system_admin SET DEFAULT false`,
             sql`ALTER TABLE public.sign_in_throttles ALTER COLUMN failures SET DEFAULT 0`,
           ],
-          ["different columns or their defaults"],
+          ["different columns or their defaults (sign_in_throttles, users)"],
         ],
         // An added column, plain or generated from the password hash.
         [
           [sql`ALTER TABLE public.users ADD COLUMN note text`],
           [sql`ALTER TABLE public.users DROP COLUMN note`],
-          ["different columns or their defaults"],
+          ["different columns or their defaults (users)"],
         ],
         [
           [
@@ -1024,26 +1024,26 @@ describe("npm run setup", () => {
                 ADD COLUMN copy text GENERATED ALWAYS AS (password_hash) STORED`,
           ],
           [sql`ALTER TABLE public.users DROP COLUMN copy`],
-          ["different columns or their defaults"],
+          ["different columns or their defaults (users)"],
         ],
         // A column that may now be empty.
         [
           [sql`ALTER TABLE public.sessions ALTER COLUMN user_id DROP NOT NULL`],
           [sql`ALTER TABLE public.sessions ALTER COLUMN user_id SET NOT NULL`],
-          ["different columns or their defaults"],
+          ["different columns or their defaults (sessions)"],
         ],
         // An index of someone else's, and a foreign key taken away.
         [
           [sql`CREATE INDEX theirs ON public.users (password_hash)`],
           [sql`DROP INDEX public.theirs`],
-          ["different indexes"],
+          ["different indexes (users)"],
         ],
         [
           [sql`ALTER TABLE public.sessions DROP CONSTRAINT sessions_user_id_fkey`],
           [
             sql`SELECT pg_temp.run_text(${`ALTER TABLE public.sessions ADD CONSTRAINT sessions_user_id_fkey ${key.def}`})`,
           ],
-          ["different constraints"],
+          ["different constraints (sessions)"],
         ],
         // Row security switched on, or forced, with no policy.
         [
@@ -1070,7 +1070,7 @@ describe("npm run setup", () => {
             sql`DROP FUNCTION public.arrangement_lock(text)`,
             sql`SELECT pg_temp.run_text(${lock.def})`,
           ],
-          ["different functions"],
+          ["different functions (arrangement_lock)"],
         ],
         // Read by every login on the server, a column at a time too; and a schema anyone may add to.
         [

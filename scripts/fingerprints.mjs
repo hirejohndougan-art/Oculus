@@ -1,4 +1,5 @@
-// Writes packages/db/src/catalog-fingerprints.ts again (S-080, D-190): what
+// Writes packages/db/src/catalog-fingerprints.ts again (S-080, D-190), and
+// catalog-fingerprint-detail.ts (the last migration's per-table hashes, S-141): what
 // the catalog is after each migration, which first-time setup compares a
 // migrated, still empty database with. Run it after adding, renaming or
 // renumbering a migration, and commit the file with the migration:
@@ -42,5 +43,7 @@ try {
 } finally {
   server?.stop();
 }
-if (status === 0) console.log("Wrote packages/db/src/catalog-fingerprints.ts.");
+if (status === 0) {
+  console.log("Wrote packages/db/src/catalog-fingerprints.ts and catalog-fingerprint-detail.ts.");
+}
 process.exit(status);
