@@ -312,15 +312,29 @@ export const MAX_FILMSTRIP_ITEMS = 12;
 export const MAX_POSTCARD_MESSAGE = 500;
 export const MAX_MAP_PLACES = 50;
 
+/** A page block placing one of the site's global blocks (T-088f1, D-172). */
+export interface GlobalPlacement {
+  readonly type: "global";
+  readonly globalId: string;
+}
+
+/** A block on a page: a block, or a global block placed. */
+export type SitePageBlock = PageBlock | GlobalPlacement;
+
 export interface SitePage {
   readonly id: string;
   readonly title: string;
   readonly address: string;
-  readonly blocks: readonly PageBlock[];
+  readonly blocks: readonly SitePageBlock[];
 }
 
 export interface SitePages {
   readonly pages: readonly SitePage[];
+  /**
+   * The site's global blocks (T-088f1), kept as the server gave them and
+   * sent back unchanged with the pages; edited in T-088f2.
+   */
+  readonly globals?: readonly unknown[];
 }
 
 export const MAX_PAGES = 50;

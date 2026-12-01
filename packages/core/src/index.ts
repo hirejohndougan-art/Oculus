@@ -988,6 +988,9 @@ export type { MenuItem, MenuLink, MenuName, SiteMenus } from "./site-menus.js";
 export {
   EMPTY_PAGES,
   LEGAL_PAGES,
+  MAX_GLOBAL_BLOCK_BLOCKS,
+  MAX_GLOBAL_BLOCK_NAME,
+  MAX_GLOBAL_BLOCKS,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_BLOCKS,
   MAX_PAGE_TITLE,
@@ -1008,6 +1011,8 @@ export {
   pageLinkIds,
   pageMediaIds,
   pageRecordIds,
+  placedGlobalIds,
+  validateGlobalBlock,
   validateSitePage,
   validateSitePages,
 } from "./site-pages.js";
@@ -1018,6 +1023,9 @@ export type {
   PageBlockType,
   SitePage,
   SitePages,
+  GlobalBlock,
+  GlobalBlockPlacement,
+  SitePageBlock,
 } from "./site-pages.js";
 export {
   STARTER_THEMES,

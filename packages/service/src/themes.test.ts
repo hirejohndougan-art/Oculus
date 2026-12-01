@@ -1261,6 +1261,45 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site)).pages).toBeNull();
   });
 
+  it("check the records global blocks use as a page's, naming the global block (T-088f1)", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const theirs = await recordIn(other);
+    const global = "7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
+    const save = (pages: unknown) =>
+      service.saveSitePagesDraft(as_(w, w.manager), w.site, pages, { expectedVersion: 0 });
+    const missing = await save({
+      pages: [about([{ type: "global", globalId: global }])],
+      globals: [
+        {
+          id: global,
+          name: "Invented notice",
+          blocks: [{ type: "image", recordId: theirs, description: "Not ours" }],
+        },
+      ],
+    });
+    expect(missing.ok ? [] : missing.issues.map((i) => [i.code, i.path])).toEqual([
+      ["unknown_record", ["pages", "globals", 0, "blocks", 0, "recordId"]],
+    ]);
+    expect(codes(await save({ pages: [about([{ type: "global", globalId: global }])] }))).toEqual([
+      "unknown_global",
+    ]);
+    const saved = ok(
+      await save({
+        pages: [about([{ type: "global", globalId: global }])],
+        globals: [
+          {
+            id: global,
+            name: "Invented notice",
+            blocks: [{ type: "text", paragraphs: ["An invented notice."] }],
+          },
+        ],
+      }),
+    );
+    expect(saved.pages.globals?.[0]?.name).toBe("Invented notice");
+  });
+
   it("let the menus link to a page that exists (in the draft or live), and keep it so at publish", async () => {
     await ready();
     const w = await world();

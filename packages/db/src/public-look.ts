@@ -52,6 +52,11 @@ export interface PublicSiteLook {
 export interface PublicSitePage {
   /** The page as stored, unchecked (the caller checks it with core). */
   readonly page: unknown;
+  /**
+   * The global blocks the page places (T-088f1, D-172), by ID, as stored
+   * and unchecked; never one it doesn't place.
+   */
+  readonly globals: Readonly<Record<string, unknown>>;
   readonly pageAddresses: Readonly<Record<string, string>>;
   /** Which records the page uses are public on the site. */
   readonly publicRecords: readonly string[];
@@ -192,8 +197,16 @@ export async function readPublicSitePage(
       SELECT public.public_site_page(${organizationId}::uuid, ${siteId}::uuid, ${address}) AS found`);
     const found = rows[0]?.found;
     if (found === null || found === undefined) return undefined;
+    const globals: Record<string, unknown> = {};
+    const stored = found.globals;
+    if (typeof stored === "object" && stored !== null && !Array.isArray(stored)) {
+      for (const [id, global] of Object.entries(stored as Record<string, unknown>)) {
+        globals[id] = global;
+      }
+    }
     return Object.freeze({
       page: found.page,
+      globals: Object.freeze(globals),
       pageAddresses: addressesOf(found.pageAddresses),
       publicRecords: idsOf(found.publicRecords),
     });

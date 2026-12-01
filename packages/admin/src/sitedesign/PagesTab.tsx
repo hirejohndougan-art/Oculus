@@ -49,11 +49,12 @@ import {
   type PagesDraftView,
   type SiteDesignDraft,
   type SitePage,
+  type SitePageBlock,
   type SitePages,
   type SitePagesView,
 } from "./types";
 
-export type BlockType = PageBlock["type"];
+export type BlockType = SitePageBlock["type"];
 
 /** One block as edited; only the fields of its type are sent. */
 export interface BlockRow {
@@ -70,6 +71,8 @@ export interface BlockRow {
   readonly count: string;
   /** A film strip's record IDs, as typed (T-086c). */
   readonly frames: readonly string[];
+  /** A placed global block's ID (T-088f1), kept as it is. */
+  readonly globalId: string;
 }
 
 interface PageRow {
@@ -125,6 +128,7 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   departures: "Departure board",
   postcard: "Postcard",
   map: "Map",
+  global: "Global block",
 };
 
 export function sitePagesKey(siteId: string) {
@@ -156,6 +160,7 @@ export function emptyBlock(type: BlockType): BlockRow {
     links: type === "links" ? [linkRowOf({ label: "", link: { type: "home" } })] : [],
     count: type === "items" ? "12" : type === "recent" || type === "departures" ? "6" : "",
     frames: type === "filmstrip" || type === "map" ? [""] : [],
+    globalId: "",
   };
 }
 
@@ -167,7 +172,7 @@ function countOf(text: string): number {
 
 const optional = (key: string, text: string) => (text.trim() === "" ? {} : { [key]: text });
 
-export function blockRowOf(block: PageBlock): BlockRow {
+export function blockRowOf(block: SitePageBlock): BlockRow {
   const row = emptyBlock(block.type);
   switch (block.type) {
     case "heading":
@@ -224,11 +229,19 @@ export function blockRowOf(block: PageBlock): BlockRow {
         description: block.description,
         caption: textOf(block.message),
       };
+    case "global":
+      return { ...row, globalId: block.globalId };
   }
 }
 
 const textOf = (value: string | undefined): string => value ?? "";
 
+/** A page's block as sent: a global block placed stays as it was (T-088f1). */
+function pageBlockOf(row: BlockRow): SitePageBlock {
+  return row.type === "global" ? { type: "global", globalId: row.globalId } : blockOf(row);
+}
+
+/** A block as sent (a header's, footer's or page's; never a global block placed). */
 export function blockOf(row: BlockRow): PageBlock {
   switch (row.type) {
     case "heading":
@@ -298,6 +311,8 @@ export function blockOf(row: BlockRow): PageBlock {
         description: row.description,
         ...optional("message", row.caption),
       };
+    case "global":
+      throw new TypeError("A global block placed is sent by pageBlockOf.");
   }
 }
 
@@ -315,7 +330,7 @@ function pageOf(row: PageRow): SitePage {
     id: row.id,
     title: row.title,
     address: row.address.trim(),
-    blocks: row.blocks.map(blockOf),
+    blocks: row.blocks.map(pageBlockOf),
   };
 }
 
@@ -396,7 +411,11 @@ function PagesForm(props: {
     event.preventDefault();
     setSaved(false);
     save.mutate(
-      { pages: pages.map(pageOf) },
+      {
+        pages: pages.map(pageOf),
+        // The global blocks go back as they came (edited in T-088f2).
+        ...(props.start.globals === undefined ? {} : { globals: props.start.globals }),
+      },
       {
         onSuccess: () => {
           setSaved(true);
@@ -1072,6 +1091,13 @@ export function BlockFields(props: {
             }}
           />
         </>
+      );
+    case "global":
+      // Placed and edited from the Pages tab in T-088f2; kept as it is here.
+      return (
+        <p className={records.meta}>
+          A global block, shared with other pages. It stays here as it is when you save.
+        </p>
       );
   }
 }
