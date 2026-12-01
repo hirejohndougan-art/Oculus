@@ -581,6 +581,28 @@ describe("blankDeedPdf", () => {
     if (!r.ok) throw new Error("refused");
     expect(textOf(r.value.pdf)).toContain("Escritura de donación — señor Núñez ??");
     expect(r.value.replaced).toBe(2);
+    expect(r.value.unprintable).toEqual(["你", "好"]);
+    expect(r.value.font).toBe("standard");
+  });
+
+  it("lists each character it left out once, in order, at most 20, however often it is met (S-123)", async () => {
+    // 25 different characters the fonts lack, the first one again, and a word long enough to be measured and cut.
+    const many = Array.from({ length: 25 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join(" ");
+    const r = await blankDeedPdf(
+      one([{ id: "a", type: "text", text: `Ω ${many} Ω ${"ж".repeat(300)}` }]),
+    );
+    if (!r.ok) throw new Error("refused");
+    expect(r.value.unprintable).toHaveLength(20);
+    expect(r.value.unprintable[0]).toBe("Ω");
+    expect(new Set(r.value.unprintable).size).toBe(20);
+    expect(r.value.unprintable).not.toContain("ж");
+    expect(r.value.replaced).toBe(1 + 25 + 1 + 300);
+  });
+
+  it("lists nothing when every character prints (S-123)", async () => {
+    const r = await blankDeedPdf(deed());
+    if (!r.ok) throw new Error("refused");
+    expect([r.value.replaced, r.value.unprintable]).toEqual([0, []]);
   });
 
   it("is the same file for the same template", async () => {

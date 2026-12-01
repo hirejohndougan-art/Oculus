@@ -9,7 +9,8 @@
  *   once, to copy or open on a tablet) or download the paper form
  *   (`GET /api/deed-templates/:id/pdf?accessionId=`: the approved version,
  *   with the donor's name, the day received and the materials; never
- *   contact details). Nothing here makes a template public: only an
+ *   contact details), with a warning first when its font leaves letters
+ *   out (S-123, `/pdf/check`). Nothing here makes a template public: only an
  *   approved template is offered, and a link opens only on a site that
  *   offers it.
  * - **Mark the deed** (`MarkThisDeed`): sent, or signed on a day (today
@@ -49,6 +50,42 @@ export function paperFormUrl(templateId: string, accessionId: string): string {
   return `/api/deed-templates/${encodeURIComponent(templateId)}/pdf?accessionId=${encodeURIComponent(accessionId)}`;
 }
 
+/** Where the screen asks whether that paper form is faithful (S-123). */
+export function paperCheckUrl(templateId: string, accessionId: string): string {
+  return `/api/deed-templates/${encodeURIComponent(templateId)}/pdf/check?accessionId=${encodeURIComponent(accessionId)}`;
+}
+
+/** `GET /api/deed-templates/:id/pdf/check`'s answer. */
+export interface PaperCheck {
+  readonly pages: number;
+  readonly replaced: number;
+  readonly unprintable: readonly string[];
+  readonly font: string;
+}
+
+/** A character for people: itself in quotes and its code point (some are invisible). */
+export function characterText(char: string): string {
+  const code = char.codePointAt(0) ?? 0;
+  return `“${char}” (U+${code.toString(16).toUpperCase().padStart(4, "0")})`;
+}
+
+/** The warning when the paper form leaves letters out (S-123), else nothing. */
+export function PaperWarning(props: { readonly check: PaperCheck }) {
+  const { replaced, unprintable, font } = props.check;
+  if (replaced <= 0) return null;
+  const fontName = font === "standard" ? "Helvetica" : font;
+  const listed = unprintable.map(characterText).join(", ");
+  const more = unprintable.length >= 20 ? ", and others" : "";
+  return (
+    <Note tone="amber">
+      This paper form isn&apos;t faithful: its font ({fontName}) can&apos;t print{" "}
+      {replaced === 1 ? "1 character" : `${String(replaced)} characters`}, which show as “?”:{" "}
+      {listed}
+      {more}. Write them in by hand before it is signed, or send a donor link instead.
+    </Note>
+  );
+}
+
 /** Today in the browser's own calendar, `YYYY-MM-DD`. */
 export function localToday(now = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -79,6 +116,12 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
     ? templateId
     : (approved[0]?.id ?? "");
   const chosenSite = sites.some((s) => s.siteId === siteId) ? siteId : (sites[0]?.siteId ?? "");
+  // Whether the paper form prints every letter (S-123): asked before the download.
+  const check = useQuery({
+    queryKey: ["deed-templates", chosenTemplate, "paper-check", a.id],
+    queryFn: () => api<PaperCheck>(paperCheckUrl(chosenTemplate, a.id)),
+    enabled: chosenTemplate !== "",
+  });
 
   async function makeLink() {
     if (busy) return;
@@ -156,6 +199,7 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
               </select>
             </label>
           </div>
+          {check.data === undefined ? null : <PaperWarning check={check.data} />}
           <div className={styles.actions}>
             <a className={records.downloadLink} href={paperFormUrl(chosenTemplate, a.id)} download>
               Download the paper form (PDF)

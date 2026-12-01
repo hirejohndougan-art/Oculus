@@ -31,7 +31,8 @@
  *
  * The standard Helvetica fonts encode Windows-1252 only, which covers
  * English and Spanish; any other character prints as "?" and is counted in
- * `replaced`, so a caller can say the printed form isn't faithful (fonts
+ * `replaced` (and listed once each in `unprintable`, S-123), so a caller
+ * can say the printed form isn't faithful (fonts
  * for other scripts are for later, with a font file and its license,
  * D-073). Nothing the template says is run, fetched or embedded: the PDF
  * holds text and lines only, no links, forms, scripts or files.
@@ -52,9 +53,19 @@ export type DeedPdfValues = Readonly<Partial<Record<(typeof DEED_MERGE_FIELDS)[n
 export interface DeedPdf {
   readonly pdf: Uint8Array;
   readonly pages: number;
-  /** Characters the standard fonts can't print, printed as "?". */
+  /** Characters the standard fonts can't print, printed as "?" (every one counted). */
   readonly replaced: number;
+  /**
+   * Those characters, each once, in the order met, at most
+   * `MAX_UNPRINTABLE` (S-123; named as S-090 names it, D-143).
+   */
+  readonly unprintable: readonly string[];
+  /** The font the form is drawn with: the standard Helvetica (Windows-1252). */
+  readonly font: "standard";
 }
+
+/** How many different replaced characters `DeedPdf.unprintable` lists. */
+export const MAX_UNPRINTABLE = 20;
 
 export const PAGE_WIDTH = 612;
 export const PAGE_HEIGHT = 792;
@@ -149,6 +160,8 @@ export class Writer {
   page!: PDFPage;
   y = 0;
   replaced = 0;
+  /** The replaced characters, each once, at most `MAX_UNPRINTABLE` (S-123). */
+  readonly unprintable: string[] = [];
   /** Nothing drawn on the current page yet. */
   blank = true;
   /** A page break asked for, taken when something is next drawn. */
@@ -208,6 +221,9 @@ export class Writer {
       } else {
         out += "?";
         this.replaced += 1;
+        if (!this.unprintable.includes(char) && this.unprintable.length < MAX_UNPRINTABLE) {
+          this.unprintable.push(char);
+        }
       }
     }
     return out;
@@ -216,8 +232,10 @@ export class Writer {
   /** `printable`, for measuring only (nothing counted). */
   measured(text: string): string {
     const before = this.replaced;
+    const listed = this.unprintable.length;
     const out = this.printable(text);
     this.replaced = before;
+    this.unprintable.length = listed;
     return out;
   }
 
@@ -591,5 +609,14 @@ export async function blankDeedPdf(
     });
   });
   const pdf = await doc.save({ useObjectStreams: false });
-  return { ok: true, value: Object.freeze({ pdf, pages: total, replaced: w.replaced }) };
+  return {
+    ok: true,
+    value: Object.freeze({
+      pdf,
+      pages: total,
+      replaced: w.replaced,
+      unprintable: Object.freeze([...w.unprintable]),
+      font: "standard" as const,
+    }),
+  };
 }

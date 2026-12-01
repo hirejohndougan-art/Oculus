@@ -37,7 +37,7 @@ import {
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import { accessionConnected, donorSites, holdsDonorPermission } from "./accessions.js";
 import { own, type Runner } from "./admin.js";
-import { blankDeedPdf, type DeedPdfValues } from "./deed-pdf.js";
+import { blankDeedPdf, type DeedPdf, type DeedPdfValues } from "./deed-pdf.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** A paper form, ready to send as a file. */
@@ -46,6 +46,10 @@ export interface PaperDeedForm {
   readonly pages: number;
   /** Characters the fonts can't print, printed as "?" (D-143). */
   readonly replaced: number;
+  /** Those characters, each once, at most 20 (S-123). */
+  readonly unprintable: readonly string[];
+  /** The font the form is drawn with. */
+  readonly font: DeedPdf["font"];
   /** A name for the download (never a path; the file reply cleans it again). */
   readonly fileName: string;
   /** The template version printed: the approved one. */
@@ -160,6 +164,8 @@ export function paperDeedOperations(run: Runner): PaperDeedOperations {
             pdf: made.value.pdf,
             pages: made.value.pages,
             replaced: made.value.replaced,
+            unprintable: made.value.unprintable,
+            font: made.value.font,
             fileName: paperDeedFileName(accessionNumber),
             templateVersion: row.approvedVersion,
           }),

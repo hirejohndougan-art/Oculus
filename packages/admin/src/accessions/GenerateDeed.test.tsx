@@ -18,7 +18,7 @@ import {
   type Reply,
   type Sent,
 } from "../testing.fixtures";
-import { localToday, paperFormUrl } from "./GenerateDeed";
+import { characterText, localToday, paperCheckUrl, paperFormUrl } from "./GenerateDeed";
 import { markedInput } from "./MarkDeed";
 import type { AccessionView } from "./model";
 
@@ -239,5 +239,39 @@ describe("Mark the deed (T-073c3b)", () => {
     ).accession;
     expect(body.deedStatus).toBe("sent");
     expect(body).not.toHaveProperty("deedSignedOn");
+  });
+});
+
+describe("the paper form's warning (S-123)", () => {
+  const CHECK = `GET ${paperCheckUrl(APPROVED, ACC)}`;
+
+  it("names each character the font can't print, with its code point", async () => {
+    server(
+      {},
+      {
+        [CHECK]: [200, { pages: 3, replaced: 4, unprintable: ["谢", "\u202e"], font: "standard" }],
+      },
+    );
+    renderAt(DEED);
+    const warning = await screen.findByText(/This paper form isn.t faithful/);
+    expect(warning.textContent).toContain("Helvetica");
+    expect(warning.textContent).toContain("4 characters");
+    expect(warning.textContent).toContain("“谢” (U+8C22)");
+    expect(warning.textContent).toContain("(U+202E)");
+    expect(screen.getByRole("link", { name: "Download the paper form (PDF)" })).toBeTruthy();
+  });
+
+  it("says nothing when every character prints, or when the check can't be read", async () => {
+    server({}, { [CHECK]: [200, { pages: 3, replaced: 0, unprintable: [], font: "standard" }] });
+    renderAt(DEED);
+    expect(await screen.findByRole("link", { name: "Download the paper form (PDF)" })).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByText(/isn.t faithful/)).toBeNull();
+    });
+  });
+
+  it("writes a character with its code point, astral ones whole", () => {
+    expect(characterText("Ω")).toBe("“Ω” (U+03A9)");
+    expect(characterText("😀")).toBe("“😀” (U+1F600)");
   });
 });
