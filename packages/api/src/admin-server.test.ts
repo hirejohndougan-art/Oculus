@@ -104,10 +104,19 @@ describe("loadAdminFiles and adminFileFor", () => {
     const empty = mkdtempSync(join(tmpdir(), "oculus-admin-empty-"));
     dirs.push(empty);
     expect(() => loadAdminFiles(empty)).toThrow(/index.html/);
-    const svg = bad((d) => {
-      writeFileSync(join(d, "x.svg"), "<svg/>");
+    // An SVG is served since T-109 (the Oculus icon); other types still aren't.
+    const xml = bad((d) => {
+      writeFileSync(join(d, "x.xml"), "<x/>");
     });
-    expect(svg).toThrow(/no served type/);
+    expect(xml).toThrow(/no served type/);
+    const icon = mkdtempSync(join(tmpdir(), "oculus-admin-icon-"));
+    dirs.push(icon);
+    writeFileSync(join(icon, "index.html"), "x");
+    writeFileSync(join(icon, "oculus-icon.svg"), "<svg/>");
+    writeFileSync(join(icon, "manifest.webmanifest"), "{}");
+    const served = loadAdminFiles(icon);
+    expect(served.get("/oculus-icon.svg")?.type).toBe("image/svg+xml");
+    expect(served.get("/manifest.webmanifest")?.type).toBe("application/manifest+json");
     const dot = bad((d) => {
       writeFileSync(join(d, ".env"), "SECRET=1");
     });

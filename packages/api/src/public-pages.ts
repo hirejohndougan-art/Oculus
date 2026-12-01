@@ -72,6 +72,7 @@
  *   to go back to; the right one sets `__Host-oculus_visitor` (7 days) and
  *   answers `303` to `safeReturnPath`; otherwise the password page says why.
  */
+import { PUBLIC_ICON_FILES, loadPublicIcons } from "./public-icons.js";
 import { createHash } from "node:crypto";
 import {
   DEED_FORM_LIMITS,
@@ -296,6 +297,8 @@ export interface Look {
   };
   /** The site's dated notice, only while it runs (T-088b, D-168): plain text. */
   readonly notice?: string;
+  /** Whether the footer ends with "Powered by Oculus" (T-108, D-218); shown unless `false`. */
+  readonly poweredBy?: boolean;
 }
 
 /** A header, footer or page block ready to draw: its links already those that may be shown. */
@@ -562,6 +565,8 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.no
     ...(notice === undefined ? {} : { notice }),
     ...(legal.length === 0 ? {} : { legal }),
     search: searchOf(stored),
+    // On unless the site turned it off (T-108, D-218).
+    poweredBy: stored.footerCredit !== false,
   };
   if (stored.theme === null) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const theme = validateTheme(stored.theme);
@@ -709,6 +714,8 @@ export function siteCss(look: Look): string {
     `.site-header .site-nav a{font-size:1rem;font-weight:400;text-transform:${look.text.navigationCase === "uppercase" ? "uppercase" : "none"};text-decoration:underline}`,
     `.site-footer .site-nav{margin-bottom:${unit(0.75)}}`,
     `.site-footer .site-nav[aria-label="Legal"] ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
+    // "Powered by Oculus" (T-108): the footer's own colours, like the legal links.
+    `.site-footer .powered-by{margin:${unit(0.5)} 0 0;font-size:0.85rem}`,
     `.page-links{padding-left:1.25rem}`,
     // The edit bar (T-087a, D-166): the skip link's checked pair of colours.
     `.editor-bar{background:${color(c.accent)};color:${color(c.onAccent)};display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)};align-items:center;padding:${unit(0.5)} ${unit(1.25)}}`,
@@ -775,6 +782,29 @@ function nav(name: string, links: readonly DrawnLink[] | undefined): SafeHtml | 
   </nav>`;
 }
 
+/** The project's repository, which every public site's footer links to unless turned off (T-108). */
+export const OCULUS_PROJECT_URL = "https://github.com/hirejohndougan-art/Oculus";
+
+/**
+ * The footer's last line (T-108, D-218): a plain link to the project, no
+ * image, script or request to GitHub from the visitor's browser, and no
+ * tracking. The wording is fixed (on or off, never edited).
+ */
+export function poweredByHtml(words = "Powered by Oculus"): SafeHtml {
+  return html`<p class="powered-by">
+    <a href="${OCULUS_PROJECT_URL}" rel="noopener">${words}</a>
+  </p>`;
+}
+
+/**
+ * The Oculus icon in every public page's head (T-109, D-219): a site has no
+ * favicon of its own yet (S-161), so the Oculus icon, served by the site's
+ * own host (public-icons.ts).
+ */
+const ICON_LINKS = html`<link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" href="/oculus-icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />`;
+
 /** The picture a page is shared with (T-088c4b): `og:image` and its size and text. */
 export interface SharedImage {
   readonly url: string;
@@ -808,6 +838,8 @@ export function layout(
     readonly lang?: string;
     /** The skip link's words in that language. */
     readonly skip?: string;
+    /** "Powered by Oculus" in that language (T-108). */
+    readonly poweredBy?: string;
   },
 ): SafeHtml {
   const search = look.search ?? DEFAULT_SITE_SEARCH;
@@ -848,6 +880,7 @@ export function layout(
         <title>${page.title} · ${look.siteName}</title>
         ${head}
         <link rel="stylesheet" href="/site.css" />
+        ${ICON_LINKS}
       </head>
       <body class="header-${look.header.style}">
         <a class="skip" href="#main">${page.skip ?? "Skip to the main content"}</a>
@@ -869,6 +902,7 @@ export function layout(
             ${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}
             ${nav("Legal", look.legal)}
             <p>${look.siteName}</p>
+            ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy)}
           </footer>
         </div>
       </body>
@@ -2778,6 +2812,7 @@ export function publicPages(options: PublicPageOptions): {
     windowMs: logoLimits?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   });
   const fonts = options.fonts ?? loadPublicFonts();
+  const icons = loadPublicIcons();
   const forms = options.forms;
   const formClock = forms?.clock ?? Date.now;
   const seal = forms?.seal ?? new SubmissionSeal();
@@ -3269,7 +3304,10 @@ export function publicPages(options: PublicPageOptions): {
           // Served while locked: the page's own look, and the form's post.
           if (
             (request.method === "GET" || request.method === "HEAD") &&
-            (request.path === "/site.css" || request.path === "/site/logo")
+            (request.path === "/site.css" ||
+              request.path === "/site/logo" ||
+              // The Oculus icon (T-109): the same for every site, so the locked page's tab has it.
+              Object.hasOwn(PUBLIC_ICON_FILES, request.path.slice(1)))
           ) {
             return undefined;
           }
@@ -4110,6 +4148,24 @@ export function publicPages(options: PublicPageOptions): {
         form: true,
         handler: (request) => takeForm(request),
       },
+      // The Oculus icon (T-109, D-219): fixed files from memory, the same for every site.
+      ...Object.entries(PUBLIC_ICON_FILES).map(([name, type]): OculusRoute => ({
+        method: "GET",
+        path: `/${name}`,
+        handler: (request) => {
+          siteOf(request);
+          const body = icons.get(name);
+          if (body === undefined) throw new Refusal(404, "not_found");
+          return fileReply({
+            body,
+            size: body.byteLength,
+            mediaType: type,
+            fileName: name,
+            disposition: "inline",
+            ownAsset: true,
+          });
+        },
+      })),
       {
         method: "GET",
         path: "/site.css",

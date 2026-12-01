@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 14:52 CT — O7 — S-143, T-108, T-109 merged, not reviewed (one batch, Stage 2b's train steps)
+- Result: merged, not reviewed (S-143 risky)
+- What changed: S-143 (the kept GitHub check re-checked against its kept signed manifest with today's keys; the desktop keeps its check and hidden notices in the settings folder; test releases on a separate key; two flaky tests fixed); T-108 ("Powered by Oculus" ends every public footer, on by default; Site settings › Footer turns it off; migration 0267; audit trail); T-109 (the Oculus icon in the admin's tab, sidebar, sign-in screens and app manifest, the desktop window, and every public page's head; copied from design/icon/ at build). Gated together on autopilot/O7-batch (main + the three), then main's later S-141 merged in under the lock with fingerprints written again, typecheck, Prettier and the catalog tests.
+- Decisions: D-209 amended (S-143), D-218, D-219
+- Review: S-143 one independent security review (subagent): safe, findings fixed. T-108, T-109: none (Stage 2b). All three in [REVIEW-LATER.md](REVIEW-LATER.md).
+- Gate: PASS on autopilot/O7-batch · tests_passing 7742 (floor 7731 → 7742) · npm audit clean
+- **For John:** Q-27 (what should happen when a new version crashes after an automatic install; built: nothing new) and Q-28 (sign the pre-release flag in the manifest; built: test releases on a separate key). Update keys: paste your two public keys into `packages/api/update-keys.txt` (S-150).
+- Next: O7's four tasks are done; S-159 and S-161 are filed for later.
+## 2026-12-01 15:00 CT — O5 — S-141 merged (own merge, Stage 3)
+- Result: merged, not reviewed
+- What changed: autopilot/S-141 fast-forwarded into main: its full gate passed with main merged in at 982ac06b (7731 tests); main gained only docs since; format check passes; one line in REVIEW-LATER.md. Every branch that adds a migration now commits catalog-fingerprint-detail.ts with catalog-fingerprints.ts (`npm run db:fingerprints` writes both).
+- Decisions: D-205 note
+- Review: n/a (later review)
+- Gate: PASS · tests_passing 7731 · npm audit clean
+- Next: O5's three tasks are done (T-102, T-088c4b, S-141); O5 stops.
+
 ## 2026-12-01 14:55 CT — O5 — S-141 Setup: name the table a fingerprint part differs in, and planted file_store_epochs rows
 - Result: built, not reviewed
 - What changed: autopilot/S-141 (67076078): catalog-fingerprint-detail.ts (the last migration's per-name hashes) so setup names the table; setup refuses a file store binding or epoch planted alone; tests for planted bind, renew, purge and adopt rows.

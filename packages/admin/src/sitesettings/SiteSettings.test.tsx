@@ -112,4 +112,42 @@ describe("site settings", () => {
     expect(puts).toHaveLength(2);
     expect(puts[1]?.headers["if-match"]).toBe('"v3"');
   });
+
+  it("turns 'Powered by Oculus' off from the version read, and back on (T-108)", async () => {
+    const FOOTER = `/api/sites/${SITE_1}/footer-credit`;
+    let state = { shown: true, version: 0 };
+    const sent = server({
+      [`GET ${PATH}`]: [200, { access: "open", version: 2, passwordSet: false, effective: "open" }],
+      [`GET ${FOOTER}`]: () => [200, state],
+      [`PUT ${FOOTER}`]: (s) => {
+        state = { shown: (s.body as { shown: boolean }).shown, version: state.version + 1 };
+        return [200, state];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/settings`);
+    const box = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: /Show ‘Powered by Oculus’ in the footer/,
+    });
+    expect(box.checked).toBe(true);
+    const save = screen.getByRole("button", { name: "Save footer" });
+    expect(
+      save.getAttribute("aria-disabled") ?? String((save as HTMLButtonElement).disabled),
+    ).toMatch(/true/);
+    await user.click(box);
+    await user.click(save);
+    expect(await screen.findByText(/Saved. Visitors see the change at once./)).toBeTruthy();
+    let puts = sent.filter((s) => s.method === "PUT");
+    expect(puts.map((p) => [p.body, p.headers["if-none-match"]])).toEqual([
+      [{ shown: false }, "*"],
+    ]);
+    expect(box.checked).toBe(false);
+    await user.click(box);
+    await user.click(screen.getByRole("button", { name: "Save footer" }));
+    await vi.waitFor(() => {
+      expect(sent.filter((s) => s.method === "PUT")).toHaveLength(2);
+    });
+    puts = sent.filter((s) => s.method === "PUT");
+    expect([puts[1]?.body, puts[1]?.headers["if-match"]]).toEqual([{ shown: true }, '"v1"']);
+  });
 });

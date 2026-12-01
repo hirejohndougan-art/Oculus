@@ -232,6 +232,10 @@ function deedText(entry: Extract<AuditEntry, { type: "deed" }>): string {
 
 function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "definition") return definitionText(entry, sites);
+  if (entry.type === "site_footer_credit") {
+    const site = sites.get(entry.siteId) ?? "a site";
+    return `${entry.shown ? "Showed" : "Hid"} “Powered by Oculus” in the footer of ${site}`;
+  }
   if (entry.type === "site_public_access") {
     const site = sites.get(entry.siteId) ?? "a site";
     return `${PUBLIC_ACCESS_EVENTS[entry.access] ?? "Set the public access of"} ${site}`;

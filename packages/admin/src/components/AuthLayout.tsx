@@ -22,7 +22,10 @@ export function AuthLayout(props: {
       <main id="main" className={styles.panel} tabIndex={-1}>
         <div className={styles.column}>
           <div className={styles.brand}>
-            <span className={styles.wordmark}>Oculus</span>
+            <span className={styles.wordmark}>
+              <span className={styles.icon} aria-hidden="true" />
+              Oculus
+            </span>
             <span className={styles.tagline}>Collections and archive</span>
           </div>
           <h1 className={styles.title}>{props.title}</h1>
