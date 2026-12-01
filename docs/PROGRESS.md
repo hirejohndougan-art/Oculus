@@ -2,6 +2,12 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 11:50 CT — O8 — T-110a to T-110c built: all twenty designed themes, Reading Room always installed
+- Result: built, not reviewed (risky): T-110a (the fifteen themes as data, their 22 OFL fonts bundled), T-110b (migration 0266: Reading Room always installed, not removable), T-110c (the Themes tab offers the other nineteen, with swatches, notes and Install all). Each had an independent security review; findings fixed.
+- Decisions: D-217 (amends D-132's and D-135's starter notes; overturns the design notes' "five starters", John 11:01 CT).
+- Changed from the design: Card Catalog's highlight #b23a2e to #b0392e (under the 5:1 warning line) and its header plain to bar; no font replaced.
+- Next: merge the three in order (Stage 2b's train steps, O8).
+
 ## 2026-12-01 05:02 CT — MT1 — merge train MT1 stops; Stage 3 starts
 - Result: Stage 2b finished. MT1 merged 120 items in 14 batches (train-MT1-1 to train-MT1-14), every batch through the full gate before the lock; none held back.
 - What changed: SPRINT.md's Status line now says Stage 3 (review later). Carried over by hand (built on bases that no longer matched main): S-074, S-075, S-086b2b, T-066b, the deed template and deed form chains (T-069c to T-069f, T-067b to T-067f4b, T-058d), S-097c, S-097b and T-089; their notes are in REVIEW-LATER.md. Tasks filed on merged branches and dropped by the roadmap merges were put back (S-116, S-102, S-121, S-122).
