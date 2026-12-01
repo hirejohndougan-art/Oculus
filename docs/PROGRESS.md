@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 19:46 CT — W18 — S-113 Public pages: what a page costs, and the focus ring on the header
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-113, last commit ef6110a1; base: main. A site's look is kept for two seconds, so a page with its stylesheet and logo is one database read where it was three (forty requests: forty reads before, one after); the header's and footer's focus rings are drawn in a colour checked on that ground; the theme's shadow is drawn. The header styles plain and sidebar are filed as S-117.
+- Decisions: D-147 amended (a change of look shows within two seconds)
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Needs John: nothing to do; say so if a change of theme or logo must show at once (the setting can be 0)
+- Next: the next not-started task
+
 ## 2026-11-30 19:34 CT — W18 — S-098b Review queue: Propose in the editor, withdrawing one's own, and "more than these"
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: branch autopilot/S-098b, last commit 3160a036; base: autopilot/S-085b merged with autopilot/S-086b2a and main. A save the approval step holds is offered as "Propose this change" with a reason; the review page lets the proposer withdraw their own change and shows further pages of waiting changes; catalogers get the page's link while the step is on.
