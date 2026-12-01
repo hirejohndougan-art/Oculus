@@ -341,4 +341,73 @@ describe("a site's logo", () => {
       w.db.execute(sql`DELETE FROM public.site_logo_events WHERE site_id = ${w.a2}::uuid`),
     ).rejects.toThrow();
   });
+
+  // S-101a (S-081, D-182): the logo's stream is counted from the check, as
+  // a record's file is (`countedDownload`), so a burst can't pass the cap.
+  it("keeps a burst of logo reads from one session to its cap, and frees the count", async () => {
+    expect((await upload(w.a1, PNG, "An invented logo for the burst")).statusCode).toBeLessThan(
+      300,
+    );
+    // The first read waits inside the service until the others have been
+    // answered, so the three overlap whatever order the server takes them in.
+    let entered: () => void = () => undefined;
+    const arrived = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    let held = true;
+    const real = createService(w.db, { files: store });
+    const service: typeof real = {
+      ...real,
+      siteLogoContent: async (...args) => {
+        if (held) {
+          entered();
+          await gate;
+        }
+        return real.siteLogoContent(...args);
+      },
+    };
+    const capped = await buildServer({
+      env: { OCULUS_ORIGINS: ORIGIN },
+      logger: false,
+      routes: staffApiRoutes({
+        db: w.db,
+        service,
+        files: store,
+        downloads: { perSession: 1 },
+        rateLimits: { write: 10_000, read: 10_000 },
+      }),
+    });
+    const read = (url: string) =>
+      capped.inject({
+        method: "GET",
+        url,
+        headers: {
+          host: "localhost",
+          origin: ORIGIN,
+          cookie: `${OCULUS_COOKIES.session}=${tokens.root ?? ""}`,
+        },
+      });
+    try {
+      const url = `${logoUrl(w.a1)}/content`;
+      const first = read(url);
+      await arrived;
+      const others = await Promise.all([read(url), read(url)]);
+      expect(others.map((r) => r.statusCode)).toEqual([429, 429]);
+      held = false;
+      open();
+      expect((await first).statusCode).toBe(200);
+      // Freed after the one sent whole, and after an unknown site (a refusal).
+      expect((await read(url)).statusCode).toBe(200);
+      expect(
+        (await read(`${logoUrl("00000000-0000-4000-8000-000000000000")}/content`)).statusCode,
+      ).toBe(404);
+      expect((await read(url)).statusCode).toBe(200);
+    } finally {
+      await capped.close();
+    }
+  });
 });
