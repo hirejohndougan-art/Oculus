@@ -47,6 +47,7 @@ beforeEach(async () => {
   await put("packages/db/migrations/0001_start.sql", "-- start");
   await put("packages/api/fonts/inter-latin-400-normal.woff2", "wOF2");
   await put("packages/api/fonts/FONTS.json", "{}");
+  await put("packages/api/update-keys.txt", "# no keys yet\n");
   await put(
     "node_modules/pg/package.json",
     pkg({ "pg-types": "1" }, { optionalDependencies: { "pg-native": "1" } }),
@@ -92,6 +93,8 @@ describe("what goes in a package", () => {
         "node_modules/@oculus/db/migrations/0001_start.sql",
         "packages/api/fonts/inter-latin-400-normal.woff2",
         "packages/api/fonts/FONTS.json",
+        "packages/api/update-keys.txt",
+        "node_modules/@oculus/api/update-keys.txt",
         "node_modules/@oculus/core/dist/index.js",
         "packages/admin/dist/index.html",
         "node_modules/fastify/fastify.js",
@@ -252,6 +255,56 @@ describe("the commands", () => {
     lines.length = 0;
     expect(await run(["verify", "oculus-1.0.0.zip"], { OCULUS_UPDATE_KEYS: other })).toBe(1);
     expect(lines.join("\n")).toMatch(/unknown_key/);
+  });
+
+  it("trusts the running copy's shipped keys file when OCULUS_UPDATE_KEYS is unset (S-150)", async () => {
+    await run(["keygen", "--out", "main.pem"]);
+    const mainKey = /ed25519:[A-Za-z0-9_-]{43}/.exec(lines.join("\n"))?.[0] ?? "";
+    await run(["pack", "--key", "main.pem", "--version", "1.0.0"]);
+    // No keys anywhere: refused, as before.
+    lines.length = 0;
+    expect(await run(["verify", "oculus-1.0.0.zip"])).toBe(1);
+    expect(lines.join("\n")).toMatch(/No update keys/);
+    // The publisher's key in the shipped file: trusted.
+    await put("packages/api/update-keys.txt", `# main\n${mainKey}\n`);
+    expect(await run(["verify", "oculus-1.0.0.zip"])).toBe(0);
+    // The variable wins over the file; `none` trusts nothing.
+    lines.length = 0;
+    await run(["keygen", "--out", "other.pem"]);
+    const otherKey = /ed25519:[A-Za-z0-9_-]{43}/.exec(lines.join("\n"))?.[0] ?? "";
+    expect(await run(["verify", "oculus-1.0.0.zip"], { OCULUS_UPDATE_KEYS: otherKey })).toBe(1);
+    expect(await run(["verify", "oculus-1.0.0.zip"], { OCULUS_UPDATE_KEYS: "none" })).toBe(1);
+    // A private key pasted into the file stops the command, without printing it.
+    const pem = await readFile(join(work, "main.pem"), "utf8");
+    await put("packages/api/update-keys.txt", `${mainKey}\n${pem}`);
+    lines.length = 0;
+    expect(await run(["verify", "oculus-1.0.0.zip"])).toBe(1);
+    expect(lines.join("\n")).toMatch(/private_key_in_file/);
+    expect(lines.join("\n")).not.toContain(pem.split("\n")[1] ?? "-");
+  });
+
+  it("never trusts a key a package brings in its own keys file (S-150)", async () => {
+    await run(["keygen", "--out", "main.pem"]);
+    const mainKey = /ed25519:[A-Za-z0-9_-]{43}/.exec(lines.join("\n"))?.[0] ?? "";
+    lines.length = 0;
+    await run(["keygen", "--out", "attacker.pem"]);
+    const attackerKey = /ed25519:[A-Za-z0-9_-]{43}/.exec(lines.join("\n"))?.[0] ?? "";
+    // The attacker's package lists the attacker's key in its update-keys.txt.
+    await put("packages/api/update-keys.txt", `${attackerKey}\n`);
+    await run(["pack", "--key", "attacker.pem", "--version", "9.9.9"]);
+    // The running copy trusts the publisher's key only.
+    await put("packages/api/update-keys.txt", `${mainKey}\n`);
+    lines.length = 0;
+    expect(await run(["verify", "oculus-9.9.9.zip"])).toBe(1);
+    expect(lines.join("\n")).toMatch(/unknown_key/);
+    lines.length = 0;
+    expect(
+      await run(["install", "oculus-9.9.9.zip", "--dir", "updates"], {
+        OCULUS_DATABASE_URL: "postgresql://owner@db.example.org/invented",
+      }),
+    ).toBe(1);
+    expect(lines.join("\n")).toMatch(/unknown_key/);
+    await expect(readlink(join(work, "updates", "current"))).rejects.toThrow();
   });
 
   it.each([

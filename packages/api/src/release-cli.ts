@@ -37,7 +37,6 @@ import {
   generateSigningKey,
   isVersion,
   migrationsIn,
-  parseTrustedKeys,
   readSigningKey,
   sha256Hex,
   signManifest,
@@ -45,6 +44,7 @@ import {
   type UpdateManifest,
 } from "./update-package.js";
 import { writeZip, zipNameProblem, type ZipInput } from "./update-zip.js";
+import { UPDATE_KEYS_FILE_NAME, trustedUpdateKeys } from "./update-keys-file.js";
 
 type Line = (line: string) => void;
 
@@ -211,6 +211,19 @@ export async function collectRelease(
         files.set(`${at}/${f}`, await readFile(join(base, f)));
       }
     }
+    // The publisher's public update keys (S-150): the installed copy reads
+    // them when OCULUS_UPDATE_KEYS is unset. Missing (a fork that removed
+    // it) is fine: that copy trusts nothing by default.
+    if (p === "api") {
+      try {
+        files.set(
+          `${at}/${UPDATE_KEYS_FILE_NAME}`,
+          await readFile(join(base, UPDATE_KEYS_FILE_NAME)),
+        );
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+    }
     // The public sites' bundled fonts, their licenses and FONTS.json (T-081b).
     if (p === "api" && (await isDirectory(join(base, "fonts")))) {
       for (const f of await walk(join(base, "fonts"), base, false)) {
@@ -345,7 +358,20 @@ export async function runReleaseCli(
   const { positional, named } = parsed;
   const base = env.INIT_CWD !== undefined && env.INIT_CWD !== "" ? env.INIT_CWD : process.cwd();
   const at = (p: string) => resolve(base, p);
-  const trusted = () => parseTrustedKeys(env[UPDATE_KEYS_ENV] ?? "");
+  // The variable, else the running copy's shipped file (S-150); never the package's own.
+  const trusted = () => {
+    const keys = trustedUpdateKeys(
+      env[UPDATE_KEYS_ENV],
+      join(root, "packages", "api", UPDATE_KEYS_FILE_NAME),
+    );
+    if (keys === undefined) {
+      throw new PackageError(
+        "bad_key",
+        `No update keys: set ${UPDATE_KEYS_ENV} or list them in packages/api/${UPDATE_KEYS_FILE_NAME}.`,
+      );
+    }
+    return keys;
+  };
   try {
     switch (command) {
       case "keygen": {

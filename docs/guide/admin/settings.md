@@ -126,7 +126,7 @@ Leave these unset and updates are installed by hand. Set them to let a system ma
 | Setting | What it is |
 |---|---|
 | `OCULUS_UPDATE_DIR` | An absolute path to a folder for update packages. Unset: the feature is off. |
-| `OCULUS_UPDATE_KEYS` | Required with it: the public keys an update must be signed with, one to eight, each `ed25519:` followed by the key. An update signed by any other key is refused. |
+| `OCULUS_UPDATE_KEYS` | The public keys an update must be signed with, one to eight, each `ed25519:` followed by the key. An update signed by any other key is refused. Unset: the publisher's keys shipped in `packages/api/update-keys.txt` are used (S-150; none are listed until the publisher adds them, and then nothing is trusted). `none` trusts nothing even when that file lists keys. With an updates folder, one of the two must list keys. |
 | `OCULUS_UPDATE_RESTART` | `exit` makes the server stop after an install so that your process manager starts the new version; `none` (the default) leaves restarting to you. |
 | `OCULUS_UPDATE_MIGRATE_DATABASE_URL` and `OCULUS_UPDATE_WRITER_ROLE` | Set both or neither. The table owner's connection and the writer role's name, used only when an update changes the database. Without them such an update is refused in the admin and must be installed with the command. |
 | `OCULUS_UPDATE_BACKUP` | `skip` installs without taking a backup first. Leave it unset. |

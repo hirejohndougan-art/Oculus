@@ -179,7 +179,7 @@ A release is a signed package that a server verifies before it installs (D-092).
 **Once, before the first release:**
 
 1. On the publisher's own computer, `npm run build`, then `npm run release -- keygen --out <file>` twice: a main signing key and a backup kept somewhere else. The private keys never go to a server or into the repository.
-2. Put both **public** keys in `OCULUS_UPDATE_KEYS` on every install.
+2. Put both **public** keys, one per line, in `packages/api/update-keys.txt` and commit it (S-150): every copy and release then trusts them unless its `OCULUS_UPDATE_KEYS` says otherwise. A fork lists its own publisher's keys there instead.
 
 **Each release:**
 
