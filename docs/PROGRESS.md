@@ -2,6 +2,12 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 01:12 CT — MT2 (merge train) — stopped: nothing left that MT2 can merge
+- Result: MT2 merged 66 branches in nine batches (train-MT2-1 to train-MT2-9), all of Phase 4's built branches and the others whose bases were on main; none held back.
+- Left: S-097b (base S-069b2, in MT1's open train-MT1-10) and T-089 (base the T-067d chain, MT1's) wait for MT1, which is still running; U-004 (Argon2id) is marked needs John and stays unmerged. No `Building` claim is live, so the switch to Stage 3 falls to MT1 once its batches land.
+- Migrations: MT2 used 0150 to 0159 and 0230 to 0243; 0160 to 0189 and 0244 to 0249 are released.
+- For the later review: docs/REVIEW-LATER.md has a line for each item with what the train changed while merging.
+
 ## 2026-12-01 01:10 CT — MT2 (merge train) — train-MT2-9: S-117, T-084a2b2, T-088g2, S-102
 - Result: merged, not reviewed (Stage 2b): four more built branches whose bases are on main
 - What changed: merged from autopilot/S-117, T-084a2b2, T-088g2 and S-102: the plain and sidebar header styles, the Site Design screen's last review items (a way out of an unreadable theme, the Design link from roles, the page in the e2e accessibility run), a popup shown once per visitor, and setup's check of named roles' grants. No migrations.
