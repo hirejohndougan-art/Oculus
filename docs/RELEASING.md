@@ -9,7 +9,8 @@ On your own computer (never on a server, never in this repository, never in a Gi
 1. `npm ci && npm run build`
 2. `npm run release -- keygen --out ~/oculus-keys/main.pem` and `npm run release -- keygen --out <a USB drive>/oculus-backup.pem`. Each prints a public key (`ed25519:…`) and its ID.
 3. Keep the two `.pem` files somewhere only you can reach, the backup apart from the main one. Losing both means servers must be given a new key by hand.
-4. On every server, set `OCULUS_UPDATE_KEYS` to both public keys, separated by a comma. Public keys aren't secret.
+4. **Paste both public keys into `packages/api/update-keys.txt`** in this repository, one per line, exactly as keygen printed them (`ed25519:` and 43 letters), below the `#` lines. Commit and push it ("Publisher's update keys"). Public keys aren't secret; the `.pem` files are, and never go in this file or anywhere in the repository (the gate and `pack` refuse a file with a PEM or PKCS#8 private key in it, but a pushed one is already public: if that ever happens, treat that key as stolen, below).
+   From the next release on, every server and desktop copy trusts these keys without any setting (S-150). A server whose administrator sets `OCULUS_UPDATE_KEYS` uses that instead (`none` trusts nothing). Copies installed before the file had your keys still need `OCULUS_UPDATE_KEYS` set once, or the next release installed by hand.
 
 ## Each release
 
@@ -18,12 +19,13 @@ On your own computer (never on a server, never in this repository, never in a Gi
 3. `npm ci && npm run build`, then:
    `npm run release -- pack --key ~/oculus-keys/main.pem --version X.Y.Z --notes "What changed, in plain words." --out ~/oculus-releases/oculus-X.Y.Z.zip`
    (with `--out` outside the repository folder, so the files are never committed by mistake)
+   `pack` refuses unless `packages/api/update-keys.txt` lists the public key of the key you sign with, because servers that install this release trust that file from then on (S-150). A fork whose servers all set `OCULUS_UPDATE_KEYS` themselves may pass `--shipped-keys none` while the file is empty.
    This writes three files beside each other:
    - `oculus-X.Y.Z.zip`: the signed package
    - `oculus-X.Y.Z.update.json`: a copy of its manifest
    - `oculus-X.Y.Z.update.sig`: the manifest's signature
    The notes are shown to system managers exactly as written, as plain text (at most 4000 characters; HTML or Markdown is shown as typed, not formatted).
-4. Check it: `OCULUS_UPDATE_KEYS=<your public keys> npm run release -- verify oculus-X.Y.Z.zip`.
+4. Check it: `npm run release -- verify oculus-X.Y.Z.zip` (it uses `packages/api/update-keys.txt`, or `OCULUS_UPDATE_KEYS=<your public keys>` if you set it).
 5. On GitHub, **Releases → Draft a new release**: tag `vX.Y.Z` on the release commit you pushed, a title, and attach **all three files** with those exact names. Publish it (not as a draft; tick "pre-release" only for a test release, which servers skip unless `OCULUS_UPDATE_PRERELEASES=on`). GitHub's own release text is never shown to anyone by Oculus; write what matters in `--notes`.
 
 Within about a day (`OCULUS_UPDATE_CHECK_HOURS`, default 24) every server with your keys sees it: its system managers get a notice in the admin, and a server with automatic updates turned on installs it in its window if it doesn't change the database.
@@ -38,13 +40,13 @@ Within about a day (`OCULUS_UPDATE_CHECK_HOURS`, default 24) every server with y
 
 - Don't delete or retag it to replace it: publish a newer version instead. Servers never install the same version twice, and one already installed stays.
 - A release you never want installed: delete it from GitHub before servers download it (they look about once a day), and publish a fixed newer version. A server that already downloaded it can still install it: a signature can't be taken back, so the only real revocation is removing that key from `OCULUS_UPDATE_KEYS` (below).
-- A stolen signing key: remove its public key from `OCULUS_UPDATE_KEYS` on every server at once (the backup key keeps working), make a new backup key and add its public key to `OCULUS_UPDATE_KEYS` on every server, and publish the next release with the remaining key.
+- A stolen signing key: remove its line from `packages/api/update-keys.txt`, make a new backup key, add its public key there, and publish the next release with the remaining key, so every server that installs it stops trusting the stolen key. Servers that don't install it in time still trust the stolen key until then: on those, set `OCULUS_UPDATE_KEYS` to the remaining and new keys at once (it wins over the file).
 
 ## Settings on a server
 
 | Variable | Default | What |
 |---|---|---|
-| `OCULUS_UPDATE_KEYS` | none (no check) | Your public keys. Without them nothing is checked or offered. |
+| `OCULUS_UPDATE_KEYS` | the keys in `packages/api/update-keys.txt` | Public keys, overriding the shipped file; `none` trusts nothing. With neither listing keys nothing is checked or offered. |
 | `OCULUS_UPDATE_SOURCE` | `github:hirejohndougan-art/Oculus` | Another organization's fork: `github:<owner>/<repository>`. `off` never checks. |
 | `OCULUS_UPDATE_GITHUB_TOKEN` | none | Only for a private fork: a read-only token. Never logged or shown. |
 | `OCULUS_UPDATE_CHECK_HOURS` | `24` | How often to look, 1 to 168 hours. |

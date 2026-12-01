@@ -55,12 +55,12 @@ import {
   compareVersions,
   isVersion,
   migrationsIn,
-  parseTrustedKeys,
   unpackPackage,
   type TrustedKey,
   type UpdateManifest,
 } from "./update-package.js";
 import { reservedRoleName } from "@oculus/db";
+import { UPDATE_KEYS_FILE, trustedUpdateKeys } from "./update-keys-file.js";
 import { DEFAULT_ZIP_LIMITS } from "./update-zip.js";
 
 export const UPDATE_DIR_ENV = "OCULUS_UPDATE_DIR";
@@ -279,26 +279,35 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
 }
 
 /**
- * The trusted update keys from `OCULUS_UPDATE_KEYS`, or `undefined` when it
- * isn't set. Throws, naming the variable but never its value, when it is
- * malformed.
+ * The trusted update keys: `OCULUS_UPDATE_KEYS` when it is set (`none`
+ * trusts nothing), otherwise the publisher's keys shipped in
+ * `packages/api/update-keys.txt` (S-150); `undefined` when neither lists
+ * any. Throws, naming the variable or the file but never its value, when
+ * either is malformed.
  */
 export function updateKeysFromEnv(
   env: Readonly<Record<string, string | undefined>>,
+  keysFile: string = UPDATE_KEYS_FILE,
 ): readonly TrustedKey[] | undefined {
-  const text = env[UPDATE_KEYS_ENV]?.trim() ?? "";
-  if (text === "") return undefined;
   try {
-    return parseTrustedKeys(text);
-  } catch {
-    throw new Error(`${UPDATE_KEYS_ENV} must list the update signing keys (ed25519:…).`);
+    return trustedUpdateKeys(env[UPDATE_KEYS_ENV], keysFile);
+  } catch (error) {
+    // Neither message carries a key or a line's text.
+    if (error instanceof PackageError && error.code !== "bad_key") {
+      throw new Error(error.message, { cause: error });
+    }
+    throw new Error(`${UPDATE_KEYS_ENV} must list the update signing keys (ed25519:…).`, {
+      cause: error,
+    });
   }
 }
 
 /**
  * Builds the manager from the environment, or `undefined` when updates
  * aren't set up (`OCULUS_UPDATE_DIR` unset). Throws, naming the variable but
- * never its value, for a malformed setting.
+ * never its value, for a malformed setting. The keys come from
+ * `updateKeysFromEnv` (the variable, else the shipped file); with none,
+ * an updates folder is refused, as before.
  */
 export function updateManagerFromEnv(
   env: Readonly<Record<string, string | undefined>>,
@@ -306,17 +315,18 @@ export function updateManagerFromEnv(
     UpdateManagerOptions,
     "home" | "keys" | "restart" | "backups" | "migrateUrl" | "writerRole"
   > = {},
+  keysFile: string = UPDATE_KEYS_FILE,
 ): UpdateManager | undefined {
   const home = env[UPDATE_DIR_ENV]?.trim();
   if (home === undefined || home === "") return undefined;
   if (!home.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(home)) {
     throw new Error(`${UPDATE_DIR_ENV} must be an absolute path.`);
   }
-  let keys: readonly TrustedKey[];
-  try {
-    keys = parseTrustedKeys(env[UPDATE_KEYS_ENV] ?? "");
-  } catch {
-    throw new Error(`${UPDATE_KEYS_ENV} must list the update signing keys (ed25519:…).`);
+  const keys = updateKeysFromEnv(env, keysFile);
+  if (keys === undefined) {
+    throw new Error(
+      `${UPDATE_KEYS_ENV} must list the update signing keys (ed25519:…), or packages/api/update-keys.txt must.`,
+    );
   }
   const restartText = env[UPDATE_RESTART_ENV]?.trim() ?? "none";
   if (restartText !== "exit" && restartText !== "none") {
