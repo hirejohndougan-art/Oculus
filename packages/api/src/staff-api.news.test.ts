@@ -6,7 +6,7 @@
 // import came from never sent by a save. Every name is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
-import { sql } from "@oculus/db";
+import { sql, writePublicAccess } from "@oculus/db";
 import { createService } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
@@ -361,6 +361,44 @@ describe("importing another site's published events (T-088j3, D-178, D-028)", ()
       sql`SELECT document ->> 'title' AS title FROM public.site_events WHERE id = ${ids.other ?? ""}::uuid`,
     );
     expect(source).toEqual([{ title: "An invented library fair" }]);
+  });
+
+  it("leaves out the events of a site that isn't open to the public (S-078)", async () => {
+    const listed = async (): Promise<string[]> => {
+      const r = await call("GET", `/api/sites/${w.a2}/events/importable`, "root");
+      expect(r.statusCode, r.body).toBe(200);
+      return r.json<{ events: { eventId: string }[] }>().events.map((e) => e.eventId);
+    };
+    const importable = async (): Promise<number> =>
+      (
+        await call("POST", `/api/sites/${w.a2}/events/import`, "root", {
+          body: { sourceSiteId: w.b1, eventId: ids.other ?? "" },
+        })
+      ).statusCode;
+    let version = 0;
+    const setAccess = async (access: "open" | "password" | "restricted"): Promise<void> => {
+      const result = await w.db.transaction((tx) =>
+        writePublicAccess(tx, w.b, w.b1, access, version, w.root),
+      );
+      expect(result.ok).toBe(true);
+      version += 1;
+    };
+    // Never given a setting: open, as before.
+    expect(await listed()).toContain(ids.other);
+    try {
+      for (const access of ["restricted", "password"] as const) {
+        await setAccess(access);
+        // The source is hidden from the list and refused like a missing event (404, no hint).
+        expect([access, (await listed()).includes(ids.other ?? "")]).toEqual([access, false]);
+        expect([access, await importable()]).toEqual([access, 404]);
+        // A site that stays open still offers its events.
+        expect(await listed()).toContain(ids.sister);
+      }
+    } finally {
+      await setAccess("open");
+    }
+    // Open again: offered again (the next test imports it).
+    expect(await listed()).toContain(ids.other);
   });
 
   it("refuses what isn't offered as a missing event, and anything else in the body", async () => {
