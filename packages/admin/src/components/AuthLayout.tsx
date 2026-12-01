@@ -23,7 +23,7 @@ export function AuthLayout(props: {
         <div className={styles.column}>
           <div className={styles.brand}>
             <span className={styles.wordmark}>
-              <img className={styles.icon} src="/oculus-icon.svg" alt="" width={40} height={40} />
+              <span className={styles.icon} aria-hidden="true" />
               Oculus
             </span>
             <span className={styles.tagline}>Collections and archive</span>

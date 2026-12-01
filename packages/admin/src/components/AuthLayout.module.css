@@ -60,10 +60,14 @@
   align-items: center;
   gap: 12px;
 }
-/* The Oculus icon beside the wordmark (T-109, DESIGN.md §10): decorative. */
+/* The Oculus icon beside the wordmark (T-109, DESIGN.md §10): decorative,
+   drawn from the stylesheet so no <img> is added to the page. */
 .icon {
   display: block;
   flex: none;
+  width: 40px;
+  height: 40px;
+  background: url("/oculus-icon.svg") center / contain no-repeat;
 }
 .tagline {
   font-size: var(--size-body);

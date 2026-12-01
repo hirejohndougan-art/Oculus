@@ -217,7 +217,7 @@ export function Frame() {
       <nav className={styles.sidebar} aria-label="Oculus">
         <div className={styles.brand}>
           <span className={styles.wordmark}>
-            <img className={styles.icon} src="/oculus-icon.svg" alt="" width={28} height={28} />
+            <span className={styles.icon} aria-hidden="true" />
             Oculus
           </span>
           <span className={styles.organization}>{person.organizationName}</span>
