@@ -8,7 +8,7 @@ import { mkdir, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { collectRelease, productionDependencies, runReleaseCli } from "./release-cli.js";
-import { verifyPackage, parseTrustedKeys } from "./update-package.js";
+import { checkSignedManifest, verifyPackage, parseTrustedKeys } from "./update-package.js";
 import { tempDir } from "./update.fixtures.js";
 import { migrate, openDatabase, sql } from "@oculus/db";
 import { freshDatabase } from "../../db/src/test-database.fixtures.js";
@@ -155,6 +155,15 @@ describe("the commands", () => {
       parseTrustedKeys(publicKey),
     );
     expect(verified.manifest.notes).toBe("Invented.");
+    // T-106 (D-207): the manifest and its signature beside the package, for
+    // GitHub, are exactly the package's own and pass the same check.
+    const published = checkSignedManifest(
+      await readFile(join(work, "oculus-1.0.0.update.json")),
+      await readFile(join(work, "oculus-1.0.0.update.sig")),
+      parseTrustedKeys(publicKey),
+    );
+    expect(published.manifest).toEqual(verified.manifest);
+    expect(published.keyId).toBe(verified.keyId);
     expect(await run(["pack", "--key", "main.pem", "--version", "1.0.0"])).toBe(1);
 
     expect(await run(["verify", "oculus-1.0.0.zip"], { OCULUS_UPDATE_KEYS: publicKey })).toBe(0);

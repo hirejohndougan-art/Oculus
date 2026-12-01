@@ -133,7 +133,9 @@ import {
   type ApiLogRecord,
 } from "./staff-api.js";
 import { updateChangeLog } from "./update-change-log.js";
-import { updateManagerFromEnv, type UpdateManager } from "./update-manager.js";
+import { updateManagerFromEnv, updateKeysFromEnv, type UpdateManager } from "./update-manager.js";
+import { updateCheckerFromEnv, type UpdateChecker } from "./update-github.js";
+import { DEFAULT_ZIP_LIMITS } from "./update-zip.js";
 
 export { isProduction };
 
@@ -364,6 +366,12 @@ export interface AdminServerOptions {
    * to set it up). `null` turns the routes off (tests).
    */
   readonly updates?: UpdateManager | null;
+  /**
+   * Updates from GitHub (T-106, D-207). Default: built from
+   * `OCULUS_UPDATE_SOURCE`, `OCULUS_UPDATE_KEYS` and the other variables;
+   * `null` turns the check off (tests).
+   */
+  readonly updateChecker?: UpdateChecker | null;
   /** Asked for after an install or rollback when `OCULUS_UPDATE_RESTART=exit` (admin-cli.ts). */
   readonly requestRestart?: () => void;
   /**
@@ -531,6 +539,29 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           },
         }));
 
+  // Updates from GitHub (T-106, D-207): checked in the background once the
+  // server is up, only when update keys are set (nothing else could be
+  // trusted) and OCULUS_UPDATE_SOURCE isn't off. A malformed setting stops
+  // the start, naming the variable only.
+  const updateChecker =
+    updates === null || options.updateChecker === null
+      ? undefined
+      : (options.updateChecker ??
+        updateCheckerFromEnv(env, {
+          keys: updateKeysFromEnv(env),
+          ...(updates === undefined ? {} : { home: updates.home }),
+          maxPackageBytes: updates?.maxPackageBytes ?? DEFAULT_ZIP_LIMITS.maxFileBytes,
+          log: (event, fields) => {
+            log({
+              event: "update_event",
+              operation: event,
+              ...(fields.version === undefined && fields.code === undefined
+                ? {}
+                : { code: fields.version ?? fields.code }),
+            });
+          },
+        }));
+
   // Public Subjects counts (S-038, D-106): counted in the background on their
   // own pool, served from memory, stopped when the server closes.
   const publicSubjects =
@@ -642,7 +673,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         ...(deliverInvitation === undefined ? {} : { deliverInvitation }),
         ...(deliverEnrolment === undefined ? {} : { deliverEnrolment }),
       },
-      ...(updates === null ? {} : { updates: { manager: updates } }),
+      ...(updates === null
+        ? {}
+        : {
+            updates: {
+              manager: updates,
+              ...(updateChecker === undefined ? {} : { checker: updateChecker }),
+            },
+          }),
       ...(publicSubjects === undefined ? {} : { publicSubjects }),
       ...(editorPasses === undefined
         ? {}
@@ -811,6 +849,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       // the scans running now (S-040 review L5).
       onClose: async () => {
         await publicSubjects?.stop();
+        await updateChecker?.stop();
         await service.stopFileScans();
         await Promise.allSettled([cleanup?.stop(), notices?.stop()]);
         await ownMailer?.close();
@@ -822,6 +861,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   }
   // Started once the server is built, so a start that fails counts nothing.
   publicSubjects?.start();
+  // A few minutes after the start, never delaying it (T-106).
+  updateChecker?.start();
   const timer = setInterval(() => void sweep(), FILE_SWEEP_EVERY_MS);
   timer.unref();
   const lease = setInterval(() => void renew(), FILE_LEASE_EVERY_MS);
