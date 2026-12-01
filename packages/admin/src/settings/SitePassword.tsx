@@ -12,7 +12,7 @@
  */
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
+import { ApiError, api } from "../api";
 import { Button, Field, Note } from "../components/ui";
 import { useReauthenticated } from "../people/Reauth";
 import type { SiteChoice } from "../types";
@@ -38,6 +38,10 @@ export function storedProblem(stored: Protection["stored"], siteName: string): s
 }
 
 const MIN_LENGTH = 15;
+
+function alreadyRemoved(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "not_protected";
+}
 
 function key(siteId: string) {
   return ["site-password", siteId] as const;
@@ -80,6 +84,10 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
         method: "DELETE",
       }),
     onSuccess: () => after("Password removed. Anyone with a role on the site can open it."),
+    // Someone else removed it meanwhile (S-099): what was wanted is so; say that.
+    onError: (error) => {
+      if (alreadyRemoved(error)) void after("This site had no password any more.");
+    },
   });
 
   function submit(event: SubmitEvent) {
@@ -217,7 +225,7 @@ export function SitePassword(props: { readonly site: SiteChoice }) {
       )}
       {stale === undefined ? null : <Note tone="amber">{stale}</Note>}
       {reauth.form}
-      <Problems error={save.error ?? remove.error} />
+      <Problems error={save.error ?? (alreadyRemoved(remove.error) ? null : remove.error)} />
       {/* Always there, so the words are announced when they arrive. */}
       <div aria-live="polite">{done === undefined ? null : <Note tone="green">{done}</Note>}</div>
     </div>

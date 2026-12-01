@@ -103,6 +103,9 @@ export {
 export type { OaiCandidate, OaiListOptions, OaiReadOptions, ShownRecord } from "./oai.js";
 export {
   facetsOfSearch,
+  facetsOfSite,
+  decadesOfSite,
+  MAX_DECADES_SHOWN,
   isDecade,
   isFacetValue,
   publicSearchDocument,
@@ -135,6 +138,7 @@ export {
   inheritedValues,
   effectiveEntries,
   recordDependents,
+  hasPublishedDependent,
   recordClosureIds,
   lockRecordsShared,
   readWorkflowState,
@@ -716,10 +720,15 @@ export { readPublicRecordFiles } from "./public-files.js";
 export type { PublicFile } from "./public-files.js";
 export {
   MAX_PENDING_LIST,
+  MAX_PENDING_REQUEST_BYTES,
   PENDING_CHANGE_TABLE_PRIVILEGES,
+  PENDING_CHANGE_CLOSED_REASONS,
+  applyingPendingChange,
+  closePendingChange,
   decidePendingChange,
   insertPendingChange,
   listPendingChanges,
+  pendingRequestTooLarge,
   readPendingChange,
 } from "./pending-changes.js";
 export type { PendingChange, PendingChangeState } from "./pending-changes.js";
@@ -761,10 +770,13 @@ export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.
 export {
   EAD_IMPORT_TABLE_PRIVILEGES,
   MAX_EAD_IMPORT_BYTES,
+  confirmStaffOnlyReview,
   findEadImports,
   insertEadImport,
   readEadImportContent,
   readEadImportTop,
+  staffOnlyReviewPending,
+  underUnconfirmedStaffOnly,
 } from "./ead-imports.js";
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
 export { readPublicSiteLook } from "./public-look.js";
@@ -784,3 +796,114 @@ export {
   writePublicAccess,
 } from "./site-public-access.js";
 export type { PublicAccessState, VisitorUnlockResult } from "./site-public-access.js";
+export {
+  DESIGN_PARTS,
+  SITE_DESIGN_TABLE_PRIVILEGES,
+  deleteDesignDrafts,
+  insertDesignPublication,
+  readDesignDrafts,
+  writeDesignDraft,
+} from "./site-designs.js";
+export type { DesignPart, StoredDesignDraft } from "./site-designs.js";
+export {
+  SITE_MENU_TABLE_PRIVILEGES,
+  readSiteMenus,
+  recordsNotInOrganization,
+  writeSiteMenus,
+} from "./site-menus.js";
+export type { StoredSiteMenus } from "./site-menus.js";
+export { SITE_PAGE_TABLE_PRIVILEGES, readSitePages, writeSitePages } from "./site-pages.js";
+export {
+  PUBLIC_SUBMISSION_TABLE_PRIVILEGES,
+  SUBMISSION_STATUSES,
+  countRecentSubmissions,
+  insertSubmission,
+  isSubmissionStatus,
+  listSubmissions,
+  lockSiteSubmissions,
+  readSubmission,
+  setSubmissionStatus,
+} from "./public-submissions.js";
+export type { StoredSubmission, SubmissionCursor, SubmissionStatus } from "./public-submissions.js";
+export type { StoredSitePages } from "./site-pages.js";
+export {
+  SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
+  readSiteHeaderFooter,
+  writeSiteHeaderFooter,
+} from "./site-header-footers.js";
+export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
+export {
+  readPublicMapTiles,
+  readPublicPlacePoints,
+  readPublicSitePage,
+  readPublicSiteMedia,
+  type PublicPlacePoint,
+  type PublicSitePage,
+  type PublicSiteMedia,
+  type ExhibitPart,
+} from "./public-look.js";
+export {
+  SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
+  readSiteFieldDisplay,
+  writeSiteFieldDisplay,
+  type StoredSiteFieldDisplay,
+} from "./site-field-displays.js";
+export {
+  SITE_MEDIA_MAX_BYTES,
+  SITE_MEDIA_MAX_PER_SITE,
+  SITE_MEDIA_MAX_SIDE,
+  SITE_MEDIA_TABLE_PRIVILEGES,
+  SITE_MEDIA_TYPES,
+  countSiteMedia,
+  deleteSiteMedia,
+  insertSiteMedia,
+  insertSiteMediaEvent,
+  isSiteMediaDescription,
+  listSiteMedia,
+  mediaNotOnSite,
+  readSiteMedia,
+  updateSiteMediaDescription,
+  type SiteMedia,
+} from "./site-media.js";
+export {
+  MAX_REDIRECT_PAGE,
+  SITE_REDIRECT_TABLE_PRIVILEGES,
+  countSiteRedirects,
+  deleteSiteRedirect,
+  listSiteRedirects,
+  readPublicSiteRedirect,
+  readSiteRedirect,
+  writeSiteRedirect,
+  type StoredSiteRedirect,
+} from "./site-redirects.js";
+export {
+  SITE_SEARCH_TABLE_PRIVILEGES,
+  readPublicSiteSearch,
+  readSiteSearch,
+  writeSiteSearch,
+  type StoredSiteSearch,
+} from "./site-search-settings.js";
+export {
+  IMPORTABLE_EVENTS_LIMIT,
+  SITE_NEWS_LIST_LIMIT,
+  SITE_NEWS_TABLE_PRIVILEGES,
+  deleteNewsItem,
+  listImportableEvents,
+  listNewsItems,
+  readImportableEvent,
+  readNewsItem,
+  writeNewsPost,
+  writeSiteEvent,
+} from "./site-news.js";
+export type { NewsKind, NewsState, StoredNewsItem, ImportableEvent } from "./site-news.js";
+export {
+  PUBLIC_NEWS_PAGE,
+  readPublicEvent,
+  readPublicEvents,
+  readPublicNews,
+  readPublicNewsPost,
+  type PublicEvent,
+  type PublicEventRead,
+  type PublicEventsPage,
+  type PublicNewsPage,
+} from "./public-news.js";

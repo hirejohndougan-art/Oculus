@@ -139,7 +139,7 @@ import {
 } from "./file-replies.js";
 import { SECURITY_HEADERS } from "./headers.js";
 import { PUBLIC_HOME_SECURITY_HEADERS, publicHomePages, type PublicHome } from "./public-home.js";
-import { isPageReply, PAGE_SECURITY_HEADERS, type PageReply } from "./pages.js";
+import { isPageReply, pageBodyWith, pageSecurityHeaders, type PageReply } from "./pages.js";
 import { failsOriginCheck, originsFromEnv } from "./origin.js";
 import { RouteTable, pathOf, pathProblem } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
@@ -233,7 +233,17 @@ export interface ServerOptions {
     readonly host: string;
     readonly accept: string | undefined;
     readonly ip: string;
+    /** The request's path and query (T-084d3: a site's own page may be there). */
+    readonly url?: string;
   }) => Promise<PageReply | undefined>;
+  /**
+   * A page's body as sent (T-087a, D-166: the edit bar on a public host);
+   * without it, `pageBodyWith(page)`: the page with no bar.
+   */
+  readonly pageBody?: (
+    request: { readonly protocol: string; readonly host: string; readonly cookie: unknown },
+    page: PageReply,
+  ) => string;
   /**
    * A public host's gate (T-080f3, D-152): asked before every route and the
    * page-not-found page, for every request this server takes. An answer
@@ -407,7 +417,7 @@ const fileReplies = new WeakSet<FastifyRequest>();
 const iiifReplies = new WeakSet<FastifyRequest>();
 
 /** Requests answered with a server-built page (T-080a, D-147): `PAGE_SECURITY_HEADERS` in onSend. */
-const pageReplies = new WeakSet<FastifyRequest>();
+const pageReplies = new WeakMap<FastifyRequest, PageReply>();
 
 /**
  * The upload view of an upload route's body (routes.ts `OculusUpload`): the
@@ -497,6 +507,7 @@ function addRoute(
   downloads: Set<{ stop: () => void }>,
   downloadsClosed: { value: boolean },
   uploadHandlerMs: number,
+  pageBody: (request: FastifyRequest, page: PageReply) => string,
 ): void {
   const credentials = route.credentials === true;
   const handler = route.handler;
@@ -610,8 +621,9 @@ function addRoute(
       if (page !== undefined) {
         // A page (pages.ts): exactly the page headers, whatever the handler set.
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
-        pageReplies.add(request);
-        return reply.code(page.status).send(page.body);
+        pageReplies.set(request, page);
+        if (page.location !== undefined) void reply.header("location", page.location);
+        return reply.code(page.status).send(pageBody(request, page));
       }
       if (file !== undefined) {
         // Whatever throws between here and the reply being handed over
@@ -769,6 +781,15 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
   const trustProxy = trustedProxyFromEnv(env);
   const origins = originsFromEnv(env);
   const appRoutes = (options.routes ?? []).map(checkRoute);
+  // A page's body as sent (T-087a, D-166): the edit bar for an editor on a public host.
+  const pageBodyOption = options.pageBody;
+  const pageBody = (request: FastifyRequest, page: PageReply): string =>
+    pageBodyOption === undefined
+      ? pageBodyWith(page)
+      : pageBodyOption(
+          { protocol: request.protocol, host: request.host, cookie: request.headers.cookie },
+          page,
+        );
   // With an upload route, Node's whole-request limit (one per server) is the
   // upload's, and every other request gets its usual limit from a timer of
   // our own (the onRequest hook below).
@@ -908,7 +929,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
         if (!isPageReply(answer.page)) {
           return reply.code(503).send({ error: "unavailable" });
         }
-        pageReplies.add(request);
+        pageReplies.set(request, answer.page);
         return reply.code(answer.page.status).send(answer.page.body);
       }
       return reply.code(answer.status).send({ error: answer.json.error });
@@ -968,7 +989,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
           : fileReplies.has(request)
             ? FILE_SECURITY_HEADERS
             : pageReplies.has(request)
-              ? PAGE_SECURITY_HEADERS
+              ? pageSecurityHeaders(pageReplies.get(request))
               : SECURITY_HEADERS;
     // Whatever this reply was before (a failure after an earlier pass
     // through here), CORS comes only from the two places below: the IIIF
@@ -1073,13 +1094,17 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
         host: request.host,
         accept: request.headers.accept,
         ip: request.ip,
+        url: request.url,
       }).then(
         (page) => {
           if (page === undefined || !isPageReply(page)) {
             return reply.code(404).send({ error: "not_found" });
           }
-          pageReplies.add(request);
-          return reply.code(page.status).send(page.body);
+          pageReplies.set(request, page);
+          // A site's redirect from an old link (T-088a, D-167): its target
+          // was checked again when the reply was made (`redirectReply`).
+          if (page.location !== undefined) void reply.header("location", page.location);
+          return reply.code(page.status).send(pageBody(request, page));
         },
         () => reply.code(404).send({ error: "not_found" }),
       );
@@ -1100,9 +1125,25 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     done();
   });
   const health = checkRoute({ method: "GET", path: "/health", handler: () => ({ status: "ok" }) });
-  addRoute(app, health, timeouts.download, downloads, downloadsClosed, uploadTimeouts.request);
+  addRoute(
+    app,
+    health,
+    timeouts.download,
+    downloads,
+    downloadsClosed,
+    uploadTimeouts.request,
+    pageBody,
+  );
   for (const route of appRoutes) {
-    addRoute(app, route, timeouts.download, downloads, downloadsClosed, uploadTimeouts.request);
+    addRoute(
+      app,
+      route,
+      timeouts.download,
+      downloads,
+      downloadsClosed,
+      uploadTimeouts.request,
+      pageBody,
+    );
   }
 
   const onClose = options.onClose;

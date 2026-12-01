@@ -56,7 +56,20 @@ import {
   readMigrations,
   type MigrationFile,
 } from "./migrate.js";
+import {
+  catalogDifferences,
+  catalogFingerprint,
+  otherOwnersAndOpenGrants,
+  tablesWithRows,
+  type StoredFingerprint,
+} from "./catalog-fingerprint.js";
+import { CATALOG_FINGERPRINTS } from "./catalog-fingerprints.js";
 import { foreignPublicObjects, madeByMigrations } from "./migration-objects.js";
+import {
+  UNKNOWN_TIME_ZONE,
+  isKnownTimeZone,
+  writeOrganizationTimeZone,
+} from "./organization-time-zone.js";
 import { insertSite } from "./permissions.js";
 import { inTransaction } from "./sessions.js";
 import { sql } from "./sql.js";
@@ -68,6 +81,8 @@ export interface FirstInstall {
   readonly password: string;
   readonly organizationName: string;
   readonly siteName: string;
+  /** The organization's time zone (D-103); UTC when left out. */
+  readonly timeZone?: string;
 }
 
 /** What `setUpFirstInstall` made. */
@@ -153,7 +168,15 @@ function own(input: object, key: string): unknown {
   return d !== undefined && "value" in d ? (d.value as unknown) : undefined;
 }
 
-const KEYS = ["email", "displayName", "password", "organizationName", "siteName"] as const;
+const KEYS = [
+  "email",
+  "displayName",
+  "password",
+  "organizationName",
+  "siteName",
+  // Optional (T-034g, D-103): left out, the organization starts in UTC.
+  "timeZone",
+] as const;
 
 /**
  * Database-wide settings Oculus's migrations never make, which would copy or
@@ -218,12 +241,16 @@ export interface BeforeSetup {
    * Only for `"other"`: `not_empty` (no Oculus migration table, and not as
    * CREATE DATABASE made it), `not_oculus` (settings Oculus never makes, or
    * tables that predate the migration that makes them), `not_from_migrations`
-   * (objects the applied migrations don't account for, S-031 and S-055) or
+   * (objects the applied migrations don't account for, S-031 and S-055; a
+   * catalog that differs from theirs, or rows already there, S-080) or
    * `migrations_mismatch` (Oculus's migration table, but its names or hashes
    * aren't this release's files).
    */
   reason?: "not_empty" | "not_oculus" | "not_from_migrations" | "migrations_mismatch";
-  /** For `not_from_migrations` in `public`: what was found (`trigger users/x`). */
+  /**
+   * For `not_from_migrations` in `public`: what was found (`trigger users/x`,
+   * `different constraints`, `rows in sites`).
+   */
   found?: string[];
 }
 
@@ -271,13 +298,19 @@ export async function databaseBeforeSetup(
  * nothing the migrations never make (`NOT_FROM_MIGRATIONS`, S-031), and
  * everything in `public` is something the applied migrations make, as they
  * make it (`foreignPublicObjects`, S-055: no table, function or trigger of
- * someone else's). Those checks don't make a database with people
+ * someone else's), the catalog's fingerprint is the one the applied files
+ * were seen to leave (`fingerprints`, S-080 and D-190: no constraint,
+ * default, column, index, row security or view text of someone else's),
+ * everything in `public` has the one owner and nothing there is granted to
+ * PUBLIC (`otherOwnersAndOpenGrants`), and no table holds a row but the
+ * migrations' own and the few Oculus writes before setup (`tablesWithRows`). Those checks don't make a database with people
  * `"other"`: an install may have gained an extension or be behind this
  * release, and migrating it says what is wrong.
  */
 export async function checkBeforeSetup(
   db: Database,
   dir: string = defaultMigrationsDir(),
+  fingerprints: Readonly<Record<string, StoredFingerprint>> = CATALOG_FINGERPRINTS,
 ): Promise<BeforeSetup> {
   const contents = await contentsOf(db);
   const [row] = await db.rows<{ oculus: boolean; users: boolean; orgs: boolean }>(sql`
@@ -322,7 +355,37 @@ export async function checkBeforeSetup(
   if (files === undefined) return { state: "other", reason: "migrations_mismatch" };
   const found = await foreignPublicObjects(db, madeByMigrations(files.map((f) => f.text)));
   if (found.length > 0) return { state: "other", reason: "not_from_migrations", found };
+  // What the migration files can't be read for (S-080): the catalog itself
+  // against what these files were seen to leave, then rows nobody has made yet.
+  const changed = await catalogChanges(db, files, fingerprints);
+  if (changed.length > 0) return { state: "other", reason: "not_from_migrations", found: changed };
+  const open = await otherOwnersAndOpenGrants(db);
+  if (open.length > 0) return { state: "other", reason: "not_from_migrations", found: open };
+  const rowsIn = await tablesWithRows(db);
+  if (rowsIn.length > 0) return { state: "other", reason: "not_from_migrations", found: rowsIn };
   return { state: "empty" };
+}
+
+/**
+ * How the catalog differs from what the applied files leave (S-080, D-190):
+ * `different constraints` and the like, or that no fingerprint is known for
+ * these files (they aren't this release's own, each with the hash the
+ * fingerprint was made from). Empty when the catalog is the migrations'.
+ */
+async function catalogChanges(
+  db: Database,
+  files: readonly MigrationFile[],
+  fingerprints: Readonly<Record<string, StoredFingerprint>>,
+): Promise<string[]> {
+  const last = files.at(-1);
+  if (last === undefined) return ["no applied migration"];
+  for (const file of files) {
+    const known = Object.hasOwn(fingerprints, file.name) ? fingerprints[file.name] : undefined;
+    if (known?.file !== file.sha256) return [`no catalog fingerprint for ${file.name}`];
+  }
+  const expected = fingerprints[last.name];
+  if (expected === undefined) return [`no catalog fingerprint for ${last.name}`];
+  return catalogDifferences(await catalogFingerprint(db), expected);
 }
 
 /**
@@ -427,6 +490,7 @@ export async function setUpFirstInstall(
       password: own(input, "password"),
       organizationName: own(input, "organizationName"),
       siteName: own(input, "siteName"),
+      timeZone: own(input, "timeZone"),
     };
   } catch {
     return refused("invalid_request", `Give ${KEYS.join(", ")} only.`);
@@ -517,6 +581,15 @@ export async function setUpFirstInstall(
   }
   // Checked before the password work too, so a second run answers at once.
   if (!(await isEmptyInstall(db))) return refused("already_set_up", ALREADY_SET_UP);
+  // The organization's time zone (T-034g, D-103): a name this PostgreSQL
+  // knows, checked before anything is saved.
+  const timeZone = answers.timeZone;
+  if (timeZone !== undefined && !(await isKnownTimeZone(db, timeZone))) {
+    return {
+      ok: false,
+      issues: [{ path: ["timeZone"], code: "unknown_time_zone", message: UNKNOWN_TIME_ZONE }],
+    };
+  }
   let hash: string;
   try {
     hash = await hashPassword(password.value);
@@ -539,6 +612,13 @@ export async function setUpFirstInstall(
         INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
         VALUES (${userId}::uuid, ${email}, ${displayName}, ${hash}, true, true)`);
       must(await insertOrganization(tx, organization.value));
+      // Stamped as the first system manager's choice, like a later change.
+      // (UTC is what a new organization has: nothing to write. Setup runs
+      // after every migration; on a schema from before 0029 a zone other
+      // than UTC fails here and nothing is saved.)
+      if (timeZone !== undefined && timeZone !== "UTC") {
+        must(await writeOrganizationTimeZone(tx, organizationId, timeZone, userId));
+      }
       must(await insertSite(tx, site.value));
       must(await insertTemplateVersion(tx, template.value));
       // Setup runs after every migration (setup-cli, the desktop helper), so

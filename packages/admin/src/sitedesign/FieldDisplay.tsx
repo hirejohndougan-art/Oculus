@@ -1,0 +1,179 @@
+/**
+ * Design › Page templates › Fields shown (T-082c, D-164, D-026): for each
+ * of the organization's record templates, a Shown switch for each of its
+ * public fields. Turning one off leaves that field out of everything this
+ * site's public pages send; nothing here can show a staff-only field (the
+ * server never lists them), and the rights statement always shows. Saved
+ * as a draft (`PUT /api/sites/:id/design/field-display`, D-149) over the
+ * live toggles (`GET /api/sites/:id/field-display`) and published with the
+ * rest of the design. Every value is plain text.
+ */
+import { useState, type SubmitEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CheckboxButton, CheckboxField } from "react-aria-components";
+import { api, problemText } from "../api";
+import { Button, Note } from "../components/ui";
+import records from "../records/Records.module.css";
+import { Problems } from "../settings/Settings";
+import settings from "../settings/Settings.module.css";
+import type {
+  FieldDisplayDraftView,
+  FieldDisplayTemplate,
+  SiteDesignDraft,
+  SiteFieldDisplay,
+  SiteFieldDisplayView,
+} from "./types";
+
+export function siteFieldDisplayKey(siteId: string) {
+  return ["site", siteId, "field-display"] as const;
+}
+
+function designDraftKey(siteId: string) {
+  return ["site", siteId, "design"] as const;
+}
+
+/** The toggles as the server takes them: each template's hidden keys, sorted, none empty. */
+export function fieldDisplayOf(
+  hidden: Readonly<Record<string, ReadonlySet<string>>>,
+): SiteFieldDisplay {
+  const out: Record<string, string[]> = {};
+  for (const key of Object.keys(hidden).sort()) {
+    const keys = [...(hidden[key] ?? [])].sort();
+    if (keys.length > 0) out[key] = keys;
+  }
+  return { hidden: out };
+}
+
+export function FieldDisplay(props: {
+  readonly siteId: string;
+  readonly draft: FieldDisplayDraftView | null;
+}) {
+  const live = useQuery({
+    queryKey: siteFieldDisplayKey(props.siteId),
+    queryFn: () =>
+      api<SiteFieldDisplayView>(`/api/sites/${encodeURIComponent(props.siteId)}/field-display`),
+  });
+  if (live.data === undefined) {
+    return live.error === null ? (
+      <p role="status">Loading…</p>
+    ) : (
+      <Note tone="amber" alert>
+        {problemText(live.error)}
+      </Note>
+    );
+  }
+  const start = props.draft?.display ?? live.data.display;
+  return (
+    <Form
+      // A publish starts the form again from what is live.
+      key={String(live.data.version)}
+      siteId={props.siteId}
+      draft={props.draft}
+      start={start}
+      templates={live.data.templates}
+    />
+  );
+}
+
+function Form(props: {
+  readonly siteId: string;
+  readonly draft: FieldDisplayDraftView | null;
+  readonly start: SiteFieldDisplay;
+  readonly templates: readonly FieldDisplayTemplate[];
+}) {
+  const { siteId, draft } = props;
+  const queries = useQueryClient();
+  const [hidden, setHidden] = useState<Record<string, ReadonlySet<string>>>(() =>
+    Object.fromEntries(
+      Object.entries(props.start.hidden).map(([key, keys]) => [key, new Set(keys)]),
+    ),
+  );
+  const [saved, setSaved] = useState(false);
+  const save = useMutation({
+    mutationFn: async (body: SiteFieldDisplay) => {
+      const reply = await api<{ fieldDisplay: FieldDisplayDraftView }>(
+        `/api/sites/${encodeURIComponent(siteId)}/design/field-display`,
+        {
+          method: "PUT",
+          body,
+          ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
+        },
+      );
+      queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
+        draft: { theme: null, ...old?.draft, fieldDisplay: reply.fieldDisplay },
+      }));
+      return reply.fieldDisplay;
+    },
+  });
+  const shown = props.templates.filter((t) => t.fields.length > 0);
+
+  function toggle(template: string, field: string, show: boolean) {
+    setSaved(false);
+    setHidden((old) => {
+      const next = new Set(old[template] ?? []);
+      if (show) next.delete(field);
+      else next.add(field);
+      return { ...old, [template]: next };
+    });
+  }
+
+  function submit(event: SubmitEvent) {
+    event.preventDefault();
+    setSaved(false);
+    save.mutate(fieldDisplayOf(hidden), {
+      onSuccess: () => {
+        setSaved(true);
+      },
+    });
+  }
+
+  return (
+    <form className={records.panel} aria-labelledby="fields-title" onSubmit={submit}>
+      <h2 id="fields-title" className={records.sectionTitle}>
+        Fields shown
+      </h2>
+      <p className={records.meta}>
+        Turn a field off to leave it out of this site&apos;s public pages and the data they send.
+        Staff-only fields are never shown and aren&apos;t listed here; the rights statement always
+        shows.
+      </p>
+      {shown.length === 0 ? (
+        <Note tone="blue">No template has a public field yet.</Note>
+      ) : (
+        shown.map((template) => (
+          <fieldset key={template.key} className={records.fieldset}>
+            <legend className={records.legend}>{template.label}</legend>
+            <div className={settings.checks}>
+              {template.fields.map((field) => (
+                <CheckboxField
+                  key={field.key}
+                  isSelected={!(hidden[template.key]?.has(field.key) ?? false)}
+                  isDisabled={!field.hideable}
+                  onChange={(show) => {
+                    toggle(template.key, field.key, show);
+                  }}
+                >
+                  <CheckboxButton className={settings.check}>
+                    <span className={settings.box} aria-hidden="true" />
+                    {field.hideable ? field.label : `${field.label} (always shown)`}
+                  </CheckboxButton>
+                </CheckboxField>
+              ))}
+            </div>
+          </fieldset>
+        ))
+      )}
+      <Problems error={save.error} />
+      {saved ? (
+        <div aria-live="polite">
+          <Note tone="green">Fields saved in the draft. Publish to show the change.</Note>
+        </div>
+      ) : null}
+      <div className={records.actions}>
+        <Button type="submit" variant="primary" isDisabled={save.isPending || shown.length === 0}>
+          Save fields shown
+        </Button>
+      </div>
+    </form>
+  );
+}

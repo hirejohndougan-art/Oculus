@@ -1,6 +1,7 @@
 /**
  * The public sites' server-built pages: the site's look, the shared layout
- * and the page-not-found page (T-080a, D-147). Later parts add the item,
+ * and the page-not-found page (T-080a, D-147); the site's menus in the
+ * layout and its own pages at their addresses (T-084d3, D-159, D-161). Later parts add the item,
  * collection, finding-aid, search and browse, entity, restricted and
  * password pages on the same layout.
  *
@@ -21,9 +22,41 @@
  * - **The layout** (`layout`): a skip link, a banner with the site's name
  *   (and logo), the main region, a footer; the page's language is English
  *   for now. No script anywhere: the pages read without it.
+ * - **The menus** (D-159), read with the look and checked by core again:
+ *   the main menu in the banner, the footer menu in the footer. A link to a
+ *   record is drawn only while the record is public on the site, a link to
+ *   a page only while the page is live; the others are left out, never
+ *   named. Menus core refuses are drawn as none.
+ * - **The site's own pages** (D-161): a path no route answers is looked up
+ *   among the site's live pages (lower case, a trailing slash ignored) and,
+ *   when one is there, drawn from its blocks with status 200: headings and
+ *   paragraphs as text, lists of links as the menus' links, and an image
+ *   block (T-084d4) as the first image of a digital asset whose public
+ *   output may be read on the site and whose file the public file rules
+ *   serve (T-058a: the same reads and the same scan check), with the
+ *   block's description as its alternative text; an image block with no
+ *   such image is left out, never named.
+ * - **Site media** (`GET /site/media/:mediaId`, T-088e2, D-171): one of the
+ *   site's own images, this site's only (another site's answers as a
+ *   missing one), sent `inline` under the logo's scan rules; a page's
+ *   `media` block draws it with the block's own description, and leaves it
+ *   out, never named, when it is gone or not served.
+ * - **Page images** (`GET /site/images/:recordId/:fileId`, T-084d4): such
+ *   a file sent `inline` so an `<img>` can show it (the download route
+ *   sends every file as an attachment); only raster images the file
+ *   replies allow inline, under the same checks, and 404 otherwise.
+ * - **The header and footer** (T-084f2, D-161), read with the look and
+ *   checked by core again: the header's blocks under the site's name, the
+ *   footer's above its menu, on every page; links as the menus' (a record
+ *   not public on the site, or a page not live, left out). A stored header
+ *   and footer core refuses are drawn as none.
+ * - **Legal pages** (T-088d, D-170): the footer links, on every page, to
+ *   each of the site's live pages at a legal page's fixed place (privacy,
+ *   terms of use, accessibility), with the fixed label, in fixed order.
  * - **Page not found** (D-133): for a request on a public host that asks
- *   for a page (`wantsPage`), every path nothing answers gets the same 404
- *   page, byte for byte; a request for data gets the JSON 404 as before.
+ *   for a page (`wantsPage`), every other path nothing answers gets the
+ *   same 404 page, byte for byte; a request for data gets the JSON 404 as
+ *   before.
  * - **The password page and the restricted page** (T-080f1, D-152): what
  *   every page request on a locked or restricted site gets, whatever its
  *   path. They name the site only, never a record (D-133), and are `403`.
@@ -43,9 +76,47 @@ import {
   VISITOR_UNLOCK_SECONDS,
   contrastReport,
   isRecordId,
+  DEFAULT_STARTER_THEME_KEY,
   effectiveTheme,
+  starterTheme,
+  FORM_FIELDS,
+  isPageAddress,
+  noticeRunning,
+  legalPagesAmong,
+  redirectFromPath,
+  redirectTarget,
+  pageForm,
+  validateSiteHeaderFooter,
+  validateSiteMenus,
+  validateGlobalBlock,
+  validateExhibit,
+  validateSitePage,
+  DEFAULT_MAP_TILES,
+  MAP_WIDTH,
+  MAP_HEIGHT,
+  MAX_MAP_POINTS,
+  TILE_SIZE,
+  isMapPoint,
+  mapLayout,
+  tileOrigin,
+  tileUrl,
+  validateMapTiles,
+  type MapPoint,
+  type MapTiles,
+  validateNewsPost,
+  validateSiteEvent,
+  isNewsSlug,
+  type NewsPost,
+  type SiteEvent,
   validateTheme,
   validateThemeAdjustments,
+  validateSiteSearchSettings,
+  DEFAULT_SITE_SEARCH,
+  type SiteSearchSettings,
+  type HeaderFooterBlock,
+  type MenuItem,
+  type PageBlock,
+  type SitePage,
   type Theme,
   type ThemeColorRole,
   type RecordId,
@@ -55,45 +126,97 @@ import {
   MAX_PUBLIC_SEARCH_OFFSET,
   MAX_PUBLIC_SEARCH_QUERY,
   facetsOfSearch,
+  facetsOfSite,
+  decadesOfSite,
   isDecade,
   isFacetValue,
   readPublicRecord,
   readPublicRecordContents,
   searchShownOnSite,
   readPublicRecordsNaming,
+  readPublicRecordFiles,
   readPublicSiteLook,
   isDatabaseTimeout,
   listShownOnSite,
   readPublicAccess,
   unlockSiteForVisitor,
   visitorUnlocked,
+  readPublicSiteMedia,
+  readPublicSitePage,
   type FacetCount,
   type PublicSearchFilters,
   type SearchFacets,
+  readPublicSiteRedirect,
+  readPublicEvent,
+  readPublicEvents,
+  readPublicNews,
+  readPublicNewsPost,
   type Database,
   type PublicSiteLook,
   type ShownRecord,
+  type PublicFile,
+  type PublicSiteMedia,
+  type PublicSitePage,
+  readPublicMapTiles,
+  readPublicPlacePoints,
 } from "@oculus/db";
 import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
-import { shownScanState, type FileStore } from "@oculus/service";
+import {
+  shownScanState,
+  PUBLIC_FORM_ACTOR,
+  type FileStore,
+  type RecordService,
+} from "@oculus/service";
 import { StreamCounter } from "./download-limits.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
-import { html, pageReply, wantsPage, type PageReply, type SafeHtml } from "./pages.js";
+import {
+  html,
+  pageBodyWith,
+  pageReply,
+  wantsPage,
+  redirectReply,
+  type PageReply,
+  type SafeHtml,
+} from "./pages.js";
+import { editorBar, landingPath, type EditorPasses } from "./editor-bar.js";
 import {
   clientKey,
   originOf,
+  publicFileServed,
   ReadSlots,
   PUBLIC_POOL_SIZE,
   type PublicItemView,
   type PublicPageHooks,
 } from "./public-api.js";
 import { MANIFEST_IMAGE_TYPES, TERM_LABELS } from "./iiif.js";
+import {
+  FONT_FILE_NAMES,
+  fontFaces,
+  fontStack,
+  loadPublicFonts,
+  type PublicFonts,
+} from "./public-fonts.js";
 import type { PublicSite } from "./public-sites.js";
+import {
+  FORM_LIMITS,
+  FormCounter,
+  SubmissionSeal,
+  answersFromPost,
+  formHtml,
+  formSentPage,
+  type FormState,
+} from "./site-form-page.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
+
+/** A link as a public page draws it: its label and where it goes on (or off) the site. */
+export interface DrawnLink {
+  readonly label: string;
+  readonly href: string;
+}
 
 /** What a page is drawn with: checked colours and fonts, and the theme's other settings. */
 export interface Look {
@@ -115,6 +238,151 @@ export interface Look {
         readonly version: number;
       }
     | undefined;
+  /** The site's menus as drawn (T-084d3): links that may be shown only. */
+  readonly menus?: { readonly main: readonly DrawnLink[]; readonly footer: readonly DrawnLink[] };
+  /** The footer's links to the site's live legal pages (T-088d, D-170). */
+  readonly legal?: readonly DrawnLink[];
+  /**
+   * The site's search and sharing settings (T-088c2, D-169): asked not to
+   * be indexed, and its description. Absent: the defaults.
+   */
+  readonly search?: SiteSearchSettings;
+  /** The site's header and footer as drawn (T-084f2): links that may be shown only. */
+  readonly headerFooter?: {
+    readonly header: readonly DrawnBlock[];
+    readonly footer: readonly DrawnBlock[];
+  };
+  /** The site's dated notice, only while it runs (T-088b, D-168): plain text. */
+  readonly notice?: string;
+}
+
+/** A header, footer or page block ready to draw: its links already those that may be shown. */
+export type DrawnBlock =
+  | { readonly type: "heading"; readonly level: 2 | 3; readonly text: string }
+  | { readonly type: "text"; readonly paragraphs: readonly string[] }
+  | { readonly type: "links"; readonly links: readonly DrawnLink[] };
+
+/** A block as drawn: its links filtered as the menus' are. */
+function drawnBlock(
+  block: HeaderFooterBlock,
+  publicRecords: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+): DrawnBlock {
+  return block.type === "links"
+    ? { type: "links", links: drawnLinks(block.items, publicRecords, pageAddresses) }
+    : block;
+}
+
+/** Headings and paragraphs as text, links as a list; an empty list of links is nothing. */
+function blockHtml(block: DrawnBlock): SafeHtml | string {
+  switch (block.type) {
+    case "heading":
+      return block.level === 3 ? html`<h3>${block.text}</h3>` : html`<h2>${block.text}</h2>`;
+    case "text":
+      return html`${block.paragraphs.map((p) => html`<p>${p}</p>`)}`;
+    case "links":
+      if (block.links.length === 0) return "";
+      return html`<ul class="page-links">
+        ${block.links.map((l) => html`<li><a href="${l.href}">${l.label}</a></li>`)}
+      </ul>`;
+  }
+}
+
+/** The header's or footer's blocks; nothing when it has none to show. */
+function blocksHtml(blocks: readonly DrawnBlock[] | undefined): SafeHtml | string {
+  if (blocks === undefined || blocks.length === 0) return "";
+  return html`<div class="site-blocks">${blocks.map(blockHtml)}</div>`;
+}
+
+/** The notice's text while it runs at `now`; none when core refuses the document. */
+function noticeOf(stored: PublicSiteLook, now: number): string | undefined {
+  if (stored.headerFooter === null || stored.headerFooter === undefined) return undefined;
+  const checked = validateSiteHeaderFooter(stored.headerFooter);
+  if (!checked.ok || !noticeRunning(checked.value.notice, now)) return undefined;
+  return checked.value.notice?.text;
+}
+
+/**
+ * The footer's links to the site's live legal pages (T-088d, D-170): each
+ * of `LEGAL_PAGES` whose fixed place a live page holds, in that order, with
+ * its fixed label. Only addresses that are page addresses count.
+ */
+function legalOf(stored: PublicSiteLook): readonly DrawnLink[] {
+  const addresses = Object.values(stored.pageAddresses ?? {}).filter((a) => isPageAddress(a));
+  return Object.freeze(
+    legalPagesAmong(addresses).map((l) => Object.freeze({ label: l.label, href: l.address })),
+  );
+}
+
+/** The site's stored header and footer as drawn; none when core refuses them. */
+function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
+  if (stored.headerFooter === null || stored.headerFooter === undefined) return undefined;
+  const checked = validateSiteHeaderFooter(stored.headerFooter);
+  if (!checked.ok) return undefined;
+  const records = new Set(stored.publicRecords ?? []);
+  const addresses = stored.pageAddresses ?? {};
+  return Object.freeze({
+    header: Object.freeze(
+      checked.value.header.blocks.map((b) => drawnBlock(b, records, addresses)),
+    ),
+    footer: Object.freeze(
+      checked.value.footer.blocks.map((b) => drawnBlock(b, records, addresses)),
+    ),
+  });
+}
+
+/**
+ * Where a link goes, or `undefined` when it may not be shown: a record that
+ * isn't public on the site, a page that isn't live (D-159, D-161).
+ */
+export function hrefOf(
+  link: MenuItem["link"],
+  publicRecords: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+): string | undefined {
+  switch (link.type) {
+    case "home":
+      return "/";
+    case "record":
+      return publicRecords.has(link.recordId) ? `/records/${link.recordId}` : undefined;
+    case "page": {
+      const address = Object.hasOwn(pageAddresses, link.pageId)
+        ? pageAddresses[link.pageId]
+        : undefined;
+      return address !== undefined && isPageAddress(address) ? address : undefined;
+    }
+    case "search":
+      return `/search?q=${encodeURIComponent(link.query)}`;
+    case "url":
+      return link.url;
+  }
+}
+
+/** The links of a list that may be shown, in order. */
+export function drawnLinks(
+  items: readonly MenuItem[],
+  publicRecords: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+): readonly DrawnLink[] {
+  const out: DrawnLink[] = [];
+  for (const item of items) {
+    const href = hrefOf(item.link, publicRecords, pageAddresses);
+    if (href !== undefined) out.push(Object.freeze({ label: item.label, href }));
+  }
+  return Object.freeze(out);
+}
+
+/** The site's stored menus as drawn: checked by core again; none when core refuses them. */
+function menusOf(stored: PublicSiteLook): Look["menus"] {
+  if (stored.menus === null || stored.menus === undefined) return undefined;
+  const menus = validateSiteMenus(stored.menus);
+  if (!menus.ok) return undefined;
+  const records = new Set(stored.publicRecords ?? []);
+  const addresses = stored.pageAddresses ?? {};
+  return Object.freeze({
+    main: drawnLinks(menus.value.main, records, addresses),
+    footer: drawnLinks(menus.value.footer, records, addresses),
+  });
 }
 
 /** Parts listed on one page of an archival unit's contents (T-080c). */
@@ -123,63 +391,29 @@ export const CONTENTS_PAGE = 25;
 export const TREE_PARTS = 100;
 export const TREE_DEPTH = 3;
 
+/** The starter a site with no theme draws with (T-081c): Reading Room. */
+function defaultTheme(): Theme {
+  const theme = starterTheme(DEFAULT_STARTER_THEME_KEY);
+  // Only a mistake in core's starters can get here; core's tests run every one.
+  if (theme === undefined) throw new Error("The default starter theme is missing.");
+  return theme;
+}
+const DEFAULT_THEME = defaultTheme();
+
 /**
  * The look of a site that has chosen no theme, or whose theme core no
- * longer accepts: plain, high contrast, system fonts. It passes D-132's
- * contrast check (tested).
+ * longer accepts: the default starter, Reading Room (T-081c), which passes
+ * D-132's contrast check with no pair near the line (core's tests).
  */
 export const DEFAULT_LOOK: Omit<Look, "siteName" | "logo"> = Object.freeze({
-  colors: Object.freeze({
-    page: "#ffffff",
-    surface: "#f6f6f4",
-    text: "#1b1b1b",
-    heading: "#111111",
-    muted: "#555555",
-    accent: "#1f4e79",
-    onAccent: "#ffffff",
-    highlight: "#8a3b00",
-    link: "#1f4e79",
-    border: "#c8c8c4",
-    inputBorder: "#6b6b6b",
-    inputBackground: "#ffffff",
-    headerBackground: "#1f2a36",
-    headerText: "#ffffff",
-    headerTitle: "#ffffff",
-    footerBackground: "#eeeeea",
-    footerText: "#1b1b1b",
-    placeholderBackground: "#e4e4df",
-    placeholderText: "#333333",
-  }),
-  fonts: Object.freeze({ heading: "system-serif", body: "system-sans", mono: "system-mono" }),
-  text: Object.freeze({
-    baseSize: 18,
-    headingWeight: 700,
-    headingCase: "none",
-    navigationCase: "none",
-  }),
-  shape: Object.freeze({ corner: 4, borderWidth: 1, shadow: "none", spacing: "regular" }),
-  header: Object.freeze({ style: "bar", rule: "none" }),
-  footer: Object.freeze({ rule: "thin" }),
-  layouts: Object.freeze({
-    item: "side",
-    collection: "list",
-    findingAid: "tree",
-    search: "list",
-    entity: "side",
-    notFound: "standard",
-    restricted: "standard",
-    password: "standard",
-  }),
+  colors: DEFAULT_THEME.colors,
+  fonts: DEFAULT_THEME.fonts,
+  text: DEFAULT_THEME.text,
+  shape: DEFAULT_THEME.shape,
+  header: DEFAULT_THEME.header,
+  footer: DEFAULT_THEME.footer,
+  layouts: DEFAULT_THEME.layouts,
 });
-
-/** Font stacks for D-132's closed list (the bundled fonts first, when served; system fonts after). */
-const FONT_STACKS: Readonly<Record<ThemeFont, string>> = {
-  roboto: 'Roboto, "Helvetica Neue", Arial, sans-serif',
-  "open-sans": '"Open Sans", "Helvetica Neue", Arial, sans-serif',
-  "system-sans": 'system-ui, -apple-system, "Segoe UI", Arial, sans-serif',
-  "system-serif": 'Georgia, "Times New Roman", serif',
-  "system-mono": 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
-};
 
 // Maps, not objects: a name outside the list (`constructor`) finds nothing.
 const SPACING: ReadonlyMap<string, number> = new Map([
@@ -193,10 +427,78 @@ const RULES: ReadonlyMap<string, string> = new Map([
   ["thick", "4px solid"],
   ["double", "4px double"],
 ]);
-const FONT_STACK: ReadonlyMap<string, string> = new Map(Object.entries(FONT_STACKS));
+
+/**
+ * The site's search and sharing settings as its pages use them (T-088c2,
+ * D-169): the defaults before any were saved; stored ones core refuses ask
+ * not to be indexed, with no description (the manager may have asked).
+ */
+function searchOf(stored: PublicSiteLook): SiteSearchSettings {
+  if (stored.search === null || stored.search === undefined) return DEFAULT_SITE_SEARCH;
+  const checked = validateSiteSearchSettings(stored.search);
+  return checked.ok ? checked.value : { indexing: "ask_not", description: "" };
+}
+
+/** A site's `robots.txt` (RFC 9309) for its search settings. */
+export function robotsTxt(search: SiteSearchSettings, origin?: string): string {
+  return search.indexing === "ask_not"
+    ? [
+        "# This site asks search engines not to index it: its pages say noindex.",
+        "User-agent: *",
+        "Disallow: /records/*/files/",
+        "Disallow: /iiif/",
+        "Disallow: /site/images/",
+        "",
+      ].join("\n")
+    : [
+        "User-agent: *",
+        "Allow: /",
+        ...(origin === undefined ? [] : ["", `Sitemap: ${origin}/sitemap.txt`]),
+        "",
+      ].join("\n");
+}
+
+/** The most addresses one sitemap holds (sitemaps.org: 50,000 a file). */
+export const MAX_SITEMAP_URLS = 50_000;
+
+/**
+ * A site's sitemap (T-088c4a, D-169), in the sitemaps.org text format: one
+ * address a line, UTF-8; its home page, its own pages and the records public
+ * on it, at most `MAX_SITEMAP_URLS`, pages first. Only addresses: no title,
+ * no date. Plain text rather than XML, which the server sends only through
+ * checked makers (D-058).
+ */
+export function sitemapText(
+  origin: string,
+  pageAddresses: readonly string[],
+  recordIds: readonly string[],
+): string {
+  const urls = [
+    `${origin}/`,
+    ...[...new Set(pageAddresses)]
+      .filter((a) => isPageAddress(a))
+      .sort()
+      .map((a) => `${origin}${a}`),
+    ...recordIds.filter((id) => isRecordId(id)).map((id) => `${origin}/records/${id}`),
+  ].slice(0, MAX_SITEMAP_URLS);
+  return `${urls.join("\n")}\n`;
+}
+
+/** The longest description a page gives (D-169's limit for the site's own). */
+const PAGE_DESCRIPTION_LENGTH = 300;
+
+/** A value as one line of a description: spaces collapsed, cut at a word within the limit. */
+export function descriptionText(value: string): string {
+  const line = value.replace(/\s+/g, " ").trim();
+  const points = Array.from(line);
+  if (points.length <= PAGE_DESCRIPTION_LENGTH) return line;
+  const cut = points.slice(0, PAGE_DESCRIPTION_LENGTH - 1).join("");
+  const space = cut.lastIndexOf(" ");
+  return `${(space > PAGE_DESCRIPTION_LENGTH / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
 
 /** The look a site draws with: its checked theme and adjustments, or the default. */
-export function lookOf(stored: PublicSiteLook, logoShown: boolean): Look {
+export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.now()): Look {
   const logo =
     stored.logo !== null && logoShown
       ? {
@@ -206,7 +508,19 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean): Look {
           version: stored.logo.version,
         }
       : undefined;
-  const base = { siteName: stored.siteName, logo };
+  const menus = menusOf(stored);
+  const headerFooter = headerFooterOf(stored);
+  const notice = noticeOf(stored, now);
+  const legal = legalOf(stored);
+  const base = {
+    siteName: stored.siteName,
+    logo,
+    ...(menus === undefined ? {} : { menus }),
+    ...(headerFooter === undefined ? {} : { headerFooter }),
+    ...(notice === undefined ? {} : { notice }),
+    ...(legal.length === 0 ? {} : { legal }),
+    search: searchOf(stored),
+  };
   if (stored.theme === null) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const theme = validateTheme(stored.theme);
   const adjustments = validateThemeAdjustments(stored.adjustments ?? {});
@@ -251,8 +565,10 @@ export function siteCss(look: Look): string {
   const unit = (n: number) => `${(n * space).toFixed(3)}rem`;
   const rule = (name: string) => RULES.get(name) ?? "none";
   const font = (name: string): string => {
-    const stack = FONT_STACK.get(name);
-    if (stack === undefined) throw new Error("not a font");
+    // T-081b's stacks (the bundled family first); a name outside D-132's
+    // list (`constructor`) finds no text there, and nothing is written.
+    const stack: unknown = fontStack(name as ThemeFont);
+    if (typeof stack !== "string") throw new Error("not a font");
     return stack;
   };
   const weight = (value: number): string => {
@@ -260,6 +576,7 @@ export function siteCss(look: Look): string {
     return String(value);
   };
   return [
+    ...fontFaces([look.fonts.heading, look.fonts.body, look.fonts.mono]),
     ":root{color-scheme:light}",
     `html{font-size:${px(look.text.baseSize, 16, 22)}}`,
     `body{margin:0;background:${color(c.page)};color:${color(c.text)};font-family:${font(look.fonts.body)};line-height:1.6}`,
@@ -280,6 +597,41 @@ export function siteCss(look: Look): string {
     `.muted{color:${color(c.muted)}}`,
     `.site-footer{background:${color(c.footerBackground)};color:${color(c.footerText)};border-top:${rule(look.footer.rule)} ${color(c.border)};padding:${unit(1.25)};font-size:0.9rem}`,
     `.site-footer a{color:${color(c.footerText)}}`,
+    ".site-header{flex-wrap:wrap}.site-header .site-blocks{flex-basis:100%}",
+    `.site-blocks p{margin:${unit(0.25)} 0}`,
+    // News and events lists (T-088j2).
+    `.news-list{list-style:none;padding:0}.news-list li{margin:0 0 ${unit(1.25)}}.news-list h2{margin:0 0 ${unit(0.25)}}`,
+    `.pager{display:flex;gap:${unit(1.25)};margin-top:${unit(1.25)}}`,
+    // The dated notice (T-088b): the text colour on the surface, a pair the contrast check holds at 4.5:1.
+    `.site-notice{background:${color(c.surface)};color:${color(c.text)};border-bottom:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.highlight)};padding:${unit(0.5)} ${unit(1.25)};font-weight:600}`,
+    ".site-notice p{margin:0;max-width:62rem}",
+    `.site-header .site-blocks a{font-family:inherit;font-size:1rem;font-weight:400;text-decoration:underline}`,
+    `.site-header .site-blocks h2,.site-header .site-blocks h3{color:${color(c.headerTitle)};font-size:1.1rem;margin:${unit(0.25)} 0}`,
+    `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(c.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
+    `.page-image{margin:${unit(1.25)} 0}.page-image img{max-width:100%;height:auto}`,
+    `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    // The collection blocks (T-085a).
+    `.page-search{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.5)};margin:${unit(1)} 0}.page-search label{flex-basis:100%;font-weight:700}`,
+    `.page-feature{margin:${unit(1.25)} 0}.page-feature img{display:block;max-width:100%;height:auto}.page-feature figcaption{margin-top:${unit(0.5)}}`,
+    `.page-feature figcaption span{display:block;color:${color(c.muted)};font-size:0.9rem}`,
+    `.page-items,.page-tree,.page-facets{margin:${unit(1.25)} 0}`,
+    // The theme blocks (T-086a).
+    `.page-decades,.page-filmstrip,.page-departures,.page-postcard,.page-map{margin:${unit(1.25)} 0}`,
+    `.page-map svg.map{display:block;width:100%;height:auto;max-width:48rem;border:1px solid ${color(c.border)};background:${color(c.surface)}}`,
+    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}`,
+    `.decade-bar{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)}}.decade-bar li{border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.25)} ${unit(0.75)}}`,
+    `.filmstrip{list-style:none;padding:0;margin:0;display:flex;gap:${unit(0.5)};overflow-x:auto}.filmstrip li{flex:0 0 10rem}.filmstrip img{display:block;width:100%;height:7rem;object-fit:cover}.filmstrip span{display:block;font-size:0.9rem}`,
+    `.departures{border-collapse:collapse;width:100%}.departures th,.departures td{text-align:left;padding:${unit(0.5)};border-bottom:1px solid ${color(c.border)}}`,
+    `.page-postcard{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};padding:${unit(1)};display:grid;gap:${unit(1)}}.page-postcard img{display:block;max-width:100%;height:auto}`,
+    "@media (min-width:48rem){.page-postcard{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}",
+    `.postcard-message{font-style:italic;white-space:pre-line}`,
+    // A page's popup (T-088g): a box at the foot of the window, never over the whole page.
+    `.site-popup{position:fixed;inset:auto ${unit(1)} ${unit(1)} auto;max-width:min(28rem,calc(100vw - 2rem));max-height:60vh;overflow:auto;margin:0;background:${color(c.surface)};color:${color(c.text)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
+    `.site-popup h2{margin-top:0;font-size:1.2rem}`,
+    `.site-popup button{font:inherit;padding:${unit(0.5)} ${unit(1)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
+    // Exhibits (T-088i1).
+    `.exhibit-of{color:${color(c.muted)}}.exhibit-menu,.exhibit-pager{margin:${unit(1.5)} 0}`,
+    `.exhibit-pager{display:flex;flex-wrap:wrap;justify-content:space-between;gap:${unit(1)}}`,
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
     `.item-body{display:grid;gap:${unit(1.5)}}`,
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
@@ -322,15 +674,64 @@ export function siteCss(look: Look): string {
       : look.shape.shadow === "offset"
         ? [`.panel,.contents.grid li{box-shadow:4px 4px 0 ${color(c.border)}}`]
         : []),
+    `.site-nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)}}`,
+    `.site-header .site-nav a{font-size:1rem;font-weight:400;text-transform:${look.text.navigationCase === "uppercase" ? "uppercase" : "none"};text-decoration:underline}`,
+    `.site-footer .site-nav{margin-bottom:${unit(0.75)}}`,
+    `.site-footer .site-nav[aria-label="Legal"] ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
+    `.page-links{padding-left:1.25rem}`,
+    // The edit bar (T-087a, D-166): the skip link's checked pair of colours.
+    `.editor-bar{background:${color(c.accent)};color:${color(c.onAccent)};display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)};align-items:center;padding:${unit(0.5)} ${unit(1.25)}}`,
+    ".editor-bar p,.editor-bar form{margin:0}",
+    `.editor-bar a,.editor-bar button{color:${color(c.onAccent)};text-decoration:underline;font:inherit}`,
+    `.editor-bar button{background:transparent;border:1px solid ${color(c.onAccent)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.125)} ${unit(0.5)};cursor:pointer}`,
+    `.editor-bar a:focus-visible,.editor-bar button:focus-visible{outline:3px solid ${color(c.onAccent)};outline-offset:2px}`,
+    // Forms on a site's pages (T-088h2): the theme's checked input colours.
+    `.site-form{margin:${unit(1.25)} 0}.form-field{margin:0 0 ${unit(1)}}`,
+    `.form-field label{display:block;font-weight:700;margin-bottom:${unit(0.25)}}`,
+    `.form-field input,.form-field textarea{box-sizing:border-box;width:100%;max-width:40rem;font:inherit;color:${color(c.text)};background:${color(c.inputBackground)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)}}`,
+    `.form-field input:focus-visible,.form-field textarea:focus-visible,.site-form button:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
+    `.site-form button{font:inherit;background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)} ${unit(1.25)};cursor:pointer}`,
+    `.problem{font-weight:700;border-left:4px solid ${color(c.accent)};padding-left:${unit(0.5)};margin:${unit(0.25)} 0}`,
+    ".trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}",
     "",
   ].join("\n");
+}
+
+/** A menu as a navigation landmark; nothing when it has no links to show. */
+function nav(name: string, links: readonly DrawnLink[] | undefined): SafeHtml | string {
+  if (links === undefined || links.length === 0) return "";
+  return html`<nav class="site-nav" aria-label="${name}">
+    <ul>
+      ${links.map((l) => html`<li><a href="${l.href}">${l.label}</a></li>`)}
+    </ul>
+  </nav>`;
 }
 
 /** A whole page on the site's layout. */
 export function layout(
   look: Look,
-  page: { readonly title: string; readonly main: SafeHtml },
+  page: {
+    readonly title: string;
+    readonly main: SafeHtml;
+    /**
+     * How the page is shared and listed (T-088c2, D-169): its own address
+     * (canonical and `og:url`), and a description of its own (else the
+     * site's).
+     */
+    readonly share?: { readonly url?: string; readonly description?: string };
+  },
 ): SafeHtml {
+  const search = look.search ?? DEFAULT_SITE_SEARCH;
+  const description = descriptionText(page.share?.description ?? search.description);
+  const url = page.share?.url;
+  const head = html`${search.indexing === "ask_not" ? html`<meta name="robots" content="noindex" />` : ""}
+    ${description === "" ? "" : html`<meta name="description" content="${description}" />`}
+    ${url === undefined ? "" : html`<link rel="canonical" href="${url}" />`}
+    <meta property="og:site_name" content="${look.siteName}" />
+    <meta property="og:title" content="${page.title}" />
+    <meta property="og:type" content="website" />
+    ${url === undefined ? "" : html`<meta property="og:url" content="${url}" />`}
+    ${description === "" ? "" : html`<meta property="og:description" content="${description}" />`}`;
   const logo =
     look.logo === undefined
       ? ""
@@ -347,15 +748,815 @@ export function layout(
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>${page.title} · ${look.siteName}</title>
+        ${head}
         <link rel="stylesheet" href="/site.css" />
       </head>
       <body class="header-${look.header.style}">
         <a class="skip" href="#main">Skip to the main content</a>
-        <header class="site-header" role="banner">${logo}<a href="/">${look.siteName}</a></header>
+        <!--oculus-editor-bar-->
+        ${
+          look.notice === undefined
+            ? ""
+            : html`<aside class="site-notice" aria-label="Notice">
+                <p>${look.notice}</p>
+              </aside>`
+        }
+        <header class="site-header" role="banner">
+          ${logo}<a href="/">${look.siteName}</a>${nav("Main", look.menus?.main)}
+          ${blocksHtml(look.headerFooter?.header)}
+        </header>
         <main id="main" tabindex="-1">${page.main}</main>
-        <footer class="site-footer" role="contentinfo"><p>${look.siteName}</p></footer>
+        <footer class="site-footer" role="contentinfo">
+          ${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}
+          ${nav("Legal", look.legal)}
+          <p>${look.siteName}</p>
+        </footer>
       </body>
     </html> `;
+}
+
+/** A stored file's ID (as T-058a's download route checks it). */
+const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** The most image blocks' records read for one page (T-084d4). */
+export const MAX_PAGE_IMAGES = 20;
+
+/** An image block's picture: the record's file to show (T-084d4). */
+export interface PageImage {
+  readonly recordId: string;
+  readonly fileId: string;
+}
+
+/** An image of the site's own media a page shows (T-088e2, D-171). */
+export interface PageMedia {
+  readonly mediaId: string;
+  readonly version: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * What a page's collection blocks show (T-085a), read for the request:
+ * each featured record as its own page reads it (missing when it isn't
+ * public on the site now), and the site's most recent records.
+ */
+export interface PageCollections {
+  readonly featured: ReadonlyMap<string, BrowseEntry>;
+  /** Newest first; as many as the largest recent block asks for. */
+  readonly recent: readonly BrowseEntry[];
+  /** The whole site's facet counts, for a facets block (T-085b). */
+  readonly facets?: SearchFacets;
+  /** Each item grid's or finding-aid tree's unit, by the block's place on the page (T-085b). */
+  readonly units?: ReadonlyMap<number, PageUnit>;
+  /** Every decade the site shows, earliest first, for a decade bar (T-086a). */
+  readonly decades?: readonly FacetCount[];
+  /** The film strips' frames: each chosen record public on the site with an image (T-086a). */
+  readonly frames?: ReadonlyMap<string, PageFrame>;
+  /** The maps' places and tile provider (T-086b1): read only when the page has a map. */
+  readonly map?: PageMap;
+}
+
+/** What a page's map blocks show (T-086b1, D-179). */
+export interface PageMap {
+  /** The install's tile provider, or `null` for none (the maps draw only their lists). */
+  readonly tiles: MapTiles | null;
+  /** Each chosen place public on the site, as its own page reads it. */
+  readonly places: ReadonlyMap<string, BrowseEntry>;
+  /** Of those, each with a public position. */
+  readonly points: ReadonlyMap<string, MapPoint>;
+}
+
+/** A map block: the tiles and pins (when there is a provider and a position), then the places as a list, then the credit. */
+function mapBlockHtml(
+  block: { readonly places: readonly { readonly recordId: string }[]; readonly heading?: string },
+  records: ReadonlySet<string>,
+  map: PageMap | undefined,
+  index: number,
+): SafeHtml | string {
+  if (map === undefined) return "";
+  const shown = block.places.flatMap(({ recordId }) => {
+    const entry = records.has(recordId) ? map.places.get(recordId) : undefined;
+    return entry === undefined ? [] : [entry];
+  });
+  if (shown.length === 0) return "";
+  const pinned = shown.flatMap((e) => {
+    const point = map.points.get(e.id);
+    return point === undefined ? [] : [{ entry: e, point }];
+  });
+  const layout =
+    map.tiles === null || pinned.length === 0
+      ? undefined
+      : mapLayout(
+          pinned.map((p) => p.point),
+          map.tiles.maxZoom,
+        );
+  const tiles = map.tiles;
+  const heading = block.heading ?? "Places on the map";
+  const id = `page-map-${String(index + 1)}`;
+  const picture =
+    layout === undefined || tiles === null
+      ? ""
+      : html`<svg
+          class="map"
+          viewBox="0 0 ${MAP_WIDTH} ${MAP_HEIGHT}"
+          role="group"
+          aria-labelledby="${id}"
+        >
+          ${layout.tiles.map(
+            (t) =>
+              html`<image
+                href="${tileUrl(tiles, t.z, t.x, t.y)}"
+                x="${t.left}"
+                y="${t.top}"
+                width="${TILE_SIZE}"
+                height="${TILE_SIZE}"
+              />`,
+          )}
+          ${pinned.map((p, n) => {
+            const at = layout.points[n];
+            return at === undefined
+              ? ""
+              : html`<a href="/records/${p.entry.id}"
+                  ><title>${p.entry.title}</title
+                  ><circle class="pin" cx="${at.left}" cy="${at.top}" r="9"
+                /></a>`;
+          })}
+        </svg>`;
+  return html`<section class="page-map">
+    <h2 id="${id}">${heading}</h2>
+    ${picture}
+    <ul class="map-places">
+      ${shown.map((e) => html`<li><a href="/records/${e.id}">${e.title}</a></li>`)}
+    </ul>
+    ${
+      picture === "" || tiles === null
+        ? ""
+        : html`<p class="muted map-credit">
+            Map:
+            ${
+              tiles.attributionUrl === undefined
+                ? tiles.attribution
+                : html`<a href="${tiles.attributionUrl}">${tiles.attribution}</a>`
+            }
+          </p>`
+    }
+  </section>`;
+}
+
+/** A film strip's frame (T-086a): a chosen record public on the site, with its first image. */
+export interface PageFrame {
+  readonly id: string;
+  readonly title: string;
+  readonly fileId: string;
+}
+
+/** The most film-strip frames read for one page (T-086a). */
+export const MAX_PAGE_FRAMES = 24;
+
+/** The unit an item grid or finding-aid tree shows: its public title and its public parts. */
+export interface PageUnit {
+  readonly recordId: string;
+  readonly title: string;
+  readonly contents: UnitContents;
+}
+
+const NO_COLLECTIONS: PageCollections = { featured: new Map(), recent: [] };
+
+/** The most item grids and finding-aid trees read for one page (T-085b). */
+export const MAX_PAGE_UNITS = 4;
+
+/** A decade bar (T-086a): each decade the site shows as a link to its search, earliest first. */
+function decadesBlockHtml(heading: string, decades: readonly FacetCount[] | undefined) {
+  if (decades === undefined || decades.length === 0) return "";
+  return html`<nav aria-label="${heading}" class="page-decades">
+    <h2>${heading}</h2>
+    <ol class="decade-bar">
+      ${decades.map(
+        (d) =>
+          html`<li>
+            <a href="${searchHref("", { decade: Number(d.value) })}"
+              >${facetLabel("decade", Number(d.value))}</a
+            >
+            <span class="muted">(${d.count})</span>
+          </li>`,
+      )}
+    </ol>
+  </nav>`;
+}
+
+/** A page's facets block: each facet's commonest values as links to the site's search. */
+function facetsBlockHtml(heading: string, facets: SearchFacets | undefined): SafeHtml | string {
+  if (facets === undefined) return "";
+  const groups: [keyof PublicSearchFilters, readonly FacetCount[]][] = [
+    ["type", facets.types],
+    ["subject", facets.subjects],
+    ["decade", facets.decades],
+  ];
+  const shown = groups.filter(([, counts]) => counts.length > 0);
+  if (shown.length === 0) return "";
+  return html`<nav aria-label="${heading}" class="facets page-facets">
+    <h2>${heading}</h2>
+    ${shown.map(
+      ([facet, counts]) =>
+        html`<h3>${FACET_HEADINGS[facet]}</h3>
+          <ul>
+            ${counts.map((c) => {
+              const value = facet === "decade" ? Number(c.value) : c.value;
+              return html`<li>
+                <a href="${searchHref("", { [facet]: value })}">${facetLabel(facet, value)}</a>
+                <span class="muted">(${c.count})</span>
+              </li>`;
+            })}
+          </ul>`,
+    )}
+  </nav>`;
+}
+
+/** The most featured blocks' records read for one page (T-085a). */
+export const MAX_PAGE_FEATURES = 12;
+
+/** One of the site's own pages (D-161), drawn from its checked blocks. */
+/**
+ * The page's blocks with each placed global block's blocks in its place
+ * (T-088f1, D-172). A global block is drawn only as the read gave it for
+ * this page (`found.globals`) and only if core accepts it whole and its ID
+ * is the one placed; otherwise it is left out, never drawn half-checked.
+ */
+export function pageBlocksWithGlobals(page: SitePage, found: PublicSitePage): PageBlock[] {
+  const blocksOf = globalBlocksOf(found);
+  return page.blocks.flatMap((block) =>
+    block.type === "global" ? [...blocksOf(block.globalId)] : [block],
+  );
+}
+
+/** A global block's blocks by ID, each checked once by core; none for one refused or missing. */
+function globalBlocksOf(found: PublicSitePage): (id: string) => readonly PageBlock[] {
+  const checked = new Map<string, readonly PageBlock[] | undefined>();
+  return (id) => {
+    if (!checked.has(id)) {
+      const stored = Object.hasOwn(found.globals, id) ? found.globals[id] : undefined;
+      const global = stored === undefined ? undefined : validateGlobalBlock(stored);
+      checked.set(
+        id,
+        global?.ok === true && global.value.id === id ? global.value.blocks : undefined,
+      );
+    }
+    return checked.get(id) ?? [];
+  };
+}
+
+/**
+ * The blocks of the page's popup (T-088g, D-177): its global block's, or
+ * none when it has no popup or its global block can't be drawn.
+ */
+export function popupBlocks(page: SitePage, found: PublicSitePage): readonly PageBlock[] {
+  return page.popup === undefined ? [] : globalBlocksOf(found)(page.popup.globalId);
+}
+
+export function sitePage(
+  look: Look,
+  page: SitePage,
+  found: PublicSitePage,
+  images: ReadonlyMap<string, PageImage> = new Map(),
+  media: ReadonlyMap<string, PageMedia> = new Map(),
+  collections: PageCollections = NO_COLLECTIONS,
+  form?: FormState,
+  status: 200 | 422 | 429 = 200,
+): PageReply {
+  const records = new Set(found.publicRecords);
+  const draw = (block: PageBlock, index: number) => {
+    switch (block.type) {
+      case "heading":
+      case "text":
+      case "links":
+        return blockHtml(drawnBlock(block, records, found.pageAddresses));
+      case "image": {
+        const image = records.has(block.recordId) ? images.get(block.recordId) : undefined;
+        if (image === undefined) return "";
+        return html`<figure class="page-image">
+          <img
+            src="/site/images/${image.recordId}/${image.fileId}"
+            alt="${block.description}"
+          />${block.caption === undefined ? "" : html`<figcaption>${block.caption}</figcaption>`}
+        </figure>`;
+      }
+      case "media": {
+        // Only an image of this site the public file rules serve; otherwise nothing, never named.
+        const shown = media.get(block.mediaId);
+        if (shown === undefined) return "";
+        return html`<figure class="page-image">
+          <img
+            src="/site/media/${shown.mediaId}?v=${shown.version}"
+            alt="${block.description}"
+            width="${shown.width}"
+            height="${shown.height}"
+          />${block.caption === undefined ? "" : html`<figcaption>${block.caption}</figcaption>`}
+        </figure>`;
+      }
+      case "search": {
+        // A search box (T-085a): to the site's own search page, no script.
+        const id = `page-search-${String(index + 1)}`;
+        return html`<form class="page-search" action="/search" method="get" role="search">
+          <label for="${id}">${block.label ?? "Search the collection"}</label>
+          <input id="${id}" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" />
+          <button type="submit">Search</button>
+        </form>`;
+      }
+      case "featured": {
+        // Shown only while the record is public on the site (D-080).
+        const entry = records.has(block.recordId)
+          ? collections.featured.get(block.recordId)
+          : undefined;
+        if (entry === undefined) return "";
+        const image = images.get(block.recordId);
+        const href = `/records/${entry.id}`;
+        return html`<figure class="page-feature">
+          ${
+            image === undefined
+              ? ""
+              : html`<a href="${href}"
+                  ><img
+                    src="/site/images/${image.recordId}/${image.fileId}"
+                    alt="${block.description}"
+                /></a>`
+          }
+          <figcaption>
+            <a href="${href}">${entry.title}</a>
+            ${block.caption === undefined ? "" : html`<span>${block.caption}</span>`}
+          </figcaption>
+        </figure>`;
+      }
+      case "recent": {
+        const entries = collections.recent.slice(0, block.count);
+        if (entries.length === 0) return "";
+        return html`<section class="page-recent">
+          <h2>${block.heading ?? "Recent additions"}</h2>
+          ${entryList(entries, "browse")}
+          <p><a href="/browse">Browse the whole collection</a></p>
+        </section>`;
+      }
+      case "facets":
+        return facetsBlockHtml(block.heading ?? "Browse the collection", collections.facets);
+      case "items": {
+        // A grid of the unit's public parts; nothing while it isn't public here.
+        const unit = records.has(block.recordId) ? collections.units?.get(index) : undefined;
+        if (unit === undefined || unit.contents.parts.length === 0) return "";
+        const href = `/records/${unit.recordId}`;
+        return html`<section class="page-items">
+          <h2><a href="${href}">${unit.title}</a></h2>
+          <ul class="contents grid">
+            ${unit.contents.parts.map(
+              (p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`,
+            )}
+          </ul>
+          ${unit.contents.next ? html`<p><a href="${href}">See everything in ${unit.title}</a></p>` : ""}
+        </section>`;
+      }
+      case "decades":
+        return decadesBlockHtml(block.heading ?? "Browse by decade", collections.decades);
+      case "filmstrip": {
+        // The chosen records public here that have an image, in a row.
+        const shown = block.frames.flatMap((f) => {
+          const frame = records.has(f.recordId) ? collections.frames?.get(f.recordId) : undefined;
+          return frame === undefined ? [] : [frame];
+        });
+        if (shown.length === 0) return "";
+        return html`<section class="page-filmstrip">
+          ${block.heading === undefined ? "" : html`<h2>${block.heading}</h2>`}
+          <ul class="filmstrip">
+            ${shown.map(
+              (f) =>
+                html`<li>
+                  <a href="/records/${f.id}"
+                    ><img src="/site/images/${f.id}/${f.fileId}" alt="" /><span>${f.title}</span></a
+                  >
+                </li>`,
+            )}
+          </ul>
+        </section>`;
+      }
+      case "departures": {
+        // The newest records as a departure board: date, record, type.
+        const entries = collections.recent.slice(0, block.count);
+        if (entries.length === 0) return "";
+        return html`<section class="page-departures">
+          <h2>${block.heading ?? "Latest arrivals"}</h2>
+          <table class="departures">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Record</th>
+                <th scope="col">Type</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${entries.map(
+                (e) =>
+                  html`<tr>
+                    <td>${e.date ?? ""}</td>
+                    <td><a href="/records/${e.id}">${e.title}</a></td>
+                    <td>${e.type === undefined ? "" : facetLabel("type", e.type)}</td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>
+        </section>`;
+      }
+      case "postcard": {
+        // Shown only while the record is public on the site (D-080).
+        const entry = records.has(block.recordId)
+          ? collections.featured.get(block.recordId)
+          : undefined;
+        if (entry === undefined) return "";
+        const image = images.get(block.recordId);
+        const href = `/records/${entry.id}`;
+        return html`<figure class="page-postcard">
+          ${
+            image === undefined
+              ? ""
+              : html`<a href="${href}"
+                  ><img
+                    src="/site/images/${image.recordId}/${image.fileId}"
+                    alt="${block.description}"
+                /></a>`
+          }
+          <figcaption>
+            <a href="${href}">${entry.title}</a>
+            ${block.message === undefined ? "" : html`<p class="postcard-message">${block.message}</p>`}
+          </figcaption>
+        </figure>`;
+      }
+      case "map":
+        return mapBlockHtml(block, records, collections.map, index);
+      case "tree": {
+        const unit = records.has(block.recordId) ? collections.units?.get(index) : undefined;
+        if (unit === undefined || unit.contents.parts.length === 0) return "";
+        return html`<section class="page-tree">
+          <h2><a href="/records/${unit.recordId}">${unit.title}</a></h2>
+          ${treeHtml(unit.contents.parts)}
+          ${unit.contents.cut ? html`<p class="muted">Not every part is shown here.</p>` : ""}
+        </section>`;
+      }
+      case "form":
+        // Drawn only where forms are taken (T-088h2, D-173), with its seal.
+        return form === undefined ? "" : formHtml(block, page.id, form);
+    }
+  };
+  const blocks = pageBlocksWithGlobals(page, found).map(draw);
+  // The page's popup (T-088g, D-177): a non-modal box after the page's own
+  // content, so it is read after it and covers nothing for screen readers;
+  // its Close button needs no script (`method="dialog"`).
+  const shown = popupBlocks(page, found);
+  const popup =
+    page.popup === undefined || shown.length === 0
+      ? ""
+      : html`<dialog open class="site-popup" aria-labelledby="site-popup-title">
+          <h2 id="site-popup-title">${page.popup.title}</h2>
+          ${shown.map((block, i) => draw(block, blocks.length + i))}
+          <form method="dialog"><button type="submit">Close</button></form>
+        </dialog>`;
+  // A page with a map may load images from the tile provider (T-086b1).
+  const tiles = collections.map?.tiles;
+  const drawsMap =
+    tiles !== undefined &&
+    tiles !== null &&
+    blocks.some((b) => b.toString().includes('class="map"'));
+  const exhibit = exhibitHtml(page, found);
+  return pageReply(
+    status,
+    layout(look, {
+      title: page.title,
+      main: html`<h1>${page.title}</h1>
+        ${exhibit.top} ${blocks} ${exhibit.bottom}${popup}`,
+    }),
+    { editPageId: page.id, ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}) },
+  );
+}
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** "1 March 2026" for `2026-03-01`. */
+function dayWords(day: string): string {
+  const [y, m, d] = day.split("-");
+  return `${String(Number(d))} ${MONTHS[Number(m) - 1] ?? ""} ${y ?? ""}`;
+}
+
+/**
+ * A page's exhibit (T-088i1, D-175): on its cover, the summary, the days it
+ * is on view and the exhibit's own menu; on one of its pages, where it
+ * belongs and links to the page before and after. Nothing when the page is
+ * in no exhibit or core refuses the stored one.
+ */
+function exhibitHtml(
+  page: SitePage,
+  found: PublicSitePage,
+): { top: SafeHtml | string; bottom: SafeHtml | string } {
+  const none = { top: "", bottom: "" };
+  if (found.exhibit === undefined) return none;
+  const checked = validateExhibit(found.exhibit.exhibit);
+  if (!checked.ok) return none;
+  const exhibit = checked.value;
+  // Only addresses core would accept become links (never `javascript:` and the like).
+  const parts = found.exhibit.parts.filter((p) => isPageAddress(p.address));
+  const cover = parts.find((p) => p.id === exhibit.coverPageId);
+  const pages = exhibit.pageIds.flatMap((id) => {
+    const part = parts.find((p) => p.id === id);
+    return part === undefined ? [] : [part];
+  });
+  if (cover === undefined) return none;
+  const label = `Exhibit: ${exhibit.title}`;
+  if (page.id === exhibit.coverPageId) {
+    const days =
+      exhibit.opensOn !== undefined && exhibit.closesOn !== undefined
+        ? `On view ${dayWords(exhibit.opensOn)} to ${dayWords(exhibit.closesOn)}`
+        : exhibit.opensOn !== undefined
+          ? `On view from ${dayWords(exhibit.opensOn)}`
+          : exhibit.closesOn !== undefined
+            ? `On view until ${dayWords(exhibit.closesOn)}`
+            : undefined;
+    return {
+      top: html`${exhibit.summary === undefined ? "" : html`<p class="exhibit-summary">${exhibit.summary}</p>`}
+      ${days === undefined ? "" : html`<p class="muted">${days}</p>`}`,
+      bottom:
+        pages.length === 0
+          ? ""
+          : html`<nav class="exhibit-menu" aria-label="${label}">
+              <h2>In this exhibit</h2>
+              <ol>
+                ${pages.map((p) => html`<li><a href="${p.address}">${p.title}</a></li>`)}
+              </ol>
+            </nav>`,
+    };
+  }
+  const at = pages.findIndex((p) => p.id === page.id);
+  if (at === -1) return none;
+  const before = at === 0 ? cover : pages[at - 1];
+  const after = pages[at + 1];
+  return {
+    top: html`<p class="exhibit-of">
+      Part of the exhibit <a href="${cover.address}">${exhibit.title}</a>, page ${at + 1} of
+      ${pages.length}
+    </p>`,
+    bottom: html`<nav class="exhibit-pager" aria-label="${label}">
+      ${
+        before === undefined
+          ? ""
+          : html`<a href="${before.address}" rel="prev">Previous: ${before.title}</a>`
+      }
+      ${after === undefined ? "" : html`<a href="${after.address}" rel="next">Next: ${after.title}</a>`}
+    </nav>`,
+  };
+}
+
+/**
+ * The address a request's path asks for, as pages store theirs (lower
+ * case, no trailing slash, no query), or `undefined` when it can't be one.
+ */
+export function addressOf(url: string | undefined): string | undefined {
+  if (url === undefined) return undefined;
+  const path = url.split(/[?#]/, 1)[0] ?? "";
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    return undefined;
+  }
+  const trimmed = decoded.length > 1 && decoded.endsWith("/") ? decoded.slice(0, -1) : decoded;
+  const address = trimmed.toLowerCase();
+  return isPageAddress(address) ? address : undefined;
+}
+
+/** What a news or events address asks for (T-088j2), or undefined when it isn't one. */
+export type NewsAddress =
+  | { readonly kind: "news"; readonly page: number }
+  | { readonly kind: "post"; readonly slug: string }
+  | { readonly kind: "events"; readonly page: number }
+  | { readonly kind: "event"; readonly id: string };
+
+/** The most pages of news or events reached by `?page=`. */
+export const MAX_NEWS_PAGES = 50;
+
+/**
+ * `/news`, `/news/<slug>`, `/events` and `/events/<id>` (a trailing slash
+ * ignored); the lists take `?page=N` (1 to `MAX_NEWS_PAGES`), once. Anything
+ * else under them, a malformed or repeated page, or a page on one item, is
+ * undefined: the same page-not-found page as every unknown path.
+ */
+export function newsAddressOf(url: string | undefined): NewsAddress | undefined {
+  if (url === undefined) return undefined;
+  const [rawPath = "", query = ""] = url.split("#", 1)[0]?.split("?", 2) ?? [];
+  let path: string;
+  try {
+    path = decodeURIComponent(rawPath);
+  } catch {
+    return undefined;
+  }
+  if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
+  const parts = path.split("/").slice(1);
+  if (parts[0] !== "news" && parts[0] !== "events") return undefined;
+  const params = new URLSearchParams(query);
+  const pages = params.getAll("page");
+  if (pages.length > 1) return undefined;
+  let page = 1;
+  if (pages.length === 1) {
+    const text = pages[0] ?? "";
+    if (!/^[1-9][0-9]{0,2}$/.test(text) || Number(text) > MAX_NEWS_PAGES) return undefined;
+    page = Number(text);
+  }
+  if (parts.length === 1) return { kind: parts[0] === "news" ? "news" : "events", page };
+  if (parts.length !== 2 || pages.length > 0) return undefined;
+  const item = parts[1] ?? "";
+  if (parts[0] === "news") return isNewsSlug(item) ? { kind: "post", slug: item } : undefined;
+  return isRecordId(item) ? { kind: "event", id: item } : undefined;
+}
+
+/** A post's day, written out ("1 December 2026"). */
+export function newsDay(date: string): string {
+  const p = partsOf(new Date(`${date}T00:00:00Z`), "UTC", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  return `${p.day ?? ""} ${p.month ?? ""} ${p.year ?? ""}`;
+}
+
+/** The parts of `date` in `zone` that `options` asks for, by type. */
+function partsOf(
+  date: Date,
+  zone: string,
+  options: Intl.DateTimeFormatOptions,
+): Partial<Record<Intl.DateTimeFormatPartTypes, string>> {
+  const out: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
+  for (const part of new Intl.DateTimeFormat("en-GB", { ...options, timeZone: zone }).formatToParts(
+    date,
+  )) {
+    out[part.type] = part.value;
+  }
+  return out;
+}
+
+/** "Thursday 10 December 2026" in `zone`, put together from parts (ICU's punctuation varies). */
+function dayIn(date: Date, zone: string): string {
+  const p = partsOf(date, zone, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  return `${p.weekday ?? ""} ${p.day ?? ""} ${p.month ?? ""} ${p.year ?? ""}`;
+}
+
+/** "18:00" in `zone`. */
+function timeIn(date: Date, zone: string): string {
+  const p = partsOf(date, zone, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return `${p.hour ?? ""}:${p.minute ?? ""}`;
+}
+
+/** An event's time in the organization's zone ("Thursday 10 December 2026, 12:00 to 13:30 CST"). */
+export function eventTime(event: SiteEvent, timeZone: string): string {
+  let zone = timeZone;
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: zone });
+  } catch {
+    zone = "UTC";
+  }
+  const start = new Date(event.startsAt);
+  const end = new Date(event.endsAt);
+  // The zone's short name as American English writes it ("CST"; British English gives "GMT-6").
+  const name =
+    new Intl.DateTimeFormat("en-US", { timeZoneName: "short", timeZone: zone })
+      .formatToParts(end)
+      .find((p) => p.type === "timeZoneName")?.value ?? zone;
+  const first = `${dayIn(start, zone)}, ${timeIn(start, zone)}`;
+  return dayIn(start, zone) === dayIn(end, zone)
+    ? `${first} to ${timeIn(end, zone)} ${name}`
+    : `${first} to ${dayIn(end, zone)}, ${timeIn(end, zone)} ${name}`;
+}
+
+function pager(base: string, page: number, more: boolean): SafeHtml | string {
+  if (page <= 1 && !more) return "";
+  return html`<nav class="pager" aria-label="Pages">
+    ${page > 1 ? html`<a href="${base}?page=${page - 1}" rel="prev">Newer</a>` : ""}
+    ${
+      more && page < MAX_NEWS_PAGES
+        ? html`<a href="${base}?page=${page + 1}" rel="next">Older</a>`
+        : ""
+    }
+  </nav>`;
+}
+
+/** The site's news (T-088j2): one page of published posts, newest first. */
+export function newsListPage(
+  look: Look,
+  list: { readonly posts: readonly NewsPost[]; readonly page: number; readonly more: boolean },
+): PageReply {
+  const items = list.posts.map(
+    (post) =>
+      html`<li>
+        <h2><a href="/news/${post.slug}">${post.title}</a></h2>
+        <p class="muted"><time datetime="${post.date}">${newsDay(post.date)}</time></p>
+        <p>${post.paragraphs[0] ?? ""}</p>
+      </li>`,
+  );
+  return pageReply(
+    200,
+    layout(look, {
+      title: "News",
+      main: html`<h1>News</h1>
+        ${
+          list.posts.length === 0
+            ? html`<p>There is no news yet.</p>`
+            : html`<ul class="news-list">
+                ${items}
+              </ul>`
+        }
+        ${pager("/news", list.page, list.more)}`,
+    }),
+  );
+}
+
+/** One published news post (T-088j2). */
+export function newsPostPage(look: Look, post: NewsPost): PageReply {
+  return pageReply(
+    200,
+    layout(look, {
+      title: post.title,
+      main: html`<article>
+        <h1>${post.title}</h1>
+        <p class="muted"><time datetime="${post.date}">${newsDay(post.date)}</time></p>
+        ${post.paragraphs.map((p) => html`<p>${p}</p>`)}
+        <p><a href="/news">All news</a></p>
+      </article>`,
+    }),
+  );
+}
+
+/** The site's coming events (T-088j2): published ones not yet over, soonest first. */
+export function eventsListPage(
+  look: Look,
+  list: {
+    readonly events: readonly { readonly id: string; readonly event: SiteEvent }[];
+    readonly page: number;
+    readonly more: boolean;
+    readonly timeZone: string;
+  },
+): PageReply {
+  const items = list.events.map(
+    ({ id, event }) =>
+      html`<li>
+        <h2><a href="/events/${id}">${event.title}</a></h2>
+        <p>
+          <time datetime="${event.startsAt}">${eventTime(event, list.timeZone)}</time>${
+            event.place === undefined ? "" : html`<br />${event.place}`
+          }
+        </p>
+      </li>`,
+  );
+  return pageReply(
+    200,
+    layout(look, {
+      title: "Events",
+      main: html`<h1>Events</h1>
+        ${
+          list.events.length === 0
+            ? html`<p>There are no events coming up.</p>`
+            : html`<ul class="news-list">
+                ${items}
+              </ul>`
+        }
+        ${pager("/events", list.page, list.more)}`,
+    }),
+  );
+}
+
+/** One published event (T-088j2), its time in the organization's zone. */
+export function eventPage(look: Look, event: SiteEvent, timeZone: string): PageReply {
+  return pageReply(
+    200,
+    layout(look, {
+      title: event.title,
+      main: html`<article>
+        <h1>${event.title}</h1>
+        <p><time datetime="${event.startsAt}">${eventTime(event, timeZone)}</time></p>
+        ${event.place === undefined ? "" : html`<p>${event.place}</p>`}
+        ${event.paragraphs.map((p) => html`<p>${p}</p>`)}
+        <p><a href="/events">All events</a></p>
+      </article>`,
+    }),
+  );
 }
 
 /** The page-not-found page (D-133): the same for every path nothing answers. */
@@ -581,10 +1782,18 @@ export function itemPage(
           }
         </section>`;
   const layoutName = look.layouts.item === "stack" ? "stack" : "side";
+  // Shared and listed by its own address and description (T-088c2).
+  const about = view.dublinCore.description?.find((v) => v.trim() !== "");
+  const share = /^https?:\/\//.test(view.id)
+    ? { url: view.id, ...(about === undefined ? {} : { description: about }) }
+    : about === undefined
+      ? undefined
+      : { description: about };
   return pageReply(
     200,
     layout(look, {
       title,
+      ...(share === undefined ? {} : { share }),
       main: html`<article class="item layout-${layoutName}">
         <h1>${titles.length > 1 ? titles.join(" / ") : title}</h1>
         ${
@@ -1073,6 +2282,30 @@ export interface PublicPageOptions {
    * and `/search` are 404.
    */
   readonly listDb?: Database;
+  /** The bundled font files (T-081b); read from `packages/api/fonts` when not given. */
+  readonly fonts?: PublicFonts;
+  /**
+   * The edit bar (T-087a, D-166): the passes the staff API makes, and the
+   * admin's origin its links lead to. Without it no bar is ever shown.
+   */
+  readonly editor?: { readonly passes: EditorPasses; readonly adminOrigin: string };
+  /**
+   * The records public on a site's host as of the background count
+   * (`PublicSubjects.shownFor`, T-088c4a): its sitemap lists them. Left out,
+   * or null for a site not counted yet, the sitemap lists the site's pages
+   * only.
+   */
+  readonly shownRecords?: (origin: string) => readonly string[] | null | undefined;
+  /**
+   * Forms on the site's pages (T-088h2, D-173): the service's
+   * `receivePublicSubmission`; without it forms are left out of pages.
+   */
+  readonly forms?: {
+    readonly submit: RecordService["receivePublicSubmission"];
+    readonly seal?: SubmissionSeal;
+    /** Milliseconds now, for the seal and the counts (tests). */
+    readonly clock?: () => number;
+  };
 }
 
 /**
@@ -1088,10 +2321,19 @@ export function publicPages(options: PublicPageOptions): {
     readonly host: string;
     readonly accept: string | undefined;
     readonly ip: string;
+    readonly url?: string;
   }) => Promise<PageReply | undefined>;
   /** The gate for `buildServer({ publicGate })` (T-080f3); `undefined` without `accessDb`. */
   readonly gate:
     ((request: PublicGateRequest) => Promise<PublicGateAnswer | undefined>) | undefined;
+  /**
+   * A page's body as sent on a public host (`buildServer({ pageBody })`):
+   * with the edit bar for an editor of the host's site (D-166), else without.
+   */
+  readonly pageBody: (
+    request: { readonly protocol: string; readonly host: string; readonly cookie: unknown },
+    page: PageReply,
+  ) => string;
 } {
   const byOrigin = new Map(options.sites.map((site) => [site.origin, site]));
   const limiter =
@@ -1106,15 +2348,25 @@ export function publicPages(options: PublicPageOptions): {
     minBytes: logoLimits?.minBytes ?? MIN_DOWNLOAD_BYTES,
     windowMs: logoLimits?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   });
+  const fonts = options.fonts ?? loadPublicFonts();
+  const forms = options.forms;
+  const formClock = forms?.clock ?? Date.now;
+  const seal = forms?.seal ?? new SubmissionSeal();
+  const formCounts = new FormCounter(formClock);
+  /** The clock the notice is shown by (T-088b); the rate limiter's too. */
+  const now = (): number => (options.clock ?? Date.now)();
 
   /** Whether the logo may be sent and shown: as staff may open a file (D-113). */
-  const logoServed = (stored: PublicSiteLook): boolean => {
-    if (stored.logo === null || options.files === undefined) return false;
+  const logoServed = (stored: PublicSiteLook): boolean => imageServed(stored.logo);
+
+  /** Whether a site's image (its logo or media) may be sent and shown: as staff may open a file. */
+  const imageServed = (image: PublicSiteMedia | null | undefined): boolean => {
+    if (image === null || image === undefined || options.files === undefined) return false;
     const scanLimit = options.files.scanLimitBytes;
     const state = shownScanState(
       scanLimit !== undefined,
-      stored.logo.scan,
-      scanLimit === undefined ? undefined : { bytes: stored.logo.size, scanLimit },
+      image.scan,
+      scanLimit === undefined ? undefined : { bytes: image.size, scanLimit },
     );
     return (
       state === "clean" ||
@@ -1185,6 +2437,9 @@ export function publicPages(options: PublicPageOptions): {
     recordId: string,
     look: Look,
     page: number,
+    // A page's item grid or finding-aid tree (T-085b) asks for its shape.
+    shape: "auto" | "list" | "tree" = "auto",
+    pageSize = CONTENTS_PAGE,
   ): Promise<UnitContents | undefined> => {
     if (!isRecordId(recordId)) return undefined;
     if (!slots.take()) return undefined;
@@ -1198,15 +2453,17 @@ export function publicPages(options: PublicPageOptions): {
       );
       if (first === undefined) return undefined;
       const tree =
-        look.layouts.findingAid === "tree" &&
-        (first.level === "fonds" || first.level === "collection");
+        shape === "tree" ||
+        (shape === "auto" &&
+          look.layouts.findingAid === "tree" &&
+          (first.level === "fonds" || first.level === "collection"));
       if (!tree) {
         const contents = await readPublicRecordContents(
           options.db,
           site.organizationId,
           site.siteId,
           recordId,
-          { offset: (page - 1) * CONTENTS_PAGE, limit: CONTENTS_PAGE, ...timeLimit },
+          { offset: (page - 1) * pageSize, limit: pageSize, ...timeLimit },
         );
         if (contents === undefined) return undefined;
         const parts: ContentsPart[] = [];
@@ -1278,6 +2535,184 @@ export function publicPages(options: PublicPageOptions): {
       title: dc.title?.[0] ?? "Untitled",
       ...(type === undefined ? {} : { type }),
       ...(date === undefined ? {} : { date }),
+    };
+  };
+
+  /**
+   * What the page's collection blocks show (T-085a): each featured record
+   * that is public on the site, read as its own page reads it (at most
+   * `MAX_PAGE_FEATURES`), and the site's newest records for the recent
+   * blocks (the browse page's list, `listDb`). A block whose read fails or
+   * is refused for load shows nothing; the rest of the page is still drawn.
+   */
+  const pageCollections = async (
+    site: PublicSite,
+    page: SitePage,
+    found: PublicSitePage,
+    look: Look,
+  ): Promise<PageCollections> => {
+    const records = new Set(found.publicRecords);
+    const wanted = [
+      ...new Set(
+        page.blocks.flatMap((b) =>
+          (b.type === "featured" || b.type === "postcard") && records.has(b.recordId)
+            ? [b.recordId]
+            : [],
+        ),
+      ),
+    ].slice(0, MAX_PAGE_FEATURES);
+    const recentCount = Math.max(
+      0,
+      ...page.blocks.map((b) => (b.type === "recent" || b.type === "departures" ? b.count : 0)),
+    );
+    const wantsFacets = page.blocks.some((b) => b.type === "facets");
+    const wantsDecades = page.blocks.some((b) => b.type === "decades");
+    // The maps' places public here (at most 50 in all).
+    const placeIds = [
+      ...new Set(
+        page.blocks.flatMap((b) =>
+          b.type === "map" ? b.places.map((p) => p.recordId).filter((id) => records.has(id)) : [],
+        ),
+      ),
+    ].slice(0, MAX_MAP_POINTS);
+    // Item grids and trees of units public here, the first few only.
+    const unitBlocks = page.blocks
+      .map((b, index) => ({ b, index }))
+      .filter(({ b }) => (b.type === "items" || b.type === "tree") && records.has(b.recordId))
+      .slice(0, MAX_PAGE_UNITS);
+    // Film-strip frames public here, the first few only.
+    const frameIds = [
+      ...new Set(
+        page.blocks.flatMap((b) =>
+          b.type === "filmstrip"
+            ? b.frames.map((f) => f.recordId).filter((id) => records.has(id))
+            : [],
+        ),
+      ),
+    ].slice(0, MAX_PAGE_FRAMES);
+    if (
+      wanted.length === 0 &&
+      recentCount === 0 &&
+      !wantsFacets &&
+      !wantsDecades &&
+      unitBlocks.length === 0 &&
+      frameIds.length === 0 &&
+      placeIds.length === 0
+    ) {
+      return NO_COLLECTIONS;
+    }
+    const featured = new Map<string, BrowseEntry>();
+    const recent: BrowseEntry[] = [];
+    let facets: SearchFacets | undefined;
+    let decades: readonly FacetCount[] | undefined;
+    const units = new Map<number, PageUnit>();
+    const frames = new Map<string, PageFrame>();
+    let map: PageMap | undefined;
+    // Each grid or tree takes its own read slot, as the unit's own page does.
+    for (const { b, index } of unitBlocks) {
+      if (b.type !== "items" && b.type !== "tree") continue;
+      try {
+        const contents =
+          b.type === "items"
+            ? await unitContents(site, b.recordId, look, 1, "list", b.count)
+            : await unitContents(site, b.recordId, look, 1, "tree");
+        if (contents === undefined) continue;
+        if (!slots.take()) continue;
+        let title: string | undefined;
+        try {
+          title = await partTitle(site, b.recordId);
+        } finally {
+          slots.give();
+        }
+        if (title !== undefined) units.set(index, { recordId: b.recordId, title, contents });
+      } catch (error) {
+        log({
+          event: "service_error",
+          operation: "pageUnits",
+          name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+        });
+      }
+    }
+    if (!slots.take()) return { featured, recent, units };
+    try {
+      // Each frame read as its own page reads it, with its first image the
+      // public file rules serve; one without either is left out.
+      const files = options.files;
+      if (files !== undefined) {
+        for (const id of frameIds) {
+          const entry = await entryOf(site, id);
+          if (entry === undefined) continue;
+          const [file] = await publicImages(site, id, files.scanLimitBytes);
+          if (file !== undefined) frames.set(id, { id, title: entry.title, fileId: file.id });
+        }
+      }
+      for (const id of wanted) {
+        const entry = await entryOf(site, id);
+        if (entry !== undefined) featured.set(id, entry);
+      }
+      const listDb = options.listDb;
+      if (recentCount > 0 && listDb !== undefined) {
+        // A few extra, for those no longer public since the last pass.
+        const shown = await listShownOnSite(listDb, site.organizationId, site.siteId, {
+          limit: Math.min(recentCount * 2, BROWSE_PAGE_SIZE + 1),
+        });
+        for (const candidate of shown) {
+          if (recent.length >= recentCount) break;
+          const entry = await entryOf(site, candidate.id);
+          if (entry !== undefined) recent.push(entry);
+        }
+      }
+      if (wantsFacets && listDb !== undefined) {
+        facets = await facetsOfSite(listDb, site.organizationId, site.siteId, timeLimit);
+      }
+      if (wantsDecades && listDb !== undefined) {
+        decades = await decadesOfSite(listDb, site.organizationId, site.siteId, timeLimit);
+      }
+      if (placeIds.length > 0) {
+        const places = new Map<string, BrowseEntry>();
+        for (const id of placeIds) {
+          const entry = await entryOf(site, id);
+          if (entry !== undefined) places.set(id, entry);
+        }
+        const points = new Map<string, MapPoint>();
+        for (const p of await readPublicPlacePoints(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          [...places.keys()],
+          timeLimit,
+        )) {
+          const point = { lat: p.lat, lng: p.lng };
+          if (isMapPoint(point)) points.set(p.id, point);
+        }
+        // The provider: the default when the settings don't name one, none
+        // when the stored one isn't one core accepts.
+        const stored = await readPublicMapTiles(options.db, timeLimit);
+        const checked = stored.set ? validateMapTiles(stored.tiles) : undefined;
+        const tiles = checked === undefined ? DEFAULT_MAP_TILES : checked.ok ? checked.value : null;
+        map = { tiles, places, points };
+      }
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "pageCollections",
+        name: isDatabaseTimeout(error)
+          ? "timeout"
+          : error instanceof Error
+            ? error.constructor.name.slice(0, 40)
+            : "unknown",
+      });
+    } finally {
+      slots.give();
+    }
+    return {
+      featured,
+      recent,
+      units,
+      frames,
+      ...(map === undefined ? {} : { map }),
+      ...(facets === undefined ? {} : { facets }),
+      ...(decades === undefined ? {} : { decades }),
     };
   };
 
@@ -1353,7 +2788,9 @@ export function publicPages(options: PublicPageOptions): {
     let origin: string | undefined;
     try {
       const url = new URL(`${protocol}://${host}`);
-      origin = url.username === "" && url.password === "" ? url.origin : undefined;
+      // As the routes read it (`originOf`): a Host that carries a path is no site's.
+      origin =
+        url.username === "" && url.password === "" && url.pathname === "/" ? url.origin : undefined;
     } catch {
       origin = undefined;
     }
@@ -1363,7 +2800,7 @@ export function publicPages(options: PublicPageOptions): {
   /** The look for a locked site's pages; the default one (named) when it can't be read. */
   const lookFor = async (site: PublicSite): Promise<Look | undefined> => {
     const stored = await read(site);
-    return stored === undefined ? undefined : lookOf(stored, logoServed(stored));
+    return stored === undefined ? undefined : lookOf(stored, logoServed(stored), now());
   };
 
   /**
@@ -1421,6 +2858,289 @@ export function publicPages(options: PublicPageOptions): {
           return closedAnswer(site, state.effective, request);
         };
 
+  /**
+   * The record's image files the public may see on the site: its public
+   * output must read (every rule of `readPublicRecord`), then its files as
+   * the download route lists them, images only, the scan rules applied.
+   * Run while holding a read slot.
+   */
+  const publicImages = async (
+    site: PublicSite,
+    recordId: string,
+    scanLimitBytes: number | undefined,
+  ): Promise<readonly PublicFile[]> => {
+    if (!isRecordId(recordId)) return [];
+    const output = await readPublicRecord(options.db, site.organizationId, site.siteId, recordId, {
+      baseUrl: `${site.origin}/records/`,
+      ...timeLimit,
+    });
+    if (!output.ok) return [];
+    const listed = await readPublicRecordFiles(
+      options.db,
+      site.organizationId,
+      site.siteId,
+      recordId,
+      timeLimit,
+    );
+    return listed.filter(
+      (f) => MANIFEST_IMAGE_TYPES.has(f.mediaType) && publicFileServed(f, scanLimitBytes),
+    );
+  };
+
+  /**
+   * The picture of each image block whose record is public on the site: its
+   * first image file the public file rules serve (T-084d4). At most
+   * `MAX_PAGE_IMAGES` records are read for a page.
+   */
+  const pageImages = async (
+    site: PublicSite,
+    page: SitePage,
+    found: PublicSitePage,
+  ): Promise<ReadonlyMap<string, PageImage> | "unavailable"> => {
+    const out = new Map<string, PageImage>();
+    const files = options.files;
+    if (files === undefined) return out;
+    const records = new Set(found.publicRecords);
+    const wanted = [
+      ...new Set(
+        [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)].flatMap((b) =>
+          (b.type === "image" || b.type === "featured" || b.type === "postcard") &&
+          records.has(b.recordId)
+            ? [b.recordId]
+            : [],
+        ),
+      ),
+    ].slice(0, MAX_PAGE_IMAGES);
+    if (wanted.length === 0) return out;
+    if (!slots.take()) return "unavailable";
+    try {
+      for (const recordId of wanted) {
+        const [file] = await publicImages(site, recordId, files.scanLimitBytes);
+        if (file !== undefined) out.set(recordId, Object.freeze({ recordId, fileId: file.id }));
+      }
+      return out;
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "pageImages",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
+  /**
+   * The site's media a page's media blocks show (T-088e2): each image of the
+   * site the public file rules serve, at most `MAX_PAGE_IMAGES` read.
+   */
+  const pageMedia = async (
+    site: PublicSite,
+    page: SitePage,
+  ): Promise<ReadonlyMap<string, PageMedia> | "unavailable"> => {
+    const out = new Map<string, PageMedia>();
+    if (options.files === undefined) return out;
+    const wanted = [
+      ...new Set(page.blocks.flatMap((b) => (b.type === "media" ? [b.mediaId] : []))),
+    ].slice(0, MAX_PAGE_IMAGES);
+    if (wanted.length === 0) return out;
+    if (!slots.take()) return "unavailable";
+    try {
+      for (const mediaId of wanted) {
+        const image = await readPublicSiteMedia(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          mediaId,
+          timeLimit,
+        );
+        if (image !== undefined && imageServed(image)) {
+          out.set(
+            mediaId,
+            Object.freeze({
+              mediaId,
+              version: image.version,
+              width: image.width,
+              height: image.height,
+            }),
+          );
+        }
+      }
+      return out;
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "pageMedia",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
+  /**
+   * A news or events page (T-088j2): published posts and events only, each
+   * checked by core again (one core refuses is left out of a list, and its
+   * own address is the page-not-found page). `undefined`: nothing there.
+   */
+  const newsPage = async (
+    site: PublicSite,
+    look: Look,
+    address: NewsAddress,
+  ): Promise<PageReply | undefined | "unavailable"> => {
+    if (!slots.take()) return "unavailable";
+    try {
+      const at = { organizationId: site.organizationId, siteId: site.siteId };
+      switch (address.kind) {
+        case "news": {
+          const list = await readPublicNews(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            address.page,
+            timeLimit,
+          );
+          if (list === undefined) return undefined;
+          if (address.page > 1 && list.posts.length === 0) return undefined;
+          const posts = list.posts.flatMap((doc) => {
+            const post = validateNewsPost(doc);
+            return post.ok ? [post.value] : [];
+          });
+          return newsListPage(look, { posts, page: address.page, more: list.more });
+        }
+        case "post": {
+          const doc = await readPublicNewsPost(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            address.slug,
+            timeLimit,
+          );
+          const post = doc === undefined ? undefined : validateNewsPost(doc);
+          return post?.ok === true && post.value.slug === address.slug
+            ? newsPostPage(look, post.value)
+            : undefined;
+        }
+        case "events": {
+          const list = await readPublicEvents(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            new Date(now()),
+            address.page,
+            timeLimit,
+          );
+          if (list === undefined) return undefined;
+          if (address.page > 1 && list.events.length === 0) return undefined;
+          const events = list.events.flatMap(({ id, document }) => {
+            const event = validateSiteEvent(document);
+            return event.ok ? [{ id, event: event.value }] : [];
+          });
+          return eventsListPage(look, {
+            events,
+            page: address.page,
+            more: list.more,
+            timeZone: list.timeZone,
+          });
+        }
+        case "event": {
+          const found = await readPublicEvent(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            address.id,
+            timeLimit,
+          );
+          const event = found === undefined ? undefined : validateSiteEvent(found.document);
+          return found !== undefined && event?.ok === true
+            ? eventPage(look, event.value, found.timeZone)
+            : undefined;
+        }
+      }
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicNews",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
+  /** The site's live page at `address`; "unavailable" when it can't be read now. */
+  const readPage = async (
+    site: PublicSite,
+    address: string,
+  ): Promise<PublicSitePage | undefined | "unavailable"> => {
+    if (!slots.take()) return "unavailable";
+    try {
+      return await readPublicSitePage(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        address,
+        timeLimit,
+      );
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "readPublicSitePage",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
+  /** Where the site's old link `path` now goes; "unavailable" when it can't be read now. */
+  const readRedirect = async (
+    site: PublicSite,
+    path: string,
+  ): Promise<{ readonly to: string } | undefined | "unavailable"> => {
+    if (!slots.take()) return "unavailable";
+    try {
+      const to = await readPublicSiteRedirect(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        path,
+        timeLimit,
+      );
+      return to === undefined ? undefined : { to };
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "readPublicSiteRedirect",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
+
+  /**
+   * The site's redirect for the request's path (T-088a, D-167), whatever
+   * the request accepts: a redirect reply, `undefined` when there's none,
+   * "unavailable" when it can't be read now. A stored target core no
+   * longer accepts is never sent.
+   */
+  const redirectFor = async (
+    site: PublicSite,
+    url: string | undefined,
+  ): Promise<PageReply | undefined | "unavailable"> => {
+    const path = url === undefined ? undefined : redirectFromPath(url);
+    if (path === undefined || path === "/") return undefined;
+    const found = await readRedirect(site, path);
+    if (found === undefined || found === "unavailable") return found;
+    return redirectTarget(found.to) === found.to ? redirectReply(found.to) : undefined;
+  };
+
   const siteOf = (request: OculusRequest): PublicSite => {
     const origin = originOf(request);
     const site = origin === undefined ? undefined : byOrigin.get(origin);
@@ -1429,8 +3149,214 @@ export function publicPages(options: PublicPageOptions): {
     return site;
   };
 
+  const editor = options.editor;
+
+  /** The edit bar's page: a pass that can't be taken (run out, used, another site's). */
+  const passRefused = async (site: PublicSite): Promise<PageReply> => {
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored), now());
+    return pageReply(
+      403,
+      layout(look, {
+        title: "This link has run out",
+        main: html`<h1>This link has run out</h1>
+          <div class="panel">
+            <p>
+              Links that open the site for editing work once, for a few minutes. Open the site again
+              from its Design in the admin.
+            </p>
+            <p><a href="/">Go to the home page of ${look.siteName}</a></p>
+          </div>`,
+      }),
+    );
+  };
+
+  /**
+   * A form post on one of the site's live pages (T-088h2, D-173): the
+   * honeypot, the seal, the counts, then the service; refused, the page
+   * again with what was typed and why; taken, the thank-you page.
+   */
+  const takeForm = async (request: OculusRequest): Promise<PageReply> => {
+    const site = siteOf(request);
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored));
+    const pageId = request.params.pageId ?? "";
+    const addresses = stored.pageAddresses ?? {};
+    const address = Object.hasOwn(addresses, pageId) ? addresses[pageId] : undefined;
+    if (forms === undefined || address === undefined || !isPageAddress(address)) {
+      return notFoundPage(look);
+    }
+    const found = await readPage(site, address);
+    if (found === "unavailable") throw new Refusal(503, "unavailable");
+    const checked = found === undefined ? undefined : validateSitePage(found.page);
+    const page = checked?.ok === true && checked.value.id === pageId ? checked.value : undefined;
+    const block = page === undefined ? undefined : pageForm(page);
+    if (found === undefined || page === undefined || block === undefined) {
+      return notFoundPage(look);
+    }
+    const body = request.body;
+    const fields: Record<string, string> =
+      typeof body === "object" && body !== null && !Array.isArray(body)
+        ? Object.fromEntries(
+            Object.entries(body as Record<string, unknown>).filter(
+              (e): e is [string, string] => typeof e[1] === "string",
+            ),
+          )
+        : {};
+    const now = formClock();
+    const again = async (
+      problems: Record<string, readonly string[]>,
+      status: 422 | 429 = 422,
+    ): Promise<PageReply> => {
+      const images = await pageImages(site, page, found);
+      // The page's other blocks as a visit draws them (the site's media,
+      // T-088e2; the collection and theme blocks, T-085 and T-086).
+      const media = await pageMedia(site, page);
+      const collections = await pageCollections(site, page, found, look);
+      return sitePage(
+        look,
+        page,
+        found,
+        images === "unavailable" ? new Map() : images,
+        media === "unavailable" ? new Map() : media,
+        collections,
+        { token: seal.seal(site.siteId, page.id, now), fields, problems },
+        status,
+      );
+    };
+    // The honeypot: a person never fills it in.
+    if ((fields.website ?? "") !== "") {
+      return again({ "": ["This form couldn't be sent. Try again."] });
+    }
+    const token = fields.t;
+    const sealed = seal.check(token, site.siteId, page.id, now);
+    if (sealed === "spent") return formSentPage(look, page, true);
+    if (sealed === "too_soon") {
+      return again({ "": ["Please check what you've written, then send it again."] });
+    }
+    if (sealed !== "ok" || token === undefined) {
+      return again({
+        "": ["This form was opened too long ago, or on another page. Check it and send it again."],
+      });
+    }
+    const client = `client:${clientKey(request.ip)}`;
+    const whole = `site:${site.siteId}`;
+    if (
+      !formCounts.allows(client, FORM_LIMITS.perAddressPerHour, 3_600_000) ||
+      !formCounts.allows(whole, FORM_LIMITS.perSitePerDay, 86_400_000)
+    ) {
+      return again(
+        {
+          "": [
+            `Too many messages have been sent from here. Please try again later, or contact ${look.siteName} another way.`,
+          ],
+        },
+        429,
+      );
+    }
+    const result = await forms.submit(
+      { organizationId: site.organizationId, actor: PUBLIC_FORM_ACTOR },
+      site.siteId,
+      page.id,
+      answersFromPost(fields),
+    );
+    if (!result.ok) {
+      if (result.issues.some((i) => i.code === "too_many_submissions")) {
+        return again(
+          {
+            "": [
+              `${look.siteName} has had as many messages as it can take today. Please try again tomorrow.`,
+            ],
+          },
+          429,
+        );
+      }
+      const problems: Record<string, string[]> = {};
+      for (const issue of result.issues) {
+        // By the field it concerns; anything else (a field the form hasn't) for the form.
+        const field = issue.path[0];
+        const key = FORM_FIELDS[block.kind].some((f) => f.key === field) ? String(field) : "";
+        (problems[key] ??= []).push(
+          key === "" ? "This form couldn't be sent. Try again." : issue.message,
+        );
+      }
+      return again(problems);
+    }
+    // Spent and counted only once taken.
+    seal.spend(token, now);
+    formCounts.count(client);
+    formCounts.count(whole);
+    return formSentPage(look, page);
+  };
+
   return {
     routes: [
+      {
+        // The edit bar (T-087a, D-166): a pass from the admin becomes the
+        // bar's cookie on this host, then on to the page asked for.
+        method: "GET",
+        path: "/site/editor",
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          if (editor === undefined) throw new Refusal(404, "not_found");
+          const pass = request.query.pass;
+          if (!editor.passes.takePass(pass, site.siteId)) return passRefused(site);
+          const to = request.query.to;
+          const landing = (typeof to === "string" ? landingPath(to) : undefined) ?? "/";
+          reply.setCookie(OCULUS_COOKIES.editor, editor.passes.barCookie(site.siteId));
+          reply.status(303).header("location", landing);
+          return {};
+        },
+      },
+      {
+        // "Hide this bar": a form post from the bar, back to the home page.
+        method: "POST",
+        path: "/site/editor/leave",
+        form: true,
+        handler: (request, reply) => {
+          siteOf(request);
+          reply.clearCookie(OCULUS_COOKIES.editor);
+          reply.status(303).header("location", "/");
+          return {};
+        },
+      },
+      {
+        // What search engines are asked (T-088c2, D-169). Asked not to
+        // index, pages stay open to crawling so their noindex tag is seen;
+        // files, images and manifests, which carry no tag, are closed.
+        method: "GET",
+        path: "/robots.txt",
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          reply.type("text/plain; charset=utf-8");
+          return robotsTxt(searchOf(stored), site.origin);
+        },
+      },
+      {
+        // The site's sitemap (T-088c4a, D-169): none while it asks not to be indexed.
+        method: "GET",
+        path: "/sitemap.txt",
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (searchOf(stored).indexing === "ask_not") throw new Refusal(404, "not_found");
+          const records = options.shownRecords?.(site.origin) ?? [];
+          reply.type("text/plain; charset=utf-8");
+          return sitemapText(site.origin, Object.values(stored.pageAddresses ?? {}), records);
+        },
+      },
+      {
+        // A form on one of the site's pages (T-088h2, D-173).
+        method: "POST",
+        path: "/site/forms/:pageId",
+        form: true,
+        handler: (request) => takeForm(request),
+      },
       {
         method: "GET",
         path: "/site.css",
@@ -1439,11 +3365,29 @@ export function publicPages(options: PublicPageOptions): {
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           reply.type("text/css; charset=utf-8");
-          return siteCss(lookOf(stored, logoServed(stored)));
+          return siteCss(lookOf(stored, logoServed(stored), now()));
         },
       },
       {
         // The site's records, newest change first (T-080d1): a page only.
+        // A bundled font (T-081b): an exact name from the table, from memory.
+        method: "GET",
+        path: "/site/fonts/:file",
+        handler: (request) => {
+          siteOf(request);
+          const name = request.params.file ?? "";
+          const body = FONT_FILE_NAMES.includes(name) ? fonts.get(name) : undefined;
+          if (body === undefined) throw new Refusal(404, "not_found");
+          return fileReply({
+            body,
+            size: body.byteLength,
+            mediaType: "font/woff2",
+            fileName: name,
+            disposition: "inline",
+          });
+        },
+      },
+      {
         method: "GET",
         path: "/browse",
         handler: async (request) => {
@@ -1482,7 +3426,7 @@ export function publicPages(options: PublicPageOptions): {
           }
           const next = more && last !== undefined ? `${last.stamp}_${last.id}` : undefined;
           return browsePage(
-            lookOf(stored, logoServed(stored)),
+            lookOf(stored, logoServed(stored), now()),
             entries,
             next,
             before === undefined,
@@ -1513,7 +3457,7 @@ export function publicPages(options: PublicPageOptions): {
           if (filters === "bad") throw new Refusal(404, "not_found");
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
-          const look = lookOf(stored, logoServed(stored));
+          const look = lookOf(stored, logoServed(stored), now());
           const narrowed =
             filters.type !== undefined ||
             filters.subject !== undefined ||
@@ -1661,12 +3605,100 @@ export function publicPages(options: PublicPageOptions): {
               },
             },
           ]),
+      {
+        // An image of the site's own media, shown inline (T-088e2, D-171):
+        // this site's only, by its ID, under the logo's scan rules.
+        method: "GET",
+        path: "/site/media/:mediaId",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const files = options.files;
+          if (files === undefined) throw new Refusal(404, "not_found");
+          const mediaId = request.params.mediaId ?? "";
+          if (!isRecordId(mediaId)) throw new Refusal(404, "not_found");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          let image: PublicSiteMedia | undefined;
+          try {
+            image = await readPublicSiteMedia(
+              options.db,
+              site.organizationId,
+              site.siteId,
+              mediaId,
+              timeLimit,
+            );
+          } catch (error) {
+            log({
+              event: "service_error",
+              operation: "publicMedia",
+              name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+            });
+            throw new Refusal(503, "unavailable");
+          } finally {
+            slots.give();
+          }
+          if (image === undefined || !imageServed(image)) throw new Refusal(404, "not_found");
+          const open = await files.store.openContent(site.organizationId, image.sha256, image.size);
+          if (open === undefined) {
+            log({ event: "service_error", operation: "publicMedia", name: "missing_copy" });
+            throw new Refusal(503, "unavailable");
+          }
+          return fileReply({
+            body: open,
+            size: image.size,
+            mediaType: image.mediaType,
+            fileName: "image",
+            disposition: "inline",
+          });
+        },
+      },
+      {
+        // An image of a site's page, shown inline (T-084d4).
+        method: "GET",
+        path: "/site/images/:recordId/:fileId",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const files = options.files;
+          if (files === undefined) throw new Refusal(404, "not_found");
+          const recordId = request.params.recordId ?? "";
+          const fileId = request.params.fileId ?? "";
+          if (!isRecordId(recordId) || !FILE_ID.test(fileId)) throw new Refusal(404, "not_found");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          let file: PublicFile | undefined;
+          try {
+            file = (await publicImages(site, recordId, files.scanLimitBytes)).find(
+              (f) => f.id === fileId,
+            );
+          } catch (error) {
+            log({
+              event: "service_error",
+              operation: "pageImage",
+              name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+            });
+            throw new Refusal(503, "unavailable");
+          } finally {
+            slots.give();
+          }
+          if (file === undefined) throw new Refusal(404, "not_found");
+          const open = await files.store.openContent(site.organizationId, file.sha256, file.size);
+          if (open === undefined) {
+            log({ event: "service_error", operation: "pageImage", name: "missing_copy" });
+            throw new Refusal(503, "unavailable");
+          }
+          return fileReply({
+            body: open,
+            size: file.size,
+            mediaType: file.mediaType,
+            fileName: "image",
+            disposition: "inline",
+          });
+        },
+      },
     ],
     hooks: {
       async item(site, view) {
         const stored = await read(site);
         if (stored === undefined) return undefined;
-        const look = lookOf(stored, logoServed(stored));
+        const look = lookOf(stored, logoServed(stored), now());
         // A shared item's parts stay with its home site.
         const contents =
           view.sharedFrom === undefined
@@ -1681,31 +3713,77 @@ export function publicPages(options: PublicPageOptions): {
       },
       async notFound(site) {
         const stored = await read(site);
-        return stored === undefined ? undefined : notFoundPage(lookOf(stored, logoServed(stored)));
+        return stored === undefined
+          ? undefined
+          : notFoundPage(lookOf(stored, logoServed(stored), now()));
       },
     },
     gate,
+    pageBody(request, page) {
+      const site = editor === undefined ? undefined : siteAt(request.protocol, request.host);
+      if (editor === undefined || site === undefined) return pageBodyWith(page);
+      const cookie = readOculusCookie(
+        typeof request.cookie === "string" ? request.cookie : undefined,
+        OCULUS_COOKIES.editor,
+      );
+      if (!editor.passes.barShown(cookie, site.siteId)) return pageBodyWith(page);
+      return pageBodyWith(
+        page,
+        editorBar({
+          adminOrigin: editor.adminOrigin,
+          siteId: site.siteId,
+          ...(page.editPageId === undefined ? {} : { pageId: page.editPageId }),
+        }),
+      );
+    },
     async notFoundPage(request) {
-      if (!wantsPage(request.accept)) return undefined;
-      let origin: string | undefined;
-      try {
-        const url = new URL(`${request.protocol}://${request.host}`);
-        // As the routes read it (`originOf`): a Host that carries a path is no site's.
-        origin =
-          url.username === "" && url.password === "" && url.pathname === "/"
-            ? url.origin
-            : undefined;
-      } catch {
-        origin = undefined;
-      }
-      const site = origin === undefined ? undefined : byOrigin.get(origin);
+      const wantsHtml = wantsPage(request.accept);
+      const site = siteAt(request.protocol, request.host);
       if (site === undefined) return undefined;
       // Braked like every public read; past it, the plain JSON 404.
       if (!limiter.take(clientKey(request.ip), "public")) return undefined;
+      // Data, not a page: only an old link's redirect (T-088a), else the JSON 404.
+      if (!wantsHtml) {
+        const moved = await redirectFor(site, request.url);
+        return moved === "unavailable" ? undefined : moved;
+      }
       const stored = await read(site);
       // The site's name can't be read: the plain JSON 404 rather than a half page.
       if (stored === undefined) return undefined;
-      return notFoundPage(lookOf(stored, logoServed(stored)));
+      const look = lookOf(stored, logoServed(stored), now());
+      // The site's news and events (T-088j2, D-176)?
+      const news = newsAddressOf(request.url);
+      if (news !== undefined) {
+        const drawn = await newsPage(site, look, news);
+        if (drawn === "unavailable") return undefined;
+        return drawn ?? notFoundPage(look);
+      }
+      // One of the site's own pages (T-084d3, D-161)?
+      const address = addressOf(request.url);
+      if (address !== undefined) {
+        const found = await readPage(site, address);
+        if (found === "unavailable") return undefined;
+        if (found !== undefined) {
+          const page = validateSitePage(found.page);
+          // A stored page core refuses is never drawn as it is.
+          if (page.ok && page.value.address === address) {
+            const images = await pageImages(site, page.value, found);
+            if (images === "unavailable") return undefined;
+            const media = await pageMedia(site, page.value);
+            if (media === "unavailable") return undefined;
+            const collections = await pageCollections(site, page.value, found, look);
+            const form =
+              forms !== undefined && pageForm(page.value) !== undefined
+                ? { token: seal.seal(site.siteId, page.value.id, formClock()) }
+                : undefined;
+            return sitePage(look, page.value, found, images, media, collections, form);
+          }
+        }
+      }
+      // An old link the site redirects (T-088a, D-167): after its own pages.
+      const moved = await redirectFor(site, request.url);
+      if (moved === "unavailable") return undefined;
+      return moved ?? notFoundPage(look);
     },
   };
 }

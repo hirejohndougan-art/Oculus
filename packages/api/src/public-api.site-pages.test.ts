@@ -1,0 +1,1245 @@
+// A site's own pages and its menus on its public host (T-084d3, D-159,
+// D-161, migration 0159) through the real admin server: a live page drawn
+// at its address with every value as text; the menus in the banner and the
+// footer; a link to a record shown only while the record is public on the
+// site, a link to a page only while the page is live; drafts never shown;
+// every other path the same page-not-found page. Every name and record is
+// invented.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { csrfTokenFor, newSiteId } from "@oculus/core";
+import {
+  checkPublicReaderConnection,
+  grantPublicReaderRole,
+  insertTemplateVersion,
+  openDatabase,
+  sql,
+  writeOaiStamps,
+  writePublicSearchDocuments,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import type { FastifyInstance } from "fastify";
+import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
+import { loadAdminFiles } from "./admin-files.js";
+import { buildAdminServer } from "./admin-server.js";
+import { pngOf } from "../../service/src/images.fixtures.js";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { CSRF_HEADER, FILE_NAME_HEADER } from "./staff-api.js";
+import {
+  INC,
+  actorOf,
+  field,
+  fullSession,
+  makeAs,
+  makeObject,
+  makeWorld,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
+
+const ADMIN = "http://localhost";
+const PUBLIC = "http://127.0.0.1";
+const BROWSER = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+
+let w: World;
+let reader: Database;
+let readerRole: string;
+let app: FastifyInstance;
+let dir: string;
+let filesDir: string;
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+const get = (url: string, accept?: string, host = "127.0.0.1") =>
+  app.inject({
+    method: "GET",
+    url,
+    headers: { host, ...(accept === undefined ? {} : { accept }) },
+  });
+
+beforeAll(async () => {
+  w = await makeWorld();
+  readerRole = `oculus_t084d3_reader_${newSiteId().slice(0, 8)}`;
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", readerRole));
+  } finally {
+    await server.close();
+  }
+  await w.db.transaction((q) => grantPublicReaderRole(q, readerRole));
+  const url = new URL(w.testDb.url);
+  url.username = readerRole;
+  reader = openDatabase(url.toString(), { max: 2 });
+  // The site's name, with characters that must be escaped.
+  await w.db.execute(sql`UPDATE public.sites SET name = 'Invented <Harbour> & Society'
+    WHERE id = ${w.a1}::uuid`);
+  dir = mkdtempSync(join(tmpdir(), "oculus-t084d3-"));
+  writeFileSync(join(dir, "index.html"), "<!doctype html><title>Oculus admin</title>");
+  mkdirSync(join(dir, "assets"));
+  filesDir = mkdtempSync(join(tmpdir(), "oculus-t084d3-files-"));
+  app = await buildAdminServer({
+    db: w.db,
+    publicDb: reader,
+    env: {
+      NODE_ENV: "development",
+      OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
+      OCULUS_ADMIN_ORIGIN: ADMIN,
+      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+      OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+      OCULUS_FILES_DIR: filesDir,
+    },
+    adminFiles: loadAdminFiles(dir),
+    log: () => undefined,
+  });
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(filesDir, { recursive: true, force: true });
+  await reader.close();
+  await w.db.close();
+  await w.testDb.drop();
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", readerRole));
+  } finally {
+    await server.close();
+  }
+});
+
+const ABOUT = "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
+const VISIT = "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+let shown = "";
+let hidden = "";
+
+async function publishDesign(pages: unknown, menus: unknown): Promise<void> {
+  const as = { organizationId: w.a, actor: actorOf(w.root) };
+  const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
+  if (pages !== undefined) {
+    ok(
+      await w.service.saveSitePagesDraft(as, w.a1, pages, {
+        expectedVersion: draft.pages?.version ?? 0,
+      }),
+    );
+  }
+  if (menus !== undefined) {
+    ok(
+      await w.service.saveSiteMenusDraft(as, w.a1, menus, {
+        expectedVersion: draft.menus?.version ?? 0,
+      }),
+    );
+  }
+  ok(await w.service.publishSiteDesign(as, w.a1));
+}
+
+describe("a site's own pages and menus on its public host", () => {
+  it("draws a live page at its address, its values as text, with the menus", async () => {
+    shown = (await makeObject(w, w.a, w.a1, "An invented public lantern")).id;
+    await publishAs(w, w.a, shown);
+    hidden = (await makeObject(w, w.a, w.a1, "An invented draft lantern")).id;
+    // Nothing published yet: the address is the page-not-found page.
+    const before = await get("/about", BROWSER);
+    expect(before.statusCode).toBe(404);
+    await publishDesign(
+      {
+        pages: [
+          {
+            id: ABOUT,
+            title: "About <us> & more",
+            address: "/about",
+            blocks: [
+              { type: "heading", level: 2, text: "Who we are <b>" },
+              { type: "text", paragraphs: ["An invented archive.", "<script>alert(1)</script>"] },
+              { type: "image", recordId: shown, description: "A lantern" },
+              {
+                type: "links",
+                items: [
+                  { label: "Our lantern", link: { type: "record", recordId: shown } },
+                  { label: "A secret lantern", link: { type: "record", recordId: hidden } },
+                  { label: "Visit us", link: { type: "page", pageId: VISIT } },
+                ],
+              },
+            ],
+          },
+          { id: VISIT, title: "Visit", address: "/visit/hours", blocks: [] },
+        ],
+      },
+      {
+        main: [
+          { label: "About", link: { type: "page", pageId: ABOUT } },
+          { label: "Lanterns", link: { type: "search", query: "lantern & lamp" } },
+          { label: "Secret", link: { type: "record", recordId: hidden } },
+        ],
+        footer: [
+          {
+            label: "Donate",
+            link: { type: "url", url: "https://museum.invented-county.org/give?a=1&b=2" },
+          },
+        ],
+      },
+    );
+    const page = await get("/about", BROWSER);
+    expect(page.statusCode).toBe(200);
+    expect(page.headers["content-security-policy"]).toContain("default-src 'none'");
+    const body = page.body;
+    expect(body).toContain("<h1>About &lt;us&gt; &amp; more</h1>");
+    expect(body).toContain("<h2>Who we are &lt;b&gt;</h2>");
+    expect(body).toContain("<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>");
+    expect(body).not.toMatch(/<script/i);
+    expect(body).toContain(`href="/records/${shown}"`);
+    expect(body).toContain('href="/visit/hours"');
+    // A record that isn't public is left out, never named.
+    expect(body).not.toContain(hidden);
+    expect(body).not.toContain("secret lantern");
+    expect(body).not.toContain("Secret");
+    // The image block waits for T-084d4.
+    expect(body).not.toContain("<img");
+    // The menus: main in the banner, footer in the footer.
+    expect(body).toContain('<nav class="site-nav" aria-label="Main">');
+    expect(body).toContain('href="/about"');
+    expect(body).toContain('href="/search?q=lantern%20%26%20lamp"');
+    expect(body).toContain('<nav class="site-nav" aria-label="Footer">');
+    expect(body).toContain('href="https://museum.invented-county.org/give?a=1&amp;b=2"');
+    // Case and a trailing slash don't matter; a query is ignored.
+    for (const path of ["/About/", "/ABOUT?x=1", "/visit/hours/"]) {
+      expect([path, (await get(path, BROWSER)).statusCode]).toEqual([path, 200]);
+    }
+    // The menus show on the page-not-found page too, which stays the same everywhere.
+    const missing = await get("/no-such-page", BROWSER);
+    expect(missing.statusCode).toBe(404);
+    expect(missing.body).toContain('aria-label="Main"');
+    expect((await get("/visit", BROWSER)).body).toBe(missing.body);
+    // A request for data still gets the JSON 404.
+    expect((await get("/about", "application/json")).json()).toEqual({ error: "not_found" });
+  });
+
+  it("never shows a draft, and stops showing a page once it is taken off", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
+    ok(
+      await w.service.saveSitePagesDraft(
+        as,
+        w.a1,
+        {
+          pages: [
+            { id: ABOUT, title: "About", address: "/about", blocks: [] },
+            { id: VISIT, title: "Visit", address: "/visit/hours", blocks: [] },
+            {
+              id: "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+              title: "Draft only",
+              address: "/draft",
+              blocks: [],
+            },
+          ],
+        },
+        { expectedVersion: draft.pages?.version ?? 0 },
+      ),
+    );
+    expect((await get("/draft", BROWSER)).statusCode).toBe(404);
+    expect((await get("/about", BROWSER)).body).toContain("About &lt;us&gt; &amp; more");
+    ok(await w.service.discardSiteDesignDraft(as, w.a1));
+    // The menus no longer link to the visiting page, which then goes.
+    await publishDesign(
+      { pages: [{ id: ABOUT, title: "About", address: "/about", blocks: [] }] },
+      { main: [{ label: "About", link: { type: "page", pageId: ABOUT } }], footer: [] },
+    );
+    expect((await get("/visit/hours", BROWSER)).statusCode).toBe(404);
+    expect((await get("/about", BROWSER)).body).toContain("<h1>About</h1>");
+  });
+
+  it("reads through a public reader with no table privilege, and nothing of another organization", async () => {
+    expect(await checkPublicReaderConnection(reader)).toEqual([]);
+    await expect(reader.rows(sql`SELECT * FROM public.site_pages`)).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(reader.rows(sql`SELECT * FROM public.site_menus`)).rejects.toThrow(
+      /permission denied/,
+    );
+    const rows = await reader.rows<{ page: unknown }>(sql`
+      SELECT public.public_site_page(${w.a}::uuid, ${w.b1}::uuid, '/about') AS page`);
+    expect(rows).toEqual([{ page: null }]);
+    const mine = await reader.rows<{ page: { publicRecords: unknown } | null }>(sql`
+      SELECT public.public_site_page(${w.a}::uuid, ${w.a1}::uuid, '/about') AS page`);
+    expect(mine[0]?.page?.publicRecords).toEqual([]);
+  });
+});
+
+describe("legal pages on the public host (T-088d, D-170)", () => {
+  const PRIVACY = "7b3c5d2e-4c6e-4f80-9bac-1d2e3f4a5b6c";
+  const ACCESS = "8c4d6e3f-5d7f-4a91-8cbd-2e3f4a5b6c7d";
+
+  it("links every page's footer to each live legal page, in fixed order, and no other", async () => {
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: ACCESS,
+            title: "Our <accessibility> statement",
+            address: "/accessibility",
+            blocks: [{ type: "text", paragraphs: ["Invented wording."] }],
+          },
+          { id: PRIVACY, title: "Privacy notice", address: "/privacy", blocks: [] },
+        ],
+      },
+      { main: [], footer: [] },
+    );
+    const legalNav =
+      '<nav class="site-nav" aria-label="Legal">\n    <ul>\n      <li><a href="/privacy">Privacy</a></li><li><a href="/accessibility">Accessibility</a></li>\n    </ul>\n  </nav>';
+    for (const path of ["/about", "/privacy", "/accessibility", "/no-such-page"]) {
+      const page = await get(path, BROWSER);
+      expect([path, page.body.includes(legalNav)]).toEqual([path, true]);
+      expect(page.body).not.toContain("/terms-of-use");
+    }
+    const statement = await get("/accessibility", BROWSER);
+    expect(statement.statusCode).toBe(200);
+    expect(statement.body).toContain("<h1>Our &lt;accessibility&gt; statement</h1>");
+  });
+
+  it("never links a legal page that is only in the draft", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
+    ok(
+      await w.service.saveSitePagesDraft(
+        as,
+        w.a1,
+        {
+          pages: [
+            { id: ABOUT, title: "About", address: "/about", blocks: [] },
+            {
+              id: "9d5e7f4a-6e8a-4ba2-9dce-3f4a5b6c7d8e",
+              title: "Terms",
+              address: "/terms-of-use",
+              blocks: [],
+            },
+          ],
+        },
+        { expectedVersion: draft.pages?.version ?? 0 },
+      ),
+    );
+    const page = await get("/about", BROWSER);
+    expect(page.body).not.toContain("/terms-of-use");
+    expect(page.body).toContain('href="/privacy"');
+    ok(await w.service.discardSiteDesignDraft(as, w.a1));
+    // Taken off: no Legal links at all.
+    await publishDesign(
+      { pages: [{ id: ABOUT, title: "About", address: "/about", blocks: [] }] },
+      undefined,
+    );
+    expect((await get("/about", BROWSER)).body).not.toContain('aria-label="Legal"');
+  });
+});
+
+describe("image blocks on the public host (T-084d4)", () => {
+  it("draw a public asset's first image, with the block's description, and nothing else", async () => {
+    const token = (await fullSession(w.db, w.root, w.a)).token;
+    ok(
+      await w.service.saveDublinCoreMapping(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        "t-asset",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const asset = (title: string) => ({
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title,
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const upload = async (record: string, body: Buffer, name: string) => {
+      const r = await app.inject({
+        method: "POST",
+        url: `/api/records/${record}/files`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+          "content-type": "application/octet-stream",
+          "if-match": '"v1"',
+          [FILE_NAME_HEADER]: encodeURIComponent(name),
+        },
+        payload: body,
+      });
+      expect([200, 201], r.body).toContain(r.statusCode);
+      return r.json<{ file: { id: string } }>().file.id;
+    };
+    const photo = await makeAs(w, w.a, w.a1, asset("An invented photograph"));
+    await upload(photo, Buffer.from("An invented caption file."), "caption.txt");
+    const png = await upload(photo, pngOf(64, 48, new Uint8Array([0])), "private-name.png");
+    await publishAs(w, w.a, photo);
+    const unpublished = await makeAs(w, w.a, w.a1, asset("An invented draft photograph"));
+    const draftPng = await upload(unpublished, pngOf(32, 32, new Uint8Array([1])), "draft.png");
+    await publishDesign(
+      {
+        pages: [
+          {
+            id: ABOUT,
+            title: "About",
+            address: "/about",
+            blocks: [
+              {
+                type: "image",
+                recordId: photo,
+                description: 'The "Harbour" at dawn',
+                caption: "Invented <harbour>, 1909",
+              },
+              { type: "image", recordId: unpublished, description: "Not yet public" },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/about", BROWSER);
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain(`src="/site/images/${photo}/${png}"`);
+    expect(page.body).toContain('alt="The &quot;Harbour&quot; at dawn"');
+    expect(page.body).toContain("<figcaption>Invented &lt;harbour&gt;, 1909</figcaption>");
+    expect(page.body).not.toContain("private-name");
+    // The unpublished asset's image is left out, never named.
+    expect(page.body).not.toContain(unpublished);
+    expect(page.body).not.toContain(draftPng);
+    expect(page.body).not.toContain("Not yet public");
+    // The image is sent inline from the public host, under the files' own rules.
+    const image = await get(`/site/images/${photo}/${png}`);
+    expect([image.statusCode, image.headers["content-type"]]).toEqual([200, "image/png"]);
+    expect(String(image.headers["content-disposition"])).toMatch(/^inline/);
+    expect(image.headers["x-content-type-options"]).toBe("nosniff");
+    for (const path of [
+      `/site/images/${unpublished}/${draftPng}`,
+      `/site/images/${photo}/${draftPng}`,
+      `/site/images/${photo}/not-an-id`,
+    ]) {
+      expect([path, (await get(path)).statusCode]).toEqual([path, 404]);
+    }
+    // Not from the admin's host.
+    expect((await get(`/site/images/${photo}/${png}`, undefined, "localhost")).statusCode).not.toBe(
+      200,
+    );
+  });
+});
+
+describe("the site's own media on the public host (T-088e2, D-171)", () => {
+  it("draws a media block with its description, and sends this site's image only", async () => {
+    const token = (await fullSession(w.db, w.root, w.a)).token;
+    const add = async (site: string, body: Buffer, description: string) => {
+      const r = await app.inject({
+        method: "POST",
+        url: `/api/sites/${site}/media?description=${encodeURIComponent(description)}`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+          "content-type": "application/octet-stream",
+        },
+        payload: body,
+      });
+      expect(r.statusCode, r.body).toBe(201);
+      return r.json<{ media: { id: string; version: number } }>().media;
+    };
+    const banner = await add(w.a1, pngOf(1200, 300, new Uint8Array([2])), "Staff note: banner");
+    const other = await add(w.a2, pngOf(40, 40, new Uint8Array([3])), "The second site's");
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    // Another site's image can't be put on this site's page: as a missing one.
+    const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
+    const refused = await w.service.saveSitePagesDraft(
+      as,
+      w.a1,
+      {
+        pages: [
+          {
+            id: ABOUT,
+            title: "About",
+            address: "/about",
+            blocks: [{ type: "media", mediaId: other.id, description: "Theirs" }],
+          },
+        ],
+      },
+      { expectedVersion: draft.pages?.version ?? 0 },
+    );
+    expect(refused.ok ? [] : refused.issues.map((i) => i.code)).toEqual(["unknown_media"]);
+    await publishDesign(
+      {
+        pages: [
+          {
+            id: ABOUT,
+            title: "About",
+            address: "/about",
+            blocks: [
+              {
+                type: "media",
+                mediaId: banner.id,
+                description: 'Our "harbour" banner',
+                caption: "Invented <harbour>",
+              },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/about", BROWSER);
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain(`src="/site/media/${banner.id}?v=${String(banner.version)}"`);
+    expect(page.body).toContain('alt="Our &quot;harbour&quot; banner"');
+    expect(page.body).toContain('width="1200"');
+    expect(page.body).toContain("<figcaption>Invented &lt;harbour&gt;</figcaption>");
+    // The block's words are shown, never the staff's own description of the image.
+    expect(page.body).not.toContain("Staff note");
+    const image = await get(`/site/media/${banner.id}`);
+    expect([image.statusCode, image.headers["content-type"]]).toEqual([200, "image/png"]);
+    expect(String(image.headers["content-disposition"])).toMatch(/^inline/);
+    expect(image.headers["x-content-type-options"]).toBe("nosniff");
+    // Another site's image, a made-up one and a malformed ID: the same 404.
+    for (const path of [
+      `/site/media/${other.id}`,
+      "/site/media/00000000-0000-4000-8000-000000000999",
+      "/site/media/not-an-id",
+    ]) {
+      expect([path, (await get(path)).statusCode]).toEqual([path, 404]);
+    }
+    // The public reader reads it through its function, and no table.
+    const [row] = await reader.rows<{ found: unknown }>(sql`
+      SELECT public.public_site_media(${w.a}::uuid, ${w.a2}::uuid, ${banner.id}::uuid) AS found`);
+    expect(row?.found).toBeNull();
+    await expect(reader.rows(sql`SELECT * FROM public.site_media`)).rejects.toThrow(
+      /permission denied/,
+    );
+    // Removed: the page leaves it out, and it is no longer sent.
+    const removed = await app.inject({
+      method: "DELETE",
+      url: `/api/sites/${w.a1}/media/${banner.id}`,
+      headers: {
+        host: "localhost",
+        origin: ADMIN,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+      },
+    });
+    expect(removed.statusCode).toBe(200);
+    const after = await get("/about", BROWSER);
+    expect(after.statusCode).toBe(200);
+    expect(after.body).not.toContain(banner.id);
+    expect(after.body).not.toContain("harbour");
+    expect((await get(`/site/media/${banner.id}`)).statusCode).toBe(404);
+  });
+});
+
+describe("news and events on the public host (T-088j2, D-176)", () => {
+  it("shows published posts and coming events only, as text, and nothing else", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const post = (slug: string, date: string, state: string, title = `Post ${slug}`) =>
+      w.service.saveNewsPost(
+        as,
+        w.a1,
+        null,
+        { title, slug, date, paragraphs: [`About <${slug}> & more.`], state },
+        { expectedVersion: 0 },
+      );
+    ok(await post("reopening", "2026-12-01", "published", "The <reading room> reopens"));
+    ok(await post("older", "2026-01-05", "published"));
+    ok(await post("secret-draft", "2026-12-20", "draft"));
+    const hour = 3_600_000;
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+    const event = async (title: string, start: number, end: number, state: string) =>
+      ok(
+        await w.service.saveSiteEvent(
+          as,
+          w.a1,
+          null,
+          { title, startsAt: at(start), endsAt: at(end), place: "The <hall>", state },
+          { expectedVersion: 0 },
+        ),
+      ).id;
+    const talk = await event("A lantern <talk>", 24 * hour, 25 * hour, "published");
+    const past = await event("A past talk", -25 * hour, -24 * hour, "published");
+    const hidden = await event("A drafted talk", 24 * hour, 26 * hour, "draft");
+
+    const news = await get("/news", BROWSER);
+    expect(news.statusCode).toBe(200);
+    expect(news.body).toContain('<a href="/news/reopening">The &lt;reading room&gt; reopens</a>');
+    expect(news.body).toContain('<time datetime="2026-12-01">1 December 2026</time>');
+    expect(news.body).toContain("About &lt;reopening&gt; &amp; more.");
+    expect(news.body.indexOf("reopening")).toBeLessThan(news.body.indexOf("older"));
+    expect(news.body).not.toContain("secret-draft");
+    const one = await get("/news/reopening", BROWSER);
+    expect(one.statusCode).toBe(200);
+    expect(one.body).toContain("<h1>The &lt;reading room&gt; reopens</h1>");
+    expect(one.body).not.toMatch(/<script/i);
+    const events = await get("/events", BROWSER);
+    expect(events.statusCode).toBe(200);
+    expect(events.body).toContain(`<a href="/events/${talk}">A lantern &lt;talk&gt;</a>`);
+    expect(events.body).toContain("The &lt;hall&gt;");
+    expect(events.body).not.toContain("A past talk");
+    expect(events.body).not.toContain("A drafted talk");
+    expect((await get(`/events/${talk}`, BROWSER)).statusCode).toBe(200);
+    // A past event is still found by its link; a draft never.
+    expect((await get(`/events/${past}`, BROWSER)).statusCode).toBe(200);
+    const notFound = (await get("/no-such-page", BROWSER)).body;
+    for (const path of [
+      "/news/secret-draft",
+      "/news/no-such-post",
+      `/events/${hidden}`,
+      "/events/00000000-0000-4000-8000-000000000999",
+      "/news?page=2",
+      "/news?page=1&page=1",
+      "/news/reopening/extra",
+    ]) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode]).toEqual([path, 404]);
+      expect(r.body).toBe(notFound);
+    }
+    // Another site's posts never show here.
+    ok(
+      await w.service.saveNewsPost(
+        as,
+        w.a2,
+        null,
+        {
+          title: "The second site's news",
+          slug: "elsewhere",
+          date: "2026-12-02",
+          paragraphs: ["Not here."],
+          state: "published",
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect((await get("/news", BROWSER)).body).not.toContain("second site");
+    expect((await get("/news/elsewhere", BROWSER)).statusCode).toBe(404);
+    // The public reader reads them through its functions, and no table.
+    await expect(reader.rows(sql`SELECT * FROM public.site_news_posts`)).rejects.toThrow(
+      /permission denied/,
+    );
+    const [row] = await reader.rows<{ found: unknown }>(sql`
+      SELECT public.public_site_news_post(${w.a}::uuid, ${w.a1}::uuid, 'secret-draft') AS found`);
+    expect(row?.found).toBeNull();
+    expect(await checkPublicReaderConnection(reader)).toEqual([]);
+  });
+});
+
+describe("the header and footer on the public host (T-084f2)", () => {
+  it("draws them on every page, as text, with only the links that may be shown", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as,
+        w.a1,
+        {
+          header: { blocks: [{ type: "text", paragraphs: ["Since <1909> & before"] }] },
+          footer: {
+            blocks: [
+              { type: "heading", level: 3, text: "Visit us" },
+              {
+                type: "links",
+                items: [
+                  { label: "Our lantern", link: { type: "record", recordId: shown } },
+                  { label: "A secret lantern", link: { type: "record", recordId: hidden } },
+                  { label: "About", link: { type: "page", pageId: ABOUT } },
+                ],
+              },
+            ],
+          },
+        },
+        { expectedVersion: draft.headerFooter?.version ?? 0 },
+      ),
+    );
+    // A draft isn't shown.
+    expect((await get("/about", BROWSER)).body).not.toContain("Since");
+    ok(await w.service.publishSiteDesign(as, w.a1));
+    for (const [path, status] of [
+      ["/about", 200],
+      ["/no-such-page", 404],
+    ] as const) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode]).toEqual([path, status]);
+      expect(r.body).toContain('<div class="site-blocks"><p>Since &lt;1909&gt; &amp; before</p>');
+      expect(r.body).toContain("<h3>Visit us</h3>");
+      expect(r.body).toContain(`href="/records/${shown}"`);
+      expect(r.body).not.toContain(hidden);
+      expect(r.body).not.toContain("secret lantern");
+      // The header's blocks are in the banner, the footer's in the footer.
+      const footer = r.body.slice(r.body.indexOf("<footer"));
+      expect(footer).toContain("Visit us");
+      expect(footer).not.toContain("Since");
+    }
+    const css = (await get("/site.css")).body;
+    expect(css).toContain(".site-header .site-blocks h2");
+  });
+});
+
+describe("the dated notice on the public host (T-088b, D-168)", () => {
+  const as = () => ({ organizationId: w.a, actor: actorOf(w.root) });
+  async function publishNotice(notice: unknown): Promise<void> {
+    const draft = ok(await w.service.readSiteDesignDraft(as(), w.a1));
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as(),
+        w.a1,
+        { header: { blocks: [] }, footer: { blocks: [] }, notice },
+        { expectedVersion: draft.headerFooter?.version ?? 0 },
+      ),
+    );
+    ok(await w.service.publishSiteDesign(as(), w.a1));
+  }
+  const hour = 3_600_000;
+  const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+
+  it("shows a running notice above the header on every page, as text, and only while it runs", async () => {
+    await publishNotice({
+      text: "Closed <early> & on 24 December",
+      startsAt: at(-hour),
+      endsAt: at(hour),
+    });
+    for (const [path, status] of [
+      ["/about", 200],
+      ["/no-such-page", 404],
+    ] as const) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode]).toEqual([path, status]);
+      expect(r.body).toContain('<aside class="site-notice" aria-label="Notice">');
+      expect(r.body).toContain("<p>Closed &lt;early&gt; &amp; on 24 December</p>");
+      expect(r.body).not.toContain("<early>");
+      // Above the banner, after the skip link.
+      expect(r.body.indexOf("site-notice")).toBeLessThan(r.body.indexOf('role="banner"'));
+      expect(r.body.indexOf('class="skip"')).toBeLessThan(r.body.indexOf("site-notice"));
+    }
+    // The page-not-found page is still the same bytes for every path.
+    expect((await get("/no-such-page", BROWSER)).body).toBe(
+      (await get("/another-missing-page", BROWSER)).body,
+    );
+    expect((await get("/site.css")).body).toContain(".site-notice{");
+    // Not yet started, or ended: not shown.
+    for (const window of [
+      { startsAt: at(hour), endsAt: at(2 * hour) },
+      { startsAt: at(-2 * hour), endsAt: at(-hour) },
+    ]) {
+      await publishNotice({ text: "A notice out of its time", ...window });
+      expect((await get("/about", BROWSER)).body).not.toContain("site-notice");
+    }
+    // Taken off.
+    await publishNotice(null);
+    expect((await get("/about", BROWSER)).body).not.toContain("site-notice");
+  });
+
+  it("isn't shown while only a draft", async () => {
+    await publishNotice(null);
+    const draft = ok(await w.service.readSiteDesignDraft(as(), w.a1));
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as(),
+        w.a1,
+        { notice: { text: "A drafted notice", startsAt: at(-hour), endsAt: at(hour) } },
+        { expectedVersion: draft.headerFooter?.version ?? 0 },
+      ),
+    );
+    expect((await get("/about", BROWSER)).body).not.toContain("A drafted notice");
+    ok(await w.service.discardSiteDesignDraft(as(), w.a1));
+  });
+});
+
+describe("collection blocks on the public host (T-085a)", () => {
+  it("draw a search box, a featured record and recent additions, only from what is public", async () => {
+    // Digital assets: their mapping was saved for the image blocks above.
+    const asset = (title: string) => ({
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title,
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const lantern = await makeAs(w, w.a, w.a1, asset("An invented <brass> lantern"));
+    await publishAs(w, w.a, lantern);
+    const kettle = await makeAs(w, w.a, w.a1, asset("An invented unpublished kettle"));
+    // The background pass's stamps, as the browse page reads them: the
+    // kettle's too (as if it had been public), so the page must check it.
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [lantern, "1".padStart(64, "0")],
+        [kettle, "2".padStart(64, "0")],
+      ]),
+    );
+    await publishDesign(
+      {
+        pages: [
+          // Kept: the menus and footer link to it.
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "Collections",
+            address: "/our-collection",
+            blocks: [
+              { type: "search", label: "Search the <letters>" },
+              {
+                type: "featured",
+                recordId: lantern,
+                description: "A lantern",
+                caption: "Gift of an <invented> family",
+              },
+              { type: "featured", recordId: kettle, description: "Not yet public" },
+              { type: "recent", heading: "New & noted", count: 5 },
+              { type: "items", recordId: lantern, count: 3 },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/our-collection", BROWSER);
+    expect(page.statusCode).toBe(200);
+    // The search box: to the site's search page, its label as text.
+    expect(page.body).toMatch(
+      /<form class="page-search" action="\/search" method="get" role="search">/,
+    );
+    expect(page.body).toContain('<label for="page-search-1">Search the &lt;letters&gt;</label>');
+    expect(page.body).toContain('id="page-search-1" name="q" type="search"');
+    // The featured record: its public title, linking to its page; no image, as it has none.
+    expect(page.body).toContain(
+      `<a href="/records/${lantern}">An invented &lt;brass&gt; lantern</a>`,
+    );
+    expect(page.body).toContain("<span>Gift of an &lt;invented&gt; family</span>");
+    // The unpublished one is never named, nor its block's words.
+    expect(page.body).not.toContain(kettle);
+    expect(page.body).not.toContain("unpublished kettle");
+    expect(page.body).not.toContain("Not yet public");
+    // Recent additions: the published records, newest first, under the block's heading.
+    expect(page.body).toContain("<h2>New &amp; noted</h2>");
+    const recent = page.body.slice(page.body.indexOf("New &amp; noted"));
+    expect(recent).toContain(`href="/records/${lantern}"`);
+    expect(recent).toContain('<a href="/browse">Browse the whole collection</a>');
+    // Not drawn before T-085b: nothing, not a broken block.
+    expect(page.body).not.toContain("undefined");
+  });
+});
+
+describe("item grids, finding-aid trees and browse facets on the public host (T-085b)", () => {
+  it("draw a unit's public parts and the site's public facets, nothing unpublished", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-unit",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const unit = (title: string, level: string, parentId?: string) =>
+      makeAs(w, w.a, w.a1, {
+        kind: "archival_unit",
+        level,
+        ...(parentId === undefined ? {} : { parentId }),
+        title,
+        templateKey: "t-unit",
+        fields: { rights: { uri: INC } },
+      });
+    const fonds = await unit("An invented <harbour> fonds", "fonds");
+    await publishAs(w, w.a, fonds);
+    const series = await unit("An invented series of letters", "series", fonds);
+    await publishAs(w, w.a, series);
+    const secret = await unit("An invented secret series", "series", fonds);
+    const file1 = await unit("An invented file of 1909", "file", series);
+    await publishAs(w, w.a, file1);
+    const file2 = await unit("An invented file of 1910", "file", series);
+    await publishAs(w, w.a, file2);
+    const file3 = await unit("An invented file of 1911", "file", series);
+    await publishAs(w, w.a, file3);
+    const hidden = await unit("An invented unpublished fonds", "fonds");
+    // The public search index, as the background pass writes it.
+    await writePublicSearchDocuments(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [
+          file1,
+          { text: "letters", types: ["Text"], subjects: ["Harbours & <ships>"], decades: [1900] },
+        ],
+        [file2, { text: "letters", types: ["Text"], subjects: [], decades: [1910] }],
+      ]),
+    );
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "Finding aids",
+            address: "/finding-aids",
+            blocks: [
+              { type: "tree", recordId: fonds },
+              { type: "items", recordId: series, count: 2 },
+              { type: "facets", heading: "Browse by <kind>" },
+              { type: "items", recordId: hidden, count: 4 },
+              { type: "tree", recordId: hidden },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/finding-aids", BROWSER);
+    expect(page.statusCode).toBe(200);
+    const body = page.body;
+    // The tree: the fonds' public parts under it, its title escaped.
+    const tree = body.slice(body.indexOf('<section class="page-tree">'));
+    expect(tree).toContain(`<a href="/records/${fonds}">An invented &lt;harbour&gt; fonds</a>`);
+    expect(tree).toContain(`href="/records/${series}"`);
+    expect(tree).toContain(`href="/records/${file1}"`);
+    // The grid: two of the series' parts, and a link to see the rest.
+    const grid = body.slice(body.indexOf('<section class="page-items">'));
+    expect(grid).toMatch(/<ul class="contents grid">/);
+    expect((grid.slice(0, grid.indexOf("</ul>")).match(/<li>/g) ?? []).length).toBe(2);
+    expect(grid).toContain(`<a href="/records/${series}">See everything in`);
+    // The facets: public values only, as links to searches.
+    expect(body).toContain('<nav aria-label="Browse by &lt;kind&gt;" class="facets page-facets">');
+    expect(body).toContain(
+      `<a href="/search?subject=${encodeURIComponent("Harbours & <ships>").replace(/&/g, "&amp;")}">`,
+    );
+    expect(body).toContain("Harbours &amp; &lt;ships&gt;");
+    expect(body).toContain('href="/search?decade=1910"');
+    // Nothing unpublished is named or drawn.
+    for (const id of [secret, hidden]) expect(body).not.toContain(id);
+    expect(body).not.toContain("secret series");
+    expect(body).not.toContain("unpublished fonds");
+    expect((body.match(/<section class="page-items">/g) ?? []).length).toBe(1);
+    expect((body.match(/<section class="page-tree">/g) ?? []).length).toBe(1);
+  });
+});
+
+describe("theme blocks on the public host (T-086a)", () => {
+  it("draw a decade bar, a film strip, a departure board and a postcard from public output only", async () => {
+    const token = (await fullSession(w.db, w.root, w.a)).token;
+    const asset = (title: string) => ({
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title,
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const upload = async (record: string, body: Buffer, name: string) => {
+      const r = await app.inject({
+        method: "POST",
+        url: `/api/records/${record}/files`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+          "content-type": "application/octet-stream",
+          "if-match": '"v1"',
+          [FILE_NAME_HEADER]: encodeURIComponent(name),
+        },
+        payload: body,
+      });
+      expect([200, 201], r.body).toContain(r.statusCode);
+      return r.json<{ file: { id: string } }>().file.id;
+    };
+    const depot = await makeAs(w, w.a, w.a1, asset("The invented <depot>, 1909"));
+    const depotPng = await upload(depot, pngOf(40, 30, new Uint8Array([2])), "depot-secret.png");
+    await publishAs(w, w.a, depot);
+    const bridge = await makeAs(w, w.a, w.a1, asset("An invented bridge, no picture"));
+    await upload(bridge, Buffer.from("An invented note."), "note.txt");
+    await publishAs(w, w.a, bridge);
+    const draft = await makeAs(w, w.a, w.a1, asset("An invented draft cupola"));
+    const draftPng = await upload(draft, pngOf(16, 16, new Uint8Array([3])), "cupola.png");
+    await writePublicSearchDocuments(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [depot, { text: "depot", types: ["StillImage"], subjects: [], decades: [1900] }],
+        [bridge, { text: "bridge", types: ["Text"], subjects: [], decades: [1920] }],
+      ]),
+    );
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [depot, "a".padStart(64, "0")],
+        [bridge, "b".padStart(64, "0")],
+        [draft, "c".padStart(64, "0")],
+      ]),
+    );
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "The depot",
+            address: "/depot",
+            blocks: [
+              { type: "decades", heading: "Through the <years>" },
+              {
+                type: "filmstrip",
+                heading: "Contact sheet",
+                frames: [{ recordId: depot }, { recordId: bridge }, { recordId: draft }],
+              },
+              { type: "departures", count: 5 },
+              {
+                type: "postcard",
+                recordId: depot,
+                description: "The depot with passengers",
+                message: "Wish you were <here>",
+              },
+              { type: "postcard", recordId: draft, description: "Not yet public" },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/depot", BROWSER);
+    expect(page.statusCode).toBe(200);
+    const body = page.body;
+    // The decade bar: earliest first, each a link to its search.
+    expect(body).toContain('<nav aria-label="Through the &lt;years&gt;" class="page-decades">');
+    const bar = body.slice(body.indexOf('<ol class="decade-bar">'));
+    expect(bar.indexOf('href="/search?decade=1900"')).toBeGreaterThan(-1);
+    expect(bar.indexOf('href="/search?decade=1920"')).toBeGreaterThan(
+      bar.indexOf('href="/search?decade=1900"'),
+    );
+    // The film strip: only the public record with an image.
+    const strip = body.slice(body.indexOf('<section class="page-filmstrip">'));
+    const stripEnd = strip.indexOf("</section>");
+    expect(strip.slice(0, stripEnd)).toContain(`src="/site/images/${depot}/${depotPng}"`);
+    expect(strip.slice(0, stripEnd)).not.toContain(bridge);
+    // The departure board: a table of the public records, with their pages.
+    const board = body.slice(body.indexOf('<section class="page-departures">'));
+    expect(board).toContain('<th scope="col">Date</th>');
+    expect(board.slice(0, board.indexOf("</table>"))).toContain(`href="/records/${depot}"`);
+    expect(board.slice(0, board.indexOf("</table>"))).toContain(`href="/records/${bridge}"`);
+    // The postcard: the image with its description, the title and the message, as text.
+    expect(body).toContain('alt="The depot with passengers"');
+    expect(body).toContain("The invented &lt;depot&gt;, 1909");
+    expect(body).toContain('<p class="postcard-message">Wish you were &lt;here&gt;</p>');
+    // The unpublished record is never named, nor its words; no private file name.
+    for (const text of [draft, draftPng, "draft cupola", "Not yet public", "depot-secret"]) {
+      expect([text, body.includes(text)]).toEqual([text, false]);
+    }
+    expect((body.match(/<figure class="page-postcard">/g) ?? []).length).toBe(1);
+  });
+});
+
+describe("map blocks on the public host (T-086b1)", () => {
+  it("draw public places as pins on the provider's tiles, open images to that host only, and list them", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-place",
+        organizationId: w.a,
+        label: "Place",
+        appliesTo: ["place"],
+        fields: [field("rights", "rights")],
+      }),
+    );
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-place",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const place = (title: string, coordinates?: { lat: number; lng: number }) =>
+      makeAs(w, w.a, w.a1, {
+        kind: "place",
+        title,
+        templateKey: "t-place",
+        fields: { rights: { uri: INC } },
+        ...(coordinates === undefined ? {} : { coordinates }),
+      });
+    const depot = await place("The invented <depot>", { lat: 29.4606, lng: -95.0513 });
+    await publishAs(w, w.a, depot);
+    const bridge = await place("An invented bridge", { lat: 29.462, lng: -95.045 });
+    await publishAs(w, w.a, bridge);
+    const nowhere = await place("An invented place with no position");
+    await publishAs(w, w.a, nowhere);
+    const secret = await place("An invented secret burial ground", { lat: 29.47, lng: -95.06 });
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "Where",
+            address: "/where",
+            blocks: [
+              {
+                type: "map",
+                heading: "Around <town>",
+                places: [
+                  { recordId: depot },
+                  { recordId: bridge },
+                  { recordId: nowhere },
+                  { recordId: secret },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/where", BROWSER);
+    expect(page.statusCode).toBe(200);
+    const body = page.body;
+    // Tiles from the default provider, pins as links with the places' names.
+    expect(body).toMatch(
+      /<image\s+href="https:\/\/tile\.openstreetmap\.org\/1[0-6]\/\d+\/\d+\.png"/,
+    );
+    expect(body).toMatch(
+      new RegExp(`<a href="/records/${depot}"\\s*><title>The invented &lt;depot&gt;</title`),
+    );
+    expect((body.match(/<circle class="pin"/g) ?? []).length).toBe(2);
+    // The list holds every public place, with or without a position.
+    const list = body.slice(body.indexOf('<ul class="map-places">'));
+    expect(list).toContain(`href="/records/${nowhere}"`);
+    expect(body).toContain(
+      '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>',
+    );
+    // The unpublished place: never named, never pinned (its position never leaves).
+    expect(body).not.toContain(secret);
+    expect(body).not.toContain("burial ground");
+    expect(body).not.toContain("29.47");
+    // Images from that one host, an origin-only Referer, and nothing else loosened.
+    const csp = String(page.headers["content-security-policy"]);
+    expect(csp).toContain("img-src 'self' https://tile.openstreetmap.org;");
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).not.toContain("script-src");
+    expect(page.headers["referrer-policy"]).toBe("strict-origin");
+    // A page without a map keeps the usual policy.
+    const about = await get("/about", BROWSER);
+    expect(String(about.headers["content-security-policy"])).toContain("img-src 'self';");
+    expect(about.headers["referrer-policy"]).toBe("no-referrer");
+
+    // Maps turned off in System settings: the list only, the usual policy.
+    const settings = ok(await w.service.readSystemSettings(as));
+    ok(
+      await w.service.changeSystemSettings(
+        as,
+        { ...settings.settings, mapTiles: null },
+        { expectedVersion: settings.version },
+      ),
+    );
+    const off = await get("/where", BROWSER);
+    expect(off.body).not.toContain("<svg");
+    expect(off.body).toContain(`href="/records/${depot}"`);
+    expect(String(off.headers["content-security-policy"])).toContain("img-src 'self';");
+    expect(off.headers["referrer-policy"]).toBe("no-referrer");
+  });
+});
+
+describe("exhibits on the public host (T-088i1)", () => {
+  it("draw the cover's summary, days and menu, and each page's place with previous and next", async () => {
+    const COVER = "4c5d6e7f-8a9b-4c0d-9e1f-3a4b5c6d7e8f";
+    const ONE = "5d6e7f8a-9b0c-4d1e-8f2a-4b5c6d7e8f9a";
+    const TWO = "6e7f8a9b-0c1d-4e2f-9a3b-5c6d7e8f9a0b";
+    const text = (words: string) => [{ type: "text", paragraphs: [words] }];
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          { id: COVER, title: "Saving the <depot>", address: "/depot", blocks: text("Cover") },
+          { id: ONE, title: "Arrival", address: "/depot/arrival", blocks: text("One") },
+          { id: TWO, title: "Moving day", address: "/depot/moving-day", blocks: text("Two") },
+        ],
+        exhibits: [
+          {
+            id: "7f8a9b0c-1d2e-4f3a-8b4c-6d7e8f9a0b1c",
+            title: "Saving the <depot>",
+            coverPageId: COVER,
+            pageIds: [ONE, TWO],
+            summary: "How an invented town saved its <depot>.",
+            opensOn: "2026-03-01",
+            closesOn: "2026-12-31",
+          },
+        ],
+      },
+      undefined,
+    );
+    const cover = (await get("/depot", BROWSER)).body;
+    expect(cover).toContain(
+      '<p class="exhibit-summary">How an invented town saved its &lt;depot&gt;.</p>',
+    );
+    expect(cover).toContain("On view 1 March 2026 to 31 December 2026");
+    expect(cover).toContain(
+      '<nav class="exhibit-menu" aria-label="Exhibit: Saving the &lt;depot&gt;">',
+    );
+    const menu = cover.slice(cover.indexOf('<nav class="exhibit-menu"'));
+    expect(menu.indexOf('href="/depot/arrival"')).toBeLessThan(
+      menu.indexOf('href="/depot/moving-day"'),
+    );
+    const one = (await get("/depot/arrival", BROWSER)).body;
+    expect(one).toContain(
+      'Part of the exhibit <a href="/depot">Saving the &lt;depot&gt;</a>, page 1 of',
+    );
+    expect(one).toContain('<a href="/depot" rel="prev">Previous: Saving the &lt;depot&gt;</a>');
+    expect(one).toContain('<a href="/depot/moving-day" rel="next">Next: Moving day</a>');
+    const two = (await get("/depot/moving-day", BROWSER)).body;
+    expect(two).toContain('<a href="/depot/arrival" rel="prev">Previous: Arrival</a>');
+    expect(two).not.toContain('rel="next"');
+    // A page in no exhibit shows none of it.
+    const about = (await get("/about", BROWSER)).body;
+    expect(about).not.toContain("exhibit");
+  });
+
+  it("never draws one core refuses, and core refuses one naming a page the site doesn't have", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
+    const refused = await w.service.saveSitePagesDraft(
+      as,
+      w.a1,
+      {
+        pages: [{ id: ABOUT, title: "About", address: "/about", blocks: [] }],
+        exhibits: [
+          {
+            id: "8a9b0c1d-2e3f-4a4b-9c5d-7e8f9a0b1c2d",
+            title: "Nowhere",
+            coverPageId: ABOUT,
+            pageIds: ["9b0c1d2e-3f4a-4b5c-8d6e-8f9a0b1c2d3e"],
+          },
+        ],
+      },
+      { expectedVersion: draft.pages?.version ?? 0 },
+    );
+    expect(refused.ok ? [] : refused.issues.map((i) => i.code)).toEqual(["unknown_page"]);
+    // Stored by hand, past core: a bad exhibit isn't drawn, the page still is.
+    await w.db.execute(sql`
+      UPDATE public.site_pages
+      SET pages = jsonb_set(pages, '{exhibits}', ${JSON.stringify([
+        {
+          id: "8a9b0c1d-2e3f-4a4b-9c5d-7e8f9a0b1c2d",
+          title: "<script>",
+          coverPageId: ABOUT,
+          pageIds: [],
+        },
+      ])}::jsonb), version = version + 1, changed_at = clock_timestamp()
+      WHERE site_id = ${w.a1}::uuid`);
+    const about = await get("/about", BROWSER);
+    expect(about.statusCode).toBe(200);
+    expect(about.body).not.toContain("exhibit");
+    expect(about.body).not.toContain("<script>");
+  });
+});

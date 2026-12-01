@@ -24,8 +24,11 @@ import { DonorNav } from "../accessions/DonorNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
+import { useSiteTheme } from "../sitedesign/SiteDesign";
 import { ViewPublicSite } from "./ViewPublicSite";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
+import { KeptPromptPlace } from "./kept";
+import { usePublicAccess } from "../sitesettings/SiteSettings";
 import { useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { IdleGuard } from "../idle/IdleGuard";
@@ -77,7 +80,33 @@ export function Frame() {
     askedFor.current = siteId;
     void queries.invalidateQueries({ queryKey: SITE_LOCKS_KEY });
   }, [queries, siteId]);
+  // A site locked while its screens were up (S-099: a password set or
+  // changed while someone works there): the screens stay as they are,
+  // hidden behind the password page, so nothing typed is lost; they come
+  // back when the session unlocks the site. A locked site the person only
+  // now arrives at shows nothing of its screens, as before.
+  const [screensOf, setScreensOf] = useState<string>();
+  // The site whose screens are up now, or were when it was locked; none
+  // once the person is anywhere else (their screens are gone by then).
+  const screensNow =
+    here === undefined
+      ? undefined
+      : locked === false || screensOf === here.siteId
+        ? here.siteId
+        : undefined;
+  // Adjusted while rendering (not in an effect), so no frame shows the wrong one.
+  if (screensOf !== screensNow) setScreensOf(screensNow);
+  const kept = here !== undefined && locked === true && screensNow === here.siteId;
+  // Where a kept screen's own question shows while the screen is hidden.
+  const [promptPlace, setPromptPlace] = useState<HTMLElement | null>(null);
   const abilities = useSiteAbilities(locked === false ? here?.siteId : undefined);
+  // The Site settings link for those who may change them (T-080f4): the
+  // server answers the site's public access only to them.
+  const siteSettings = usePublicAccess(locked === false ? here?.siteId : undefined);
+  // The Design link for those who may change the site's look (T-084a): the
+  // server answers its theme settings only to them. Not asked for a site
+  // waiting behind its password (T-019d3).
+  const design = useSiteTheme(locked === false ? here?.siteId : undefined);
   const [status, setStatus] = useState<{
     tone: "green" | "amber";
     text: string;
@@ -216,6 +245,35 @@ export function Frame() {
                 Shared with this site
               </NavLink>
             </li>
+            {abilities.data?.createKinds.includes("archival_unit") === true ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/import-ead`}>
+                  Import a finding aid
+                </NavLink>
+              </li>
+            ) : null}
+            {siteSettings.data !== undefined ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/settings`}>
+                  Site settings
+                </NavLink>
+              </li>
+            ) : null}
+            {design.data !== undefined ? (
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/design`}>
+                  Design
+                </NavLink>
+              </li>
+            ) : null}
+            {design.data !== undefined ? (
+              // Its managers read what visitors sent (T-088h3a), as they change its design.
+              <li>
+                <NavLink className={styles.navLink} to={`/sites/${here.siteId}/submissions`}>
+                  Public submissions
+                </NavLink>
+              </li>
+            ) : null}
             {abilities.data?.review === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/review`}>
@@ -294,13 +352,29 @@ export function Frame() {
               </Button>
             )}
           </div>
+          {kept ? <div ref={setPromptPlace} className={styles.screens} /> : null}
           {here !== undefined && locked === true ? (
-            <UnlockSite key={here.siteId} siteId={here.siteId} siteName={here.siteName} />
-          ) : here !== undefined && locked === undefined ? (
+            <UnlockSite
+              key={here.siteId}
+              siteId={here.siteId}
+              siteName={here.siteName}
+              workKept={kept}
+            />
+          ) : here !== undefined && locked === undefined && !kept ? (
             <p role="status">Loading…</p>
-          ) : (
-            <Outlet context={context} />
-          )}
+          ) : null}
+          {here === undefined || locked === false || kept ? (
+            // Always in this wrapper, so the screens are the same ones
+            // (with what was typed) before, during and after the password page.
+            <div
+              {...(kept ? { hidden: true, inert: true } : { className: styles.screens })}
+              data-screens={kept ? "kept" : "shown"}
+            >
+              <KeptPromptPlace value={kept ? promptPlace : null}>
+                <Outlet context={context} />
+              </KeptPromptPlace>
+            </div>
+          ) : null}
         </main>
       </div>
       {/* Signing out after a period of no use (T-062, D-098). Without the

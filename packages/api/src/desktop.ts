@@ -32,7 +32,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  realpathSync,
+  readlinkSync,
   renameSync,
   rmSync,
   statSync,
@@ -40,7 +40,7 @@ import {
   writeSync,
 } from "node:fs";
 import { createServer } from "node:net";
-import { dirname, join, win32 } from "node:path";
+import { dirname, join, parse, resolve, sep, win32 } from "node:path";
 import { loadSecretKeyring, SECRET_KEY_VARIABLE } from "@oculus/db";
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -131,6 +131,8 @@ function currentUid(): number | undefined {
  * symbolic link is followed), and so is every folder above it: a folder
  * others can write to lets them rename what's inside and put their own in
  * its place, unless it has the sticky bit (as /tmp does), which stops that.
+ * Every symbolic link on the way is checked the same way, with the folder
+ * that holds it (S-088).
  */
 export function changeableByOthers(path: string, uid: number): string | undefined {
   const found = exposure(path, uid);
@@ -141,12 +143,17 @@ export function changeableByOthers(path: string, uid: number): string | undefine
 }
 
 /** `changeableByOthers`' finding: which path, and whether its owner or its mode is the problem. */
-function exposure(
-  path: string,
-  uid: number,
-): { readonly path: string; readonly why: "owner" | "mode" } | undefined {
-  let current = realpathSync(path);
-  let first = true;
+type Exposure = { readonly path: string; readonly why: "owner" | "mode" } | undefined;
+
+/**
+ * Judges `start` (a path with no symbolic link in it) and every folder
+ * above it. `own`: `start` is the thing itself, which nobody else may write
+ * to at all; otherwise it is a folder holding something, which others may
+ * write to only if it has the sticky bit.
+ */
+function exposedAbove(start: string, uid: number, own: boolean): Exposure {
+  let current = start;
+  let first = own;
   for (;;) {
     const info = lstatSync(current);
     if (info.uid !== uid && info.uid !== 0) return { path: current, why: "owner" };
@@ -158,6 +165,50 @@ function exposure(
     current = parent;
     first = false;
   }
+}
+
+/** The most symbolic links followed on the way to a path, as the system's own limit. */
+const MAX_LINKS = 40;
+
+/** The first part of `path` (absolute, from the top down) that is a symbolic link, with what follows it. */
+function firstLink(path: string): { readonly link: string; readonly rest: string[] } | undefined {
+  const root = parse(path).root;
+  const parts = path
+    .slice(root.length)
+    .split(sep)
+    .filter((part) => part !== "");
+  let current = root;
+  for (let i = 0; i < parts.length; i++) {
+    current = join(current, parts[i] ?? "");
+    if (lstatSync(current).isSymbolicLink()) return { link: current, rest: parts.slice(i + 1) };
+  }
+  return undefined;
+}
+
+/**
+ * Why someone else could change what `path` leads to: the place it really
+ * is, every folder above that, and (S-088) every symbolic link on the way
+ * there: a link that belongs to someone else, or sits in a folder someone
+ * else could change, can be pointed somewhere new after this check, however
+ * safe the place it points to today.
+ */
+function exposure(path: string, uid: number): Exposure {
+  let current = resolve(path);
+  for (let followed = 0; ; followed++) {
+    const found = firstLink(current);
+    if (found === undefined) break;
+    if (followed >= MAX_LINKS) {
+      throw Object.assign(new Error("Too many symbolic links."), { code: "ELOOP" });
+    }
+    const info = lstatSync(found.link);
+    // A link's own mode means nothing; whoever owns it can replace it.
+    if (info.uid !== uid && info.uid !== 0) return { path: found.link, why: "owner" };
+    // Nothing above the first link is a link, so its folder is where it says.
+    const holder = exposedAbove(dirname(found.link), uid, false);
+    if (holder !== undefined) return holder;
+    current = resolve(dirname(found.link), readlinkSync(found.link), ...found.rest);
+  }
+  return exposedAbove(current, uid, true);
 }
 
 /**
@@ -177,14 +228,16 @@ export function checkSettingsFolder(
   folder: string,
   platform: NodeJS.Platform,
   uid: number | undefined = currentUid(),
+  /** The check of one path (tests give one that fails as a file system can). */
+  judge: (path: string, uid: number) => Exposure = exposure,
 ): void {
   if (platform === "win32" || uid === undefined || !existsSync(folder)) return;
   const elsewhere = `or set ${DESKTOP_HOME_VARIABLE} to a folder only you can change, and start Oculus again`;
   for (const path of [folder, join(folder, SETTINGS_FILE), join(folder, KEY_FILE)]) {
     if (!existsSync(path)) continue;
-    let problem: ReturnType<typeof exposure>;
+    let problem: Exposure;
     try {
-      problem = exposure(path, uid);
+      problem = judge(path, uid);
     } catch (error) {
       // Gone since the look above: nothing to refuse.
       if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;

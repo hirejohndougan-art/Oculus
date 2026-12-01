@@ -43,6 +43,8 @@ import { type OrganizationId, type RecordId } from "@oculus/core";
 import {
   changeWorkflowState,
   approvalRequired,
+  staffOnlyReviewPending,
+  underUnconfirmedStaffOnly,
   changedAboveSince,
   filesChangedSince,
   hasPendingChange,
@@ -230,6 +232,14 @@ const publishIfFree: Step = async (tx, org, id) => {
   // A change waiting for approval (D-140) stays with its reviewer even after
   // the step is turned off: the pass publishes no record that has one (S-109).
   if (await hasPendingChange(tx, org, id)) return { outcome: "blocked", keep: false };
+  // An imported staff-only unit nobody has confirmed reading (S-096a, D-188):
+  // a person's to publish (the database would refuse it here anyway).
+  if (
+    (await staffOnlyReviewPending(tx, org, id)) ||
+    (await underUnconfirmedStaffOnly(tx, org, id))
+  ) {
+    return { outcome: "blocked", keep: false };
+  }
   const changed = await changeWorkflowState(tx, org, id, "publish", {
     expectedVersion: state.version,
     actor: ACCESS_HOLDS_ACTOR,

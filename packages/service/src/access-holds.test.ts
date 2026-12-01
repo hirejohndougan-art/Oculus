@@ -5,6 +5,7 @@
 // organization's own day), people's own decisions are never undone, a dry
 // run changes nothing, and nothing of an accession reaches the change log.
 // Every person, record and number here is invented.
+import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   newOrganizationId,
@@ -821,6 +822,24 @@ describe("the access-holds pass (T-034f)", () => {
     );
     const made = ok(await service.createAccession(donors(w), input));
     expect((await pass(w)).withdrawn).toBe(1);
+    // Since S-086b2b the withdrawal closes that change (it was proposed
+    // from a version the record no longer has, and could never be applied).
+    expect(ok(await service.readPendingChange(root(w), change.id))).toMatchObject({
+      state: "closed",
+      decisionReason: "record_changed",
+    });
+    // A change that does wait for the withdrawn record, at the version it
+    // has now (as one proposed for a withdrawn record that a published
+    // record depends on waits), written here as the closed one was asked.
+    const waiting = randomUUID();
+    await s.owner.execute(sql`
+      INSERT INTO public.pending_record_changes (organization_id, id, record_id, base_version,
+        request, reason, proposed_by)
+      SELECT p.organization_id, ${waiting}::uuid, p.record_id, r.version, p.request, p.reason,
+        p.proposed_by
+      FROM public.pending_record_changes p
+      JOIN public.records r ON r.organization_id = p.organization_id AND r.id = p.record_id
+      WHERE p.id = ${change.id}::uuid`);
     // The step is turned off and the deed signed: the change still waits.
     ok(await writeApprovalStep(s.owner, w.org, false, w.root));
     ok(
@@ -834,7 +853,7 @@ describe("the access-holds pass (T-034f)", () => {
     expect(await pass(w)).toMatchObject({ published: 0, blocked: 1, failed: 0 });
     expect(await stateOf(w, w.vase.id)).toBe("withdrawn");
     // Taken back by its proposer: nothing waits, and the pass publishes it.
-    ok(await service.withdrawRecordChange(root(w), change.id));
+    ok(await service.withdrawRecordChange(root(w), waiting));
     expect(await pass(w)).toMatchObject({ published: 1, blocked: 0, failed: 0 });
     expect(await stateOf(w, w.vase.id)).toBe("published");
   });

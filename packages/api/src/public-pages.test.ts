@@ -5,9 +5,45 @@
 // Every name is invented.
 import { describe, expect, it } from "vitest";
 import { contrastReport, THEME_COLOR_ROLES, THEME_CONTRAST_PAIRS } from "@oculus/core";
+import { contrastReport, starterTheme, THEME_COLOR_ROLES } from "@oculus/core";
 import type { PublicSiteLook } from "@oculus/db";
 import { html } from "./pages.js";
-import { DEFAULT_LOOK, itemPage, layout, lookOf, notFoundPage, siteCss } from "./public-pages.js";
+import { FONT_FILE_NAMES } from "./public-fonts.js";
+import {
+  DEFAULT_LOOK,
+  itemPage,
+  layout,
+  eventTime,
+  newsAddressOf,
+  newsDay,
+  lookOf,
+  notFoundPage,
+  siteCss,
+  type Look,
+} from "./public-pages.js";
+
+/** A plain, high-contrast palette (the default look before T-081c). */
+const BASE_COLORS = {
+  page: "#ffffff",
+  surface: "#f6f6f4",
+  text: "#1b1b1b",
+  heading: "#111111",
+  muted: "#555555",
+  accent: "#1f4e79",
+  onAccent: "#ffffff",
+  highlight: "#8a3b00",
+  link: "#1f4e79",
+  border: "#c8c8c4",
+  inputBorder: "#6b6b6b",
+  inputBackground: "#ffffff",
+  headerBackground: "#1f2a36",
+  headerText: "#ffffff",
+  headerTitle: "#ffffff",
+  footerBackground: "#eeeeea",
+  footerText: "#1b1b1b",
+  placeholderBackground: "#e4e4df",
+  placeholderText: "#333333",
+};
 
 const theme = {
   format: "oculus-theme",
@@ -16,7 +52,7 @@ const theme = {
   name: "Invented Harbour",
   version: "1.0.0",
   license: "MIT",
-  colors: { ...DEFAULT_LOOK.colors, accent: "#003a70", link: "#003a70" },
+  colors: { ...BASE_COLORS, accent: "#003a70", link: "#003a70" },
   fonts: { heading: "roboto", body: "open-sans", mono: "system-mono" },
   text: { baseSize: 17, headingWeight: 600, headingCase: "uppercase", navigationCase: "none" },
   shape: { corner: 6, borderWidth: 2, shadow: "soft", spacing: "roomy" },
@@ -42,8 +78,51 @@ const stored = (extra: Partial<PublicSiteLook> = {}): PublicSiteLook => ({
   ...extra,
 });
 
+describe("the dated notice (T-088b, D-168)", () => {
+  const withNotice = stored({
+    headerFooter: {
+      header: { blocks: [] },
+      footer: { blocks: [] },
+      notice: {
+        text: "Closed <early>",
+        startsAt: "2026-12-24T06:00:00.000Z",
+        endsAt: "2026-12-25T06:00:00.000Z",
+      },
+    },
+  });
+  const start = Date.parse("2026-12-24T06:00:00.000Z");
+  const end = Date.parse("2026-12-25T06:00:00.000Z");
+
+  it("is in the look only while it runs, by the clock given", () => {
+    expect(lookOf(withNotice, false, start - 1).notice).toBeUndefined();
+    expect(lookOf(withNotice, false, start).notice).toBe("Closed <early>");
+    expect(lookOf(withNotice, false, end - 1).notice).toBe("Closed <early>");
+    expect(lookOf(withNotice, false, end).notice).toBeUndefined();
+  });
+
+  it("is drawn as text above the banner, and not at all when there is none", () => {
+    const page = String(
+      layout(lookOf(withNotice, false, start), { title: "Home", main: html`<p>Hi</p>` }),
+    );
+    expect(page).toContain("<p>Closed &lt;early&gt;</p>");
+    expect(page.indexOf("site-notice")).toBeLessThan(page.indexOf('role="banner"'));
+    const none = String(layout(lookOf(stored(), false, start), { title: "Home", main: html`` }));
+    expect(none).not.toContain("site-notice");
+  });
+
+  it("is never drawn from a stored document core refuses", () => {
+    const bad = stored({
+      headerFooter: {
+        notice: { text: "Closed", startsAt: "2026-12-24T06:00Z", endsAt: "soon" },
+      },
+    });
+    expect(lookOf(bad, false, start).notice).toBeUndefined();
+  });
+});
+
 describe("the look", () => {
-  it("defaults to a look that passes the contrast check", () => {
+  it("defaults to Reading Room, which passes the contrast check (T-081c)", () => {
+    expect(DEFAULT_LOOK.colors).toEqual(starterTheme("reading-room")?.colors);
     expect(contrastReport(DEFAULT_LOOK.colors).problems).toEqual([]);
     expect(Object.keys(DEFAULT_LOOK.colors).sort()).toEqual([...THEME_COLOR_ROLES].sort());
   });
@@ -98,7 +177,12 @@ describe("the stylesheet", () => {
     expect(css).toContain("background:#ffffff");
     expect(css).toContain("html{font-size:17px}");
     expect(css).toContain("text-transform:uppercase");
-    expect(css).not.toMatch(/url\(|@import|expression|javascript/i);
+    expect(css).not.toMatch(/@import|expression|javascript/i);
+    // The only URLs are the bundled fonts' own files on the site (T-081b).
+    for (const match of css.matchAll(/url\(([^)]*)\)/g)) {
+      expect(match[1]).toMatch(/^"\/site\/fonts\/[a-z-]+-latin-(400|600|700)-normal\.woff2"$/);
+      expect(FONT_FILE_NAMES).toContain(match[1]?.slice('"/site/fonts/'.length, -1));
+    }
     // Every colour in it is #rrggbb.
     for (const match of css.matchAll(/#[0-9a-zA-Z]+/g)) {
       if (match[0] !== "#main") expect(match[0]).toMatch(/^#[0-9a-f]{6}$/);
@@ -206,6 +290,25 @@ describe("the stylesheet", () => {
     expect(as("sidebar").header.style).toBe("sidebar");
     // Unreadable with no bar: never drawn, the default look instead.
     expect(as("plain")).toMatchObject({ header: DEFAULT_LOOK.header, colors: DEFAULT_LOOK.colors });
+  it("declares the bundled fonts the look uses, once each, and none for system fonts (T-081b)", () => {
+    const fonts = (heading: string, body: string, mono: string) =>
+      siteCss({ ...lookOf(stored(), false), fonts: { heading, body, mono } } as Look);
+    const css = fonts("lora", "lora", "ibm-plex-mono");
+    expect(css.match(/@font-face\{font-family:"Lora"/g)).toHaveLength(3);
+    expect(css.match(/@font-face\{font-family:"IBM Plex Mono"/g)).toHaveLength(3);
+    expect(css).toContain("font-display:swap");
+    expect(css).toContain("h1,h2,h3{color:");
+    expect(css).toContain('font-family:"Lora", Georgia, "Times New Roman", serif');
+    expect(css).toContain('code,pre{font-family:"IBM Plex Mono", ui-monospace');
+    expect(css).not.toContain("Roboto");
+    const system = fonts("system-serif", "system-sans", "system-mono");
+    expect(system).not.toContain("@font-face");
+    expect(system).not.toContain("url(");
+    // Atkinson Hyperlegible has no 600.
+    const atkinson = fonts("atkinson-hyperlegible", "system-sans", "system-mono");
+    expect(atkinson).toContain("atkinson-hyperlegible-latin-400-normal.woff2");
+    expect(atkinson).toContain("atkinson-hyperlegible-latin-700-normal.woff2");
+    expect(atkinson).not.toContain("atkinson-hyperlegible-latin-600");
   });
 
   it("refuses to write a value that isn't checked", () => {
@@ -313,5 +416,79 @@ describe("the item page (T-080b)", () => {
       false,
     );
     expect(itemPage(look, view).body).toContain('class="item layout-stack"');
+  });
+});
+
+describe("a site's own pages and menus (T-084d3)", () => {
+  it("reads a request's address as pages store theirs, or not at all", async () => {
+    const { addressOf } = await import("./public-pages.js");
+    expect(addressOf("/About/?x=1")).toBe("/about");
+    expect(addressOf("/visit/hours#top")).toBe("/visit/hours");
+    expect(addressOf("/records/abc")).toBeUndefined();
+    expect(addressOf("/")).toBeUndefined();
+    expect(addressOf("/%E0%A4%A")).toBeUndefined();
+    expect(addressOf("/caf%C3%A9")).toBeUndefined();
+    expect(addressOf(undefined)).toBeUndefined();
+  });
+
+  it("draws a link only where it may go", async () => {
+    const { hrefOf } = await import("./public-pages.js");
+    const id = "3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c";
+    expect(hrefOf({ type: "record", recordId: id }, new Set(), {})).toBeUndefined();
+    expect(hrefOf({ type: "record", recordId: id }, new Set([id]), {})).toBe(`/records/${id}`);
+    expect(hrefOf({ type: "page", pageId: id }, new Set(), {})).toBeUndefined();
+    expect(hrefOf({ type: "page", pageId: id }, new Set(), { [id]: "/about" })).toBe("/about");
+    // A stored address that isn't one is never drawn.
+    expect(
+      hrefOf({ type: "page", pageId: id }, new Set(), { [id]: "javascript:x" }),
+    ).toBeUndefined();
+    expect(hrefOf({ type: "page", pageId: "toString" }, new Set(), {})).toBeUndefined();
+  });
+});
+
+describe("news and events addresses (T-088j2)", () => {
+  it("reads the lists, a page of them, a post and an event, and nothing else", () => {
+    const id = "3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c";
+    expect(newsAddressOf("/news")).toEqual({ kind: "news", page: 1 });
+    expect(newsAddressOf("/news/?page=3")).toEqual({ kind: "news", page: 3 });
+    expect(newsAddressOf("/news/reading-room-reopens")).toEqual({
+      kind: "post",
+      slug: "reading-room-reopens",
+    });
+    expect(newsAddressOf("/events")).toEqual({ kind: "events", page: 1 });
+    expect(newsAddressOf(`/events/${id}`)).toEqual({ kind: "event", id });
+    for (const bad of [
+      "/news?page=0",
+      "/news?page=51",
+      "/news?page=1&page=2",
+      "/news?page=two",
+      "/news/a/b",
+      "/news/Upper",
+      "/news/..%2Fadmin",
+      "/news/post?page=2",
+      "/events/not-an-id",
+      "/newsletter",
+      "/about",
+      "/%E0%A4%A",
+    ]) {
+      expect([bad, newsAddressOf(bad)]).toEqual([bad, undefined]);
+    }
+  });
+
+  it("writes a post's day and an event's time in the organization's zone", () => {
+    expect(newsDay("2026-12-01")).toBe("1 December 2026");
+    const event = {
+      title: "A talk",
+      startsAt: "2026-12-10T18:00:00.000Z",
+      endsAt: "2026-12-10T19:30:00.000Z",
+      paragraphs: [],
+    };
+    expect(eventTime(event, "America/Chicago")).toBe(
+      "Thursday 10 December 2026, 12:00 to 13:30 CST",
+    );
+    expect(eventTime(event, "Not/AZone")).toBe("Thursday 10 December 2026, 18:00 to 19:30 UTC");
+    expect(eventTime({ ...event, endsAt: "2026-12-11T18:00:00.000Z" }, "UTC")).toBe(
+      "Thursday 10 December 2026, 18:00 to Friday 11 December 2026, 18:00 UTC",
+    );
   });
 });

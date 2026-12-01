@@ -100,14 +100,23 @@
  * Proposed changes (T-035b2, D-140): while the approval step is on,
  * `POST /api/records/:id/proposals` (the body `PUT /api/records/:id` takes,
  * `If-Match` the version it starts from) proposes an edit of a published
- * record; `GET /api/proposals` lists the waiting ones (without their
- * drafts) and `/api/proposals/:changeId` reads one;
+ * record, and `POST /api/records/:id/versions/:version/restore-proposals`
+ * proposes a restore the same way (S-086b2b; the restore route's body);
+ * `GET /api/proposals` lists the waiting ones (without their
+ * drafts), 50 a page with `next` the `?after=` for the page that follows
+ * (`null` when none does), and `/api/proposals/:changeId` reads one;
  * `POST /api/proposals/:changeId/approve`, `/reject` (`{ "reason" }`
  * optional; the publish permission) and `/withdraw` (the proposer) decide.
+ * A proposal over 4 MiB as stored is `422 proposal_too_large`.
  * A save the step holds is `409 review_required`; a second waiting change
  * `409 already_pending`; a change already decided `409 not_pending`; an
  * approval of a change whose proposer may no longer edit the record
- * `409 proposer_not_permitted` (S-086a).
+ * `409 proposer_not_permitted` (S-086a); an approval of a change whose
+ * record changed since it was proposed `409 version_conflict` (it sends no
+ * `If-Match`, so not 412; S-086b1). Such a change has closed itself by then
+ * (state `closed`, `decisionReason` `record_changed`; S-086b2b), as one
+ * whose record was deleted or whose proposer lost access has: rejecting or
+ * withdrawing a closed change is `409 not_pending`.
  * Files behind the step (S-082, D-181): a file attached to a published
  * asset while the step is on answers `"held": true` and isn't public until
  * approved; `DELETE` of a public file of such an asset answers `202` with
@@ -119,6 +128,12 @@
  * approval step (`{ "required": true }`; system managers, recent sign-in;
  * T-035a): while it is on, only a record ready for review is published.
  * An unknown site is `404 not_found`.
+ *
+ * A site's public access (T-080f4, D-152): `GET`/`PUT
+ * /api/sites/:id/public-access` (`{ access }`: open, password or
+ * restricted; `If-None-Match: *` the first time, then `If-Match: "v<N>"`),
+ * for the site's managers and system managers, every change with the
+ * password entered in the last 10 minutes; any other site is 404.
  *
  * Dublin Core mappings (T-050b, D-096): `GET`/`PUT
  * /api/templates/:key/dublin-core`, a template's stored mapping
@@ -133,7 +148,9 @@
  * upload (at most `MAX_EAD_IMPORT_BYTES`, counted as it streams; its name in
  * `X-Oculus-File-Name`) with `?template=`, `?identifierType=`,
  * `?fillMissing=1` and `?asCopy=1`, in their own rate bucket (`import`).
- * The same file again is `409 already_imported` unless `asCopy=1`.
+ * The same file again is `409 already_imported` unless `asCopy=1`. With a
+ * virus scanner set up the file is scanned before anything is imported
+ * (S-074): `422 infected_file`, `413 too_large_to_scan`, `503 scan_failed`.
  * Nothing of the body is read until the query, the name, a declared length
  * and the person's right to import are checked; a session runs one EAD
  * transfer at a time and the process `MAX_EAD_TRANSFERS` (`429
@@ -141,7 +158,11 @@
  * nothing (`401`).
  * `GET /api/ead-imports/:id/original` downloads the original file, always
  * as an attachment, for those who may edit its top unit; anyone else, and
- * an import that doesn't exist, get the same `404 not_found`.
+ * an import that doesn't exist, get the same `404 not_found`. With a files
+ * store the original is kept there too (S-075) and its virus scan decides,
+ * as any file's: `409 scan_pending`, `409 scan_failed`, `423 quarantined`;
+ * an import the store can't take is `413 payload_too_large`,
+ * `413 quota_exceeded` or `507 disk_full`.
  *
  * Not here: signing in, the second step, password reset and signing out
  * (T-045 adds those routes beside these, with `credentials: true` for the
@@ -165,6 +186,7 @@ import {
   keepSessionInUse,
   LOGO_MAX_BYTES,
   resolveSession,
+  SITE_MEDIA_MAX_BYTES,
   type FullSession,
   type Queryable,
 } from "@oculus/db";
@@ -190,7 +212,9 @@ import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { peopleApiRoutes, type PeopleApiOptions } from "./people-api.js";
 import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
-import { themeApiRoutes } from "./themes-api.js";
+import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import { submissionsApiRoutes } from "./submissions-api.js";
+import { newsApiRoutes } from "./news-api.js";
 import type { PublicSubjects } from "./public-subjects.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 
@@ -258,6 +282,12 @@ export interface StaffApiOptions {
   readonly updates?: UpdateApiOptions;
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
   readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
+  /**
+   * The edit bar (T-087a, D-166): the passes `POST /api/sites/:id/editor-pass`
+   * makes, and the public hosts they open. Without it the route answers
+   * `409 no_public_host`.
+   */
+  readonly editor?: EditorPassOptions;
 }
 
 /** Files streamed at once per session (M-003). */
@@ -654,8 +684,17 @@ export function refused(
         // An EAD import that isn't there or isn't the person's to read (T-059c3).
         (i.code === "unknown_import" && onPath(i, "importId")) ||
         (i.code === "unknown_site" && onPath(i, "siteId")) ||
+        // Another site's submission and a missing one alike (T-088h3a).
+        (i.code === "unknown_submission" && onPath(i, "submissionId")) ||
         // A site with no logo (T-079c): as any missing thing.
         (i.code === "no_logo" && onPath(i, "siteId")) ||
+        // Another site's image and a missing one alike (T-088e1).
+        (i.code === "unknown_media" && onPath(i, "mediaId")) ||
+        // A site with no redirect from that old link (T-088a).
+        (i.code === "unknown_redirect" && onPath(i, "from")) ||
+        // Another site's news post or event and a missing one alike (T-088j1).
+        (i.code === "unknown_post" && onPath(i, "postId")) ||
+        (i.code === "unknown_event" && onPath(i, "eventId")) ||
         // A share offered to a site that doesn't exist (or to its own home
         // site): the same 404 as any other unknown site (S-050).
         (i.code === "unknown_site" && onPath(i, "targetSiteId")) ||
@@ -686,11 +725,15 @@ export function refused(
   // sound but the record's or the proposal's state doesn't allow it, each
   // with its own `error` so a screen can offer the next step (propose
   // instead of save; read the waiting change).
+  // `staff_only_unconfirmed` (S-096a, D-188): publishing an imported
+  // staff-only unit needs `confirmStaffOnlyRead` in the request.
   for (const code of [
     "review_required",
     "already_pending",
     "not_pending",
     "proposer_not_permitted",
+    "staff_only_unconfirmed",
+    "staff_only_above_unconfirmed",
   ]) {
     if (codes.has(code)) {
       reply.status(409);
@@ -810,11 +853,19 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path,
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const expectedVersion = ifMatchVersion(request);
-        const read = optionalBody(request, ["reason"], reply);
+        // `confirmStaffOnlyRead` (S-096a): publish only; the service checks its type.
+        const read = optionalBody(
+          request,
+          move === "publish" ? ["reason", "confirmStaffOnlyRead"] : ["reason"],
+          reply,
+        );
         if ("error" in read) return read;
         const options: WorkflowOptions = {
           expectedVersion,
           ...(read.body.reason === undefined ? {} : { reason: read.body.reason as string }),
+          ...(read.body.confirmStaffOnlyRead === undefined
+            ? {}
+            : { confirmStaffOnlyRead: read.body.confirmStaffOnlyRead as boolean }),
         };
         const result = await service[move](context, recordId(request), options);
         return answer(result, reply, (value) => {
@@ -1160,6 +1211,17 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             reply.status(409);
             return { error: "already_imported", issues: result.issues };
           }
+          // The original's virus scan (S-074): as uploads' own codes.
+          if (!result.ok) {
+            const codes = new Set(result.issues.map((i) => i.code));
+            if (codes.has("infected_file")) throw new Refusal(422, "infected_file");
+            if (codes.has("too_large_to_scan")) throw new Refusal(413, "too_large_to_scan");
+            if (codes.has("scan_failed")) throw new Refusal(503, "scan_failed");
+            // The files store, which keeps the original too (S-075), can't take it.
+            if (codes.has("file_too_large")) throw new Refusal(413, "payload_too_large");
+            if (codes.has("quota_exceeded")) throw new Refusal(413, "quota_exceeded");
+            if (codes.has("disk_full")) throw new Refusal(507, "disk_full");
+          }
           return answer(result, reply, (value) => {
             reply.status(201).header("location", `/api/records/${value.topRecordId}`);
             return value;
@@ -1177,7 +1239,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         // Held whole in memory on its way out, so counted like an upload.
         oneEadTransfer(session, async () => {
           const result = await service.eadImportOriginal(context, request.params.id ?? "");
-          if (!result.ok) return refused(result, reply, log);
+          if (!result.ok) {
+            // Kept in the files store, its scan decides (S-075), as any file's.
+            const fixed = fileRefusal(result);
+            if (fixed !== undefined) throw fixed;
+            return refused(result, reply, log);
+          }
           return fileReply({
             body: result.value.content,
             size: result.value.content.byteLength,
@@ -1688,6 +1755,128 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         }),
       ),
     },
+    // A site's own media (T-088e1, D-171): listed, added (an upload, its
+    // description in `?description=`), described again (If-Match), removed,
+    // and shown. site.settings on that site; another's site or image answers 404.
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/media",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.listSiteMedia(context, request.params.siteId ?? "");
+        return answer(result, reply, (value) => ({ media: value }));
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:siteId/media",
+      upload: { maxBytes: SITE_MEDIA_MAX_BYTES },
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const upload = request.upload;
+        if (upload === undefined) throw new Refusal(400, "bad_body");
+        if (files === undefined) throw new Refusal(503, "files_unavailable");
+        // Its text description (D-027) rides in the query, as the logo's.
+        const description = queryText(request, "description");
+        const siteId = request.params.siteId ?? "";
+        const declared = upload.declaredBytes;
+        if (declared === 0) throw new Refusal(400, "empty_file");
+        const check = await service.mayAddSiteMedia(context, siteId, {
+          ...(declared === undefined ? {} : { declaredBytes: declared }),
+        });
+        if (!check.ok) {
+          const fixed = fileRefusal(check);
+          if (fixed !== undefined) throw fixed;
+          return refused(check, reply, log);
+        }
+        const received = await files.receive(context.organizationId, upload.chunks(), {
+          signal: request.signal,
+          usedBytes: check.value.usedBytes,
+          maxBytes: check.value.maxFileBytes,
+        });
+        if (!received.ok) {
+          switch (received.code) {
+            case "empty_file":
+              throw new Refusal(400, "empty_file");
+            case "quota_exceeded":
+              throw new Refusal(413, "quota_exceeded");
+            case "disk_full":
+              throw new Refusal(507, "disk_full");
+            default:
+              throw new Refusal(413, "payload_too_large");
+          }
+        }
+        const result = await service.addSiteMedia(context, siteId, received.file, { description });
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        reply.status(201);
+        return { media: result.value };
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:siteId/media/:mediaId/description",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["description"], reply);
+        if (extra) return extra;
+        const result = await service.describeSiteMedia(
+          context,
+          request.params.siteId ?? "",
+          request.params.mediaId ?? "",
+          body.description,
+          { expectedVersion },
+        );
+        return answer(result, reply, (value) => ({ media: value }));
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:siteId/media/:mediaId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const result = await service.removeSiteMedia(
+          context,
+          request.params.siteId ?? "",
+          request.params.mediaId ?? "",
+        );
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // An image itself, to show in the admin: inline, a plain image by its sniffed type.
+      method: "GET",
+      path: "/api/sites/:siteId/media/:mediaId/content",
+      handler: signedIn("read", false, async (request, reply, { session, context }) => {
+        const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
+        if (
+          streaming.count(keys[0] ?? "") >= downloadLimits.perSession ||
+          streaming.count(keys[1] ?? "") >= downloadLimits.perUser
+        ) {
+          throw new Refusal(429, "too_many_downloads");
+        }
+        const result = await service.siteMediaContent(
+          context,
+          request.params.siteId ?? "",
+          request.params.mediaId ?? "",
+        );
+        if (!result.ok) {
+          const fixed = fileRefusal(result);
+          if (fixed !== undefined) throw fixed;
+          return refused(result, reply, log);
+        }
+        const { media, open } = result.value;
+        return fileReply({
+          body: streaming.wrap(keys, open),
+          size: media.size,
+          mediaType: media.mediaType,
+          fileName: `image.${media.mediaType === "image/jpeg" ? "jpg" : media.mediaType.slice(6)}`,
+          disposition: "inline",
+        });
+      }),
+    },
     {
       // Remove one file from an accession (T-066a): donors.edit. Its copy
       // stays until the purge (S-052).
@@ -1806,6 +1995,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             state: value.state,
             can: value.can,
             inherited: value.inherited,
+            // An imported staff-only unit not yet confirmed, or a unit under one (S-096b).
+            ...(value.staffOnlyImport === undefined
+              ? {}
+              : { staffOnlyImport: value.staffOnlyImport }),
           };
         });
       }),
@@ -1907,15 +2100,22 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
-      // The waiting changes of records the person may edit or publish, oldest first.
+      // The waiting changes of records the person may edit or publish, oldest
+      // first, a page at a time: `?after=` the `next` of the page before
+      // (`null` when nothing follows; S-086 item 2).
       method: "GET",
       path: "/api/proposals",
-      handler: signedIn("read", false, async (_request, reply, { context }) => {
-        const result = await service.listPendingChanges(context);
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const after = queryText(request, "after");
+        const result = await service.listPendingChanges(
+          context,
+          after === undefined ? {} : { after },
+        );
         // Without each change's request (a whole draft of the record, up to
         // the body limit each): `GET /api/proposals/:changeId` has it.
         return answer(result, reply, (value) => ({
-          changes: value.map((change) => ({
+          next: value.next,
+          changes: value.changes.map((change) => ({
             id: change.id,
             recordId: change.recordId,
             recordTitle: change.recordTitle,
@@ -1953,6 +2153,17 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const options = reason === undefined ? {} : { reason: reason as string };
         if (move === "approve") {
           const result = await service.approveRecordChange(context, id, options);
+          // The record changed since the change was proposed: a conflict with
+          // the proposal's state, not a failed precondition of this request,
+          // which sends no `If-Match` (S-086b1; RFC 9110 15.5.10, 15.5.13).
+          if (!result.ok && result.issues.some((i) => i.code === "version_conflict")) {
+            reply.status(409);
+            return {
+              error: "version_conflict",
+              issues: result.issues,
+              ...(result.conflict === undefined ? {} : { conflict: result.conflict }),
+            };
+          }
           return answer(result, reply, (value) => {
             reply.header("etag", `"v${String(value.saved.version)}"`);
             return {
@@ -2158,6 +2369,33 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // A restore of a record the approval step holds, proposed for review
+      // (S-086b2b, D-140): the same request as the restore itself.
+      method: "POST",
+      path: "/api/records/:id/versions/:version/restore-proposals",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const read = optionalBody(request, ["reason", "confirmMadePublic"], reply);
+        if ("error" in read) return read;
+        const result = await service.proposeRecordRestore(
+          context,
+          recordId(request),
+          versionNumber(request.params.version),
+          {
+            expectedVersion,
+            ...(read.body.reason === undefined ? {} : { reason: read.body.reason }),
+            ...(read.body.confirmMadePublic === undefined
+              ? {}
+              : { confirmMadePublic: read.body.confirmMadePublic }),
+          } as never,
+        );
+        return answer(result, reply, (value) => {
+          reply.status(201).header("location", `/api/proposals/${value.id}`);
+          return { change: value };
+        });
+      }),
+    },
+    {
       method: "GET",
       path: "/api/review-queue",
       handler: signedIn("read", false, async (request, reply, { context }) => {
@@ -2186,7 +2424,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Clean up removed files (S-052): only where files are stored.
     ...(files === undefined ? [] : filesPurgeApiRoutes({ service, log, signedIn })),
     // Themes and each site's theme settings (T-079b, D-135).
-    ...themeApiRoutes({ service, log, signedIn }),
+    ...themeApiRoutes({
+      service,
+      log,
+      signedIn,
+      ...(options.editor === undefined ? {} : { editor: options.editor }),
+    }),
+    // A site's Public submissions (T-088h3a, D-173): staff-only.
+    ...submissionsApiRoutes({ service, log, signedIn }),
+    ...newsApiRoutes({ service, log, signedIn }),
     {
       method: "GET",
       path: "/api/templates",
@@ -2476,6 +2722,47 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           siteId: request.params.id ?? "",
         });
         return answer(result, reply, (site) => ({ site }));
+      }),
+    },
+    // A site's public access (T-080f4, D-152): open, password or restricted,
+    // for the site's managers and system managers (the service decides; any
+    // other site answers as missing). A change needs a recent sign-in and
+    // starts from the version read (If-None-Match: * when never set).
+    {
+      method: "GET",
+      path: "/api/sites/:id/public-access",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readSitePublicAccess(context, request.params.id ?? "");
+        return answer(result, reply, (value) => {
+          if (value.version > 0) reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/public-access",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["access"], reply);
+        if (extra) return extra;
+        // Whoever may change it, site managers included, must have entered
+        // their password in the last 10 minutes (D-152); anyone else gets
+        // the missing site's 404 first, never a prompt to sign in again.
+        const may = await service.readSitePublicAccess(context, request.params.id ?? "");
+        if (!may.ok) return answer(may, reply, () => ({}));
+        if (!session.recentlyAuthenticated) throw new Refusal(403, "reauthentication_required");
+        const result = await service.setSitePublicAccess(
+          context,
+          request.params.id ?? "",
+          body.access,
+          { expectedVersion: precondition === "new" ? 0 : Number(precondition.tag) },
+        );
+        return answer(result, reply, (value) => {
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
       }),
     },
     // The public Subjects counts' staff view (S-038, D-106): when they were

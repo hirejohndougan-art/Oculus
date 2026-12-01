@@ -14,11 +14,11 @@ import {
   MAX_XML_ELEMENTS,
   parseXml,
   readEad,
-  writeEad,
   type EadUnit,
   type FindingAid,
   type Validated,
 } from "./index.js";
+import { writeEad } from "./ead.schema.fixtures.js";
 
 function codes(result: Validated<unknown>): string[] {
   return result.ok ? [] : result.issues.map((i) => i.code);

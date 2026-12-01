@@ -26,26 +26,66 @@
  * adjustment core refuses answers `unreadable_theme`, never used as it is.
  */
 import {
+  checkDesignAccessibility,
   contrastReport,
+  applicableFieldDisplay,
   effectiveTheme,
+  EMPTY_FIELD_DISPLAY,
+  EMPTY_MENUS,
+  EMPTY_HEADER_FOOTER,
+  EMPTY_PAGES,
+  fieldDisplayIssues,
+  headerFooterLinks,
   isSiteId,
   issue,
+  menuPageIds,
+  menuRecordIds,
+  pageMediaIds,
+  pageRecordIds,
   permits,
+  RIGHTS_FIELD_KEY,
+  validateSiteFieldDisplay,
+  validateSiteHeaderFooter,
+  validateSiteMenus,
+  validateSitePages,
   grantPermissions,
   validateTheme,
   validateThemeAdjustments,
   type Access,
   type ContrastFinding,
   type EffectiveTheme,
+  type Issue,
   type OrganizationId,
+  type SiteFieldDisplay,
   type SiteId,
+  type SiteHeaderFooter,
+  type SiteMenus,
+  type SitePageBlock,
+  type SitePages,
   type Theme,
   type ThemeAdjustments,
   type UserId,
+  type Validated,
 } from "@oculus/core";
 import {
+  deleteDesignDrafts,
+  insertDesignPublication,
+  listTemplates,
   listThemes,
+  readSiteFieldDisplay as readStoredFieldDisplay,
+  mediaNotOnSite,
+  readDesignDrafts,
+  readSiteMenus as readStoredMenus,
+  readSitePages as readStoredPages,
+  readSiteHeaderFooter as readStoredHeaderFooter,
+  readSiteLogo,
   readSiteTheme,
+  recordsNotInOrganization,
+  writeSiteMenus,
+  writeSitePages,
+  writeSiteHeaderFooter,
+  writeSiteFieldDisplay,
+  writeDesignDraft,
   readTheme,
   siteOfOrganization,
   sitesUsingTheme,
@@ -111,6 +151,227 @@ export interface ThemeOperations {
     settings: unknown,
     options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<SiteThemeView>>;
+  /**
+   * The site's design drafts (T-084b, D-149): today the theme settings'
+   * draft (`null` when there is none), with what it draws with. For the
+   * site's managers, as `readSiteTheme`.
+   */
+  readSiteDesignDraft(context: unknown, siteId: unknown): Promise<ServiceResult<SiteDesignDraft>>;
+  /**
+   * Saves the site's theme settings as a draft, checked as `saveSiteTheme`
+   * checks them (the contrast check included); the live settings don't
+   * change until it is published. `expectedVersion` is the draft's own (0
+   * for a new draft, which starts from the live settings' version).
+   */
+  saveSiteThemeDraft(
+    context: unknown,
+    siteId: unknown,
+    settings: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<ThemeDraftView>>;
+  /**
+   * Publishes every draft of the site's design: each part is checked again
+   * and copied into its live table, and the drafts go, in one transaction,
+   * logged. Refused (`published_changed`) when a part's live settings were
+   * changed since its draft started; `nothing_to_publish` without drafts.
+   *
+   * The accessibility check (T-083, D-027, D-162) runs on the whole design
+   * as it would be live, inside the same transaction: a serious finding
+   * refuses the publish (its own code, e.g. `image_description_unhelpful`);
+   * minor ones refuse it with one `needs_confirmation` issue each (path
+   * `["confirm", code, key]`) until `options.confirm` lists exactly those
+   * `{ code, key }` pairs, so a warning the editor never saw is never
+   * published past.
+   */
+  publishSiteDesign(
+    context: unknown,
+    siteId: unknown,
+    options?: { readonly confirm?: unknown },
+  ): Promise<ServiceResult<{ readonly published: readonly string[] }>>;
+  /**
+   * The site's live menus (T-084c, D-159): `{ main: [], footer: [] }` and
+   * version 0 before any were published. For the site's managers.
+   */
+  readSiteMenus(context: unknown, siteId: unknown): Promise<ServiceResult<SiteMenusView>>;
+  /**
+   * Saves the site's menus as a draft (T-084c), checked whole by core's
+   * `validateSiteMenus`; every record linked to must be the
+   * organization's. Published with the rest of the design.
+   * `expectedVersion` is the draft's own (0 for a new draft).
+   */
+  saveSiteMenusDraft(
+    context: unknown,
+    siteId: unknown,
+    menus: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<MenusDraftView>>;
+  /**
+   * The site's live pages (T-084d1, D-161): `{ pages: [] }` and version 0
+   * before any were published. For the site's managers.
+   */
+  readSitePages(context: unknown, siteId: unknown): Promise<ServiceResult<SitePagesView>>;
+  /**
+   * Saves all the site's pages as a draft (T-084d1), checked whole by
+   * core's `validateSitePages`; every record an image or link uses must be
+   * the organization's. Published with the rest of the design.
+   * `expectedVersion` is the draft's own (0 for a new draft).
+   */
+  saveSitePagesDraft(
+    context: unknown,
+    siteId: unknown,
+    pages: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<PagesDraftView>>;
+  /**
+   * The site's live header and footer (T-084f1, D-161): empty and version 0
+   * before any were published. For the site's managers.
+   */
+  readSiteHeaderFooter(
+    context: unknown,
+    siteId: unknown,
+  ): Promise<ServiceResult<SiteHeaderFooterView>>;
+  /**
+   * Saves the site's header and footer as a draft (T-084f1), checked whole
+   * by core's `validateSiteHeaderFooter`; every record linked to must be the
+   * organization's and every page linked to one of the site's (the pages'
+   * draft, or the live pages). `expectedVersion` is the draft's own.
+   */
+  saveSiteHeaderFooterDraft(
+    context: unknown,
+    siteId: unknown,
+    document: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<HeaderFooterDraftView>>;
+  /**
+   * The fields the site's public pages leave out (T-082a, D-164, D-026),
+   * live: the document (nothing hidden and version 0 before any was
+   * published), and the organization's templates with their public fields,
+   * each saying whether it may be hidden (every public field but `rights`).
+   * Staff fields are never listed. For the site's managers.
+   */
+  readSiteFieldDisplay(
+    context: unknown,
+    siteId: unknown,
+  ): Promise<ServiceResult<SiteFieldDisplayView>>;
+  /**
+   * Saves the fields the site hides as a draft (the `page_templates` part,
+   * D-149), checked whole by core: only public fields of the
+   * organization's own templates, never `rights`. Published with the rest
+   * of the design. `expectedVersion` is the draft's own (0 for a new one).
+   */
+  saveSiteFieldDisplayDraft(
+    context: unknown,
+    siteId: unknown,
+    document: unknown,
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<FieldDisplayDraftView>>;
+  /** Throws the site's design drafts away (logged); `discarded` lists the parts, maybe none. */
+  discardSiteDesignDraft(
+    context: unknown,
+    siteId: unknown,
+  ): Promise<ServiceResult<{ readonly discarded: readonly string[] }>>;
+}
+
+/** A draft of the site's theme settings (T-084b). */
+export interface ThemeDraftView {
+  /** What the draft would show, as `readSiteTheme` gives the live settings (version: the draft's). */
+  readonly settings: SiteThemeView;
+  /** The live settings' version it started from (0: none yet). */
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
+/** A site's menus and their version (T-084c). */
+export interface SiteMenusView {
+  readonly menus: SiteMenus;
+  /** The live menus' version (0: none yet), or the draft's own. */
+  readonly version: number;
+}
+
+/** A draft of the site's menus (T-084c). */
+export interface MenusDraftView {
+  readonly menus: SiteMenus;
+  /** Pass it as `expectedVersion` when saving the draft again. */
+  readonly version: number;
+  /** The live menus' version it started from (0: none yet). */
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
+/** A site's own pages and their version (T-084d1). */
+export interface SitePagesView {
+  readonly pages: SitePages;
+  /** The live pages' version (0: none yet). */
+  readonly version: number;
+}
+
+/** A draft of the site's pages (T-084d1). */
+export interface PagesDraftView {
+  readonly pages: SitePages;
+  /** Pass it as `expectedVersion` when saving the draft again. */
+  readonly version: number;
+  /** The live pages' version it started from (0: none yet). */
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
+/** A site's header and footer and their version (T-084f1). */
+export interface SiteHeaderFooterView {
+  readonly headerFooter: SiteHeaderFooter;
+  /** The live version (0: none yet). */
+  readonly version: number;
+}
+
+/** A draft of the site's header and footer (T-084f1). */
+export interface HeaderFooterDraftView {
+  readonly headerFooter: SiteHeaderFooter;
+  readonly version: number;
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
+/** A public field of a template, as the field toggles list it (T-082a). */
+export interface FieldDisplayField {
+  readonly key: string;
+  readonly label: string;
+  /** False for `rights`, which always shows. */
+  readonly hideable: boolean;
+}
+
+/** One of the organization's templates, with its public fields only (T-082a). */
+export interface FieldDisplayTemplate {
+  readonly key: string;
+  readonly label: string;
+  readonly fields: readonly FieldDisplayField[];
+}
+
+/** The fields a site hides, their version, and what may be hidden (T-082a). */
+export interface SiteFieldDisplayView {
+  readonly display: SiteFieldDisplay;
+  /** The live version (0: none yet). */
+  readonly version: number;
+  /** The organization's templates, by key, with their public fields in template order. */
+  readonly templates: readonly FieldDisplayTemplate[];
+}
+
+/** A draft of the fields a site hides (T-082a; the `page_templates` part). */
+export interface FieldDisplayDraftView {
+  readonly display: SiteFieldDisplay;
+  /** Pass it as `expectedVersion` when saving the draft again. */
+  readonly version: number;
+  /** The live version it started from (0: none yet). */
+  readonly basedOn: number;
+  readonly changedAt: string;
+}
+
+/** The site's design drafts (T-084b): the parts with a draft. */
+export interface SiteDesignDraft {
+  readonly theme: ThemeDraftView | null;
+  readonly menus: MenusDraftView | null;
+  readonly pages: PagesDraftView | null;
+  readonly headerFooter: HeaderFooterDraftView | null;
+  /** The field toggles (T-082a): the `page_templates` part. */
+  readonly fieldDisplay: FieldDisplayDraftView | null;
 }
 
 type Refusal = ServiceRefusal;
@@ -129,6 +390,30 @@ const UNREADABLE = (): Refusal =>
     ["theme"],
     "unreadable_theme",
     "The stored theme or the site's adjustments can't be read now. Install the theme again or save the site's settings again.",
+  );
+const UNREADABLE_MENUS = (): Refusal =>
+  refusal(
+    ["menus"],
+    "unreadable_menus",
+    "The site's stored menus can't be read now. Save the menus again.",
+  );
+const UNREADABLE_PAGES = (): Refusal =>
+  refusal(
+    ["pages"],
+    "unreadable_pages",
+    "The site's stored pages can't be read now. Save the pages again.",
+  );
+const UNREADABLE_HEADER_FOOTER = (): Refusal =>
+  refusal(
+    ["headerFooter"],
+    "unreadable_header_footer",
+    "The site's stored header and footer can't be read now. Save them again.",
+  );
+const UNREADABLE_FIELD_DISPLAY = (): Refusal =>
+  refusal(
+    ["display"],
+    "unreadable_field_display",
+    "The fields this site hides can't be read now. Save them again.",
   );
 const BAD_NUMBER = (name: string): Refusal =>
   refusal(
@@ -152,6 +437,71 @@ function lowContrast(problems: readonly ContrastFinding[], path: (string | numbe
         `"${p.foreground}" on "${p.background}" has a contrast of ${p.ratio.toFixed(2)}:1; it needs at least ${String(p.minimum)}:1 to be readable (WCAG 2.2 AA).`,
       ),
     ),
+  };
+}
+
+/** `options.confirm` (T-083): the warnings the editor saw, as `{ code, key }`. */
+function readConfirm(options: unknown): ServiceResult<ReadonlySet<string>> {
+  const bad = refusal(
+    ["options", "confirm"],
+    "invalid_option",
+    "confirm lists the warnings you saw, each as { code, key }.",
+  );
+  if (options !== undefined && (typeof options !== "object" || options === null)) return bad;
+  const list = own(options, "confirm");
+  if (list === undefined) return { ok: true, value: new Set() };
+  if (!Array.isArray(list) || list.length > MAX_CONFIRMED) return bad;
+  const out = new Set<string>();
+  for (const item of list as readonly unknown[]) {
+    if (!hasOnly(item, ["code", "key"])) return bad;
+    const code = own(item, "code");
+    const key = own(item, "key");
+    if (typeof code !== "string" || typeof key !== "string") return bad;
+    if (code.length > 100 || key.length > 300) return bad;
+    out.add(`${code}\u0000${key}`);
+  }
+  return { ok: true, value: out };
+}
+
+/** More warnings than a design can have (every block and link of every page, with room). */
+const MAX_CONFIRMED = 10_000;
+
+/**
+ * The accessibility check on the design as it is now live inside the
+ * publishing transaction (T-083, D-162): serious findings refuse; minor
+ * ones refuse until `confirmed` names exactly those.
+ */
+async function checkLiveAccessibility(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  menus: Validated<SiteMenus> | undefined,
+  hf: Validated<SiteHeaderFooter> | undefined,
+  confirmed: ReadonlySet<string>,
+): Promise<ServiceResult<null>> {
+  if (menus?.ok === false) return UNREADABLE_MENUS();
+  if (hf?.ok === false) return UNREADABLE_HEADER_FOOTER();
+  const storedPages = await readStoredPages(tx, organizationId, siteId);
+  const pages = storedPages.version > 0 ? validateSitePages(storedPages.pages) : undefined;
+  if (pages?.ok === false) return UNREADABLE_PAGES();
+  const logo = await readSiteLogo(tx, organizationId, siteId);
+  const findings = checkDesignAccessibility({
+    menus: menus?.value ?? EMPTY_MENUS,
+    pages: pages?.value ?? EMPTY_PAGES,
+    headerFooter: hf?.value ?? EMPTY_HEADER_FOOTER,
+    ...(logo === undefined ? {} : { logoDescription: logo.description }),
+  });
+  const serious = findings.filter((f) => f.severity === "serious");
+  if (serious.length > 0) {
+    return { ok: false, issues: serious.map((f) => issue([...f.path], f.code, f.message)) };
+  }
+  const keys = new Set(findings.map((f) => `${f.code}\u0000${f.key}`));
+  if (keys.size === confirmed.size && [...keys].every((k) => confirmed.has(k))) {
+    return { ok: true, value: null };
+  }
+  return {
+    ok: false,
+    issues: findings.map((f) => issue(["confirm", f.code, f.key], "needs_confirmation", f.message)),
   };
 }
 
@@ -184,6 +534,320 @@ export function themeOperations(run: Runner): ThemeOperations {
     // One the person can't manage answers like a missing one.
     if (!permits(access, "site.settings", { on: "site", siteId })) return UNKNOWN_SITE();
     return { ok: true, siteId };
+  }
+
+  /**
+   * A site's `{ themeKey, adjustments }` (untrusted, or a stored draft)
+   * checked as `saveSiteTheme` checks them, under the theme row's shared
+   * lock when `lock`: the theme, the adjustments, the view (version 0) and
+   * the contrast problems (empty when it passes).
+   */
+  async function checkSettings(
+    tx: Queryable,
+    settings: unknown,
+    lock: boolean,
+  ): Promise<
+    | {
+        ok: true;
+        theme: Theme;
+        adjustments: ThemeAdjustments;
+        view: SiteThemeView;
+        problems: readonly ContrastFinding[];
+      }
+    | { ok: false; refusal: Refusal }
+  > {
+    if (!hasOnly(settings, ["themeKey", "adjustments"])) {
+      return {
+        ok: false,
+        refusal: refusal(
+          ["settings"],
+          "invalid_request",
+          "A site's theme settings are { themeKey, adjustments }.",
+        ),
+      };
+    }
+    const themeKey = own(settings, "themeKey");
+    if (typeof themeKey !== "string") return { ok: false, refusal: UNKNOWN_THEME() };
+    const adjustments = validateThemeAdjustments(own(settings, "adjustments") ?? {});
+    if (!adjustments.ok) {
+      return {
+        ok: false,
+        refusal: {
+          ok: false,
+          issues: adjustments.issues.map((i) =>
+            issue(["adjustments", ...i.path], i.code, i.message),
+          ),
+        },
+      };
+    }
+    const row = await readTheme(tx, themeKey, lock ? { lock: "share" } : {});
+    if (row === undefined) return { ok: false, refusal: UNKNOWN_THEME() };
+    const theme = checked(row.theme);
+    if (theme === undefined) return { ok: false, refusal: UNREADABLE() };
+    const result = view(theme, adjustments.value, 0);
+    if (result.ok) {
+      return { ok: true, theme, adjustments: adjustments.value, view: result.value, problems: [] };
+    }
+    const effective = effectiveTheme(theme, adjustments.value);
+    return {
+      ok: true,
+      theme,
+      adjustments: adjustments.value,
+      view: Object.freeze({
+        themeKey: theme.key,
+        adjustments: adjustments.value,
+        version: 0,
+        effective,
+        warnings: Object.freeze([]),
+      }),
+      problems: result.problems,
+    };
+  }
+
+  /**
+   * Menus (untrusted, or a stored draft) checked by core, every record
+   * linked to the organization's (one that isn't answers like a missing
+   * one, never named as another's).
+   */
+  async function checkMenus(
+    tx: Queryable,
+    org: OrganizationId,
+    menus: unknown,
+  ): Promise<{ ok: true; menus: SiteMenus } | Refusal> {
+    const result = validateSiteMenus(menus);
+    if (!result.ok) {
+      return {
+        ok: false,
+        issues: result.issues.map((i) => issue(["menus", ...i.path], i.code, i.message)),
+      };
+    }
+    const missing = new Set(await recordsNotInOrganization(tx, org, menuRecordIds(result.value)));
+    if (missing.size > 0) {
+      const issues: Issue[] = [];
+      for (const name of ["main", "footer"] as const) {
+        result.value[name].forEach((item, index) => {
+          if (item.link.type === "record" && missing.has(item.link.recordId)) {
+            issues.push(
+              issue(
+                ["menus", name, index, "link", "recordId"],
+                "unknown_record",
+                "There is no such record here.",
+              ),
+            );
+          }
+        });
+      }
+      return { ok: false, issues };
+    }
+    return { ok: true, menus: result.value };
+  }
+
+  /**
+   * Pages (untrusted, or a stored draft) checked by core, every record an
+   * image or link uses the organization's (one that isn't answers like a
+   * missing one).
+   */
+  async function checkPages(
+    tx: Queryable,
+    org: OrganizationId,
+    site: SiteId,
+    pages: unknown,
+  ): Promise<{ ok: true; pages: SitePages } | Refusal> {
+    const result = validateSitePages(pages);
+    if (!result.ok) {
+      return {
+        ok: false,
+        issues: result.issues.map((i) => issue(["pages", ...i.path], i.code, i.message)),
+      };
+    }
+    const missing = new Set(await recordsNotInOrganization(tx, org, pageRecordIds(result.value)));
+    if (missing.size > 0) {
+      const issues: Issue[] = [];
+      // Pages, and the global blocks they place (T-088f1, D-172).
+      const lists: [string, number, readonly SitePageBlock[]][] = [
+        ...result.value.pages.map((page, p): [string, number, readonly SitePageBlock[]] => [
+          "pages",
+          p,
+          page.blocks,
+        ]),
+        ...(result.value.globals ?? []).map(
+          (global, g): [string, number, readonly SitePageBlock[]] => ["globals", g, global.blocks],
+        ),
+      ];
+      for (const [list, p, blocks] of lists) {
+        blocks.forEach((block, b) => {
+          const at = ["pages", list, p, "blocks", b];
+          if (
+            (block.type === "image" ||
+              block.type === "featured" ||
+              block.type === "items" ||
+              block.type === "tree" ||
+              block.type === "postcard") &&
+            missing.has(block.recordId)
+          ) {
+            issues.push(
+              issue([...at, "recordId"], "unknown_record", "There is no such record here."),
+            );
+          }
+          if (block.type === "map") {
+            block.places.forEach((place, i) => {
+              if (missing.has(place.recordId)) {
+                issues.push(
+                  issue(
+                    [...at, "places", i, "recordId"],
+                    "unknown_record",
+                    "There is no such record here.",
+                  ),
+                );
+              }
+            });
+          }
+          if (block.type === "filmstrip") {
+            block.frames.forEach((frame, i) => {
+              if (missing.has(frame.recordId)) {
+                issues.push(
+                  issue(
+                    [...at, "frames", i, "recordId"],
+                    "unknown_record",
+                    "There is no such record here.",
+                  ),
+                );
+              }
+            });
+          }
+          if (block.type === "links") {
+            block.items.forEach((item, i) => {
+              if (item.link.type === "record" && missing.has(item.link.recordId)) {
+                issues.push(
+                  issue(
+                    [...at, "items", i, "link", "recordId"],
+                    "unknown_record",
+                    "There is no such record here.",
+                  ),
+                );
+              }
+            });
+          }
+        });
+      }
+      return { ok: false, issues };
+    }
+    // Site media (T-088e2, D-171): only this site's own images; another
+    // site's answers as a missing one.
+    const notHere = new Set(await mediaNotOnSite(tx, org, site, pageMediaIds(result.value)));
+    if (notHere.size > 0) {
+      const issues: Issue[] = [];
+      result.value.pages.forEach((page, p) => {
+        page.blocks.forEach((block, b) => {
+          if (block.type === "media" && notHere.has(block.mediaId)) {
+            issues.push(
+              issue(
+                ["pages", "pages", p, "blocks", b, "mediaId"],
+                "unknown_media",
+                "This site has no such image. Add it under Media first.",
+              ),
+            );
+          }
+        });
+      });
+      return { ok: false, issues };
+    }
+    return { ok: true, pages: result.value };
+  }
+
+  /**
+   * The IDs of the site's pages: the live ones, or (`draft`) the pages'
+   * draft where there is one. Stored pages core refuses count as none.
+   */
+  async function sitePageIds(
+    tx: Queryable,
+    org: OrganizationId,
+    siteId: SiteId,
+    draft: boolean,
+  ): Promise<ReadonlySet<string>> {
+    let document: unknown;
+    if (draft) {
+      const drafts = await readDesignDrafts(tx, org, siteId);
+      document = drafts.find((d) => d.part === "pages")?.document;
+    }
+    if (document === undefined) {
+      const live = await readStoredPages(tx, org, siteId);
+      if (live.version === 0) return new Set();
+      document = live.pages;
+    }
+    const pages = validateSitePages(document);
+    return new Set(pages.ok ? pages.value.pages.map((p) => p.id) : []);
+  }
+
+  /** `unknown_page` for every menu link to a page not in `pageIds`. */
+  function menuLinksToMissing(menus: SiteMenus, pageIds: ReadonlySet<string>): Issue[] {
+    const issues: Issue[] = [];
+    for (const name of ["main", "footer"] as const) {
+      menus[name].forEach((item, index) => {
+        if (item.link.type === "page" && !pageIds.has(item.link.pageId)) {
+          issues.push(
+            issue(
+              ["menus", name, index, "link", "pageId"],
+              "unknown_page",
+              "This site has no such page (or it is being taken off in the draft).",
+            ),
+          );
+        }
+      });
+    }
+    return issues;
+  }
+
+  /**
+   * A header and footer (untrusted, or a stored draft) checked by core,
+   * every record linked to the organization's.
+   */
+  async function checkHeaderFooter(
+    tx: Queryable,
+    org: OrganizationId,
+    document: unknown,
+  ): Promise<{ ok: true; headerFooter: SiteHeaderFooter } | Refusal> {
+    const result = validateSiteHeaderFooter(document);
+    if (!result.ok) {
+      return {
+        ok: false,
+        issues: result.issues.map((i) => issue(["headerFooter", ...i.path], i.code, i.message)),
+      };
+    }
+    const links = headerFooterLinks(result.value);
+    const ids = links.flatMap((l) => (l.link.type === "record" ? [l.link.recordId] : []));
+    const missing = new Set(await recordsNotInOrganization(tx, org, [...new Set(ids)]));
+    const issues = links.flatMap((l) =>
+      l.link.type === "record" && missing.has(l.link.recordId)
+        ? [
+            issue(
+              ["headerFooter", ...l.path, "recordId"],
+              "unknown_record",
+              "There is no such record here.",
+            ),
+          ]
+        : [],
+    );
+    if (issues.length > 0) return { ok: false, issues };
+    return { ok: true, headerFooter: result.value };
+  }
+
+  /** `unknown_page` for every header or footer link to a page not in `pageIds`. */
+  function headerFooterLinksToMissing(
+    value: SiteHeaderFooter,
+    pageIds: ReadonlySet<string>,
+  ): Issue[] {
+    return headerFooterLinks(value).flatMap((l) =>
+      l.link.type === "page" && !pageIds.has(l.link.pageId)
+        ? [
+            issue(
+              ["headerFooter", ...l.path, "pageId"],
+              "unknown_page",
+              "This site has no such page (or it is being taken off in the draft).",
+            ),
+          ]
+        : [],
+    );
   }
 
   /** The stored theme, checked again by core; undefined when core refuses it. */
@@ -388,6 +1052,658 @@ export function themeOperations(run: Runner): ThemeOperations {
           ok: true,
           value: Object.freeze({ ...result.value, version: written.value.version }),
         };
+      });
+    },
+
+    readSiteDesignDraft(context, siteId) {
+      return run(
+        "readSiteDesignDraft",
+        context,
+        async (tx, who): Promise<ServiceResult<SiteDesignDraft>> => {
+          const may = await accessOf(tx, who);
+          if (!may.ok) return may;
+          const site = await managedSite(tx, who.organizationId, may.access, siteId);
+          if (!site.ok) return site;
+          const drafts = await readDesignDrafts(tx, who.organizationId, site.siteId);
+          const storedMenus = drafts.find((d) => d.part === "menus");
+          let menus: MenusDraftView | null = null;
+          if (storedMenus !== undefined) {
+            // Read back as core checks it; records are checked again at publish.
+            const checkedMenus = validateSiteMenus(storedMenus.document);
+            if (!checkedMenus.ok) return UNREADABLE_MENUS();
+            menus = Object.freeze({
+              menus: checkedMenus.value,
+              version: storedMenus.version,
+              basedOn: storedMenus.basedOn,
+              changedAt: storedMenus.changedAt,
+            });
+          }
+          const storedPages = drafts.find((d) => d.part === "pages");
+          let pages: PagesDraftView | null = null;
+          if (storedPages !== undefined) {
+            const checkedPages = validateSitePages(storedPages.document);
+            if (!checkedPages.ok) return UNREADABLE_PAGES();
+            pages = Object.freeze({
+              pages: checkedPages.value,
+              version: storedPages.version,
+              basedOn: storedPages.basedOn,
+              changedAt: storedPages.changedAt,
+            });
+          }
+          const storedHf = drafts.find((d) => d.part === "header_footer");
+          let headerFooter: HeaderFooterDraftView | null = null;
+          if (storedHf !== undefined) {
+            const checkedHf = validateSiteHeaderFooter(storedHf.document);
+            if (!checkedHf.ok) return UNREADABLE_HEADER_FOOTER();
+            headerFooter = Object.freeze({
+              headerFooter: checkedHf.value,
+              version: storedHf.version,
+              basedOn: storedHf.basedOn,
+              changedAt: storedHf.changedAt,
+            });
+          }
+          const storedFields = drafts.find((d) => d.part === "page_templates");
+          let fieldDisplay: FieldDisplayDraftView | null = null;
+          if (storedFields !== undefined) {
+            // Read back as core checks it; the templates are checked again at publish.
+            const checkedFields = validateSiteFieldDisplay(storedFields.document);
+            if (!checkedFields.ok) return UNREADABLE_FIELD_DISPLAY();
+            fieldDisplay = Object.freeze({
+              display: checkedFields.value,
+              version: storedFields.version,
+              basedOn: storedFields.basedOn,
+              changedAt: storedFields.changedAt,
+            });
+          }
+          const stored = drafts.find((d) => d.part === "theme");
+          if (stored === undefined) {
+            const none: SiteDesignDraft = {
+              theme: null,
+              menus,
+              pages,
+              headerFooter,
+              fieldDisplay,
+            };
+            return { ok: true, value: Object.freeze(none) };
+          }
+          const checkedDraft = await checkSettings(tx, stored.document, false);
+          if (!checkedDraft.ok) return UNREADABLE();
+          const settings = Object.freeze({
+            ...checkedDraft.view,
+            version: stored.version,
+            // A draft that now fails (a check made stricter since) shows its problems.
+            warnings:
+              checkedDraft.problems.length > 0 ? checkedDraft.problems : checkedDraft.view.warnings,
+          });
+          return {
+            ok: true,
+            value: Object.freeze({
+              theme: Object.freeze({
+                settings,
+                basedOn: stored.basedOn,
+                changedAt: stored.changedAt,
+              }),
+              menus,
+              pages,
+              headerFooter,
+              fieldDisplay,
+            }),
+          };
+        },
+      );
+    },
+
+    saveSiteThemeDraft(context, siteId, settings, options) {
+      return run("saveSiteThemeDraft", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const expected = counter(own(options, "expectedVersion"));
+        if (expected === undefined) return BAD_NUMBER("expectedVersion");
+        const result = await checkSettings(tx, settings, true);
+        if (!result.ok) return result.refusal;
+        if (result.problems.length > 0)
+          return lowContrast(result.problems, ["adjustments", "colors"]);
+        const live = await readSiteTheme(tx, who.organizationId, site.siteId);
+        const written = await writeDesignDraft(
+          tx,
+          who.organizationId,
+          site.siteId,
+          "theme",
+          {
+            document: { themeKey: result.theme.key, adjustments: result.adjustments },
+            basedOn: live?.version ?? 0,
+          },
+          expected,
+          may.userId,
+        );
+        if (!written.ok) {
+          return {
+            ok: false,
+            issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
+          };
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            settings: Object.freeze({ ...result.view, version: written.value.version }),
+            basedOn: written.value.basedOn,
+            changedAt: new Date().toISOString(),
+          }),
+        };
+      });
+    },
+
+    publishSiteDesign(context, siteId, options) {
+      return run("publishSiteDesign", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const confirmed = readConfirm(options);
+        if (!confirmed.ok) return confirmed;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const drafts = await readDesignDrafts(tx, who.organizationId, site.siteId, { lock: true });
+        if (drafts.length === 0) {
+          return refusal(["siteId"], "nothing_to_publish", "This site has no changes to publish.");
+        }
+        for (const draft of drafts) {
+          if (draft.part === "menus") {
+            const result = await checkMenus(tx, who.organizationId, draft.document);
+            if (!result.ok) return result;
+            const live = await readStoredMenus(tx, who.organizationId, site.siteId, {
+              lock: true,
+            });
+            if (live.version !== draft.basedOn) {
+              return refusal(
+                ["menus"],
+                "published_changed",
+                "The site's live menus were changed since this draft was started. Discard the draft and start again from what is live.",
+              );
+            }
+            const written = await writeSiteMenus(
+              tx,
+              who.organizationId,
+              site.siteId,
+              result.menus,
+              live.version,
+              may.userId,
+            );
+            if (!written.ok) {
+              return {
+                ok: false,
+                issues: written.issues.map((i) => issue(["menus", ...i.path], i.code, i.message)),
+              };
+            }
+            continue;
+          }
+          if (draft.part === "pages") {
+            const result = await checkPages(tx, who.organizationId, site.siteId, draft.document);
+            if (!result.ok) return result;
+            const live = await readStoredPages(tx, who.organizationId, site.siteId, {
+              lock: true,
+            });
+            if (live.version !== draft.basedOn) {
+              return refusal(
+                ["pages"],
+                "published_changed",
+                "The site's live pages were changed since this draft was started. Discard the draft and start again from what is live.",
+              );
+            }
+            const written = await writeSitePages(
+              tx,
+              who.organizationId,
+              site.siteId,
+              result.pages,
+              live.version,
+              may.userId,
+            );
+            if (!written.ok) {
+              return {
+                ok: false,
+                issues: written.issues.map((i) => issue(["pages", ...i.path], i.code, i.message)),
+              };
+            }
+            continue;
+          }
+          if (draft.part === "header_footer") {
+            const result = await checkHeaderFooter(tx, who.organizationId, draft.document);
+            if (!result.ok) return result;
+            const live = await readStoredHeaderFooter(tx, who.organizationId, site.siteId, {
+              lock: true,
+            });
+            if (live.version !== draft.basedOn) {
+              return refusal(
+                ["headerFooter"],
+                "published_changed",
+                "The site's live header and footer were changed since this draft was started. Discard the draft and start again from what is live.",
+              );
+            }
+            const written = await writeSiteHeaderFooter(
+              tx,
+              who.organizationId,
+              site.siteId,
+              result.headerFooter,
+              live.version,
+              may.userId,
+            );
+            if (!written.ok) {
+              return {
+                ok: false,
+                issues: written.issues.map((i) =>
+                  issue(["headerFooter", ...i.path], i.code, i.message),
+                ),
+              };
+            }
+            continue;
+          }
+          if (draft.part === "page_templates") {
+            const checkedFields = validateSiteFieldDisplay(draft.document);
+            if (!checkedFields.ok) return UNREADABLE_FIELD_DISPLAY();
+            // The templates as they are now: names that no longer apply are dropped, never kept.
+            const templates = (await listTemplates(tx, who.organizationId)).map((t) => t.template);
+            const display = applicableFieldDisplay(checkedFields.value, templates);
+            const live = await readStoredFieldDisplay(tx, who.organizationId, site.siteId, {
+              lock: true,
+            });
+            if (live.version !== draft.basedOn) {
+              return refusal(
+                ["display"],
+                "published_changed",
+                "The fields this site hides were changed since this draft was started. Discard the draft and start again from what is live.",
+              );
+            }
+            const written = await writeSiteFieldDisplay(
+              tx,
+              who.organizationId,
+              site.siteId,
+              display,
+              live.version,
+              may.userId,
+            );
+            if (!written.ok) {
+              return {
+                ok: false,
+                issues: written.issues.map((i) => issue(["display", ...i.path], i.code, i.message)),
+              };
+            }
+            continue;
+          }
+          // Every other part is handled above; what is left is the theme (D-149's parts).
+          // The theme row's shared lock first, as every site save takes it (D-135).
+          const result = await checkSettings(tx, draft.document, true);
+          if (!result.ok) return result.refusal;
+          if (result.problems.length > 0) {
+            return lowContrast(result.problems, ["adjustments", "colors"]);
+          }
+          const live = await readSiteTheme(tx, who.organizationId, site.siteId, { lock: true });
+          const liveVersion = live?.version ?? 0;
+          if (liveVersion !== draft.basedOn) {
+            return refusal(
+              ["theme"],
+              "published_changed",
+              "The site's live theme settings were changed since this draft was started. Discard the draft and start again from what is live.",
+            );
+          }
+          const written = await writeSiteTheme(
+            tx,
+            who.organizationId,
+            site.siteId,
+            { themeKey: result.theme.key, adjustments: result.adjustments },
+            liveVersion,
+            may.userId,
+          );
+          if (!written.ok) {
+            return {
+              ok: false,
+              issues: written.issues.map((i) => issue(["theme", ...i.path], i.code, i.message)),
+            };
+          }
+        }
+        // Every menu, header and footer link to a page must still find it once all is live.
+        const liveMenus = await readStoredMenus(tx, who.organizationId, site.siteId);
+        const liveHf = await readStoredHeaderFooter(tx, who.organizationId, site.siteId);
+        const menus = liveMenus.version > 0 ? validateSiteMenus(liveMenus.menus) : undefined;
+        const hf = liveHf.version > 0 ? validateSiteHeaderFooter(liveHf.document) : undefined;
+        const linksPages =
+          (menus?.ok === true && menuPageIds(menus.value).length > 0) ||
+          (hf?.ok === true && headerFooterLinks(hf.value).some((l) => l.link.type === "page"));
+        if (linksPages) {
+          const pageIds = await sitePageIds(tx, who.organizationId, site.siteId, false);
+          const missing = [
+            ...(menus?.ok === true ? menuLinksToMissing(menus.value, pageIds) : []),
+            ...(hf?.ok === true ? headerFooterLinksToMissing(hf.value, pageIds) : []),
+          ];
+          if (missing.length > 0) return { ok: false, issues: missing };
+        }
+        const checked = await checkLiveAccessibility(
+          tx,
+          who.organizationId,
+          site.siteId,
+          menus,
+          hf,
+          confirmed.value,
+        );
+        if (!checked.ok) return checked;
+        const parts = await deleteDesignDrafts(tx, who.organizationId, site.siteId);
+        await insertDesignPublication(tx, {
+          organizationId: who.organizationId,
+          siteId: site.siteId,
+          actorId: may.userId,
+          action: "published",
+          parts,
+        });
+        return { ok: true, value: Object.freeze({ published: parts }) };
+      });
+    },
+
+    readSiteMenus(context, siteId) {
+      return run(
+        "readSiteMenus",
+        context,
+        async (tx, who): Promise<ServiceResult<SiteMenusView>> => {
+          const may = await accessOf(tx, who);
+          if (!may.ok) return may;
+          const site = await managedSite(tx, who.organizationId, may.access, siteId);
+          if (!site.ok) return site;
+          const stored = await readStoredMenus(tx, who.organizationId, site.siteId);
+          if (stored.version === 0) {
+            return { ok: true, value: Object.freeze({ menus: EMPTY_MENUS, version: 0 }) };
+          }
+          const menus = validateSiteMenus(stored.menus);
+          if (!menus.ok) return UNREADABLE_MENUS();
+          return {
+            ok: true,
+            value: Object.freeze({ menus: menus.value, version: stored.version }),
+          };
+        },
+      );
+    },
+
+    saveSiteMenusDraft(context, siteId, menus, options) {
+      return run("saveSiteMenusDraft", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const expected = counter(own(options, "expectedVersion"));
+        if (expected === undefined) return BAD_NUMBER("expectedVersion");
+        const result = await checkMenus(tx, who.organizationId, menus);
+        if (!result.ok) return result;
+        // Pages the menus link to: the pages' draft if there is one, else the live pages.
+        const pageIds = await sitePageIds(tx, who.organizationId, site.siteId, true);
+        const missingPages = menuLinksToMissing(result.menus, pageIds);
+        if (missingPages.length > 0) return { ok: false, issues: missingPages };
+        const live = await readStoredMenus(tx, who.organizationId, site.siteId);
+        const written = await writeDesignDraft(
+          tx,
+          who.organizationId,
+          site.siteId,
+          "menus",
+          { document: result.menus, basedOn: live.version },
+          expected,
+          may.userId,
+        );
+        if (!written.ok) {
+          return {
+            ok: false,
+            issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
+          };
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            menus: result.menus,
+            version: written.value.version,
+            basedOn: written.value.basedOn,
+            changedAt: new Date().toISOString(),
+          }),
+        };
+      });
+    },
+
+    readSitePages(context, siteId) {
+      return run(
+        "readSitePages",
+        context,
+        async (tx, who): Promise<ServiceResult<SitePagesView>> => {
+          const may = await accessOf(tx, who);
+          if (!may.ok) return may;
+          const site = await managedSite(tx, who.organizationId, may.access, siteId);
+          if (!site.ok) return site;
+          const stored = await readStoredPages(tx, who.organizationId, site.siteId);
+          if (stored.version === 0) {
+            return { ok: true, value: Object.freeze({ pages: EMPTY_PAGES, version: 0 }) };
+          }
+          const pages = validateSitePages(stored.pages);
+          if (!pages.ok) return UNREADABLE_PAGES();
+          return {
+            ok: true,
+            value: Object.freeze({ pages: pages.value, version: stored.version }),
+          };
+        },
+      );
+    },
+
+    saveSitePagesDraft(context, siteId, pages, options) {
+      return run("saveSitePagesDraft", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const expected = counter(own(options, "expectedVersion"));
+        if (expected === undefined) return BAD_NUMBER("expectedVersion");
+        const result = await checkPages(tx, who.organizationId, site.siteId, pages);
+        if (!result.ok) return result;
+        const live = await readStoredPages(tx, who.organizationId, site.siteId);
+        const written = await writeDesignDraft(
+          tx,
+          who.organizationId,
+          site.siteId,
+          "pages",
+          { document: result.pages, basedOn: live.version },
+          expected,
+          may.userId,
+        );
+        if (!written.ok) {
+          return {
+            ok: false,
+            issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
+          };
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            pages: result.pages,
+            version: written.value.version,
+            basedOn: written.value.basedOn,
+            changedAt: new Date().toISOString(),
+          }),
+        };
+      });
+    },
+
+    readSiteHeaderFooter(context, siteId) {
+      return run(
+        "readSiteHeaderFooter",
+        context,
+        async (tx, who): Promise<ServiceResult<SiteHeaderFooterView>> => {
+          const may = await accessOf(tx, who);
+          if (!may.ok) return may;
+          const site = await managedSite(tx, who.organizationId, may.access, siteId);
+          if (!site.ok) return site;
+          const stored = await readStoredHeaderFooter(tx, who.organizationId, site.siteId);
+          if (stored.version === 0) {
+            return {
+              ok: true,
+              value: Object.freeze({ headerFooter: EMPTY_HEADER_FOOTER, version: 0 }),
+            };
+          }
+          const checked = validateSiteHeaderFooter(stored.document);
+          if (!checked.ok) return UNREADABLE_HEADER_FOOTER();
+          return {
+            ok: true,
+            value: Object.freeze({ headerFooter: checked.value, version: stored.version }),
+          };
+        },
+      );
+    },
+
+    saveSiteHeaderFooterDraft(context, siteId, document, options) {
+      return run("saveSiteHeaderFooterDraft", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const expected = counter(own(options, "expectedVersion"));
+        if (expected === undefined) return BAD_NUMBER("expectedVersion");
+        const result = await checkHeaderFooter(tx, who.organizationId, document);
+        if (!result.ok) return result;
+        const pageIds = await sitePageIds(tx, who.organizationId, site.siteId, true);
+        const missingPages = headerFooterLinksToMissing(result.headerFooter, pageIds);
+        if (missingPages.length > 0) return { ok: false, issues: missingPages };
+        const live = await readStoredHeaderFooter(tx, who.organizationId, site.siteId);
+        const written = await writeDesignDraft(
+          tx,
+          who.organizationId,
+          site.siteId,
+          "header_footer",
+          { document: result.headerFooter, basedOn: live.version },
+          expected,
+          may.userId,
+        );
+        if (!written.ok) {
+          return {
+            ok: false,
+            issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
+          };
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            headerFooter: result.headerFooter,
+            version: written.value.version,
+            basedOn: written.value.basedOn,
+            changedAt: new Date().toISOString(),
+          }),
+        };
+      });
+    },
+
+    readSiteFieldDisplay(context, siteId) {
+      return run(
+        "readSiteFieldDisplay",
+        context,
+        async (tx, who): Promise<ServiceResult<SiteFieldDisplayView>> => {
+          const may = await accessOf(tx, who);
+          if (!may.ok) return may;
+          const site = await managedSite(tx, who.organizationId, may.access, siteId);
+          if (!site.ok) return site;
+          const stored = await readStoredFieldDisplay(tx, who.organizationId, site.siteId);
+          let display = EMPTY_FIELD_DISPLAY;
+          if (stored.version > 0) {
+            const checked = validateSiteFieldDisplay(stored.document);
+            if (!checked.ok) return UNREADABLE_FIELD_DISPLAY();
+            display = checked.value;
+          }
+          const summaries = await listTemplates(tx, who.organizationId);
+          const templates = summaries.map((t) =>
+            Object.freeze({
+              key: t.template.key,
+              label: t.template.label,
+              fields: Object.freeze(
+                t.template.fields
+                  .filter((f) => f.visibility === "public")
+                  .map((f) =>
+                    Object.freeze({
+                      key: f.key,
+                      label: f.label,
+                      hideable: f.key !== RIGHTS_FIELD_KEY,
+                    }),
+                  ),
+              ),
+            }),
+          );
+          return {
+            ok: true,
+            value: Object.freeze({
+              display,
+              version: stored.version,
+              templates: Object.freeze(templates),
+            }),
+          };
+        },
+      );
+    },
+
+    saveSiteFieldDisplayDraft(context, siteId, document, options) {
+      return run("saveSiteFieldDisplayDraft", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const expected = counter(own(options, "expectedVersion"));
+        if (expected === undefined) return BAD_NUMBER("expectedVersion");
+        const checked = validateSiteFieldDisplay(document);
+        if (!checked.ok) {
+          return {
+            ok: false,
+            issues: checked.issues.map((i) => issue(["display", ...i.path], i.code, i.message)),
+          };
+        }
+        const templates = (await listTemplates(tx, who.organizationId)).map((t) => t.template);
+        const problems = fieldDisplayIssues(checked.value, templates);
+        if (problems.length > 0) {
+          return {
+            ok: false,
+            issues: problems.map((i) => issue(["display", ...i.path], i.code, i.message)),
+          };
+        }
+        const live = await readStoredFieldDisplay(tx, who.organizationId, site.siteId);
+        const written = await writeDesignDraft(
+          tx,
+          who.organizationId,
+          site.siteId,
+          "page_templates",
+          { document: checked.value, basedOn: live.version },
+          expected,
+          may.userId,
+        );
+        if (!written.ok) {
+          return {
+            ok: false,
+            issues: written.issues.map((i) => issue(["options", ...i.path], i.code, i.message)),
+          };
+        }
+        return {
+          ok: true,
+          value: Object.freeze({
+            display: checked.value,
+            version: written.value.version,
+            basedOn: written.value.basedOn,
+            changedAt: new Date().toISOString(),
+          }),
+        };
+      });
+    },
+
+    discardSiteDesignDraft(context, siteId) {
+      return run("discardSiteDesignDraft", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        const site = await managedSite(tx, who.organizationId, may.access, siteId);
+        if (!site.ok) return site;
+        const parts = await deleteDesignDrafts(tx, who.organizationId, site.siteId);
+        if (parts.length > 0) {
+          await insertDesignPublication(tx, {
+            organizationId: who.organizationId,
+            siteId: site.siteId,
+            actorId: may.userId,
+            action: "discarded",
+            parts,
+          });
+        }
+        return { ok: true, value: Object.freeze({ discarded: parts }) };
       });
     },
   };

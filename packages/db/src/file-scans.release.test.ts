@@ -154,6 +154,77 @@ describe("releaseQuarantine", () => {
     expect(rows).toEqual([{ quarantined: true }]);
   });
 
+  it("releases a content quarantined again a second time, each release logged and marked", async () => {
+    // S-084: the fresh scan after a release found something else; that
+    // verdict can be released in its turn, only under its own signature.
+    const sha = await infected();
+    await db.transaction((tx) =>
+      releaseQuarantine(tx, org, sha, SIGNATURE, MANAGER, "First: the vendor confirmed it."),
+    );
+    await db.transaction((tx) =>
+      recordScanResult(
+        tx,
+        org,
+        sha,
+        { state: "infected", signature: "Oculus.Invented.Marker-2" },
+        "system:virus-scan",
+        1,
+      ),
+    );
+    // Quarantined again, still marked as released and never found clean.
+    expect(await scanState(db, org, sha)).toMatchObject({ state: "infected", released: true });
+    // The first signature is stale now.
+    expect(
+      await db.transaction((tx) =>
+        releaseQuarantine(tx, org, sha, SIGNATURE, MANAGER, "Second, with the old signature."),
+      ),
+    ).toBe("changed");
+    expect(
+      await db.transaction((tx) =>
+        releaseQuarantine(
+          tx,
+          org,
+          sha,
+          "Oculus.Invented.Marker-2",
+          MANAGER,
+          "Second: checked by hand.",
+        ),
+      ),
+    ).toBe("released");
+    expect(await scanState(db, org, sha)).toMatchObject({ state: "pending", released: true });
+    const generation = await db.rows<{ generation: number }>(sql`
+      SELECT generation FROM public.file_scans
+      WHERE organization_id = ${org}::uuid AND sha256 = ${sha}`);
+    expect(generation).toEqual([{ generation: 2 }]);
+    expect((await events(sha)).map((e) => [e.kind, e.signature, e.reason])).toEqual([
+      ["infected", SIGNATURE, null],
+      ["released", SIGNATURE, "First: the vendor confirmed it."],
+      ["infected", "Oculus.Invented.Marker-2", null],
+      ["released", "Oculus.Invented.Marker-2", "Second: checked by hand."],
+    ]);
+    // A clean scan under the latest generation ends it; one claimed before
+    // the second release doesn't.
+    expect(
+      await db.transaction((tx) =>
+        recordScanResult(tx, org, sha, { state: "clean" }, "system:virus-scan", 1),
+      ),
+    ).toBe("stale");
+    expect((await scanState(db, org, sha))?.released).toBe(true);
+    await db.transaction((tx) =>
+      recordScanResult(tx, org, sha, { state: "clean" }, "system:virus-scan", 2),
+    );
+    expect(await scanState(db, org, sha)).toMatchObject({ state: "clean", released: false });
+  });
+
+  it("starts a new row unmarked, whatever the INSERT says", async () => {
+    // S-084: only the guard sets the released mark; a new row never has it.
+    const sha = "f".repeat(64);
+    await db.execute(sql`
+      INSERT INTO public.file_scans (organization_id, sha256, state, released_at)
+      VALUES (${org}::uuid, ${sha}, 'pending', clock_timestamp())`);
+    expect(await scanState(db, org, sha)).toMatchObject({ state: "pending", released: false });
+  });
+
   it("changes nothing for a content that isn't quarantined, or under another signature", async () => {
     const sha = await infected();
     expect(

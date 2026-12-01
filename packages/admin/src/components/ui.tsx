@@ -20,7 +20,7 @@ export interface FieldProps {
   readonly name: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
-  readonly type?: "text" | "email" | "password";
+  readonly type?: "text" | "email" | "password" | "datetime-local";
   readonly autoComplete?: string;
   readonly inputMode?: "text" | "numeric" | "email";
   readonly help?: string;
