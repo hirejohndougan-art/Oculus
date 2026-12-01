@@ -189,6 +189,13 @@ export function Code() {
       }
     >
       <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>
+        {pending?.moveToAuthenticator === true && organizations === undefined ? (
+          // T-104d (D-220): the rule no longer allows emailed codes.
+          <Note tone="blue">
+            Your organization now uses authenticator apps for two-step sign-in. After this code,
+            you&apos;ll set up an app on your phone; this is the last emailed code you need.
+          </Note>
+        ) : null}
         {organizations === undefined && desktop ? null : organizations === undefined ? (
           recovery ? (
             <Field

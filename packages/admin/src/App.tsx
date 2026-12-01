@@ -79,6 +79,7 @@ import { AcceptInvitation } from "./screens/AcceptInvitation";
 import { ResetComplete } from "./screens/ResetComplete";
 import { ResetRequest } from "./screens/ResetRequest";
 import { SetUp } from "./screens/SetUp";
+import { TwoStep } from "./screens/TwoStep";
 import { SignIn } from "./screens/SignIn";
 
 /**
@@ -215,6 +216,8 @@ export const ROUTES: RouteObject[] = [
           { path: "people/:userId", element: <Person /> },
           { path: "roles", element: <Roles /> },
           { path: "audit", element: <Audit /> },
+          // The person's own two-step sign-in: moving to an authenticator (T-104d).
+          { path: "two-step", element: <TwoStep /> },
           // Deed of gift templates (T-069e).
           { path: "deed-templates", element: <DeedTemplateList /> },
           { path: "deed-templates/:id", element: <DeedTemplateScreen /> },

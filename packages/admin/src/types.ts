@@ -31,6 +31,12 @@ export interface Me {
   readonly opensPublicSites?: "desktop";
   /** Wrong two-step codes for this account in the last 30 days (D-077, D-085). */
   readonly secondStepAlerts?: { readonly recent: number; readonly lastAt: string | null };
+  /**
+   * Moving from emailed codes to an authenticator app (T-104d, D-220):
+   * `required` when the rule no longer allows emailed codes (the frame shows
+   * the set-up first), `offered` when it allows both.
+   */
+  readonly twoStepMove?: "required" | "offered" | null;
 }
 
 export interface PendingState {
@@ -44,6 +50,8 @@ export interface PendingState {
   readonly sentTo?: string | null;
   /** The methods set-up may offer (T-104b). */
   readonly methods?: readonly ("authenticator" | "email")[];
+  /** After this emailed code, an authenticator app's set-up (T-104d, D-220). */
+  readonly moveToAuthenticator?: boolean;
   readonly csrfToken: string | null;
 }
 

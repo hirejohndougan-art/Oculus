@@ -35,6 +35,7 @@ import { ME_KEY, useMe } from "./useMe";
 import { UpdateNotice } from "./UpdateNotice";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
+import { MoveToAuthenticator } from "../screens/MoveToAuthenticator";
 
 /** Up to two initials for the round account button. */
 export function initials(name: string): string {
@@ -209,6 +210,34 @@ export function Frame() {
   }
 
   const context: FrameContext = { me: person, chooseSite, switching };
+  // Signing out after a period of no use (T-062, D-098). Without the
+  // session's own limit and marker there is no timer: the server's limit
+  // still holds, and nothing on screen guesses at it.
+  const idleGuard =
+    Number.isInteger(person.idleSeconds) &&
+    (person.idleSeconds ?? 0) >= 120 &&
+    isSessionMarker(person.sessionMarker) ? (
+      <IdleGuard
+        key={person.sessionMarker}
+        idleSeconds={person.idleSeconds ?? 0}
+        marker={person.sessionMarker}
+      />
+    ) : null;
+  // T-104d (D-220): the rule no longer allows emailed codes, so someone
+  // signed in by one last emailed code sets up an authenticator app before
+  // anything else (a page of its own; the server doesn't refuse their
+  // other requests meanwhile, D-220).
+  if (person.twoStepMove === "required") {
+    return (
+      <>
+        <MoveToAuthenticator
+          required
+          {...(person.sessionMarker === undefined ? {} : { sessionMarker: person.sessionMarker })}
+        />
+        {idleGuard}
+      </>
+    );
+  }
   return (
     <div className={styles.frame}>
       <a className={styles.skip} href="#main">
@@ -326,12 +355,19 @@ export function Frame() {
                 onAction={(key) => {
                   if (key === "sign-out") void signOut();
                   if (key === "sign-out-others") void signOutOthers();
+                  if (key === "two-step") void navigate("/two-step");
                 }}
               >
                 <MenuItem id="who" className={styles.menuInfo} isDisabled textValue={person.email}>
                   {person.email}
                 </MenuItem>
                 <Separator className={styles.separator} />
+                {person.twoStepMove === "offered" ? (
+                  // T-104d (D-220): moving from emailed codes to an app.
+                  <MenuItem id="two-step" className={styles.menuItem}>
+                    Use an authenticator app
+                  </MenuItem>
+                ) : null}
                 <MenuItem id="sign-out" className={styles.menuItem}>
                   Sign out
                 </MenuItem>
@@ -392,18 +428,7 @@ export function Frame() {
           ) : null}
         </main>
       </div>
-      {/* Signing out after a period of no use (T-062, D-098). Without the
-          session's own limit and marker there is no timer: the server's
-          limit still holds, and nothing on screen guesses at it. */}
-      {Number.isInteger(person.idleSeconds) &&
-      (person.idleSeconds ?? 0) >= 120 &&
-      isSessionMarker(person.sessionMarker) ? (
-        <IdleGuard
-          key={person.sessionMarker}
-          idleSeconds={person.idleSeconds ?? 0}
-          marker={person.sessionMarker}
-        />
-      ) : null}
+      {idleGuard}
     </div>
   );
 }
