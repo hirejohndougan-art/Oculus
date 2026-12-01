@@ -28,6 +28,7 @@ import { setSessionEnding } from "./idle/unsaved";
 import { announceSignedOut } from "./idle/channel";
 import { ME_KEY } from "./frame/useMe";
 import type { Me } from "./types";
+import { DeedTemplateList, DeedTemplateScreen } from "./deeds/DeedTemplates";
 import { Frame } from "./frame/Frame";
 import { Home } from "./frame/Home";
 import {
@@ -190,6 +191,9 @@ export const ROUTES: RouteObject[] = [
           { path: "people/:userId", element: <Person /> },
           { path: "roles", element: <Roles /> },
           { path: "audit", element: <Audit /> },
+          // Deed of gift templates (T-069e).
+          { path: "deed-templates", element: <DeedTemplateList /> },
+          { path: "deed-templates/:id", element: <DeedTemplateScreen /> },
           {
             path: "settings",
             element: <SettingsLayout />,
