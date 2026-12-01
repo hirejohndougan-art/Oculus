@@ -447,6 +447,7 @@ export {
   MAX_LOAN_PURPOSE_LENGTH,
   MAX_AUTHORISER_LENGTH,
   MAX_VALUATION_DIGITS,
+  ISO_4217_CURRENCIES,
   newLoanId,
   isLoanId,
   loanNumberKey,

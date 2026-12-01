@@ -211,7 +211,10 @@ export interface LoanBook {
  * `part_returned` when every item that moved is back but another is still
  * owed (not sent or arrived by any linked move, and not marked as never
  * coming: S-013, so one returned item never makes the loan look over),
- * `agreed` before anything moved. `unknown` for any loan with problems (see
+ * `agreed` before anything moved. When everything is settled it is `returned` if
+ * something was handed back, `kept` if every item that came stayed for good (an
+ * accession names it) and `renewed` if every item went on to a later loan in
+ * (T-076b1: neither is a return). `unknown` for any loan with problems (see
  * `LoanState.problems`), whatever its status: its links don't fit the move
  * log, so it can't be shown as returned or not yet out.
  */
@@ -221,6 +224,8 @@ export type LoanPhase =
   | "on_loan"
   | "part_returned"
   | "returned"
+  | "kept"
+  | "renewed"
   | "declined"
   | "cancelled"
   | "closed"
@@ -353,6 +358,19 @@ const SETTLE_KEYS = {
 
 const AMOUNT = /^(0|[1-9][0-9]{0,14})(\.[0-9]{1,2})?$/;
 const CURRENCY = /^[A-Z]{3}$/;
+
+/**
+ * The currency codes of ISO 4217 a loan's valuation may be in (T-076b1:
+ * the shape alone let "USX" through), as published, with the Bulgarian lev
+ * and the Croatian kuna, which the euro replaced in 2026 and 2023 and
+ * which an older loan may still be valued in. Not the codes ISO keeps for
+ * metals, funds and testing.
+ */
+export const ISO_4217_CURRENCIES: ReadonlySet<string> = new Set(
+  "AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWG".split(
+    " ",
+  ),
+);
 
 /** Per direction: the item's start and end move keys. */
 const MOVE_KEYS = {
@@ -1660,7 +1678,14 @@ function stateOf(data: BookData, entry: Entry): LoanState {
   else if (!items.some((i) => i.begun)) phase = "agreed";
   // One item back never makes the loan look over while another is owed
   // (S-013; Stage 2 review).
-  else phase = items.every((i) => i.settledBy !== null) ? "returned" : "part_returned";
+  else if (!items.every((i) => i.settledBy !== null)) phase = "part_returned";
+  // Everything is settled. Only something handed back reads `returned`: a
+  // loan whose items all stayed (bought or given) reads `kept`, and one
+  // whose items all went on to a later loan reads `renewed` (T-076b1).
+  else if (states.some((s) => s.settledBy === "returned" || s.settledBy === "departed")) {
+    phase = "returned";
+  } else if (states.some((s) => s.settledBy === "kept")) phase = "kept";
+  else phase = "renewed";
   const owing = loan.status === "agreed" || loan.status === "closed";
   const unsettled = owing ? states.filter((s) => s.settledBy === null).map((s) => s.recordId) : [];
   return Object.freeze({
@@ -1839,8 +1864,16 @@ function checkValuation(value: JsonValue | undefined, issues: IssueList): void {
       `The amount is a number written like 1500 or 1500.00: no sign, at most ${String(MAX_VALUATION_DIGITS)} digits and two decimal places.`,
     );
   }
-  if (typeof currency !== "string" || !CURRENCY.test(currency)) {
-    issues.add(["valuation", "currency"], "invalid_currency", "The currency is a code like USD.");
+  if (
+    typeof currency !== "string" ||
+    !CURRENCY.test(currency) ||
+    !ISO_4217_CURRENCIES.has(currency)
+  ) {
+    issues.add(
+      ["valuation", "currency"],
+      "invalid_currency",
+      "The currency is an ISO 4217 code like USD, EUR or GBP.",
+    );
   }
 }
 

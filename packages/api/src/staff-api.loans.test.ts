@@ -190,6 +190,16 @@ describe("loans over the staff API (T-076a)", () => {
     expect(read.status).toBe(200);
     expect(read.headers.etag).toBe('"v1"');
     expect(read.json.fitWarnings).toEqual([]);
+    // D-196 (Q-16): the reader gets the loan without who lent it, its valuation, insurance
+    // and free text; the cataloger who may edit its records gets it whole.
+    expect(read.json.restricted).toBe(true);
+    expect(Object.hasOwn(read.json.loan as object, "agentId")).toBe(false);
+    expect((read.json.loan as { restricted?: boolean }).restricted).toBe(true);
+    expect(Object.hasOwn((book.json.loans as { loan: object }[])[0]?.loan ?? {}, "agentId")).toBe(
+      false,
+    );
+    expect(made.json.restricted).toBe(false);
+    expect(Object.hasOwn(made.json.loan as object, "agentId")).toBe(true);
 
     // A change needs the version read; a stale one is refused.
     const loan = loanIn("LI-2026-001", ids.lantern ?? "", { purpose: "An invented exhibit." });
