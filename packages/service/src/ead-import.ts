@@ -26,14 +26,12 @@
  * `fillMissing` and `asCopy`.
  */
 import { createHash } from "node:crypto";
+import { runEadPlan } from "./ead-offthread.js";
 import {
   cleanFileName,
-  eadUnits,
   isPlainObject,
   isTemplateKey,
   issue,
-  planEadImport,
-  readEad,
   type ArchivalLevel,
   type EadImportPlan,
   type EadImportReport,
@@ -247,28 +245,32 @@ export async function planFromInput(
   if (!stored?.ok) {
     return refusal(["templateKey"], "unknown_template", "The organization has no such template.");
   }
-  const read = readEad(input.content);
-  if (!read.ok) {
-    return {
-      ok: false,
-      issues: read.issues.map((i) => issue(["content", ...i.path], i.code, i.message)),
-    };
-  }
-  // Counted before planning: the plan itself costs time per unit.
-  const unitCount = eadUnits(read.value.findingAid).length;
-  if (unitCount > MAX_EAD_IMPORT_UNITS) {
+  // Read and planned off this thread (S-069b2): a large file takes seconds
+  // and hundreds of megabytes, and this is the thread every request uses.
+  const result = await runEadPlan({
+    content: input.content,
+    maxUnits: MAX_EAD_IMPORT_UNITS,
+    options: {
+      template: stored.value.template,
+      ...(input.identifierType === undefined ? {} : { identifierType: input.identifierType }),
+      ...(input.fillMissing === true ? { fillMissing: true } : {}),
+    },
+  });
+  if ("tooManyUnits" in result) {
     return refusal(
       ["content"],
       "too_many_units",
-      `This file describes ${String(unitCount)} units; one import can make at most ${String(MAX_EAD_IMPORT_UNITS)}. Split the file (for example, one file per series) and import the parts.`,
+      `This file describes ${String(result.tooManyUnits)} units; one import can make at most ${String(MAX_EAD_IMPORT_UNITS)}. Split the file (for example, one file per series) and import the parts.`,
     );
   }
-  const plan = planEadImport(read.value, {
-    template: stored.value.template,
-    ...(input.identifierType === undefined ? {} : { identifierType: input.identifierType }),
-    ...(input.fillMissing === true ? { fillMissing: true } : {}),
-  });
-  if (!plan.ok) return plan;
+  if (!result.ok) {
+    if (result.stage === "plan") return { ok: false, issues: [...result.issues] };
+    return {
+      ok: false,
+      issues: result.issues.map((i) => issue(["content", ...i.path], i.code, i.message)),
+    };
+  }
+  const plan = { ok: true as const, value: result.plan };
   return { ok: true, value: { plan: plan.value, template: stored.value.template } };
 }
 

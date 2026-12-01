@@ -936,6 +936,7 @@ export {
   STAFF_ONLY_NOTE,
   DIGITAL_OBJECTS_FIELD,
   MAX_IMPORT_NOTICES,
+  MAX_DROPPED_PER_UNIT,
 } from "./ead-import.js";
 export type {
   EadImportOptions,
