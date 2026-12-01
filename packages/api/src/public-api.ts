@@ -123,6 +123,7 @@ import {
   iiifImage,
   iiifInformation,
   shownScanState,
+  THUMBNAIL_TYPES,
   viewDimensions,
   VIEW_HEADER_BYTES,
   VIEW_LIMITS,
@@ -191,11 +192,33 @@ export interface PublicItemView {
     readonly url: string;
     readonly size: number;
     readonly mediaType: string;
+    /**
+     * The file's IIIF image service on this host (T-058c3), for the page's
+     * picture and deep zoom (T-058d, D-163): only for the site's own items,
+     * only with the Image API on, and only for an image the decoders take.
+     */
+    readonly image?: PublicImageService;
   }[];
   readonly sharedFrom?: { readonly site: string; readonly organization: string };
   /** The page of its contents asked for (`?page=`, from 1), for an archival unit (T-080c). */
   readonly contentsPage?: number;
 }
+
+/** A file's IIIF image service as an item page shows it (T-058d, D-163). */
+export interface PublicImageService {
+  /** The service's base URI, as a path on the page's own host. */
+  readonly service: string;
+  readonly width: number;
+  readonly height: number;
+  /** Its tile width and scale factors, as its info.json lists them. */
+  readonly tileWidth: number;
+  readonly scaleFactors: readonly number[];
+  /** Its listed sizes, smallest first (every one a rendering the service answers). */
+  readonly sizes: readonly { readonly width: number; readonly height: number }[];
+}
+
+/** The most images an item page shows (T-058d): the rest are download links only. */
+export const MAX_PAGE_IMAGES = 12;
 
 /** The server-built pages these routes answer with when a page is asked for (T-080b, D-147). */
 export interface PublicPageHooks {
@@ -915,6 +938,42 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     return (await reading) ?? undefined;
   };
 
+  /**
+   * A file's image service as the item page shows it (T-058d, D-163): what
+   * its info.json says, or undefined when it has none (not an image, past
+   * the decoders' limits, or no Image API). Read through the same service
+   * call as info.json, so the page never offers a picture the route refuses.
+   */
+  const imageServiceOf = async (
+    site: PublicSite,
+    id: string,
+    file: PublicFile,
+  ): Promise<PublicImageService | undefined> => {
+    if (files?.iiif === undefined || !THUMBNAIL_TYPES.has(file.mediaType)) return undefined;
+    const service = `/records/${id}/files/${file.id}/iiif`;
+    const info = await iiifInformation(
+      files.store,
+      {
+        organizationId: site.organizationId,
+        sha256: file.sha256,
+        size: file.size,
+        mediaType: file.mediaType,
+      },
+      `${site.origin}${service}`,
+    );
+    if (!info.ok) return undefined;
+    const tile = info.value.tiles[0];
+    if (tile === undefined) return undefined;
+    return {
+      service,
+      width: info.value.width,
+      height: info.value.height,
+      tileWidth: tile.width,
+      scaleFactors: [...tile.scaleFactors],
+      sizes: info.value.sizes.map((z) => ({ width: z.width, height: z.height })),
+    };
+  };
+
   /** A database fault, logged by class only, as the record read does. */
   const fault = (operation: string, error: unknown): Refusal => {
     if (isDatabaseTimeout(error)) {
@@ -1377,17 +1436,39 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         if (result.ok) {
           const out = result.value;
           if (pages !== undefined) {
+            // The first images' services (T-058d), for the picture and its zoom.
+            const shownFiles = [];
+            let images = 0;
+            for (const f of listed ?? []) {
+              let image: PublicImageService | undefined;
+              if (images < MAX_PAGE_IMAGES) {
+                try {
+                  image = await imageServiceOf(site, id, f);
+                } catch (error) {
+                  // Unreadable now: the page still lists it to download.
+                  log({
+                    event: "service_error",
+                    operation: "iiifInformation",
+                    name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+                  });
+                  image = undefined;
+                }
+                if (image !== undefined) images++;
+              }
+              shownFiles.push({
+                id: f.id,
+                url: `${site.origin}/records/${id}/files/${f.id}`,
+                size: f.size,
+                mediaType: f.mediaType,
+                ...(image === undefined ? {} : { image }),
+              });
+            }
             const shown = await pages.item(site, {
               id: out.id,
               recordId: id,
               contentsPage: contentsPageOf(request),
               dublinCore: out.dublinCore,
-              files: (listed ?? []).map((f) => ({
-                id: f.id,
-                url: `${site.origin}/records/${id}/files/${f.id}`,
-                size: f.size,
-                mediaType: f.mediaType,
-              })),
+              files: shownFiles,
             });
             if (shown !== undefined) return shown;
           }

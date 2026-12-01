@@ -185,6 +185,7 @@ import {
   type DeedFormState,
 } from "./deed-form-page.js";
 import { SIGN_SCRIPT } from "./deed-sign-script.js";
+import { ZOOM_SCRIPT } from "./zoom-script.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
 import {
@@ -232,6 +233,8 @@ import type { DeedCopyMailInput } from "./mail-messages.js";
 
 /** The drawing pad's script, made once. */
 const SIGN_ASSET = scriptAsset(SIGN_SCRIPT);
+/** The item page's deep zoom (T-058d, D-163), made once. */
+const ZOOM_ASSET = scriptAsset(ZOOM_SCRIPT);
 
 /** A link as a public page draws it: its label and where it goes on (or off) the site. */
 export interface DrawnLink {
@@ -655,6 +658,18 @@ export function siteCss(look: Look): string {
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
     `dl.fields{margin:0}dl.fields dt{font-weight:700;margin-top:${unit(0.75)}}dl.fields dd{margin:0}`,
     `.files{padding-left:${unit(1.25)}}`,
+    // The item page's images and their deep zoom (T-058d, D-163).
+    `.item-images{display:grid;gap:${unit(1.5)};margin-bottom:${unit(1.5)}}`,
+    "figure.zoom{margin:0}",
+    "figure.zoom>img{display:block;max-width:100%;height:auto}",
+    `figure.zoom figcaption{margin-top:${unit(0.5)}}`,
+    `.zoom-view{position:relative;overflow:hidden;width:100%;height:min(70vh,40rem);background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};touch-action:pan-y;cursor:grab;user-select:none}`,
+    ".zoom-view.zoomed{touch-action:none}",
+    `.zoom-view:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}`,
+    ".zoom-under,.zoom-tile{position:absolute;max-width:none;pointer-events:none}",
+    ".zoom-layer{position:absolute;inset:0}",
+    `.zoom-tools{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:center;margin-top:${unit(0.5)}}`,
+    "@media (prefers-reduced-motion:no-preference){.zoom-tile{transition:opacity .15s}}",
     // Contents of an archival unit (T-080c): a list, a grid or a tree.
     `.contents.grid{list-style:none;padding:0;display:grid;gap:${unit(0.75)};grid-template-columns:repeat(auto-fill,minmax(14rem,1fr))}`,
     `.contents.grid li{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.75)}}`,
@@ -1778,6 +1793,7 @@ export function itemPage(
           )}
         </dl>`;
   const images = view.files.some((f) => MANIFEST_IMAGE_TYPES.has(f.mediaType));
+  const pictures = picturesOf(title, view);
   const files =
     view.files.length === 0
       ? html``
@@ -1823,6 +1839,7 @@ export function itemPage(
                 Shared from ${view.sharedFrom.site}, ${view.sharedFrom.organization}
               </p>`
         }
+        ${pictures}
         <div class="item-body">
           <section class="panel" aria-labelledby="item-about">
             <h2 id="item-about">About this item</h2>
@@ -1832,9 +1849,63 @@ export function itemPage(
         </div>
         ${contents === undefined ? "" : contentsHtml(look, view.recordId, contents)}
         ${naming === undefined ? "" : namingHtml(view.recordId, naming)}
+        ${
+          view.files.some((f) => f.image !== undefined)
+            ? html`<script src="/site/zoom.js"></script>`
+            : ""
+        }
       </article>`,
     }),
+    { script: view.files.some((f) => f.image !== undefined) },
   );
+}
+
+/** The widest picture an item page shows before zooming (T-058d): a listed size. */
+export const PAGE_PICTURE_SIDE = 1200;
+
+/**
+ * The item's images (T-058d, D-163): each a plain picture from its IIIF
+ * image service (the largest listed size within `PAGE_PICTURE_SIDE`), which
+ * `/site/zoom.js` turns into a deep-zoom viewer. Its text description is the
+ * item's title (numbered when there are several): no file name ever shows.
+ */
+function picturesOf(title: string, view: PublicItemView): SafeHtml | "" {
+  const shown = view.files.flatMap((f) =>
+    f.image === undefined ? [] : [{ file: f, image: f.image }],
+  );
+  if (shown.length === 0) return "";
+  return html`<section class="item-images" aria-label="Images">
+    ${shown.map(({ file, image }, n) => {
+      const fitting = image.sizes.filter(
+        (z) => z.width <= PAGE_PICTURE_SIDE && z.height <= PAGE_PICTURE_SIDE,
+      );
+      const size = fitting.at(-1) ?? image.sizes[0] ?? { width: 1, height: 1 };
+      const alt =
+        shown.length === 1 ? title : `${title}, image ${String(n + 1)} of ${String(shown.length)}`;
+      return html`<figure
+        class="zoom"
+        data-zoom="${image.service}"
+        data-width="${image.width}"
+        data-height="${image.height}"
+        data-tile="${image.tileWidth}"
+        data-factors="${image.scaleFactors.join(",")}"
+      >
+        <img
+          src="${image.service}/full/${size.width},${size.height}/0/default.jpg"
+          alt="${alt}"
+          width="${size.width}"
+          height="${size.height}"
+        />
+        <figcaption class="muted">
+          ${shown.length === 1 ? "" : `Image ${String(n + 1)} of ${String(shown.length)}. `}<a
+            href="${file.url}"
+            download
+            >Download the full-size image</a
+          >
+        </figcaption>
+      </figure>`;
+    })}
+  </section>`;
 }
 
 /** One record on the browse page: its address and public title. */
@@ -4207,6 +4278,15 @@ export function publicPages(options: PublicPageOptions): {
         method: "DELETE",
         path: "/deed-of-gift/:templateId/files/:fileId",
         handler: dropFile,
+      },
+      // The item page's deep zoom (T-058d, D-163), loaded only by a page showing an image.
+      {
+        method: "GET",
+        path: "/site/zoom.js",
+        handler: (request) => {
+          siteOf(request);
+          return ZOOM_ASSET;
+        },
       },
       // The online deed of gift form (T-067c1, D-150): shown, then taken.
       {

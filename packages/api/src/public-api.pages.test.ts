@@ -446,6 +446,38 @@ describe("a public record's page", () => {
     expect(r.body).toContain(`href="/iiif/${ids.asset ?? ""}/manifest"`);
   });
 
+  it("shows an image from its IIIF service and loads the deep-zoom script (T-058d)", async () => {
+    const r = await get(`/records/${ids.asset ?? ""}`, BROWSER);
+    expect(r.statusCode).toBe(200);
+    const service = `/records/${ids.asset ?? ""}/files/${ids.file ?? ""}/iiif`;
+    expect(r.body).toContain(`data-zoom="${service}"`);
+    expect(r.body).toContain('data-width="640"');
+    expect(r.body).toContain('data-height="480"');
+    expect(r.body).toContain('alt="An invented harbour photograph"');
+    expect(r.body.match(/<script[^>]*>/gi)).toEqual(['<script src="/site/zoom.js">']);
+    expect(String(r.headers["content-security-policy"])).toContain("script-src 'self'");
+    expect(r.body).not.toContain("Private");
+    // The picture the page shows is one the service answers.
+    const src = /<img\s+src="([^"]+)"/.exec(r.body.slice(r.body.indexOf('class="zoom"')))?.[1];
+    expect(src).toBe(`${service}/full/640,480/0/default.jpg`);
+    // (This fixture's pixels are a stub, so only its description is read here;
+    // public-api.iiif.test.ts renders real images.)
+    const info = await get(`${service}/info.json`);
+    expect(info.statusCode, info.body).toBe(200);
+    expect(info.json<{ sizes: unknown[] }>().sizes).toContainEqual({ width: 640, height: 480 });
+    // The script, from the public host only, as a script of the server's own.
+    const js = await get("/site/zoom.js");
+    expect(js.statusCode).toBe(200);
+    expect(js.headers["content-type"]).toBe("text/javascript; charset=utf-8");
+    expect(js.headers["x-content-type-options"]).toBe("nosniff");
+    expect(js.body).toContain("figure.zoom[data-zoom]");
+    expect((await get("/site/zoom.js", undefined, "localhost")).statusCode).not.toBe(200);
+    // A page with no image loads no script.
+    const object = await get(`/records/${ids.object ?? ""}`, BROWSER);
+    expect(object.body).not.toMatch(/<script/i);
+    expect(String(object.headers["content-security-policy"])).not.toContain("script-src");
+  });
+
   it("answers every 'not here' asked for as a page with the same page-not-found page", async () => {
     const unknown = await get("/no-such-page", BROWSER);
     for (const path of [
