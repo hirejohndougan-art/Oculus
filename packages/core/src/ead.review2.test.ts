@@ -11,9 +11,9 @@ import {
   MAX_XML_TOTAL_ATTRIBUTES,
   parseXml,
   readEad,
-  writeEad,
   type EadRead,
 } from "./index.js";
+import { writeEad } from "./ead.schema.fixtures.js";
 
 const NS2002 = 'xmlns="urn:isbn:1-931666-22-9"';
 const HEAD = `<eadheader><eadid>x</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader>`;

@@ -9,11 +9,11 @@ import {
   EAD_VERSIONS,
   parseXml,
   readEad,
-  writeEad,
   type EadVersion,
   type FindingAid,
   type XmlElement,
 } from "./index.js";
+import { writeEad } from "./ead.schema.fixtures.js";
 
 const AT = "2026-11-25T10:00:00Z";
 
