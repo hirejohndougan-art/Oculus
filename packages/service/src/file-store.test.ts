@@ -28,6 +28,7 @@ import { hostname, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { newOrganizationId } from "@oculus/core";
+import { RENDERING_VERSION } from "./thumbnail-worker.js";
 import {
   LEASE_LOCK,
   STORE_MARKER,
@@ -584,6 +585,29 @@ describe("the second review's changes", () => {
       race.lstatError = undefined;
     }
     expect(await own.readThumbnail(o, stays, "medium")).toBe("none");
+    rmSync(fresh, { recursive: true, force: true });
+  });
+
+  it("names thumbnails by the rendering version and never reads one made the old way (S-079b)", async () => {
+    const fresh = mkdtempSync(join(tmpdir(), "oculus-store-version-"));
+    const own = await openFileStore({ dir: fresh });
+    const o = newOrganizationId();
+    const hash = "d".repeat(64);
+    const folder = join(fresh, o, "thumbnails", "small", hash.slice(0, 2));
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    // An older install's thumbnail: a plain JPEG, never served now.
+    const old = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    writeFileSync(join(folder, `${hash}.v1.jpg`), old, { mode: 0o600 });
+    expect(await own.readThumbnail(o, hash, "small")).toBeUndefined();
+    const made = new Uint8Array([0xff, 0xd8, 0x00, 0xff, 0xd9]);
+    await own.writeThumbnail(o, hash, "small", made);
+    expect(readdirSync(folder).sort()).toEqual([
+      `${hash}.${RENDERING_VERSION}.jpg`,
+      `${hash}.v1.jpg`,
+    ]);
+    expect(Buffer.from((await own.readThumbnail(o, hash, "small")) as Uint8Array)).toEqual(
+      Buffer.from(made),
+    );
     rmSync(fresh, { recursive: true, force: true });
   });
 

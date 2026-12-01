@@ -78,6 +78,7 @@ import { hostname } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { Readable } from "node:stream";
 import { SNIFF_BYTES, isOrganizationId, isSha256Hex, type OrganizationId } from "@oculus/core";
+import { RENDERING_VERSION } from "./thumbnail-worker.js";
 import { LEASE_LOCK, LeaseLockBusy, hostKey, leaseGenerations, leaseLock } from "./lease-lock.js";
 
 /**
@@ -86,6 +87,12 @@ import { LEASE_LOCK, LeaseLockBusy, hostKey, leaseGenerations, leaseLock } from 
  * (`v1.none`) are tried again once.
  */
 const REFUSAL_MARKER = "v2.none";
+/**
+ * A thumbnail's name ends in the version of how it was made (S-079b): one
+ * made the old way (`.v1.jpg`, or an older version) is never read, made
+ * again under the new name, and the old file goes with its copy.
+ */
+const THUMBNAIL_JPEG = `${RENDERING_VERSION}.jpg`;
 
 export { LEASE_LOCK, LeaseLockBusy, leaseGenerations };
 
@@ -320,7 +327,7 @@ export interface FileStore {
    * A cached thumbnail (M-003): its JPEG bytes, `"none"` when an earlier
    * attempt found it can't be made, or `undefined` when nothing is cached.
    * Kept per organization beside the copies (`thumbnails/<size>/<2
-   * hex>/<sha256>.v1.jpg` or `.v2.none`), checked as the copies are.
+   * hex>/<sha256>.r1q80.jpg` (the rendering version) or `.v2.none`), checked as the copies are.
    */
   readThumbnail(
     organizationId: OrganizationId,
@@ -1096,7 +1103,7 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       const parts = thumbnailParts(organizationId, sha256, size);
       const folder = await existingFolder(...parts);
       if (folder === undefined) return undefined;
-      const jpeg = join(folder, `${sha256}.v1.jpg`);
+      const jpeg = join(folder, `${sha256}.${THUMBNAIL_JPEG}`);
       if (await plainFile(jpeg)) {
         const bytes = await readStart(jpeg, MAX_THUMBNAIL_BYTES + 1).catch(() => undefined);
         // A JPEG of a sane size, or nothing (it is made again).
@@ -1203,7 +1210,7 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
             ? `${sha256}.${REFUSAL_MARKER}`
             : jpeg === "timeout"
               ? `${sha256}.v1.timeout`
-              : `${sha256}.v1.jpg`;
+              : `${sha256}.${THUMBNAIL_JPEG}`;
         await rename(temporaryPath, join(folder, name));
         placed = true;
         // A thumbnail (or marker) finished after its copy was trashed (a

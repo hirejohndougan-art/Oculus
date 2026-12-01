@@ -1822,6 +1822,9 @@ export function fileOperations(
       const remember = async (what: Uint8Array | "none" | "timeout"): Promise<void> => {
         const still = await store.readContent(organizationId, file.sha256, file.size, 0);
         if (still === undefined) return;
+        // Not when the disk is down to the uploads' reserve (S-079b): it is made again later.
+        const bytes = typeof what === "string" ? 0 : what.byteLength;
+        if (await store.lowOnSpace(bytes).catch(() => true)) return;
         await store.writeThumbnail(organizationId, file.sha256, size, what).catch(() => undefined);
       };
       const made = (async (): Promise<ServiceResult<{ readonly jpeg: Uint8Array }>> => {
