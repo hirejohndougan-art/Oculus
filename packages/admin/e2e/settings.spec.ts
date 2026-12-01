@@ -26,6 +26,21 @@ test("a system manager adds a site and reads the templates and the sign-in rules
   await signInRoot(page);
   await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
 
+  // The site's Design page (T-084a2b2): the system manager sees the link; its
+  // tabs are read by the accessibility rules once the page has loaded.
+  await press(page, "Design", "link");
+  await expect(page.getByRole("heading", { level: 1, name: `Design: ${siteName}` })).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Design" });
+  await expect(tabs).toBeVisible();
+  await expect(page.getByText("Loading…")).toHaveCount(0);
+  await accessible(page, "Design: Themes");
+  await press(page, "Theme settings", "link");
+  await expect(page.getByRole("link", { name: "Theme settings", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await accessible(page, "Design: Theme settings");
+
   // Sites.
   await press(page, "System settings", "link");
   await expect(page.getByRole("heading", { level: 1, name: "System settings" })).toBeVisible();

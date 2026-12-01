@@ -1,5 +1,5 @@
 /**
- * Signed deed forms (T-067f3, on T-067f2's routes, D-157; under accessions/ beside Deeds and Donors): the forms donors
+ * Signed deed forms (T-067f3, on T-067f2's routes, D-157): the forms donors
  * signed online, waiting for review first; one form's answers and proof;
  * reviewing it once with the accession it belongs to (its signed PDF is then
  * filed on that accession) or rejecting it; and the PDF to download. The
@@ -14,7 +14,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import records from "../records/Records.module.css";
 import { useAccessionRows } from "./AccessionList";
-import { Refused } from "./Refused";
+import { Loading, Refused } from "./Refusal";
 import {
   STATE_LABELS,
   answeredSections,
@@ -24,7 +24,7 @@ import {
   type SubmissionSummary,
   type SubmissionView,
 } from "./signed-forms";
-import styles from "./DonorForms.module.css";
+import styles from "./Links.module.css";
 
 export const SUBMISSIONS_KEY = ["deed-submissions"] as const;
 const submissionKey = (id: string) => ["deed-submission", id] as const;
@@ -55,7 +55,7 @@ export function SignedForms() {
     queryFn: () => api<{ submissions: SubmissionSummary[] }>("/api/deed-submissions"),
   });
   if (list.error !== null) return <Refused title="Signed forms" error={list.error} />;
-  if (list.data === undefined) return <p role="status">Loading…</p>;
+  if (list.data === undefined) return <Loading />;
   const all = list.data.submissions;
   const waiting = all.filter((s) => s.state === "waiting_review");
   const done = all.filter((s) => s.state !== "waiting_review");
@@ -160,8 +160,7 @@ function Review(props: {
   readonly view: SubmissionView;
   readonly onDone: (view: SubmissionView) => void;
 }) {
-  // The accessions loaded so far (the register a page at a time, T-073b).
-  const { pages, rows: accessions } = useAccessionRows();
+  const register = useAccessionRows();
   const queries = useQueryClient();
   const [accessionId, setAccessionId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -184,6 +183,7 @@ function Review(props: {
     }
   }
 
+  const accessions = register.rows;
   return (
     <section className={styles.panel} aria-labelledby="review-title">
       <h2 className={styles.panelTitle} id="review-title">
@@ -211,7 +211,7 @@ function Review(props: {
           ))}
         </select>
       </label>
-      {pages.error === null ? null : (
+      {register.pages.error === null ? null : (
         <span className={styles.help}>The accessions can&apos;t be listed right now.</span>
       )}
       <div className={styles.actions}>
@@ -282,7 +282,7 @@ export function SignedForm() {
   });
   const [filing, setFiling] = useState<Filing>();
   if (read.error !== null) return <Refused title="Signed form" error={read.error} />;
-  if (read.data === undefined) return <p role="status">Loading…</p>;
+  if (read.data === undefined) return <Loading />;
   const v = read.data.submission;
   const sections = answeredSections(v);
   const onDone = (next: SubmissionView) => {

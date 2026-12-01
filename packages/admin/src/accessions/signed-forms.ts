@@ -1,5 +1,5 @@
 /**
- * Signed deed forms as the Intake screen shows them (T-067f3, on the staff
+ * Signed deed forms as the Signed forms screen shows them (T-067f3, on the staff
  * routes of T-067f2, D-157): the server's shapes, and each answer in plain
  * words under its question. Everything a donor typed is shown as text only.
  */

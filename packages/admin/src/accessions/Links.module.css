@@ -1,6 +1,5 @@
-/* Donor links (T-067d2) and signed forms (T-067f3): the panel, fields,
-   table, lists and state pills, as the Intake screens had them (T-073), for
-   the screens under accessions/. */
+/* Donor links and Signed forms (S-076: ported from the intake screens; tables, panels, filter chips and status pills). */
+/* Intake (T-073): accessions, deeds of gift and donors. Tables, panels, filter chips and status pills. */
 .header {
   display: flex;
   flex-wrap: wrap;
@@ -39,6 +38,10 @@
   color: var(--pill-gray-text);
   font-size: var(--size-caption);
   white-space: nowrap;
+}
+.pillAmber {
+  background: var(--pill-amber-bg);
+  color: var(--pill-amber-text);
 }
 .pillGreen {
   background: var(--pill-green-bg);
@@ -116,10 +119,6 @@
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
-}
-.pillAmber {
-  background: var(--pill-amber-bg);
-  color: var(--pill-amber-text);
 }
 .list {
   list-style: none;

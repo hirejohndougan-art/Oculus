@@ -1,5 +1,5 @@
 /**
- * Donor links (T-067d2, on T-067d1's D-160; under accessions/ beside Deeds and Donors): a one-time link that opens one
+ * Donor links (T-067d2, on T-067d1's D-160): a one-time link that opens one
  * approved deed of gift form for one donor on a site's public pages. Staff
  * make one here, then copy it, email it to the donor (when mail is set up
  * and the site is public here), or open it in tablet mode to hand a tablet
@@ -12,8 +12,8 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
-import { Refused } from "./Refused";
-import styles from "./DonorForms.module.css";
+import { Loading, Refused } from "./Refusal";
+import styles from "./Links.module.css";
 
 interface DeedFormLink {
   readonly id: string;
@@ -113,7 +113,7 @@ export function DonorLinks() {
   const [copied, setCopied] = useState(false);
 
   if (links.error !== null) return <Refused title="Donor links" error={links.error} />;
-  if (links.data === undefined) return <p role="status">Loading…</p>;
+  if (links.data === undefined) return <Loading />;
 
   const chosenSite = siteId === "" ? (sites[0]?.siteId ?? "") : siteId;
   const chosenTemplate = templateId === "" ? (approved[0]?.id ?? "") : templateId;

@@ -25,7 +25,6 @@ import { LoanNav } from "../loans/LoanNav";
 import type { Me, SiteChoice } from "../types";
 import styles from "./Frame.module.css";
 import { SiteSelector } from "./SiteSelector";
-import { useSiteTheme } from "../sitedesign/SiteDesign";
 import { ViewPublicSite } from "./ViewPublicSite";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { KeptPromptPlace } from "./kept";
@@ -105,10 +104,10 @@ export function Frame() {
   // The Site settings link for those who may change them (T-080f4): the
   // server answers the site's public access only to them.
   const siteSettings = usePublicAccess(locked === false ? here?.siteId : undefined);
-  // The Design link for those who may change the site's look (T-084a): the
-  // server answers its theme settings only to them. Not asked for a site
-  // waiting behind its password (T-019d3).
-  const design = useSiteTheme(locked === false ? here?.siteId : undefined);
+  // The Design link is for those who may change the site's look: decided
+  // from what the server says the person may do here (`design`, from their
+  // roles; T-084a2b2), not from whether the site's theme settings loaded, so
+  // it is there after a failed load and gone once the right is taken away.
   const [status, setStatus] = useState<{
     tone: "green" | "amber";
     text: string;
@@ -261,14 +260,14 @@ export function Frame() {
                 </NavLink>
               </li>
             ) : null}
-            {design.data !== undefined ? (
+            {abilities.data?.design === true ? (
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/design`}>
                   Design
                 </NavLink>
               </li>
             ) : null}
-            {design.data !== undefined ? (
+            {abilities.data?.design === true ? (
               // Its managers read what visitors sent (T-088h3a), as they change its design.
               <li>
                 <NavLink className={styles.navLink} to={`/sites/${here.siteId}/submissions`}>

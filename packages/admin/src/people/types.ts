@@ -138,6 +138,26 @@ export type AuditEntry =
       readonly bytes: number;
     }
   | {
+      /**
+       * A held change of a published asset's file (S-112): asked, then
+       * approved, rejected, withdrawn, or closed when the asset was deleted
+       * (actor `automatic`).
+       */
+      readonly type: "file_hold";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly holdId: string;
+      readonly kind: string;
+      readonly change: string;
+      readonly recordId: string;
+      readonly title: string | null;
+      readonly deleted: boolean;
+      readonly fileId: string;
+      readonly fileName: string | null;
+      readonly reason: string | null;
+    }
+  | {
       readonly type: "move";
       readonly at: string;
       readonly actor: string;

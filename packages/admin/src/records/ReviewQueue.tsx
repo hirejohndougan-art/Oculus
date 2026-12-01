@@ -15,6 +15,17 @@ import { ProposalQueue } from "./ProposalQueue";
 import { useReviewQueue } from "./queries";
 import styles from "./Records.module.css";
 
+/**
+ * Files added to a record after it was sent for review aren't held for
+ * approval (D-140 holds only published records), so the row says so: the
+ * reviewer opens the record and looks at them before publishing (S-112).
+ */
+export function addedSince(n: number): string {
+  return n === 1
+    ? "1 file was added after it was sent for review: check it before publishing."
+    : `${n.toLocaleString("en-US")} files were added after it was sent for review: check them before publishing.`;
+}
+
 export function ReviewQueue(props: {
   readonly siteId: string;
   readonly sites: readonly SiteChoice[];
@@ -82,6 +93,9 @@ export function ReviewQueue(props: {
                     <tr key={r.id}>
                       <td>
                         {href === undefined ? r.title : <TextLink href={href}>{r.title}</TextLink>}
+                        {(r.filesSinceListed ?? 0) > 0 ? (
+                          <p className={styles.meta}>{addedSince(r.filesSinceListed ?? 0)}</p>
+                        ) : null}
                       </td>
                       <td>{KIND_LABELS[r.kind] ?? r.kind}</td>
                       <td>{siteName(r.siteId)}</td>

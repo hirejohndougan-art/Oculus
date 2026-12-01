@@ -269,6 +269,6 @@ describe("signed forms (T-067f3)", () => {
   it("are refused plainly to someone without the Donor relations role", async () => {
     server({ "GET /api/deed-submissions": [403, { error: "not_permitted" }] });
     renderAt("/signed-forms");
-    expect(await screen.findByText(/for people with the Donor relations role/)).toBeTruthy();
+    expect(await screen.findByText(/Only people with the Donor relations role/)).toBeTruthy();
   });
 });

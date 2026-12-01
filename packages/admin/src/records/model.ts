@@ -177,11 +177,18 @@ export interface QueueEntry {
   readonly siteId: string | null;
   readonly version: number;
   readonly updatedAt: string;
+  /**
+   * Files added since it was sent for review (S-112): they aren't held, so
+   * the reviewer is told to look. Left out by servers before S-112.
+   */
+  readonly filesSinceListed?: number;
 }
 
 export interface SiteAbilities {
   readonly createKinds: readonly string[];
   readonly review: boolean;
+  /** Whether the person may change this site's look (T-084a2b2); absent from an older server. */
+  readonly design?: boolean;
 }
 
 export interface Issue {

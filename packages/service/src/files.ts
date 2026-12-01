@@ -65,6 +65,7 @@ import {
 import {
   approvalRequired,
   decideFileHold,
+  MAX_FILE_HOLD_LIST,
   accessionFileById,
   accessionsProducing,
   countAccessionFiles,
@@ -138,13 +139,7 @@ import {
   type StoredFile,
   type WaitingFileHold,
 } from "@oculus/db";
-import {
-  editPermissions,
-  notPermitted,
-  readAccess,
-  type RecordAccess,
-  type Refusal,
-} from "./access.js";
+import { editPermissions, notPermitted, readAccess, RecordAccess, type Refusal } from "./access.js";
 import type { Runner } from "./admin.js";
 import { accessionConnected, donorSites, holdsDonorPermission } from "./accessions.js";
 import { DEED_FORM_ACTOR, isLinkToken, linkTokenHash } from "./deed-submissions.js";
@@ -228,7 +223,29 @@ export interface ListedFileHold {
   readonly own: boolean;
   /** Whether the person reading may approve or reject it. */
   readonly mayDecide: boolean;
+  /**
+   * Whether the person reading may remove the file at once (S-112 item 4):
+   * a waiting upload was never public, so removing it ends its hold;
+   * `records.edit` at the asset removes anyone's, a Scanner only their own.
+   * False for a waiting removal.
+   */
+  readonly mayRemove: boolean;
 }
+
+/** One page of the waiting file changes (S-112, as the proposals list pages, S-086 item 2). */
+export interface FileHoldPage {
+  readonly holds: readonly (WaitingFileHold & {
+    readonly own: boolean;
+    readonly mayDecide: boolean;
+  })[];
+  /** The last hold read: ask again with it as `after` for more; null when the list is done. */
+  readonly next: string | null;
+}
+
+/** The most waiting file changes one page shows. */
+export const FILE_HOLD_PAGE = 50;
+/** The most batches of `MAX_FILE_HOLD_LIST` holds one page reads. */
+const FILE_HOLD_BATCHES_READ = 5;
 
 /** What a decision on a held file change answers. */
 export interface DecidedFileHold {
@@ -467,11 +484,8 @@ export interface FileOperations {
    */
   listFileHolds(
     context: ServiceContext,
-  ): Promise<
-    ServiceResult<
-      readonly (WaitingFileHold & { readonly own: boolean; readonly mayDecide: boolean })[]
-    >
-  >;
+    options?: { readonly after?: unknown },
+  ): Promise<ServiceResult<FileHoldPage>>;
   /**
    * Approves a waiting file change: a held attach becomes public (once it
    * scans clean), a held removal takes the file off its asset. Needs the
@@ -793,16 +807,19 @@ function listedHold(
   hold: FileHold | undefined,
   actor: string,
   mayDecide: boolean,
+  mayEdit: boolean,
 ): { readonly hold?: ListedFileHold } {
   if (hold === undefined) return {};
+  const own = hold.proposedBy === actor;
   return {
     hold: Object.freeze({
       id: hold.id,
       change: hold.change,
       proposedBy: hold.proposedBy,
       proposedAt: hold.proposedAt,
-      own: hold.proposedBy === actor,
+      own,
       mayDecide,
+      mayRemove: hold.change === "attach" && (mayEdit || own),
     }),
   };
 }
@@ -1490,6 +1507,22 @@ export function fileOperations(
     return allowed.checker.allows(["records.publish"], target);
   }
 
+  /** As `showsDecision`, for `records.edit` (removing anyone's file, S-112 item 4). */
+  async function showsEdit(
+    allowed: { readonly place: RecordPlace; readonly checker: RecordAccess },
+    recordId: RecordId,
+  ): Promise<boolean> {
+    const place = allowed.place;
+    const target = await allowed.checker.target({
+      kind: place.kind,
+      id: recordId,
+      parentId: place.parentId,
+      represents: place.represents,
+      siteId: place.siteId,
+    });
+    return allowed.checker.allows(["records.edit"], target);
+  }
+
   return {
     async mayAttachFile(context, recordId, check) {
       return run("mayAttachFile", context, async (tx, who) => {
@@ -1767,32 +1800,75 @@ export function fileOperations(
       });
     },
 
-    async listFileHolds(context) {
-      return run("listFileHolds", context, async (tx, who) => {
-        const access = await readAccess(tx, who.organizationId, who.actor);
-        if (!access.ok) return access;
-        const all = await listWaitingFileHolds(tx, who.organizationId);
-        const shown: (WaitingFileHold & { readonly own: boolean; readonly mayDecide: boolean })[] =
-          [];
-        const deciders = new Map<string, boolean>();
-        for (const hold of all) {
-          const recordId = hold.recordId as RecordId;
-          // Only for assets the person may edit or publish, as proposed
-          // record changes are listed (D-140).
-          const seen = await mayChange(tx, who, recordId, "share", [], (kind) => [
-            ...editPermissions(kind),
-            "records.publish",
-          ]);
-          if (!seen.ok) continue;
-          let mayDecide = deciders.get(recordId);
-          if (mayDecide === undefined) {
-            mayDecide = await showsDecision(seen, recordId);
-            deciders.set(recordId, mayDecide);
+    async listFileHolds(context, listOptions = {}) {
+      return run(
+        "listFileHolds",
+        context,
+        async (tx, who): Promise<ServiceResult<FileHoldPage>> => {
+          const after = (listOptions as { readonly after?: unknown } | null)?.after;
+          if (after !== undefined && (typeof after !== "string" || !isRecordId(after))) {
+            return refusal(
+              ["after"],
+              "invalid_after",
+              "`after` is a hold ID from the page before.",
+            );
           }
-          shown.push(Object.freeze({ ...hold, own: hold.proposedBy === who.actor, mayDecide }));
-        }
-        return { ok: true, value: Object.freeze(shown) };
-      });
+          const access = await readAccess(tx, who.organizationId, who.actor);
+          if (!access.ok) return access;
+          const checker = new RecordAccess(tx, who.organizationId, access.value, "read");
+          // Before any record's place is read (D-065's lock order).
+          await checker.settle();
+          // S-112 item 2, as the proposals list since S-086 item 2: read the
+          // waiting holds a batch at a time after the cursor and keep the ones
+          // on assets the person may edit or publish (D-140's readers), each
+          // batch checked in one statement with no record row locked, until
+          // a page is full or the reading stops; `next` goes on where it
+          // stopped. A decision checks again under the locks.
+          const shown: (WaitingFileHold & {
+            readonly own: boolean;
+            readonly mayDecide: boolean;
+          })[] = [];
+          let cursor: string | undefined = after;
+          let next: string | null = null;
+          for (let batch = 0; batch < FILE_HOLD_BATCHES_READ; batch += 1) {
+            const read = await listWaitingFileHolds(tx, who.organizationId, {
+              ...(cursor === undefined ? {} : { after: cursor }),
+            });
+            const ids = [...new Set(read.map((hold) => hold.recordId as RecordId))];
+            const visible = await checker.allowedAmongUnlocked(ids, [], (kind) => [
+              ...editPermissions(kind),
+              "records.publish",
+            ]);
+            // Approve and Reject are offered by the roles (the decision itself
+            // asks `mayChangePublicOutput`, as before).
+            const deciders = await checker.allowedAmongUnlocked(
+              ids.filter((id) => visible.has(id)),
+              ["records.publish"],
+            );
+            let full = false;
+            for (const hold of read) {
+              cursor = hold.id;
+              const recordId = hold.recordId as RecordId;
+              if (!visible.has(recordId)) continue;
+              shown.push(
+                Object.freeze({
+                  ...hold,
+                  own: hold.proposedBy === who.actor,
+                  mayDecide: deciders.has(recordId),
+                }),
+              );
+              if (shown.length === FILE_HOLD_PAGE) {
+                full = true;
+                break;
+              }
+            }
+            // More may follow a full page, or a batch that wasn't the list's last.
+            next = full || read.length === MAX_FILE_HOLD_LIST ? (cursor ?? null) : null;
+            if (full || read.length < MAX_FILE_HOLD_LIST) break;
+          }
+          return { ok: true, value: Object.freeze({ holds: Object.freeze(shown), next }) };
+        },
+      );
     },
 
     async approveFileHold(context, holdId) {
@@ -2138,6 +2214,7 @@ export function fileOperations(
           (await waitingFileHoldsOf(tx, who.organizationId, recordId)).map((h) => [h.fileId, h]),
         );
         const mayDecide = waiting.size > 0 && (await showsDecision(allowed, recordId));
+        const mayEdit = waiting.size > 0 && (await showsEdit(allowed, recordId));
         const results = await scanStates(
           tx,
           who.organizationId,
@@ -2155,7 +2232,7 @@ export function fileOperations(
               ),
               // No row yet: the next pass queues it.
               scanQueued: scanning && stored?.nextAttemptAt !== null,
-              ...listedHold(waiting.get(f.id), who.actor, mayDecide),
+              ...listedHold(waiting.get(f.id), who.actor, mayDecide, mayEdit),
               scanStalled: scanStalled(scanning, stored),
             });
           }),

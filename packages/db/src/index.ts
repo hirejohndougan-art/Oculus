@@ -22,6 +22,7 @@ export {
   typeParsers,
   ConnectionLostError,
   IdleLimitError,
+  isDatabaseFailure,
   isDatabaseTimeout,
   TimeLimitError,
   createDatabase,
@@ -530,6 +531,7 @@ export {
   MEMBER_ALERTS_LISTED,
   MAX_AUDIT_PAGE,
   DEFAULT_AUDIT_PAGE,
+  FILE_HOLD_STEPS,
 } from "./people.js";
 export type {
   Member,
@@ -543,6 +545,7 @@ export type {
   AuditEntry,
   DefinitionSubject,
   ShareStep,
+  FileHoldStep,
   ScanEventKind,
   AuditPage,
 } from "./people.js";
@@ -553,9 +556,17 @@ export {
   databaseBeforeSetup,
   describeFound,
   isEmptyInstall,
+  lockAndCheckBeforeSetup,
   setUpFirstInstall,
+  SETUP_LOCK_TIMEOUT,
 } from "./first-setup.js";
-export type { BeforeSetup, FirstInstall, FirstInstallResult } from "./first-setup.js";
+export type {
+  BeforeSetup,
+  FirstInstall,
+  FirstInstallResult,
+  SetupCheckOptions,
+} from "./first-setup.js";
+export type { ExpectedRoles } from "./catalog-fingerprint.js";
 export {
   SHARE_STATES,
   SHARE_TABLE_PRIVILEGES,

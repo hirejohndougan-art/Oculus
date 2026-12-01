@@ -329,7 +329,7 @@ describe("review fixes (T-079b, Stage 2, W9)", () => {
     expect(stale.json).toEqual({ error: "reauthentication_required" });
   });
 
-  it("answers a stored theme core no longer accepts as the server's fault, logged", async () => {
+  it("answers a stored theme core no longer accepts with its version, not as a fault (T-084a2b2)", async () => {
     const key = "invented-broken";
     expect(
       (await call("POST", "/api/themes", { as: "root", body: { theme: themeFile(key) } })).status,
@@ -351,10 +351,18 @@ describe("review fixes (T-079b, Stage 2, W9)", () => {
       UPDATE public.themes SET theme = theme - 'colors', revision = revision + 1 WHERE key = ${key}`);
     logged.length = 0;
     const read = await call("GET", `/api/sites/${site}/theme`, { as: "root" });
-    expect([read.status, read.json]).toEqual([500, { error: "internal_error" }]);
-    expect(logged).toContainEqual(
-      expect.objectContaining({ event: "refused_5xx", code: "unreadable_theme" }),
-    );
+    // Answered with the stored version, so a manager can choose another theme (T-084a2b2).
+    expect([read.status, read.json]).toEqual([
+      200,
+      {
+        settings: {
+          unreadableTheme: true,
+          themeKey: key,
+          version: (settings?.version ?? 0) + 1,
+        },
+      },
+    ]);
+    expect(logged).toEqual([]);
   });
 });
 

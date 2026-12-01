@@ -1,4 +1,4 @@
-// The class names of DonorForms.module.css (checked by styles.test.ts).
+// The class names of Links.module.css (checked by styles.test.ts).
 declare const styles: {
   readonly actions: string;
   readonly answer: string;

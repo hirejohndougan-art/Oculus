@@ -451,3 +451,63 @@ describe("the donor list over the staff API (T-073c1)", () => {
     expect((await send("/api/donors")).status).toBe(401);
   });
 });
+
+// Cases the older Intake routes' tests (Chat AC's autopilot/T-073) had and
+// these did not, kept when S-076 dropped those routes (D-198).
+describe("what the older Intake routes' tests held (S-076)", () => {
+  const SECRET_EMAIL = "never-quote-me@example.invalid";
+
+  it("refuse a number used once already, and a body with keys the route doesn't know", async () => {
+    const first = input("2026.410", []);
+    const made = await send("/api/accessions", {
+      as: "donor",
+      method: "POST",
+      body: { accession: first },
+    });
+    expect(made.status, JSON.stringify(made.json)).toBe(201);
+    const again = await send("/api/accessions", {
+      as: "donor",
+      method: "POST",
+      body: { accession: first },
+    });
+    expect(again.status).toBe(422);
+    expect(JSON.stringify(again.json)).toContain("duplicate_number");
+    const extra = await send("/api/accessions", {
+      as: "donor",
+      method: "POST",
+      body: { accession: input("2026.411", []), x: 1 },
+    });
+    expect(extra.status).toBe(422);
+  });
+
+  it("answer a malformed page cursor with a refusal before the database is asked", async () => {
+    const bad = await send("/api/accessions?before=x'%3B", { as: "donor" });
+    expect(bad.status).toBe(422);
+  });
+
+  it("refuse a contact for a record that isn't an agent, and never quote what was sent", async () => {
+    const r = await send(`/api/donors/${ids.item ?? ""}/contact`, {
+      as: "donor",
+      method: "PUT",
+      headers: { "if-none-match": "*" },
+      body: { contact: { email: SECRET_EMAIL } },
+    });
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(r.json)).not.toContain(SECRET_EMAIL);
+  });
+
+  it("refuse a DELETE that carries a body", async () => {
+    const r = await send(`/api/donors/${ids.agent ?? ""}/contact`, {
+      as: "donor",
+      method: "DELETE",
+      headers: { "if-match": '"v1"' },
+      body: { x: 1 },
+    });
+    expect(r.status).toBe(400);
+  });
+
+  it("let a system manager read the list without a working site", async () => {
+    const r = await send("/api/accessions", { as: "root" });
+    expect(r.status).toBe(200);
+  });
+});

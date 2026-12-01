@@ -751,17 +751,37 @@ export function defaultOpenWindow(command: string, args: readonly string[]): Win
   return nodeSpawn(command, args, { stdio: "ignore", windowsHide: false });
 }
 
-/** Opens `url` (always our own `http://127.0.0.1:<port>/`) in the default browser. */
-export function defaultOpenDefault(url: string): void {
+/**
+ * Opens `url` (always our own `http://127.0.0.1:<port>/`) in the default
+ * browser and says whether the opener started (S-116): `false` when the
+ * command is missing (no `xdg-open`, say), so the caller can say so.
+ */
+export function tryOpenDefault(url: string): Promise<boolean> {
   const [command, args] =
     process.platform === "win32"
       ? ["explorer.exe", [url]]
       : process.platform === "darwin"
         ? ["open", [url]]
         : ["xdg-open", [url]];
-  const child = nodeSpawn(command, args, { stdio: "ignore", detached: true });
-  child.on("error", () => undefined);
-  child.unref();
+  return new Promise((resolve) => {
+    try {
+      const child = nodeSpawn(command, args, { stdio: "ignore", detached: true });
+      child.once("error", () => {
+        resolve(false);
+      });
+      child.once("spawn", () => {
+        child.unref();
+        resolve(true);
+      });
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+/** Opens `url` (always our own `http://127.0.0.1:<port>/`) in the default browser. */
+export function defaultOpenDefault(url: string): void {
+  void tryOpenDefault(url);
 }
 
 /**

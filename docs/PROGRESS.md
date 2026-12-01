@@ -2,6 +2,30 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 01:12 CT — MT2 (merge train) — stopped: nothing left that MT2 can merge
+- Result: MT2 merged 76 branches in nine batches (train-MT2-1 to train-MT2-9), all of Phase 4's built branches and the others whose bases were on main; none held back.
+- Left: S-097b (base S-069b2, in MT1's open train-MT1-10) and T-089 (base the T-067d chain, MT1's) wait for MT1, which is still running; U-004 (Argon2id) is marked needs John and stays unmerged. No `Building` claim is live, so the switch to Stage 3 falls to MT1 once its batches land.
+- Migrations: MT2 used 0150 to 0159 and 0230 to 0243; 0160 to 0189 and 0244 to 0249 are released.
+- For the later review: docs/REVIEW-LATER.md has a line for each item with what the train changed while merging.
+
+## 2026-12-01 01:10 CT — MT2 (merge train) — train-MT2-9: S-117, T-084a2b2, T-088g2, S-102
+- Result: merged, not reviewed (Stage 2b): four more built branches whose bases are on main
+- What changed: merged from autopilot/S-117, T-084a2b2, T-088g2 and S-102: the plain and sidebar header styles, the Site Design screen's last review items (a way out of an unreadable theme, the Design link from roles, the page in the e2e accessibility run), a popup shown once per visitor, and setup's check of named roles' grants. No migrations.
+- Fixed by the train: three of the four tips were merges of conflicting parents or had main merged after their work, so each was merged against the ordinary merge base and every line it adds checked present in the batch; DECISIONS.md merged entry by entry.
+- Decisions: none new here (they came with the branches; D-203 for the popup's cookie)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md. T-088g2's line asks that the starter privacy wording (docs/LEGAL_PAGES.md, held for John and his attorney) gains D-203's sentence about its cookie
+- Gate: PASS on the batch branch with main merged in · tests_passing 7,188 (floor was 7,108) · npm audit clean
+- Next: U-004 (Argon2id) is marked needs John and stays unmerged; S-097b and T-089 wait for MT1's chains
+
+## 2026-12-01 00:36 CT — MT2 (merge train) — train-MT2-8: S-078, S-112, S-076, S-120, T-001b, S-116
+- Result: merged, not reviewed (Stage 2b): six branches built after the Phase 4 batches, each with its base already on main
+- What changed: merged from autopilot/S-078, S-112, S-076, S-120, T-001b and S-116: imported events leave out locked sites, held file changes in the audit trail (migration 0251, as reserved), one set of accession screens with redirects from /intake, the desktop's lost-key reset and public-site notes, and the TypeScript 7 and Vite 8 revisit.
+- Fixed by the train: S-076's and S-116's tips were merges of conflicting parents, so they were merged against the ordinary merge base and every task commit checked to be in; catalog fingerprints written again; DECISIONS.md merged entry by entry; S-112's held file changes take the audit cursor letter 'o', since main's custom-role changes (T-041g2) took 'k' meanwhile.
+- Decisions: none new here (D-195, D-198, D-200 and D-201 came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md. S-112's line names a question for John (Q-20)
+- Gate: PASS on the batch branch with main merged in · tests_passing 7,092 on the batch; under the lock main (MT1's deed forms, migrations 0203 to 0206) was merged in and the type check, Prettier, the fingerprints and the migration, setup and file-kind tests passed; the floor stays main's 7,108 · npm audit clean
+- Next: whatever is built next; MT1 is still merging its chains
+
 ## 2026-12-01 00:25 CT — MT1 — train-MT1-8: 10 built branches merged, not reviewed (Stage 2b)
 - Result: merged, not reviewed
 - What changed: The deed template and deed form chains' first ten: T-069c, T-069d, T-069e, T-069f, T-067b, T-067c1 (autopilot/T-067c), T-067c2a, T-067c2b, T-067c2c1 and T-067c2c2. They were built on a base holding the old, never-merged accession screens of autopilot/T-073 and old copies of T-066a/b/c, so a helper session carried each over as its own change only (branch port-deeds, one merge commit per branch); nothing of admin/src/intake/ or accessions-api.ts came in. Migrations renumbered: 0084 to 0203, 0085 to 0204 (in the upgrade test, with a new test), 0089 to 0205, 0097 to 0206. **0232 (MT2's site media, already on main) was edited:** it rewrites the file jobs' views and runs after 0206, so without the edit the purge could delete files donors send with a signed deed; its four lists now name deed_form_files and deed_form_file_events (noted in 0232 and D-158). Other fixes made in the port: `holdsSomewhere` counts custom roles' permissions (it read built-in roles by name); T-069e's diff would have undone T-069c's date-format fix, kept; `pageReply` allows 422 and 429; one incoming admin test's waits raised to 5 s (it timed out under load). At the merge with main the deed form's script headers moved into main's pageSecurityHeaders, and its counter and seal were renamed (DeedFormCounter, deedSeal) beside main's site forms'; the deed form's address (`/deed-of-gift/...`)  is not on main's list of reserved page addresses (for the review).
@@ -40,6 +64,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md. T-088d2 is a draft held for John and his attorney, merged as a file only
 - Gate: PASS on the batch branch with main merged in · tests_passing 6,933 (floor was 6,920); under the lock main (MT1's EAD work, migrations 0195 and 0202) was merged in and the type check, Prettier, the fingerprints and the migration and setup tests passed · npm audit clean
 - Next: no Phase 4 branch is left built; MT2 waits for new ones as Stage 2b says
+
+## 2026-12-01 00:35 CT — S2 — T-088g2 Popups: shown once per visitor
+- Result: built, not reviewed (risky: a new cookie on the public sites; John approved it, with a notice)
+- What changed: autopilot/T-088g2 (4aa55bc2), on main. A popup's Close is a plain form post to `/site/popup/close` that sets the host-only cookie `__Host-oculus_popups` (the popups' record IDs, a year); the page leaves a closed popup out; the box says it will save one small cookie. No script, no migration.
+- Decisions: D-203 (D-177 notes it)
+- Review: n/a (Stage 2b)
+- Gate: PASS · full gate on the branch with main merged in, 6923 tests
+- Next: T-088c4b when T-058d is on main. For John: the starter privacy wording (T-088d2) must carry D-203's sentence about this cookie.
 
 ## 2026-12-01 00:05 CT — S2 — S-117 Public pages: the header styles plain and sidebar
 - Result: built, not reviewed

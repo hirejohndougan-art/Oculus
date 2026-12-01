@@ -27,6 +27,13 @@
  * confirmation the command brings the database up to date itself, with the
  * same backup first as the launcher makes (S-034g's review).
  *
+ * It refuses while Oculus runs on this computer (S-120): a running Oculus
+ * keeps the old key in memory, so people who set up two-step sign-in again
+ * meanwhile would be sealed with the lost key and the next start would be
+ * stuck again. It asks the launcher's own lock (the one `probeLock` reads
+ * for start-oculus.cmd, S-034e); a lock that is starting or busy counts as
+ * running, and a stale one (its launcher gone) doesn't. Nothing is changed.
+ *
  * Exit codes: 0 done (or nothing to do), 1 refused or failed, 2 usage.
  */
 import { existsSync, readFileSync, renameSync } from "node:fs";
@@ -52,6 +59,7 @@ import { backupBeforeUpdate, sameDatabase } from "./desktop-cli.js";
 import {
   checkSettingsFolder,
   DesktopError,
+  probeLock,
   readDesktopSettings,
   settingsFolder,
   type Env,
@@ -68,6 +76,8 @@ export interface TwoStepResetOptions {
   home?: string;
   /** For tests: the user id the settings folder is checked against. */
   uid?: number;
+  /** For tests: how long the check for a running Oculus waits for an answer. */
+  probeTimeoutMs?: number;
   /** For tests: the time used in the name an unusable key file is moved to. */
   now?: () => Date;
   finished?: () => void;
@@ -166,6 +176,18 @@ export async function runTwoStepReset(options: TwoStepResetOptions): Promise<num
       "This computer's Oculus settings (desktop.json) don't name a database yet, so there is nothing to reset.",
     );
     return 2;
+  }
+  // S-120: never reset under a running Oculus, which keeps the old key in memory.
+  const running = await probeLock(folder, Date.now, options.probeTimeoutMs);
+  if (running.kind !== "free") {
+    err(
+      running.kind === "running"
+        ? `Oculus is running on this computer (${running.lock.url}). Close its window first, then run this again; nothing was changed.`
+        : running.kind === "starting"
+          ? "Oculus is starting on this computer. Wait for its window to open, close it, then run this again; nothing was changed."
+          : "Oculus is running on this computer but is busy right now. Close its window (wait a minute if it doesn't close), then run this again; nothing was changed.",
+    );
+    return 1;
   }
   const fromEnv = env[SECRET_KEY_VARIABLE];
   if (fromEnv !== undefined && fromEnv !== "" && fingerprint(fromEnv) === undefined) {

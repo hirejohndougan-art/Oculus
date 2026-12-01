@@ -34,6 +34,7 @@ import {
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
+import type { SiteThemeUnreadable, SiteThemeView } from "./themes.js";
 import { actorOf, grant, makeSite, people, type People } from "./people.fixtures.js";
 
 interface Setup {
@@ -316,7 +317,9 @@ describe("a site's theme settings", () => {
         expectedRevision: 1,
       }),
     );
-    const after = ok(await service.readSiteTheme(as_(w, w.manager), w.site));
+    const after = ok(
+      await service.readSiteTheme(as_(w, w.manager), w.site),
+    ) as SiteThemeView | null;
     expect(after?.effective.colors.link).toBe("#0b3d5c");
     expect(after?.effective.colors.text).toBe("#222222");
     // The next change starts from the version read.
@@ -532,7 +535,7 @@ describe("review fixes (T-079a, Stage 2, W9)", () => {
     await s.owner.execute(sql`
       UPDATE public.site_themes SET adjustments = '{"css":"x"}'::jsonb, version = version + 1
       WHERE site_id = ${w.site}::uuid`);
-    const read = ok(await service.readSiteTheme(as_(w, w.manager), w.site));
+    const read = ok(await service.readSiteTheme(as_(w, w.manager), w.site)) as SiteThemeView | null;
     expect(read?.unreadableAdjustments).toBe(true);
     expect(read?.adjustments).toEqual({});
     expect(read?.version).toBe(2);
@@ -552,9 +555,46 @@ describe("review fixes (T-079a, Stage 2, W9)", () => {
       ),
     );
     expect(saved.version).toBe(3);
-    expect(ok(await service.readSiteTheme(as_(w, w.manager), w.site))?.unreadableAdjustments).toBe(
-      undefined,
+    expect(
+      (ok(await service.readSiteTheme(as_(w, w.manager), w.site)) as SiteThemeView | null)
+        ?.unreadableAdjustments,
+    ).toBe(undefined);
+  });
+
+  it("answers a site whose stored theme can't be read with its version, so another theme can be chosen (T-084a2b2)", async () => {
+    await ready();
+    const w = await world();
+    const key = freshKey();
+    const other = freshKey();
+    ok(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }));
+    ok(await service.installTheme(as_(w, w.root), themeFile(other), { expectedRevision: 0 }));
+    ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: key, adjustments: {} },
+        { expectedVersion: 0 },
+      ),
     );
+    // A theme row a later, stricter check refuses (written past the service).
+    await s.owner.execute(sql`
+      UPDATE public.themes SET theme = theme - 'colors', revision = revision + 1 WHERE key = ${key}`);
+    const read = ok(await service.readSiteTheme(as_(w, w.manager), w.site));
+    const gone: SiteThemeUnreadable = { unreadableTheme: true, themeKey: key, version: 1 };
+    expect(read).toEqual(gone);
+    // Choosing another theme from that version works and reads back normally.
+    const saved = ok(
+      await service.saveSiteTheme(
+        as_(w, w.manager),
+        w.site,
+        { themeKey: other, adjustments: {} },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(saved.version).toBe(2);
+    expect(
+      (ok(await service.readSiteTheme(as_(w, w.manager), w.site)) as SiteThemeView).themeKey,
+    ).toBe(other);
   });
 
   it("name a version conflict on install at one path, whichever check finds it", async () => {
@@ -788,7 +828,7 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
     expect(ok(await service.publishSiteDesign(as_(w, w.manager), w.site))).toEqual({
       published: ["theme"],
     });
-    const live = ok(await service.readSiteTheme(as_(w, w.manager), w.site));
+    const live = ok(await service.readSiteTheme(as_(w, w.manager), w.site)) as SiteThemeView | null;
     expect(live?.adjustments).toEqual({ colors: { link: "#0a3550" } });
     expect(live?.version).toBe(1);
     expect(ok(await service.readSiteDesignDraft(as_(w, w.manager), w.site))).toEqual({
@@ -849,7 +889,10 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
     expect(ok(await service.discardSiteDesignDraft(as_(w, w.manager), w.site))).toEqual({
       discarded: [],
     });
-    expect(ok(await service.readSiteTheme(as_(w, w.manager), w.site))?.adjustments).toEqual({
+    expect(
+      (ok(await service.readSiteTheme(as_(w, w.manager), w.site)) as SiteThemeView | null)
+        ?.adjustments,
+    ).toEqual({
       colors: { link: "#0b3d5c" },
     });
     const log = await s.owner.rows<{ action: string }>(sql`
@@ -951,7 +994,7 @@ describe("a site's page layouts (T-084e)", () => {
       ),
     ).toEqual(["not_a_choice"]);
     ok(await service.publishSiteDesign(as_(w, w.manager), w.site));
-    const live = ok(await service.readSiteTheme(as_(w, w.manager), w.site));
+    const live = ok(await service.readSiteTheme(as_(w, w.manager), w.site)) as SiteThemeView | null;
     expect(live?.adjustments).toEqual({ layouts: { item: "stack", search: "grid" } });
   });
 });

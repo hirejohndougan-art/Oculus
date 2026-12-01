@@ -302,13 +302,20 @@ export interface WaitingFile {
   readonly file: { readonly name: string; readonly size: number; readonly mediaType: string };
 }
 
+/** One page of them (S-112): `next` is set when more wait than the page shows. */
+export interface WaitingFilePage {
+  readonly holds: readonly WaitingFile[];
+  /** Left out by servers before S-112. */
+  readonly next?: string | null;
+}
+
 export const waitingFilesKey = ["file-holds"] as const;
 
 /** The file changes waiting for approval that the person may see. */
 export function useWaitingFiles(siteId: string) {
   return useQuery({
     queryKey: waitingFilesKey,
-    queryFn: () => api<{ holds: WaitingFile[] }>("/api/file-holds", { site: siteId }),
+    queryFn: () => api<WaitingFilePage>("/api/file-holds", { site: siteId }),
   });
 }
 

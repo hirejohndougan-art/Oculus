@@ -551,7 +551,7 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.no
   if (!theme.ok || !adjustments.ok) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const effective = effectiveTheme(theme.value, adjustments.value);
   // Never drawn below the contrast minimum, whatever was stored.
-  if (contrastReport(effective.colors).problems.length > 0) {
+  if (contrastReport(effective.colors, theme.value.header.style).problems.length > 0) {
     return Object.freeze({ ...DEFAULT_LOOK, ...base });
   }
   return Object.freeze({
@@ -610,7 +610,10 @@ export function siteCss(look: Look): string {
     `code,pre{font-family:${font(look.fonts.mono)}}`,
     `.skip{position:absolute;left:-10000px;top:0;background:${color(c.accent)};color:${color(c.onAccent)};padding:${unit(0.5)}}`,
     ".skip:focus{left:0;z-index:1}",
-    `.site-header{background:${color(c.headerBackground)};color:${color(c.headerText)};padding:${unit(1)} ${unit(1.25)};border-bottom:${rule(look.header.rule)} ${color(c.border)};display:flex;gap:${unit(1)};align-items:center;${look.header.style === "centered" ? "justify-content:center;text-align:center" : ""}}`,
+    // `bar` draws the header on its own colour; `plain` on the page's (S-117;
+    // its text is checked on `page` for that style only); `centered` centres
+    // it; `sidebar` puts it beside the content on wide screens (below).
+    `.site-header{background:${look.header.style === "plain" ? "transparent" : color(c.headerBackground)};color:${color(c.headerText)};padding:${unit(1)} ${unit(1.25)};border-bottom:${rule(look.header.rule)} ${color(c.border)};display:flex;gap:${unit(1)};align-items:center;${look.header.style === "centered" ? "justify-content:center;text-align:center" : ""}}`,
     `.site-header a{color:${color(c.headerTitle)};text-decoration:none;font-family:${font(look.fonts.heading)};font-size:1.4rem;font-weight:${weight(look.text.headingWeight)}}`,
     ".site-logo{max-height:3.5rem;width:auto;height:auto}",
     `main{max-width:62rem;margin:0 auto;padding:${unit(2)} ${unit(1.25)}}`,
@@ -649,6 +652,8 @@ export function siteCss(look: Look): string {
     // A page's popup (T-088g): a box at the foot of the window, never over the whole page.
     `.site-popup{position:fixed;inset:auto ${unit(1)} ${unit(1)} auto;max-width:min(28rem,calc(100vw - 2rem));max-height:60vh;overflow:auto;margin:0;background:${color(c.surface)};color:${color(c.text)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
     `.site-popup h2{margin-top:0;font-size:1.2rem}`,
+    `.site-popup .popup-note{font-size:0.85rem;margin:${unit(0.75)} 0}`,
+    `.site-popup form{margin:0}`,
     `.site-popup button{font:inherit;padding:${unit(0.5)} ${unit(1)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
     // Exhibits (T-088i1).
     `.exhibit-of{color:${color(c.muted)}}.exhibit-menu,.exhibit-pager{margin:${unit(1.5)} 0}`,
@@ -721,6 +726,16 @@ export function siteCss(look: Look): string {
     // brand's colour, often bright) is checked against none of them.
     `a:focus-visible,input:focus-visible,button:focus-visible{outline-color:${color(c.text)}}`,
     `.site-header a:focus-visible{outline-color:${color(c.headerTitle)}}`,
+    // The sidebar header (S-117): a column beside the content from 48rem up.
+    // The page's order is unchanged (header, main, footer), so keyboards and
+    // screen readers read it as a bar would be read; only the grid moves it
+    // (on `.site-shell`, which holds the three; the notice and the edit bar
+    // stay above it, full width). Below 48rem it stays the bar above.
+    ...(look.header.style === "sidebar"
+      ? [
+          `@media (min-width:48rem){body.header-sidebar .site-shell{display:grid;min-height:100vh;grid-template-columns:16rem minmax(0,1fr);grid-template-rows:1fr auto;grid-template-areas:"header main" "header footer"}.header-sidebar .site-header{grid-area:header;flex-direction:column;align-items:flex-start;align-self:stretch;border-bottom:0;border-right:${rule(look.header.rule)} ${color(c.border)}}.header-sidebar main{grid-area:main;width:100%;box-sizing:border-box}.header-sidebar .site-footer{grid-area:footer}}`,
+        ]
+      : []),
     `.site-footer a:focus-visible{outline-color:${color(c.footerText)}}`,
     // The theme's shadow on what is drawn as a box (S-113): none, soft or offset.
     ...(look.shape.shadow === "soft"
@@ -786,7 +801,7 @@ export function layout(
         ${head}
         <link rel="stylesheet" href="/site.css" />
       </head>
-      <body>
+      <body class="header-${look.header.style}">
         <a class="skip" href="#main">Skip to the main content</a>
         <!--oculus-editor-bar-->
         ${
@@ -796,16 +811,18 @@ export function layout(
                 <p>${look.notice}</p>
               </aside>`
         }
-        <header class="site-header" role="banner">
-          ${logo}<a href="/">${look.siteName}</a>${nav("Main", look.menus?.main)}
-          ${blocksHtml(look.headerFooter?.header)}
-        </header>
-        <main id="main" tabindex="-1">${page.main}</main>
-        <footer class="site-footer" role="contentinfo">
-          ${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}
-          ${nav("Legal", look.legal)}
-          <p>${look.siteName}</p>
-        </footer>
+        <div class="site-shell">
+          <header class="site-header" role="banner">
+            ${logo}<a href="/">${look.siteName}</a>${nav("Main", look.menus?.main)}
+            ${blocksHtml(look.headerFooter?.header)}
+          </header>
+          <main id="main" tabindex="-1">${page.main}</main>
+          <footer class="site-footer" role="contentinfo">
+            ${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}
+            ${nav("Legal", look.legal)}
+            <p>${look.siteName}</p>
+          </footer>
+        </div>
       </body>
     </html> `;
 }
@@ -1057,6 +1074,7 @@ export function sitePage(
   collections: PageCollections = NO_COLLECTIONS,
   form?: FormState,
   status: 200 | 422 | 429 = 200,
+  closed: ReadonlySet<string> = new Set(),
 ): PageReply {
   const records = new Set(found.publicRecords);
   const draw = (block: PageBlock, index: number) => {
@@ -1239,16 +1257,26 @@ export function sitePage(
   };
   const blocks = pageBlocksWithGlobals(page, found).map(draw);
   // The page's popup (T-088g, D-177): a non-modal box after the page's own
-  // content, so it is read after it and covers nothing for screen readers;
-  // its Close button needs no script (`method="dialog"`).
+  // content, so it is read after it and covers nothing for screen readers.
+  // Its Close button posts a plain form (no script) that sets one small
+  // functional cookie, so the box isn't shown again to that visitor
+  // (T-088g2, D-203); the box says so, in a notice a visitor can read first.
   const shown = popupBlocks(page, found);
   const popup =
-    page.popup === undefined || shown.length === 0
+    page.popup === undefined || shown.length === 0 || closed.has(page.popup.globalId)
       ? ""
       : html`<dialog open class="site-popup" aria-labelledby="site-popup-title">
           <h2 id="site-popup-title">${page.popup.title}</h2>
           ${shown.map((block, i) => draw(block, blocks.length + i))}
-          <form method="dialog"><button type="submit">Close</button></form>
+          <p class="popup-note muted">
+            Closing this box saves one small cookie in your browser, so it doesn't come back. The
+            cookie holds only which boxes you closed, and is used for nothing else.
+          </p>
+          <form method="post" action="${POPUP_CLOSE_PATH}">
+            <input type="hidden" name="popup" value="${page.popup.globalId}" />
+            <input type="hidden" name="return" value="${page.address}" />
+            <button type="submit">Close</button>
+          </form>
         </dialog>`;
   // A page with a map may load images from the tile provider (T-086b1).
   const tiles = collections.map?.tiles;
@@ -2317,6 +2345,31 @@ export function restrictedPage(look: Look): PageReply {
 /** Where the password page's form posts (D-152). */
 export const UNLOCK_PATH = "/site/unlock";
 
+/** Where a popup's Close button posts (T-088g2, D-203). */
+export const POPUP_CLOSE_PATH = "/site/popup/close";
+/** How long a closed popup stays closed: one year (the cookie's limit is 400 days). */
+export const POPUP_CLOSED_SECONDS = 365 * 24 * 60 * 60;
+/** The most closed popups the cookie remembers: 12 IDs of 36 characters and their separators fit its 512. */
+const POPUPS_REMEMBERED = 12;
+
+/**
+ * The popups a visitor has closed, from the cookie's value: record IDs
+ * joined by `_` (a UUID holds only hex digits and `-`, so the separator
+ * can't be inside one). Anything that isn't a record ID is dropped, so a
+ * cookie planted with other text closes nothing and leaks nothing into a page.
+ */
+export function closedPopups(value: string | undefined): ReadonlySet<string> {
+  if (value === undefined) return new Set();
+  return new Set(value.split("_").filter((id) => isRecordId(id)));
+}
+
+/** The cookie's value once `popupId` is closed too: the newest last, the oldest forgotten past the limit. */
+export function withClosedPopup(value: string | undefined, popupId: string): string {
+  const ids = [...closedPopups(value)].filter((id) => id !== popupId);
+  ids.push(popupId);
+  return ids.slice(-POPUPS_REMEMBERED).join("_");
+}
+
 /** A gate answer as a route's result: the page, or a fixed refusal with its JSON code. */
 function answerOf(answer: PublicGateAnswer): PageReply {
   if ("page" in answer) return answer.page;
@@ -2585,6 +2638,8 @@ export function publicPages(options: PublicPageOptions): {
     readonly accept: string | undefined;
     readonly ip: string;
     readonly url?: string;
+    /** The Cookie header (T-088g2: the popups a visitor has closed). */
+    readonly cookie?: string;
   }) => Promise<PageReply | undefined>;
   /** The gate for `buildServer({ publicGate })` (T-080f3); `undefined` without `accessDb`. */
   readonly gate:
@@ -3787,6 +3842,7 @@ export function publicPages(options: PublicPageOptions): {
         collections,
         { token: seal.seal(site.siteId, page.id, now), fields, problems },
         status,
+        closedPopups(request.cookies[OCULUS_COOKIES.popups]),
       );
     };
     // The honeypot: a person never fills it in.
@@ -4108,6 +4164,31 @@ export function publicPages(options: PublicPageOptions): {
           }
         },
       },
+      {
+        // A popup's Close button (T-088g2, D-203): a small form post on the
+        // site's own host (the server's Origin check holds it to this
+        // origin). It adds the popup's ID to the host-only functional cookie
+        // and answers 303 to the page it came from (`safeReturnPath`). It
+        // reads nothing from the site and writes nothing but the cookie.
+        method: "POST" as const,
+        path: POPUP_CLOSE_PATH,
+        form: true,
+        credentials: true,
+        handler: (request: OculusRequest, reply: OculusReply) => {
+          siteOf(request);
+          const body = request.body as Record<string, unknown> | undefined;
+          const popup = body?.popup;
+          if (typeof popup === "string" && isRecordId(popup)) {
+            reply.setCookie(
+              OCULUS_COOKIES.popups,
+              withClosedPopup(request.cookies[OCULUS_COOKIES.popups], popup),
+              { maxAgeSeconds: POPUP_CLOSED_SECONDS },
+            );
+          }
+          reply.status(303).header("location", safeReturnPath(body?.return));
+          return undefined;
+        },
+      },
       ...(accessDb === undefined
         ? []
         : [
@@ -4408,7 +4489,17 @@ export function publicPages(options: PublicPageOptions): {
               forms !== undefined && pageForm(page.value) !== undefined
                 ? { token: seal.seal(site.siteId, page.value.id, formClock()) }
                 : undefined;
-            return sitePage(look, page.value, found, images, media, collections, form);
+            return sitePage(
+              look,
+              page.value,
+              found,
+              images,
+              media,
+              collections,
+              form,
+              200,
+              closedPopups(readOculusCookie(request.cookie, OCULUS_COOKIES.popups)),
+            );
           }
         }
       }

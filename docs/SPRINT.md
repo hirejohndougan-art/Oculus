@@ -37,6 +37,10 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 - **Desktop version (new task T-105):** when Oculus is installed as a desktop app, two-step sign-in isn't required. Details on T-105's line.
 - Both touch sign-in, so they count as "most serious first" for builders and as risky in docs/REVIEW-LATER.md. Reserved: T-104, T-105 (the builder reserves its migration and decision numbers at the claim).
 
+## John's answers (2026-12-01 01:18 CT)
+
+- **Loans deferred:** T-076b2b, T-076b3, T-076b4 and S-129 (the loan screens' remaining actions, extension and renewal, condition checks, the loans accessibility pass) wait for a later build, maybe in a few weeks. Nobody takes them until John says so. T-076b1 and T-076b2, already built, merge as usual.
+
 ## John's answers (2026-12-01 00:08 CT)
 
 - **Q-25 / S-138:** A, the desktop settings folder keeps requiring the computer's administrator, as built. Both `[x]`.
@@ -172,7 +176,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
-| D-195 | S3 | S-116 (decision on the desktop's IIIF cross-origin answers and shared localhost cookies) |
+| D-206 | S3 | S-116 (decision on the desktop's IIIF cross-origin answers and shared localhost cookies) |
 | Q-16 | W24 | Who reads a loan's valuation, insurance and lender (for John; used, on main) |
 | D-191, T-076a and T-076b | W24 | T-076a (the loans routes; D-191 used, on autopilot/T-076a; T-076b the screens) |
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
@@ -346,7 +350,7 @@ From the project's work board, 2026-11-25 evening (check each line's notes on ma
 | migration 0114 | W8 | T-088j2 (used, on autopilot/T-088j2) |
 | migration 0195 (0151 released, unused: MT2 counts up from 0150) | W18 | S-071b: an organization's EAD settings and their change log (used, on autopilot/S-071b) |
 | migrations 0150 to 0189 | MT2 | The Phase 4 chain as the train merges it: each branch's migration is renumbered above main's highest when its batch is built (0150 to 0155 used by train-MT2-1, 0156 to 0159 by train-MT2-2; from train-MT2-3 on MT2 counts up from 0230, see the next row; the branches' old numbers 0086 to 0116 are free). Unused ones are released when MT2 stops. |
-| migrations 0230 to 0249 | MT2 | The rest of the Phase 4 chain, above MT1's block: site media's migration rewrites the file jobs' views and must run after S-075's 0201, and the chain's later files build on it (0230 to 0232 used by train-MT2-3: built as 0102, 0103, 0107; 0233 to 0235 by train-MT2-4; 0236 to 0238 by train-MT2-5; 0239 to 0242 by train-MT2-6; 0243 by train-MT2-7). 0160 to 0189 are released, unused. |
+| migrations 0230 to 0249 | MT2 | The rest of the Phase 4 chain, above MT1's block: site media's migration rewrites the file jobs' views and must run after S-075's 0201, and the chain's later files build on it (0230 to 0232 used by train-MT2-3: built as 0102, 0103, 0107; 0233 to 0235 by train-MT2-4; 0236 to 0238 by train-MT2-5; 0239 to 0242 by train-MT2-6; 0243 by train-MT2-7; 0244 to 0249 released, unused, when MT2 stopped at 07:10 UTC). 0160 to 0189 are released, unused. |
 | S-118 | W18 | S-103c's follow-up: a public ID number type more published records carry than can be listed, confirmed by count (used, on autopilot/S-118) |
 | S-117 | W18 | S-113's follow-up: the header styles `plain` and `sidebar` (S2 builds it, no number needed) |
 | S-112, Q-20 | F3 | S-082's follow-ups (S-112, filed again 2026-12-01: its line was lost when the train merged integrate-S-082) and its question for John (Q-20) |

@@ -88,6 +88,7 @@ import {
   type SiteDesignDraft,
   type SiteLogo,
   type SiteThemeView,
+  type SiteThemeUnreadable,
   type ThemeDraftView,
   type ThemeAdjustments,
 } from "./types";
@@ -116,7 +117,7 @@ export function useSiteTheme(siteId: string | undefined) {
   return useQuery({
     queryKey: siteThemeKey(siteId ?? ""),
     queryFn: () =>
-      api<{ settings: SiteThemeView | null }>(
+      api<{ settings: SiteThemeView | SiteThemeUnreadable | null }>(
         `/api/sites/${encodeURIComponent(siteId ?? "")}/theme`,
       ),
     enabled: siteId !== undefined,
@@ -129,6 +130,10 @@ export function SiteDesign() {
   const { siteId = "", tab } = useParams();
   const site = me.sites.find((s) => s.siteId === siteId);
   const theme = useSiteTheme(siteId);
+  const stored = theme.data?.settings ?? null;
+  const unreadableTheme = stored !== null && "unreadableTheme" in stored ? stored : null;
+  const live: SiteThemeView | null =
+    stored !== null && !("unreadableTheme" in stored) ? stored : null;
   const drafts = useSiteDesignDraft(theme.data === undefined ? undefined : siteId);
   const livePages = useSitePages(
     siteId,
@@ -189,15 +194,16 @@ export function SiteDesign() {
         <ThemesTab
           key={siteId}
           systemManager={me.systemAdmin}
+          unreadableTheme={unreadableTheme?.themeKey ?? null}
           siteId={siteId}
-          current={drafts.data.draft.theme?.settings ?? theme.data.settings}
+          current={drafts.data.draft.theme?.settings ?? live}
           draft={drafts.data.draft.theme?.settings ?? null}
         />
       ) : known.path === "theme-settings" ? (
         <ThemeSettingsTab
           key={siteId}
           siteId={siteId}
-          current={drafts.data.draft.theme?.settings ?? theme.data.settings}
+          current={drafts.data.draft.theme?.settings ?? live}
           draft={drafts.data.draft.theme?.settings ?? null}
         />
       ) : known.path === "menus" ? (
@@ -212,7 +218,7 @@ export function SiteDesign() {
         <>
           <PageTemplatesTab
             siteId={siteId}
-            current={drafts.data.draft.theme?.settings ?? theme.data.settings}
+            current={drafts.data.draft.theme?.settings ?? live}
             draft={drafts.data.draft.theme?.settings ?? null}
           />
           <FieldDisplay siteId={siteId} draft={drafts.data.draft.fieldDisplay ?? null} />
@@ -535,6 +541,8 @@ function ThemesTab(props: {
   readonly draft: SiteThemeView | null;
   /** System managers also see the starter themes not installed yet (T-081c). */
   readonly systemManager: boolean;
+  /** The key of the theme the site has stored when it is missing or can't be read now. */
+  readonly unreadableTheme?: string | null;
 }) {
   const themes = useThemes();
   const queries = useQueryClient();
@@ -567,6 +575,13 @@ function ThemesTab(props: {
           A theme sets the colours, fonts and shapes of the public pages. Your site&apos;s own
           colours and fonts stay as they are when you change theme.
         </p>
+        {props.unreadableTheme === null || props.unreadableTheme === undefined ? null : (
+          <Note tone="amber" alert>
+            The theme this site uses (&ldquo;{props.unreadableTheme}&rdquo;) is missing or
+            can&apos;t be read now, so the public site can&apos;t be drawn with it. Choose another
+            theme below and publish; your other changes are kept.
+          </Note>
+        )}
         <ul className={styles.themeList}>
           {themes.data.map(({ theme }) => {
             const current = props.current?.themeKey === theme.key;
