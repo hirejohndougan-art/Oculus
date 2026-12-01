@@ -1,0 +1,75 @@
+# The public site: Design and Site settings
+
+<!-- Written 2026-12-01 (U-011c) from main, where this is "merged, not reviewed" and may still change. NOT on main when this was written, so described as coming or left out: the popup that stays closed once a visitor closes it, with its small cookie (T-088g2), the logo asking before it is taken off and contrast problems shown on their own fields (T-084a2a), a way out when a site's chosen theme can't be read (T-084a2b2), the Society's approved legal wording as a starting point (T-102), forms and public submissions (T-088h). Update when they merge. -->
+
+Each site has a public face: the pages visitors see. People who manage a site, and system managers, change its look in **Design** and who may see it in **Site settings**. Both are in the sidebar under the site. Anyone else has no link, and a person who types the address is told that only the site's managers and system managers can change it. Read [part 2](publishing-review-and-history.md) for what is public.
+
+## Seeing the site
+
+- **View public site** in the sidebar opens the public home page in a new tab. If the site has no public address yet it is greyed out and says so. Visitors, and you in that tab, see only what is public; a private record shows as "not found".
+- On the Design page, **View the site with the edit bar** opens the site with a bar for signed-in managers. On one of the site's own pages, **Edit page** in the bar opens that page's editor. The bar is only a shortcut: the admin still checks who you are.
+
+## Drafts, then publish
+
+Most of Design works on a **draft**. You change things, save, and visitors still see the old site until you **publish**.
+
+- **Drafted** (published together): the theme, colours, fonts and layouts, Menus, Pages, the header, footer and notice, and Fields shown.
+- **Live at once** (no draft): the logo, Media, Redirects, Search and sharing, and Site settings.
+
+While a draft exists a bar says "Not published yet: …" and lists the parts. Press **Publish changes** to publish them all, or **Discard changes** (it asks "Throw these changes away?"). If an accessibility check finds problems when you publish, Oculus lists them and offers **Go back and fix them** or **Publish anyway**: a warning, not a block. If the live site changed since your draft began, publishing is refused rather than overwrite it: reload and redo. If two people edit at once you see "Someone else changed this while you had it open…" with **Load their version**. Who published what, and when, is recorded.
+
+The page opens on **Themes**. The tabs are Menus, Pages, Themes, Theme settings, Page templates, Headers and Footers, Redirects, Search and sharing and Media.
+
+## Menus
+
+A **Main menu** (header) and a **Footer menu**, up to 30 links each. Each link has a **Label** (up to 60 characters, plain text) and **Goes to**: the site's home page, one of the site's pages, a record, a search, or a web address (https only). A link to a record shows only while that record is public on this site. Use Move up, Move down and Remove, then **Save menus**.
+
+## Pages
+
+The site's own pages, such as About us or Visit: up to 50. Each has a **Title**, an **Address** (starts with /, then lower-case letters, digits and hyphens, such as /about or /visit/hours; one already used is refused) and up to 50 **blocks**: headings, text (a blank line between paragraphs), a record's image, an image from the site's media, a list of links, and catalog blocks (search box, browse facets, item grid, finding-aid tree, featured item, recent additions) and some theme blocks. **Every image needs a description in words** ("What the image shows"). A record's image shows only while that record is public. Text is always plain text: markup is refused. After a page is saved once, **Edit as on the site** shows it as visitors see it.
+
+- **Global blocks** are a named set of blocks you edit once and place on any page. One still in use can't be removed.
+- **Popup**: choose a global block and a **Popup title**. It appears at the foot of the page with a Close button. For now **it appears every time the page is opened**, so keep it short. A setting that lets it stay closed, with a small cookie and a notice to visitors, is coming.
+- **Legal pages**: Privacy notice, Terms of use and Accessibility statement have fixed addresses (/privacy, /terms-of-use, /accessibility). **Add the privacy notice** (and the others) makes the page; once it is published, every page's footer links it. **Oculus supplies no legal wording yet: write your own, and have your attorney review it.** Don't publish wording nobody has checked.
+
+## Themes and Theme settings
+
+**Themes** shows the installed themes as cards. **Use <name>** saves it to the draft; your own colours and fonts are kept. System managers can also install the starter themes: Reading Room, Library Stacks, Plain Access (the most readable), Finding Aid First and Museum Label.
+
+**Theme settings** (choose a theme first) changes the colours and fonts. Leave a colour empty to use the theme's; write one as # and six digits, such as #1d4f73. **Save colours and fonts** checks contrast. Text must stay readable (WCAG 2.2 AA): **a pair that is too low is refused and nothing is saved**, with a message like `"text" (#aaaaaa) on "page" (#ffffff) has a contrast of 2.32:1; it needs at least 4.5:1…` (the names are the colour roles, such as Body text on Page background). A pair that only just passes is saved and listed as a warning.
+
+**Logo** (live at once): a PNG, JPEG or WebP, up to 2 MB, with a description in words (required). **Save logo**; later **Change description** or **Take the logo off** (it acts immediately; the site's name shows instead). A new logo is virus-scanned and isn't shown until it passes.
+
+## Page templates
+
+**Page templates** chooses the layout for each kind of page (an item's page, a collection's, a finding aid, search results, a person's or place's page), from the choices the theme allows. **Fields shown** lets you turn off a public field on this site's public pages. It can only hide: it never reveals a staff-only field, and the rights statement is always shown.
+
+## Headers and Footers
+
+One header and one footer for the whole site, each with up to 10 blocks of headings, text and links. The **Notice** is a dated bar above the header on every page: **Notice text** (up to 300 characters, plain text), **Starts** and **Ends** (in your computer's time zone; the end must be after the start). Leave them empty for no notice.
+
+## Redirects
+
+When someone follows an old link, such as one from your old archive, and no page is there, Oculus can send them on. Give the **Old link** (a path, or paste the whole old address) and the **New address** (a path on this site, never another website). Live at once. Remove one and old links show "Page not found" again.
+
+## Search and sharing
+
+Live at once. **Search engines**: let them list the site, or ask them not to. **Asking is not hiding**: anyone with the address can still open the site (change public access to hide it). **Description**: one plain line (up to 300 characters) shown when the site is listed or shared.
+
+## Media
+
+The site's own images, such as banners, separate from the catalog's files: PNG, JPEG or WebP, up to 5 MB, each with a description (required). Virus-scanned, like other files. Pages use one through the block "An image from the site's media". Removing one asks first, and pages that show it stop showing it.
+
+## Site settings: who can see the public site
+
+**Public access** has three choices, live at once:
+
+- **Open**: anyone.
+- **Password**: visitors enter the site's password first. A system manager sets it in System settings under Sites. Without one, visitors find the site closed.
+- **Restricted**: closed to the public; every page says so and names nothing.
+
+Changing it asks for your password again if you signed in more than ten minutes ago, and is kept in the audit trail.
+
+## What never goes public
+
+Drafts never reach visitors. Public pages are plain HTML with no scripts. Staff-only fields, deed and donor details, loans and unpublished records never appear. A record in a menu or on a page shows only while it is public on this site.

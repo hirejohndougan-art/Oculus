@@ -1,0 +1,103 @@
+# Accessions, donors and deeds of gift
+
+<!-- Written 2026-12-01 (U-011c) from main and the built branches. On main: accessions, donors, the deeds list, deed scans and a deed's history. NOT on main when this was written, so described only as "coming": the online deed form and its signature, deed templates and the builder, the signed PDF and the donor's emailed copy (T-067b to T-067f4b, T-069c to T-069f, T-089), "Generate deed" and "Mark as signed" (T-073c3b), the thank-you letter and printed register (T-073c3a), the scan audit trail (S-095b) and the merge of the two sets of accession screens (S-076). Loans (T-076a, T-076b1, T-076b2) are on branches only. Update those sections when they merge. -->
+
+This part is for staff who work in **Donor relations**: logging what arrives, keeping the donor's details, and keeping the legal record that the material was given. Read [part 1](signing-in-and-cataloging.md) and [part 2](publishing-review-and-history.md) first.
+
+## Who sees this
+
+In the sidebar, a group called **Donor relations** holds three links: **Accessions**, **Deeds** and **Donors**. You see it only if your role includes Donor relations. System managers have it. A site manager has it for their own site only (see "Which donors you see" below). Everyone else sees no group, and a person who types the address sees: "Only people with the Donor relations role can see accessions and donors."
+
+Everything here is **staff only**. None of it ever appears on a public site, in a feed, or in a share.
+
+## Accessions
+
+An **accession** is one arrival of donated material as a whole, for example one box. Log it first, before you catalog the items inside. That keeps the chain of custody: where something came from, when, and on what terms.
+
+### The list
+
+**Accessions** shows the newest first, 100 at a time. Press **Show more accessions** for older ones. Each row has the accession number (a link to its form), the donor or source, the date received, the materials, and a coloured **Deed of gift** label:
+
+| Label | Meaning |
+|---|---|
+| **Deed missing** (amber) | No signed deed yet. |
+| **Sent for signature** (blue) | Sent, not back yet. |
+| **Signed** (green) | The deed is signed. |
+| **Not needed** (grey) | For material that needs no deed (not for a gift). |
+
+The filters ("Number, donor or materials", "Deed of gift", "How it was acquired") look **only through the accessions already loaded** on the page. To search older accessions, press **Show more accessions** first.
+
+### Logging an accession
+
+1. Choose **Accessions**, then **Log an accession**.
+2. **Donor.** Either pick "Someone who has given before", or type a name under "Find the donor in the catalog" and press **Search** (or Enter; Enter never saves the form), then choose the match. Only people and organizations are offered. "Donor's name" and "Donor's agent record ID" are filled in for you.
+3. **When and how.** "Accession number", "Number type" (your organization's staff-only number types), "Date received" (write it as 2026-11-30), and "How it was acquired" (Gift, Purchase, Bequest, Transfer, Field collection, Found in the collection, Other).
+4. **Materials.** Describe the whole group as it arrived.
+5. **Restrictions.** "Access restriction" is **None**, **Closed until a date** (then fill in "Closed until") or **Staff and researchers only** (no end date; it holds until someone changes it to None). "Notes about restrictions" is for what the donor asked for, in their words. **The notes hold nothing back**: only the Access restriction setting does.
+6. **Deed of gift.** "Deed status": Deed missing, Sent for signature, Signed or Not needed. If Signed, you may add "Signed on". Oculus refuses to mark a gift "Not needed", because a gift passes ownership by a signed deed.
+7. **Records cataloged from it.** Search for a record and choose **Add <title>**, or **Add a record by its ID**. **Remove record N** takes one off. A record can't be listed twice on one accession.
+8. Add a **Note** if you want, then press **Save accession**. You land on the accession with "The accession is logged."
+
+An existing accession shows its number, the donor, "Version N" and the deed label, and its button reads **Save changes**. A link, **Deed of gift and files**, goes to its deed page.
+
+If you leave with unsaved changes Oculus asks "Leave without saving?". If someone else saved first you see "Someone else changed this accession since you opened it. Nothing was overwritten, and your changes here are not saved." Choose **Reload the latest version** (your edits are discarded) or **Keep my changes on screen** (so you can copy them out first).
+
+### How an accession holds records back
+
+A record cataloged from an accession is **held back from every public site** while:
+
+- the accession's deed is **Deed missing** or **Sent for signature**, or
+- an **access restriction** is in force.
+
+"Not needed" holds nothing back. Cataloging a held record is fine; **publishing** it is refused, with a message that says why (for example, "This record came from an accession whose deed of gift isn't signed yet, so it is held back from the public site. Mark the deed as signed in Deeds once the signed copy is on file."). The message does not name the donor or the accession, so a cataloger sees no donor details.
+
+The public sites stop showing a held record **at once**, whatever its status. If saving an accession holds back records that were already published, a panel says "N published records are held back now". They are still marked Published. Press **Withdraw <record>** (or **Withdraw all N**) to unpublish them too; nothing is withdrawn unless you press. If you may not unpublish, ask someone who may.
+
+**When a restriction ends.** The public sites follow the date by themselves. The records' *status* is tidied by a daily pass: it publishes again the records it withdrew itself, once nothing holds them, and never touches a record a person has edited, withdrawn or sent for review since. On the desktop version it runs each time Oculus starts. On a server, whoever runs your install sets it up to run once a day. There is no button for it. If a record stays withdrawn after its restriction ended, someone who may publish should look at it.
+
+## Donors
+
+**Donors** lists everyone who has given, with their number of accessions and last gift. There is no "add donor" button: a donor appears once an accession names them.
+
+Open a donor to see their accessions and their **Contact details**: Email, Phone, Address and Note, all optional. Press **Save contact details**; **Remove contact details** forgets them (the donor and their accessions stay). Contact details are kept apart from the donor's catalog record and are visible only to staff with Donor relations. If someone else saved first you see "Someone else changed these contact details since you opened them. Nothing was overwritten. Reload the page to see theirs."
+
+### Which donors you see
+
+System managers see every donor. **A site manager sees only the donors, accessions and deed scans connected to their own site.** Anything else looks as if it doesn't exist ("There is no such accession you can see here."), so one site's staff can't tell that another site's donors exist. Moving a record that an accession names to another site needs the donor-editing right on both sites.
+
+## Deeds of gift
+
+A **deed of gift** is the legal record that the donor gave the material.
+
+- **Deeds** lists every accession's deed, those still waiting first. An amber note says how many lack a signed deed, and that their items can be cataloged but stay held back.
+- Open an accession's deed page for its status, its signed date, **Change the deed status** (this takes you to the accession form), the scans, and a **History of the deed** (who changed the status, and when).
+- On an item's own page, people with donor access see a **Deed of gift** panel with the label, a link **Open the accession's deed** and the scans (download only). People without donor access see nothing, not even that a deed exists.
+
+### Scans and other papers
+
+Under "Signed deed and other papers" you keep the scanned deed, extra pages and letters. A scan is optional: a deed can be marked Signed without one, and scans can be added at any time, to old gifts too. Adding or removing a scan does not change the deed status.
+
+- **Add files** (several at once). Each shows "Uploading <name>…", then "N added." **Cancel upload** stops it.
+- The table shows Name, Size, Type (found from the file's contents, not its name), Added and **Virus scan**: Scanning…, Clean, Infected (quarantined), Scan failed, Not scanned, Too large to scan. A file can be downloaded once it is Clean (or when the install has no scanner). An infected file can't be downloaded. If the server has no virus scanner, a note tells you to open files only if you trust where they came from.
+- Per file: **Download**, **View** (plain pictures only, opens in a new tab) and **Remove**.
+- **Remove** asks "Remove <name>?". The file is taken off the accession; its copy on the server is deleted later, once nothing uses it. **A manager of either site an accession belongs to may remove its scans**, and each addition and removal is logged.
+- Refusals read like "Not added: <file>: It is larger than this server takes." Others: the file is empty, your organization has used all its space, the accession already has the most files it can keep (200), or your role doesn't include adding files.
+
+## Coming, not in Oculus yet
+
+These are built or being built, and described in your install's notes, but **not available yet**. Don't promise them to donors.
+
+- **An online deed form** that a donor fills in on a tablet or from a one-time link, signing with a finger, a stylus or a typed name. Oculus keeps the answers, the signature, the time and a fixed PDF, and files the PDF on the accession. Deed wording comes from approved **templates**, and nothing a donor sees goes live until the Society approves the wording (and its attorney has reviewed it). A Spanish version is a draft.
+- **Generate deed** and **Mark as signed** buttons on the accession, a **thank-you letter** and a **printed accession register**.
+- A fuller **audit trail** of deed scans.
+- The two sets of accession screens (Accessions, and "Intake" with Donor links and Signed forms) will be joined.
+
+## Loans
+
+A **loan** is one agreement with one lender (a loan in) or one borrower (a loan out), for a fixed period with a required end date. The records it names move under it, and where an item is stays in its move log. Loans are staff only.
+
+**Loans are not in Oculus yet.** Their rules are built, and their screens (**Loan book**, **Overdue**, **Unexplained moves** and a page for each loan) exist but have not been merged or reviewed. Even there, nothing lets you create a loan, record a move or a return, or extend one; those screens are still to be built. So there are no steps to follow yet; this guide will have them when there are. What is already decided:
+
+- **Who sees what.** You need to view records on the site to see loans. People who may edit every record a loan names see everything on it. Everyone else sees a **restricted** loan: number, direction, dates, status, purpose, items and where it stands, but not who lent or borrowed, the valuation, the insurance, the terms or the notes. Donor relations staff do not read valuations because of that role alone.
+- **A loan is over only when every item on it is settled** (back home, gone back to the lender, marked never sent or never received, kept by an accession, or continued by a later loan).
+- A cancelled loan stays cancelled, and a loan in can't become a loan out: record a new loan.
