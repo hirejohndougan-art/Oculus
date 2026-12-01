@@ -9,6 +9,47 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: both had the full review before Stage 2b stopped reviews, each by an independent subagent given only the diff, and every finding was fixed with tests. S-094a: no high finding; fixed: the final sign-out rolled back if the mark was already gone, the mark is made again if the archive's SQL removed it, the files and desktop commands refuse a marked database, plainer messages on forced stops. S-086a: one medium finding fixed (a proposal that moves the record was asked only at its destination), plus lock order (both people's rows locked in ID order before any other lock) and tests that reach the check under the row lock. Left as recorded in D-183 and D-140: the server checks for the mark at start only; the proposer's user row is held for the approval's transaction.
 - Gate: PASS for S-094a alone on integrate-S-094a before main moved (tests_passing 5945, floor then 5908; npm audit clean). Since then main and S-086a were merged in: type check, lint, Prettier and the suites both changes touch pass; the whole gate was not run again (the trains run it).
 - Next: not-started tasks (Stage 2b)
+## 2026-11-30 17:28 CT — build run — S-093 Tests that decode real AC data in subsampled and progressive JPEGs at 1/8
+- Result: built, not reviewed (handed to the merge trains: light review and full gate done, but Stage 2b began before the merge)
+- What changed: autopilot/S-093 (3922ca8d), integrate-S-093 (2caf953e, with main): seven invented JPEGs with real AC data and libjpeg-turbo's own 1/8 decodes, checked in as base64 (packages/service/src/jpeg-dc.fixtures.ts; the Pillow script that made them beside it), and a test that `decodeJpegDc` matches every pixel within 1 level. It catches two mutations of the sequential AC skip that every earlier T-074a test let through.
+- Decisions: none (tests only)
+- Review: light (tests only): own bug check by mutation; no independent subagent (light review)
+- Gate: PASS on integrate-S-093 · tests_passing 6056 (main's floor 6039) · npm audit clean. Not merged: SPRINT.md moved to Stage 2b at 17:16 CT, so the trains merge it from integrate-S-093; baseline not raised here
+- Next: the trains merge integrate-S-093; the build run takes the next not-started task (Stage 2b, step 3) or, once Stage 3 starts, docs/REVIEW-LATER.md from the top
+
+## 2026-11-30 17:28 CT — W8 (Stage 2b) — S-111 Quarantined deed scans: list and release them too.
+- Result: built, not reviewed
+- What changed: branch autopilot/S-111, last commit 7bbd8bc1; base: main; tests run: api staff-api.file-scans.release (9, 1 new; it fails without the fix), file-scanning, file-scans, deed-files, db file-scans (40 passed), admin FileScans (11, 1 new); typecheck, lint, Prettier. Quarantined contents are found and sized through stored_contents (every stored kind), deed scans listed by accession and number, other holders counted; system managers only. For the reviewer: the listing's deed-scan names are private (donor files) but the panel is system managers only (D-148 lets them see every site).
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+
+
+## 2026-11-30 17:28 CT — W19 — T-084a Site Design: the screen, and its Themes and Theme settings tabs (review stopped by Stage 2b)
+- Result: partial (reviewed and fixed on integrate-T-084a, not merged: left for the merge trains)
+- What changed: integrate-T-084a (b5d8b8d) holds W2's build, main merged in, and the review's fixes to SiteDesign.tsx with 4 new tests. T-084a2 filed for what wasn't fixed.
+- Decisions: none
+- Review: two independent passes plus the bug check; no security hole or leak; 9 wrong-result and accessibility findings fixed.
+- Gate: not run (the merge lock was held, then Stage 2b began); packages/admin 301 passed; typecheck, lint, Prettier clean
+- Next: the trains merge integrate-T-084a; W19 builds not-started tasks
+
+## 2026-11-30 17:55 CT — W12b — S-088a Settings check: links on the way (Stage 2b, build only)
+- Result: built, not reviewed
+- What changed: branch autopilot/S-088a (b6f0ed0): the desktop's settings check judges every symbolic link on the way to the settings folder, `desktop.json` and the key (its owner and the folder holding it), not only where they really are; a test reaches `settings_unchecked`. S-088 split: S-088b keeps items 2, 3 and 4.
+- Decisions: D-126 amended (on the branch)
+- Review: n/a (the merge trains merge it; review later)
+- Gate: not run; packages/api desktop tests 135 passed, typecheck, lint, Prettier clean
+- Next: S-088b, or the next not-started task
+
+## 2026-11-30 17:27 CT — W20 — S-103b ID number and template screens: focus and "Saved." after a save, and errors by field (Stage 2b)
+- Result: built, not reviewed
+- What changed: branch autopilot/S-103b (8343634a, on integrate-S-103a): both settings editors move focus to the "Saved." note after a save; an ID number type's problems appear on the fields they name. Tests fail without the change. S-103c split off (links to records, the cached list, renaming a much-used public type).
+- Decisions: none
+- Review: not yet (Stage 2b: the trains merge, one chat reviews later)
+- Gate: not run (build only); packages/admin/src/settings tests, typecheck, lint and Prettier pass
+- Next: S-103c
 
 ## 2026-11-30 17:30 CT — W25 — S-068 Validate EAD3 exports against the EAD3 schema in the tests
 - Result: built, not reviewed for Stage 2b's purposes (W25 built it, finished a full review and passed the gate, then stopped before merging on John's 17:17 CT instruction; the trains merge integrate-S-068)
