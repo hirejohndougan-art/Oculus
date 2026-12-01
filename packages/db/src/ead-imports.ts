@@ -145,6 +145,49 @@ export async function underUnconfirmedStaffOnly(
   return row?.under === true;
 }
 
+/** Whether a record is an unconfirmed imported staff-only unit, or under one. */
+export interface StaffOnlyMark {
+  /** The import marked this unit staff-only and nobody has confirmed reading it. */
+  readonly unit: boolean;
+  /** A unit above it is such a unit. */
+  readonly above: boolean;
+}
+
+/** The most record IDs `staffOnlyMarks` takes at once (a page of a list). */
+export const MAX_STAFF_ONLY_MARKS = 500;
+
+/**
+ * For a page of a list (S-096b2, D-188): which of `recordIds` are an
+ * unconfirmed imported staff-only unit or sit under one, in one query.
+ * Records with neither are left out of the map, as are IDs of other
+ * organizations or of no record. The caller decides who may be told.
+ */
+export async function staffOnlyMarks(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordIds: readonly RecordId[],
+): Promise<ReadonlyMap<RecordId, StaffOnlyMark>> {
+  const marks = new Map<RecordId, StaffOnlyMark>();
+  if (recordIds.length === 0) return marks;
+  if (recordIds.length > MAX_STAFF_ONLY_MARKS) {
+    throw new RangeError(`staffOnlyMarks takes at most ${String(MAX_STAFF_ONLY_MARKS)} IDs`);
+  }
+  const rows = await db.rows<{ id: RecordId; unit: boolean; above: boolean }>(sql`
+    SELECT m.id, m.unit, m.above FROM (
+      SELECT r.id,
+             public.record_staff_only_unconfirmed(r.organization_id, r.id) AS unit,
+             public.record_under_unconfirmed_staff_only(r.organization_id, r.parent_id) AS above
+      FROM public.records r
+      WHERE r.organization_id = ${organizationId}::uuid
+        AND r.id = ANY(${[...recordIds]}::uuid[])
+    ) m
+    WHERE m.unit OR m.above`);
+  for (const row of rows) {
+    marks.set(row.id, Object.freeze({ unit: row.unit === true, above: row.above === true }));
+  }
+  return marks;
+}
+
 /**
  * Stores a person's confirmation that they have read an imported
  * staff-only unit, stamped by the database; one per record, kept for good.

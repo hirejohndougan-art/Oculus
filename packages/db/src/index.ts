@@ -667,6 +667,9 @@ export {
   findEadImports,
   insertEadImport,
   staffOnlyReviewPending,
+  staffOnlyMarks,
+  MAX_STAFF_ONLY_MARKS,
+  type StaffOnlyMark,
   underUnconfirmedStaffOnly,
 } from "./ead-imports.js";
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
