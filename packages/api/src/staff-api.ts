@@ -149,6 +149,7 @@ import {
   issue,
   type Issue,
   type RecordId,
+  grantPermissions,
 } from "@oculus/core";
 import {
   MAX_EAD_IMPORT_BYTES,
@@ -204,6 +205,8 @@ export interface ApiLogRecord {
     | "mail_dev"
     // The two-step alert notices (alert-notices.ts): people notified, as `code`.
     | "alert_notices"
+    // The hourly cleanup (cleanup-runner.ts, S-063): rows deleted or alerts written, as `code`.
+    | "cleanup"
     // Software updates (T-060): the step in `operation`, a version in `code`.
     | "update_event"
     // OAI-PMH left a record out of a list as too slow to read (S-043b): its ID as `code`.
@@ -631,6 +634,9 @@ export function refused(
         (i.code === "unknown_accession" && onPath(i, "accessionId")) ||
         // Another organization's proposed change and a missing one alike (T-035b2).
         (i.code === "unknown_change" && onPath(i, "changeId")) ||
+        // Contact details not there, or for an agent out of the person's
+        // sites: alike (T-073a).
+        (i.code === "unknown_contact" && onPath(i, "agentId")) ||
         (i.code === "unknown_share" && onPath(i, "shareId")) ||
         // An EAD import that isn't there or isn't the person's to read (T-059c3).
         (i.code === "unknown_import" && onPath(i, "importId")) ||
@@ -639,7 +645,9 @@ export function refused(
         (i.code === "no_logo" && onPath(i, "siteId")) ||
         // A share offered to a site that doesn't exist (or to its own home
         // site): the same 404 as any other unknown site (S-050).
-        (i.code === "unknown_site" && onPath(i, "targetSiteId")),
+        (i.code === "unknown_site" && onPath(i, "targetSiteId")) ||
+        // A custom role that isn't the organization's (T-041a).
+        (i.code === "unknown_role" && onPath(i, "key")),
     )
   ) {
     throw new Refusal(404, "not_found");
@@ -682,7 +690,10 @@ export function refused(
   if (
     codes.has("needs_confirmation") ||
     codes.has("publishes_records") ||
-    codes.has("drops_published_records")
+    codes.has("drops_published_records") ||
+    // A custom role people hold (T-041a): who first, then their number.
+    codes.has("affects_people") ||
+    codes.has("role_in_use")
   ) {
     reply.status(409);
     return { error: "confirmation_required", issues };
@@ -1304,6 +1315,135 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // The organization's accessions (T-073a, T-018c): donors.view, only
+      // those connected to the person's sites (S-059a), 100 a page, newest
+      // first; `?before=<accession ID>` for the next page.
+      method: "GET",
+      path: "/api/accessions",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const before = queryText(request, "before");
+        const result = await service.listAccessions(
+          context,
+          before === undefined ? undefined : { before },
+        );
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // Log an accession (T-073a): donors.edit. `nowHeld` names the
+      // published records the save holds back from public view (D-114), so
+      // the screen can offer to withdraw them.
+      method: "POST",
+      path: "/api/accessions",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["accession"], reply);
+        if (extra) return extra;
+        const result = await service.createAccession(context, body.accession);
+        return answer(result, reply, (value) => {
+          reply
+            .status(201)
+            .header("etag", `"v${String(value.version)}"`)
+            .header("location", `/api/accessions/${value.accession.id}`);
+          return value;
+        });
+      }),
+    },
+    {
+      // One accession (T-073a): donors.view; another organization's, one
+      // out of the person's sites and a missing one alike.
+      method: "GET",
+      path: "/api/accessions/:id",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readAccession(context, request.params.id ?? "");
+        return answer(result, reply, (value) => {
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // Change an accession (T-073a): donors.edit, `If-Match` the version
+      // read; the whole accession is sent again.
+      method: "PUT",
+      path: "/api/accessions/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["accession"], reply);
+        if (extra) return extra;
+        const result = await service.updateAccession(
+          context,
+          request.params.id ?? "",
+          body.accession,
+          { expectedVersion },
+        );
+        return answer(result, reply, (value) => {
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // The donors (T-073c1): donors.view; the source agents of the
+      // accessions connected to the person's sites and the agents whose
+      // contact details they may read (S-059a), latest gift first.
+      method: "GET",
+      path: "/api/donors",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listDonors(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // A donor's contact details (T-073a): donors.view, for an agent
+      // connected to the person's sites; none saved and out of sight alike.
+      method: "GET",
+      path: "/api/donors/:agentId/contact",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readDonorContact(context, request.params.agentId ?? "");
+        return answer(result, reply, (value) => {
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // Save a donor's contact details (T-073a): donors.edit;
+      // `If-None-Match: *` for the first save, `If-Match` after.
+      method: "PUT",
+      path: "/api/donors/:agentId/contact",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const tag = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["contact"], reply);
+        if (extra) return extra;
+        const result = await service.saveDonorContact(
+          context,
+          request.params.agentId ?? "",
+          body.contact,
+          { expectedVersion: tag === "new" ? 0 : Number(tag.tag) },
+        );
+        return answer(result, reply, (value) => {
+          reply.status(tag === "new" ? 201 : 200).header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // Remove a donor's contact details (T-073a): donors.edit, `If-Match`.
+      method: "DELETE",
+      path: "/api/donors/:agentId/contact",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const result = await service.deleteDonorContact(context, request.params.agentId ?? "", {
+          expectedVersion,
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
       // Attach a scanned deed (or extra pages, a letter) to an accession
       // (T-066a, D-130): streamed as an asset's file is, after the person
       // and the accession are checked. donors.edit; no If-Match, since the
@@ -1530,6 +1670,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           files: value,
           maxFileBytes: service.fileUploadLimit() ?? null,
         }));
+      }),
+    },
+    {
+      // The accession's deed changes from the change log (T-066c): each
+      // status or signing-date change, who recorded it and when.
+      method: "GET",
+      path: "/api/accessions/:id/deed-history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.deedHistory(context, request.params.id ?? "");
+        return answer(result, reply, (value) => ({ events: value }));
       }),
     },
     {
@@ -2145,6 +2295,93 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
       }),
     },
+    // Custom roles (T-041a, D-036, D-121): system managers only (the
+    // service refuses everyone else), with a recent sign-in for changes.
+    {
+      method: "GET",
+      path: "/api/custom-roles",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listCustomRoles(context);
+        return answer(result, reply, (views) => ({
+          roles: views.map((v) => ({ ...v.role, grants: v.grants })),
+        }));
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/custom-roles/history",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.customRoleHistory(context);
+        return answer(result, reply, (events) => ({ events }));
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/custom-roles/:key/holders",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.customRoleHolders(context, request.params.key ?? "");
+        return answer(result, reply, (holders) => ({ holders }));
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/custom-roles/:key",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["role", "confirm", "confirmHolders"], reply);
+        if (extra) return extra;
+        const role = body.role;
+        const key = request.params.key ?? "";
+        if (typeof role !== "object" || role === null || Array.isArray(role)) {
+          throw new Refusal(400, "bad_body");
+        }
+        const named = (role as Record<string, unknown>).key;
+        if (named !== undefined && named !== key) {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [issue(["role", "key"], "wrong_key", "The role's key is the path's.")],
+          };
+        }
+        recentSignIn(session);
+        const result = await service.saveCustomRole(
+          context,
+          { ...(role as Record<string, unknown>), key },
+          {
+            expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+            ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
+            ...(body.confirmHolders === undefined ? {} : { confirmHolders: body.confirmHolders }),
+          },
+        );
+        return answer(result, reply, (value) => {
+          if (precondition === "new") reply.status(201);
+          reply.header("etag", `"v${String(value.role.version)}"`);
+          return { role: { ...value.role, grants: value.grants } };
+        });
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/custom-roles/:key/delete",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const read = optionalBody(request, ["moveTo", "confirmHolders", "confirm"], reply);
+        if ("error" in read) return read;
+        recentSignIn(session);
+        const result = await service.deleteCustomRole(context, request.params.key ?? "", {
+          expectedVersion,
+          ...(read.body.moveTo === undefined ? {} : { moveTo: read.body.moveTo }),
+          ...(read.body.confirmHolders === undefined
+            ? {}
+            : { confirmHolders: read.body.confirmHolders }),
+          // The sensitive permissions the holders gain by the move (T-041a's
+          // review: the service asks for them, and the route refused the answer).
+          ...(read.body.confirm === undefined ? {} : { confirm: read.body.confirm }),
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
     // System settings (T-048a, D-087): sites and the sign-in rules, for
     // system managers only (the service refuses everyone else). Making or
     // renaming a site and changing the rules also need a recent sign-in
@@ -2193,7 +2430,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           access.value.systemManager ||
           access.value.grants.some(
             (g) =>
-              g.role === "site_manager" &&
+              // By permission, never the role's name (D-072): a custom role
+              // holding site.settings counts (T-041a's review).
+              grantPermissions(g).includes("site.settings") &&
               g.scope === null &&
               (g.siteId === null || g.siteId === siteId),
           );

@@ -49,7 +49,7 @@ import {
   newAccessionId,
   validateAccession,
   validateDonorContact,
-  ROLE_PERMISSIONS,
+  grantPermissions,
   type Access,
   type Accession,
   type DonorContact,
@@ -65,6 +65,8 @@ import {
   recordsNamedWithSource,
   sitesBelow,
   listAccessions,
+  listDonorContactAgents,
+  listDonorSources,
   numberUsedBefore,
   publishedBelow,
   readAccession,
@@ -103,6 +105,25 @@ export interface DonorContactView {
   readonly updatedAt: string;
 }
 
+/** One donor in the donor list (T-073c1). */
+export interface DonorListEntry {
+  readonly agentId: RecordId;
+  /** The agent record's title, or the accession's label if the record is gone. */
+  readonly label: string;
+  /** How many of their accessions the person may see. */
+  readonly accessions: number;
+  /** The latest day one of those was received, or null when there are none. */
+  readonly lastReceivedOn: string | null;
+  readonly hasContact: boolean;
+}
+
+/** The donors the person may see, latest gift first, then by name. */
+export interface DonorList {
+  readonly donors: readonly DonorListEntry[];
+  /** False when the organization has more accessions than were read (`MAX_DONOR_SOURCES`). */
+  readonly complete: boolean;
+}
+
 export interface AccessionPage {
   readonly accessions: readonly AccessionView[];
   /** The `before` for the next page, or null when this one wasn't full. */
@@ -111,6 +132,12 @@ export interface AccessionPage {
 
 export interface AccessionOperations {
   listAccessions(context: unknown, page?: unknown): Promise<ServiceResult<AccessionPage>>;
+  /**
+   * The donors (T-073c1): the source agents of the accessions connected to
+   * the person's sites, and the agents with contact details the person may
+   * read (S-059a's rule for both). donors.view.
+   */
+  listDonors(context: unknown): Promise<ServiceResult<DonorList>>;
   readAccession(context: unknown, id: unknown): Promise<ServiceResult<AccessionView>>;
   createAccession(context: unknown, input: unknown): Promise<ServiceResult<SavedAccession>>;
   updateAccession(
@@ -142,6 +169,8 @@ function refusal(path: (string | number)[], code: string, message: string): Refu
 const NOT_PERMITTED = (): Refusal => refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
 const UNKNOWN_ACCESSION = (): Refusal =>
   refusal(["accessionId"], "unknown_accession", "There is no such accession here.");
+const UNKNOWN_AGENT = (): Refusal =>
+  refusal(["agentId"], "unknown_agent", "Contact details belong to an agent record.");
 const UNKNOWN_CONTACT = (): Refusal =>
   refusal(["agentId"], "unknown_contact", "There are no contact details for that agent here.");
 
@@ -169,12 +198,7 @@ const CONTACT_KEYS = ["email", "phone", "address", "note"];
  */
 export function holdsDonorPermission(access: Access, permission: RolePermission): boolean {
   if (access.systemManager) return true;
-  return access.grants.some(
-    (g) =>
-      g.scope === null &&
-      ((ROLE_PERMISSIONS[g.role] as readonly RolePermission[] | undefined)?.includes(permission) ??
-        false),
-  );
+  return access.grants.some((g) => g.scope === null && grantPermissions(g).includes(permission));
 }
 
 /**
@@ -189,9 +213,7 @@ export function donorSites(
   const sites = new Set<string>();
   for (const g of access.grants) {
     if (g.scope !== null) continue;
-    const held =
-      (ROLE_PERMISSIONS[g.role] as readonly RolePermission[] | undefined)?.includes(permission) ??
-      false;
+    const held = grantPermissions(g).includes(permission);
     if (!held) continue;
     if (g.siteId === null) return "all";
     sites.add(g.siteId);
@@ -520,6 +542,77 @@ export function accessionOperations(run: Runner): AccessionOperations {
       });
     },
 
+    listDonors(context) {
+      return run("listDonors", context, async (tx, who) => {
+        const may = await allowed(tx, who, "donors.view");
+        if (!may.ok) return may;
+        const org = who.organizationId;
+        const sites = donorSites(may.access, "donors.view");
+        const read = await listDonorSources(tx, org);
+        const byAgent = new Map<
+          RecordId,
+          { label: string; count: number; last: string | null; agentShown: boolean | undefined }
+        >();
+        for (const row of read.rows) {
+          let entry = byAgent.get(row.agentId);
+          if (entry === undefined) {
+            const accession = row.definition as Accession;
+            entry = {
+              // Rows come newest first: the newest accession's label is the fallback.
+              label: row.agentTitle ?? accession.sourceAgent.label,
+              count: 0,
+              last: null,
+              agentShown: undefined,
+            };
+            byAgent.set(row.agentId, entry);
+          }
+          // Only accessions connected to the person's sites count (S-059a).
+          if (!(await connected(tx, org, sites, row.definition))) continue;
+          const received = (row.definition as Accession).receivedOn;
+          entry.count += 1;
+          if (entry.last === null || received > entry.last) entry.last = received;
+        }
+        const contacts = await listDonorContactAgents(tx, org);
+        const withContact = new Set<RecordId>(contacts.map((c) => c.agentId));
+        for (const c of contacts) {
+          if (!byAgent.has(c.agentId)) {
+            byAgent.set(c.agentId, { label: c.title, count: 0, last: null, agentShown: undefined });
+          }
+        }
+        const donors: DonorListEntry[] = [];
+        for (const [agentId, entry] of byAgent) {
+          // As `contactConnected`: one of their accessions is connected, or
+          // the agent's own record has its home on one of the person's sites.
+          let shown = entry.count > 0 || sites === "all";
+          if (!shown && sites !== "all" && sites.size > 0) {
+            for (const site of await sitesBelow(tx, org, [agentId])) {
+              if (site !== null && sites.has(site)) shown = true;
+            }
+          }
+          if (!shown) continue;
+          donors.push(
+            Object.freeze({
+              agentId,
+              label: entry.label,
+              accessions: entry.count,
+              lastReceivedOn: entry.last,
+              hasContact: withContact.has(agentId),
+            }),
+          );
+        }
+        donors.sort((a, b) => {
+          const x = a.lastReceivedOn ?? "";
+          const y = b.lastReceivedOn ?? "";
+          if (x !== y) return x < y ? 1 : -1;
+          return a.label.localeCompare(b.label) || (a.agentId < b.agentId ? -1 : 1);
+        });
+        return {
+          ok: true,
+          value: Object.freeze({ donors: Object.freeze(donors), complete: read.complete }),
+        };
+      });
+    },
+
     readAccession(context, id) {
       return run("readAccession", context, async (tx, who) => {
         const may = await allowed(tx, who, "donors.view");
@@ -622,9 +715,10 @@ export function accessionOperations(run: Runner): AccessionOperations {
         if (!may.ok) return may;
         const expected = expectedOf(own(options, "expectedVersion"), true);
         if (expected === undefined) return BAD_VERSION();
-        if (!isRecordId(agentId)) {
-          return refusal(["agentId"], "invalid_id", "The agent is a record ID.");
-        }
+        // An agent that isn't there, another organization's, a malformed ID
+        // and one out of the person's sites are refused alike (T-073a's
+        // review), as loans and storage answer for their agents.
+        if (typeof agentId !== "string" || !isRecordId(agentId)) return UNKNOWN_AGENT();
         if (!hasOnly(input, CONTACT_KEYS)) {
           return refusal(
             ["contact"],
@@ -643,7 +737,19 @@ export function accessionOperations(run: Runner): AccessionOperations {
         const checked = validateDonorContact(candidate);
         if (!checked.ok) return { ok: false, issues: checked.issues };
         const naming = await mayName(tx, who.organizationId, may.access, [agentId]);
-        if (naming) return naming;
+        if (naming) {
+          // Someone who can read these details (connected through an
+          // accession) is told they may not change them; to anyone else the
+          // agent isn't there.
+          return (await contactConnected(
+            tx,
+            who.organizationId,
+            donorSites(may.access, "donors.view"),
+            agentId,
+          ))
+            ? naming
+            : UNKNOWN_AGENT();
+        }
         // The agent must be one of the organization's agents (core's register check).
         const types = await readIdentifierTypes(tx, who.organizationId);
         const records = await readAccessionRecords(tx, who.organizationId, [agentId]);
@@ -655,16 +761,12 @@ export function accessionOperations(run: Runner): AccessionOperations {
           today: (await today(tx, who.organizationId)) || "1970-01-01",
         });
         if (!register.ok) {
-          return refusal(
-            ["agentId"],
-            "unknown_agent",
-            "Contact details belong to an agent record.",
-          );
+          return UNKNOWN_AGENT();
         }
         const saved = await saveDonorContact(tx, checked.value, may.userId, expected);
         if (!saved.ok) {
           return saved.code === "missing_record"
-            ? refusal(["agentId"], "unknown_agent", "Contact details belong to an agent record.")
+            ? UNKNOWN_AGENT()
             : refusal(
                 ["options", "expectedVersion"],
                 "version_conflict",
@@ -683,7 +785,19 @@ export function accessionOperations(run: Runner): AccessionOperations {
         if (!may.ok) return may;
         const expected = expectedOf(own(options, "expectedVersion"), false);
         if (expected === undefined) return BAD_VERSION();
-        if (!isRecordId(agentId)) return UNKNOWN_CONTACT();
+        if (typeof agentId !== "string" || !isRecordId(agentId)) return UNKNOWN_CONTACT();
+        // Contact details out of the person's sites are missing to them, as
+        // when read (S-059a; T-073a).
+        if (
+          !(await contactConnected(
+            tx,
+            who.organizationId,
+            donorSites(may.access, "donors.view"),
+            agentId,
+          ))
+        ) {
+          return UNKNOWN_CONTACT();
+        }
         // The same site check as saving (S-058): `donors.edit` on the
         // agent's home site, not merely on some site.
         const naming = await mayName(tx, who.organizationId, may.access, [agentId]);

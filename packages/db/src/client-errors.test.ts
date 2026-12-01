@@ -194,6 +194,22 @@ describe("isDatabaseTimeout (S-037)", () => {
     // Every timeout is also a database failure (S-016).
     expect(isDatabaseFailure(Object.assign(new Error("c"), { code: "57014" }))).toBe(true);
     expect(isDatabaseFailure(new Error("timeout exceeded when trying to connect"))).toBe(true);
+    // A lock wait past lock_timeout (55P03), which the staff pool sets (S-063):
+    // a timeout and a failure, so best-effort steps after a committed change
+    // absorb it (Stage 2 review); the rest of class 55 stays the caller's.
+    const lock = Object.assign(new Error("canceling statement due to lock timeout"), {
+      code: "55P03",
+    });
+    expect(isDatabaseTimeout(lock)).toBe(true);
+    expect(isDatabaseFailure(lock)).toBe(true);
+    for (const code of ["55000", "55006"]) {
+      const other = Object.assign(new Error("x"), { code });
+      expect([code, isDatabaseFailure(other), isDatabaseTimeout(other)]).toEqual([
+        code,
+        false,
+        false,
+      ]);
+    }
   });
 
   it("a real pool past its connectionTimeoutMillis throws a timeout", async () => {

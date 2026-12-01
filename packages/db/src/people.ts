@@ -11,6 +11,7 @@
  */
 import {
   isBuiltInRole,
+  isCustomRoleKey,
   isOrganizationId,
   isRecordId,
   isSiteId,
@@ -23,7 +24,7 @@ import {
 } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import { readActingSession, tokenHash } from "./sessions.js";
-import { sql } from "./sql.js";
+import { sql, type Sql } from "./sql.js";
 import type { SystemEventKind } from "./system-events.js";
 
 /** The writer's grants for this module's table (D-067): the change log is insert-only. */
@@ -473,7 +474,7 @@ export async function insertPeopleEvent(tx: Queryable, event: NewPeopleEvent): P
     !isOrganizationId(event.organizationId) ||
     !isUserId(event.actorId) ||
     !PEOPLE_EVENT_KINDS.includes(event.kind) ||
-    (event.role != null && !isBuiltInRole(event.role))
+    (event.role != null && !isBuiltInRole(event.role) && !isCustomRoleKey(event.role))
   ) {
     throw new TypeError("insertPeopleEvent: a malformed event.");
   }
@@ -518,6 +519,12 @@ export interface AuditScope {
    * matters on every site (`donors.view`, D-036); the service decides.
    */
   readonly accessions?: boolean;
+  /**
+   * Virus scan events (S-072, D-124): infected verdicts, rescans and
+   * releases of false positives with their reasons. System managers only
+   * (the service decides), like the virus scanning settings.
+   */
+  readonly scans?: boolean;
   /**
    * The receiving side of shares (S-070): the steps of shares offered to
    * these sites (every site of the organization for "all"), as D-094 shows
@@ -689,6 +696,38 @@ export type AuditEntry =
     }
   | {
       /**
+       * A virus scan event (S-072, D-124): a content found infected and
+       * quarantined, every file asked to be scanned again, or a quarantined
+       * content released as a false positive (with the reason). Clean and
+       * failed results are routine and only counted (System settings).
+       */
+      readonly type: "scan";
+      readonly at: string;
+      /** `user:<id>`, or `system:virus-scan` for the scanner's verdicts. */
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: ScanEventKind;
+      /** The content (null for a rescan of every file). */
+      readonly sha256: string | null;
+      /** What the scanner found (infected) or what was released. */
+      readonly signature: string | null;
+      /** Why a release was made. */
+      readonly reason: string | null;
+      /** How many contents a rescan queued. */
+      readonly queued: number | null;
+      /** The first stored file holding the content now, if any: its name and record. */
+      readonly fileName: string | null;
+      readonly recordId: string | null;
+      readonly title: string | null;
+      /** How many stored files hold the content now. */
+      readonly files: number;
+      /** How many deed scans (accession files) and site logos hold it now (never named). */
+      readonly deedFiles: number;
+      readonly siteLogos: number;
+    }
+  | {
+      /**
        * A site's password set, changed or removed, a wrong one typed, or a
        * site unlocked with it (T-019d3, D-128): for whole-organization
        * viewers (system managers) only. Never the password.
@@ -703,6 +742,10 @@ export type AuditEntry =
       /** The site's password version it happened under. */
       readonly version: number;
     };
+
+/** The scan events the audit trail shows (S-072). */
+export const SCAN_EVENT_KINDS = Object.freeze(["infected", "rescan", "released"] as const);
+export type ScanEventKind = (typeof SCAN_EVENT_KINDS)[number];
 
 export const DEFINITION_SUBJECTS = Object.freeze([
   "identifier_type",
@@ -755,9 +798,9 @@ export interface AuditPage {
   readonly next: string | null;
 }
 
-/** `<time to the microsecond>_<r|e|s|d|f|m|a|h|p|c><key>`, as `next` gives it. */
+/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c><key>`, as `next` gives it. */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmpc][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpc][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
 
 export function isAuditCursor(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 80) return false;
@@ -789,6 +832,7 @@ interface AuditRow {
     | "accession"
     | "deed_scan"
     | "share"
+    | "scan"
     | "site_password";
   at: string;
   position: string;
@@ -898,6 +942,25 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         deleted: r.deleted === true,
         targetSiteId: r.site_id,
       });
+    case "scan":
+      return Object.freeze({
+        type: "scan" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind: (SCAN_EVENT_KINDS as readonly string[]).includes(r.kind ?? "")
+          ? (r.kind as ScanEventKind)
+          : "infected",
+        sha256: text(detail.sha256),
+        signature: text(detail.signature),
+        reason: r.reason,
+        queued: r.file_count,
+        fileName: text(detail.fileName),
+        recordId: r.record_id,
+        title: r.title,
+        files: typeof detail.files === "number" ? detail.files : 0,
+        deedFiles: typeof detail.deedFiles === "number" ? detail.deedFiles : 0,
+        siteLogos: typeof detail.siteLogos === "number" ? detail.siteLogos : 0,
+      });
     default:
       return undefined;
   }
@@ -910,8 +973,9 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
  * itself (installs and rollbacks, T-060a), filtered in the query by `scope` (so a
  * page's length never shows that hidden rows matched) and by `filter`.
  * Since S-064 (D-117) it also shows definitions made or changed, files
- * attached and removed, moves, accession saves and share steps, each
- * scoped as its own comment in the query says.
+ * attached and removed, moves, accession saves and share steps, and since
+ * S-072 (D-124) virus scan events for system managers, each scoped as its
+ * own comment in the query says.
  * Names are given for actors and subjects who are members of the
  * organization or system admins; anyone else is an ID only.
  */
@@ -937,6 +1001,27 @@ export async function readAuditTrail(
   const to = filter.to ?? null;
   const cursorAt = cursor?.[1] ?? null;
   const cursorKey = cursor?.[2] ?? null;
+  // Each kind of entry is read newest first and only one page of it (S-066):
+  // with its `(organization_id, time DESC)` index, a long history costs a
+  // page per kind, not the whole table. The outer query then merges them.
+  // Each part's columns are typed here: a part on its own would read its
+  // blank (NULL) columns as text.
+  const paged = (branch: Sql): Sql => sql`(
+      SELECT b.type::text, b.at::timestamptz, b.key::text, b.actor::text, b.record_id::text,
+             b.version::integer, b.action::text, b.title::text, b.record_kind::text,
+             b.changed_fields::text[], b.reason::text, b.deleted::boolean, b.event_id::text,
+             b.kind::text, b.subject_id::uuid, b.role::text, b.site_id::text, b.scope::text,
+             b.invitation_id::uuid, b.version_to::text, b.version_from::text,
+             b.file_count::integer, b.byte_count::bigint, b.detail::jsonb
+      FROM (${branch}) AS b (type, at, key, actor, record_id, version, action, title,
+                             record_kind, changed_fields, reason, deleted, event_id, kind,
+                             subject_id, role, site_id, scope, invitation_id, version_to,
+                             version_from, file_count, byte_count, detail)
+      WHERE ${cursorAt}::text IS NULL
+         OR (b.at <= (${cursorAt}::timestamp AT TIME ZONE 'UTC')
+             AND (b.at, b.key) < ((${cursorAt}::timestamp AT TIME ZONE 'UTC'), ${cursorKey}::text))
+      ORDER BY b.at DESC, b.key DESC
+      LIMIT ${limit + 1})`;
   const rows = await db.rows<AuditRow>(sql`
     WITH names AS (
       SELECT u.id, u.display_name FROM public.users u
@@ -945,6 +1030,7 @@ export async function readAuditTrail(
                     WHERE m.organization_id = ${organizationId}::uuid AND m.user_id = u.id)
     ),
     entries AS (
+      ${paged(sql`
       SELECT 'record' AS type, v.recorded_at AS at,
              'r' || v.record_id::text || ':' || lpad(v.version::text, 10, '0') AS key,
              v.actor, v.record_id::text AS record_id, v.version, v.action,
@@ -968,7 +1054,9 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR v.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR v.recorded_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR v.recorded_at < ${to}::timestamptz)
+      `)}
       UNION ALL
+      ${paged(sql`
       SELECT 'people', e.occurred_at, 'e' || e.id::text,
              'user:' || e.actor_id::text, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
              e.id::text, e.kind, e.subject_id, e.role, e.site_id::text,
@@ -982,7 +1070,9 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR e.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)
+      `)}
       UNION ALL
+      ${paged(sql`
       -- Changes to the server itself (T-060a): no organization's, so only
       -- for system managers (scope.system).
       SELECT 'system', s.occurred_at, 's' || s.id::text,
@@ -997,7 +1087,9 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR s.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR s.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR s.occurred_at < ${to}::timestamptz)
+      `)}
       UNION ALL
+      ${paged(sql`
       -- Definitions made or changed (S-064, D-117): the organization's for
       -- whole-organization viewers, a site's (its name, its theme settings:
       -- S-073) for those who see its records, the System settings and
@@ -1021,7 +1113,9 @@ export async function readAuditTrail(
         AND (${actor}::text IS NULL OR d.actor = 'user:' || ${actor}::text)
         AND (${from}::timestamptz IS NULL OR d.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR d.occurred_at < ${to}::timestamptz)
+      `)}
       UNION ALL
+      ${paged(sql`
       -- Files attached and removed (M-002), scoped like record versions.
       SELECT 'file', f.occurred_at, 'f' || f.id::text, f.actor, f.record_id::text, NULL,
              f.kind, r.title, r.kind, NULL, NULL, r.id IS NULL, f.id::text, f.kind, NULL, NULL,
@@ -1037,7 +1131,9 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR f.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR f.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR f.occurred_at < ${to}::timestamptz)
+      `)}
       UNION ALL
+      ${paged(sql`
       -- Moves to a storage location (T-018d), scoped like record versions.
       SELECT 'move', m.recorded_at, 'm' || m.id::text, 'user:' || m.recorded_by::text,
              m.record_id::text, NULL, NULL, r.title, r.kind, NULL, NULL, r.id IS NULL,
@@ -1055,7 +1151,9 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR m.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR m.recorded_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR m.recorded_at < ${to}::timestamptz)
+      `)}
       UNION ALL
+      ${paged(sql`
       -- Accession saves (T-018c): only with scope.accessions (donors.view on
       -- every site), and only the number (the donor stays on its own page).
       SELECT 'accession', a.saved_at,
@@ -1069,7 +1167,9 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR a.saved_by = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR a.saved_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR a.saved_at < ${to}::timestamptz)
+      `)}
       UNION ALL
+      ${paged(sql`
       -- Deed scans attached and removed (S-095b1): the same rule as accession
       -- saves (scope.accessions), and only the accession's number: never the
       -- file's name, its hash or the donor. The log outlives the accession.
@@ -1087,14 +1187,19 @@ export async function readAuditTrail(
         AND (${actor}::text IS NULL OR c.actor = 'user:' || ${actor}::text)
         AND (${from}::timestamptz IS NULL OR c.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR c.occurred_at < ${to}::timestamptz)
+      
+      `)}
       UNION ALL
+      ${paged(sql`
       -- A share's steps (T-041c, S-036b), for those who see the record
       -- itself (its home organization, and its home site in their scope;
       -- shares between two sites of one organization included), with its
       -- title; and (S-070) for the managers of the site it was offered to,
       -- as D-094 shows them its offers, with no title and never a deleted
       -- or moved record's share (0043). Someone of another organization is
-      -- never named or given by ID: other_organization (D-019).
+      -- never named or given by ID: other_organization (D-019). One paged part
+      -- (S-066) for all three steps: the receiving side reads shares by
+      -- target, so the per-step home indexes wouldn't serve it.
       SELECT 'share', step.at, 'h' || sh.id::text || ':' || step.part, who.actor,
              sh.record_id::text, NULL, NULL,
              CASE WHEN home.sees THEN r.title END, CASE WHEN home.sees THEN r.kind END,
@@ -1153,7 +1258,52 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR sh.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR step.at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR step.at < ${to}::timestamptz)
+      `)}
       UNION ALL
+      ${paged(sql`
+      -- Virus scan events (S-072, D-124): infected verdicts, rescans and
+      -- releases (with their reasons), for system managers only
+      -- (scope.scans). Clean and failed results are routine: counted in
+      -- System settings, not listed. With a record filter, the events of
+      -- the contents its files hold (rescans of every file are left out).
+      SELECT 'scan', e.occurred_at, 'v' || e.id::text, e.actor, held.record_id, NULL, NULL,
+             held.title, NULL, NULL, e.reason, NULL, e.id::text, e.kind, NULL, NULL, NULL, NULL,
+             NULL, NULL, NULL, e.queued, NULL,
+             jsonb_build_object('sha256', e.sha256, 'signature', e.signature,
+                                'fileName', held.original_name,
+                                'files', coalesce(held.n, 0),
+                                -- Deed scans and site logos are scanned too
+                                -- (stored_contents): counted, never named here.
+                                'deedFiles', (SELECT count(*)::integer FROM public.accession_files a
+                                              WHERE a.organization_id = e.organization_id
+                                                AND a.sha256 = e.sha256),
+                                'siteLogos', (SELECT count(*)::integer FROM public.site_logos l
+                                              WHERE l.organization_id = e.organization_id
+                                                AND l.sha256 = e.sha256))
+      FROM public.file_scan_events e
+      LEFT JOIN LATERAL (
+        SELECT f.record_id::text AS record_id, r.title, f.original_name,
+               (count(*) OVER ())::integer AS n
+        FROM public.stored_files f
+        LEFT JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
+        WHERE f.organization_id = e.organization_id AND f.sha256 = e.sha256
+        -- With a record filter, that record's own file first.
+        ORDER BY (f.record_id IS NOT DISTINCT FROM ${filter.recordId ?? null}::uuid) DESC,
+          f.created_at, f.id
+        LIMIT 1) held ON true
+      WHERE ${scope.scans === true}::boolean
+        AND e.organization_id = ${organizationId}::uuid
+        AND e.kind IN ('infected', 'rescan', 'released')
+        AND (${actor}::text IS NULL OR e.actor = 'user:' || ${actor}::text)
+        AND (${filter.recordId ?? null}::uuid IS NULL
+             OR EXISTS (SELECT 1 FROM public.stored_files f
+                        WHERE f.organization_id = e.organization_id AND f.sha256 = e.sha256
+                          AND f.record_id = ${filter.recordId ?? null}::uuid))
+        AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
       -- Site passwords (T-019d3, D-128): set, removed, a wrong try, an
       -- unlock. For whole-organization viewers only; never the password.
       SELECT 'site_password', p.occurred_at, 'p' || p.id::text, 'user:' || p.actor_id::text,
@@ -1166,6 +1316,7 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR p.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR p.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR p.occurred_at < ${to}::timestamptz)
+      `)}
     )
     SELECT x.type, to_char(x.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
            to_char(x.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') || '_' || x.key

@@ -184,6 +184,27 @@ export type AuditEntry =
       readonly targetSiteId: string | null;
     }
   | {
+      /** A virus scan event (S-072): system managers only. */
+      readonly type: "scan";
+      readonly at: string;
+      /** `user:<id>`, or `system:virus-scan` for the scanner's verdicts. */
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: string;
+      readonly sha256: string | null;
+      readonly signature: string | null;
+      readonly reason: string | null;
+      readonly queued: number | null;
+      readonly fileName: string | null;
+      readonly recordId: string | null;
+      readonly title: string | null;
+      readonly files: number;
+      /** Deed scans and site logos holding the content (counted, never named). */
+      readonly deedFiles?: number;
+      readonly siteLogos?: number;
+    }
+  | {
       /** A site's password set or removed, a wrong one typed, or the site unlocked (T-019d3). */
       readonly type: "site_password";
       readonly at: string;

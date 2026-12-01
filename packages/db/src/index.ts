@@ -489,6 +489,7 @@ export {
   isAuditCursor,
   changedProperties,
   DEFINITION_SUBJECTS,
+  SCAN_EVENT_KINDS,
   PEOPLE_EVENT_KINDS,
   PEOPLE_TABLE_PRIVILEGES,
   MAX_MEMBERS,
@@ -508,6 +509,7 @@ export type {
   AuditEntry,
   DefinitionSubject,
   ShareStep,
+  ScanEventKind,
   AuditPage,
 } from "./people.js";
 export {
@@ -546,6 +548,9 @@ export {
   accessionUses,
   accessionsProducing,
   deleteDonorContact,
+  listDonorContactAgents,
+  listDonorSources,
+  MAX_DONOR_SOURCES,
   insertAccession,
   listAccessions,
   lockAccessionHolds,
@@ -571,9 +576,15 @@ export {
   insertAccessionFile,
   insertAccessionFileEvent,
   listAccessionFiles,
+  readDeedEvents,
 } from "./accession-files.js";
-export type { AccessionFile, NewAccessionFile } from "./accession-files.js";
-export type { SaveOutcome, StoredAccession, StoredDonorContact } from "./accessions.js";
+export type { AccessionFile, DeedEvent, NewAccessionFile } from "./accession-files.js";
+export type {
+  DonorSourceRow,
+  SaveOutcome,
+  StoredAccession,
+  StoredDonorContact,
+} from "./accessions.js";
 export {
   STORAGE_TABLE_PRIVILEGES,
   storageNow,
@@ -585,6 +596,25 @@ export {
   storageUses,
 } from "./storage.js";
 export type { StorageSaveOutcome, StoredDefinition, StoredStorage } from "./storage.js";
+export {
+  CUSTOM_ROLE_TABLE_PRIVILEGES,
+  countHoldings,
+  deleteCustomRole,
+  holdingsOfRole,
+  insertCustomRole,
+  listCustomRoleEvents,
+  listCustomRoles,
+  readCustomRole,
+  recordCustomRoleEvent,
+  shareCustomRole,
+  updateCustomRole,
+} from "./custom-roles.js";
+export type {
+  CustomRoleEvent,
+  RoleHolding,
+  StoredCustomRole,
+  StoredCustomRoleEvent,
+} from "./custom-roles.js";
 export {
   LOAN_TABLE_PRIVILEGES,
   insertConditionCheck,

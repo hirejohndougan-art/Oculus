@@ -132,6 +132,29 @@ function definitionText(
   return name === null ? `${verb} ${subject}` : `${verb} ${subject} “${name}”`;
 }
 
+/** A virus scan event (S-072): the file by its name and record, never its contents. */
+function scanText(entry: Extract<AuditEntry, { type: "scan" }>): string {
+  if (entry.kind === "rescan") {
+    const n = entry.queued ?? 0;
+    return `Asked for every file to be scanned for viruses again (${n.toLocaleString("en-US")} file${n === 1 ? "" : "s"})`;
+  }
+  const others =
+    entry.files > 1
+      ? ` and ${String(entry.files - 1)} other${entry.files === 2 ? "" : "s"} with the same contents`
+      : "";
+  const file =
+    entry.fileName !== null
+      ? `“${entry.fileName}” on ${recordName(entry.title)}${others}`
+      : (entry.deedFiles ?? 0) > 0
+        ? "a deed file"
+        : (entry.siteLogos ?? 0) > 0
+          ? "a site logo"
+          : "a file since removed";
+  return entry.kind === "released"
+    ? `Released ${file} from quarantine, to be scanned again`
+    : `Quarantined ${file}: the virus scanner found ${entry.signature ?? "something"}`;
+}
+
 function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "definition") return definitionText(entry, sites);
   if (entry.type === "site_password") {
@@ -153,6 +176,7 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
     const number = entry.number === null ? "an accession" : `accession ${entry.number}`;
     return `${entry.kind === "removed" ? "Removed a deed scan from" : "Attached a deed scan to"} ${number} (${String(kb)} KB)`;
   }
+  if (entry.type === "scan") return scanText(entry);
   if (entry.type === "share") {
     const site =
       entry.targetSiteId === null ? "" : ` with ${sites.get(entry.targetSiteId) ?? "another site"}`;
@@ -347,9 +371,11 @@ export function Audit() {
                                 ? "Oculus (automatically)"
                                 : e.type === "system"
                                   ? "A former system manager"
-                                  : e.actor.startsWith("system:")
-                                    ? "Oculus"
-                                    : "Someone outside this organization")}
+                                  : e.actor === "system:virus-scan"
+                                    ? "Oculus's virus scanner"
+                                    : e.actor.startsWith("system:")
+                                      ? "Oculus"
+                                      : "Someone outside this organization")}
                 </td>
                 <td>{what(e, sites)}</td>
                 <td className={styles.muted}>
@@ -362,7 +388,9 @@ export function Audit() {
                         .join(". ")
                     : e.type === "definition" && e.changes.length > 0
                       ? `Changed: ${e.changes.join(", ")}`
-                      : ""}
+                      : e.type === "scan" && e.reason !== null
+                        ? `Reason: ${e.reason}`
+                        : ""}
                 </td>
               </tr>
             ))}
