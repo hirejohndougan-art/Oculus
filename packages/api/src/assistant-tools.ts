@@ -433,6 +433,238 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       ),
   },
 
+  // -- Building the public sites (T-107e): the Design screen's operations ---
+  // Design changes are saved as the site's draft (nobody outside sees them)
+  // until publish_site_design, which always asks first. Search settings,
+  // redirects and news posts are live at once, so they always ask too.
+  {
+    name: "list_themes",
+    description: "The installed themes a site can use.",
+    input_schema: schema({}),
+    kind: "read",
+    summary: () => ({}),
+    run: async (service, context) => outcome(await service.listThemes(context)),
+  },
+  {
+    name: "read_site_design",
+    description:
+      "A site's unpublished design draft (theme, menus, pages, header and footer, field display), what differs from what is live.",
+    input_schema: schema({ siteId: SITE_ID }, ["siteId"]),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(await service.readSiteDesignDraft(context, str(input, "siteId"))),
+  },
+  ...(
+    [
+      [
+        "read_site_theme",
+        "readSiteTheme",
+        "A site's theme and its colours and text styles, as live, with the version.",
+      ],
+      ["read_site_menus", "readSiteMenus", "A site's menus, live and draft, with the version."],
+      [
+        "read_site_pages",
+        "readSitePages",
+        "A site's pages and their blocks, live and draft, with the version.",
+      ],
+      [
+        "read_site_header_footer",
+        "readSiteHeaderFooter",
+        "A site's header and footer, with the version.",
+      ],
+      [
+        "read_site_field_display",
+        "readSiteFieldDisplay",
+        "Which public fields the site's record pages hide.",
+      ],
+      [
+        "read_site_search",
+        "readSiteSearch",
+        "A site's search-engine and sharing settings, with the version.",
+      ],
+      ["list_site_news", "listSiteNews", "A site's news posts."],
+      [
+        "list_site_redirects",
+        "listSiteRedirects",
+        "A site's redirects from old links (such as old Omeka addresses).",
+      ],
+    ] as const
+  ).map(([name, operation, description]): AssistantTool => ({
+    name,
+    description,
+    input_schema: schema({ siteId: SITE_ID }, ["siteId"]),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await (
+          service[operation] as (c: unknown, s: unknown) => Promise<ServiceResult<unknown>>
+        ).call(service, context, str(input, "siteId")),
+      ),
+  })),
+  ...(
+    [
+      [
+        "save_site_theme_draft",
+        "saveSiteThemeDraft",
+        "settings",
+        "Saves a site's theme choice and colours as its draft (read_site_theme for the shape).",
+      ],
+      [
+        "save_site_menus_draft",
+        "saveSiteMenusDraft",
+        "menus",
+        "Saves a site's menus as its draft (read_site_menus for the shape).",
+      ],
+      [
+        "save_site_pages_draft",
+        "saveSitePagesDraft",
+        "pages",
+        "Saves a site's pages and their blocks as its draft: the whole set of pages (read_site_pages first, change what you mean to).",
+      ],
+      [
+        "save_site_header_footer_draft",
+        "saveSiteHeaderFooterDraft",
+        "document",
+        "Saves a site's header and footer as its draft.",
+      ],
+      [
+        "save_site_field_display_draft",
+        "saveSiteFieldDisplayDraft",
+        "document",
+        "Saves which public fields the site's record pages hide, as its draft.",
+      ],
+    ] as const
+  ).map(([name, operation, key, description]): AssistantTool => ({
+    name,
+    description: `${description} Nothing changes on the public site until publish_site_design.`,
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        [key]: {
+          type: "object",
+          description: "The whole draft part, in the shape the matching read tool shows.",
+        },
+        expectedVersion: {
+          type: "integer",
+          description: "The draft's version as read (0 when there is no draft yet).",
+        },
+      },
+      ["siteId", key, "expectedVersion"],
+    ),
+    kind: "change",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await (
+          service[operation] as (
+            c: unknown,
+            s: unknown,
+            d: unknown,
+            o: { expectedVersion: unknown },
+          ) => Promise<ServiceResult<unknown>>
+        ).call(service, context, str(input, "siteId"), input[key], {
+          expectedVersion: input.expectedVersion,
+        }),
+      ),
+  })),
+  {
+    name: "discard_site_design_draft",
+    description: "Throws away a site's unpublished design draft (what is live stays).",
+    input_schema: schema({ siteId: SITE_ID }, ["siteId"]),
+    kind: "change",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(await service.discardSiteDesignDraft(context, str(input, "siteId"))),
+  },
+  {
+    name: "publish_site_design",
+    description:
+      "Publishes a site's design draft: everyone sees it at once. Oculus's accessibility check runs first; serious problems stop it. Pass confirm only to accept the warnings Oculus reported on the last try.",
+    input_schema: schema({ siteId: SITE_ID, confirm: { type: "object" } }, ["siteId"]),
+    kind: "risky",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.publishSiteDesign(
+          context,
+          str(input, "siteId"),
+          input.confirm === undefined ? {} : { confirm: input.confirm },
+        ),
+      ),
+  },
+  {
+    name: "save_site_search",
+    description: "Saves a site's search-engine and sharing settings (live at once).",
+    input_schema: schema(
+      { siteId: SITE_ID, settings: { type: "object" }, expectedVersion: { type: "integer" } },
+      ["siteId", "settings", "expectedVersion"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.saveSiteSearch(context, str(input, "siteId"), input.settings, {
+          expectedVersion: input.expectedVersion,
+        }),
+      ),
+  },
+  {
+    name: "save_site_redirect",
+    description:
+      "Adds a redirect from an old link to a new address on the site (mode create), or changes where one goes (mode replace). Live at once.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        from: { type: "string" },
+        to: { type: "string" },
+        mode: { type: "string", enum: ["create", "replace"] },
+      },
+      ["siteId", "from", "to", "mode"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.saveSiteRedirect(
+          context,
+          str(input, "siteId"),
+          { from: input.from, to: input.to },
+          { mode: input.mode === "replace" ? "replace" : "create" },
+        ),
+      ),
+  },
+  {
+    name: "save_news_post",
+    description:
+      "Saves a site news post: a new one (postId omitted, expectedVersion 0) or the next version of one. Its state decides whether it is public.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        postId: { type: "string" },
+        post: {
+          type: "object",
+          description: "The post's fields and its state, as list_site_news shows them.",
+        },
+        expectedVersion: { type: "integer" },
+      },
+      ["siteId", "post", "expectedVersion"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ siteId: str(input, "siteId"), postId: str(input, "postId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.saveNewsPost(
+          context,
+          str(input, "siteId"),
+          typeof input.postId === "string" ? input.postId : null,
+          input.post,
+          { expectedVersion: input.expectedVersion },
+        ),
+      ),
+  },
+
   // -- Problems Oculus found in itself (T-107d, D-212; system managers) -------
   {
     name: "list_problems",

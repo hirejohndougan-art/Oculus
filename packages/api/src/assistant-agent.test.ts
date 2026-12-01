@@ -426,6 +426,36 @@ describe("the agent", () => {
   });
 });
 
+describe("building the public sites (T-107e)", () => {
+  it("reads a site's design only with site setup, and never publishes without asking", async () => {
+    await settings(true, "risky_only");
+    await level(w.manager, { reach: "sites", sites: [w.a1], abilities: ["catalog"] });
+    const id = await start("manager");
+    script = [calls({ name: "read_site_pages", input: { siteId: w.a1 } }), says("No.")];
+    await call("POST", `/api/assistant/conversations/${id}/messages`, "manager", {
+      text: "Show the pages.",
+    });
+    expect(lastResults()[0]?.is_error).toBe(true);
+    await level(w.manager, { reach: "sites", sites: [w.a1], abilities: ["site_setup"] });
+    script = [calls({ name: "read_site_pages", input: { siteId: w.a1 } }), says("Here.")];
+    await call("POST", `/api/assistant/conversations/${id}/messages`, "manager", {
+      text: "Again.",
+    });
+    expect(lastResults()[0]?.is_error).toBeUndefined();
+    script = [calls({ name: "publish_site_design", input: { siteId: w.a1 } }), says("Waiting.")];
+    const asked = await call("POST", `/api/assistant/conversations/${id}/messages`, "manager", {
+      text: "Publish it.",
+    });
+    expect((asked.json.pending as { calls: { tool: string }[] }).calls[0]?.tool).toBe(
+      "publish_site_design",
+    );
+    await call("POST", `/api/assistant/conversations/${id}/decide`, "manager", {
+      proposal: (asked.json.pending as { id: string }).id,
+      decision: "cancel",
+    });
+  });
+});
+
 describe("the tool list", () => {
   it("has unique names the Messages API accepts, and every change is asked about by kind", () => {
     const names = ASSISTANT_TOOLS.map((t) => t.name);
@@ -439,6 +469,10 @@ describe("the tool list", () => {
       "remove_file",
       "create_site",
       "rename_site",
+      "publish_site_design",
+      "save_site_search",
+      "save_site_redirect",
+      "save_news_post",
     ]) {
       expect(kinds[risky]).toBe("risky");
     }
