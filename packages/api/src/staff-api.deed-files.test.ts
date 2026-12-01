@@ -670,7 +670,7 @@ describe("deed scans scoped by site (S-059b, D-148; Q-13: A)", () => {
     tokens.donorsB = (await fullSession(w.db, donorsB, w.a)).token;
     const onA1 = await makeObject(w, w.a, w.a1, "An invented trunk on A1");
     const onA2 = await makeObject(w, w.a, w.a2, "An invented trunk key on A2");
-    const both = await accession(w.db, w.a, w.root, "2026.778", [onA1.id, onA2.id]);
+    const both = await accession(w.db, w.a, w.root, "2026.780", [onA1.id, onA2.id]);
     const attach = async (): Promise<{ id: string; bytes: Buffer }> => {
       const bytes = pdf();
       const made = await send(`/api/accessions/${both}/files`, {
