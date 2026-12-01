@@ -75,6 +75,7 @@
 import { createHash } from "node:crypto";
 import {
   DEED_FORM_LIMITS,
+  normalizeEmail,
   VISITOR_UNLOCK_SECONDS,
   cleanFileName,
   contrastReport,
@@ -227,6 +228,7 @@ import {
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
+import type { DeedCopyMailInput } from "./mail-messages.js";
 
 /** The drawing pad's script, made once. */
 const SIGN_ASSET = scriptAsset(SIGN_SCRIPT);
@@ -2250,6 +2252,44 @@ function answerOf(answer: PublicGateAnswer): PageReply {
   throw new Refusal(answer.status, answer.json.error);
 }
 
+/**
+ * Makes and queues the donor's copy of a form just taken (T-067f4b, D-157),
+ * in the background. Only the address the donor typed, normalized as an
+ * account's is (a malformed one sends nothing); nothing is logged but the
+ * message kind and a fixed code, never the address.
+ */
+function sendDeedCopy(
+  forms: Pick<RecordService, "deedCopyForDonor">,
+  deliver: (message: DeedCopyMailInput) => Promise<void>,
+  context: ServiceContext,
+  submissionId: string,
+  log: ((record: ApiLogRecord) => void) | undefined,
+): void {
+  const note = (code: string): void => {
+    try {
+      log?.({ event: "mail_refused", operation: "deed_copy", code });
+    } catch {
+      // Logging can't stop anything here.
+    }
+  };
+  void (async () => {
+    const copy = await forms.deedCopyForDonor(context, submissionId);
+    if (!copy.ok) {
+      note("no_copy");
+      return;
+    }
+    if (copy.value === null) return;
+    const email = normalizeEmail(copy.value.email.trim());
+    if (email === undefined) {
+      note("bad_address");
+      return;
+    }
+    await deliver({ ...copy.value, email });
+  })().catch(() => {
+    // The mailer has logged a refusal by its kind and code already.
+  });
+}
+
 export interface PublicPageOptions {
   /** The public reader's pool (D-080). */
   readonly db: Database;
@@ -2337,7 +2377,13 @@ export interface PublicPageOptions {
     | "heldDeedFormFiles"
     | "removeDeedFormFile"
     | "deedFormForLink"
+    | "deedCopyForDonor"
   >;
+  /**
+   * Queues the donor's emailed copy (T-067f4b, D-157): the mailer's
+   * `deliverDeedCopy` when mail is set up (D-085). Left out, no copy is sent.
+   */
+  readonly deliverDeedCopy?: (message: DeedCopyMailInput) => Promise<void>;
   /** The form seal's key (tests); a fresh random key per process otherwise. */
   readonly formSeal?: FormSeal;
 }
@@ -3520,6 +3566,11 @@ export function publicPages(options: PublicPageOptions): {
         (problems[block] ??= []).push(issue.message);
       }
       return again(problems);
+    }
+    // After the form is stored, off the reply's path: the donor's copy
+    // (T-067f4b). Nothing here can change or hold up the reply.
+    if (options.deliverDeedCopy !== undefined) {
+      sendDeedCopy(forms, options.deliverDeedCopy, context, result.value.id, log);
     }
     if (tabletOf(request)) return deedHandBackPage(look, form.value.organizationName);
     return deedReceivedPage(

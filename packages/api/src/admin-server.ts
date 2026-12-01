@@ -609,6 +609,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           limiter: publicLimiter,
           // The online deed of gift form (T-067c1, D-150), as system:deed-form.
           deedForms: service,
+          // The donor's emailed copy (T-067f4b), when mail is set up (D-085).
+          ...(mailer === undefined ? {} : { deliverDeedCopy: mailer.deliverDeedCopy }),
           // A page, its stylesheet and its logo share one read of the look (S-113).
           lookCacheMs: lookCacheFromEnv(env),
           files: {

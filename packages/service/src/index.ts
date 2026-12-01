@@ -210,6 +210,7 @@ export type {
   DeedSubmissionView,
   DeedFormView,
   ReviewedDeedSubmission,
+  DonorDeedCopy,
   SignedDeedFiling,
 } from "./deed-submissions.js";
 export {

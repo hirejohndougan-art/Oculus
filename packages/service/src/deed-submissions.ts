@@ -217,6 +217,26 @@ export interface DeedSubmissionOperations {
       readonly accessionId: string;
     }>
   >;
+  /**
+   * The donor's copy of a form just taken (T-067f4b, D-157), for the public
+   * form's job only (`system:deed-form`): the address the donor gave (the
+   * answer linked to `donor.email`, as typed), the organization's name as
+   * printed, and the fixed PDF. `null` when the donor gave no address.
+   */
+  deedCopyForDonor(
+    context: unknown,
+    submissionId: unknown,
+  ): Promise<ServiceResult<DonorDeedCopy | null>>;
+}
+
+/** What the donor's emailed copy is made from (T-067f4b). */
+export interface DonorDeedCopy {
+  readonly email: string;
+  readonly organizationName: string;
+  readonly signedAt: string;
+  readonly digest: string;
+  readonly fileName: string;
+  readonly pdf: Uint8Array;
 }
 
 type Refusal = ServiceRefusal;
@@ -739,6 +759,31 @@ export function deedSubmissionOperations(
         const read = await view(tx, who.organizationId, submissionId);
         if (!read.ok) return read;
         return pdfOf(read.value);
+      });
+    },
+
+    deedCopyForDonor(context, submissionId) {
+      return run("deedCopyForDonor", context, async (tx, who) => {
+        if (who.actor !== DEED_FORM_ACTOR) return NOT_PERMITTED();
+        if (typeof submissionId !== "string") return UNKNOWN();
+        const read = await view(tx, who.organizationId, submissionId);
+        if (!read.ok) return read;
+        const v = read.value;
+        const email = v.linked["donor.email"];
+        if (typeof email !== "string" || email.trim() === "") return { ok: true, value: null };
+        const pdf = await pdfOf(v);
+        if (!pdf.ok) return pdf;
+        return {
+          ok: true,
+          value: Object.freeze({
+            email,
+            organizationName: v.merged["organization.name"] ?? "",
+            signedAt: v.signedAt,
+            digest: v.digest,
+            fileName: pdf.value.fileName,
+            pdf: pdf.value.pdf,
+          }),
+        };
       });
     },
 
