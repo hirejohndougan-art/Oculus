@@ -546,6 +546,21 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           },
         }));
 
+  // The keys the check trusts (S-150): the variable, else the shipped file.
+  // A broken shipped file doesn't stop a server without an updates folder
+  // (S-150's review): it trusts nothing and says so in the log. A malformed
+  // variable still stops the start, and with an updates folder
+  // updateManagerFromEnv has already refused a broken file.
+  const updateKeysForChecker = () => {
+    try {
+      return updateKeysFromEnv(env);
+    } catch (error) {
+      if ((env.OCULUS_UPDATE_KEYS?.trim() ?? "") !== "" || updates !== undefined) throw error;
+      log({ event: "startup_warning", code: "update_keys_file" });
+      return undefined;
+    }
+  };
+
   // Updates from GitHub (T-106, D-207): checked in the background once the
   // server is up, only when update keys are set (nothing else could be
   // trusted) and OCULUS_UPDATE_SOURCE isn't off. A malformed setting stops
@@ -555,7 +570,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ? undefined
       : (options.updateChecker ??
         updateCheckerFromEnv(env, {
-          keys: updateKeysFromEnv(env),
+          keys: updateKeysForChecker(),
           ...(updates === undefined ? {} : { home: updates.home }),
           maxPackageBytes: updates?.maxPackageBytes ?? DEFAULT_ZIP_LIMITS.maxFileBytes,
           log: (event, fields) => {

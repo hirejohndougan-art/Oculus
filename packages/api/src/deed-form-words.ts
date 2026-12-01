@@ -6,7 +6,8 @@
  * own approved template). This is everything else a donor reads on the form
  * page: buttons, step labels, the signature and file hints, problems, the
  * thank-you pages, and the words for core's answer problems shown beside a
- * field. One table per language, written here in the code: never taken from
+ * field; and the paper form's one fixed heading, "Accepted for the
+ * organization" (S-128). One table per language, written here in the code: never taken from
  * a request, a template or the database.
  *
  * - **English is the fallback.** A template in a language with no table
@@ -70,6 +71,13 @@ export interface DeedFormWords {
   readonly staffWillReview: string;
   readonly receivedForm: (organization: string) => string;
   readonly handBack: string;
+  /**
+   * The paper form's heading over the organization's countersignature, when
+   * a template keeps that signature in a staff-only section (S-090's block;
+   * S-128, John 2026-12-01: translated and approved with the rest of this
+   * list). The blank PDF takes it from here once S-090 merges (S-152).
+   */
+  readonly acceptedForOrganization: string;
   /** Why a form wasn't taken (the whole form's problems). */
   readonly notSent: string;
   readonly readFirst: string;
@@ -121,6 +129,7 @@ export const ENGLISH_WORDS = wording({
   staffWillReview: "Staff will review your gift and contact you.",
   receivedForm: (organization) => `${organization} received your signed form.`,
   handBack: "Please hand this tablet back to a member of staff.",
+  acceptedForOrganization: "Accepted for the organization",
   notSent: "This form couldn't be sent. Try again.",
   readFirst: "Please read the form before signing it, then send it again.",
   openedTooLongAgo:
@@ -192,6 +201,7 @@ const ES = wording({
   staffWillReview: "El personal revisará su donación y se comunicará con usted.",
   receivedForm: (organization) => `${organization} recibió su formulario firmado.`,
   handBack: "Por favor, devuelva esta tableta a un miembro del personal.",
+  acceptedForOrganization: "Aceptado en nombre de la organización",
   notSent: "No se pudo enviar este formulario. Inténtelo de nuevo.",
   readFirst: "Por favor, lea el formulario antes de firmarlo y luego envíelo de nuevo.",
   openedTooLongAgo:

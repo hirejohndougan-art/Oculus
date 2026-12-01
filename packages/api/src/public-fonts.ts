@@ -9,8 +9,9 @@
  *   page never loads a font from anywhere else, so no font host learns who
  *   reads which page.
  * - **The stylesheet** (`fontFaces`) declares only the fonts the site's look
- *   uses, each at the weights bundled (400, 600 and 700; Atkinson
- *   Hyperlegible has no 600), with `font-display: swap` so text shows at
+ *   uses, each at the weights bundled (400, 600 and 700 where the family
+ *   has them; Atkinson Hyperlegible, Courier Prime and Space Mono have no
+ *   600, DM Serif Display only 400), with `font-display: swap` so text shows at
  *   once in the fallback. Every stack ends in system fonts of the same kind.
  * - **The files** (`GET /site/fonts/:file`, public-pages.ts) are read once
  *   into memory (`loadPublicFonts`), by name from `BUNDLED_FONTS` only: the
@@ -59,6 +60,31 @@ export const BUNDLED_FONTS: Readonly<Record<BundledFont, BundledFontInfo>> = Obj
   "ibm-plex-mono": { family: "IBM Plex Mono", weights: ALL, fallback: MONO },
   "cormorant-garamond": { family: "Cormorant Garamond", weights: ALL, fallback: SERIF },
   inter: { family: "Inter", weights: ALL, fallback: SANS },
+  // The fifteen other designed themes' fonts (T-110a, D-217): 400, 600 and
+  // 700 where the family has them (Courier Prime and Space Mono have no 600,
+  // DM Serif Display only 400).
+  "playfair-display": { family: "Playfair Display", weights: ALL, fallback: SERIF },
+  "source-serif-4": { family: "Source Serif 4", weights: ALL, fallback: SERIF },
+  "zilla-slab": { family: "Zilla Slab", weights: ALL, fallback: SERIF },
+  "courier-prime": { family: "Courier Prime", weights: [400, 700], fallback: MONO },
+  fraunces: { family: "Fraunces", weights: ALL, fallback: SERIF },
+  "public-sans": { family: "Public Sans", weights: ALL, fallback: SANS },
+  archivo: { family: "Archivo", weights: ALL, fallback: SANS },
+  "work-sans": { family: "Work Sans", weights: ALL, fallback: SANS },
+  bitter: { family: "Bitter", weights: ALL, fallback: SERIF },
+  karla: { family: "Karla", weights: ALL, fallback: SANS },
+  "libre-baskerville": { family: "Libre Baskerville", weights: ALL, fallback: SERIF },
+  "barlow-condensed": { family: "Barlow Condensed", weights: ALL, fallback: SANS },
+  barlow: { family: "Barlow", weights: ALL, fallback: SANS },
+  "space-grotesk": { family: "Space Grotesk", weights: ALL, fallback: SANS },
+  "space-mono": { family: "Space Mono", weights: [400, 700], fallback: MONO },
+  "dm-serif-display": { family: "DM Serif Display", weights: [400], fallback: SERIF },
+  "dm-sans": { family: "DM Sans", weights: ALL, fallback: SANS },
+  merriweather: { family: "Merriweather", weights: ALL, fallback: SERIF },
+  "libre-franklin": { family: "Libre Franklin", weights: ALL, fallback: SANS },
+  manrope: { family: "Manrope", weights: ALL, fallback: SANS },
+  "jetbrains-mono": { family: "JetBrains Mono", weights: ALL, fallback: MONO },
+  newsreader: { family: "Newsreader", weights: ALL, fallback: SERIF },
 });
 
 /** The reader's own fonts. */

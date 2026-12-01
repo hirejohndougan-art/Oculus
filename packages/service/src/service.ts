@@ -178,6 +178,7 @@ import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
 import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
+import { paperDeedOperations, type PaperDeedOperations } from "./paper-deed.js";
 import { deedSubmissionOperations, type DeedSubmissionOperations } from "./deed-submissions.js";
 import {
   sitePublicAccessOperations,
@@ -712,6 +713,7 @@ export interface RecordService
     EadImportOperations,
     CustomRoleOperations,
     DeedTemplateOperations,
+    PaperDeedOperations,
     DeedSubmissionOperations,
     AssistantOperations,
     ProblemOperations {
@@ -4971,6 +4973,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
     ...deedTemplateOperations(run),
+    // An approved template as a paper form, filled from an accession (T-073c3b, D-214).
+    ...paperDeedOperations(run),
     ...deedSubmissionOperations(run, {
       store: options.files,
       mayAttach: (context, accessionId, check) =>

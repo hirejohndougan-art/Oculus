@@ -1,10 +1,12 @@
 /**
  * Deeds of gift (mockup Deeds, T-073b): every accession loaded with its
  * deed's status, those still waiting first; and one accession's deed
- * (`/accessions/:id/deed`): its status, the scanned deed and other files
- * (T-066a's routes, T-066b's panel in DeedScans.tsx: add, download, view,
- * remove) and the history of its status (T-066c).
- * The status itself is changed on the accession's form.
+ * (`/accessions/:id/deed`): its status; while it is still waiting, Generate
+ * a deed (an approved template as a donor link or a paper form) and Mark
+ * the deed sent or signed (T-073c3b, GenerateDeed.tsx); the scanned deed
+ * and other files (T-066a's routes, T-066b's panel in DeedScans.tsx: add,
+ * download, view, remove) and the history of its status (T-066c).
+ * Any other status change is made on the accession's form.
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -16,6 +18,7 @@ import { whenText } from "../records/model";
 import styles from "../records/Records.module.css";
 import { DONOR_ONLY, DeedPill, useAccessionRows } from "./AccessionList";
 import { AccessionScans } from "./DeedScans";
+import { GenerateDeed, MarkThisDeed } from "./GenerateDeed";
 import { HeldBack } from "./HeldBack";
 import { MarkDeed } from "./MarkDeed";
 import { DEED_LABELS, dayText, deedHolds, type AccessionLink } from "./model";
@@ -172,6 +175,10 @@ export function DeedScreen() {
           public site.
         </Note>
       ) : null}
+
+      {/* Start the deed and mark it (T-073c3b): only while it is still waiting. */}
+      {deedHolds(accession.deedStatus) ? <GenerateDeed view={reply.data} /> : null}
+      <MarkThisDeed key={accession.id} view={reply.data} />
 
       {/* The scans (T-066a's routes; T-066b's panel): add, download, view, remove. */}
       <AccessionScans key={accession.id} accessionId={accession.id} />
