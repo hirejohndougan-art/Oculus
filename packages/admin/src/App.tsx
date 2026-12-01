@@ -40,6 +40,7 @@ import {
 } from "./frame/SiteHome";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
+import { PageEditor } from "./sitedesign/PageEditor";
 import { SiteDesign } from "./sitedesign/SiteDesign";
 import { Invite } from "./people/Invite";
 import { PeopleList } from "./people/PeopleList";
@@ -161,6 +162,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/settings", element: <SiteSettings /> },
           { path: "sites/:siteId/design", element: <SiteDesign /> },
           { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
+          // Edit mode for one page, from the public site's edit bar (T-087b).
+          { path: "sites/:siteId/design/pages/:pageId", element: <PageEditor /> },
           // People, roles and the audit trail (T-048).
           { path: "people", element: <PeopleList /> },
           { path: "people/invite", element: <Invite /> },
