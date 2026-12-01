@@ -29,11 +29,13 @@ import {
   databaseBeforeSetup,
   describeFound,
   isEmptyInstall,
+  lockAndCheckBeforeSetup,
   setUpFirstInstall,
   type FirstInstall,
 } from "./first-setup.js";
 import { migrate } from "./migrate.js";
 import { readSite } from "./permissions.js";
+import { grantPublicReaderRole, grantWriterRole } from "./roles.js";
 import { runSetupCli, type Ask } from "./setup-cli.js";
 import { sql, type Sql } from "./sql.js";
 import { freshDatabase, testServerUrl, type TestDatabase } from "./test-database.fixtures.js";
@@ -1047,12 +1049,16 @@ describe("npm run setup", () => {
         [
           [sql`ALTER TABLE public.users ENABLE ROW LEVEL SECURITY`],
           [sql`ALTER TABLE public.users DISABLE ROW LEVEL SECURITY`],
-          ["different tables (kind, row security, options)"],
+          // Since S-102 refused before users is read (a policy would run as
+          // a role asking that isn't the owner), and named for what it is.
+          ["users is not a plain table"],
         ],
         [
           [sql`ALTER TABLE public.users FORCE ROW LEVEL SECURITY`],
           [sql`ALTER TABLE public.users NO FORCE ROW LEVEL SECURITY`],
-          ["different tables (kind, row security, options)"],
+          // Since S-102 refused before users is read at all (a policy would
+          // run as the role asking), and named for what it is.
+          ["users is not a plain table"],
         ],
         // An Oculus function with its own body and as many arguments, of another type.
         [
@@ -1172,6 +1178,280 @@ describe("npm run setup", () => {
       }
     }
   });
+
+  it("refuses named roles' grants, memberships and settings, but for the writer's and reader's own (S-102)", async () => {
+    const testDb = await freshDatabase();
+    const db = openDatabase(testDb.url, { max: 1 });
+    const tag = randomBytes(5).toString("hex");
+    const other = `s102_other_${tag}`;
+    const writer = `s102_writer_${tag}`;
+    const reader = `s102_reader_${tag}`;
+    const both = { roles: { writer, reader } };
+    try {
+      await migrate({ connectionString: testDb.url });
+      await db.execute(sql`CREATE FUNCTION pg_temp.run_text(t text) RETURNS void
+                           LANGUAGE plpgsql AS $$ BEGIN EXECUTE t; END $$`);
+      for (const role of [other, writer, reader]) {
+        await db.execute(sql`SELECT pg_temp.run_text(${`CREATE ROLE ${role}`})`);
+      }
+      // Made the desktop's way: the writer's and the reader's grants, before setup.
+      await db.transaction(async (tx) => {
+        await grantWriterRole(tx, writer);
+        await grantPublicReaderRole(tx, reader);
+      });
+      expect(await checkBeforeSetup(db, undefined, undefined, both)).toEqual({ state: "empty" });
+      // Not told about them (`npm run setup` with no names), the same grants are someone else's.
+      const untold = await checkBeforeSetup(db);
+      expect(untold.state).toBe("other");
+      expect(untold.found).toEqual(
+        expect.arrayContaining([
+          `granted to ${writer}: SELECT on users`,
+          `granted to ${writer}: INSERT on users`,
+          `granted to ${writer}: USAGE on schema public`,
+          `granted to ${reader}: USAGE on schema public`,
+        ]),
+      );
+      // Told about only the writer, the reader's one right is still found.
+      expect(
+        (await checkBeforeSetup(db, undefined, undefined, { roles: { writer } })).found,
+      ).toEqual([`granted to ${reader}: USAGE on schema public`]);
+      const run = (text: string): Sql => sql`SELECT pg_temp.run_text(${text})`;
+      const roleSetting = (role: string, setting: string): Sql =>
+        sql`SELECT pg_temp.run_text(format('ALTER ROLE %I IN DATABASE %I ' || ${setting},
+                                           ${role}::text, current_database()))`;
+      const cases: [Sql[], Sql[], string[]][] = [
+        // The review's first example: a named role reading every password hash.
+        [
+          [run(`GRANT SELECT ON public.users TO ${other}`)],
+          [run(`REVOKE SELECT ON public.users FROM ${other}`)],
+          [`granted to ${other}: SELECT on users`],
+        ],
+        [
+          [run(`GRANT SELECT (password_hash) ON public.users TO ${other}`)],
+          [run(`REVOKE SELECT (password_hash) ON public.users FROM ${other}`)],
+          [`granted to ${other}: SELECT on users.password_hash`],
+        ],
+        // Someone who may add things to public after the check.
+        [
+          [run(`GRANT CREATE ON SCHEMA public TO ${other}`)],
+          [run(`REVOKE CREATE ON SCHEMA public FROM ${other}`)],
+          [`granted to ${other}: CREATE on schema public`],
+        ],
+        // Someone who can act as the owner.
+        [
+          [sql`SELECT pg_temp.run_text(format('GRANT %I TO %I', current_user, ${other}::text))`],
+          [sql`SELECT pg_temp.run_text(format('REVOKE %I FROM %I', current_user, ${other}::text))`],
+          [`member of the owner: ${other}`],
+        ],
+        // A role's own settings in this database.
+        [
+          [roleSetting(other, "SET search_path = pg_temp, public")],
+          [roleSetting(other, "RESET search_path")],
+          [`settings for ${other} in this database`],
+        ],
+        // ... the writer's too, unless they are the time limits a deployment may set.
+        [
+          [roleSetting(writer, "SET session_replication_role = replica")],
+          [roleSetting(writer, "RESET session_replication_role")],
+          [`settings for ${writer} in this database`],
+        ],
+        // A function no migration grants to anyone by name.
+        [
+          [run(`GRANT EXECUTE ON FUNCTION public.arrangement_lock(uuid) TO ${other}`)],
+          [run(`REVOKE EXECUTE ON FUNCTION public.arrangement_lock(uuid) FROM ${other}`)],
+          [`granted to ${other}: EXECUTE on function arrangement_lock`],
+        ],
+        // The writer with more than its grants: a right it never has, one it
+        // could hand on, CREATE on the schema; and the reader reading a table.
+        [
+          [run(`GRANT DELETE ON public.users TO ${writer}`)],
+          [run(`REVOKE DELETE ON public.users FROM ${writer}`)],
+          [`granted to ${writer}: DELETE on users`],
+        ],
+        [
+          [run(`GRANT SELECT ON public.users TO ${writer} WITH GRANT OPTION`)],
+          [run(`REVOKE GRANT OPTION FOR SELECT ON public.users FROM ${writer}`)],
+          [`granted to ${writer}: SELECT on users`],
+        ],
+        [
+          [run(`GRANT CREATE ON SCHEMA public TO ${writer}`)],
+          [run(`REVOKE CREATE ON SCHEMA public FROM ${writer}`)],
+          [`granted to ${writer}: CREATE on schema public`],
+        ],
+        [
+          [run(`GRANT SELECT ON public.users TO ${reader}`)],
+          [run(`REVOKE SELECT ON public.users FROM ${reader}`)],
+          [`granted to ${reader}: SELECT on users`],
+        ],
+      ];
+      for (const [make, undo, found] of cases) {
+        for (const statement of make) await db.execute(statement);
+        expect([found, await checkBeforeSetup(db, undefined, undefined, both)]).toEqual([
+          found,
+          { state: "other", reason: "not_from_migrations", found },
+        ]);
+        for (const statement of undo) await db.execute(statement);
+        expect([found, await checkBeforeSetup(db, undefined, undefined, both)]).toEqual([
+          found,
+          { state: "empty" },
+        ]);
+      }
+      // A time limit for the writer is a deployment's own (ALLOWED_ROLE_SETTINGS).
+      await db.execute(roleSetting(writer, "SET statement_timeout = 30000"));
+      expect(await checkBeforeSetup(db, undefined, undefined, both)).toEqual({ state: "empty" });
+
+      // `npm run setup`: refused with the grants made first, saying how to
+      // name the writer; set up once it is named.
+      const refused = await runCli({ OCULUS_DATABASE_URL: testDb.url }, typed);
+      expect(refused.code).toBe(1);
+      expect(refused.asked).toEqual([]);
+      expect(refused.out).toContain(`granted to ${writer}`);
+      expect(refused.out).toContain("OCULUS_WRITER_ROLE");
+      expect((await counts(db)).users).toBe(0);
+      const done = await runCli(
+        {
+          OCULUS_DATABASE_URL: testDb.url,
+          OCULUS_WRITER_ROLE: writer,
+          OCULUS_PUBLIC_READER_ROLE: reader,
+        },
+        typed,
+      );
+      expect([done.out, done.code]).toEqual([done.out, 0]);
+      expect((await counts(db)).users).toBe(1);
+    } finally {
+      try {
+        await db.close();
+        await testDb.drop();
+      } finally {
+        for (const role of [other, writer, reader]) await dropRole(role);
+      }
+    }
+  }, 120_000);
+
+  it("refuses before reading oculus_migrations, users or organizations that aren't plain tables (S-102)", async () => {
+    // A database whose "migration table" is a view that runs a function of
+    // someone else's when read: the check must never read it.
+    const testDb = await freshDatabase();
+    const db = openDatabase(testDb.url, { max: 1 });
+    try {
+      await db.execute(sql`CREATE FUNCTION public.planted() RETURNS text LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'the check ran a planted function'; END $$`);
+      await db.execute(sql`CREATE VIEW public.oculus_migrations AS
+        SELECT public.planted() AS name, ''::text AS sha256`);
+      expect(await checkBeforeSetup(db)).toEqual({
+        state: "other",
+        reason: "not_from_migrations",
+        found: ["oculus_migrations is not a plain table"],
+      });
+    } finally {
+      await db.close();
+      await testDb.drop();
+    }
+    // A migrated one: row security on organizations and users (a policy
+    // runs as whoever reads).
+    const { db: m } = await migrated();
+    await m.execute(sql`ALTER TABLE public.organizations ENABLE ROW LEVEL SECURITY`);
+    await m.execute(sql`ALTER TABLE public.users FORCE ROW LEVEL SECURITY`);
+    expect(await checkBeforeSetup(m)).toEqual({
+      state: "other",
+      reason: "not_from_migrations",
+      found: ["organizations is not a plain table", "users is not a plain table"],
+    });
+  });
+
+  it("checks again as it writes, with every table locked, and writes nobody if anything changed (S-102)", async () => {
+    const { db, url } = await migrated();
+    const other = `s102_late_${randomBytes(5).toString("hex")}`;
+    try {
+      expect(await checkBeforeSetup(db)).toEqual({ state: "empty" });
+      // What changes after the first check (here, before setUpFirstInstall)
+      // is found by the second, in setup's own transaction.
+      const late = openDatabase(url, { max: 1 });
+      try {
+        await late.transaction(async (tx) => {
+          await tx.rows(sql`SELECT pg_catalog.set_config('oculus.r', ${other}, true)`);
+          await tx.execute(sql`DO $$ BEGIN
+            EXECUTE format('CREATE ROLE %I', current_setting('oculus.r'));
+            EXECUTE format('GRANT SELECT ON public.users TO %I', current_setting('oculus.r'));
+          END $$`);
+        });
+        const refused = await setUpFirstInstall(db, INPUT, { check: {} });
+        expect(refused.ok).toBe(false);
+        if (!refused.ok) {
+          expect(refused.issues[0]?.code).toBe("not_empty");
+          expect(refused.issues[0]?.message).toContain(`granted to ${other}: SELECT on users`);
+        }
+        expect((await counts(db)).users).toBe(0);
+        await late.transaction(async (tx) => {
+          await tx.rows(sql`SELECT pg_catalog.set_config('oculus.r', ${other}, true)`);
+          await tx.execute(sql`DO $$ BEGIN
+            EXECUTE format('REVOKE SELECT ON public.users FROM %I', current_setting('oculus.r'));
+          END $$`);
+        });
+      } finally {
+        await late.close();
+      }
+
+      // While setup holds its locks, nobody else can change a table or add a row.
+      const blocked: unknown[] = [];
+      await db.transaction(async (tx) => {
+        expect((await lockAndCheckBeforeSetup(tx)).state).toBe("empty");
+        // The session's settings are back for what setup writes next.
+        const [path] = await tx.rows<{ p: string }>(
+          sql`SELECT current_setting('search_path') AS p`,
+        );
+        expect(path?.p).not.toBe("pg_catalog");
+        const other2 = openDatabase(url, { max: 1, lockTimeoutMillis: 300 });
+        try {
+          for (const statement of [
+            sql`ALTER TABLE public.users ADD CONSTRAINT late CHECK (true) NOT VALID`,
+            sql`INSERT INTO public.sign_in_throttles (key) VALUES ('source:late')`,
+          ]) {
+            await other2.execute(statement).catch((error: unknown) => {
+              blocked.push(error);
+            });
+          }
+        } finally {
+          await other2.close();
+        }
+      });
+      expect(blocked).toEqual([
+        expect.objectContaining({ code: "55P03" }),
+        expect.objectContaining({ code: "55P03" }),
+      ]);
+      // A run that waits too long for its locks saves nothing and says so.
+      const holder = openDatabase(url, { max: 1 });
+      try {
+        let release: () => void = () => undefined;
+        const locked = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        let taken: () => void = () => undefined;
+        const isTaken = new Promise<void>((resolve) => {
+          taken = resolve;
+        });
+        const held = holder.transaction(async (tx) => {
+          await tx.execute(sql`LOCK TABLE public.sites IN ACCESS EXCLUSIVE MODE`);
+          taken();
+          await locked;
+        });
+        await isTaken;
+        const busy = await setUpFirstInstall(db, INPUT, { check: {} });
+        release();
+        await held;
+        expect(busy.ok).toBe(false);
+        if (!busy.ok) expect(busy.issues[0]?.code).toBe("busy");
+      } finally {
+        await holder.close();
+      }
+      expect((await counts(db)).users).toBe(0);
+      // And with nothing changed it sets up.
+      ok(await setUpFirstInstall(db, INPUT, { check: {} }));
+      expect((await counts(db)).users).toBe(1);
+    } finally {
+      await dropRole(other);
+    }
+  }, 60_000);
 
   it("knows a fingerprint only for this release's own files, each with its own hash (S-080)", async () => {
     const testDb = await freshDatabase();

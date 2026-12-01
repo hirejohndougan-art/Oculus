@@ -22,6 +22,7 @@ export {
   typeParsers,
   ConnectionLostError,
   IdleLimitError,
+  isDatabaseFailure,
   isDatabaseTimeout,
   TimeLimitError,
   createDatabase,
@@ -549,9 +550,17 @@ export {
   databaseBeforeSetup,
   describeFound,
   isEmptyInstall,
+  lockAndCheckBeforeSetup,
   setUpFirstInstall,
+  SETUP_LOCK_TIMEOUT,
 } from "./first-setup.js";
-export type { BeforeSetup, FirstInstall, FirstInstallResult } from "./first-setup.js";
+export type {
+  BeforeSetup,
+  FirstInstall,
+  FirstInstallResult,
+  SetupCheckOptions,
+} from "./first-setup.js";
+export type { ExpectedRoles } from "./catalog-fingerprint.js";
 export {
   SHARE_STATES,
   SHARE_TABLE_PRIVILEGES,

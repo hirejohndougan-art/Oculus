@@ -40,6 +40,7 @@ import {
   readMigrations,
   type AppliedMigration,
   checkBeforeSetup,
+  isDatabaseFailure,
   describeFound,
   grantWriterRole,
   identityGrantHint,
@@ -469,11 +470,31 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
         err(RESTORE_UNFINISHED_MESSAGE);
         return 1;
       }
-      ({ state, reason, found = [] } = await checkBeforeSetup(checker));
+      // The writer (this server's own role) and the public reader got their
+      // grants before setup on the desktop: expected, anyone else's not (S-102).
+      let roles = {};
+      if (ownerDb !== undefined) {
+        const [me] = await db.rows<{ name: string }>(sql`SELECT current_user::text AS name`);
+        const reader = userOfAddress(publicUrl);
+        roles = {
+          ...(me === undefined ? {} : { writer: me.name }),
+          ...(reader === undefined ? {} : { reader }),
+        };
+      }
+      ({
+        state,
+        reason,
+        found = [],
+      } = await checkBeforeSetup(checker, undefined, undefined, {
+        roles,
+      }));
       if (state === "set_up") sealedWith = await sealingKeyIds(checker);
-    } catch {
+    } catch (error) {
+      // Only a failure to reach it is "can't reach" (S-102).
       err(
-        "Can't reach the database. Check that PostgreSQL is running and that the address and pgpass password are right.",
+        isDatabaseFailure(error)
+          ? "Can't reach the database. Check that PostgreSQL is running and that the address and pgpass password are right."
+          : `Checking the database failed: ${error instanceof Error ? error.message : "unknown error"}. Nothing was changed.`,
       );
       return 1;
     }
@@ -846,4 +867,15 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
     },
   });
   process.exitCode = code;
+}
+
+/** The user a postgresql:// address names, if it names one (S-102). */
+function userOfAddress(address: string | undefined): string | undefined {
+  if (address === undefined) return undefined;
+  try {
+    const user = decodeURIComponent(new URL(address).username);
+    return user === "" ? undefined : user;
+  } catch {
+    return undefined;
+  }
 }
