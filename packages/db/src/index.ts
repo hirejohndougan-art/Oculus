@@ -385,6 +385,10 @@ export {
   secondFactorStatus,
   resetSecondFactor,
   resealSecondFactorSecrets,
+  sendSecondStepCode,
+  startEmailEnrolment,
+  completeDesktopSignIn,
+  desktopInstall,
   SecondStepDatabaseError,
   SECOND_FACTOR_TABLE_PRIVILEGES,
   DEFAULT_TOTP_ISSUER,
@@ -403,7 +407,11 @@ export type {
   ResealResult,
   EnrolmentMessage,
   EnrolmentDelivery,
+  EmailCodeDelivery,
+  EmailCodeMessage,
+  EmailCodeSent,
 } from "./second-factor.js";
+export { markDesktopInstall, unmarkDesktopInstall } from "./desktop-install.js";
 export {
   secondFactorKeyUse,
   revokeLostKeySecondFactors,

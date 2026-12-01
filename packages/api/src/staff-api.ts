@@ -326,6 +326,12 @@ export interface StaffApiOptions {
   readonly assistant?: AssistantApiOptions;
   /** Problems Oculus finds in itself (T-107d, D-212). */
   readonly problems?: ProblemsApiOptions;
+  /**
+   * Whether email really goes out (SMTP set up). The two-step rule "emailed
+   * code only" is refused without it (T-104b, D-215: the rule never leaves
+   * nobody a way to set up).
+   */
+  readonly mailAvailable?: boolean;
 }
 
 /** Files streamed at once per session (M-003). */
@@ -3100,6 +3106,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const extra = onlyKeys(body, ["settings"], reply);
         if (extra) return extra;
         recentSignIn(session);
+        // T-104b (D-215): "emailed code only" needs mail that really goes out.
+        const asked: unknown = body.settings;
+        if (
+          options.mailAvailable !== true &&
+          typeof asked === "object" &&
+          asked !== null &&
+          Object.getOwnPropertyDescriptor(asked, "secondStepMethods")?.value === "email"
+        ) {
+          throw new Refusal(409, "mail_not_set_up");
+        }
         const result = await service.changeSystemSettings(context, body.settings, {
           expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
         });

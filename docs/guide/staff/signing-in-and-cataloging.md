@@ -12,7 +12,9 @@ Choose a long password you don't use anywhere else. A sentence of several words 
 
 ### Two-step sign-in
 
-Every Oculus account signs in with **a password and a code from an authenticator app on your phone**. This second step keeps your account safe even if someone learns your password. Setting it up takes a minute, the first time you sign in:
+Every Oculus account signs in with **a password and a second step**: a code from an authenticator app on your phone, or, if your organization allows it, a code sent to your email. This second step keeps your account safe even if someone learns your password. The app is the safer of the two (anyone who can read your email could use an emailed code). Your organization decides which you may use; if both are allowed, Oculus asks you to choose. On the desktop version, two-step sign-in is optional (see DESKTOP.md). Setting it up takes a minute, the first time you sign in.
+
+**With an authenticator app:**
 
 1. Install an authenticator app on your phone if you don't have one (for example Google Authenticator, Microsoft Authenticator or 2FAS).
 2. In Oculus, choose **Start setting up**. A square code (a QR code) appears.
@@ -21,19 +23,21 @@ Every Oculus account signs in with **a password and a code from an authenticator
 5. Oculus shows your **recovery codes**. **Save them now**: print them, or write them down and keep them somewhere safe that isn't your phone. They are shown only this once. If you lose your phone, each recovery code lets you sign in one time.
 6. Tick "I have saved these codes" and continue.
 
+**With an emailed code:** choose **Email me a code** (or **Email me a code instead**). Oculus sends a 6-digit code to your email address and shows where it went ("a•••@example.org"). Type it within 10 minutes; **Send a new code** sends another (wait half a minute between them). Then save your recovery codes as in steps 5 and 6. Nobody from your organization will ever ask you for a code.
+
 ### Signing in each day
 
 1. Type your email address and password, and choose **Sign in**.
-2. Open your authenticator app and type the 6-digit code it shows for Oculus.
+2. Open your authenticator app and type the 6-digit code it shows for Oculus. If you use emailed codes, Oculus sends one as this screen opens: type the code from the email.
 3. If you work for more than one organization, choose the one to work in. Oculus keeps their records apart; you can switch later by choosing one of the other organization's sites in the site selector.
 
 If the code is refused, wait for the app to show the next one and type that. Codes change every 30 seconds and each works once. After too many wrong codes Oculus asks you to sign in again from the start.
 
-**No phone with you?** Choose **Use a recovery code instead** and type one of the codes you saved. Each works once, so cross it off.
+**No phone with you, or no email arriving?** Choose **Use a recovery code instead** and type one of the codes you saved. Each works once, so cross it off.
 
 **Lost your phone, or your recovery codes?** Ask your administrator to reset your two-step sign-in. They send an email with a one-time set-up code, and you set it up again as above.
 
-**Forgot your password?** On the sign-in screen choose **Forgot your password?**, type the email address you sign in with, and choose **Send the link**. If the address belongs to an account, a link arrives by email. It works once, for 30 minutes. You still need the code from your app afterwards. If nothing arrives, ask your administrator.
+**Forgot your password?** On the sign-in screen choose **Forgot your password?**, type the email address you sign in with, and choose **Send the link**. If the address belongs to an account, a link arrives by email. It works once, for 30 minutes. You still need your two-step code afterwards. If nothing arrives, ask your administrator.
 
 ### Staying signed in, and signing out
 

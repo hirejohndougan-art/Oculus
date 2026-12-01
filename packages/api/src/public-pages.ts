@@ -215,6 +215,7 @@ import {
   publicFileServed,
   ReadSlots,
   PUBLIC_POOL_SIZE,
+  type PublicImageService,
   type PublicItemView,
   type PublicPageHooks,
 } from "./public-api.js";
@@ -804,6 +805,14 @@ const ICON_LINKS = html`<link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" href="/oculus-icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />`;
 
+/** The picture a page is shared with (T-088c4b): `og:image` and its size and text. */
+export interface SharedImage {
+  readonly url: string;
+  readonly width: number;
+  readonly height: number;
+  readonly alt: string;
+}
+
 /** A whole page on the site's layout. */
 export function layout(
   look: Look,
@@ -815,7 +824,16 @@ export function layout(
      * (canonical and `og:url`), and a description of its own (else the
      * site's).
      */
-    readonly share?: { readonly url?: string; readonly description?: string };
+    readonly share?: {
+      readonly url?: string;
+      readonly description?: string;
+      /**
+       * The picture shown when the page is shared (T-088c4b, D-169): an
+       * absolute address on the site's own host, its size and its text
+       * description. Only an item page's own public picture.
+       */
+      readonly image?: SharedImage;
+    };
     /** The language of the page's own wording (T-089); English when left out. */
     readonly lang?: string;
     /** The skip link's words in that language. */
@@ -834,7 +852,16 @@ export function layout(
     <meta property="og:title" content="${page.title}" />
     <meta property="og:type" content="website" />
     ${url === undefined ? "" : html`<meta property="og:url" content="${url}" />`}
-    ${description === "" ? "" : html`<meta property="og:description" content="${description}" />`}`;
+    ${description === "" ? "" : html`<meta property="og:description" content="${description}" />`}
+    ${
+      page.share?.image === undefined
+        ? ""
+        : html`<meta property="og:image" content="${page.share.image.url}" />
+            <meta property="og:image:type" content="image/jpeg" />
+            <meta property="og:image:width" content="${page.share.image.width}" />
+            <meta property="og:image:height" content="${page.share.image.height}" />
+            <meta property="og:image:alt" content="${page.share.image.alt}" />`
+    }`;
   const logo =
     look.logo === undefined
       ? ""
@@ -1855,6 +1882,12 @@ export function itemPage(
   view: PublicItemView,
   contents?: UnitContents,
   naming?: EntityNaming,
+  /**
+   * The public host's own origin (`https://archive.example`), for the
+   * shared picture's absolute address (T-088c4b); left out, the page has
+   * no `og:image`.
+   */
+  origin?: string,
 ): PageReply {
   const titles = view.dublinCore.title ?? [];
   const title = titles[0] ?? "Untitled";
@@ -1903,11 +1936,14 @@ export function itemPage(
   const layoutName = look.layouts.item === "stack" ? "stack" : "side";
   // Shared and listed by its own address and description (T-088c2).
   const about = view.dublinCore.description?.find((v) => v.trim() !== "");
-  const share = /^https?:\/\//.test(view.id)
-    ? { url: view.id, ...(about === undefined ? {} : { description: about }) }
-    : about === undefined
-      ? undefined
-      : { description: about };
+  // Shared with its first picture (T-088c4b): the one the page shows first.
+  const image = origin === undefined ? undefined : sharedImageOf(origin, title, view);
+  const shareParts = {
+    ...(/^https?:\/\//.test(view.id) ? { url: view.id } : {}),
+    ...(about === undefined ? {} : { description: about }),
+    ...(image === undefined ? {} : { image }),
+  };
+  const share = Object.keys(shareParts).length === 0 ? undefined : shareParts;
   return pageReply(
     200,
     layout(look, {
@@ -1946,6 +1982,51 @@ export function itemPage(
 /** The widest picture an item page shows before zooming (T-058d): a listed size. */
 export const PAGE_PICTURE_SIDE = 1200;
 
+/** The listed size an item page shows a picture at (T-058d): the largest within `PAGE_PICTURE_SIDE`. */
+function pictureSize(image: PublicImageService): { width: number; height: number } {
+  const fitting = image.sizes.filter(
+    (z) => z.width <= PAGE_PICTURE_SIDE && z.height <= PAGE_PICTURE_SIDE,
+  );
+  return fitting.at(-1) ?? image.sizes[0] ?? { width: 1, height: 1 };
+}
+
+/** The pictures an item page shows (T-058d): its files with an image service, in order. */
+function shownPictures(view: PublicItemView) {
+  return view.files.flatMap((f) => (f.image === undefined ? [] : [{ file: f, image: f.image }]));
+}
+
+/** A picture's text description: the item's title, numbered when there are several. */
+function pictureAlt(title: string, n: number, count: number): string {
+  return count === 1 ? title : `${title}, image ${String(n + 1)} of ${String(count)}`;
+}
+
+/**
+ * The picture an item page is shared with (T-088c4b, D-169): its first
+ * picture, exactly as the page shows it (the same size, from the same
+ * image service, with the same text description), at an absolute address
+ * on the site's own host. `view.files` holds only what the public may have
+ * (the public reader's files of a record public on the site, none waiting
+ * for approval, none a scan refused), and a picture only for the site's own
+ * items, so a private or unpublished file can't be the one; none when the
+ * page shows no picture.
+ */
+function sharedImageOf(
+  origin: string,
+  title: string,
+  view: PublicItemView,
+): SharedImage | undefined {
+  const shown = shownPictures(view);
+  const first = shown[0];
+  if (!first?.image.service.startsWith("/")) return undefined;
+  const size = pictureSize(first.image);
+  return {
+    url: `${origin}${first.image.service}/full/${String(size.width)},${String(size.height)}/0/default.jpg`,
+    width: size.width,
+    height: size.height,
+    alt: pictureAlt(title, 0, shown.length),
+  };
+}
+
 /**
  * The item's images (T-058d, D-163): each a plain picture from its IIIF
  * image service (the largest listed size within `PAGE_PICTURE_SIDE`), which
@@ -1953,18 +2034,12 @@ export const PAGE_PICTURE_SIDE = 1200;
  * item's title (numbered when there are several): no file name ever shows.
  */
 function picturesOf(title: string, view: PublicItemView): SafeHtml | "" {
-  const shown = view.files.flatMap((f) =>
-    f.image === undefined ? [] : [{ file: f, image: f.image }],
-  );
+  const shown = shownPictures(view);
   if (shown.length === 0) return "";
   return html`<section class="item-images" aria-label="Images">
     ${shown.map(({ file, image }, n) => {
-      const fitting = image.sizes.filter(
-        (z) => z.width <= PAGE_PICTURE_SIDE && z.height <= PAGE_PICTURE_SIDE,
-      );
-      const size = fitting.at(-1) ?? image.sizes[0] ?? { width: 1, height: 1 };
-      const alt =
-        shown.length === 1 ? title : `${title}, image ${String(n + 1)} of ${String(shown.length)}`;
+      const size = pictureSize(image);
+      const alt = pictureAlt(title, n, shown.length);
       return html`<figure
         class="zoom"
         data-zoom="${image.service}"
@@ -4553,7 +4628,7 @@ export function publicPages(options: PublicPageOptions): {
           view.sharedFrom === undefined && contents === undefined
             ? await entityNaming(site, view.recordId, view.contentsPage ?? 1)
             : undefined;
-        return itemPage(look, view, contents, naming);
+        return itemPage(look, view, contents, naming, site.origin);
       },
       async notFound(site) {
         const stored = await read(site);

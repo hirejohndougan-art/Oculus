@@ -5,6 +5,11 @@
  * key, then confirm with a code from the app; the 10 recovery codes are then
  * shown **once** and never again. The secret and the codes live only in
  * this screen's state: never in storage, a cache or the address bar.
+ *
+ * T-104c (D-215): the set-up offers the methods the organization's rule
+ * allows (`methods` in the pending state): an authenticator app, an emailed
+ * code, or a choice of the two. By email, the first code goes to the
+ * account's address and confirming it gives the recovery codes the same way.
  */
 import { useState, type SubmitEvent } from "react";
 import { useNavigate } from "react-router";
@@ -20,6 +25,23 @@ import type { OrganizationChoice } from "../types";
 import { CODE_AGAIN, WRONG_CODE } from "./Code";
 import { usePendingSession } from "./pending";
 import styles from "./SetUp.module.css";
+
+interface Sent {
+  readonly sentTo: string;
+  readonly expiresAt: string;
+}
+
+/** What a refused send says (T-104c). */
+export function sendProblem(error: unknown): string {
+  if (error instanceof ApiError && error.status === 429) {
+    const wait = Number(error.body.retryAfterSeconds ?? 30);
+    return `A code was sent a moment ago. You can ask for another in ${String(Math.max(1, Math.ceil(wait)))} seconds.`;
+  }
+  if (error instanceof ApiError && error.code === "mail_failed") {
+    return "The email couldn't be sent just now. Try again in a minute.";
+  }
+  return problemText(error);
+}
 
 interface Secret {
   readonly secret: string;
@@ -37,6 +59,7 @@ export function SetUp() {
   const pending = usePendingSession();
   const [link, setLink] = useState("");
   const [secret, setSecret] = useState<Secret>();
+  const [sent, setSent] = useState<Sent>();
   const [code, setCode] = useState("");
   const [organizations, setOrganizations] = useState<readonly OrganizationChoice[]>();
   const [organizationId, setOrganizationId] = useState<string>();
@@ -74,8 +97,9 @@ export function SetUp() {
     }
   }
 
-  async function start(event: SubmitEvent) {
-    event.preventDefault();
+  const methods = pending?.methods ?? ["authenticator"];
+
+  async function start(method: "authenticator" | "email") {
     if (busy) return;
     if (pending?.setUpLinkRequired === true && link.trim() === "") {
       setProblem("Type the set-up code from the email your administrator sent.");
@@ -84,11 +108,15 @@ export function SetUp() {
     setBusy(true);
     setProblem(undefined);
     try {
-      setSecret(
-        await api<Secret>("/api/sign-in/set-up", {
-          body: pending?.setUpLinkRequired === true ? { setUpLink: link.trim() } : {},
-        }),
-      );
+      const body = {
+        ...(pending?.setUpLinkRequired === true ? { setUpLink: link.trim() } : {}),
+        ...(method === "email" ? { method } : {}),
+      };
+      if (method === "email") {
+        setSent(await api<Sent>("/api/sign-in/set-up", { body }));
+      } else {
+        setSecret(await api<Secret>("/api/sign-in/set-up", { body }));
+      }
       setLink("");
     } catch (error) {
       await failed(error);
@@ -115,12 +143,22 @@ export function SetUp() {
         body: { code, ...(organizationId === undefined ? {} : { organizationId }) },
       });
       setSecret(undefined);
+      setSent(undefined);
       setCode("");
       setRecoveryCodes(reply.recoveryCodes);
     } catch (error) {
       await failed(error);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function sendAgain() {
+    setProblem(undefined);
+    try {
+      setSent(await api<Sent>("/api/sign-in/send-code", { body: {} }));
+    } catch (error) {
+      setProblem(sendProblem(error));
     }
   }
 
@@ -135,7 +173,7 @@ export function SetUp() {
     return (
       <AuthLayout
         title="Save your recovery codes"
-        intro="If you lose your phone, each of these codes lets you sign in once instead of a code from the app. They are shown only now."
+        intro="If you lose your phone or can't get your email, each of these codes lets you sign in once instead of a code. They are shown only now."
       >
         <Note tone="amber">
           Write these down or print them, and keep them somewhere safe, away from your password.
@@ -157,6 +195,50 @@ export function SetUp() {
         <Button variant="primary" isDisabled={!saved} onPress={() => void finish()}>
           Continue to Oculus
         </Button>
+      </AuthLayout>
+    );
+  }
+
+  if (sent !== undefined) {
+    return (
+      <AuthLayout
+        title="Check your email"
+        intro={`We sent a 6-digit code to ${sent.sentTo}. It works for 10 minutes. Nobody from your organization will ever ask you for it.`}
+      >
+        <form className={authStyles.form} onSubmit={(e) => void confirm(e)} noValidate>
+          {organizations === undefined ? (
+            <Field
+              label="6-digit code from the email"
+              name="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={code}
+              onChange={setCode}
+              isRequired
+              autoFocus
+              maxLength={16}
+            />
+          ) : (
+            <OrganizationPicker
+              organizations={organizations}
+              value={organizationId}
+              onChange={setOrganizationId}
+            />
+          )}
+          {problem === undefined ? null : (
+            <Note tone="amber" alert>
+              {problem}
+            </Note>
+          )}
+          <Button type="submit" isDisabled={busy}>
+            {busy ? "Checking…" : "Confirm"}
+          </Button>
+          <div className={authStyles.row}>
+            <Button variant="link" onPress={() => void sendAgain()}>
+              Send a new code
+            </Button>
+          </div>
+        </form>
       </AuthLayout>
     );
   }
@@ -214,9 +296,22 @@ export function SetUp() {
   return (
     <AuthLayout
       title="Set up two-step sign-in"
-      intro="Every Oculus account signs in with a password and a code from an authenticator app on your phone. Setting it up takes a minute."
+      intro={
+        methods.includes("email") && methods.includes("authenticator")
+          ? "Every Oculus account signs in with a password and a second step: a code from an authenticator app on your phone, or a code sent to your email. The app is safer; email is simpler. Setting it up takes a minute."
+          : methods.includes("email")
+            ? "Every Oculus account signs in with a password and a second step: a code sent to your email. Setting it up takes a minute."
+            : "Every Oculus account signs in with a password and a code from an authenticator app on your phone. Setting it up takes a minute."
+      }
     >
-      <form className={authStyles.form} onSubmit={(e) => void start(e)} noValidate>
+      <form
+        className={authStyles.form}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void start(methods.includes("authenticator") ? "authenticator" : "email");
+        }}
+        noValidate
+      >
         {pending?.setUpLinkRequired === true ? (
           <Field
             label="Set-up code from the email"
@@ -236,8 +331,23 @@ export function SetUp() {
           </Note>
         )}
         <Button type="submit" variant="primary" isDisabled={busy || pending === undefined}>
-          {busy ? "Starting…" : "Start setting up"}
+          {busy
+            ? "Starting…"
+            : methods.includes("authenticator") && methods.includes("email")
+              ? "Use an authenticator app"
+              : methods.includes("email")
+                ? "Email me a code"
+                : "Start setting up"}
         </Button>
+        {methods.includes("authenticator") && methods.includes("email") ? (
+          <Button
+            variant="secondary"
+            isDisabled={busy || pending === undefined}
+            onPress={() => void start("email")}
+          >
+            Email me a code instead
+          </Button>
+        ) : null}
       </form>
     </AuthLayout>
   );

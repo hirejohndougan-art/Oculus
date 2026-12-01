@@ -7,6 +7,7 @@
  */
 import { useState, type SubmitEvent } from "react";
 import { ApiError, api, problemText } from "../api";
+import { sendProblem } from "../screens/SetUp";
 import { Button, Field, Note } from "../components/ui";
 import styles from "./People.module.css";
 
@@ -20,15 +21,40 @@ export function Reauth(props: {
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [emailed, setEmailed] = useState<string>();
+
+  // T-104c (D-215): for people on emailed codes, a code for this re-entry.
+  async function emailCode() {
+    setProblem(undefined);
+    try {
+      const reply = await api<{ sentTo: string }>("/api/two-step/send-code", {
+        body: { purpose: "reauth" },
+      });
+      setEmailed(`We sent a code to ${reply.sentTo}. It works for 10 minutes.`);
+    } catch (error) {
+      setProblem(
+        error instanceof ApiError && error.code === "not_by_email"
+          ? "Your account uses an authenticator app: type the code it shows."
+          : error instanceof ApiError && error.code === "method_not_allowed"
+            ? "Oculus can't send email here: use your authenticator app or a recovery code."
+            : sendProblem(error),
+      );
+    }
+  }
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     setBusy(true);
     setProblem(undefined);
     const typed = code.trim();
-    const body = /^\d{6}$/.test(typed)
-      ? { password, code: typed }
-      : { password, recoveryCode: typed };
+    // No code: the desktop version, for someone with no two-step set-up
+    // (T-105b, D-216); the server asks for one otherwise.
+    const body =
+      typed === ""
+        ? { password }
+        : /^\d{6}$/.test(typed)
+          ? { password, code: typed }
+          : { password, recoveryCode: typed };
     try {
       await api("/api/reauthenticate", { body });
       setPassword("");
@@ -39,7 +65,10 @@ export function Reauth(props: {
         error instanceof ApiError &&
           (error.code === "invalid_credentials" || error.code === "invalid_code")
           ? "That password or code isn't right."
-          : problemText(error),
+          : error instanceof ApiError &&
+              (error.code === "code_required" || error.code === "bad_body")
+            ? "Enter a code too: from your app or email, or a recovery code."
+            : problemText(error),
       );
     } finally {
       setBusy(false);
@@ -72,17 +101,21 @@ export function Reauth(props: {
         value={code}
         onChange={setCode}
       />
+      {emailed === undefined ? null : <Note tone="blue">{emailed}</Note>}
       {problem === undefined ? null : (
         <Note tone="amber" alert>
           {problem}
         </Note>
       )}
       <div className={styles.actions}>
-        <Button type="submit" variant="dark" isDisabled={busy || password === "" || code === ""}>
+        <Button type="submit" variant="dark" isDisabled={busy || password === ""}>
           Confirm and continue
         </Button>
         <Button variant="secondary" onPress={props.onCancel}>
           Cancel
+        </Button>
+        <Button variant="link" onPress={() => void emailCode()}>
+          Email me a code
         </Button>
       </div>
     </form>

@@ -12,8 +12,8 @@
  * session is refused.
  *
  * A proof carries the **pass**: what the database needs to record the
- * second step (0014): the next link of the factor's TOTP hash chain, or a
- * recovery code. `promoteSession` writes it with `writeSecondStepPass`
+ * second step (0014): the next link of the factor's TOTP hash chain, a
+ * recovery code, or an emailed code (0264, T-104a). `promoteSession` writes it with `writeSecondStepPass`
  * inside its own transaction, just before the session's UPDATE, and the
  * database refuses the promotion without a pass for that session and user
  * made in that transaction. So the in-process proof is the first lock and
@@ -49,6 +49,21 @@ export type PassMaterial =
       readonly factorId: string;
       /** The recovery code in canonical form (core's `normalizeRecoveryCode`). */
       readonly code: string;
+    }
+  | {
+      /** An emailed code (T-104a, 0264): checked against the live code's salted hash. */
+      readonly method: "email";
+      readonly factorId: string;
+      /** The code's 6 digits. */
+      readonly code: string;
+    }
+  | {
+      /**
+       * No second step, on a desktop install only (T-105a, 0265): for someone
+       * with no two-step set-up in use; the database refuses it otherwise.
+       */
+      readonly method: "desktop";
+      readonly factorId: null;
     };
 
 /** Why a pass is written. */
@@ -132,15 +147,16 @@ export async function writeSecondStepPass(
   const id = randomUUID();
   const totp = pass.method === "totp" ? pass : undefined;
   const recovery = pass.method === "recovery" ? pass : undefined;
+  const email = pass.method === "email" ? pass : undefined;
   await tx.execute(sql`
     INSERT INTO public.second_step_passes
       (id, user_id, factor_id, session_id, purpose, method, target_user_id, step,
-       created_at, created_xact, reveal, recovery_code)
+       created_at, created_xact, reveal, recovery_code, email_code)
     VALUES (${id}::uuid, ${who.userId}::uuid, ${pass.factorId}::uuid, ${who.sessionId}::uuid,
             ${who.purpose}, ${pass.method}, ${who.targetUserId ?? null}::uuid,
             ${totp === undefined ? null : totp.step.toString()}::bigint,
             clock_timestamp(), pg_current_xact_id(),
-            ${totp?.reveal ?? null}::bytea, ${recovery?.code ?? null})`);
+            ${totp?.reveal ?? null}::bytea, ${recovery?.code ?? null}, ${email?.code ?? null})`);
   return id;
 }
 
@@ -151,7 +167,7 @@ export function secondStepGuardRefused(error: unknown): boolean {
   return (
     (code === "23000" || code === "23514") &&
     typeof constraint === "string" &&
-    /^(second_step_passes_|second_factors_|second_step_recovery_codes_|sessions_second_step_pass|sessions_reauth_pass)/.test(
+    /^(second_step_passes_|second_factors_|second_step_recovery_codes_|second_step_email_codes_use|sessions_second_step_pass|sessions_reauth_pass)/.test(
       constraint,
     )
   );
