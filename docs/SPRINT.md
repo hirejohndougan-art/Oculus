@@ -346,6 +346,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | Q-27, Q-28, S-159 (S-160 released, unused) | O7 | S-143: questions for John (Q-27, Q-28) and S-159 (all used, on main); S-150 needs no new number (D-209 amended) |
 | migration 0267, D-218, D-219, S-161 (S-162 released, unused) | O7 | T-108 (0267 the per-site setting, D-218 the footer line) and T-109 (D-219 the icon, S-161 a site's own favicon); all used |
 | S-164, S-165 | O9 | S-090's merge: S-164 its follow-ups (tag the signed form too; the countersignature when the organization's donor-side signature is conditional); S-165 spare for a question for John (released if unused) |
+| migration 0268, D-220 | O9 | T-104d: moving from an emailed code to an authenticator (released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
