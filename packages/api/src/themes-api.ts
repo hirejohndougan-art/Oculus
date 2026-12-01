@@ -498,6 +498,36 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return result.value;
       }),
     },
+    // "Powered by Oculus" in a site's footer (T-108, D-218): live when saved, logged.
+    {
+      method: "GET",
+      path: "/api/sites/:id/footer-credit",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readFooterCredit(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/footer-credit",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["shown"], reply);
+        if (extra) return extra;
+        const result = await service.saveFooterCredit(
+          context,
+          request.params.id ?? "",
+          body.shown,
+          { expectedVersion: precondition === "new" ? 0 : Number(precondition.tag) },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
+      }),
+    },
     {
       method: "POST",
       path: "/api/sites/:id/design/publish",

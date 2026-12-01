@@ -809,6 +809,20 @@ export type AuditEntry =
     }
   | {
       /**
+       * "Powered by Oculus" turned on or off in a site's footer (T-108,
+       * D-218). For whole-organization viewers only.
+       */
+      readonly type: "site_footer_credit";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly shown: boolean;
+      readonly siteId: string;
+      readonly version: number;
+    }
+  | {
+      /**
        * One of the organization's own roles made, changed or deleted
        * (T-041a's change log, D-121; in the trail since T-041g2). For
        * system managers only, who alone manage custom roles.
@@ -942,6 +956,7 @@ interface AuditRow {
     | "scan"
     | "site_password"
     | "site_public_access"
+    | "site_footer_credit"
     | "custom_role";
   at: string;
   position: string;
@@ -977,6 +992,15 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
   const detail = r.detail ?? {};
   const base = { at: r.at, actor: r.actor, actorName: r.actor_name };
   switch (r.type) {
+    case "site_footer_credit":
+      return Object.freeze({
+        type: "site_footer_credit" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        shown: r.kind === "shown",
+        siteId: r.site_id ?? "",
+        version: r.version ?? 0,
+      });
     case "site_public_access":
       return Object.freeze({
         type: "site_public_access" as const,
@@ -1559,6 +1583,21 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR g.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR g.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR g.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- "Powered by Oculus" turned on or off (T-108, D-218), for whole-organization viewers.
+      SELECT 'site_footer_credit', w.occurred_at, 'w' || w.id::text, 'user:' || w.actor_id::text,
+             NULL, w.version, NULL, NULL, NULL, NULL, NULL, NULL,
+             w.id::text, CASE WHEN w.shown THEN 'shown' ELSE 'hidden' END, NULL, NULL,
+             w.site_id::text, NULL, NULL, NULL, NULL, NULL,
+             NULL, NULL
+      FROM public.site_footer_credit_events w
+      WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
+        AND w.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR w.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR w.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR w.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

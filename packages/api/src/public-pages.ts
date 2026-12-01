@@ -295,6 +295,8 @@ export interface Look {
   };
   /** The site's dated notice, only while it runs (T-088b, D-168): plain text. */
   readonly notice?: string;
+  /** Whether the footer ends with "Powered by Oculus" (T-108, D-218); shown unless `false`. */
+  readonly poweredBy?: boolean;
 }
 
 /** A header, footer or page block ready to draw: its links already those that may be shown. */
@@ -561,6 +563,8 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.no
     ...(notice === undefined ? {} : { notice }),
     ...(legal.length === 0 ? {} : { legal }),
     search: searchOf(stored),
+    // On unless the site turned it off (T-108, D-218).
+    poweredBy: stored.footerCredit !== false,
   };
   if (stored.theme === null) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const theme = validateTheme(stored.theme);
@@ -708,6 +712,8 @@ export function siteCss(look: Look): string {
     `.site-header .site-nav a{font-size:1rem;font-weight:400;text-transform:${look.text.navigationCase === "uppercase" ? "uppercase" : "none"};text-decoration:underline}`,
     `.site-footer .site-nav{margin-bottom:${unit(0.75)}}`,
     `.site-footer .site-nav[aria-label="Legal"] ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
+    // "Powered by Oculus" (T-108): the footer's own colours, like the legal links.
+    `.site-footer .powered-by{margin:${unit(0.5)} 0 0;font-size:0.85rem}`,
     `.page-links{padding-left:1.25rem}`,
     // The edit bar (T-087a, D-166): the skip link's checked pair of colours.
     `.editor-bar{background:${color(c.accent)};color:${color(c.onAccent)};display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)};align-items:center;padding:${unit(0.5)} ${unit(1.25)}}`,
@@ -774,6 +780,20 @@ function nav(name: string, links: readonly DrawnLink[] | undefined): SafeHtml | 
   </nav>`;
 }
 
+/** The project's repository, which every public site's footer links to unless turned off (T-108). */
+export const OCULUS_PROJECT_URL = "https://github.com/hirejohndougan-art/Oculus";
+
+/**
+ * The footer's last line (T-108, D-218): a plain link to the project, no
+ * image, script or request to GitHub from the visitor's browser, and no
+ * tracking. The wording is fixed (on or off, never edited).
+ */
+export function poweredByHtml(words = "Powered by Oculus"): SafeHtml {
+  return html`<p class="powered-by">
+    <a href="${OCULUS_PROJECT_URL}" rel="noopener">${words}</a>
+  </p>`;
+}
+
 /** A whole page on the site's layout. */
 export function layout(
   look: Look,
@@ -790,6 +810,8 @@ export function layout(
     readonly lang?: string;
     /** The skip link's words in that language. */
     readonly skip?: string;
+    /** "Powered by Oculus" in that language (T-108). */
+    readonly poweredBy?: string;
   },
 ): SafeHtml {
   const search = look.search ?? DEFAULT_SITE_SEARCH;
@@ -842,6 +864,7 @@ export function layout(
             ${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}
             ${nav("Legal", look.legal)}
             <p>${look.siteName}</p>
+            ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy)}
           </footer>
         </div>
       </body>

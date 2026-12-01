@@ -527,3 +527,74 @@ describe("news and events addresses (T-088j2)", () => {
     );
   });
 });
+
+describe('"Powered by Oculus" in the footer (T-108, D-218)', () => {
+  const page = (look: Look, words?: string) =>
+    String(
+      layout(look, {
+        title: "Home",
+        main: html`<p>Hi</p>`,
+        ...(words === undefined ? {} : { poweredBy: words }),
+      }),
+    );
+  const credit = (text: string) =>
+    /<p class="powered-by">\s*<a href="([^"]*)" rel="([^"]*)">([^<]*)<\/a>\s*<\/p>/.exec(text);
+
+  it("ends every footer by default, linking exactly to the repository, with no image or script", () => {
+    for (const look of [DEFAULT_LOOK, lookOf(stored(), false), lookOf(stored({ theme }), false)]) {
+      const text = page(look);
+      const found = credit(text);
+      expect(found?.slice(1)).toEqual([
+        "https://github.com/hirejohndougan-art/Oculus",
+        "noopener",
+        "Powered by Oculus",
+      ]);
+      const footer = text.slice(text.indexOf('<footer class="site-footer"'));
+      // The last thing in the footer: after the site's blocks, menus and legal links.
+      expect(footer.indexOf("powered-by")).toBeGreaterThan(footer.indexOf("</nav>"));
+      expect(footer.replace(/\s+/g, "")).toMatch(/<\/a><\/p><\/footer>/);
+      expect(footer).not.toMatch(/<img|<script|github\.com\/[^"]*\.(png|svg|js)/);
+    }
+  });
+
+  it("is left out when the site turned it off, whatever its theme", () => {
+    for (const look of [
+      lookOf(stored({ footerCredit: false }), false),
+      lookOf(stored({ theme, footerCredit: false }), false),
+      lookOf(
+        stored({ theme, adjustments: { colors: { link: "#00376b" } }, footerCredit: false }),
+        false,
+      ),
+    ]) {
+      expect(look.poweredBy).toBe(false);
+      expect(page(look)).not.toContain("powered-by");
+      expect(page(look)).not.toContain("hirejohndougan-art");
+    }
+    // Anything but a stored false keeps it on.
+    expect(lookOf(stored({ footerCredit: true }), false).poweredBy).toBe(true);
+    expect(lookOf(stored(), false).poweredBy).toBe(true);
+  });
+
+  it("uses the footer's own colours, and the page's language when given", () => {
+    const css = siteCss(lookOf(stored({ theme }), false));
+    expect(css).toContain(".site-footer .powered-by{");
+    expect(css).toMatch(/\.site-footer a\{color:#[0-9a-f]{6}\}/);
+    expect(credit(page(DEFAULT_LOOK, "Funciona con Oculus"))?.[3]).toBe("Funciona con Oculus");
+    expect(credit(page(DEFAULT_LOOK, "<b>x</b>"))?.[3]).toBe("&lt;b&gt;x&lt;/b&gt;");
+  });
+
+  it("every public page kind is drawn by the one layout that adds it", async () => {
+    // A page with its own footer would skip the line: only layout() draws one.
+    const { readdir, readFile } = await import("node:fs/promises");
+    const dir = new URL(".", import.meta.url);
+    const sources = (await readdir(dir)).filter((n) => n.endsWith(".ts") && !n.includes(".test."));
+    const withFooter: string[] = [];
+    for (const name of sources) {
+      const text = await readFile(new URL(name, dir), "utf8");
+      if (text.includes('class="site-footer"')) withFooter.push(name);
+    }
+    expect(withFooter).toEqual(["public-pages.ts"]);
+    const text = await readFile(new URL("public-pages.ts", dir), "utf8");
+    expect(text.match(/class="site-footer"/g)).toHaveLength(1);
+  });
+});

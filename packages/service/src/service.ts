@@ -189,6 +189,7 @@ import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";
 import { siteSearchOperations, type SiteSearchOperations } from "./site-search.js";
+import { footerCreditOperations, type FooterCreditOperations } from "./site-footer-credit.js";
 import { siteNewsOperations, type SiteNewsOperations } from "./site-news.js";
 import {
   approvalRequired,
@@ -704,6 +705,7 @@ export interface RecordService
     SiteLogoOperations,
     SiteNewsOperations,
     SiteSearchOperations,
+    FooterCreditOperations,
     SiteRedirectOperations,
     SiteMediaOperations,
     LoanOperations,
@@ -4978,6 +4980,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     }),
     // A site's search and sharing settings (T-088c1, D-169).
     ...siteSearchOperations(run),
+    // "Powered by Oculus" in a site's footer (T-108, D-218).
+    ...footerCreditOperations(run),
     // What visitors send through a site's forms (T-088h1, D-173).
     ...submissionOperations(run, clock),
     ...loanOperations(run),

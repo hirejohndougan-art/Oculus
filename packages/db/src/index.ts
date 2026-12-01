@@ -970,6 +970,12 @@ export {
   type StoredSiteRedirect,
 } from "./site-redirects.js";
 export {
+  SITE_FOOTER_CREDIT_TABLE_PRIVILEGES,
+  readFooterCredit,
+  writeFooterCredit,
+  type StoredFooterCredit,
+} from "./site-footer-credit.js";
+export {
   SITE_SEARCH_TABLE_PRIVILEGES,
   readPublicSiteSearch,
   readSiteSearch,

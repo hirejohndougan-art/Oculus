@@ -32,6 +32,7 @@ import { PUBLIC_SUBMISSION_TABLE_PRIVILEGES } from "./public-submissions.js";
 import { SITE_HEADER_FOOTER_TABLE_PRIVILEGES } from "./site-header-footers.js";
 import { SITE_FIELD_DISPLAY_TABLE_PRIVILEGES } from "./site-field-displays.js";
 import { SITE_SEARCH_TABLE_PRIVILEGES } from "./site-search-settings.js";
+import { SITE_FOOTER_CREDIT_TABLE_PRIVILEGES } from "./site-footer-credit.js";
 import { SITE_NEWS_TABLE_PRIVILEGES } from "./site-news.js";
 import { ACCOUNT_TABLE_PRIVILEGES } from "./accounts.js";
 import { PEOPLE_TABLE_PRIVILEGES } from "./people.js";
@@ -191,6 +192,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   ...SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
   // A site's search and sharing settings (T-088c1, D-169): made and changed, never deleted.
   ...SITE_SEARCH_TABLE_PRIVILEGES,
+  // "Powered by Oculus" in a site's footer (T-108, D-218): made and changed; its log insert only.
+  ...SITE_FOOTER_CREDIT_TABLE_PRIVILEGES,
   // A site's news posts and events (T-088j1, D-176): written and deleted.
   ...SITE_NEWS_TABLE_PRIVILEGES,
   // A site's logo (T-079c, D-138): set, described, replaced or taken off; its log append-only.
@@ -751,6 +754,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_hidden_fields(uuid, uuid, text)",
   // T-088c1 (D-169): a site's search and sharing settings, for its public host.
   "public.public_site_search(uuid, uuid)",
+  // T-108 (D-218): whether a site's footer shows "Powered by Oculus".
+  "public.public_site_footer_credit(uuid, uuid)",
   // T-088e2 (D-171): one image of a site's own media.
   "public.public_site_media(uuid, uuid, uuid)",
   // T-088j2 (D-176): a site's published news posts and events.

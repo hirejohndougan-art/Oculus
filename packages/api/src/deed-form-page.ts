@@ -466,6 +466,7 @@ export function deedFormPage(
       title: state.template.title,
       lang: words.language,
       skip: words.skip,
+      poweredBy: words.poweredBy,
       main: html`${languageChoice(state)}
         <h1 lang="${state.template.language}">${state.template.title}</h1>
         ${
@@ -612,6 +613,7 @@ export function deedReceivedPage(
       title: words.thankYou,
       lang: words.language,
       skip: words.skip,
+      poweredBy: words.poweredBy,
       main: html`<h1>${words.thankYou}</h1>
         <div class="panel" role="status">
           <p>
@@ -649,6 +651,7 @@ export function deedHandBackPage(
       title: words.thankYou,
       lang: words.language,
       skip: words.skip,
+      poweredBy: words.poweredBy,
       main: html`<h1>${words.thankYou}</h1>
         <div class="panel" role="status">
           <p>${words.receivedForm(organizationName)}</p>

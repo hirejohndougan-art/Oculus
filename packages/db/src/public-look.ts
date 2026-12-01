@@ -45,6 +45,8 @@ export interface PublicSiteLook {
   readonly publicRecords?: readonly string[];
   /** The site's search and sharing settings as stored, unchecked (T-088c2, 0234); `null` before any. */
   readonly search?: unknown;
+  /** Whether the footer shows "Powered by Oculus" (T-108, 0267): true unless the site turned it off. */
+  readonly footerCredit?: boolean;
 }
 
 /** One of a site's own pages, for its public host (T-084d3, 0159). */
@@ -184,6 +186,9 @@ export async function readPublicSiteLook(
     // Its search and sharing settings (T-088c2, D-169), in the same snapshot.
     const search = await tx.rows<{ search: unknown }>(sql`
       SELECT public.public_site_search(${organizationId}::uuid, ${siteId}::uuid) AS search`);
+    // "Powered by Oculus" (T-108, D-218): only a stored false turns it off.
+    const credit = await tx.rows<{ credit: boolean | null }>(sql`
+      SELECT public.public_site_footer_credit(${organizationId}::uuid, ${siteId}::uuid) AS credit`);
     return Object.freeze({
       siteName: look.siteName,
       theme: look.theme ?? null,
@@ -194,6 +199,7 @@ export async function readPublicSiteLook(
       pageAddresses: addressesOf(look.pageAddresses),
       publicRecords: idsOf(look.publicRecords),
       search: search[0]?.search ?? null,
+      footerCredit: credit[0]?.credit !== false,
     });
   });
 }
