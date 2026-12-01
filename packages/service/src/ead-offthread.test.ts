@@ -8,11 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  DACS_ARCHIVAL_UNIT_PRESET,
-  newOrganizationId,
-  templateFromPreset,
-} from "@oculus/core";
+import { DACS_ARCHIVAL_UNIT_PRESET, newOrganizationId, templateFromPreset } from "@oculus/core";
 import { EAD2002_SAMPLE } from "../../core/src/ead.fixtures.js";
 import { planInThread, runEadPlan, type EadPlanJob } from "./ead-offthread.js";
 
