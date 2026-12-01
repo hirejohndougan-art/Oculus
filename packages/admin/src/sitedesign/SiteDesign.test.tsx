@@ -152,6 +152,7 @@ describe("who sees Design", () => {
     ).toEqual([
       "Menus",
       "Pages",
+      "Exhibits",
       "Themes",
       "Theme settings",
       "Page templates",
@@ -159,6 +160,8 @@ describe("who sees Design", () => {
       "Redirects",
       "Search and sharing",
       "Media",
+      "News",
+      "Events",
     ]);
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`${DESIGN}/themes`);
@@ -1122,6 +1125,175 @@ describe("menus (T-084c)", () => {
   });
 });
 
+describe("news and events (T-088j4)", () => {
+  const POST = {
+    id: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+    post: {
+      title: "The reading room reopens",
+      slug: "reopens",
+      date: "2026-12-01",
+      paragraphs: ["Open again.", "From 9 to 5."],
+    },
+    state: "published",
+    version: 3,
+  };
+
+  it("lists posts, edits one from its version, writes a new one, and deletes after asking", async () => {
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/news`]: [200, { posts: [POST] }],
+      [`PUT /api/sites/${SITE_1}/news/${POST.id}`]: (put) => [
+        200,
+        { post: { ...POST, post: put.body, version: 4 } },
+      ],
+      [`POST /api/sites/${SITE_1}/news`]: (post) => [
+        201,
+        { post: { ...POST, id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", post: post.body } },
+      ],
+      [`DELETE /api/sites/${SITE_1}/news/${POST.id}`]: [200, { deleted: true }],
+    });
+    renderAt(`${DESIGN}/news`);
+    const row = await screen.findByRole("group", { name: "Post: The reading room reopens" });
+    expect(within(row).getByText(/2026-12-01 · \/news\/reopens · Published/)).toBeTruthy();
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    const text = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Text/ });
+    expect(text.value).toBe("Open again.\n\nFrom 9 to 5.");
+    await userEvent.click(screen.getByRole("button", { name: /Shown/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /Draft/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Save the post" }));
+    expect(await screen.findByText("Post saved.")).toBeTruthy();
+    const put = sent.find((x) => x.method === "PUT");
+    expect(put?.headers["if-match"]).toBe('"v3"');
+    expect(put?.body).toEqual({ ...POST.post, state: "draft" });
+    // A new one.
+    await userEvent.click(screen.getByRole("button", { name: "Write a post" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "Winter hours");
+    await userEvent.type(screen.getByRole("textbox", { name: /Address/ }), "winter-hours");
+    const date = screen.getByRole("textbox", { name: /Date/ });
+    await userEvent.clear(date);
+    await userEvent.type(date, "2026-12-15");
+    await userEvent.type(screen.getByRole("textbox", { name: /Text/ }), "Closed <Mondays>.");
+    await userEvent.click(screen.getByRole("button", { name: "Save the post" }));
+    await screen.findByText("Post saved.");
+    expect(sent.find((x) => x.method === "POST")?.body).toEqual({
+      title: "Winter hours",
+      slug: "winter-hours",
+      date: "2026-12-15",
+      paragraphs: ["Closed <Mondays>."],
+      state: "draft",
+    });
+    // Deleting asks first.
+    const again = await screen.findByRole("group", { name: "Post: The reading room reopens" });
+    await userEvent.click(within(again).getByRole("button", { name: "Delete" }));
+    expect(sent.some((x) => x.method === "DELETE")).toBe(false);
+    await userEvent.click(
+      within(again).getByRole("button", { name: "Delete The reading room reopens for good" }),
+    );
+    await waitFor(() => {
+      expect(sent.find((x) => x.method === "DELETE")?.headers["if-match"]).toBe('"v3"');
+    });
+  });
+
+  it("shows the server's reasons by the field", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/news`]: [200, { posts: [] }],
+      [`POST /api/sites/${SITE_1}/news`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["slug"],
+              code: "slug_taken",
+              message: "Another news post on this site has this address.",
+            },
+          ],
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/news`);
+    await userEvent.click(await screen.findByRole("button", { name: "Write a post" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save the post" }));
+    expect(
+      (await screen.findAllByText(/Another news post on this site has this address/)).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("adds an event with times sent as UTC, and imports another site's", async () => {
+    const OTHER = {
+      sourceSiteId: "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f",
+      eventId: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      site: "An invented museum",
+      organization: "Invented Museum Society",
+      event: {
+        title: "A quilt show",
+        startsAt: "2026-12-20T15:00:00.000Z",
+        endsAt: "2026-12-20T20:00:00.000Z",
+        paragraphs: [],
+      },
+    };
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/events`]: [200, { events: [] }],
+      [`GET /api/sites/${SITE_1}/events/importable`]: [200, { events: [OTHER] }],
+      [`POST /api/sites/${SITE_1}/events`]: (post) => [
+        201,
+        {
+          event: {
+            id: "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+            event: post.body,
+            state: "draft",
+            importedFrom: null,
+            version: 1,
+          },
+        },
+      ],
+      [`POST /api/sites/${SITE_1}/events/import`]: [
+        201,
+        {
+          event: {
+            id: "3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a",
+            event: OTHER.event,
+            state: "draft",
+            importedFrom: { site: OTHER.site },
+            version: 1,
+          },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/events`);
+    await userEvent.click(await screen.findByRole("button", { name: "Add an event" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "A lantern talk");
+    const starts = screen.getByLabelText<HTMLInputElement>("Starts");
+    expect(starts.type).toBe("datetime-local");
+    await userEvent.type(starts, "2026-12-10T12:00");
+    await userEvent.type(screen.getByLabelText("Ends"), "2026-12-10T13:30");
+    await userEvent.click(screen.getByRole("button", { name: "Save the event" }));
+    expect(await screen.findByText("Event saved.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "POST" && x.path.endsWith("/events"))?.body).toEqual({
+      title: "A lantern talk",
+      startsAt: new Date("2026-12-10T12:00").toISOString(),
+      endsAt: new Date("2026-12-10T13:30").toISOString(),
+      paragraphs: [],
+      state: "draft",
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Show other sites' events" }));
+    const offered = await screen.findByRole("list", { name: "Other sites' events" });
+    expect(
+      within(offered).getByText(/An invented museum \(Invented Museum Society\)/),
+    ).toBeTruthy();
+    await userEvent.click(within(offered).getByRole("button", { name: "Import A quilt show" }));
+    expect(
+      await screen.findByText("A quilt show imported as a draft of this site's own."),
+    ).toBeTruthy();
+    expect(sent.find((x) => x.path.endsWith("/events/import"))?.body).toEqual({
+      sourceSiteId: OTHER.sourceSiteId,
+      eventId: OTHER.eventId,
+    });
+  });
+});
+
 describe("site images on pages (T-088e2)", () => {
   it("reads a site image block, edits it, and sends it back as one", async () => {
     const MEDIA = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
@@ -1161,6 +1333,89 @@ describe("site images on pages (T-088e2)", () => {
         },
       ],
     });
+  });
+});
+
+describe("form blocks on pages (T-088h3b)", () => {
+  const PAGE = {
+    id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+    title: "Contact us",
+    address: "/contact",
+    blocks: [{ type: "form", kind: "contact", intro: "Write to the <archivist>." }],
+  };
+  function pagesServer(pages: unknown[]) {
+    return server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+    });
+  }
+
+  it("reads a page's form, changes its kind and introduction, and allows one a page", async () => {
+    const sent = pagesServer([PAGE]);
+    renderAt(`${DESIGN}/pages`);
+    const page = await screen.findByRole("group", { name: "Page: Contact us" });
+    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    const block = screen.getByRole("group", { name: "Block 1: Form" });
+    expect(
+      within(block).getByRole<HTMLTextAreaElement>("textbox", { name: /Introduction/ }).value,
+    ).toBe("Write to the <archivist>.");
+    expect(document.querySelector("form archivist")).toBeNull();
+    await userEvent.click(within(block).getByRole("button", { name: /Which form/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Research request" }));
+    expect(within(block).getByText(/what they are researching/)).toBeTruthy();
+    // A second form can't be added to the page.
+    await userEvent.click(screen.getByRole("button", { name: /A new block/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "A form" }));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Add the block" }).disabled).toBe(
+      true,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [
+        {
+          ...PAGE,
+          blocks: [{ type: "form", kind: "research_request", intro: "Write to the <archivist>." }],
+        },
+      ],
+    });
+  });
+
+  it("adds a form with no introduction to a page that has none", async () => {
+    const sent = pagesServer([{ ...PAGE, blocks: [] }]);
+    renderAt(`${DESIGN}/pages`);
+    const page = await screen.findByRole("group", { name: "Page: Contact us" });
+    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: /A new block/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "A form" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add the block" }));
+    expect(screen.getByRole("group", { name: "Block 1: Form" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [{ ...PAGE, blocks: [{ type: "form", kind: "contact" }] }],
+    });
+  });
+
+  it("aren't offered in headers and footers", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [] }, version: 0 }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+    });
+    renderAt(`${DESIGN}/headers-footers`);
+    await userEvent.click(await screen.findByRole("button", { name: /A new header block/ }));
+    expect(await screen.findByRole("option", { name: "Heading" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "A form" })).toBeNull();
   });
 });
 
@@ -1799,6 +2054,171 @@ describe("theme blocks edited on pages (T-086c)", () => {
     expect(screen.queryByRole("option", { name: "Postcard" })).toBeNull();
     expect(screen.queryByRole("option", { name: "Map" })).toBeNull();
     expect(screen.queryByRole("option", { name: "Decade bar" })).toBeNull();
+  });
+});
+
+describe("exhibits kept by the Pages tab (T-088i1)", () => {
+  it("sends the site's exhibits back as they were read when the pages are saved", async () => {
+    const PAGE = {
+      id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+      title: "The depot",
+      address: "/depot",
+      blocks: [],
+    };
+    const PART = {
+      ...PAGE,
+      id: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      title: "Arrival",
+      address: "/depot/arrival",
+    };
+    const EXHIBIT = {
+      id: "7f8a9b0c-1d2e-4f3a-8b4c-6d7e8f9a0b1c",
+      title: "Saving the depot",
+      coverPageId: PAGE.id,
+      pageIds: [PART.id],
+      opensOn: "2026-03-01",
+    };
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [
+        200,
+        { pages: { pages: [PAGE, PART], exhibits: [EXHIBIT] }, version: 1 },
+      ],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, pages: null } }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/pages`);
+    const page = await screen.findByRole("group", { name: "Page: The depot" });
+    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [PAGE, PART],
+      exhibits: [EXHIBIT],
+    });
+  });
+});
+
+describe("the Exhibits tab (T-088i2)", () => {
+  const page = (id: string, title: string, address: string) => ({ id, title, address, blocks: [] });
+  const COVER = page("6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b", "The depot", "/depot");
+  const ONE = page("1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d", "Arrival", "/depot/arrival");
+  const TWO = page("2e3d4c5b-6f7a-4b8c-9d0e-1f2a3b4c5d6e", "Moving day", "/depot/moving-day");
+  const VISIT = page("3f4e5d6c-7a8b-4c9d-8e0f-2a3b4c5d6e7f", "Visit", "/visit");
+  const EXHIBIT = {
+    id: "7f8a9b0c-1d2e-4f3a-8b4c-6d7e8f9a0b1c",
+    title: "Saving the depot",
+    coverPageId: COVER.id,
+    pageIds: [ONE.id],
+  };
+  function exhibitsServer(extra: Record<string, Reply | ((s: Sent) => Reply)> = {}) {
+    return server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [
+        200,
+        { pages: { pages: [COVER, ONE, TWO, VISIT], exhibits: [EXHIBIT] }, version: 1 },
+      ],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, pages: null } }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+      ...extra,
+    });
+  }
+
+  it("edits an exhibit's pages, order, summary and days, and saves the pages as they were read", async () => {
+    const sent = exhibitsServer();
+    renderAt(`${DESIGN}/exhibits`);
+    const table = await screen.findByRole("table", { name: "The site's exhibits" });
+    expect(within(table).getByText("Saving the depot")).toBeTruthy();
+    expect(within(table).getByText("No days set")).toBeTruthy();
+    await userEvent.click(within(table).getByRole("button", { name: "Edit Saving the depot" }));
+    // A page to add: neither the cover nor one already in it.
+    await userEvent.click(screen.getByRole("button", { name: /A page to add/ }));
+    expect(screen.queryByRole("option", { name: "The depot (/depot)" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Arrival (/depot/arrival)" })).toBeNull();
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Moving day (/depot/moving-day)" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Add the page" }));
+    // Moving day first, then Arrival.
+    await userEvent.click(
+      within(
+        screen.getByRole("group", { name: "Exhibit page 2: Moving day (/depot/moving-day)" }),
+      ).getByRole("button", { name: "Move up" }),
+    );
+    await userEvent.type(screen.getByRole("textbox", { name: /Summary/ }), "How it was saved.");
+    await userEvent.type(screen.getByRole("textbox", { name: /On view from/ }), "2026-03-01");
+    await userEvent.click(screen.getByRole("button", { name: "Save exhibits" }));
+    expect(
+      await screen.findByText("Exhibits saved in the draft. Publish to show them."),
+    ).toBeTruthy();
+    const put = sent.find((x) => x.method === "PUT");
+    expect(put?.headers["if-none-match"]).toBe("*");
+    expect(put?.body).toEqual({
+      pages: [COVER, ONE, TWO, VISIT],
+      exhibits: [
+        {
+          ...EXHIBIT,
+          pageIds: [TWO.id, ONE.id],
+          summary: "How it was saved.",
+          opensOn: "2026-03-01",
+        },
+      ],
+    });
+  });
+
+  it("adds and removes exhibits, and shows the server's reasons by the exhibit", async () => {
+    const sent = exhibitsServer({
+      [`PUT /api/sites/${SITE_1}/design/pages`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["pages", "exhibits", 0, "pageIds", 0],
+              code: "page_in_two_exhibits",
+              message: "A page can be in one exhibit only.",
+            },
+          ],
+        },
+      ],
+    });
+    vi.stubGlobal("crypto", { randomUUID: () => "9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e2f" });
+    renderAt(`${DESIGN}/exhibits`);
+    await screen.findByRole("table", { name: "The site's exhibits" });
+    await userEvent.click(screen.getByRole("button", { name: "Add an exhibit" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "Visiting");
+    await userEvent.click(screen.getByRole("button", { name: /Cover page/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Visit (/visit)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save exhibits" }));
+    expect(
+      (await screen.findAllByText("A page can be in one exhibit only.")).length,
+    ).toBeGreaterThan(0);
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [COVER, ONE, TWO, VISIT],
+      exhibits: [
+        EXHIBIT,
+        {
+          id: "9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e2f",
+          title: "Visiting",
+          coverPageId: VISIT.id,
+          pageIds: [],
+        },
+      ],
+    });
+    const table = screen.getByRole("table", { name: "The site's exhibits" });
+    expect(within(table).getByText("This exhibit needs fixing: choose Edit.")).toBeTruthy();
+    await userEvent.click(within(table).getByRole("button", { name: "Remove Saving the depot" }));
+    expect(within(table).queryByText("Saving the depot")).toBeNull();
   });
 });
 

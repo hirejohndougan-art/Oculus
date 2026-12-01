@@ -173,11 +173,13 @@ import {
   sitePublicAccessOperations,
   type SitePublicAccessOperations,
 } from "./site-public-access.js";
+import { submissionOperations, type SubmissionOperations } from "./site-submissions.js";
 import { customRoleOperations, type CustomRoleOperations } from "./custom-roles.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";
 import { siteSearchOperations, type SiteSearchOperations } from "./site-search.js";
+import { siteNewsOperations, type SiteNewsOperations } from "./site-news.js";
 import {
   approvalRequired,
   changeWorkflowState,
@@ -653,7 +655,9 @@ export interface RecordService
     StorageOperations,
     ThemeOperations,
     SitePublicAccessOperations,
+    SubmissionOperations,
     SiteLogoOperations,
+    SiteNewsOperations,
     SiteSearchOperations,
     SiteRedirectOperations,
     SiteMediaOperations,
@@ -4626,6 +4630,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...siteMediaOperations(run, options.files, scanQueue, fileWarning),
     // A site's redirects from old links (T-088a, D-167).
     ...siteRedirectOperations(run),
+    ...siteNewsOperations(run),
     ...shareOperations(db, run, outside),
     ...accessionOperations(run, searchTimeoutMs),
     ...storageOperations(run),
@@ -4633,6 +4638,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...sitePublicAccessOperations(run),
     // A site's search and sharing settings (T-088c1, D-169).
     ...siteSearchOperations(run),
+    // What visitors send through a site's forms (T-088h1, D-173).
+    ...submissionOperations(run, clock),
     ...loanOperations(run),
     ...customRoleOperations(run),
     submitForReview: workflowAction("submit_for_review"),
