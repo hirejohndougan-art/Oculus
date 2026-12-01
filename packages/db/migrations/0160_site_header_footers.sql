@@ -78,7 +78,8 @@ AS $$
       'scanState', fs.state,
       'scanFailure', fs.failure,
       'scanQueued', fs.next_attempt_at IS NOT NULL,
-      'rescanRequested', fs.rescan_requested_at IS NOT NULL) END,
+      'rescanRequested', fs.rescan_requested_at IS NOT NULL,
+      'released', fs.released_at IS NOT NULL) END,
     'menus', sm.menus,
     'headerFooter', hf.document,
     'pageAddresses', (
