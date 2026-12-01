@@ -130,6 +130,13 @@ BEGIN
     RAISE EXCEPTION 'That account can''t be sent a code.'
       USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_step_email_codes_new';
   END IF;
+  -- A reset's code only for a system manager (T-104a's review).
+  IF NEW.purpose = 'admin_reset' AND NOT EXISTS (
+      SELECT 1 FROM public.users a WHERE a.id = NEW.user_id AND a.system_admin) THEN
+    RAISE EXCEPTION 'Only a system manager is sent a code for a reset.'
+      USING ERRCODE = 'integrity_constraint_violation',
+            CONSTRAINT = 'second_step_email_codes_factor';
+  END IF;
   SELECT * INTO f FROM public.second_factors WHERE id = NEW.factor_id AND user_id = NEW.user_id;
   IF NOT FOUND OR f.kind <> 'email' OR f.state = 'revoked'
      OR (f.state = 'pending' AND NOT (NEW.purpose = 'sign_in'
@@ -244,8 +251,8 @@ CREATE TRIGGER zzzz_second_step_email_codes_keep_identity BEFORE UPDATE
     'expires_at');
 
 -- Codes are never removed except with their person or factor (cascade, the
--- owner): the writer has no DELETE, and this holds for any role that can't
--- disable triggers. The limits above count these rows.
+-- owner): the writer has no DELETE or TRUNCATE grant, and TRUNCATE is
+-- refused here too. The limits above count these rows.
 CREATE FUNCTION public.second_step_email_codes_keep() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
@@ -310,6 +317,16 @@ BEGIN
                                       AND NEW.session_id = f.enrol_session_id)) THEN
     RAISE EXCEPTION 'That second factor can''t be used for that.'
       USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_step_passes_factor';
+  END IF;
+  -- T-104a's review: a system manager's emailed code never resets someone
+  -- with an authenticator. The writer role can pass any emailed code
+  -- (D-215), so without this it could pass an email-using system manager's
+  -- reset, revoke an authenticator and set the person up again by email.
+  IF NEW.purpose = 'admin_reset' AND NEW.method = 'email' AND EXISTS (
+      SELECT 1 FROM public.second_factors t
+      WHERE t.user_id = NEW.target_user_id AND t.kind = 'totp' AND t.state <> 'revoked') THEN
+    RAISE EXCEPTION 'Resetting someone''s authenticator needs a system manager''s authenticator or recovery code.'
+      USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_step_passes_target';
   END IF;
   IF NEW.method = 'totp' THEN
     -- second_factors_check_change checks the link and the step.
