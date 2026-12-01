@@ -125,6 +125,51 @@ export async function readDeedFormSource(
   });
 }
 
+/** One language a site's form is offered in: an approved member of the template's family (D-146). */
+export interface DeedFormLanguage {
+  readonly templateId: string;
+  readonly language: string;
+  readonly definition: unknown;
+}
+
+/**
+ * The approved members of `templateId`'s family (itself included) with their
+ * approved versions, by language, when the site offers the family; empty
+ * otherwise (T-067c2b, D-146).
+ */
+export async function listDeedFormLanguages(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  templateId: string,
+): Promise<readonly DeedFormLanguage[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !UUID.test(templateId)) {
+    return [];
+  }
+  const rows = await db.rows<{ id: string; language: string; definition: unknown }>(sql`
+    SELECT m.id::text AS id, m.language, v.definition
+    FROM public.deed_templates t
+    JOIN public.deed_templates m
+      ON m.organization_id = t.organization_id AND m.family_id = t.family_id
+    JOIN public.deed_template_versions v
+      ON v.organization_id = m.organization_id AND v.template_id = m.id
+     AND v.version = m.approved_version
+    WHERE t.organization_id = ${organizationId}::uuid AND t.id = ${templateId}::uuid
+      AND m.status = 'approved'
+      AND EXISTS (
+        SELECT 1 FROM public.deed_template_sites o
+        JOIN public.deed_templates offered
+          ON offered.organization_id = o.organization_id AND offered.id = o.template_id
+        WHERE o.organization_id = t.organization_id AND o.site_id = ${siteId}::uuid
+          AND offered.family_id = t.family_id)
+    ORDER BY m.language, m.id`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({ templateId: r.id, language: r.language, definition: r.definition }),
+    ),
+  );
+}
+
 /** The database's time now, to the millisecond, in UTC (what `signed_at` stores). */
 export async function deedSigningTime(db: Queryable): Promise<string> {
   const [row] = await db.rows<{ now: string }>(

@@ -863,6 +863,7 @@ export {
 export type { StoredDeedTemplate, DeedTemplateStatus } from "./deed-templates.js";
 export {
   readDeedFormSource,
+  listDeedFormLanguages,
   deedSigningTime,
   insertDeedSubmission,
   listDeedSubmissions,
@@ -871,6 +872,7 @@ export {
   accessionOfOrganization,
 } from "./deed-submissions.js";
 export type {
+  DeedFormLanguage,
   StoredDeedSubmission,
   DeedSubmissionState,
   DeedFormSource,

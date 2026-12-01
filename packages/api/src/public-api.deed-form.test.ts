@@ -33,6 +33,7 @@ let app: FastifyInstance;
 let now = Date.UTC(2026, 10, 30, 12, 0, 0);
 let templateId = "";
 let unapproved = "";
+let spanishId = "";
 
 async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
   await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
@@ -121,7 +122,15 @@ beforeAll(async () => {
       templateIds: [made.id],
     }),
   );
+  const spanish = ok(await w.service.createDeedTranslation(donors, made.id, { language: "es" }));
+  ok(
+    await w.service.approveDeedTemplate(donors, spanish.id, {
+      expectedVersion: 1,
+      recentlySignedIn: true,
+    }),
+  );
   templateId = made.id;
+  spanishId = spanish.id;
   unapproved = draft.id;
   const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
   const pages = publicPages({
@@ -193,6 +202,24 @@ describe("the deed of gift form page", () => {
     expect((await page("/site.css")).body).toMatch(
       /\.sign-pad\{display:block;width:100%;max-width:40rem/,
     );
+  });
+
+  it("is a step for each section, and offers its approved translations by their own names", async () => {
+    const r = await page(`/deed-of-gift/${templateId}`);
+    expect(r.body.match(/class="panel step"/g)?.length).toBeGreaterThan(1);
+    expect(r.body).not.toContain("<hr");
+    expect(r.body).toContain('<nav class="languages" aria-label="Language">');
+    expect(r.body).toMatch(
+      new RegExp(`href="/deed-of-gift/${templateId}" lang="en" aria-current="page"\\s*>English<`),
+    );
+    expect(r.body).toMatch(
+      new RegExp(`href="/deed-of-gift/${spanishId}" lang="es" hreflang="es"\\s*>Español<`),
+    );
+    const es = await page(`/deed-of-gift/${spanishId}`);
+    expect(es.statusCode).toBe(200);
+    expect(es.body).toContain('<h1 lang="es">');
+    expect(es.body).toMatch(new RegExp(`href="/deed-of-gift/${spanishId}" lang="es" aria-current`));
+    expect(sealOf(es.body)).toMatch(/^\d{13}\./);
   });
 
   it("answers anything not offered with the page-not-found page", async () => {
