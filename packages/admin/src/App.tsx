@@ -43,6 +43,7 @@ import { AccessionList } from "./accessions/AccessionList";
 import { AccessionScreen } from "./accessions/AccessionForm";
 import { DeedScreen, Deeds } from "./accessions/Deeds";
 import { DonorScreen, Donors } from "./accessions/Donors";
+import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { SiteDesign } from "./sitedesign/SiteDesign";
@@ -174,8 +175,11 @@ export const ROUTES: RouteObject[] = [
           // Accessions, deeds and donors, for Donor relations (T-073b).
           { path: "accessions", element: <AccessionList /> },
           { path: "accessions/new", element: <AccessionScreen isNew /> },
+          // The printed register and thank-you letter (T-073c3a).
+          { path: "accessions/register", element: <AccessionRegister /> },
           { path: "accessions/:accessionId", element: <AccessionScreen /> },
           { path: "accessions/:accessionId/deed", element: <DeedScreen /> },
+          { path: "accessions/:accessionId/thank-you", element: <ThankYouLetter /> },
           { path: "deeds", element: <Deeds /> },
           { path: "donors", element: <Donors /> },
           { path: "donors/:agentId", element: <DonorScreen /> },
