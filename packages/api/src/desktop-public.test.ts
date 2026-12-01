@@ -284,6 +284,7 @@ describe("the open-in-the-default-browser route", () => {
   let w: World;
   let app: FastifyInstance;
   const opened: string[] = [];
+  let openResult: boolean | Promise<boolean> | undefined;
   let now = 0;
 
   beforeAll(async () => {
@@ -298,7 +299,10 @@ describe("the open-in-the-default-browser route", () => {
             [w.a1, "http://localhost:4781"],
             [w.a2, "http://localhost:4782"],
           ]),
-          open: (url) => opened.push(url),
+          open: (url) => {
+            opened.push(url);
+            return openResult;
+          },
           clock: () => now,
         }),
       ],
@@ -385,6 +389,25 @@ describe("the open-in-the-default-browser route", () => {
     });
     expect(foreign.statusCode).toBe(403);
     expect(opened).toHaveLength(3);
+  });
+
+  it("says when the browser could not be started, so the admin shows its own link (S-116)", async () => {
+    const { token } = await fullSession(w.db, w.cataloger, w.a);
+    const headers = {
+      cookie: `${OCULUS_COOKIES.session}=${token}`,
+      [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+    };
+    now += 5000;
+    openResult = Promise.resolve(false);
+    const failed = await post({ siteId: w.a1 }, headers);
+    expect([failed.statusCode, failed.json()]).toEqual([200, { opened: false }]);
+    now += 5000;
+    openResult = Promise.reject(new Error("no xdg-open"));
+    expect((await post({ siteId: w.a1 }, headers)).json()).toEqual({ opened: false });
+    now += 5000;
+    openResult = Promise.resolve(true);
+    expect((await post({ siteId: w.a1 }, headers)).json()).toEqual({ opened: true });
+    openResult = undefined;
   });
 
   it("lists the sites one organization holds, oldest first", async () => {

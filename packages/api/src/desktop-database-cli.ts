@@ -741,6 +741,26 @@ async function undo(
 }
 
 /**
+ * Whether `admin` and the database at `ownerAddress` are on the same running
+ * PostgreSQL server (same port and start time; the database may differ).
+ * A connection that can't be made counts as "no".
+ */
+export async function sameServer(admin: Database, ownerAddress: string): Promise<boolean> {
+  let owner: Database | undefined;
+  try {
+    owner = openDatabase(ownerAddress, { applicationName: "oculus-desktop-database", max: 1 });
+    const where = sql`SELECT pg_postmaster_start_time()::text AS t, current_setting('port') AS p`;
+    const [x] = await admin.rows<{ t: string; p: string }>(where);
+    const [y] = await owner.rows<{ t: string; p: string }>(where);
+    return x !== undefined && y !== undefined && x.t === y.t && x.p === y.p;
+  } catch {
+    return false;
+  } finally {
+    await owner?.close();
+  }
+}
+
+/**
  * Adds the public reader role to a database an earlier version made (T-071,
  * D-109): asks for the `postgres` password once, makes the role (refusing
  * if it exists), gives it `grantPublicReaderRole` as the owner (through
@@ -811,6 +831,15 @@ async function addPublicReader(input: {
     } catch {
       err(
         `Couldn't sign in to PostgreSQL as "${adminUser}". Check the password, and that PostgreSQL is running. Nothing was changed.`,
+      );
+      return READER_ONLY_FAILED;
+    }
+    // S-116: roles belong to the server they are made on, and the grants go through
+    // the owner's address. If the two reach different servers, the role would be made
+    // in one and granted in the other, and the saved password wouldn't match.
+    if (!(await sameServer(admin, input.ownerAddress))) {
+      err(
+        `${ADMIN_URL_VARIABLE} and "ownerDatabaseUrl" in desktop.json reach different PostgreSQL servers. Nothing was changed; Oculus works as before, without public sites. Point ${ADMIN_URL_VARIABLE} at the server Oculus's database is on, then run this again.`,
       );
       return READER_ONLY_FAILED;
     }

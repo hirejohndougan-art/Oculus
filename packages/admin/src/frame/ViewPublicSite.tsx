@@ -68,11 +68,16 @@ export function ViewPublicSite(props: {
     if (props.desktopOpen !== true || address === undefined) return;
     event.preventDefault();
     const fallback = address;
-    api("/api/desktop/public-site", { body: { siteId: props.siteId } }).catch((error: unknown) => {
-      // 429: the launcher opened it a moment ago (a double click); no second tab.
-      if (error instanceof ApiError && error.status === 429) return;
-      window.open(fallback, "_blank", "noopener,noreferrer");
-    });
+    api<{ opened?: boolean }>("/api/desktop/public-site", { body: { siteId: props.siteId } })
+      .then((reply) => {
+        // S-116: the launcher says when it could not start a browser; open the link here.
+        if (reply.opened === false) window.open(fallback, "_blank", "noopener,noreferrer");
+      })
+      .catch((error: unknown) => {
+        // 429: the launcher opened it a moment ago (a double click); no second tab.
+        if (error instanceof ApiError && error.status === 429) return;
+        window.open(fallback, "_blank", "noopener,noreferrer");
+      });
   }
   return (
     <a
