@@ -8,7 +8,7 @@
 // the token sent to the API host only; size, time and stall limits; the
 // download into the waiting update through D-092's check, resumed with a
 // range; and the notice's dismissal per person.
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -454,6 +454,67 @@ describe("the check", () => {
     await runningRelease(running, "1.1.0");
     expect((await checker().state()).available).toBeNull();
   });
+
+  it("believes a kept result only when its kept signed manifest still checks out (S-143)", async () => {
+    github.releases = [signedRelease(key, "1.1.0", { notes: "Signed notes." })];
+    await checker().check();
+    const file = join(home, "github-check.json");
+    const kept = JSON.parse(await readFile(file, "utf8")) as {
+      available: Record<string, unknown>;
+    };
+    // Edited fields in the JSON are ignored: the signed manifest's win.
+    await writeFile(
+      file,
+      JSON.stringify({
+        ...kept,
+        available: {
+          ...kept.available,
+          notes: "<script>edited</script>",
+          builtAt: "1999-01-01T00:00:00.000Z",
+          keyId: "0000000000000000",
+          changesDatabase: false,
+        },
+      }),
+    );
+    expect((await checker().state()).available).toMatchObject({
+      version: "1.1.0",
+      notes: "Signed notes.",
+      builtAt: "2026-11-24T12:00:00.000Z",
+      keyId: key.keyId,
+    });
+    // A version the kept manifest doesn't say: dropped.
+    await writeFile(
+      file,
+      JSON.stringify({ ...kept, available: { ...kept.available, version: "9.0.0" } }),
+    );
+    expect((await checker().state()).available).toBeNull();
+    // A tampered manifest: dropped.
+    await writeFile(file, JSON.stringify(kept));
+    const manifestFile = join(home, "github-check.manifest.json");
+    const manifest = await readFile(manifestFile, "utf8");
+    await writeFile(manifestFile, manifest.replace("Signed notes.", "Forged notes."));
+    expect((await checker().state()).available).toBeNull();
+    await writeFile(manifestFile, manifest);
+    expect((await checker().state()).available?.version).toBe("1.1.0");
+    // The key it was signed with no longer trusted (removed after a theft): dropped.
+    const other = testKey();
+    expect((await checker({ keys: other.trusted }).state()).available).toBeNull();
+    // No kept proof (a file from before S-143): dropped until the next check.
+    await rm(join(home, "github-check.manifest.sig"));
+    expect((await checker().state()).available).toBeNull();
+    expect(events.map((e) => e.event)).toContain("update_check_kept_refused");
+  });
+
+  it("refuses a kept manifest that is a link (S-143)", async () => {
+    github.releases = [signedRelease(key, "1.1.0")];
+    await checker().check();
+    const manifestFile = join(home, "github-check.manifest.json");
+    const elsewhere = join(home, "elsewhere.json");
+    await writeFile(elsewhere, await readFile(manifestFile));
+    await rm(manifestFile);
+    await symlink(elsewhere, manifestFile);
+    expect((await checker().state()).available).toBeNull();
+  });
 });
 
 describe("redirects and the token", () => {
@@ -733,6 +794,33 @@ describe("the notice", () => {
     await c.check();
     expect((await c.notice(USER_A))?.version).toBe("1.2.0");
     expect(await code(c.dismiss(USER_A, "<b>"))).toBe("invalid_version");
+  });
+
+  it("on the desktop (no updates folder), keeps the check and hidden notices in the folder it is given (S-143)", async () => {
+    // A copy run from the repository with a real version, and the launcher's
+    // own folder (created on first save) instead of an updates folder.
+    const repo = await tempDir("update-github-desktop");
+    const kept = join(home, "settings", "update-check");
+    try {
+      await writeFile(
+        join(repo, "package.json"),
+        JSON.stringify({ name: "oculus", version: "1.0.0" }),
+      );
+      github.releases = [signedRelease(key, "1.1.0")];
+      const first = checker({ runningRoot: repo, home: kept });
+      await first.check();
+      await first.dismiss(USER_A, "1.1.0");
+      const restarted = checker({ runningRoot: repo, home: kept });
+      expect((await restarted.state()).available?.version).toBe("1.1.0");
+      expect(await restarted.notice(USER_A)).toBeNull();
+      expect((await restarted.notice(USER_B))?.version).toBe("1.1.0");
+      if (process.platform !== "win32") {
+        expect((await stat(kept)).mode & 0o777).toBe(0o700);
+        expect((await stat(join(kept, "update-notices.json"))).mode & 0o777).toBe(0o600);
+      }
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
   });
 
   it("there is none while nothing newer is available", async () => {

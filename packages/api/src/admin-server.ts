@@ -379,6 +379,12 @@ export interface AdminServerOptions {
    * `null` turns the check off (tests).
    */
   readonly updateChecker?: UpdateChecker | null;
+  /**
+   * Where the GitHub check keeps its last result and hidden notices when
+   * there is no updates folder (S-143): the desktop launcher names a folder
+   * in its settings folder. Unset: kept in memory only.
+   */
+  readonly updateCheckFolder?: string;
   /** Asked for after an install or rollback when `OCULUS_UPDATE_RESTART=exit` (admin-cli.ts). */
   readonly requestRestart?: () => void;
   /**
@@ -571,7 +577,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       : (options.updateChecker ??
         updateCheckerFromEnv(env, {
           keys: updateKeysForChecker(),
-          ...(updates === undefined ? {} : { home: updates.home }),
+          // Without an updates folder (the desktop version), the last check
+          // and hidden notices are kept in the folder the launcher names (S-143).
+          ...(updates === undefined
+            ? options.updateCheckFolder === undefined
+              ? {}
+              : { home: options.updateCheckFolder }
+            : { home: updates.home }),
           maxPackageBytes: updates?.maxPackageBytes ?? DEFAULT_ZIP_LIMITS.maxFileBytes,
           log: (event, fields) => {
             log({
