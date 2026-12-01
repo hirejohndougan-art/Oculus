@@ -4,8 +4,12 @@
 // values only; the layout escapes the site's name and the logo's text.
 // Every name is invented.
 import { describe, expect, it } from "vitest";
-import { contrastReport, THEME_COLOR_ROLES, THEME_CONTRAST_PAIRS } from "@oculus/core";
-import { contrastReport, starterTheme, THEME_COLOR_ROLES } from "@oculus/core";
+import {
+  contrastReport,
+  starterTheme,
+  THEME_COLOR_ROLES,
+  THEME_CONTRAST_PAIRS,
+} from "@oculus/core";
 import type { PublicSiteLook } from "@oculus/db";
 import { html } from "./pages.js";
 import { FONT_FILE_NAMES } from "./public-fonts.js";
@@ -194,6 +198,7 @@ describe("the stylesheet", () => {
     const colors = {
       ...DEFAULT_LOOK.colors,
       accent: "#003a70",
+      onAccent: "#ffffff",
       link: "#003a70",
       headerBackground: "#003a70",
       headerText: "#ffffff",
@@ -290,6 +295,8 @@ describe("the stylesheet", () => {
     expect(as("sidebar").header.style).toBe("sidebar");
     // Unreadable with no bar: never drawn, the default look instead.
     expect(as("plain")).toMatchObject({ header: DEFAULT_LOOK.header, colors: DEFAULT_LOOK.colors });
+  });
+
   it("declares the bundled fonts the look uses, once each, and none for system fonts (T-081b)", () => {
     const fonts = (heading: string, body: string, mono: string) =>
       siteCss({ ...lookOf(stored(), false), fonts: { heading, body, mono } } as Look);

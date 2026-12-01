@@ -25,9 +25,12 @@ import * as core from "./index.js";
 /** The least contrast among a theme's text pairs (4.5:1 minimum ones). */
 function leastTextContrast(theme: Theme): number {
   return Math.min(
-    ...THEME_CONTRAST_PAIRS.filter((pair) => pair.minimum === MIN_TEXT_CONTRAST).map((pair) =>
-      contrastRatio(theme.colors[pair.foreground], theme.colors[pair.background]),
-    ),
+    // The pairs of this theme's header style (S-117: a plain header is checked on the page, a bar on its own colour).
+    ...THEME_CONTRAST_PAIRS.filter(
+      (pair) =>
+        pair.minimum === MIN_TEXT_CONTRAST &&
+        (pair.headerStyles === undefined || pair.headerStyles.includes(theme.header.style)),
+    ).map((pair) => contrastRatio(theme.colors[pair.foreground], theme.colors[pair.background])),
   );
 }
 
