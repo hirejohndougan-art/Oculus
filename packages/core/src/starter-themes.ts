@@ -6,11 +6,10 @@
  * exactly as an uploaded theme is (starter-themes.test.ts), with no pair
  * near the contrast line, so a site choosing one starts with no warning.
  *
- * Fonts: the design names web fonts Oculus doesn't bundle yet (Lora,
- * Atkinson Hyperlegible, IBM Plex, Cormorant Garamond, Inter, Nunito Sans).
- * Until T-081b bundles them, each stands in as the nearest bundled font or
- * the reader's own system font of the same kind (serif, sans, mono); a
- * theme never names a font Oculus can't serve (D-073).
+ * Fonts: each starter names the fonts the design gives it (Lora, Nunito
+ * Sans, Atkinson Hyperlegible, IBM Plex Sans and Mono, Cormorant Garamond,
+ * Inter), all bundled and served by Oculus itself since T-081b (D-073), so
+ * a theme never names a font Oculus can't serve.
  *
  * Plain Access is the accessibility floor (T-081): the plainest of the
  * five, larger text (20 px), thick borders, square corners, roomy spacing,
@@ -107,7 +106,7 @@ const LIBRARY_STACKS = starter({
     placeholderBackground: "#ddd5ca",
     placeholderText: "#2a2522",
   },
-  fonts: { heading: "system-serif", body: "open-sans", mono: "system-mono" },
+  fonts: { heading: "lora", body: "nunito-sans", mono: "system-mono" },
   text: { baseSize: 16, headingWeight: 700, headingCase: "none", navigationCase: "none" },
   shape: { corner: 8, borderWidth: 1, shadow: "none", spacing: "regular" },
   header: { style: "plain", rule: "thin" },
@@ -148,7 +147,7 @@ const PLAIN_ACCESS = starter({
     placeholderBackground: "#d0d0d0",
     placeholderText: "#000000",
   },
-  fonts: { heading: "system-sans", body: "system-sans", mono: "system-mono" },
+  fonts: { heading: "atkinson-hyperlegible", body: "atkinson-hyperlegible", mono: "system-mono" },
   text: { baseSize: 20, headingWeight: 700, headingCase: "none", navigationCase: "none" },
   shape: { corner: 0, borderWidth: 3, shadow: "none", spacing: "roomy" },
   header: { style: "plain", rule: "thick" },
@@ -189,7 +188,7 @@ const FINDING_AID_FIRST = starter({
     placeholderBackground: "#d5dbe1",
     placeholderText: "#23292f",
   },
-  fonts: { heading: "system-sans", body: "system-sans", mono: "system-mono" },
+  fonts: { heading: "ibm-plex-sans", body: "ibm-plex-sans", mono: "ibm-plex-mono" },
   text: { baseSize: 16, headingWeight: 600, headingCase: "none", navigationCase: "none" },
   shape: { corner: 3, borderWidth: 1, shadow: "none", spacing: "regular" },
   header: { style: "bar", rule: "thin" },
@@ -230,7 +229,7 @@ const MUSEUM_LABEL = starter({
     placeholderBackground: "#dddbd5",
     placeholderText: "#3a3a3a",
   },
-  fonts: { heading: "system-serif", body: "system-sans", mono: "system-mono" },
+  fonts: { heading: "cormorant-garamond", body: "inter", mono: "system-mono" },
   text: { baseSize: 16, headingWeight: 700, headingCase: "none", navigationCase: "uppercase" },
   shape: { corner: 0, borderWidth: 1, shadow: "soft", spacing: "regular" },
   header: { style: "plain", rule: "none" },

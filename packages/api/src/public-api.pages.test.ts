@@ -221,6 +221,37 @@ describe("the site's stylesheet and logo", () => {
     expect((await get("/site.css", undefined, "localhost")).statusCode).not.toBe(200);
   });
 
+  it("sends the bundled fonts by exact name from the public host, and nothing else (T-081b)", async () => {
+    const font = await get("/site/fonts/lora-latin-700-normal.woff2");
+    expect(font.statusCode).toBe(200);
+    expect(font.rawPayload.subarray(0, 4).toString("latin1")).toBe("wOF2");
+    expect(font.headers["content-type"]).toBe("application/octet-stream");
+    expect(font.headers["x-content-type-options"]).toBe("nosniff");
+    expect(font.headers["cross-origin-resource-policy"]).toBe("same-origin");
+    for (const path of [
+      "/site/fonts/lora-latin-500-normal.woff2",
+      "/site/fonts/FONTS.json",
+      "/site/fonts/Lora-OFL.txt",
+      "/site/fonts/..%2Fpackage.json",
+      "/site/fonts/%2E%2E%2Fsrc%2Fpublic-fonts.ts",
+      "/site/fonts/",
+      "/site/fonts/lora-latin-700-normal.woff2/x",
+    ]) {
+      const r = await get(path);
+      // An encoded slash is refused before routing (400); the rest find nothing.
+      expect([path, [400, 404].includes(r.statusCode)]).toEqual([path, true]);
+      expect(r.rawPayload.subarray(0, 4).toString("latin1")).not.toBe("wOF2");
+    }
+    // The admin's host and unlisted hosts get none.
+    expect(
+      (await get("/site/fonts/lora-latin-700-normal.woff2", undefined, "localhost")).statusCode,
+    ).toBe(404);
+    expect(
+      (await get("/site/fonts/lora-latin-700-normal.woff2", undefined, "unlisted.example.org"))
+        .statusCode,
+    ).toBe(404);
+  });
+
   it("shows the logo with its description, and sends it from the public host", async () => {
     expect((await get("/site/logo")).statusCode).toBe(404);
     const png = pngOf(300, 100, new Uint8Array([0]));

@@ -40,6 +40,14 @@
  *   a file sent `inline` so an `<img>` can show it (the download route
  *   sends every file as an attachment); only raster images the file
  *   replies allow inline, under the same checks, and 404 otherwise.
+ * - **The header and footer** (T-084f2, D-161), read with the look and
+ *   checked by core again: the header's blocks under the site's name, the
+ *   footer's above its menu, on every page; links as the menus' (a record
+ *   not public on the site, or a page not live, left out). A stored header
+ *   and footer core refuses are drawn as none.
+ * - **Legal pages** (T-088d, D-170): the footer links, on every page, to
+ *   each of the site's live pages at a legal page's fixed place (privacy,
+ *   terms of use, accessibility), with the fixed label, in fixed order.
  * - **Page not found** (D-133): for a request on a public host that asks
  *   for a page (`wantsPage`), every other path nothing answers gets the
  *   same 404 page, byte for byte; a request for data gets the JSON 404 as
@@ -63,12 +71,18 @@ import {
   VISITOR_UNLOCK_SECONDS,
   contrastReport,
   isRecordId,
+  DEFAULT_STARTER_THEME_KEY,
   effectiveTheme,
+  starterTheme,
   isPageAddress,
+  noticeRunning,
+  legalPagesAmong,
+  validateSiteHeaderFooter,
   validateSiteMenus,
   validateSitePage,
   validateTheme,
   validateThemeAdjustments,
+  type HeaderFooterBlock,
   type MenuItem,
   type SitePage,
   type Theme,
@@ -109,7 +123,15 @@ import { shownScanState, type FileStore } from "@oculus/service";
 import { StreamCounter } from "./download-limits.js";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
-import { html, pageReply, wantsPage, type PageReply, type SafeHtml } from "./pages.js";
+import {
+  html,
+  pageBodyWith,
+  pageReply,
+  wantsPage,
+  type PageReply,
+  type SafeHtml,
+} from "./pages.js";
+import { editorBar, landingPath, type EditorPasses } from "./editor-bar.js";
 import {
   clientKey,
   originOf,
@@ -120,6 +142,13 @@ import {
   type PublicPageHooks,
 } from "./public-api.js";
 import { MANIFEST_IMAGE_TYPES, TERM_LABELS } from "./iiif.js";
+import {
+  FONT_FILE_NAMES,
+  fontFaces,
+  fontStack,
+  loadPublicFonts,
+  type PublicFonts,
+} from "./public-fonts.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
@@ -153,6 +182,90 @@ export interface Look {
     | undefined;
   /** The site's menus as drawn (T-084d3): links that may be shown only. */
   readonly menus?: { readonly main: readonly DrawnLink[]; readonly footer: readonly DrawnLink[] };
+  /** The footer's links to the site's live legal pages (T-088d, D-170). */
+  readonly legal?: readonly DrawnLink[];
+  /** The site's header and footer as drawn (T-084f2): links that may be shown only. */
+  readonly headerFooter?: {
+    readonly header: readonly DrawnBlock[];
+    readonly footer: readonly DrawnBlock[];
+  };
+  /** The site's dated notice, only while it runs (T-088b, D-168): plain text. */
+  readonly notice?: string;
+}
+
+/** A header, footer or page block ready to draw: its links already those that may be shown. */
+export type DrawnBlock =
+  | { readonly type: "heading"; readonly level: 2 | 3; readonly text: string }
+  | { readonly type: "text"; readonly paragraphs: readonly string[] }
+  | { readonly type: "links"; readonly links: readonly DrawnLink[] };
+
+/** A block as drawn: its links filtered as the menus' are. */
+function drawnBlock(
+  block: HeaderFooterBlock,
+  publicRecords: ReadonlySet<string>,
+  pageAddresses: Readonly<Record<string, string>>,
+): DrawnBlock {
+  return block.type === "links"
+    ? { type: "links", links: drawnLinks(block.items, publicRecords, pageAddresses) }
+    : block;
+}
+
+/** Headings and paragraphs as text, links as a list; an empty list of links is nothing. */
+function blockHtml(block: DrawnBlock): SafeHtml | string {
+  switch (block.type) {
+    case "heading":
+      return block.level === 3 ? html`<h3>${block.text}</h3>` : html`<h2>${block.text}</h2>`;
+    case "text":
+      return html`${block.paragraphs.map((p) => html`<p>${p}</p>`)}`;
+    case "links":
+      if (block.links.length === 0) return "";
+      return html`<ul class="page-links">
+        ${block.links.map((l) => html`<li><a href="${l.href}">${l.label}</a></li>`)}
+      </ul>`;
+  }
+}
+
+/** The header's or footer's blocks; nothing when it has none to show. */
+function blocksHtml(blocks: readonly DrawnBlock[] | undefined): SafeHtml | string {
+  if (blocks === undefined || blocks.length === 0) return "";
+  return html`<div class="site-blocks">${blocks.map(blockHtml)}</div>`;
+}
+
+/** The notice's text while it runs at `now`; none when core refuses the document. */
+function noticeOf(stored: PublicSiteLook, now: number): string | undefined {
+  if (stored.headerFooter === null || stored.headerFooter === undefined) return undefined;
+  const checked = validateSiteHeaderFooter(stored.headerFooter);
+  if (!checked.ok || !noticeRunning(checked.value.notice, now)) return undefined;
+  return checked.value.notice?.text;
+}
+
+/**
+ * The footer's links to the site's live legal pages (T-088d, D-170): each
+ * of `LEGAL_PAGES` whose fixed place a live page holds, in that order, with
+ * its fixed label. Only addresses that are page addresses count.
+ */
+function legalOf(stored: PublicSiteLook): readonly DrawnLink[] {
+  const addresses = Object.values(stored.pageAddresses ?? {}).filter((a) => isPageAddress(a));
+  return Object.freeze(
+    legalPagesAmong(addresses).map((l) => Object.freeze({ label: l.label, href: l.address })),
+  );
+}
+
+/** The site's stored header and footer as drawn; none when core refuses them. */
+function headerFooterOf(stored: PublicSiteLook): Look["headerFooter"] {
+  if (stored.headerFooter === null || stored.headerFooter === undefined) return undefined;
+  const checked = validateSiteHeaderFooter(stored.headerFooter);
+  if (!checked.ok) return undefined;
+  const records = new Set(stored.publicRecords ?? []);
+  const addresses = stored.pageAddresses ?? {};
+  return Object.freeze({
+    header: Object.freeze(
+      checked.value.header.blocks.map((b) => drawnBlock(b, records, addresses)),
+    ),
+    footer: Object.freeze(
+      checked.value.footer.blocks.map((b) => drawnBlock(b, records, addresses)),
+    ),
+  });
 }
 
 /**
@@ -215,63 +328,29 @@ export const CONTENTS_PAGE = 25;
 export const TREE_PARTS = 100;
 export const TREE_DEPTH = 3;
 
+/** The starter a site with no theme draws with (T-081c): Reading Room. */
+function defaultTheme(): Theme {
+  const theme = starterTheme(DEFAULT_STARTER_THEME_KEY);
+  // Only a mistake in core's starters can get here; core's tests run every one.
+  if (theme === undefined) throw new Error("The default starter theme is missing.");
+  return theme;
+}
+const DEFAULT_THEME = defaultTheme();
+
 /**
  * The look of a site that has chosen no theme, or whose theme core no
- * longer accepts: plain, high contrast, system fonts. It passes D-132's
- * contrast check (tested).
+ * longer accepts: the default starter, Reading Room (T-081c), which passes
+ * D-132's contrast check with no pair near the line (core's tests).
  */
 export const DEFAULT_LOOK: Omit<Look, "siteName" | "logo"> = Object.freeze({
-  colors: Object.freeze({
-    page: "#ffffff",
-    surface: "#f6f6f4",
-    text: "#1b1b1b",
-    heading: "#111111",
-    muted: "#555555",
-    accent: "#1f4e79",
-    onAccent: "#ffffff",
-    highlight: "#8a3b00",
-    link: "#1f4e79",
-    border: "#c8c8c4",
-    inputBorder: "#6b6b6b",
-    inputBackground: "#ffffff",
-    headerBackground: "#1f2a36",
-    headerText: "#ffffff",
-    headerTitle: "#ffffff",
-    footerBackground: "#eeeeea",
-    footerText: "#1b1b1b",
-    placeholderBackground: "#e4e4df",
-    placeholderText: "#333333",
-  }),
-  fonts: Object.freeze({ heading: "system-serif", body: "system-sans", mono: "system-mono" }),
-  text: Object.freeze({
-    baseSize: 18,
-    headingWeight: 700,
-    headingCase: "none",
-    navigationCase: "none",
-  }),
-  shape: Object.freeze({ corner: 4, borderWidth: 1, shadow: "none", spacing: "regular" }),
-  header: Object.freeze({ style: "bar", rule: "none" }),
-  footer: Object.freeze({ rule: "thin" }),
-  layouts: Object.freeze({
-    item: "side",
-    collection: "list",
-    findingAid: "tree",
-    search: "list",
-    entity: "side",
-    notFound: "standard",
-    restricted: "standard",
-    password: "standard",
-  }),
+  colors: DEFAULT_THEME.colors,
+  fonts: DEFAULT_THEME.fonts,
+  text: DEFAULT_THEME.text,
+  shape: DEFAULT_THEME.shape,
+  header: DEFAULT_THEME.header,
+  footer: DEFAULT_THEME.footer,
+  layouts: DEFAULT_THEME.layouts,
 });
-
-/** Font stacks for D-132's closed list (the bundled fonts first, when served; system fonts after). */
-const FONT_STACKS: Readonly<Record<ThemeFont, string>> = {
-  roboto: 'Roboto, "Helvetica Neue", Arial, sans-serif',
-  "open-sans": '"Open Sans", "Helvetica Neue", Arial, sans-serif',
-  "system-sans": 'system-ui, -apple-system, "Segoe UI", Arial, sans-serif',
-  "system-serif": 'Georgia, "Times New Roman", serif',
-  "system-mono": 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
-};
 
 // Maps, not objects: a name outside the list (`constructor`) finds nothing.
 const SPACING: ReadonlyMap<string, number> = new Map([
@@ -285,10 +364,9 @@ const RULES: ReadonlyMap<string, string> = new Map([
   ["thick", "4px solid"],
   ["double", "4px double"],
 ]);
-const FONT_STACK: ReadonlyMap<string, string> = new Map(Object.entries(FONT_STACKS));
 
 /** The look a site draws with: its checked theme and adjustments, or the default. */
-export function lookOf(stored: PublicSiteLook, logoShown: boolean): Look {
+export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.now()): Look {
   const logo =
     stored.logo !== null && logoShown
       ? {
@@ -299,7 +377,17 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean): Look {
         }
       : undefined;
   const menus = menusOf(stored);
-  const base = { siteName: stored.siteName, logo, ...(menus === undefined ? {} : { menus }) };
+  const headerFooter = headerFooterOf(stored);
+  const notice = noticeOf(stored, now);
+  const legal = legalOf(stored);
+  const base = {
+    siteName: stored.siteName,
+    logo,
+    ...(menus === undefined ? {} : { menus }),
+    ...(headerFooter === undefined ? {} : { headerFooter }),
+    ...(notice === undefined ? {} : { notice }),
+    ...(legal.length === 0 ? {} : { legal }),
+  };
   if (stored.theme === null) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const theme = validateTheme(stored.theme);
   const adjustments = validateThemeAdjustments(stored.adjustments ?? {});
@@ -339,8 +427,10 @@ export function siteCss(look: Look): string {
   const unit = (n: number) => `${(n * space).toFixed(3)}rem`;
   const rule = (name: string) => RULES.get(name) ?? "none";
   const font = (name: string): string => {
-    const stack = FONT_STACK.get(name);
-    if (stack === undefined) throw new Error("not a font");
+    // T-081b's stacks (the bundled family first); a name outside D-132's
+    // list (`constructor`) finds no text there, and nothing is written.
+    const stack: unknown = fontStack(name as ThemeFont);
+    if (typeof stack !== "string") throw new Error("not a font");
     return stack;
   };
   const weight = (value: number): string => {
@@ -348,6 +438,7 @@ export function siteCss(look: Look): string {
     return String(value);
   };
   return [
+    ...fontFaces([look.fonts.heading, look.fonts.body, look.fonts.mono]),
     ":root{color-scheme:light}",
     `html{font-size:${px(look.text.baseSize, 16, 22)}}`,
     `body{margin:0;background:${color(c.page)};color:${color(c.text)};font-family:${font(look.fonts.body)};line-height:1.6}`,
@@ -365,6 +456,14 @@ export function siteCss(look: Look): string {
     `.muted{color:${color(c.muted)}}`,
     `.site-footer{background:${color(c.footerBackground)};color:${color(c.footerText)};border-top:${rule(look.footer.rule)} ${color(c.border)};padding:${unit(1.25)};font-size:0.9rem}`,
     `.site-footer a{color:${color(c.footerText)}}`,
+    ".site-header{flex-wrap:wrap}.site-header .site-blocks{flex-basis:100%}",
+    `.site-blocks p{margin:${unit(0.25)} 0}`,
+    // The dated notice (T-088b): the text colour on the surface, a pair the contrast check holds at 4.5:1.
+    `.site-notice{background:${color(c.surface)};color:${color(c.text)};border-bottom:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.highlight)};padding:${unit(0.5)} ${unit(1.25)};font-weight:600}`,
+    ".site-notice p{margin:0;max-width:62rem}",
+    `.site-header .site-blocks a{font-family:inherit;font-size:1rem;font-weight:400;text-decoration:underline}`,
+    `.site-header .site-blocks h2,.site-header .site-blocks h3{color:${color(c.headerTitle)};font-size:1.1rem;margin:${unit(0.25)} 0}`,
+    `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(c.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
     `.page-image{margin:${unit(1.25)} 0}.page-image img{max-width:100%;height:auto}`,
     `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
@@ -387,7 +486,14 @@ export function siteCss(look: Look): string {
     `.site-nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)}}`,
     `.site-header .site-nav a{font-size:1rem;font-weight:400;text-transform:${look.text.navigationCase === "uppercase" ? "uppercase" : "none"};text-decoration:underline}`,
     `.site-footer .site-nav{margin-bottom:${unit(0.75)}}`,
+    `.site-footer .site-nav[aria-label="Legal"] ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
     `.page-links{padding-left:1.25rem}`,
+    // The edit bar (T-087a, D-166): the skip link's checked pair of colours.
+    `.editor-bar{background:${color(c.accent)};color:${color(c.onAccent)};display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)};align-items:center;padding:${unit(0.5)} ${unit(1.25)}}`,
+    ".editor-bar p,.editor-bar form{margin:0}",
+    `.editor-bar a,.editor-bar button{color:${color(c.onAccent)};text-decoration:underline;font:inherit}`,
+    `.editor-bar button{background:transparent;border:1px solid ${color(c.onAccent)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.125)} ${unit(0.5)};cursor:pointer}`,
+    `.editor-bar a:focus-visible,.editor-bar button:focus-visible{outline:3px solid ${color(c.onAccent)};outline-offset:2px}`,
     "",
   ].join("\n");
 }
@@ -427,12 +533,22 @@ export function layout(
       </head>
       <body>
         <a class="skip" href="#main">Skip to the main content</a>
+        <!--oculus-editor-bar-->
+        ${
+          look.notice === undefined
+            ? ""
+            : html`<aside class="site-notice" aria-label="Notice">
+                <p>${look.notice}</p>
+              </aside>`
+        }
         <header class="site-header" role="banner">
           ${logo}<a href="/">${look.siteName}</a>${nav("Main", look.menus?.main)}
+          ${blocksHtml(look.headerFooter?.header)}
         </header>
         <main id="main" tabindex="-1">${page.main}</main>
         <footer class="site-footer" role="contentinfo">
-          ${nav("Footer", look.menus?.footer)}
+          ${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}
+          ${nav("Legal", look.legal)}
           <p>${look.siteName}</p>
         </footer>
       </body>
@@ -462,16 +578,9 @@ export function sitePage(
   const blocks = page.blocks.map((block) => {
     switch (block.type) {
       case "heading":
-        return block.level === 3 ? html`<h3>${block.text}</h3>` : html`<h2>${block.text}</h2>`;
       case "text":
-        return block.paragraphs.map((p) => html`<p>${p}</p>`);
-      case "links": {
-        const links = drawnLinks(block.items, records, found.pageAddresses);
-        if (links.length === 0) return "";
-        return html`<ul class="page-links">
-          ${links.map((l) => html`<li><a href="${l.href}">${l.label}</a></li>`)}
-        </ul>`;
-      }
+      case "links":
+        return blockHtml(drawnBlock(block, records, found.pageAddresses));
       case "image": {
         const image = records.has(block.recordId) ? images.get(block.recordId) : undefined;
         if (image === undefined) return "";
@@ -491,6 +600,7 @@ export function sitePage(
       main: html`<h1>${page.title}</h1>
         ${blocks}`,
     }),
+    { editPageId: page.id },
   );
 }
 
@@ -1219,6 +1329,13 @@ export interface PublicPageOptions {
    * and `/search` are 404.
    */
   readonly listDb?: Database;
+  /** The bundled font files (T-081b); read from `packages/api/fonts` when not given. */
+  readonly fonts?: PublicFonts;
+  /**
+   * The edit bar (T-087a, D-166): the passes the staff API makes, and the
+   * admin's origin its links lead to. Without it no bar is ever shown.
+   */
+  readonly editor?: { readonly passes: EditorPasses; readonly adminOrigin: string };
 }
 
 /**
@@ -1239,6 +1356,14 @@ export function publicPages(options: PublicPageOptions): {
   /** The gate for `buildServer({ publicGate })` (T-080f3); `undefined` without `accessDb`. */
   readonly gate:
     ((request: PublicGateRequest) => Promise<PublicGateAnswer | undefined>) | undefined;
+  /**
+   * A page's body as sent on a public host (`buildServer({ pageBody })`):
+   * with the edit bar for an editor of the host's site (D-166), else without.
+   */
+  readonly pageBody: (
+    request: { readonly protocol: string; readonly host: string; readonly cookie: unknown },
+    page: PageReply,
+  ) => string;
 } {
   const byOrigin = new Map(options.sites.map((site) => [site.origin, site]));
   const limiter =
@@ -1253,6 +1378,9 @@ export function publicPages(options: PublicPageOptions): {
     minBytes: logoLimits?.minBytes ?? MIN_DOWNLOAD_BYTES,
     windowMs: logoLimits?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   });
+  const fonts = options.fonts ?? loadPublicFonts();
+  /** The clock the notice is shown by (T-088b); the rate limiter's too. */
+  const now = (): number => (options.clock ?? Date.now)();
 
   /** Whether the logo may be sent and shown: as staff may open a file (D-113). */
   const logoServed = (stored: PublicSiteLook): boolean => {
@@ -1480,7 +1608,9 @@ export function publicPages(options: PublicPageOptions): {
     let origin: string | undefined;
     try {
       const url = new URL(`${protocol}://${host}`);
-      origin = url.username === "" && url.password === "" ? url.origin : undefined;
+      // As the routes read it (`originOf`): a Host that carries a path is no site's.
+      origin =
+        url.username === "" && url.password === "" && url.pathname === "/" ? url.origin : undefined;
     } catch {
       origin = undefined;
     }
@@ -1490,7 +1620,7 @@ export function publicPages(options: PublicPageOptions): {
   /** The look for a locked site's pages; the default one (named) when it can't be read. */
   const lookFor = async (site: PublicSite): Promise<Look | undefined> => {
     const stored = await read(site);
-    return stored === undefined ? undefined : lookOf(stored, logoServed(stored));
+    return stored === undefined ? undefined : lookOf(stored, logoServed(stored), now());
   };
 
   /**
@@ -1652,8 +1782,60 @@ export function publicPages(options: PublicPageOptions): {
     return site;
   };
 
+  const editor = options.editor;
+
+  /** The edit bar's page: a pass that can't be taken (run out, used, another site's). */
+  const passRefused = async (site: PublicSite): Promise<PageReply> => {
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored), now());
+    return pageReply(
+      403,
+      layout(look, {
+        title: "This link has run out",
+        main: html`<h1>This link has run out</h1>
+          <div class="panel">
+            <p>
+              Links that open the site for editing work once, for a few minutes. Open the site again
+              from its Design in the admin.
+            </p>
+            <p><a href="/">Go to the home page of ${look.siteName}</a></p>
+          </div>`,
+      }),
+    );
+  };
+
   return {
     routes: [
+      {
+        // The edit bar (T-087a, D-166): a pass from the admin becomes the
+        // bar's cookie on this host, then on to the page asked for.
+        method: "GET",
+        path: "/site/editor",
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          if (editor === undefined) throw new Refusal(404, "not_found");
+          const pass = request.query.pass;
+          if (!editor.passes.takePass(pass, site.siteId)) return passRefused(site);
+          const to = request.query.to;
+          const landing = (typeof to === "string" ? landingPath(to) : undefined) ?? "/";
+          reply.setCookie(OCULUS_COOKIES.editor, editor.passes.barCookie(site.siteId));
+          reply.status(303).header("location", landing);
+          return {};
+        },
+      },
+      {
+        // "Hide this bar": a form post from the bar, back to the home page.
+        method: "POST",
+        path: "/site/editor/leave",
+        form: true,
+        handler: (request, reply) => {
+          siteOf(request);
+          reply.clearCookie(OCULUS_COOKIES.editor);
+          reply.status(303).header("location", "/");
+          return {};
+        },
+      },
       {
         method: "GET",
         path: "/site.css",
@@ -1662,11 +1844,29 @@ export function publicPages(options: PublicPageOptions): {
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
           reply.type("text/css; charset=utf-8");
-          return siteCss(lookOf(stored, logoServed(stored)));
+          return siteCss(lookOf(stored, logoServed(stored), now()));
         },
       },
       {
         // The site's records, newest change first (T-080d1): a page only.
+        // A bundled font (T-081b): an exact name from the table, from memory.
+        method: "GET",
+        path: "/site/fonts/:file",
+        handler: (request) => {
+          siteOf(request);
+          const name = request.params.file ?? "";
+          const body = FONT_FILE_NAMES.includes(name) ? fonts.get(name) : undefined;
+          if (body === undefined) throw new Refusal(404, "not_found");
+          return fileReply({
+            body,
+            size: body.byteLength,
+            mediaType: "font/woff2",
+            fileName: name,
+            disposition: "inline",
+          });
+        },
+      },
+      {
         method: "GET",
         path: "/browse",
         handler: async (request) => {
@@ -1705,7 +1905,7 @@ export function publicPages(options: PublicPageOptions): {
           }
           const next = more && last !== undefined ? `${last.stamp}_${last.id}` : undefined;
           return browsePage(
-            lookOf(stored, logoServed(stored)),
+            lookOf(stored, logoServed(stored), now()),
             entries,
             next,
             before === undefined,
@@ -1736,7 +1936,7 @@ export function publicPages(options: PublicPageOptions): {
           if (filters === "bad") throw new Refusal(404, "not_found");
           const stored = await read(site);
           if (stored === undefined) throw new Refusal(503, "unavailable");
-          const look = lookOf(stored, logoServed(stored));
+          const look = lookOf(stored, logoServed(stored), now());
           const narrowed =
             filters.type !== undefined ||
             filters.subject !== undefined ||
@@ -1931,7 +2131,7 @@ export function publicPages(options: PublicPageOptions): {
       async item(site, view) {
         const stored = await read(site);
         if (stored === undefined) return undefined;
-        const look = lookOf(stored, logoServed(stored));
+        const look = lookOf(stored, logoServed(stored), now());
         // A shared item's parts stay with its home site.
         const contents =
           view.sharedFrom === undefined
@@ -1946,31 +2146,39 @@ export function publicPages(options: PublicPageOptions): {
       },
       async notFound(site) {
         const stored = await read(site);
-        return stored === undefined ? undefined : notFoundPage(lookOf(stored, logoServed(stored)));
+        return stored === undefined
+          ? undefined
+          : notFoundPage(lookOf(stored, logoServed(stored), now()));
       },
     },
     gate,
+    pageBody(request, page) {
+      const site = editor === undefined ? undefined : siteAt(request.protocol, request.host);
+      if (editor === undefined || site === undefined) return pageBodyWith(page);
+      const cookie = readOculusCookie(
+        typeof request.cookie === "string" ? request.cookie : undefined,
+        OCULUS_COOKIES.editor,
+      );
+      if (!editor.passes.barShown(cookie, site.siteId)) return pageBodyWith(page);
+      return pageBodyWith(
+        page,
+        editorBar({
+          adminOrigin: editor.adminOrigin,
+          siteId: site.siteId,
+          ...(page.editPageId === undefined ? {} : { pageId: page.editPageId }),
+        }),
+      );
+    },
     async notFoundPage(request) {
       if (!wantsPage(request.accept)) return undefined;
-      let origin: string | undefined;
-      try {
-        const url = new URL(`${request.protocol}://${request.host}`);
-        // As the routes read it (`originOf`): a Host that carries a path is no site's.
-        origin =
-          url.username === "" && url.password === "" && url.pathname === "/"
-            ? url.origin
-            : undefined;
-      } catch {
-        origin = undefined;
-      }
-      const site = origin === undefined ? undefined : byOrigin.get(origin);
+      const site = siteAt(request.protocol, request.host);
       if (site === undefined) return undefined;
       // Braked like every public read; past it, the plain JSON 404.
       if (!limiter.take(clientKey(request.ip), "public")) return undefined;
       const stored = await read(site);
       // The site's name can't be read: the plain JSON 404 rather than a half page.
       if (stored === undefined) return undefined;
-      const look = lookOf(stored, logoServed(stored));
+      const look = lookOf(stored, logoServed(stored), now());
       // One of the site's own pages (T-084d3, D-161)?
       const address = addressOf(request.url);
       if (address !== undefined) {

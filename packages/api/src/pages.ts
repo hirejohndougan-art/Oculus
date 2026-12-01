@@ -103,6 +103,28 @@ export const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.fr
 export interface PageReply {
   readonly status: number;
   readonly body: string;
+  /** The site page's ID when the page is one of the site's own (T-087a: the edit bar's Edit page). */
+  readonly editPageId?: string;
+}
+
+/**
+ * Where the layout leaves room for the edit bar (T-087a, D-166). Values put
+ * into a page are escaped (`<` included), so only the layout's own markup
+ * can hold it; `pageBodyWith` replaces the first one when the page is sent.
+ */
+export const EDITOR_BAR_MARKER = "<!--oculus-editor-bar-->";
+
+/** The page's body as sent: the edit bar in the layout's place for it, or nothing there. */
+export function pageBodyWith(page: PageReply, bar?: SafeHtml): string {
+  if (!isPageReply(page)) throw new TypeError("Not a page reply.");
+  if (bar !== undefined && !SafeHtml.is(bar)) throw new TypeError("The bar is html`` markup.");
+  const at = page.body.indexOf(EDITOR_BAR_MARKER);
+  if (at < 0) return page.body;
+  return (
+    page.body.slice(0, at) +
+    (bar === undefined ? "" : bar.toString()) +
+    page.body.slice(at + EDITOR_BAR_MARKER.length)
+  );
 }
 
 const made = new WeakSet<object>();
@@ -114,13 +136,21 @@ export function isPageReply(value: unknown): value is PageReply {
 }
 
 /** A whole page (`<!doctype html>` first), with its status: 200, 401, 403 or 404. */
-export function pageReply(status: 200 | 401 | 403 | 404, page: SafeHtml): PageReply {
+export function pageReply(
+  status: 200 | 401 | 403 | 404,
+  page: SafeHtml,
+  options: { readonly editPageId?: string } = {},
+): PageReply {
   if (!PAGE_STATUSES.has(status)) throw new TypeError("A page is a 200, 401, 403 or 404.");
   if (!SafeHtml.is(page)) throw new TypeError("A page is html`` markup.");
   const body = page.toString();
   if (!body.startsWith("<!doctype html>"))
     throw new TypeError("A page starts with <!doctype html>.");
-  const reply = Object.freeze({ status, body });
+  const reply = Object.freeze(
+    options.editPageId === undefined
+      ? { status, body }
+      : { status, body, editPageId: options.editPageId },
+  );
   made.add(reply);
   return reply;
 }

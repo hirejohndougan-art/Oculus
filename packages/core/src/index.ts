@@ -991,6 +991,7 @@ export {
 export type { MenuItem, MenuLink, MenuName, SiteMenus } from "./site-menus.js";
 export {
   EMPTY_PAGES,
+  LEGAL_PAGES,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_BLOCKS,
   MAX_PAGE_TITLE,
@@ -998,13 +999,22 @@ export {
   PAGE_BLOCK_TYPES,
   RESERVED_PAGE_SEGMENTS,
   isPageAddress,
+  legalPageAt,
+  legalPagesAmong,
   pageAt,
   pageLinkIds,
   pageRecordIds,
   validateSitePage,
   validateSitePages,
 } from "./site-pages.js";
-export type { PageBlock, PageBlockType, SitePage, SitePages } from "./site-pages.js";
+export type {
+  LegalPage,
+  LegalPageKind,
+  PageBlock,
+  PageBlockType,
+  SitePage,
+  SitePages,
+} from "./site-pages.js";
 export {
   STARTER_THEMES,
   DEFAULT_STARTER_THEME_KEY,
@@ -1012,3 +1022,35 @@ export {
   starterTheme,
   starterThemeFile,
 } from "./starter-themes.js";
+export {
+  EMPTY_HEADER_FOOTER,
+  HEADER_FOOTER_PARTS,
+  MAX_HEADER_FOOTER_BLOCKS,
+  headerFooterLinks,
+  MAX_NOTICE_TEXT,
+  noticeInstant,
+  noticeRunning,
+  validateSiteHeaderFooter,
+} from "./site-header-footer.js";
+export type {
+  HeaderFooterBlock,
+  HeaderFooterPart,
+  SiteHeaderFooter,
+  SiteNotice,
+} from "./site-header-footer.js";
+export { checkDesignAccessibility } from "./site-accessibility.js";
+export type {
+  AccessibilityFinding,
+  AccessibilitySeverity,
+  DesignForAccessibility,
+} from "./site-accessibility.js";
+export {
+  applicableFieldDisplay,
+  EMPTY_FIELD_DISPLAY,
+  fieldDisplayIssues,
+  hiddenFieldsFor,
+  MAX_FIELD_DISPLAY_TEMPLATES,
+  MAX_HIDDEN_FIELDS,
+  validateSiteFieldDisplay,
+} from "./site-field-display.js";
+export type { SiteFieldDisplay } from "./site-field-display.js";

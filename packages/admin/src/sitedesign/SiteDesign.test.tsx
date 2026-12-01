@@ -104,8 +104,14 @@ describe("who sees Design", () => {
     expect(within(sidebar).queryByRole("link", { name: "Design" })).toBeNull();
   });
 
-  it("has the six tabs, and says plainly which aren't built yet", async () => {
-    server({ [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }] });
+  it("has the six tabs", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        { headerFooter: { header: { blocks: [] }, footer: { blocks: [] } }, version: 0 },
+      ],
+    });
     const { router } = renderAt(DESIGN);
     const tabs = await screen.findByRole("navigation", { name: "Design" });
     expect(
@@ -124,7 +130,7 @@ describe("who sees Design", () => {
       expect(router.state.location.pathname).toBe(`${DESIGN}/themes`);
     });
     await userEvent.click(within(tabs).getByRole("link", { name: "Headers and Footers" }));
-    expect(await screen.findByText(/isn't built yet/)).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Headers and Footers" })).toBeTruthy();
   });
 });
 
@@ -240,6 +246,75 @@ describe("publishing", () => {
     await user.click(screen.getByRole("button", { name: "Throw them away" }));
     expect(await screen.findByText(/Your changes were thrown away/)).toBeTruthy();
     expect(sent.some((s) => s.method === "DELETE")).toBe(true);
+  });
+
+  it("shows the accessibility check's warnings and publishes anyway only when asked (T-083)", async () => {
+    let draft: unknown = DRAFT({});
+    const warning = {
+      path: ["confirm", "link_text_vague", "menus/main/0"],
+      code: "needs_confirmation",
+      message: 'Main menu, link 1 ("Click here"): the label doesn\'t say where the link goes.',
+    };
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: draft } }],
+      [`POST /api/sites/${SITE_1}/design/publish`]: (s) => {
+        const body = s.body as { confirm?: unknown };
+        if (body.confirm === undefined) {
+          return [409, { error: "confirmation_required", issues: [warning] }];
+        }
+        draft = null;
+        return [200, { published: ["menus"] }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/themes`);
+    await user.click(await screen.findByRole("button", { name: "Publish changes" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("the label doesn't say where the link goes");
+    expect(alert.textContent).toContain("Check them before you publish");
+    // Going back publishes nothing.
+    await user.click(screen.getByRole("button", { name: "Go back and fix them" }));
+    expect(screen.queryByRole("button", { name: "Publish anyway" })).toBeNull();
+    expect(sent.filter((s) => s.method === "POST")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Publish changes" }));
+    await user.click(await screen.findByRole("button", { name: "Publish anyway" }));
+    expect(
+      await screen.findByText(/Published. The public site shows your changes now./),
+    ).toBeTruthy();
+    const posts = sent.filter((s) => s.method === "POST");
+    expect(posts.map((p) => p.body)).toEqual([
+      {},
+      {},
+      { confirm: [{ code: "link_text_vague", key: "menus/main/0" }] },
+    ]);
+  });
+
+  it("lists serious problems as things to fix, with no way to publish past them (T-083)", async () => {
+    const draft: unknown = DRAFT({});
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: draft } }],
+      [`POST /api/sites/${SITE_1}/design/publish`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["pages", 0, "blocks", 1, "description"],
+              code: "image_description_unhelpful",
+              message: 'Page "About", block 2: the image\'s text description is a file name.',
+            },
+          ],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`${DESIGN}/themes`);
+    await user.click(await screen.findByRole("button", { name: "Publish changes" }));
+    expect(await screen.findByText(/text description is a file name/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Publish anyway" })).toBeNull();
+    expect(sent.filter((s) => s.method === "POST")).toHaveLength(1);
   });
 });
 
@@ -822,5 +897,359 @@ describe("pages (T-084d2)", () => {
     await userEvent.click(await screen.findByRole("option", { name: "One of the site's pages" }));
     await userEvent.click(within(link).getByRole("button", { name: /The page/ }));
     expect(await screen.findByRole("option", { name: "About <i>us</i> (/about)" })).toBeTruthy();
+  });
+});
+
+describe("headers and footers (T-084f1)", () => {
+  it("edits the header and footer as blocks and saves them as a draft", async () => {
+    let draft: unknown = null;
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [] }, version: 0 }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        {
+          headerFooter: {
+            header: { blocks: [{ type: "text", paragraphs: ["Since <1909>"] }] },
+            footer: { blocks: [] },
+          },
+          version: 2,
+        },
+      ],
+      [`GET /api/sites/${SITE_1}/design`]: () => [
+        200,
+        { draft: { theme: null, headerFooter: draft } },
+      ],
+      [`PUT /api/sites/${SITE_1}/design/header-footer`]: (put) => {
+        draft = {
+          headerFooter: put.body,
+          version: 1,
+          basedOn: 2,
+          changedAt: "2026-11-30T10:00:00.000Z",
+        };
+        return [200, { headerFooter: draft }];
+      },
+    });
+    renderAt(`${DESIGN}/headers-footers`);
+    const text = await screen.findByRole("group", { name: "Header block 1: Text" });
+    expect(within(text).getByRole<HTMLTextAreaElement>("textbox", { name: /Text/ }).value).toBe(
+      "Since <1909>",
+    );
+    await userEvent.click(screen.getByRole("button", { name: /A new footer block/ }));
+    // No images in a header or footer.
+    expect(screen.queryByRole("option", { name: "A record's image" })).toBeNull();
+    await userEvent.click(await screen.findByRole("option", { name: "Heading" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add to the footer" }));
+    await userEvent.type(
+      within(screen.getByRole("group", { name: "Footer block 1: Heading" })).getByRole("textbox", {
+        name: /Heading/,
+      }),
+      "Visit us",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+    expect(
+      await screen.findByText("Header and footer saved in the draft. Publish to show them."),
+    ).toBeTruthy();
+    const put = sent.find((x) => x.method === "PUT");
+    expect(put?.headers["if-none-match"]).toBe("*");
+    expect(put?.body).toEqual({
+      header: { blocks: [{ type: "text", paragraphs: ["Since <1909>"] }] },
+      footer: { blocks: [{ type: "heading", level: 2, text: "Visit us" }] },
+    });
+    expect(await screen.findByText(/Not published yet: the header and footer/)).toBeTruthy();
+  });
+});
+
+describe("the dated notice (T-088b)", () => {
+  function noticeServer(notice: unknown, put: (s: Sent) => Reply) {
+    return server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [] }, version: 0 }],
+      [`GET /api/sites/${SITE_1}/header-footer`]: [
+        200,
+        {
+          headerFooter: { header: { blocks: [] }, footer: { blocks: [] }, notice },
+          version: 1,
+        },
+      ],
+      [`PUT /api/sites/${SITE_1}/design/header-footer`]: put,
+    });
+  }
+  const local = (instant: string) => {
+    const d = new Date(instant);
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${String(d.getFullYear())}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  const saved = (put: Sent): Reply => [
+    200,
+    {
+      headerFooter: {
+        headerFooter: put.body,
+        version: 1,
+        basedOn: 1,
+        changedAt: "2026-11-30T10:00:00.000Z",
+      },
+    },
+  ];
+
+  it("shows the live notice in local time, and saves a change as UTC instants", async () => {
+    const live = {
+      text: "Closed early",
+      startsAt: "2026-12-24T06:00:00.000Z",
+      endsAt: "2026-12-25T06:00:00.000Z",
+    };
+    const sent = noticeServer(live, saved);
+    renderAt(`${DESIGN}/headers-footers`);
+    const text = await screen.findByRole<HTMLInputElement>("textbox", { name: "Notice text" });
+    expect(text.value).toBe("Closed early");
+    const starts = screen.getByLabelText<HTMLInputElement>("Starts");
+    expect(starts.value).toBe(local(live.startsAt));
+    expect(starts.type).toBe("datetime-local");
+    expect(screen.getByLabelText<HTMLInputElement>("Ends").value).toBe(local(live.endsAt));
+    await userEvent.clear(text);
+    await userEvent.type(text, "Closed <all> day");
+    await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+    expect(
+      await screen.findByText("Header and footer saved in the draft. Publish to show them."),
+    ).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      header: { blocks: [] },
+      footer: { blocks: [] },
+      notice: { ...live, text: "Closed <all> day" },
+    });
+  });
+
+  it("sends no notice when all three are emptied, and shows the server's reasons by the notice", async () => {
+    let calls = 0;
+    const sent = noticeServer(
+      { text: "Closed", startsAt: "2026-12-24T06:00:00.000Z", endsAt: "2026-12-25T06:00:00.000Z" },
+      (put) => {
+        calls += 1;
+        if (calls === 1) {
+          return [
+            422,
+            {
+              error: "invalid",
+              issues: [
+                {
+                  path: ["headerFooter", "notice", "endsAt"],
+                  code: "ends_before_start",
+                  message: "A notice ends after it starts.",
+                },
+              ],
+            },
+          ];
+        }
+        return saved(put);
+      },
+    );
+    renderAt(`${DESIGN}/headers-footers`);
+    await screen.findByRole("textbox", { name: "Notice text" });
+    await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+    expect((await screen.findAllByText("A notice ends after it starts.")).length).toBeGreaterThan(
+      0,
+    );
+    await userEvent.clear(screen.getByRole("textbox", { name: "Notice text" }));
+    await userEvent.clear(screen.getByLabelText("Starts"));
+    await userEvent.clear(screen.getByLabelText("Ends"));
+    await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
+    expect(
+      await screen.findByText("Header and footer saved in the draft. Publish to show them."),
+    ).toBeTruthy();
+    expect(sent.filter((x) => x.method === "PUT").at(-1)?.body).toEqual({
+      header: { blocks: [] },
+      footer: { blocks: [] },
+    });
+  });
+});
+
+describe("starter themes (T-081c)", () => {
+  it("are offered to system managers only, and installed with one click", async () => {
+    let installed = false;
+    const routes = {
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }] as Reply,
+      "GET /api/themes/starters": () =>
+        [
+          200,
+          {
+            starters: installed
+              ? []
+              : [{ key: "plain-access", name: "Plain <Access>", description: "The floor." }],
+          },
+        ] as Reply,
+      "POST /api/themes/starters/plain-access": () => {
+        installed = true;
+        return [201, { theme: { key: "plain-access" }, revision: 1, warnings: [] }] as Reply;
+      },
+    };
+    server(routes);
+    renderAt(`${DESIGN}/themes`);
+    await screen.findByRole("button", { name: "Use Reading Room" });
+    expect(screen.queryByRole("heading", { name: "Starter themes" })).toBeNull();
+    cleanup();
+    const sent = fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/themes": [200, { themes: THEMES }],
+      [`GET /api/sites/${SITE_1}/logo`]: [404, { error: "not_found" }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      ...routes,
+    });
+    renderAt(`${DESIGN}/themes`);
+    expect(await screen.findByRole("heading", { name: "Starter themes" })).toBeTruthy();
+    expect(screen.getByText("Plain <Access>")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Install Plain <Access>" }));
+    expect(
+      await screen.findByText("Plain <Access> is installed. Sites can choose it now."),
+    ).toBeTruthy();
+    expect(
+      sent.some((x) => x.method === "POST" && x.path === "/api/themes/starters/plain-access"),
+    ).toBe(true);
+  });
+});
+
+describe("the edit bar (T-087a)", () => {
+  const ABOUT = {
+    id: "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+    title: "About",
+    address: "/about",
+    blocks: [],
+  };
+  const PASS = "https://archive.example.org/site/editor?pass=abc_-1&to=%2F";
+
+  function fakeTab() {
+    const tab = { opener: {} as unknown, location: { href: "" }, close: vi.fn() };
+    const open = vi.fn(() => tab);
+    vi.stubGlobal("open", open);
+    return { tab, open };
+  }
+
+  it("opens the site in a new tab from a pass, with no way back to the admin", async () => {
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`POST /api/sites/${SITE_1}/editor-pass`]: [200, { url: PASS }],
+    });
+    const { tab, open } = fakeTab();
+    renderAt(`${DESIGN}/themes`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "View the site with the edit bar" }),
+    );
+    await waitFor(() => {
+      expect(tab.location.href).toBe(PASS);
+    });
+    expect(open).toHaveBeenCalledWith("", "_blank");
+    expect(tab.opener).toBeNull();
+    const post = sent.find((x) => x.method === "POST");
+    expect(post?.body).toEqual({});
+    expect(post?.headers["x-oculus-csrf"]).toBeDefined();
+  });
+
+  it("says so when the site has no public address, and closes the tab", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`POST /api/sites/${SITE_1}/editor-pass`]: [409, { error: "no_public_host" }],
+    });
+    const { tab } = fakeTab();
+    renderAt(`${DESIGN}/themes`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "View the site with the edit bar" }),
+    );
+    expect(
+      await screen.findByText(/has no public address yet, so it can't be opened/),
+    ).toBeTruthy();
+    expect(tab.close).toHaveBeenCalled();
+    expect(tab.location.href).toBe("");
+  });
+
+  it("never sends the tab to a link that isn't the server's pass link", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`POST /api/sites/${SITE_1}/editor-pass`]: [200, { url: "javascript:alert(1)" }],
+    });
+    const { tab } = fakeTab();
+    renderAt(`${DESIGN}/themes`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "View the site with the edit bar" }),
+    );
+    expect(await screen.findByText("Something went wrong. Try again.")).toBeTruthy();
+    expect(tab.close).toHaveBeenCalled();
+    expect(tab.location.href).toBe("");
+  });
+
+  it("isn't offered to someone who can't change the design", async () => {
+    server({ [`GET /api/sites/${SITE_1}/theme`]: [404, { error: "not_found" }] });
+    renderAt(`${DESIGN}/themes`);
+    expect(await screen.findByText(/Only this site's managers/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "View the site with the edit bar" })).toBeNull();
+  });
+
+  it("opens the page named by the bar's Edit page in the Pages tab", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT] }, version: 1 }],
+    });
+    renderAt(`${DESIGN}/pages?page=${ABOUT.id}`);
+    const about = await screen.findByRole("group", { name: "Page: About" });
+    expect(within(about).getByRole("button", { name: "Edit" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Title/ }).value).toBe("About");
+    cleanup();
+    // A page that isn't there: none opened.
+    renderAt(`${DESIGN}/pages?page=1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d`);
+    await screen.findByRole("group", { name: "Page: About" });
+    expect(screen.queryByRole("textbox", { name: /Title/ })).toBeNull();
+  });
+});
+
+describe("legal pages in the Pages tab (T-088d)", () => {
+  const PRIVACY = {
+    id: "7b3c5d2e-4c6e-4f80-9bac-1d2e3f4a5b6c",
+    title: "Our privacy notice",
+    address: "/privacy",
+    blocks: [],
+  };
+
+  it("shows the three fixed places and adds a missing one at its address", async () => {
+    let put: Sent | undefined;
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [PRIVACY] }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (sent) => {
+        put = sent;
+        return [
+          200,
+          {
+            pages: { pages: sent.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00Z" },
+          },
+        ];
+      },
+    });
+    vi.stubGlobal("crypto", { randomUUID: () => "8c4d6e3f-5d7f-4a91-8cbd-2e3f4a5b6c7d" });
+    renderAt(`${DESIGN}/pages`);
+    const legal = await screen.findByRole("region", { name: "Legal pages" });
+    expect(within(legal).getByText('The page "Our privacy notice"')).toBeTruthy();
+    expect(within(legal).queryByRole("button", { name: "Add the privacy notice" })).toBeNull();
+    expect(within(legal).getByRole("button", { name: "Add the terms of use" })).toBeTruthy();
+    await userEvent.click(
+      within(legal).getByRole("button", { name: "Add the accessibility statement" }),
+    );
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Address/ }).value).toBe(
+      "/accessibility",
+    );
+    expect(
+      within(legal).queryByRole("button", { name: "Add the accessibility statement" }),
+    ).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await screen.findByText("Pages saved in the draft. Publish to show them.");
+    expect(put?.body).toEqual({
+      pages: [
+        PRIVACY,
+        {
+          id: "8c4d6e3f-5d7f-4a91-8cbd-2e3f4a5b6c7d",
+          title: "Accessibility statement",
+          address: "/accessibility",
+          blocks: [],
+        },
+      ],
+    });
   });
 });

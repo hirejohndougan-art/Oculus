@@ -4,6 +4,7 @@
 // is labelled and accessible; the return path can never leave the host.
 // Every name is invented.
 import { describe, expect, it } from "vitest";
+import { FONT_FILE_NAMES } from "./public-fonts.js";
 import type { PublicSiteLook } from "@oculus/db";
 import { isPageReply } from "./pages.js";
 import {
@@ -137,6 +138,12 @@ describe("the stylesheet's form rules", () => {
     expect(css).toContain(`input[aria-invalid=true]{border-color:${look.colors.highlight}`);
     expect(css).toContain(`button{font:inherit;font-weight:600;color:${look.colors.onAccent}`);
     expect(css).toContain(`.error{color:${look.colors.highlight}`);
-    expect(css).not.toMatch(/url\(|@import/);
+    // Nothing is loaded from anywhere else: no @import, and every url() is
+    // one of the bundled fonts on this host (T-081b), by its exact name.
+    expect(css).not.toMatch(/@import/);
+    for (const [, target] of css.matchAll(/url\(([^)]*)\)/g)) {
+      const file = /^"\/site\/fonts\/([^"/]+)"$/.exec(target ?? "")?.[1];
+      expect([target, FONT_FILE_NAMES.includes(file ?? "")]).toEqual([target, true]);
+    }
   });
 });

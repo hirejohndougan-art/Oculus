@@ -816,4 +816,32 @@ export {
 export type { StoredSiteMenus } from "./site-menus.js";
 export { SITE_PAGE_TABLE_PRIVILEGES, readSitePages, writeSitePages } from "./site-pages.js";
 export type { StoredSitePages } from "./site-pages.js";
+export {
+  SITE_HEADER_FOOTER_TABLE_PRIVILEGES,
+  readSiteHeaderFooter,
+  writeSiteHeaderFooter,
+} from "./site-header-footers.js";
+export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
 export { readPublicSitePage, type PublicSitePage } from "./public-look.js";
+export {
+  SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
+  readSiteFieldDisplay,
+  writeSiteFieldDisplay,
+} from "./site-field-displays.js";
+export type { StoredSiteFieldDisplay } from "./site-field-displays.js";
+export {
+  SITE_MEDIA_MAX_BYTES,
+  SITE_MEDIA_MAX_PER_SITE,
+  SITE_MEDIA_MAX_SIDE,
+  SITE_MEDIA_TABLE_PRIVILEGES,
+  SITE_MEDIA_TYPES,
+  countSiteMedia,
+  deleteSiteMedia,
+  insertSiteMedia,
+  insertSiteMediaEvent,
+  isSiteMediaDescription,
+  listSiteMedia,
+  readSiteMedia,
+  updateSiteMediaDescription,
+} from "./site-media.js";
+export type { SiteMedia } from "./site-media.js";

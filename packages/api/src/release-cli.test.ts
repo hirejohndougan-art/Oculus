@@ -45,6 +45,8 @@ beforeEach(async () => {
   await put("packages/api/src/secret-notes.ts", "// source isn't shipped");
   await put("packages/admin/dist/index.html", "<!doctype html>");
   await put("packages/db/migrations/0001_start.sql", "-- start");
+  await put("packages/api/fonts/inter-latin-400-normal.woff2", "wOF2");
+  await put("packages/api/fonts/FONTS.json", "{}");
   await put(
     "node_modules/pg/package.json",
     pkg({ "pg-types": "1" }, { optionalDependencies: { "pg-native": "1" } }),
@@ -79,7 +81,7 @@ describe("what goes in a package", () => {
     ]);
   });
 
-  it("holds the built packages, copies for node_modules, migrations and the admin, nothing else", async () => {
+  it("holds the built packages, copies for node_modules, migrations, the public fonts and the admin, nothing else", async () => {
     const names = (await collectRelease(repo, "1.0.0", "2026-11-24T00:00:00Z")).map((f) => f.name);
     expect(names).toEqual(
       expect.arrayContaining([
@@ -88,6 +90,8 @@ describe("what goes in a package", () => {
         "packages/api/dist/index.js",
         "packages/db/migrations/0001_start.sql",
         "node_modules/@oculus/db/migrations/0001_start.sql",
+        "packages/api/fonts/inter-latin-400-normal.woff2",
+        "packages/api/fonts/FONTS.json",
         "node_modules/@oculus/core/dist/index.js",
         "packages/admin/dist/index.html",
         "node_modules/fastify/fastify.js",

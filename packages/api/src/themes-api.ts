@@ -23,14 +23,23 @@
  *   pair and the ratio); ones close to the line are saved and listed in
  *   `warnings`.
  *
+ * - `GET /api/themes/starters`: the starter themes (T-081c) not installed
+ *   yet, for those who may list themes. `POST /api/themes/starters/:key`
+ *   `{}`: installs one, as `POST /api/themes` installs a file (system
+ *   managers with a recent sign-in; the same checks).
  * - `GET /api/sites/:id/design`: the site's design drafts (T-084b, D-149):
  *   `{ draft: { theme } }`, `theme` null without a draft.
  * - `PUT /api/sites/:id/design/theme` `{ themeKey, adjustments }` (with
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves the theme settings as a draft, checked as the live ones are.
- * - `POST /api/sites/:id/design/publish` `{}`: publishes every draft
- *   (`409`-style refusals: `published_changed` when the live settings
- *   changed since the draft started, `nothing_to_publish`).
+ * - `POST /api/sites/:id/design/publish` `{}` or `{ confirm }`: publishes
+ *   every draft (`409`-style refusals: `published_changed` when the live
+ *   settings changed since the draft started, `nothing_to_publish`). The
+ *   accessibility check (T-083, D-162) runs first on the whole design as it
+ *   would be live: serious findings are `422 invalid` with their own codes;
+ *   warnings are `409 confirmation_required`, one `needs_confirmation`
+ *   issue each with path `["confirm", code, key]`, until `confirm` lists
+ *   exactly those `{ code, key }` pairs.
  * - `DELETE /api/sites/:id/design/draft`: throws the drafts away.
  * - `GET /api/sites/:id/menus`: the site's live menus (T-084c, D-159),
  *   `{ menus: { main, footer }, version }` (version 0 before any).
@@ -43,13 +52,26 @@
  * - `PUT /api/sites/:id/design/pages` `{ pages }` (with `If-None-Match: *`
  *   for a new draft, else `If-Match: "v<draft version>"`): saves all the
  *   site's pages as a draft, checked whole by core.
+ * - `GET /api/sites/:id/header-footer`: the site's live header and footer
+ *   (T-084f1, D-161), `{ headerFooter: { header, footer }, version }`.
+ * - `PUT /api/sites/:id/design/header-footer` `{ header, footer, notice? }` (with
+ *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
+ *   saves them as a draft, checked whole by core.
+ *
+ * - `POST /api/sites/:id/editor-pass` `{ path? }` (T-087a, D-166): for
+ *   those who may change the site's design (as its drafts; anyone else
+ *   gets `404`), a single-use link `{ url }` that opens the site's public
+ *   host with the edit bar, at `path` (a plain path on the site, `/` when
+ *   not given). `409 no_public_host` when no public host shows the site.
  *
  * A theme is data only (D-132): nothing in a request or a reply here is
  * ever run, fetched or written into a page as markup.
  */
-import { issue } from "@oculus/core";
+import { issue, STARTER_THEMES, starterTheme } from "@oculus/core";
 import type { RecordService } from "@oculus/service";
+import { landingPath, type EditorPasses } from "./editor-bar.js";
 import { Refusal } from "./errors.js";
+import type { PublicSiteHost } from "./public-sites.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import {
@@ -64,7 +86,15 @@ import {
   type Handler,
 } from "./staff-api.js";
 
+/** What the editor pass route needs (T-087a, D-166). */
+export interface EditorPassOptions {
+  readonly passes: EditorPasses;
+  /** The public hosts; a site's first one is where its pass leads. */
+  readonly sites: readonly PublicSiteHost[];
+}
+
 interface Shared {
+  readonly editor?: EditorPassOptions;
   readonly service: RecordService;
   readonly log: (record: ApiLogRecord) => void;
   readonly signedIn: (
@@ -75,7 +105,7 @@ interface Shared {
 }
 
 export function themeApiRoutes(shared: Shared): OculusRoute[] {
-  const { service, log, signedIn } = shared;
+  const { service, log, signedIn, editor } = shared;
 
   return [
     {
@@ -84,6 +114,35 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.listThemes(context);
         return result.ok ? { themes: result.value } : refused(result, reply, log);
+      }),
+    },
+    // The starter themes (T-081c): the ones not installed yet, and installing one.
+    {
+      method: "GET",
+      path: "/api/themes/starters",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listThemes(context);
+        if (!result.ok) return refused(result, reply, log);
+        const installed = new Set(result.value.map((t) => t.theme.key));
+        return { starters: STARTER_THEMES.filter((t) => !installed.has(t.key)) };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/themes/starters/:key",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        const theme = starterTheme(request.params.key ?? "");
+        if (theme === undefined) throw new Refusal(404, "not_found");
+        recentSignIn(session);
+        // The same check and permission as any theme file (D-132, D-135).
+        const result = await service.installTheme(context, theme, { expectedRevision: 0 });
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        reply.header("etag", `"v${String(result.value.revision)}"`);
+        return result.value;
       }),
     },
     {
@@ -200,6 +259,28 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return { theme: result.value };
       }),
     },
+    // The edit bar's way in (T-087a, D-166).
+    {
+      method: "POST",
+      path: "/api/sites/:id/editor-pass",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["path"], reply);
+        if (extra) return extra;
+        const siteId = request.params.id ?? "";
+        // Those who may change the site's design, as for its drafts.
+        const result = await service.readSiteDesignDraft(context, siteId);
+        if (!result.ok) return refused(result, reply, log);
+        const landing = body.path === undefined ? "/" : landingPath(body.path);
+        if (landing === undefined) throw new Refusal(400, "invalid_path");
+        const host = editor?.sites.find((s) => s.siteId === siteId);
+        if (editor === undefined || host === undefined) throw new Refusal(409, "no_public_host");
+        const pass = editor.passes.issuePass(siteId);
+        return {
+          url: `${host.origin}/site/editor?pass=${pass}&to=${encodeURIComponent(landing)}`,
+        };
+      }),
+    },
     {
       method: "GET",
       path: "/api/sites/:id/menus",
@@ -251,13 +332,45 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       }),
     },
     {
+      method: "GET",
+      path: "/api/sites/:id/header-footer",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readSiteHeaderFooter(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/design/header-footer",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["header", "footer", "notice"], reply);
+        if (extra) return extra;
+        const result = await service.saveSiteHeaderFooterDraft(
+          context,
+          request.params.id ?? "",
+          body,
+          { expectedVersion: precondition === "new" ? 0 : Number(precondition.tag) },
+        );
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return { headerFooter: result.value };
+      }),
+    },
+    {
       method: "POST",
       path: "/api/sites/:id/design/publish",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, [], reply);
+        const extra = onlyKeys(body, ["confirm"], reply);
         if (extra) return extra;
-        const result = await service.publishSiteDesign(context, request.params.id ?? "");
+        const result = await service.publishSiteDesign(
+          context,
+          request.params.id ?? "",
+          body.confirm === undefined ? {} : { confirm: body.confirm },
+        );
         if (!result.ok) return refused(result, reply, log);
         return result.value;
       }),
