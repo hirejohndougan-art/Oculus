@@ -2,6 +2,22 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 23:25 CT — O2 — S-112 Held file changes: what S-082 left
+- Result: built, not reviewed (RISKY: review first). Branch autopilot/S-112 (d86877b5).
+- What changed: held file changes and their decisions in the audit trail; holds closed when their asset is deleted (migration 0251, state `closed`); `GET /api/file-holds` paged; Remove for an editor on someone else's waiting upload; a test of a held file on a receiving site; the review queue counts files added after a record was sent for review (item 6's decision).
+- Decisions: D-200 (D-181 points to it). Item 7 is Q-20 (John).
+- Review: n/a (Stage 2b); own security check of the diff: scope of the new trail lines, the trigger, the unlocked list, attack tests included.
+- Gate: PASS on the branch (6813 tests, floor 6800) after one fix: npm audit failed on main's cross-spawn 7.0.6 (critical, GHSA-ghv9-86vm-4v8m, eslint's, dev only); the branch carries the bump to 7.1.2, which main needs too (the trains: whichever branch merges first brings it).
+- Next: S-088b (O2).
+
+## 2026-12-01 ~00:40 CT — S5 — S-090, T-076b1, T-076b2
+- Result: built, not reviewed (all three RISKY: review first). S-090: branch autopilot/S-090 (e6b798b6, main merged in). T-076b1: autopilot/T-076b1 (dc1bfc34). T-076b2: autopilot/T-076b2 (9584ecea, includes T-076b1; both wait for T-076a, which is in train-MT1-6/7). T-076b split into b1 to b5; b2b and S-129 left `[ ]`; b5 closed (nothing to build after John's S-125 A).
+- What changed: S-090: the paper deed form prints a fixed "Accepted for the organization" block when the organization's signature sits in a staff-only section (nothing else of that section); the PDF is tagged (structure tree, artifacts, `/Lang`, title shown); Noto Sans (OFL) is bundled for Greek, Cyrillic, Vietnamese and Latin Extended, chosen only when the form needs it; `blankDeedPdf` now also returns `unprintable` and `font` (S-123 files the route's warning). T-076b1: loans are read whole only by people who may edit every record they name, others get them restricted (no lender or borrower, valuation, insurance, terms, note, authoriser), a check's loan and a fit warning's check never name a loan the reader can't see (the test found `fitToday.check` leaking it), ISO 4217 currencies, `kept` and `renewed` phases. T-076b2: the loan book, a loan, overdue, unexplained moves and the "never sent/received" mark.
+- Decisions: D-143 amended (S-090), D-196 (T-076b1). John's questions (S-124 to S-126) were answered 22:50 CT as built.
+- Review: n/a (Stage 2b: the later review takes these first). Subagent reviews were not run (unattended; the gate's tests include new ones for each point).
+- Gate: S-090: the full run failed only in stored-content-kinds.test.ts (main's S-077 test, fixed on main by 6b9fdab6 after my base); with main merged in that test, deed-pdf's 40, typecheck, Prettier, licenses and build pass. `npm audit` now fails on main too: cross-spawn 7.x (critical, GHSA-ghv9-86vm-4v8m), unrelated to these branches. T-076b2's full gate was started again after merging main; result is in its claim line if it finished. The Alfa end-to-end pass over the loan screens is S-129.
+- Next: the trains merge S-090 now; T-076b1 and b2 after T-076a; then T-076b2b, S-123 (after T-069d), S-129.
+
 ## 2026-11-30 22:43 CT — MT2 (merge train) — train-MT2-5: T-085a, T-085b, T-085c, T-086a, T-086c, T-086b1, T-086b2, T-088f1, T-088f2, T-088g
 - Result: merged, not reviewed (Stage 2b): collection blocks, theme blocks and the map, global blocks and popups
 - What changed: merged from autopilot/T-085a, T-085b, T-085c, T-086a, T-086c, T-086b1, T-086b2, T-088f, T-088f2 and T-088g. Migrations renumbered: 0108 to 0236, 0115 to 0237, 0116 to 0238.
