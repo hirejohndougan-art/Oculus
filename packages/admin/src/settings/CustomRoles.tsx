@@ -53,10 +53,16 @@ export const ROLE_PERMISSIONS = [
   "donors.view",
   "donors.edit",
   "site.settings",
+  "site.people",
 ] as const;
 
 /** Adding these needs a confirmation (core's `SENSITIVE_PERMISSIONS`). */
-export const SENSITIVE = new Set<string>(["records.publish", "donors.view", "donors.edit"]);
+export const SENSITIVE = new Set<string>([
+  "records.publish",
+  "donors.view",
+  "donors.edit",
+  "site.people",
+]);
 
 /** Built-in roles a deleted role's holders may be moved to (never site manager). */
 const MOVE_TO_BUILT_IN = ["cataloger", "reviewer", "read_only", "scanner", "donor_relations"];
@@ -441,8 +447,9 @@ function RoleForm(props: {
           </div>
           <p className={records.meta}>
             Adding, editing, deleting, publishing and seeing old versions also need “See records”,
-            and editing donor details needs “See donor details”. A role can't manage people or
-            change system settings.
+            and editing donor details needs “See donor details”. A role that manages the site's
+            people may give only roles that manage no one and hold nothing its holder lacks, on
+            whole sites (S-067). A role can't change system settings.
           </p>
         </fieldset>
         <div aria-live="polite">
