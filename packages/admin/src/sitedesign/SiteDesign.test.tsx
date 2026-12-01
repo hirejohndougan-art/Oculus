@@ -2537,11 +2537,34 @@ describe("the designed themes, all offered (T-110c)", () => {
     const fills = [...(card?.querySelectorAll("rect") ?? [])].map((r) => r.getAttribute("fill"));
     expect(fills).toEqual(["#f7f4ec", "#ffffff", "#e6c15a", "#1b2a4a"]);
     expect(container.innerHTML).not.toContain("evil.example");
+    // The live region is there before its message, so it is announced.
+    const live = container.querySelector('[aria-live="polite"]');
+    expect(live?.textContent).toBe("");
     await userEvent.click(screen.getByRole("button", { name: "Install all 2 themes" }));
     expect(
       await screen.findByText("2 themes are installed. Sites can choose them now."),
     ).toBeTruthy();
     expect(sent.some((x) => x.method === "POST" && x.path === "/api/themes/starters")).toBe(true);
+  });
+
+  it("reads the list again after Install all is refused, as some may be installed", async () => {
+    const sent = fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/themes": [200, { themes: THEMES }],
+      [`GET /api/sites/${SITE_1}/logo`]: [404, { error: "not_found" }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      "GET /api/themes/starters": [200, { starters: STARTERS }],
+      "POST /api/themes/starters": [500, { error: "internal" }],
+    });
+    renderAt(`${DESIGN}/themes`);
+    await userEvent.click(await screen.findByRole("button", { name: "Install all 2 themes" }));
+    await waitFor(() => {
+      expect(
+        sent.filter((x) => x.method === "GET" && x.path === "/api/themes/starters").length,
+      ).toBeGreaterThanOrEqual(2);
+    });
   });
 });
 

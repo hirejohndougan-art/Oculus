@@ -170,12 +170,12 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       method: "POST",
       path: "/api/themes/starters",
       handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        // Who and how recently first, before the body or anything else is read.
+        recentSignIn(session);
+        if (!session.systemAdmin) throw new Refusal(403, "not_permitted");
         const body = objectBody(request);
         const extra = onlyKeys(body, [], reply);
         if (extra) return extra;
-        // Who and how recently first, before anything is read or installed.
-        recentSignIn(session);
-        if (!session.systemAdmin) throw new Refusal(403, "not_permitted");
         const listed = await service.listThemes(context);
         if (!listed.ok) return refused(listed, reply, log);
         const already = new Set(listed.value.map((t) => t.theme.key));

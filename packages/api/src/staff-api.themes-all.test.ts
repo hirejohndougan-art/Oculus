@@ -36,7 +36,6 @@ beforeAll(async () => {
   await make("staleRoot", w.root, w.a);
   await make("manager", w.manager, w.a);
   await make("cataloger", w.cataloger, w.a);
-  await make("stranger", w.stranger, w.b);
   await staleReauth(w.db, sessions.staleRoot ?? "", 3600);
 }, 120_000);
 
@@ -113,6 +112,8 @@ describe("the designed themes on the Themes tab (T-110c)", () => {
     const before = await installedKeys();
     for (const as of ["manager", "cataloger"]) {
       expect((await call("POST", "/api/themes/starters", { as, body: {} })).status).toBe(403);
+      // The role before the body: a stray key tells them nothing either.
+      expect((await call("POST", "/api/themes/starters", { as, body: { x: 1 } })).status).toBe(403);
     }
     const stale = await call("POST", "/api/themes/starters", { as: "staleRoot", body: {} });
     expect([stale.status, stale.json]).toEqual([403, { error: "reauthentication_required" }]);
@@ -134,7 +135,16 @@ describe("the designed themes on the Themes tab (T-110c)", () => {
     const installed = all.json.installed as string[];
     expect(installed).not.toContain("plain-access");
     expect(new Set(await installedKeys())).toEqual(new Set(STARTER_THEMES.map((t) => t.key)));
-    // Each one installed once, as revision 1, through installTheme.
+    // Each one installed once, as revision 1, through installTheme: by the
+    // system manager who clicked, and in the change log as theirs.
+    const by = await w.db.rows<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM public.themes WHERE installed_by = ${w.root}::uuid`,
+    );
+    expect(by[0]?.n).toBe(STARTER_THEMES.length);
+    const logged = await w.db.rows<{ key: string }>(sql`
+      SELECT subject_key AS key FROM public.definition_events
+      WHERE subject = 'theme' AND actor = ${"user:" + w.root}`);
+    expect(new Set(logged.map((r) => r.key))).toEqual(new Set(STARTER_THEMES.map((t) => t.key)));
     const revisions = await w.db.rows<{ key: string; revision: number }>(
       sql`SELECT key, revision FROM public.themes WHERE revision <> 1`,
     );

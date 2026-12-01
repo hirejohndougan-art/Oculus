@@ -53,12 +53,13 @@ export function StarterThemes() {
       await reauth.run(async () => {
         const reply = await api<{ installed?: string[] }>(path, { body: {} });
         setDone(message(reply.installed?.length ?? 1));
-        await queries.invalidateQueries({ queryKey: ["themes"] });
       });
     } catch (caught) {
       setError(caught);
     } finally {
       setBusy(false);
+      // Also after a refusal: "Install all" may have installed some first.
+      await queries.invalidateQueries({ queryKey: ["themes"] });
     }
   }
 
@@ -124,11 +125,8 @@ export function StarterThemes() {
       </ul>
       {reauth.form}
       <Problems error={error} />
-      {done === undefined ? null : (
-        <div aria-live="polite">
-          <Note tone="green">{done}</Note>
-        </div>
-      )}
+      {/* Always in the page, so the message is announced when it appears. */}
+      <div aria-live="polite">{done === undefined ? null : <Note tone="green">{done}</Note>}</div>
     </section>
   );
 }
