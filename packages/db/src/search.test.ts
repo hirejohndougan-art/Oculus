@@ -22,7 +22,7 @@ import {
   insertTemplateVersion,
   updateRecord,
 } from "./catalog.js";
-import { insertIdentifierType, saveRecordIdentifiers } from "./identifiers.js";
+import { insertIdentifierType } from "./identifiers.js";
 import { migrate } from "./migrate.js";
 import { restoreVersion } from "./record-restore.js";
 import {
@@ -34,7 +34,12 @@ import {
   type SearchResults,
 } from "./search.js";
 import { sql } from "./sql.js";
-import { freshDatabase, writeRecordDirectly, type TestDatabase } from "./test-database.fixtures.js";
+import {
+  freshDatabase,
+  writeRecordDirectly,
+  type TestDatabase,
+  saveIdentifiersDirectly,
+} from "./test-database.fixtures.js";
 
 // ---------------------------------------------------------------------------
 // One migrated database for the file, set up lazily inside each test.
@@ -140,7 +145,7 @@ async function numbers(
 ): Promise<void> {
   ok(
     await tx((q) =>
-      saveRecordIdentifiers(q, {
+      saveIdentifiersDirectly(q, {
         recordId,
         organizationId: org,
         current: current.map((value, i) => ({ type: "object_number", value, primary: i === 0 })),

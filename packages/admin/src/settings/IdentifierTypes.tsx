@@ -546,8 +546,10 @@ function TypeForm(props: {
             ))}
             {asked !== undefined && asked.publishedRecords > 0 ? (
               <li>
-                This change shows numbers at once on {asked.publishedRecords} published{" "}
-                {asked.publishedRecords === 1 ? "record" : "records"}.
+                {/* Asked for any change to a public type, a new name included (its label shows too). */}
+                This change shows at once on {asked.publishedRecords} published{" "}
+                {asked.publishedRecords === 1 ? "record" : "records"} that{" "}
+                {asked.publishedRecords === 1 ? "carries a number" : "carry numbers"} of this type.
               </li>
             ) : null}
             {asked !== undefined && asked.dropped.length > 0 ? (

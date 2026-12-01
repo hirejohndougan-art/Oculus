@@ -3,6 +3,8 @@
 // places a link is built from data (http/https web addresses and record IDs).
 import { describe, expect, it } from "vitest";
 import {
+  differenceLabel,
+  draftDifferences,
   draftOf,
   formValueOf,
   issueTarget,
@@ -200,5 +202,79 @@ describe("links built from data", () => {
     expect(valueText(["a", { value: "b" }])).toBe("a; b");
     expect(valueText("<img src=x onerror=alert(1)>")).toBe("<img src=x onerror=alert(1)>");
     expect(valueText(undefined)).toBe("");
+  });
+});
+
+describe("what a proposed draft would change (S-098a)", () => {
+  const now: StoredRecord = {
+    id: "11111111-1111-4111-8111-111111111111",
+    organizationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    siteId: "site-1",
+    kind: "object",
+    title: "An invented lantern",
+    templateKey: "t-object",
+    createdAt: "2026-11-24T10:00:00.000Z",
+    updatedAt: "2026-11-24T11:00:00.000Z",
+    fields: { note: "Tin.", maker: { label: "Invented maker", uri: "https://example.org/m" } },
+  };
+
+  it("names added, removed and changed fields and properties, sorted, and nothing that stays", () => {
+    const draft = {
+      // A draft carries no id, organization or clock, and may leave the kind out.
+      siteId: "site-1",
+      title: "An invented brass lantern",
+      templateKey: "t-object",
+      // The same value with its properties in another order is no change.
+      fields: { maker: { uri: "https://example.org/m", label: "Invented maker" }, place: "Dock" },
+    };
+    expect(draftDifferences(now, draft)).toEqual([
+      { name: "fields.note", change: "removed", before: "Tin." },
+      { name: "fields.place", change: "added", after: "Dock" },
+      {
+        name: "title",
+        change: "changed",
+        before: "An invented lantern",
+        after: "An invented brass lantern",
+      },
+    ]);
+  });
+
+  it("finds a change inside a list or a structured value", () => {
+    const listed = { ...now, fields: { tags: ["a", "b"], maker: { label: "A" } } };
+    const draft = { ...listed, fields: { tags: ["b", "a"], maker: { label: "A", uri: "u" } } };
+    expect(draftDifferences(listed, draft)?.map((d) => [d.name, d.change])).toEqual([
+      ["fields.maker", "changed"],
+      ["fields.tags", "changed"],
+    ]);
+  });
+
+  it("says nothing changes for the record itself, and can't compare what isn't a record", () => {
+    expect(draftDifferences(now, now)).toEqual([]);
+    expect(draftDifferences(now, { ...now, kind: undefined, parentId: null })).toEqual([]);
+    for (const not of [undefined, null, "text", 3, ["a"]]) {
+      expect(draftDifferences(now, not)).toBeUndefined();
+    }
+    // A draft without fields removes them all rather than failing.
+    expect(draftDifferences(now, { title: now.title })?.map((d) => d.name)).toEqual([
+      "fields.maker",
+      "fields.note",
+      "siteId",
+      "templateKey",
+    ]);
+  });
+
+  it("labels a difference by the template's label, a property's name, or the key", () => {
+    const template: FieldTemplate = {
+      key: "t",
+      label: "T",
+      appliesTo: ["object"],
+      fields: [field("note", "text", { label: "Note" })],
+    };
+    expect(differenceLabel("fields.note", template)).toBe("Note");
+    expect(differenceLabel("fields.other", template)).toBe("other");
+    expect(differenceLabel("fields.note", undefined)).toBe("note");
+    expect(differenceLabel("parentId", template)).toBe("Filed under");
+    expect(differenceLabel("identifiers.accession", template)).toBe("ID numbers (accession)");
+    expect(differenceLabel("unknownProperty", template)).toBe("unknownProperty");
   });
 });

@@ -10,6 +10,7 @@ import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import type { SiteChoice } from "../types";
 import { KIND_LABELS, recordPath, whenText } from "./model";
+import { FileHoldQueue } from "./FileHoldQueue";
 import { ProposalQueue } from "./ProposalQueue";
 import { useReviewQueue } from "./queries";
 import styles from "./Records.module.css";
@@ -117,6 +118,7 @@ export function ReviewQueue(props: {
         </nav>
       ) : null}
       <ProposalQueue siteId={props.siteId} />
+      <FileHoldQueue siteId={props.siteId} />
     </>
   );
 }

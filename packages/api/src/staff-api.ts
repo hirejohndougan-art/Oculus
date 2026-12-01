@@ -105,7 +105,16 @@
  * `POST /api/proposals/:changeId/approve`, `/reject` (`{ "reason" }`
  * optional; the publish permission) and `/withdraw` (the proposer) decide.
  * A save the step holds is `409 review_required`; a second waiting change
- * `409 already_pending`; a change already decided `409 not_pending`.
+ * `409 already_pending`; a change already decided `409 not_pending`; an
+ * approval of a change whose proposer may no longer edit the record
+ * `409 proposer_not_permitted` (S-086a).
+ * Files behind the step (S-082, D-181): a file attached to a published
+ * asset while the step is on answers `"held": true` and isn't public until
+ * approved; `DELETE` of a public file of such an asset answers `202` with
+ * `{ "removed": false, "hold": … }` and the file stays until approved.
+ * `GET /api/file-holds` lists the waiting ones; `POST
+ * /api/file-holds/:holdId/approve`, `/reject` (the publish permission) and
+ * `/withdraw` (whoever asked) decide, with no body.
  * `GET`/`PUT /api/organization/approval-step` read and turn on or off the
  * approval step (`{ "required": true }`; system managers, recent sign-in;
  * T-035a): while it is on, only a record ready for review is published.
@@ -155,6 +164,7 @@ import {
   issue,
   type Issue,
   type RecordId,
+  grantPermissions,
 } from "@oculus/core";
 import {
   MAX_EAD_IMPORT_BYTES,
@@ -175,7 +185,8 @@ import {
 } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
-import { fileReply, type FileReply } from "./file-replies.js";
+import { untilAborted } from "./abortable.js";
+import { SessionEndedError, fileReply, type FileReply } from "./file-replies.js";
 import {
   MIN_DOWNLOAD_BYTES,
   MIN_DOWNLOAD_WINDOW_MS,
@@ -211,6 +222,8 @@ export interface ApiLogRecord {
     | "mail_dev"
     // The two-step alert notices (alert-notices.ts): people notified, as `code`.
     | "alert_notices"
+    // The hourly cleanup (cleanup-runner.ts, S-063): rows deleted or alerts written, as `code`.
+    | "cleanup"
     // Software updates (T-060): the step in `operation`, a version in `code`.
     | "update_event"
     // OAI-PMH left a record out of a list as too slow to read (S-043b): its ID as `code`.
@@ -644,6 +657,12 @@ export function refused(
         (i.code === "unknown_accession" && onPath(i, "accessionId")) ||
         // Another organization's proposed change and a missing one alike (T-035b2).
         (i.code === "unknown_change" && onPath(i, "changeId")) ||
+        // Contact details not there, or for an agent out of the person's
+        // sites: alike (T-073a).
+        (i.code === "unknown_contact" && onPath(i, "agentId")) ||
+        // A held file change of another organization, of an asset out of
+        // sight, or a missing one alike (S-082).
+        ((i.code === "unknown_hold" || i.code === "unknown_file") && onPath(i, "holdId")) ||
         (i.code === "unknown_share" && onPath(i, "shareId")) ||
         // An EAD import that isn't there or isn't the person's to read (T-059c3).
         (i.code === "unknown_import" && onPath(i, "importId")) ||
@@ -654,7 +673,9 @@ export function refused(
         (i.code === "unknown_media" && onPath(i, "mediaId")) ||
         // A share offered to a site that doesn't exist (or to its own home
         // site): the same 404 as any other unknown site (S-050).
-        (i.code === "unknown_site" && onPath(i, "targetSiteId")),
+        (i.code === "unknown_site" && onPath(i, "targetSiteId")) ||
+        // A custom role that isn't the organization's (T-041a).
+        (i.code === "unknown_role" && onPath(i, "key")),
     )
   ) {
     throw new Refusal(404, "not_found");
@@ -680,7 +701,12 @@ export function refused(
   // sound but the record's or the proposal's state doesn't allow it, each
   // with its own `error` so a screen can offer the next step (propose
   // instead of save; read the waiting change).
-  for (const code of ["review_required", "already_pending", "not_pending"]) {
+  for (const code of [
+    "review_required",
+    "already_pending",
+    "not_pending",
+    "proposer_not_permitted",
+  ]) {
     if (codes.has(code)) {
       reply.status(409);
       return { error: code, issues };
@@ -697,7 +723,10 @@ export function refused(
   if (
     codes.has("needs_confirmation") ||
     codes.has("publishes_records") ||
-    codes.has("drops_published_records")
+    codes.has("drops_published_records") ||
+    // A custom role people hold (T-041a): who first, then their number.
+    codes.has("affects_people") ||
+    codes.has("role_in_use")
   ) {
     reply.status(409);
     return { error: "confirmation_required", issues };
@@ -833,8 +862,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
    * long download or upload doesn't hit the idle limit. Once the session is
    * no longer a usable full session (signed out, ended by a manager, the
    * account disabled, the membership removed, past its absolute end, from
-   * this process or another), every transfer of it is stopped. A database
-   * that can't answer for a moment stops nothing.
+   * this process or another), every transfer of it is stopped. Switching
+   * organization is one of those ends, on purpose (D-186): the old
+   * organization's transfers stop with its session. A database that can't
+   * answer for a moment stops nothing.
    */
   interface Watch {
     readonly stops: Set<() => void>;
@@ -889,7 +920,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     return () => {
       const stream = wrapped();
       const unwatch = watchSession(session, () => {
-        stream.destroy(new Error("the session ended"));
+        stream.destroy(new SessionEndedError());
       });
       stream.once("close", unwatch);
       return stream;
@@ -1084,7 +1115,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     const parts: Uint8Array[] = [];
     let size = 0;
     try {
-      for await (const chunk of upload.chunks()) {
+      // The wait for bytes ends with the session too (S-094b).
+      for await (const chunk of untilAborted(upload.chunks(), sessionEnded.signal)) {
         if (sessionEnded.signal.aborted) throw new Refusal(401, "unauthenticated");
         size += chunk.byteLength;
         if (size > MAX_EAD_IMPORT_BYTES) throw new Refusal(413, "payload_too_large");
@@ -1206,7 +1238,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
         let received: Awaited<ReturnType<typeof files.receive>>;
         try {
-          received = await files.receive(context.organizationId, upload.chunks(), {
+          // The bytes' wait is ended too (S-094b): a client that has
+          // stopped sending would otherwise hold the socket and the partial
+          // file until the upload's own time limits.
+          const chunks = untilAborted(upload.chunks(), sessionEnded.signal);
+          received = await files.receive(context.organizationId, chunks, {
             signal: AbortSignal.any([request.signal, sessionEnded.signal]),
             usedBytes: check.value.usedBytes,
             maxBytes: cap,
@@ -1245,7 +1281,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           return refused(result, reply, log);
         }
         reply.status(result.value.created ? 201 : 200);
-        return { file: result.value.file, created: result.value.created };
+        return {
+          file: result.value.file,
+          created: result.value.created,
+          // Waiting for approval before the public sites show it (S-082).
+          held: result.value.held,
+        };
       }),
     },
     {
@@ -1267,9 +1308,39 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           // A file the asset doesn't have: the same reply as a missing record.
           throw new Refusal(404, "not_found");
         }
-        return answer(result, reply, (value) => value);
+        return answer(result, reply, (value) => {
+          // Not removed: the removal waits for approval (S-082, D-181).
+          if (!value.removed) reply.status(202);
+          return value;
+        });
       }),
     },
+    {
+      // Held file changes (S-082, D-181): the waiting ones on assets the
+      // person may edit or publish, oldest first.
+      method: "GET",
+      path: "/api/file-holds",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listFileHolds(context);
+        return answer(result, reply, (value) => ({ holds: value }));
+      }),
+    },
+    ...(["approve", "reject", "withdraw"] as const).map((move): OculusRoute => ({
+      // approve and reject: the publish permission; withdraw: whoever asked.
+      method: "POST",
+      path: `/api/file-holds/:holdId/${move}`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const id = request.params.holdId ?? "";
+        const result =
+          move === "approve"
+            ? await service.approveFileHold(context, id)
+            : move === "reject"
+              ? await service.rejectFileHold(context, id)
+              : await service.withdrawFileHold(context, id);
+        return answer(result, reply, (value) => value);
+      }),
+    })),
     {
       // Download one file (M-003, D-097): whatever it is, an attachment
       // sent as application/octet-stream (fileReply), named by RFC 6266.
@@ -1316,6 +1387,135 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           fileName: "thumbnail.jpg",
           disposition: "inline",
         });
+      }),
+    },
+    {
+      // The organization's accessions (T-073a, T-018c): donors.view, only
+      // those connected to the person's sites (S-059a), 100 a page, newest
+      // first; `?before=<accession ID>` for the next page.
+      method: "GET",
+      path: "/api/accessions",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const before = queryText(request, "before");
+        const result = await service.listAccessions(
+          context,
+          before === undefined ? undefined : { before },
+        );
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // Log an accession (T-073a): donors.edit. `nowHeld` names the
+      // published records the save holds back from public view (D-114), so
+      // the screen can offer to withdraw them.
+      method: "POST",
+      path: "/api/accessions",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["accession"], reply);
+        if (extra) return extra;
+        const result = await service.createAccession(context, body.accession);
+        return answer(result, reply, (value) => {
+          reply
+            .status(201)
+            .header("etag", `"v${String(value.version)}"`)
+            .header("location", `/api/accessions/${value.accession.id}`);
+          return value;
+        });
+      }),
+    },
+    {
+      // One accession (T-073a): donors.view; another organization's, one
+      // out of the person's sites and a missing one alike.
+      method: "GET",
+      path: "/api/accessions/:id",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readAccession(context, request.params.id ?? "");
+        return answer(result, reply, (value) => {
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // Change an accession (T-073a): donors.edit, `If-Match` the version
+      // read; the whole accession is sent again.
+      method: "PUT",
+      path: "/api/accessions/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["accession"], reply);
+        if (extra) return extra;
+        const result = await service.updateAccession(
+          context,
+          request.params.id ?? "",
+          body.accession,
+          { expectedVersion },
+        );
+        return answer(result, reply, (value) => {
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // The donors (T-073c1): donors.view; the source agents of the
+      // accessions connected to the person's sites and the agents whose
+      // contact details they may read (S-059a), latest gift first.
+      method: "GET",
+      path: "/api/donors",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listDonors(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
+      // A donor's contact details (T-073a): donors.view, for an agent
+      // connected to the person's sites; none saved and out of sight alike.
+      method: "GET",
+      path: "/api/donors/:agentId/contact",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readDonorContact(context, request.params.agentId ?? "");
+        return answer(result, reply, (value) => {
+          reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // Save a donor's contact details (T-073a): donors.edit;
+      // `If-None-Match: *` for the first save, `If-Match` after.
+      method: "PUT",
+      path: "/api/donors/:agentId/contact",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const tag = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["contact"], reply);
+        if (extra) return extra;
+        const result = await service.saveDonorContact(
+          context,
+          request.params.agentId ?? "",
+          body.contact,
+          { expectedVersion: tag === "new" ? 0 : Number(tag.tag) },
+        );
+        return answer(result, reply, (value) => {
+          reply.status(tag === "new" ? 201 : 200).header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // Remove a donor's contact details (T-073a): donors.edit, `If-Match`.
+      method: "DELETE",
+      path: "/api/donors/:agentId/contact",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const result = await service.deleteDonorContact(context, request.params.agentId ?? "", {
+          expectedVersion,
+        });
+        return answer(result, reply, (value) => value);
       }),
     },
     {
@@ -1415,7 +1615,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
         let received: Awaited<ReturnType<typeof files.receive>>;
         try {
-          received = await files.receive(context.organizationId, upload.chunks(), {
+          // The wait for bytes ends with the session too (S-094b).
+          const chunks = untilAborted(upload.chunks(), sessionEnded.signal);
+          received = await files.receive(context.organizationId, chunks, {
             signal: AbortSignal.any([request.signal, sessionEnded.signal]),
             usedBytes: check.value.usedBytes,
             maxBytes: check.value.maxFileBytes,
@@ -1667,6 +1869,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           files: value,
           maxFileBytes: service.fileUploadLimit() ?? null,
         }));
+      }),
+    },
+    {
+      // The accession's deed changes from the change log (T-066c): each
+      // status or signing-date change, who recorded it and when.
+      method: "GET",
+      path: "/api/accessions/:id/deed-history",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.deedHistory(context, request.params.id ?? "");
+        return answer(result, reply, (value) => ({ events: value }));
       }),
     },
     {
@@ -2287,6 +2499,93 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
       }),
     },
+    // Custom roles (T-041a, D-036, D-121): system managers only (the
+    // service refuses everyone else), with a recent sign-in for changes.
+    {
+      method: "GET",
+      path: "/api/custom-roles",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listCustomRoles(context);
+        return answer(result, reply, (views) => ({
+          roles: views.map((v) => ({ ...v.role, grants: v.grants })),
+        }));
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/custom-roles/history",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.customRoleHistory(context);
+        return answer(result, reply, (events) => ({ events }));
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/custom-roles/:key/holders",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.customRoleHolders(context, request.params.key ?? "");
+        return answer(result, reply, (holders) => ({ holders }));
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/custom-roles/:key",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["role", "confirm", "confirmHolders"], reply);
+        if (extra) return extra;
+        const role = body.role;
+        const key = request.params.key ?? "";
+        if (typeof role !== "object" || role === null || Array.isArray(role)) {
+          throw new Refusal(400, "bad_body");
+        }
+        const named = (role as Record<string, unknown>).key;
+        if (named !== undefined && named !== key) {
+          reply.status(422);
+          return {
+            error: "invalid",
+            issues: [issue(["role", "key"], "wrong_key", "The role's key is the path's.")],
+          };
+        }
+        recentSignIn(session);
+        const result = await service.saveCustomRole(
+          context,
+          { ...(role as Record<string, unknown>), key },
+          {
+            expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+            ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
+            ...(body.confirmHolders === undefined ? {} : { confirmHolders: body.confirmHolders }),
+          },
+        );
+        return answer(result, reply, (value) => {
+          if (precondition === "new") reply.status(201);
+          reply.header("etag", `"v${String(value.role.version)}"`);
+          return { role: { ...value.role, grants: value.grants } };
+        });
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/custom-roles/:key/delete",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const read = optionalBody(request, ["moveTo", "confirmHolders", "confirm"], reply);
+        if ("error" in read) return read;
+        recentSignIn(session);
+        const result = await service.deleteCustomRole(context, request.params.key ?? "", {
+          expectedVersion,
+          ...(read.body.moveTo === undefined ? {} : { moveTo: read.body.moveTo }),
+          ...(read.body.confirmHolders === undefined
+            ? {}
+            : { confirmHolders: read.body.confirmHolders }),
+          // The sensitive permissions the holders gain by the move (T-041a's
+          // review: the service asks for them, and the route refused the answer).
+          ...(read.body.confirm === undefined ? {} : { confirm: read.body.confirm }),
+        });
+        return answer(result, reply, (value) => value);
+      }),
+    },
     // System settings (T-048a, D-087): sites and the sign-in rules, for
     // system managers only (the service refuses everyone else). Making or
     // renaming a site and changing the rules also need a recent sign-in
@@ -2376,7 +2675,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           access.value.systemManager ||
           access.value.grants.some(
             (g) =>
-              g.role === "site_manager" &&
+              // By permission, never the role's name (D-072): a custom role
+              // holding site.settings counts (T-041a's review).
+              grantPermissions(g).includes("site.settings") &&
               g.scope === null &&
               (g.siteId === null || g.siteId === siteId),
           );

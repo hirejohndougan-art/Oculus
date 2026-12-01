@@ -93,7 +93,7 @@ import {
   compareRecords,
   droppedIdentifiers,
   holdsAnywhere,
-  ROLE_PERMISSIONS,
+  grantPermissions,
   identifierFieldIssues,
   isFieldKey,
   isOrganizationId,
@@ -164,6 +164,7 @@ import {
   sitePublicAccessOperations,
   type SitePublicAccessOperations,
 } from "./site-public-access.js";
+import { customRoleOperations, type CustomRoleOperations } from "./custom-roles.js";
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import {
@@ -186,6 +187,7 @@ import {
   lockArrangement,
   lockDefinition,
   linkedIds,
+  lockPeopleForRead,
   lockRecord,
   organizationSiteIds,
   publicValueSources,
@@ -222,6 +224,7 @@ import {
   saveRecordIdentifiers,
   updateRecord as updateStoredRecord,
   versionConflict,
+  isDatabaseTimeout,
   type Database,
   type Queryable,
   type RecordDeletion,
@@ -587,7 +590,8 @@ export interface RecordService
     SiteLogoOperations,
     SiteMediaOperations,
     LoanOperations,
-    EadImportOperations {
+    EadImportOperations,
+    CustomRoleOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -844,8 +848,7 @@ async function wholeSites(
 ): Promise<"all" | readonly string[]> {
   if (access.systemManager) return "all";
   const holding = access.grants.filter(
-    (g) =>
-      g.scope === null && (ROLE_PERMISSIONS[g.role] as readonly Permission[]).includes(permission),
+    (g) => g.scope === null && grantPermissions(g).includes(permission),
   );
   if (holding.some((g) => g.siteId === null)) return organizationSiteIds(tx, organizationId);
   return [...new Set(holding.map((g) => g.siteId as string))];
@@ -862,7 +865,7 @@ function scopedGrants(
 ): readonly { readonly siteId: SiteId | null; readonly unit: RecordId }[] {
   if (access.systemManager) return [];
   return access.grants.flatMap((g) =>
-    g.scope !== null && (ROLE_PERMISSIONS[g.role] as readonly Permission[]).includes(permission)
+    g.scope !== null && grantPermissions(g).includes(permission)
       ? [{ siteId: g.siteId, unit: g.scope }]
       : [],
   );
@@ -1256,11 +1259,28 @@ function sqlState(error: unknown): string | undefined {
   }
 }
 
+/** `isDatabaseTimeout`, never throwing (a hostile getter), so `cleanError` never throws. */
+function poolWaitRanOut(error: unknown): boolean {
+  try {
+    return isDatabaseTimeout(error);
+  } catch {
+    return false;
+  }
+}
+
+/** The database was busy (S-063): a lock or a connection wasn't free in time. */
+function busyRefusal(): ServiceRefusal {
+  return refusal([], "timeout", "The database was busy and nothing was done. Try again.");
+}
+
 /**
  * A thrown error as a clean refusal: fixed text by SQLSTATE class, never the
  * error's own message (which names tables, constraints and values).
  */
 function cleanError(error: unknown): ServiceRefusal {
+  // No free pooled connection within the staff pool's wait (S-063): busy,
+  // nothing was saved, try again.
+  if (sqlState(error) === undefined && poolWaitRanOut(error)) return busyRefusal();
   const state = sqlState(error);
   switch (state) {
     case RETRY:
@@ -1297,6 +1317,9 @@ function cleanError(error: unknown): ServiceRefusal {
       );
     case "57014":
       return refusal([], "timeout", "The change took too long and was stopped. Nothing was saved.");
+    // A lock wait past the staff pool's `lock_timeout` (S-063).
+    case "55P03":
+      return busyRefusal();
     default:
       return refusal([], "internal_error", "Something went wrong; nothing was saved.");
   }
@@ -2115,8 +2138,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     tx: Queryable,
     who: Who,
     mode: "write" | "read" = "write",
+    standing = false,
   ): Promise<ServiceResult<RecordAccess>> {
-    const access = await readAccess(tx, who.organizationId, who.actor);
+    const access = await readAccess(tx, who.organizationId, who.actor, { standing });
     if (!access.ok) return access;
     const checker = new RecordAccess(tx, who.organizationId, access.value, mode);
     // Before any record's place is read (D-065's lock order).
@@ -2517,6 +2541,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       : unknownChange();
   }
 
+  /** An approval refused because the proposer may no longer edit the record (S-086a). */
+  const proposerLostRights = (): ServiceRefusal =>
+    refusal(
+      [],
+      "proposer_not_permitted",
+      "The person who proposed this change may no longer edit this record, so it can't be approved. Reject it; if the change is right, propose it again yourself.",
+    );
+
   /** Who reads a proposed change: someone who may edit the record or publish it. */
   const proposalReaders = (kind: string): readonly Permission[] => [
     ...editPermissions(kind),
@@ -2818,13 +2850,38 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           const change = await readPendingChangeIn(tx, org, changeId, { lock: true });
           if (change === undefined) return unknownChange();
           const recordId = change.recordId as RecordId;
+          const user = actorUser(who.actor);
+          if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+          // Two people's rights are read below, the approver's and the
+          // proposer's (S-086a): both user rows first, in ID order, before
+          // the arrangement lock or any record row (D-065, D-072), so this
+          // can't deadlock with a role change naming the two.
+          await lockPeopleForRead(tx, [user, change.proposedBy]);
           // Approving changes what the public sees: the publish permission,
           // looked at first without a row lock (`mayDecide`).
           const early = await mayDecide(tx, who, recordId);
           if (early) return early;
           if (change.state !== "pending") return notPending();
-          const user = actorUser(who.actor);
-          if (user === undefined) return refusal([], "not_permitted", NOT_PERMITTED_MESSAGE);
+          // The proposer's rights as they are now: read here, before any
+          // record row is locked ("write", since the update below may take
+          // the arrangement lock exclusively), and asked about the record
+          // once the update holds its row. Standing rights: the approver's
+          // session has unlocked the record's site for the approver, not
+          // for the proposer.
+          const proposer: Who = {
+            organizationId: org,
+            actor: `user:${change.proposedBy}`,
+            siteId: null,
+            sessionId: null,
+          };
+          const proposerAccess = await accessFor(tx, proposer, "write", true);
+          if (!proposerAccess.ok) return proposerLostRights();
+          // Where the record is before the change (it may move it). Read
+          // without a lock: the update below succeeds only at the version
+          // proposed from, so a place read at that version is the place it
+          // leaves.
+          const from = await readRecordPlace(tx, org, recordId);
+          if (from === undefined) return unknownChange();
           const saved = await updateRecordIn(tx, who, recordId, change.request.draft, {
             ...change.request.options,
             expectedVersion: change.baseVersion,
@@ -2837,6 +2894,30 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           // rolls the update back).
           const denied = await publicChangeRefused(tx, who, recordId, "publish");
           if (denied) return denied;
+          // A proposal is only what its proposer could have saved, and still
+          // could: someone whose edit rights on this record ended since
+          // (a role taken away, the account disabled, the record moved out
+          // of their reach) doesn't change it through an approver who
+          // wasn't told. The approver can make the change as their own.
+          // Asked at the place the record left and the place it is now, as
+          // a move asks of whoever makes it (`moveIssues`).
+          if (from.version !== change.baseVersion) return retryRefusal();
+          const to = await readRecordPlace(tx, org, recordId);
+          if (to === undefined) return proposerLostRights();
+          for (const place of [from, to]) {
+            const refused = await proposerAccess.value.onRecord(
+              {
+                kind: place.kind,
+                id: recordId,
+                parentId: place.parentId,
+                represents: place.represents,
+                siteId: place.siteId,
+              },
+              [],
+              editPermissions(to.kind),
+            );
+            if (refused !== undefined) return proposerLostRights();
+          }
           if (
             !(await decidePendingChange(tx, org, change.id, {
               state: "approved",
@@ -3912,7 +3993,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             access.value.grants.some(
               (g) =>
                 (g.siteId === null || g.siteId === site) &&
-                (ROLE_PERMISSIONS[g.role] as readonly Permission[]).includes(permission),
+                grantPermissions(g).includes(permission),
             );
           const kinds =
             site === null && !access.value.systemManager
@@ -3948,16 +4029,19 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       options.thumbnailsEnabled,
       scanQueue,
       fileWarning,
+      // Deciding a held file change changes what the public sees (S-082).
+      (tx, who, recordId) => publicChangeRefused(tx, who, recordId, "publish"),
     ),
     // A site's logo (T-079c, D-138): a file of its own, through the same queue.
     ...siteLogoOperations(run, options.files, scanQueue, fileWarning),
     ...siteMediaOperations(run, options.files, scanQueue, fileWarning),
     ...shareOperations(db, run, outside),
-    ...accessionOperations(run),
+    ...accessionOperations(run, searchTimeoutMs),
     ...storageOperations(run),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
     ...loanOperations(run),
+    ...customRoleOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),
     publish: workflowAction("publish"),

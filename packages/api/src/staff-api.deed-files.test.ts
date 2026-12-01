@@ -359,7 +359,7 @@ describe("deed scans kept with the accession (T-066a)", () => {
       const rows = await w.db.rows<{ t: string; ok: boolean }>(sql`
         SELECT t, has_table_privilege(${role}, 'public.' || t, 'SELECT') AS ok
         FROM unnest(ARRAY['accession_files', 'accession_file_events', 'stored_contents',
-                          'stored_content_events']) AS t`);
+                          'stored_content_events', 'accession_deed_events']) AS t`);
       expect(rows.filter((r) => r.ok)).toEqual([]);
     } finally {
       await w.db.transaction(async (q) => {
@@ -370,6 +370,141 @@ describe("deed scans kept with the accession (T-066a)", () => {
         END $$`);
       });
     }
+  });
+});
+
+/** Saves a new version of an accession as `by`, as the service would (owner SQL). */
+async function resave(
+  id: string,
+  by: UserId,
+  change: (definition: Record<string, unknown>) => Record<string, unknown>,
+): Promise<void> {
+  const [row] = await w.db.rows<{ definition: Record<string, unknown>; version: number }>(
+    sql`SELECT definition, version FROM public.accessions WHERE id = ${id}::uuid`,
+  );
+  if (row === undefined) throw new Error("no accession");
+  await w.db.execute(sql`
+    UPDATE public.accessions
+    SET definition = ${JSON.stringify(change(row.definition))}::jsonb,
+        version = ${row.version + 1}::integer, updated_by = ${by}::uuid
+    WHERE id = ${id}::uuid`);
+}
+
+describe("a deed marked signed in the change log (T-066c)", () => {
+  it("records each status or signing-day change, who recorded it and when, and shows the signing on the panel", async () => {
+    const lamp = await makeObject(w, w.a, w.a1, "An invented second lamp");
+    const id = await accession(w.db, w.a, w.root, "2026.002", [lamp.id]);
+    await resave(id, w.root, (d) => {
+      const rest = { ...d };
+      delete rest.deedSignedOn;
+      return { ...rest, deedStatus: "sent" };
+    });
+    await resave(id, w.manager, (d) => ({
+      ...d,
+      deedStatus: "signed",
+      deedSignedOn: "2026-04-02",
+    }));
+    await resave(id, w.donor, (d) => ({ ...d, deedSignedOn: "2026-04-01" }));
+    // A save that changes nothing about the deed adds nothing.
+    await resave(id, w.donor, (d) => ({ ...d, materials: "Invented: one more box" }));
+
+    const history = await send(`/api/accessions/${id}/deed-history`, { as: "donor" });
+    expect(history.status).toBe(200);
+    const events = history.json.events as {
+      accessionVersion: number;
+      fromStatus: string | null;
+      toStatus: string;
+      signedOn: string | null;
+      recordedBy: string;
+    }[];
+    expect(events.map((e) => [e.accessionVersion, e.fromStatus, e.toStatus, e.signedOn])).toEqual([
+      [1, null, "signed", "2026-03-20"],
+      [2, "signed", "sent", null],
+      [3, "sent", "signed", "2026-04-02"],
+      [4, "signed", "signed", "2026-04-01"],
+    ]);
+    expect(events.map((e) => e.recordedBy)).toEqual([w.root, w.root, w.manager, w.donor]);
+
+    const panel = await send(`/api/records/${lamp.id}/deed-of-gift`, { as: "manager" });
+    expect(panel.status).toBe(200);
+    const signing = (panel.json.accession as { signing: Record<string, unknown> }).signing;
+    // Marked signed by the manager; the day as corrected since.
+    expect(signing.recordedBy).toBe(w.manager);
+    expect(signing.signedOn).toBe("2026-04-01");
+    expect(typeof signing.recordedByName).toBe("string");
+
+    // The signing day taken off again, still signed: no day shown, not the old one
+    // (Stage 2 review).
+    await resave(id, w.donor, (d) => {
+      const rest = { ...d };
+      delete rest.deedSignedOn;
+      return rest;
+    });
+    const undated = await send(`/api/records/${lamp.id}/deed-of-gift`, { as: "manager" });
+    const still = (undated.json.accession as { signing: Record<string, unknown> }).signing;
+    expect(still.signedOn).toBeNull();
+    expect(still.recordedBy).toBe(w.manager);
+    await resave(id, w.donor, (d) => ({ ...d, deedSignedOn: "2026-04-01" }));
+
+    // Past 200 changes, the panel and the history go by the newest ones (Stage 2 review).
+    for (let n = 0; n < 101; n += 1) {
+      await resave(id, w.donor, (d) => {
+        const rest = { ...d };
+        delete rest.deedSignedOn;
+        return { ...rest, deedStatus: "sent" };
+      });
+      await resave(id, w.root, (d) => ({
+        ...d,
+        deedStatus: "signed",
+        deedSignedOn: "2026-05-05",
+      }));
+    }
+    const busy = await send(`/api/records/${lamp.id}/deed-of-gift`, { as: "manager" });
+    const newest = (busy.json.accession as { signing: Record<string, unknown> }).signing;
+    expect(newest.signedOn).toBe("2026-05-05");
+    expect(newest.recordedBy).toBe(w.root);
+    const long = await send(`/api/accessions/${id}/deed-history`, { as: "donor" });
+    const kept = long.json.events as { accessionVersion: number; signedOn: string | null }[];
+    expect(kept).toHaveLength(200);
+    expect(kept.at(-1)?.signedOn).toBe("2026-05-05");
+    expect(kept.at(-1)?.accessionVersion).toBeGreaterThan(kept[0]?.accessionVersion ?? 0);
+
+    // Not signed any more: no signing on the panel.
+    await resave(id, w.donor, (d) => {
+      const rest = { ...d };
+      delete rest.deedSignedOn;
+      return { ...rest, deedStatus: "missing" };
+    });
+    const unsigned = await send(`/api/records/${lamp.id}/deed-of-gift`, { as: "manager" });
+    expect((unsigned.json.accession as { signing: unknown }).signing).toBeNull();
+  });
+
+  it("names who recorded a change only as the audit trail would (Stage 2 review)", async () => {
+    const stool = await makeObject(w, w.a, w.a1, "An invented stool");
+    const id = await accession(w.db, w.a, w.root, "2026.003", [stool.id]);
+    // Saved by someone who isn't a member of this organization (only owner SQL can; a person
+    // who has since left reads the same way), then by a member.
+    await resave(id, w.stranger, (d) => ({ ...d, deedStatus: "sent" }));
+    await resave(id, w.donor, (d) => ({ ...d, deedStatus: "signed", deedSignedOn: "2026-04-03" }));
+    const history = await send(`/api/accessions/${id}/deed-history`, { as: "donor" });
+    const events = history.json.events as { recordedBy: string; recordedByName: string | null }[];
+    expect(events.map((e) => e.recordedBy)).toEqual([w.root, w.stranger, w.donor]);
+    expect(typeof events[0]?.recordedByName).toBe("string");
+    expect(events[1]?.recordedByName).toBeNull();
+    expect(typeof events[2]?.recordedByName).toBe("string");
+  });
+
+  it("can't be changed or removed, and is read only by people who work with donors", async () => {
+    await expect(
+      w.db.execute(sql`UPDATE public.accession_deed_events SET to_status = 'signed'`),
+    ).rejects.toThrow();
+    await expect(w.db.execute(sql`DELETE FROM public.accession_deed_events`)).rejects.toThrow();
+    expect(
+      (await send(`/api/accessions/${ids.a ?? ""}/deed-history`, { as: "cataloger" })).status,
+    ).toBe(403);
+    expect(
+      (await send(`/api/accessions/${ids.b ?? ""}/deed-history`, { as: "donor" })).status,
+    ).toBe(404);
   });
 });
 
@@ -392,6 +527,7 @@ describe("deed scans scoped by site (S-059b, D-148; Q-13: A)", () => {
         (await send(`/api/accessions/${theirs}/files`, { as: who, method: "POST", body: pdf() }))
           .status,
       ).toBe(404);
+      expect((await send(`/api/accessions/${theirs}/deed-history`, { as: who })).status).toBe(404);
     }
     // Nor a scan's bytes, its view or its removal, even knowing its ID (Stage 2 review).
     const made = await send(`/api/accessions/${accessionB}/files`, {

@@ -38,6 +38,10 @@ import {
   SiteShared,
   SiteSharedItem,
 } from "./frame/SiteHome";
+import { AccessionList } from "./accessions/AccessionList";
+import { AccessionScreen } from "./accessions/AccessionForm";
+import { DeedScreen, Deeds } from "./accessions/Deeds";
+import { DonorScreen, Donors } from "./accessions/Donors";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { SiteDesign } from "./sitedesign/SiteDesign";
@@ -161,6 +165,14 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/settings", element: <SiteSettings /> },
           { path: "sites/:siteId/design", element: <SiteDesign /> },
           { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
+          // Accessions, deeds and donors, for Donor relations (T-073b).
+          { path: "accessions", element: <AccessionList /> },
+          { path: "accessions/new", element: <AccessionScreen isNew /> },
+          { path: "accessions/:accessionId", element: <AccessionScreen /> },
+          { path: "accessions/:accessionId/deed", element: <DeedScreen /> },
+          { path: "deeds", element: <Deeds /> },
+          { path: "donors", element: <Donors /> },
+          { path: "donors/:agentId", element: <DonorScreen /> },
           // People, roles and the audit trail (T-048).
           { path: "people", element: <PeopleList /> },
           { path: "people/invite", element: <Invite /> },
