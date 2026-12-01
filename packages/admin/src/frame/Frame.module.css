@@ -384,6 +384,11 @@
   margin: 0;
 }
 
+.updateTitle {
+  margin: 0;
+  font: 600 1rem / 1.4 var(--font-body);
+}
+
 .updateNotes {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

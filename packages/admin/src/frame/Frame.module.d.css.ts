@@ -44,6 +44,7 @@ declare const styles: {
   readonly updateActions: string;
   readonly updateNotes: string;
   readonly updateNotice: string;
+  readonly updateTitle: string;
   readonly wordmark: string;
 };
 export default styles;

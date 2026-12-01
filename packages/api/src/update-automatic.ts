@@ -316,6 +316,9 @@ export class AutomaticUpdates {
       if (now - Date.parse(last.at) < wait) return;
     }
     let status = await this.manager.status();
+    // A server not running from the updates folder can't install anything,
+    // so it doesn't download over and over to fail (T-106c's review).
+    if (!status.runningFromCurrent) return;
     // A person's upload, check, install or rollback goes first.
     if (status.job?.state === "running" || status.upload !== null) return;
     if (status.pending?.version !== version) {

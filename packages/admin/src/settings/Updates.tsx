@@ -619,7 +619,8 @@ function GitHubSection(props: {
         Updates from GitHub
       </h2>
       <p className={styles.muted}>
-        Oculus looks for newer releases of <code>{github.source}</code> about every{" "}
+        Oculus {github.runningVersion === null ? "" : `${github.runningVersion} `}looks for newer
+        releases of <code>{github.source}</code> about every{" "}
         {github.intervalHours === 1 ? "hour" : `${String(github.intervalHours)} hours`}, and offers
         one only when it is signed by a key this server trusts.{" "}
         {github.lastCheckedAt === null
@@ -754,6 +755,7 @@ function AutomaticSection(props: {
         <label htmlFor="automatic-start">From ({automatic.timeZone})</label>
         <select
           id="automatic-start"
+          aria-describedby="automatic-window-problem"
           value={start}
           onChange={(event: ChangeEvent<HTMLSelectElement>) => {
             setStart(Number(event.target.value));
@@ -770,6 +772,7 @@ function AutomaticSection(props: {
         <label htmlFor="automatic-end">Until</label>
         <select
           id="automatic-end"
+          aria-describedby="automatic-window-problem"
           value={end}
           onChange={(event: ChangeEvent<HTMLSelectElement>) => {
             setEnd(Number(event.target.value));
@@ -782,9 +785,11 @@ function AutomaticSection(props: {
           ))}
         </select>
       </div>
-      {start === end ? (
-        <Note tone="amber">The window must start and end at different hours.</Note>
-      ) : null}
+      <div aria-live="polite" id="automatic-window-problem">
+        {start === end ? (
+          <Note tone="amber">The window must start and end at different hours.</Note>
+        ) : null}
+      </div>
       <div className={styles.actions}>
         <Button
           variant="primary"

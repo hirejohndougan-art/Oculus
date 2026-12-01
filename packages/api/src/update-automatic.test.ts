@@ -230,34 +230,47 @@ describe("automatic updates", () => {
     expect(scripts).toEqual([]);
   });
 
+  it("do nothing on a server not running from the updates folder (review)", async () => {
+    github.releases = [signedRelease(key, "1.1.0")];
+    await checker.check();
+    const elsewhere = await runningRelease(join(scratch, "elsewhere"), "1.0.0");
+    m = new UpdateManager({ home, keys: key.trusted, runScript, runningRoot: elsewhere });
+    const a = automatic();
+    await on(a);
+    const seen = github.seen.length;
+    await a.tick();
+    expect(github.seen.length).toBe(seen);
+    expect((await m.status()).pending).toBeNull();
+    expect(await a.lastFor("1.1.0")).toBeNull();
+    expect(logged).toEqual([]);
+  });
+
   it("record a failed install, write it to the change log, and wait before trying again", async () => {
     github.releases = [signedRelease(key, "1.1.0")];
     await checker.check();
-    // A server not running from the updates folder: the install is refused before anything changes.
-    const elsewhere = await runningRelease(join(scratch, "elsewhere"), "1.0.0");
-    m = new UpdateManager({ home, keys: key.trusted, runScript, runningRoot: elsewhere });
-    checker = new UpdateChecker({
-      releases: new GitHubReleases({ owner: OWNER, repo: REPO, get: github.get }),
-      keys: key.trusted,
-      home,
-      runningRoot: join(home, "current"),
-      maxPackageBytes: m.maxPackageBytes,
-    });
+    // The waiting release's record vanishes as the install starts: it fails (`not_pending`).
     const a = automatic();
     await on(a);
+    const original = m.startInstall.bind(m);
+    m.startInstall = (version: unknown, by: string) => {
+      void rm(join(home, "releases", "1.1.0.verified.json"), { force: true });
+      original(version, by);
+    };
     await a.tick();
     expect(await a.lastFor("1.1.0")).toMatchObject({
       outcome: "failed",
       step: "install",
-      code: "not_running_from_updates_folder",
+      code: "not_pending",
     });
     expect(await readlink(join(home, "current"))).toBe(join("releases", "1.0.0"));
     expect(logged).toEqual([{ kind: "update_failed", version: "1.1.0", from: "1.0.0" }]);
+    m.startInstall = original;
     await a.tick();
     expect(logged).toHaveLength(1);
+    // A day later it is downloaded again and installed.
     now += RETRY_INSTALL_MS + 1;
     await a.tick();
-    expect(logged).toHaveLength(2);
+    expect(await readlink(join(home, "current"))).toBe(join("releases", "1.1.0"));
   });
 
   it("record a failed download and try again after an hour", async () => {

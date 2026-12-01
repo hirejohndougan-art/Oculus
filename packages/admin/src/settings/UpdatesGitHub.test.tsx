@@ -101,7 +101,7 @@ describe("the update notice", () => {
   it("shows a system manager the newer release, its notes as plain text", async () => {
     server(true);
     renderAt(`/sites/${SITE_1}`);
-    expect(await screen.findByText("Oculus 0.2.0 is available.")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Oculus 0.2.0 is available." })).toBeTruthy();
     expect(screen.getByText(HOSTILE)).toBeTruthy();
     expect(document.querySelector("img")).toBeNull();
     expect(document.querySelector("main script")).toBeNull();
@@ -135,7 +135,7 @@ describe("the update notice", () => {
     renderAt(`/sites/${SITE_1}`);
     await user.click(await screen.findByRole("button", { name: "Hide this notice" }));
     await waitFor(() => {
-      expect(screen.queryByText("Oculus 0.2.0 is available.")).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Oculus 0.2.0 is available." })).toBeNull();
     });
     expect(sent.find((s) => s.path === "/api/system/update/notice/dismiss")?.body).toEqual({
       version: "0.2.0",

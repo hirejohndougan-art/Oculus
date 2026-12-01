@@ -14,16 +14,17 @@ On your own computer (never on a server, never in this repository, never in a Gi
 ## Each release
 
 1. On `main`, with the gate passing, choose the version `X.Y.Z` (newer than the last one; servers never go to an older or equal version).
-2. Set `"version": "X.Y.Z"` in the root `package.json` and commit it ("Release X.Y.Z"). A copy run from the repository, such as the desktop version, uses this to know whether a newer release exists (D-209).
+2. Set `"version": "X.Y.Z"` in the root `package.json`, commit it ("Release X.Y.Z") and push it to `main`. A copy run from the repository, such as the desktop version, uses this to know whether a newer release exists (D-209); commits after it still say X.Y.Z until the next release.
 3. `npm ci && npm run build`, then:
-   `npm run release -- pack --key ~/oculus-keys/main.pem --version X.Y.Z --notes "What changed, in plain words."`
+   `npm run release -- pack --key ~/oculus-keys/main.pem --version X.Y.Z --notes "What changed, in plain words." --out ~/oculus-releases/oculus-X.Y.Z.zip`
+   (with `--out` outside the repository folder, so the files are never committed by mistake)
    This writes three files beside each other:
    - `oculus-X.Y.Z.zip`: the signed package
    - `oculus-X.Y.Z.update.json`: a copy of its manifest
    - `oculus-X.Y.Z.update.sig`: the manifest's signature
    The notes are shown to system managers exactly as written, as plain text (at most 4000 characters; HTML or Markdown is shown as typed, not formatted).
 4. Check it: `OCULUS_UPDATE_KEYS=<your public keys> npm run release -- verify oculus-X.Y.Z.zip`.
-5. On GitHub, **Releases → Draft a new release**: tag `vX.Y.Z` on that commit, a title, and attach **all three files** with those exact names. Publish it (not as a draft; tick "pre-release" only for a test release, which servers skip unless `OCULUS_UPDATE_PRERELEASES=on`). GitHub's own release text is never shown to anyone by Oculus; write what matters in `--notes`.
+5. On GitHub, **Releases → Draft a new release**: tag `vX.Y.Z` on the release commit you pushed, a title, and attach **all three files** with those exact names. Publish it (not as a draft; tick "pre-release" only for a test release, which servers skip unless `OCULUS_UPDATE_PRERELEASES=on`). GitHub's own release text is never shown to anyone by Oculus; write what matters in `--notes`.
 
 Within about a day (`OCULUS_UPDATE_CHECK_HOURS`, default 24) every server with your keys sees it: its system managers get a notice in the admin, and a server with automatic updates turned on installs it in its window if it doesn't change the database.
 
@@ -36,8 +37,8 @@ Within about a day (`OCULUS_UPDATE_CHECK_HOURS`, default 24) every server with y
 ## If something is wrong with a release
 
 - Don't delete or retag it to replace it: publish a newer version instead. Servers never install the same version twice, and one already installed stays.
-- A release you never want installed: delete it from GitHub before servers download it (they look about once a day), and publish a fixed newer version.
-- A stolen signing key: remove its public key from `OCULUS_UPDATE_KEYS` on every server at once (the backup key keeps working), make a new backup key, and publish the next release with the remaining key.
+- A release you never want installed: delete it from GitHub before servers download it (they look about once a day), and publish a fixed newer version. A server that already downloaded it can still install it: a signature can't be taken back, so the only real revocation is removing that key from `OCULUS_UPDATE_KEYS` (below).
+- A stolen signing key: remove its public key from `OCULUS_UPDATE_KEYS` on every server at once (the backup key keeps working), make a new backup key and add its public key to `OCULUS_UPDATE_KEYS` on every server, and publish the next release with the remaining key.
 
 ## Settings on a server
 

@@ -44,16 +44,23 @@ export function UpdateNotice() {
   async function hide(version: string) {
     try {
       await api("/api/system/update/notice/dismiss", { body: { version } });
+    } catch {
+      // Left as it is: the notice stays and can be hidden again.
     } finally {
       await queries.invalidateQueries({ queryKey: UPDATE_NOTICE_KEY });
+      // The button goes with the notice: keep the keyboard in the page (review).
+      document.getElementById("main")?.focus();
     }
   }
 
   const ready = n.downloaded || n.automatic?.outcome === "waiting_for_command";
   return (
     <section className={styles.updateNotice} aria-labelledby="update-notice-title">
-      <p id="update-notice-title">
-        <strong>Oculus {n.version} is available.</strong> Built {when(n.builtAt)}
+      <h2 id="update-notice-title" className={styles.updateTitle}>
+        Oculus {n.version} is available.
+      </h2>
+      <p>
+        Built {when(n.builtAt)}
         {n.publishedAt === null ? "" : `, published ${when(n.publishedAt)}`}. Only system managers
         see this.
       </p>
@@ -68,7 +75,7 @@ export function UpdateNotice() {
             : "It doesn't change the database, so it can be installed from the Updates tab."}
       </p>
       {n.automatic?.outcome === "failed" ? (
-        <p role="alert">
+        <p>
           An automatic update to this version failed
           {n.automatic.message === undefined || n.automatic.message === ""
             ? "."

@@ -368,6 +368,11 @@ export async function runReleaseCli(
           err("The version must be MAJOR.MINOR.PATCH, e.g. 0.1.0.");
           return 2;
         }
+        // Servers refuse longer notes (D-092), so they are refused here first (T-106c's review).
+        if ((named.get("notes") ?? "").length > 4000) {
+          err("The notes must be at most 4000 characters.");
+          return 2;
+        }
         const builtAt = new Date().toISOString();
         const files = await collectRelease(root, version, builtAt);
         const release = buildRelease(files, {
