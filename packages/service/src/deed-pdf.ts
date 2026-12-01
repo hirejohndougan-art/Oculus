@@ -6,7 +6,7 @@
  *
  * The template is checked again here (`validateDeedTemplate`), so a stored
  * row that no longer passes is refused, never drawn. Then, page by page
- * (US Letter, one-inch margins, Helvetica, never smaller than 11 pt):
+ * (US Letter, one-inch margins, never smaller than 11 pt):
  *
  * - The template's title, and each section's title. **Staff-only sections
  *   are left out**: they are filled in by staff and never shown to the
@@ -29,13 +29,17 @@
  *   answer says which ("Only if you chose … above").
  * - `pageBreak` starts a new page; every page is numbered "Page n of m".
  *
- * The standard Helvetica fonts encode Windows-1252 only, which covers
- * English and Spanish; any other character prints as "?" and is counted in
- * `replaced` (and listed once each in `unprintable`, S-123), so a caller
- * can say the printed form isn't faithful (fonts
- * for other scripts are for later, with a font file and its license,
- * D-073). Nothing the template says is run, fetched or embedded: the PDF
- * holds text and lines only, no links, forms, scripts or files.
+ * Fonts (S-090): the standard Helvetica when every character the donor's
+ * form shows is Windows-1252 (English and Spanish), otherwise the bundled
+ * Noto Sans (Latin, Latin Extended, Greek, Cyrillic, Vietnamese; OFL-1.1,
+ * D-073). The font is chosen only from what the donor's form prints, never
+ * from staff-only sections or merge values the form doesn't use. Any
+ * character no font has (and invisible control and format characters)
+ * prints as "?", is counted in `replaced` and listed once in
+ * `unprintable`, so a caller can say the printed form isn't faithful.
+ * The file is tagged (a structure tree in reading order, S-090). Nothing
+ * the template says is run, fetched or embedded: the PDF holds text and
+ * lines only, no links, forms, scripts or files.
  */
 import {
   DEED_MERGE_FIELDS,
@@ -45,7 +49,20 @@ import {
   type DeedTemplate,
   type Validated,
 } from "@oculus/core";
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { readFileSync } from "node:fs";
+import fontkit from "@pdf-lib/fontkit";
+import {
+  PDFDocument,
+  PDFName,
+  PDFOperator,
+  PDFOperatorNames as Ops,
+  StandardFonts,
+  rgb,
+  type PDFArray,
+  type PDFFont,
+  type PDFPage,
+  PDFRef,
+} from "pdf-lib";
 
 /** Values a caller knows for merge fields (a blank form knows the organization's). */
 export type DeedPdfValues = Readonly<Partial<Record<(typeof DEED_MERGE_FIELDS)[number], string>>>;
@@ -53,15 +70,16 @@ export type DeedPdfValues = Readonly<Partial<Record<(typeof DEED_MERGE_FIELDS)[n
 export interface DeedPdf {
   readonly pdf: Uint8Array;
   readonly pages: number;
-  /** Characters the standard fonts can't print, printed as "?" (every one counted). */
+  /** Characters no bundled font can print, printed as "?" (every one counted). */
   readonly replaced: number;
   /**
-   * Those characters, each once, in the order met, at most
-   * `MAX_UNPRINTABLE` (S-123; named as S-090 names it, D-143).
+   * Which characters were replaced: each one once, in the order they were
+   * met, at most `MAX_UNPRINTABLE` of them. A route that serves the PDF
+   * warns with this when `replaced` is above zero (S-090).
    */
   readonly unprintable: readonly string[];
-  /** The font the form is drawn with: the standard Helvetica (Windows-1252). */
-  readonly font: "standard";
+  /** The fonts the form is drawn with (S-090): the standard ones, or the bundled Noto Sans. */
+  readonly font: "standard" | "noto-sans";
 }
 
 /** How many different replaced characters `DeedPdf.unprintable` lists. */
@@ -117,7 +135,6 @@ const COLUMNS: Readonly<Record<string, string>> = {
 };
 
 /** The longest merge value drawn (an organization's name or address, not a document). */
-/** The longest merge value printed; a longer one is left as a blank to write on (see `filled`). */
 export const MAX_VALUE_LENGTH = 500;
 /** How much of an over-long word is measured at a time when it is cut to fit. */
 const CUT_WINDOW = 300;
@@ -129,7 +146,83 @@ const CP1252_EXTRA = new Set([
   0x0153, 0x017e, 0x0178,
 ]);
 
+/**
+ * What a form is drawn with (S-090). Either the standard Helvetica pair
+ * (Windows-1252: English and Spanish) or the bundled Noto Sans (SIL Open
+ * Font License, `packages/service/fonts`), one file per script subset, each
+ * character taken from the first subset that has it. A character none of
+ * them has prints as "?" and is counted.
+ */
+export interface Face {
+  /** The font that draws this code point, or undefined when none can. */
+  pick(code: number): PDFFont | undefined;
+}
+
 const GLYPH_WIDTHS = new WeakMap<PDFFont, Map<string, number>>();
+
+function glyphWidth(font: PDFFont, char: string): number {
+  let widths = GLYPH_WIDTHS.get(font);
+  if (!widths) {
+    widths = new Map();
+    GLYPH_WIDTHS.set(font, widths);
+  }
+  let width = widths.get(char);
+  if (width === undefined) {
+    width = font.widthOfTextAtSize(char, 1000);
+    widths.set(char, width);
+  }
+  return width;
+}
+
+function isCp1252(code: number): boolean {
+  return (code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) || CP1252_EXTRA.has(code);
+}
+
+/** The standard fonts: one font, Windows-1252 (also the signed form's, T-067e). */
+export function standardFace(font: PDFFont): Face {
+  return { pick: (code) => (isCp1252(code) ? font : undefined) };
+}
+
+/** The bundled Noto Sans subsets, in the order a character is looked for, one weight. */
+const NOTO_SUBSETS = ["latin", "latin-ext", "greek", "cyrillic", "vietnamese"] as const;
+const NOTO_FILES = new URL("../fonts/", import.meta.url);
+const NOTO_BYTES = new Map<string, Uint8Array>();
+
+function notoFile(subset: string, weight: 400 | 700): Uint8Array {
+  const name = `noto-sans-${subset}-${String(weight)}-normal.woff`;
+  let bytes = NOTO_BYTES.get(name);
+  if (bytes === undefined) {
+    bytes = new Uint8Array(readFileSync(new URL(name, NOTO_FILES)));
+    NOTO_BYTES.set(name, bytes);
+  }
+  return bytes;
+}
+
+/** Code points each Noto subset has a glyph for (read once from the font files). */
+const NOTO_COVERAGE = new Map<string, ReadonlySet<number>>();
+async function notoCoverage(subset: string): Promise<ReadonlySet<number>> {
+  let covered = NOTO_COVERAGE.get(subset);
+  if (covered === undefined) {
+    const probe = await PDFDocument.create();
+    probe.registerFontkit(fontkit);
+    const font = await probe.embedFont(notoFile(subset, 400), { subset: false });
+    covered = new Set(font.getCharacterSet());
+    NOTO_COVERAGE.set(subset, covered);
+  }
+  return covered;
+}
+
+/** Control and format characters, which no face draws (they print as "?"). */
+const INVISIBLE = /^[\p{Cc}\p{Cf}]$/u;
+
+/** Whether the bundled Noto Sans has a glyph for `code`, and in which subset. */
+async function notoSubsetFor(code: number): Promise<string | undefined> {
+  if (INVISIBLE.test(String.fromCodePoint(code))) return undefined;
+  for (const subset of NOTO_SUBSETS) {
+    if ((await notoCoverage(subset)).has(code)) return subset;
+  }
+  return undefined;
+}
 
 /**
  * How wide `text` is drawn at `size`: its characters' widths added up.
@@ -138,51 +231,130 @@ const GLYPH_WIDTHS = new WeakMap<PDFFont, Map<string, number>>();
  * kerning, so its figure is too small ("P." pairs by about a fifth) and a
  * line that "fits" by it can run past the margin.
  */
-function widthOf(font: PDFFont, text: string, size: number): number {
-  let widths = GLYPH_WIDTHS.get(font);
-  if (!widths) {
-    widths = new Map();
-    GLYPH_WIDTHS.set(font, widths);
-  }
+function widthOf(face: Face, text: string, size: number): number {
   let total = 0;
   for (const char of text) {
-    let width = widths.get(char);
-    if (width === undefined) {
-      width = font.widthOfTextAtSize(char, 1000);
-      widths.set(char, width);
-    }
-    total += width;
+    const font = face.pick(char.codePointAt(0) ?? 0x3f) ?? face.pick(0x3f);
+    if (font !== undefined) total += glyphWidth(font, char === "" ? "?" : char);
   }
   return (total * size) / 1000;
 }
 
-/** Draws text and lines onto US Letter pages (shared with the signed form, T-067e). */
+/** `text` split where the font changes (a line may mix scripts). */
+function runsOf(face: Face, text: string): { font: PDFFont; text: string }[] {
+  const runs: { font: PDFFont; text: string }[] = [];
+  for (const char of text) {
+    const font = face.pick(char.codePointAt(0) ?? 0x3f) ?? face.pick(0x3f);
+    if (font === undefined) continue;
+    const last = runs.at(-1);
+    if (last?.font === font) last.text += char;
+    else runs.push({ font, text: char });
+  }
+  return runs;
+}
+
+/** A node of the structure tree (S-090): a role, its children and the marked content that is its own. */
+interface StructNode {
+  readonly role: string;
+  readonly ref: PDFRef;
+  readonly kids: (StructNode | { readonly pageIndex: number; readonly mcid: number })[];
+}
+
+/** Draws text and lines onto US Letter pages, tagged (shared with the signed form, T-067e). */
 export class Writer {
   page!: PDFPage;
   y = 0;
   replaced = 0;
-  /** The replaced characters, each once, at most `MAX_UNPRINTABLE` (S-123). */
   readonly unprintable: string[] = [];
   /** Nothing drawn on the current page yet. */
   blank = true;
   /** A page break asked for, taken when something is next drawn. */
   breakPending = false;
   readonly pages: PDFPage[] = [];
+  /** The structure tree being built, and the elements open now (the document at the bottom). */
+  readonly document: StructNode;
+  private readonly open_: StructNode[];
+  /** Marked-content IDs used so far on each page, and who owns each (for the parent tree). */
+  private readonly mcids: StructNode[][] = [];
 
+  /**
+   * `tagged` false (the signed form, T-067e, which writes no structure
+   * tree): no marked content and no object numbers set aside for one.
+   */
   constructor(
     readonly doc: PDFDocument,
-    readonly font: PDFFont,
-    readonly bold: PDFFont,
+    readonly regular: Face,
+    readonly bold: Face,
+    readonly tagged = true,
   ) {
+    this.document = {
+      role: "Document",
+      ref: tagged ? doc.context.nextRef() : PDFRef.of(0),
+      kids: [],
+    };
+    this.open_ = [this.document];
     this.newPage();
   }
 
   newPage(): void {
     this.page = this.doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
     this.pages.push(this.page);
+    this.mcids.push([]);
     this.y = PAGE_HEIGHT - MARGIN;
     this.blank = true;
     this.breakPending = false;
+  }
+
+  /** Starts a structure element (a heading, a paragraph, a table, …) that what is drawn next belongs to. */
+  begin(role: string): void {
+    if (!this.tagged) return;
+    const node: StructNode = { role, ref: this.doc.context.nextRef(), kids: [] };
+    this.open_.at(-1)?.kids.push(node);
+    this.open_.push(node);
+  }
+
+  /** Ends the structure element begun last. */
+  end(): void {
+    if (this.tagged && this.open_.length > 1) this.open_.pop();
+  }
+
+  /** Who owns each marked-content ID on a page, in ID order (the parent tree's entry for the page). */
+  parentsOnPage(index: number): readonly StructNode[] {
+    return this.mcids[index] ?? [];
+  }
+
+  /** `draw`'s marks on the page as content of the open element (one marked-content sequence). */
+  private marked(draw: () => void): void {
+    if (!this.tagged) {
+      draw();
+      return;
+    }
+    const owner = this.open_.at(-1) ?? this.document;
+    const pageIndex = this.pages.length - 1;
+    const onPage = this.mcids[pageIndex] ?? [];
+    const mcid = onPage.length;
+    onPage.push(owner);
+    owner.kids.push({ pageIndex, mcid });
+    this.page.pushOperators(
+      PDFOperator.of(Ops.BeginMarkedContentSequence, [
+        PDFName.of(owner.role),
+        // An inline dictionary: the operator writes it as one, though its type says names and arrays only.
+        this.doc.context.obj({ MCID: mcid }) as unknown as PDFArray,
+      ]),
+    );
+    draw();
+    this.page.pushOperators(PDFOperator.of(Ops.EndMarkedContent));
+  }
+
+  /** `draw`'s marks as an artifact: lines, boxes and page numbers, which a reader skips. */
+  artifact(draw: () => void, page: PDFPage = this.page): void {
+    if (!this.tagged) {
+      draw();
+      return;
+    }
+    page.pushOperators(PDFOperator.of(Ops.BeginMarkedContent, [PDFName.of("Artifact")]));
+    draw();
+    page.pushOperators(PDFOperator.of(Ops.EndMarkedContent));
   }
 
   /**
@@ -201,23 +373,25 @@ export class Writer {
     if (this.y - height < MARGIN + 24 && !this.blank) this.newPage();
   }
 
-  /** One line of text at the current height. */
-  text(line: string, x: number, size: number, font: PDFFont): void {
+  /** One line of text at the current height, a run for each font it needs. */
+  text(line: string, x: number, size: number, face: Face, y: number = this.y): void {
     this.blank = false;
-    this.page.drawText(line, { x, y: this.y, size, font, color: INK });
+    this.marked(() => {
+      let at = x;
+      for (const run of runsOf(face, line)) {
+        this.page.drawText(run.text, { x: at, y, size, font: run.font, color: INK });
+        at += widthOf(face, run.text, size);
+      }
+    });
   }
 
-  /** Text the fonts can print: other characters become "?" (counted). */
+  /** Text the fonts can print: other characters become "?" (counted, and listed once each). */
   printable(text: string): string {
     let out = "";
     // Composed first: "n" plus a combining tilde is the "ñ" the fonts have.
     for (const char of text.normalize("NFC").replace(/\s+/g, " ")) {
       const code = char.codePointAt(0) ?? 0x3f;
-      if (
-        (code >= 0x20 && code <= 0x7e) ||
-        (code >= 0xa0 && code <= 0xff) ||
-        CP1252_EXTRA.has(code)
-      ) {
+      if (this.regular.pick(code) !== undefined) {
         out += char;
       } else {
         out += "?";
@@ -241,7 +415,7 @@ export class Writer {
   }
 
   /** Lines of `text` wrapped to `width` at `size`. */
-  wrap(text: string, font: PDFFont, size: number, width: number): string[] {
+  wrap(text: string, face: Face, size: number, width: number): string[] {
     const words = this.printable(text)
       .split(" ")
       .filter((w) => w !== "");
@@ -249,7 +423,7 @@ export class Writer {
     let line = "";
     for (const word of words) {
       const next = line === "" ? word : `${line} ${word}`;
-      if (widthOf(font, next, size) <= width) {
+      if (widthOf(face, next, size) <= width) {
         line = next;
         continue;
       }
@@ -260,12 +434,12 @@ export class Writer {
       let rest = word;
       for (;;) {
         const head = rest.slice(0, CUT_WINDOW);
-        if (rest.length <= CUT_WINDOW && widthOf(font, head, size) <= width) break;
+        if (rest.length <= CUT_WINDOW && widthOf(face, head, size) <= width) break;
         let low = 1;
         let high = head.length;
         while (low < high) {
           const middle = Math.ceil((low + high) / 2);
-          if (widthOf(font, head.slice(0, middle), size) <= width) low = middle;
+          if (widthOf(face, head.slice(0, middle), size) <= width) low = middle;
           else high = middle - 1;
         }
         lines.push(rest.slice(0, low));
@@ -283,10 +457,10 @@ export class Writer {
    * wording is a paragraph, and one or more empty lines between two are
    * one "" here (half a line of space).
    */
-  wrapAll(text: string, font: PDFFont, size: number, width: number): string[] {
+  wrapAll(text: string, face: Face, size: number, width: number): string[] {
     const lines: string[] = [];
     for (const part of text.split(/\r\n|\r|\n/)) {
-      const wrapped = this.wrap(part, font, size, width);
+      const wrapped = this.wrap(part, face, size, width);
       if (wrapped.length > 0) lines.push(...wrapped);
       else if (lines.length > 0 && lines.at(-1) !== "") lines.push("");
     }
@@ -294,19 +468,28 @@ export class Writer {
     return lines;
   }
 
-  paragraph(text: string, options: { size?: number; bold?: boolean; indent?: number } = {}): void {
+  /**
+   * Wording as lines: one structure element (a paragraph, or the heading
+   * level `role` names) however many lines or pages it runs over.
+   */
+  paragraph(
+    text: string,
+    options: { size?: number; bold?: boolean; indent?: number; role?: string } = {},
+  ): void {
     const size = options.size ?? BODY;
-    const font = options.bold === true ? this.bold : this.font;
+    const face = options.bold === true ? this.bold : this.regular;
     const indent = options.indent ?? 0;
-    for (const line of this.wrapAll(text, font, size, PAGE_WIDTH - 2 * MARGIN - indent)) {
+    this.begin(options.role ?? "P");
+    for (const line of this.wrapAll(text, face, size, PAGE_WIDTH - 2 * MARGIN - indent)) {
       if (line === "") {
         this.y -= size * LINE * 0.5;
         continue;
       }
       this.room(size * LINE);
       this.y -= size * LINE;
-      this.text(line, MARGIN + indent, size, font);
+      this.text(line, MARGIN + indent, size, face);
     }
+    this.end();
   }
 
   gap(points: number): void {
@@ -321,7 +504,7 @@ export class Writer {
     if (label !== undefined) {
       const fits =
         !/[\r\n]/.test(label.trim()) &&
-        widthOf(this.font, this.measured(label), SMALL) + 8 <= width - 100;
+        widthOf(this.regular, this.measured(label), SMALL) + 8 <= width - 100;
       if (fits) beside = label;
       else {
         this.room(BODY * LINE + BODY * 2.4);
@@ -334,33 +517,40 @@ export class Writer {
     let x = MARGIN;
     if (beside !== undefined) {
       const text = this.printable(beside);
-      this.text(text, x, SMALL, this.font);
-      x += widthOf(this.font, text, SMALL) + 8;
+      this.begin("P");
+      this.text(text, x, SMALL, this.regular);
+      this.end();
+      x += widthOf(this.regular, text, SMALL) + 8;
     }
-    this.page.drawLine({
-      start: { x, y: this.y - 2 },
-      end: { x: MARGIN + width, y: this.y - 2 },
-      thickness: 0.7,
-      color: INK,
+    this.artifact(() => {
+      this.page.drawLine({
+        start: { x, y: this.y - 2 },
+        end: { x: MARGIN + width, y: this.y - 2 },
+        thickness: 0.7,
+        color: INK,
+      });
     });
   }
 
   /** A box to tick, then its wrapped label. */
   box(label: string): void {
-    const lines = this.wrapAll(label, this.font, BODY, PAGE_WIDTH - 2 * MARGIN - 22);
+    const lines = this.wrapAll(label, this.regular, BODY, PAGE_WIDTH - 2 * MARGIN - 22);
     // The box with its first two lines together; after that each line
     // checks for room, so a long agreement runs on to the next page.
     this.room(BODY * LINE * Math.min(2, Math.max(1, lines.length)) + 4);
     this.y -= BODY * LINE;
     this.blank = false;
-    this.page.drawRectangle({
-      x: MARGIN,
-      y: this.y - 1,
-      width: 10,
-      height: 10,
-      borderColor: INK,
-      borderWidth: 0.8,
+    this.artifact(() => {
+      this.page.drawRectangle({
+        x: MARGIN,
+        y: this.y - 1,
+        width: 10,
+        height: 10,
+        borderColor: INK,
+        borderWidth: 0.8,
+      });
     });
+    this.begin("P");
     lines.forEach((line, i) => {
       if (line === "") {
         this.y -= BODY * LINE * 0.5;
@@ -370,8 +560,9 @@ export class Writer {
         this.room(BODY * LINE);
         this.y -= BODY * LINE;
       }
-      this.text(line, MARGIN + 18, BODY, this.font);
+      this.text(line, MARGIN + 18, BODY, this.regular);
     });
+    this.end();
   }
 
   table(columns: readonly string[], rows: number): void {
@@ -388,24 +579,29 @@ export class Writer {
     const share = spare / shares.reduce((a, b) => a + b, 0);
     const widths = needed.map((n, i) => n + (shares[i] ?? 1) * share);
     const top = this.y - 4;
+    this.begin("Table");
     for (let r = 0; r <= rows; r += 1) {
+      // The heading row is a row of headings; the rows to fill in are empty cells, so nothing to read.
+      if (r === 0) {
+        this.begin("TR");
+      }
       let x = MARGIN;
       const y = top - (r + 1) * height;
       columns.forEach((c, i) => {
         const w = widths[i] ?? 0;
-        this.page.drawRectangle({ x, y, width: w, height, borderColor: INK, borderWidth: 0.6 });
+        this.artifact(() => {
+          this.page.drawRectangle({ x, y, width: w, height, borderColor: INK, borderWidth: 0.6 });
+        });
         if (r === 0) {
-          this.page.drawText(headings[i] ?? c, {
-            x: x + 4,
-            y: y + 7,
-            size: SMALL,
-            font: this.bold,
-            color: INK,
-          });
+          this.begin("TH");
+          this.text(headings[i] ?? c, x + 4, SMALL, this.bold, y + 7);
+          this.end();
         }
         x += w;
       });
+      if (r === 0) this.end();
     }
+    this.end();
     this.y = top - (rows + 1) * height - 4;
   }
 }
@@ -489,7 +685,7 @@ function drawBlock(
       w.gap(6);
       // A heading stays with what it heads.
       w.room(SECTION * LINE + BODY * LINE * 2);
-      w.paragraph(wording(block.text ?? "", values), { size: SECTION - 1, bold: true });
+      w.paragraph(wording(block.text ?? "", values), { size: SECTION - 1, bold: true, role: "H3" });
       return;
     case "text":
       w.gap(4);
@@ -561,6 +757,195 @@ function drawBlock(
 }
 
 /**
+ * The heading over the organization's countersignature (S-090) when the
+ * caller gives none: English. The staff route gives it in the template's
+ * language from T-089's approved wording (S-152, S-128).
+ */
+const ACCEPTED_FOR_ORGANIZATION = "Accepted for the organization";
+
+/** What `blankDeedPdf` may be told beside the merge values. */
+export interface DeedPdfOptions {
+  /**
+   * The countersignature's heading in the template's language (S-152):
+   * called with the template's language tag; English when left out or
+   * when it gives no text.
+   */
+  readonly acceptedForOrganization?: (language: string) => string;
+}
+
+/** Every string in `value`, wherever it sits (for finding which characters a form needs). */
+function stringsIn(value: unknown, out: string[]): void {
+  if (typeof value === "string") out.push(value);
+  else if (Array.isArray(value)) for (const item of value) stringsIn(item, out);
+  else if (typeof value === "object" && value !== null) {
+    for (const item of Object.values(value)) stringsIn(item, out);
+  }
+}
+
+/**
+ * Every character the drawn form can contain: the donor's sections' strings
+ * and the title with their merge fields filled, and the organization's
+ * name. A value the donor's form doesn't print (a staff-only merge field
+ * such as the accession number) is never looked at, so it can't change the
+ * donor's form, not even its font (S-090's review).
+ */
+function charactersNeeded(template: DeedTemplate, values: DeedPdfValues): Set<number> {
+  const raw: string[] = [template.title];
+  for (const section of template.sections) {
+    if (section.staffOnly !== true) stringsIn(section, raw);
+  }
+  const texts = raw.map((text) => wording(text, values));
+  texts.push(filled("{{organization.name}}", values));
+  const codes = new Set<number>();
+  for (const text of texts) {
+    for (const char of text.normalize("NFC")) codes.add(char.codePointAt(0) ?? 0x3f);
+  }
+  return codes;
+}
+
+/**
+ * The fonts a form is drawn with: the standard Helvetica pair when every
+ * character is Windows-1252 (English and Spanish, as before), else the
+ * bundled Noto Sans in the subsets the form's characters need.
+ */
+async function facesFor(
+  doc: PDFDocument,
+  needed: ReadonlySet<number>,
+): Promise<{ regular: Face; bold: Face; font: DeedPdf["font"] }> {
+  let outside = false;
+  for (const code of needed) {
+    if (!isCp1252(code) && code > 0x20 && (await notoSubsetFor(code)) !== undefined) {
+      outside = true;
+      break;
+    }
+  }
+  if (!outside) {
+    const regular = standardFace(await doc.embedFont(StandardFonts.Helvetica));
+    const bold = standardFace(await doc.embedFont(StandardFonts.HelveticaBold));
+    return { regular, bold, font: "standard" };
+  }
+  doc.registerFontkit(fontkit);
+  // The Latin subset always (digits, punctuation, spaces); the others only when something needs them.
+  const wanted = new Set<string>(["latin"]);
+  for (const code of needed) {
+    const subset = await notoSubsetFor(code);
+    if (subset !== undefined) wanted.add(subset);
+  }
+  const subsets = NOTO_SUBSETS.filter((subset) => wanted.has(subset));
+  const build = async (weight: 400 | 700): Promise<Face> => {
+    const fonts: { font: PDFFont; covers: ReadonlySet<number> }[] = [];
+    for (const subset of subsets) {
+      const index = NOTO_SUBSETS.indexOf(subset);
+      const font = await doc.embedFont(notoFile(subset, weight), {
+        subset: true,
+        // A fixed name, so the same template gives the same bytes (pdf-lib adds a random tag otherwise).
+        customName: `${weight === 700 ? "BBBBB" : "AAAAA"}${String.fromCharCode(65 + index)}+NotoSans-${subset}-${String(weight)}`,
+      });
+      fonts.push({ font, covers: await notoCoverage(subset) });
+    }
+    // Control and format characters (a zero-width space, say) are never
+    // drawn invisibly: they print as "?" and are counted, as in Helvetica.
+    return {
+      pick: (code) =>
+        INVISIBLE.test(String.fromCodePoint(code))
+          ? undefined
+          : fonts.find((f) => f.covers.has(code))?.font,
+    };
+  };
+  return { regular: await build(400), bold: await build(700), font: "noto-sans" };
+}
+
+/** Whether a signature block is the receiving organization's. */
+function isOrganizationsSignature(block: DeedBlock): boolean {
+  return block.type === "signature" && block.signer === "representative";
+}
+
+/**
+ * The organization's countersignature on paper (S-090, D-143). A template
+ * may keep it in a staff-only section, which is left off the donor's form;
+ * the paper form then prints this block and nothing else of that section:
+ * a fixed heading and the signature, printed name and date lines. The
+ * block's own label is never used (it sits in a staff-only section, where
+ * wording may name staff-only merge fields), and nothing is printed when a
+ * form the donor sees already has the organization's signature.
+ */
+function drawCountersignature(w: Writer, template: DeedTemplate, heading: string): void {
+  const blocks = template.sections.flatMap((section) =>
+    section.blocks.map((block) => ({ block, staffOnly: section.staffOnly === true })),
+  );
+  const mine = blocks.filter((x) => isOrganizationsSignature(x.block));
+  if (mine.length === 0 || mine.some((x) => !x.staffOnly)) return;
+  w.begin("Sect");
+  w.gap(10);
+  w.room(BODY * LINE + BODY * 2.4 * 3);
+  w.paragraph(heading, { bold: true });
+  w.writeLine("Signature:");
+  w.writeLine("Printed name:");
+  w.writeLine("Date:", 260);
+  w.end();
+}
+
+/** Writes the structure tree and everything a reader of the tagged PDF needs (S-090). */
+function finishTags(w: Writer): void {
+  const context = w.doc.context;
+  const prune = (node: StructNode): boolean => {
+    for (let i = node.kids.length - 1; i >= 0; i -= 1) {
+      const kid = node.kids[i];
+      if (kid !== undefined && "role" in kid && !prune(kid)) node.kids.splice(i, 1);
+    }
+    return node.kids.length > 0;
+  };
+  prune(w.document);
+  const rootRef = context.nextRef();
+  const write = (node: StructNode, parent: PDFRef): void => {
+    const kids = node.kids.map((kid) => {
+      if ("role" in kid) {
+        write(kid, node.ref);
+        return kid.ref;
+      }
+      return context.obj({
+        Type: "MCR",
+        Pg: w.pages[kid.pageIndex]?.ref,
+        MCID: kid.mcid,
+      });
+    });
+    context.assign(
+      node.ref,
+      context.obj({
+        Type: "StructElem",
+        S: node.role,
+        P: parent,
+        K: kids,
+      }),
+    );
+  };
+  write(w.document, rootRef);
+  const numbers: (number | PDFRef[])[] = [];
+  w.pages.forEach((page, index) => {
+    numbers.push(
+      index,
+      w.parentsOnPage(index).map((node) => node.ref),
+    );
+    page.node.set(PDFName.of("StructParents"), context.obj(index));
+    page.node.set(PDFName.of("Tabs"), PDFName.of("S"));
+  });
+  const parentTree = context.register(context.obj({ Nums: numbers }));
+  context.assign(
+    rootRef,
+    context.obj({
+      Type: "StructTreeRoot",
+      K: [w.document.ref],
+      ParentTree: parentTree,
+      ParentTreeNextKey: w.pages.length,
+    }),
+  );
+  const catalog = w.doc.catalog;
+  catalog.set(PDFName.of("StructTreeRoot"), rootRef);
+  catalog.set(PDFName.of("MarkInfo"), context.obj({ Marked: true }));
+  catalog.set(PDFName.of("ViewerPreferences"), context.obj({ DisplayDocTitle: true }));
+}
+
+/**
  * The blank form of `input` (see the module header). `values` fills merge
  * fields the caller knows, such as the organization's name. Refuses a
  * template that doesn't pass `validateDeedTemplate`.
@@ -568,10 +953,17 @@ function drawBlock(
 export async function blankDeedPdf(
   input: unknown,
   values: DeedPdfValues = {},
+  options: DeedPdfOptions = {},
 ): Promise<Validated<DeedPdf>> {
   const checked = validateDeedTemplate(input);
   if (!checked.ok) return checked;
   const template = checked.value;
+  const given = options.acceptedForOrganization?.(template.language);
+  // One line of plain text; anything else is the English heading.
+  const heading =
+    typeof given === "string" && given.trim() !== "" && given.length <= 200
+      ? given.replace(/\s+/g, " ").trim()
+      : ACCEPTED_FOR_ORGANIZATION;
   const doc = await PDFDocument.create();
   // A fixed date: the same template gives the same file (no "today" inside).
   const fixed = new Date(Date.UTC(2000, 0, 1));
@@ -579,36 +971,44 @@ export async function blankDeedPdf(
   doc.setModificationDate(fixed);
   doc.setProducer("Oculus");
   doc.setCreator("Oculus");
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const w = new Writer(doc, font, bold);
+  const needed = charactersNeeded(template, values);
+  for (const char of heading.normalize("NFC")) needed.add(char.codePointAt(0) ?? 0x3f);
+  const faces = await facesFor(doc, needed);
+  const w = new Writer(doc, faces.regular, faces.bold);
   // The title a viewer shows: as on the page, never raw merge fields.
-  doc.setTitle(wording(template.title, values).normalize("NFC").replace(/\s+/g, " ").trim());
+  const title = wording(template.title, values).normalize("NFC").replace(/\s+/g, " ").trim();
+  doc.setTitle(title);
   doc.setLanguage(template.language);
 
-  w.paragraph(wording(template.title, values), { size: TITLE, bold: true });
+  w.paragraph(wording(template.title, values), { size: TITLE, bold: true, role: "H1" });
   const organization = filled("{{organization.name}}", values);
   if (!organization.startsWith("__________")) w.paragraph(organization, { size: BODY });
   for (const section of template.sections) {
-    // Filled in by staff: never on the donor's form.
+    // Filled in by staff: never on the donor's form (only the organization's signature, below).
     if (section.staffOnly === true) continue;
+    w.begin("Sect");
     w.gap(14);
     w.room(SECTION * 3);
-    w.paragraph(wording(section.title, values), { size: SECTION, bold: true });
+    w.paragraph(wording(section.title, values), { size: SECTION, bold: true, role: "H2" });
     for (const block of section.blocks) drawBlock(w, template, block, values);
+    w.end();
   }
+  drawCountersignature(w, template, heading);
 
   const total = w.pages.length;
   w.pages.forEach((page, i) => {
     const text = `Page ${String(i + 1)} of ${String(total)}`;
-    page.drawText(text, {
-      x: PAGE_WIDTH - MARGIN - widthOf(font, text, SMALL),
-      y: MARGIN / 2,
-      size: SMALL,
-      font,
-      color: INK,
-    });
+    const x = PAGE_WIDTH - MARGIN - widthOf(faces.regular, text, SMALL);
+    // Page numbers are artifacts (pagination), not content a reader reads aloud on every page.
+    w.artifact(() => {
+      let at = x;
+      for (const run of runsOf(faces.regular, text)) {
+        page.drawText(run.text, { x: at, y: MARGIN / 2, size: SMALL, font: run.font, color: INK });
+        at += widthOf(faces.regular, run.text, SMALL);
+      }
+    }, page);
   });
+  finishTags(w);
   const pdf = await doc.save({ useObjectStreams: false });
   return {
     ok: true,
@@ -617,7 +1017,7 @@ export async function blankDeedPdf(
       pages: total,
       replaced: w.replaced,
       unprintable: Object.freeze([...w.unprintable]),
-      font: "standard" as const,
+      font: faces.font,
     }),
   };
 }

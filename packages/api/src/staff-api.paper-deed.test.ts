@@ -15,6 +15,7 @@ import { grant } from "../../service/src/people.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
+import { APPROVED_WORDINGS } from "./deed-form-words.js";
 import {
   actorOf,
   field,
@@ -243,6 +244,47 @@ beforeAll(async () => {
     }),
   ).accession.id;
 
+  // S-152: the organization's signature kept in the staff-only section, so
+  // the paper form prints its own countersignature heading; and a Spanish
+  // translation of it.
+  const counter = ok(
+    await w.service.createDeedTemplate(donors, { copyOf: { starter: "standard-deed" } }),
+  );
+  const isOrgSignature = (b: { type: string; signer?: string }) =>
+    b.type === "signature" && b.signer === "representative";
+  const orgBlocks = counter.template.sections.flatMap((x) => x.blocks.filter(isOrgSignature));
+  expect(orgBlocks.length).toBeGreaterThan(0);
+  const counterSections = counter.template.sections.map((section) =>
+    section.staffOnly === true
+      ? { ...section, blocks: [...section.blocks, ...orgBlocks] }
+      : { ...section, blocks: section.blocks.filter((b) => !isOrgSignature(b)) },
+  );
+  ok(
+    await w.service.saveDeedTemplate(
+      donors,
+      counter.id,
+      { ...counter.template, sections: counterSections },
+      { expectedVersion: 1 },
+    ),
+  );
+  ok(
+    await w.service.approveDeedTemplate(donors, counter.id, {
+      expectedVersion: 2,
+      recentlySignedIn: true,
+    }),
+  );
+  ids.counter = counter.id;
+  const counterEs = ok(
+    await w.service.createDeedTranslation(donors, counter.id, { language: "es" }),
+  );
+  ok(
+    await w.service.approveDeedTemplate(donors, counterEs.id, {
+      expectedVersion: 1,
+      recentlySignedIn: true,
+    }),
+  );
+  ids.counterEs = counterEs.id;
+
   // B's own template and accession.
   const bDonors = { organizationId: w.b, actor: actorOf(w.root) };
   const bTemplate = ok(
@@ -378,15 +420,16 @@ describe("whether the paper form is faithful (S-123)", () => {
   it('names each character printed as "?", from the template and from the accession, once each', async () => {
     const blank = await get(checkPath(ids.foreign ?? ""), "donor");
     expect(blank.status).toBe(200);
-    expect(blank.json).toMatchObject({ replaced: 3, unprintable: ["谢", "Ω"], font: "standard" });
+    // Since S-090 the bundled Noto Sans prints "Ω" (and the donor's "Đ" and
+    // "ặ"); only the Chinese, which no bundled font has, is "?".
+    expect(blank.json).toMatchObject({ replaced: 2, unprintable: ["谢"], font: "noto-sans" });
     const filled = await get(checkPath(ids.foreign ?? "", ids.dangAccession), "donor");
     expect(filled.status).toBe(200);
-    // "Đ" and "ặ" from the donor's name, wherever it is filled in.
-    expect(filled.json.unprintable).toEqual(expect.arrayContaining(["谢", "Ω", "Đ", "ặ"]));
-    expect((filled.json.unprintable as string[]).length).toBe(4);
-    // The file itself agrees: the letters are "?" on the page.
+    expect(filled.json).toMatchObject({ replaced: 2, unprintable: ["谢"], font: "noto-sans" });
+    // The file itself agrees: drawn with the bundled font, the donor's name in it.
     const pdf = await get(pdfPath(ids.foreign ?? "", ids.dangAccession), "donor");
-    expect(textOf(pdf.body)).toContain("Thank you, The invented ??ng family. ?? ?");
+    expect(pdf.status).toBe(200);
+    expect(pdf.body.toString("latin1")).toContain("NotoSans-vietnamese");
   });
 
   it("carries only the counts, never the file or anything staff-only", async () => {
@@ -435,3 +478,42 @@ function withoutIds(accession: object): Record<string, unknown> {
     Object.entries(accession).filter(([key]) => key !== "id" && key !== "organizationId"),
   );
 }
+
+describe("the countersignature heading in the template's language (S-152)", () => {
+  const SPANISH = "Aceptado en nombre de la organización";
+
+  it("is English on an English template", async () => {
+    const r = await get(pdfPath(ids.counter ?? ""), "donor");
+    expect(r.status).toBe(200);
+    const text = textOf(r.body);
+    expect(text).toContain("Accepted for the organization");
+    expect(text).not.toContain(SPANISH);
+  });
+
+  it("stays English on a Spanish template while Spanish wording isn't approved (never a draft on paper)", async () => {
+    expect(APPROVED_WORDINGS.has("es")).toBe(false);
+    const r = await get(pdfPath(ids.counterEs ?? ""), "donor");
+    expect(r.status).toBe(200);
+    const text = textOf(r.body);
+    expect(text).toContain("Accepted for the organization");
+    expect(text).not.toContain(SPANISH);
+  });
+
+  it("is in Spanish once Spanish wording is approved", async () => {
+    const approved = APPROVED_WORDINGS as Set<string>;
+    approved.add("es");
+    try {
+      const r = await get(pdfPath(ids.counterEs ?? ""), "donor");
+      expect(r.status).toBe(200);
+      const text = textOf(r.body);
+      expect(text).toContain(SPANISH);
+      expect(text).not.toContain("Accepted for the organization");
+      // The English template is unchanged.
+      expect(textOf((await get(pdfPath(ids.counter ?? ""), "donor")).body)).toContain(
+        "Accepted for the organization",
+      );
+    } finally {
+      approved.delete("es");
+    }
+  });
+});

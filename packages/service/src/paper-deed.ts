@@ -66,7 +66,11 @@ export interface PaperDeedOperations {
   paperDeedForm(
     context: unknown,
     templateId: unknown,
-    options?: { readonly accessionId?: unknown },
+    options?: {
+      readonly accessionId?: unknown;
+      /** The countersignature's heading in the template's language (S-152, `DeedPdfOptions`). */
+      readonly acceptedForOrganization?: (language: string) => string;
+    },
   ): Promise<ServiceResult<PaperDeedForm>>;
 }
 
@@ -161,7 +165,13 @@ export function paperDeedOperations(run: Runner): PaperDeedOperations {
           row.approvedVersion,
         );
         if (stored === undefined) return UNREADABLE();
-        const made = await blankDeedPdf(stored, values);
+        const made = await blankDeedPdf(
+          stored,
+          values,
+          options.acceptedForOrganization === undefined
+            ? {}
+            : { acceptedForOrganization: options.acceptedForOrganization },
+        );
         if (!made.ok) return UNREADABLE();
         return {
           ok: true,

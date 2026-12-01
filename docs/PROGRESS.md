@@ -2,6 +2,30 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 17:33 CT — O9 — S-152 merged (own merge, Stage 3)
+- Result: merged, not reviewed
+- What changed: autopilot/S-152 fast-forwarded into main: `blankDeedPdf` takes the countersignature's heading from the caller in the template's language; the staff PDF routes give T-089's approved wording (never drafts), so a Spanish paper form says it in Spanish once Spanish is approved. Gate passed on the branch with main merged in at 72070c17 (7778 tests); main then gained S-153 (admin only): typecheck and format check pass.
+- Decisions: D-143 amended
+- Review: n/a (later review)
+- Gate: PASS · tests_passing 7778 on the branch (floor stays 7780) · npm audit clean
+- Next: O9 merges S-163, then T-104d.
+
+## 2026-12-01 17:00 CT — O9 — S-153 merged (own merge, Stage 3)
+- Result: merged, not reviewed
+- What changed: autopilot/S-153 fast-forwarded into main: the deed screen's "Download the paper form (PDF)" fetches the form first and saves it, so a retired template, an ended sign-in or removed donor access is said in an alert instead of being saved as a JSON file (`apiFile` in packages/admin/src/api.ts).
+- Decisions: none
+- Review: n/a (later review)
+- Gate: PASS on autopilot/S-153 with main merged in · tests_passing 7780 (floor 7772 → 7780) · npm audit clean
+- Next: O9 merges S-152, S-163, T-104d.
+
+## 2026-12-01 16:25 CT — O9 — S-090 merged (own merge, Stage 3)
+- Result: merged, not reviewed (risky)
+- What changed: autopilot/S-090 (S5's stale build, taken over) fast-forwarded into main: the paper deed form prints a plain "Accepted for the organization" block when the organization's signature is staff-only, is a tagged PDF, and draws Greek, Cyrillic, Vietnamese and other Latin letters with the bundled Noto Sans (OFL-1.1, @pdf-lib/fontkit 1.1.1, MIT). Merging main: T-067e's signed form shares the writer (exported again, untagged for it); S-123's tests now expect only what no bundled font has (Chinese) to be "?".
+- Decisions: D-143 amended (S5, O9)
+- Review: one independent security check (subagent): safe; two low findings fixed with tests (a staff-only value could choose the donor's font and name its scripts in the file; the signed form carried orphan marked content), plus invisible characters and page-number runs. S-164 filed.
+- Gate: PASS on autopilot/S-090 with main merged in · tests_passing 7772 (floor 7742 → 7772) · npm audit clean
+- Next: O9 merges S-152, S-153, S-163 and T-104d one at a time.
+
 ## 2026-12-01 14:52 CT — O7 — S-143, T-108, T-109 merged, not reviewed (one batch, Stage 2b's train steps)
 - Result: merged, not reviewed (S-143 risky)
 - What changed: S-143 (the kept GitHub check re-checked against its kept signed manifest with today's keys; the desktop keeps its check and hidden notices in the settings folder; test releases on a separate key; two flaky tests fixed); T-108 ("Powered by Oculus" ends every public footer, on by default; Site settings › Footer turns it off; migration 0267; audit trail); T-109 (the Oculus icon in the admin's tab, sidebar, sign-in screens and app manifest, the desktop window, and every public page's head; copied from design/icon/ at build). Gated together on autopilot/O7-batch (main + the three), then main's later S-141 merged in under the lock with fingerprints written again, typecheck, Prettier and the catalog tests.

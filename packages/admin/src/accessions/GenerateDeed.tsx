@@ -10,7 +10,10 @@
  *   (`GET /api/deed-templates/:id/pdf?accessionId=`: the approved version,
  *   with the donor's name, the day received and the materials; never
  *   contact details), with a warning first when its font leaves letters
- *   out (S-123, `/pdf/check`). Nothing here makes a template public: only an
+ *   out (S-123, `/pdf/check`). The form is fetched first and then saved
+ *   (S-153), so a refusal (a template retired since the screen loaded, an
+ *   ended sign-in, donor access taken away) is said in words instead of
+ *   being saved as the file. Nothing here makes a template public: only an
  *   approved template is offered, and a link opens only on a site that
  *   offers it.
  * - **Mark the deed** (`MarkThisDeed`): sent, or signed on a day (today
@@ -22,7 +25,7 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
+import { ApiError, api, apiFile, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import records from "../records/Records.module.css";
@@ -87,6 +90,45 @@ export function PaperWarning(props: { readonly check: PaperCheck }) {
   );
 }
 
+/** Why the paper form couldn't be downloaded, in words (S-153). */
+export function paperProblem(error: unknown): string {
+  if (!(error instanceof ApiError)) return problemText(error);
+  if (error.code === "not_approved") {
+    return "This template is no longer approved, so its paper form can't be printed. Reload the page and choose another.";
+  }
+  if (error.status === 404) {
+    return "This template or accession isn't here any more. Reload the page and try again.";
+  }
+  if (error.status === 403 && error.code !== "csrf_failed" && error.code !== "cross_origin") {
+    return "You no longer have donor access, so the paper form can't be downloaded. Ask your administrator.";
+  }
+  return `The paper form couldn't be downloaded. ${problemText(error)}`;
+}
+
+/** Hands a file to the browser to save. */
+function saveFile(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 0);
+}
+
+/** The file name the paper form is saved as (the server cleans its own the same way). */
+export function paperFileName(accessionNumber: string): string {
+  const part = accessionNumber
+    .normalize("NFKD")
+    .replace(/[^A-Za-z0-9.-]+/g, "-")
+    .replace(/^[-.]+|[-.]+$/g, "")
+    .slice(0, 60);
+  return part === "" ? "deed-of-gift.pdf" : `deed-of-gift-${part}.pdf`;
+}
+
 /** Today in the browser's own calendar, `YYYY-MM-DD`. */
 export function localToday(now = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -112,6 +154,8 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
   const [problem, setProblem] = useState<string>();
   const [made, setMade] = useState<Made>();
   const [copied, setCopied] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [paperRefused, setPaperRefused] = useState<string>();
 
   const chosenTemplate = approved.some((t) => t.id === templateId)
     ? templateId
@@ -146,6 +190,20 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
       setProblem(linkProblem(error));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function downloadPaper() {
+    if (downloading || chosenTemplate === "") return;
+    setDownloading(true);
+    setPaperRefused(undefined);
+    try {
+      const blob = await apiFile(paperFormUrl(chosenTemplate, a.id), { type: "application/pdf" });
+      saveFile(blob, paperFileName(a.number.value));
+    } catch (error) {
+      setPaperRefused(paperProblem(error));
+    } finally {
+      setDownloading(false);
     }
   }
 
@@ -190,6 +248,7 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
                 value={chosenTemplate}
                 onChange={(event) => {
                   setTemplateId(event.target.value);
+                  setPaperRefused(undefined);
                 }}
               >
                 {approved.map((t) => (
@@ -208,10 +267,24 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
             </Note>
           ) : null}
           <div className={styles.actions}>
-            <a className={records.downloadLink} href={paperFormUrl(chosenTemplate, a.id)} download>
+            <Button
+              variant="secondary"
+              isDisabled={downloading}
+              onPress={() => {
+                void downloadPaper();
+              }}
+            >
               Download the paper form (PDF)
-            </a>
+            </Button>
+            <span role="status" className={styles.help}>
+              {downloading ? "Preparing the paper form…" : ""}
+            </span>
           </div>
+          {paperRefused === undefined ? null : (
+            <Note tone="amber" alert>
+              {paperRefused}
+            </Note>
+          )}
           <h3 className={records.sectionTitle}>Or a link to sign online</h3>
           <div className={styles.grid}>
             <label className={styles.label}>
