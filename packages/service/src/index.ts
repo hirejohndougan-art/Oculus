@@ -179,6 +179,7 @@ export type {
   SiteDesignDraft,
   SiteFieldDisplayView,
   SiteThemeView,
+  SiteThemeUnreadable,
   ThemeDraftView,
   ThemeOperations,
 } from "./themes.js";
