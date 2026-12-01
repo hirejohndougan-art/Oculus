@@ -36,6 +36,7 @@ export const ASSISTANT_TABLE_PRIVILEGES: Readonly<Record<string, readonly string
     assistant_levels: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
     assistant_events: Object.freeze(["INSERT"]),
     assistant_actions: Object.freeze(["INSERT"]),
+    assistant_conversations: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
   });
 
 /**
@@ -527,4 +528,156 @@ function decodeCursor(text: string): { at: string; id: string } | null {
     // An unreadable cursor starts from the top.
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Conversations (T-107b, D-211; migration 0261). Each is its person's alone:
+// every read and write here names the organization and the person.
+
+/** One conversation as stored. */
+export interface StoredConversation {
+  readonly id: string;
+  readonly title: string;
+  /** The Messages API turns, as sent to Anthropic. */
+  readonly messages: readonly unknown[];
+  /** The changes waiting for the person's Confirm, or null. */
+  readonly pending: unknown;
+  readonly version: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** A conversation in a list: no messages. */
+export interface ListedConversation {
+  readonly id: string;
+  readonly title: string;
+  readonly waiting: boolean;
+  readonly updatedAt: string;
+}
+
+const CONV_CREATED = sql`to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+const CONV_UPDATED = sql`to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+
+/** The most conversations one person keeps; the oldest go when a new one passes it. */
+export const MAX_CONVERSATIONS_PER_PERSON = 200;
+
+export async function createConversation(
+  db: Queryable,
+  organizationId: OrganizationId,
+  userId: UserId,
+  title: string,
+): Promise<StoredConversation> {
+  const [row] = await db.rows<{ id: string }>(sql`
+    INSERT INTO public.assistant_conversations (organization_id, user_id, title)
+    VALUES (${organizationId}::uuid, ${userId}::uuid, ${title})
+    RETURNING id::text AS id`);
+  if (row === undefined) throw new Error("conversation not made");
+  // Keep each person's list bounded: the oldest beyond the limit go.
+  await db.execute(sql`
+    DELETE FROM public.assistant_conversations
+    WHERE organization_id = ${organizationId}::uuid AND user_id = ${userId}::uuid
+      AND id IN (
+        SELECT id FROM public.assistant_conversations
+        WHERE organization_id = ${organizationId}::uuid AND user_id = ${userId}::uuid
+        ORDER BY updated_at DESC, id DESC OFFSET ${MAX_CONVERSATIONS_PER_PERSON})`);
+  const made = await readConversation(db, organizationId, userId, row.id);
+  if (made === undefined) throw new Error("conversation not made");
+  return made;
+}
+
+/** One of the person's conversations, locked for update with `lock`; `undefined` if not theirs. */
+export async function readConversation(
+  db: Queryable,
+  organizationId: OrganizationId,
+  userId: UserId,
+  conversationId: string,
+  options: { readonly lock?: boolean } = {},
+): Promise<StoredConversation | undefined> {
+  if (!isUserId(conversationId)) return undefined;
+  const query = sql`
+    SELECT id::text AS id, title, messages, pending, version,
+           ${CONV_CREATED} AS created_at, ${CONV_UPDATED} AS updated_at
+    FROM public.assistant_conversations
+    WHERE organization_id = ${organizationId}::uuid AND user_id = ${userId}::uuid
+      AND id = ${conversationId}::uuid`;
+  const [row] = await db.rows<{
+    id: string;
+    title: string;
+    messages: unknown[];
+    pending: unknown;
+    version: number;
+    created_at: string;
+    updated_at: string;
+  }>(options.lock === true ? sql`${query} FOR UPDATE` : query);
+  if (row === undefined) return undefined;
+  return Object.freeze({
+    id: row.id,
+    title: row.title,
+    messages: Object.freeze(row.messages),
+    pending: row.pending,
+    version: row.version,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  });
+}
+
+/** The person's conversations, most recent first (at most 200). */
+export async function listConversations(
+  db: Queryable,
+  organizationId: OrganizationId,
+  userId: UserId,
+): Promise<readonly ListedConversation[]> {
+  const rows = await db.rows<{
+    id: string;
+    title: string;
+    waiting: boolean;
+    updated_at: string;
+  }>(sql`
+    SELECT id::text AS id, title, pending IS NOT NULL AS waiting, ${CONV_UPDATED} AS updated_at
+    FROM public.assistant_conversations
+    WHERE organization_id = ${organizationId}::uuid AND user_id = ${userId}::uuid
+    ORDER BY updated_at DESC, id DESC
+    LIMIT ${MAX_CONVERSATIONS_PER_PERSON}`);
+  return rows.map((r) =>
+    Object.freeze({ id: r.id, title: r.title, waiting: r.waiting, updatedAt: r.updated_at }),
+  );
+}
+
+/**
+ * Replaces a conversation's messages and pending changes if it is at
+ * `expectedVersion`; `false` when someone (another tab) moved it first.
+ */
+export async function saveConversation(
+  db: Queryable,
+  organizationId: OrganizationId,
+  userId: UserId,
+  conversationId: string,
+  expectedVersion: number,
+  next: { readonly messages: readonly unknown[]; readonly pending: unknown },
+): Promise<boolean> {
+  const done = await db.rows<{ id: string }>(sql`
+    UPDATE public.assistant_conversations
+    SET messages = ${JSON.stringify(next.messages)}::jsonb,
+        pending = ${next.pending === null || next.pending === undefined ? null : JSON.stringify(next.pending)}::jsonb,
+        version = version + 1, updated_at = clock_timestamp()
+    WHERE organization_id = ${organizationId}::uuid AND user_id = ${userId}::uuid
+      AND id = ${conversationId}::uuid AND version = ${expectedVersion}
+    RETURNING id::text AS id`);
+  return done.length === 1;
+}
+
+/** Deletes one of the person's conversations; `false` if it wasn't theirs. */
+export async function deleteConversation(
+  db: Queryable,
+  organizationId: OrganizationId,
+  userId: UserId,
+  conversationId: string,
+): Promise<boolean> {
+  if (!isUserId(conversationId)) return false;
+  const done = await db.rows<{ id: string }>(sql`
+    DELETE FROM public.assistant_conversations
+    WHERE organization_id = ${organizationId}::uuid AND user_id = ${userId}::uuid
+      AND id = ${conversationId}::uuid
+    RETURNING id::text AS id`);
+  return done.length === 1;
 }

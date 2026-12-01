@@ -84,6 +84,9 @@ export const REQUEST_HEADERS = [
   "x-oculus-file-name",
   "x-oculus-file-type",
   "x-oculus-background",
+  // `1`: the request is Claude's for the signed-in person (T-107b, D-211);
+  // it only ever caps the person's access.
+  "x-oculus-assistant",
   // The public deed form's file uploads (T-067c2c2, D-158): the form page's
   // seal and the file block, checked by the handler.
   "x-oculus-form-seal",

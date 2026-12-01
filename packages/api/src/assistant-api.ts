@@ -23,6 +23,27 @@
  * - `GET /api/assistant/actions?userId=&before=`: a page of the action log,
  *   newest first. System managers read anyone's; others their own.
  *
+ * Conversations (T-107b, D-211), each the person's own (nobody else's,
+ * system managers included, is ever found: `404`):
+ * - `GET /api/assistant/conversations`: the person's list, newest first.
+ * - `POST /api/assistant/conversations` `{ title? }`: starts one (201).
+ * - `GET /api/assistant/conversations/:id`: its turns and any waiting
+ *   changes, `{ conversationId, version, messages, pending }`.
+ * - `DELETE /api/assistant/conversations/:id`: deletes it.
+ * - `POST /api/assistant/conversations/:id/messages` `{ text, attachments? }`:
+ *   the person's message; Claude answers, running reads and holding
+ *   changes for Confirm (`assistant-agent.ts`). `409 assistant_off` when
+ *   the switch is off or the person has no level, `409 proposal_waiting`
+ *   while changes wait, `409 conversation_busy` when another window moved
+ *   it on, `502 claude_*` when Anthropic's API failed (the turn so far is
+ *   saved).
+ * - `POST /api/assistant/conversations/:id/decide` `{ proposal, decision:
+ *   "confirm" | "cancel", uploads? }`: answers the waiting changes; the
+ *   browser runs confirmed uploads first (marked `X-Oculus-Assistant: 1`)
+ *   and reports `{ toolUseId, fileId | error }` for each.
+ * Without an agent (no secret key on the server), the conversation routes
+ * answer `503 assistant_unavailable`.
+ *
  * Changes made through Claude never reach these routes: Claude's own
  * requests go through the agent (T-107b) with `assistant: true` in the
  * context, and the service refuses them here (`not_through_assistant`).
@@ -30,6 +51,7 @@
 import { isUserId } from "@oculus/core";
 import type { SecretKeyring } from "@oculus/db";
 import type { RecordService } from "@oculus/service";
+import type { Agent, AgentResult } from "./assistant-agent.js";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -48,6 +70,8 @@ import {
 export interface AssistantApiOptions {
   /** The server's secret keyring, to seal the API key. Without it, saving a key is `503`. */
   readonly keyring?: SecretKeyring;
+  /** The agent (T-107b); without one the conversation routes answer `503`. */
+  readonly agent?: Agent;
 }
 
 interface Shared {
@@ -65,7 +89,121 @@ export function assistantApiRoutes(options: AssistantApiOptions, shared: Shared)
   const etag = (reply: OculusReply, version: number) => {
     if (version > 0) reply.header("etag", `"v${String(version)}"`);
   };
+  const agent = (): Agent => {
+    if (options.agent === undefined) throw new Refusal(503, "assistant_unavailable");
+    return options.agent;
+  };
+  const conversationId = (request: OculusRequest): string => {
+    const id = request.params.id ?? "";
+    if (!isUserId(id)) throw new Refusal(404, "not_found");
+    return id;
+  };
+  /** An agent or conversation refusal as its reply. */
+  function turnReply(result: AgentResult, reply: OculusReply): unknown {
+    if (result.ok) {
+      if (result.value.stopped === "assistant_off") {
+        reply.status(409);
+        return { error: "assistant_off", ...result.value };
+      }
+      if (result.value.stopped?.startsWith("claude_") === true) {
+        reply.status(502);
+        return { error: result.value.stopped, ...result.value };
+      }
+      return result.value;
+    }
+    const code = result.issues[0]?.code ?? "";
+    if (code === "unknown_conversation") throw new Refusal(404, "not_found");
+    if (["proposal_waiting", "no_such_proposal", "conversation_busy"].includes(code)) {
+      reply.status(409);
+      return { error: code, issues: result.issues };
+    }
+    if (["invalid_message", "invalid_attachments", "invalid_decision"].includes(code)) {
+      reply.status(422);
+      return { error: code, issues: result.issues };
+    }
+    return refused(result, reply, log);
+  }
+
   return [
+    {
+      method: "GET",
+      path: "/api/assistant/conversations",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.listConversations(context);
+        if (!result.ok) return refused(result, reply, log);
+        return { conversations: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/assistant/conversations",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        agent();
+        const body = request.body === undefined ? {} : objectBody(request);
+        const extra = onlyKeys(body, ["title"], reply);
+        if (extra) return extra;
+        const result = await service.startConversation(context, body.title);
+        if (!result.ok) return refused(result, reply, log);
+        reply.status(201);
+        return {
+          conversationId: result.value.id,
+          title: result.value.title,
+          version: result.value.version,
+          messages: [],
+          pending: null,
+        };
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/assistant/conversations/:id",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readConversation(context, conversationId(request));
+        if (!result.ok) return turnReply(result, reply);
+        return {
+          conversationId: result.value.id,
+          title: result.value.title,
+          version: result.value.version,
+          messages: result.value.messages,
+          pending: result.value.pending,
+        };
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/assistant/conversations/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await service.deleteConversation(context, conversationId(request));
+        if (!result.ok) return turnReply(result, reply);
+        reply.status(204);
+        return undefined;
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/assistant/conversations/:id/messages",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const id = conversationId(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["text", "attachments"], reply);
+        if (extra) return extra;
+        return turnReply(await agent().send(context, id, body.text, body.attachments), reply);
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/assistant/conversations/:id/decide",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const id = conversationId(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["proposal", "decision", "uploads"], reply);
+        if (extra) return extra;
+        return turnReply(
+          await agent().decide(context, id, body.proposal, body.decision, body.uploads),
+          reply,
+        );
+      }),
+    },
     {
       method: "GET",
       path: "/api/system/assistant",

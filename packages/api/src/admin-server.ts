@@ -71,6 +71,7 @@
  * Production is anything but `NODE_ENV=development` or `test`, so a missing
  * `NODE_ENV` gets the strict checks.
  */
+import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import {
@@ -358,6 +359,8 @@ export interface AdminServerOptions {
   readonly signIn?: Pick<SignInApiOptions, "rateLimits" | "clock" | "resetOptions">;
   /** The public forms' clock in milliseconds, for their seal and counts (T-088h2; tests). */
   readonly formClock?: () => number;
+  /** How the Claude agent reaches Anthropic (tests pass a fake); default: HTTPS to Anthropic's API (D-211). */
+  readonly assistantTransport?: ClaudeTransport;
   /**
    * Software updates (T-060, D-092). Default: built from `OCULUS_UPDATE_DIR`
    * and the other `OCULUS_UPDATE_*` variables (none set: the screen says how
@@ -647,7 +650,17 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(updates === null ? {} : { updates: { manager: updates } }),
       ...(publicSubjects === undefined ? {} : { publicSubjects }),
       // The Claude connection (T-107a, D-210): its API key is sealed with the same keyring.
-      assistant: { keyring: keys },
+      assistant: {
+        keyring: keys,
+        agent: createAgent({
+          db: options.db,
+          service,
+          keyring: keys,
+          ...(options.assistantTransport === undefined
+            ? {}
+            : { transport: options.assistantTransport }),
+        }),
+      },
       ...(editorPasses === undefined
         ? {}
         : { editor: { passes: editorPasses.passes, sites: publicSites } }),

@@ -350,6 +350,8 @@ const UNNAMED_FILE = "untitled";
 export const CSRF_HEADER = "x-oculus-csrf";
 /** The header naming the working site. */
 export const SITE_HEADER = "x-oculus-site";
+/** `1` marks a request as Claude's for the signed-in person (T-107b, D-211): their access is capped. */
+export const ASSISTANT_HEADER = "x-oculus-assistant";
 /**
  * The header that marks a read as background (T-062, D-098): `1` on a GET
  * the admin sends without the person doing anything (polling, a check of
@@ -870,9 +872,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           issues: [issue(["context", "siteId"], "invalid_site", "The working site is a site ID.")],
         };
       }
+      // A request the admin's Claude panel sends for Claude (T-107b, D-211:
+      // an upload the person confirmed): the service then cuts the person's
+      // access to their Claude level. It can only ever take rights away, so
+      // it needs no proof beyond the session's own.
+      const claude = request.headers[ASSISTANT_HEADER];
+      if (claude !== undefined && claude !== "1") throw new Refusal(400, "bad_request");
       const context: ServiceContext = {
         ...contextFromSession(session),
         ...(siteHeader === undefined ? {} : { siteId: siteHeader }),
+        ...(claude === "1" ? { assistant: true } : {}),
       };
       return handler(request, reply, { session, context });
     };
