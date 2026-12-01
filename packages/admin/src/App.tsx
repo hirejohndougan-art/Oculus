@@ -54,6 +54,7 @@ import { Roles } from "./people/Roles";
 import { Updates } from "./settings/Updates";
 import { FileCleanup } from "./settings/FileCleanup";
 import { Code } from "./screens/Code";
+import { MapSettings } from "./settings/MapSettings";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { PublishingSettings } from "./settings/Publishing";
@@ -203,6 +204,7 @@ export const ROUTES: RouteObject[] = [
               { path: "sign-in", element: <SignInSettings /> },
               // The review step (S-085a).
               { path: "publishing", element: <PublishingSettings /> },
+              { path: "maps", element: <MapSettings /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },
               // Virus scanning (S-040).

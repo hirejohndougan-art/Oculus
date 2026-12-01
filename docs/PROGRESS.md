@@ -2,6 +2,23 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 22:43 CT — MT2 (merge train) — train-MT2-5: T-085a, T-085b, T-085c, T-086a, T-086c, T-086b1, T-086b2, T-088f1, T-088f2, T-088g
+- Result: merged, not reviewed (Stage 2b): collection blocks, theme blocks and the map, global blocks and popups
+- What changed: merged from autopilot/T-085a, T-085b, T-085c, T-086a, T-086c, T-086b1, T-086b2, T-088f, T-088f2 and T-088g. Migrations renumbered: 0108 to 0236, 0115 to 0237, 0116 to 0238.
+- Fixed by the train: the accessibility check at publish walks the global blocks too (test); the image, collection and theme blocks combined in core, the public host and the admin's Pages tab; a map page keeps its edit-page mark with the tile origin; the gate's page replies keep their page for the headers; a legal page starts with no popup; catalog fingerprints written again.
+- Decisions: none new (they came with the branches)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
+- Gate: PASS on the batch branch with main merged in · tests_passing 6,852 (floor was 6,800) · npm audit clean
+- Next: train-MT2-6 (forms, exhibits, news and events)
+
+## 2026-11-30 23:45 CT — S1 — T-001b TypeScript 7 and Vite 8 (rechecked, still waiting) and S-078 locked sites' events out of the import list (built, not reviewed)
+- Result: T-001b: done as a decision note (the upgrade waits); S-078: built, not reviewed
+- What changed: branch autopilot/T-001b (3d4d2d3a): D-195 and a recheck line in ROADMAP (typescript-eslint 8.74.0 still peers `<6.1.0`, Vite 8.4.0 still needs MPL-2.0 `lightningcss`). Branch autopilot/S-078 (bb925e00; base train-MT2-6, because T-088j3 isn't on main yet): `listImportableEvents` and `readImportableEvent` offer only sites with no public access setting or `open`; a locked site's event answers 404 on import; D-178 amended.
+- Decisions: D-195 (new); D-178 amended
+- Review: none (Stage 2b)
+- Gate: not run in full for these two (the first full run hit the 25-minute limit of a slow runner; T-001b is Markdown only); S-078's api news tests (11), the db public-access tests, typecheck of all packages, lint and Prettier on the changed files pass
+- Next: the trains merge autopilot/T-001b and, after train-MT2-6, autopilot/S-078
+
 ## 2026-11-30 22:17 CT — MT2 (merge train) — train-MT2-4: T-082b, T-082c, T-087b, T-088a, T-088c1, T-088c2, T-088c3, T-088c4a, T-088e2, T-088e3
 - Result: merged, not reviewed (Stage 2b): ten more Phase 4 branches
 - What changed: merged from autopilot/T-082b, T-082c, T-087b, T-088a, T-088c1, T-088c2, T-088c3, T-088c4a, T-088e2 and T-088e3: field toggles on the public side and in the admin, the edit bar's edit mode, redirects from old links, search and sharing settings (storage, public host, admin) with the sitemap, and site media on the public host and in the Media tab. Migrations renumbered: 0104 to 0233, 0106 to 0234, 0110 to 0235.

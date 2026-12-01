@@ -698,6 +698,9 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.organization_local_day(uuid)",
   // T-041f (D-111): where an item shared into a public site lives.
   "public.shared_record_home(uuid, uuid, uuid)",
+  // T-086b1 (D-179): the map tile provider, and the public positions of a map's places.
+  "public.public_map_tiles()",
+  "public.public_place_points(uuid, uuid, uuid[])",
   // T-080c (D-147): a published archival unit's public parts, by page.
   "public.public_record_contents(uuid, uuid, uuid, integer, integer)",
   // T-080e (D-147): the published records that name a person, group or place.

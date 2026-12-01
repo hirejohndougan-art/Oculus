@@ -743,8 +743,24 @@ export type {
 export {
   DEFAULT_SYSTEM_SETTINGS,
   SYSTEM_SETTING_BOUNDS,
+  mapTilesOf,
   validateSystemSettings,
 } from "./system-settings.js";
+export {
+  DEFAULT_MAP_TILES,
+  MAP_HEIGHT,
+  MAP_MAX_ZOOM,
+  MAP_WIDTH,
+  MAX_MAP_POINTS,
+  TILE_SIZE,
+  checkMapTiles,
+  isMapPoint,
+  mapLayout,
+  tileOrigin,
+  tileUrl,
+  validateMapTiles,
+} from "./map-tiles.js";
+export type { MapLayout, MapPoint, MapTiles } from "./map-tiles.js";
 export type { SystemSettings } from "./system-settings.js";
 export {
   WORKFLOW_STATES,
@@ -993,10 +1009,21 @@ export type { MenuItem, MenuLink, MenuName, SiteMenus } from "./site-menus.js";
 export {
   EMPTY_PAGES,
   LEGAL_PAGES,
+  MAX_GLOBAL_BLOCK_BLOCKS,
+  MAX_GLOBAL_BLOCK_NAME,
+  MAX_GLOBAL_BLOCKS,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_BLOCKS,
   MAX_PAGE_TITLE,
   MAX_PAGES,
+  COLLECTION_BLOCK_TYPES,
+  MAX_FILMSTRIP_ITEMS,
+  MAX_MAP_PLACES,
+  MAX_GRID_ITEMS,
+  MAX_POSTCARD_MESSAGE,
+  MAX_RECENT_ITEMS,
+  MAX_SEARCH_LABEL,
+  MAX_POPUP_TITLE,
   PAGE_BLOCK_TYPES,
   RESERVED_PAGE_SEGMENTS,
   isPageAddress,
@@ -1006,6 +1033,8 @@ export {
   pageLinkIds,
   pageMediaIds,
   pageRecordIds,
+  placedGlobalIds,
+  validateGlobalBlock,
   validateSitePage,
   validateSitePages,
 } from "./site-pages.js";
@@ -1013,9 +1042,13 @@ export type {
   LegalPage,
   LegalPageKind,
   PageBlock,
+  PagePopup,
   PageBlockType,
   SitePage,
   SitePages,
+  GlobalBlock,
+  GlobalBlockPlacement,
+  SitePageBlock,
 } from "./site-pages.js";
 export {
   STARTER_THEMES,
