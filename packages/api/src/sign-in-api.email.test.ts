@@ -145,6 +145,30 @@ afterAll(async () => {
   await w.testDb.drop();
 });
 
+describe("the warning for system managers at set-up (S-163)", () => {
+  // Runs first: the install's system manager (w.root) has no set-up yet.
+  it("tells a system manager at set-up, when email is offered, and nobody else", async () => {
+    const root = await password(w.root);
+    expect(root.body).toMatchObject({ next: "set_up", emailWarning: true });
+    // The waiting session's state says the same (the set-up screen reads it).
+    const read = await mailing.inject({
+      method: "GET",
+      url: "/api/sign-in/pending",
+      headers: { cookie: `${OCULUS_COOKIES.session}=${root.cookie}` },
+      remoteAddress: address(),
+    });
+    expect(read.json()).toMatchObject({ next: "set_up", emailWarning: true });
+    // Without mail, email isn't offered: nothing to warn about.
+    expect((await password(w.root, noMail)).body).toMatchObject({
+      methods: ["authenticator"],
+      emailWarning: false,
+    });
+    // Someone who isn't a system manager is never told.
+    const person = await w.member(w.a, "NotAManager");
+    expect((await password(person)).body).toMatchObject({ next: "set_up", emailWarning: false });
+  });
+});
+
 describe("emailed codes over HTTP", () => {
   it("offers both methods with mail, only an authenticator without it", async () => {
     const a = await w.member(w.a, "OfferA");
@@ -286,5 +310,13 @@ describe("emailed codes over HTTP", () => {
     const person = await w.member(w.a, "EmailOnlyPerson");
     expect((await password(person)).body.methods).toEqual(["email"]);
     expect((await password(person, noMail)).body.methods).toEqual(["authenticator"]);
+  });
+});
+
+describe("the warning once set up (S-163)", () => {
+  // Runs last: by now w.root has an authenticator (the test above gave one).
+  it("says nothing at the code step, so the password alone never says whose account it is", async () => {
+    const root = await password(w.root);
+    expect(root.body).toMatchObject({ next: "code", emailWarning: false });
   });
 });

@@ -246,6 +246,14 @@ export function Person() {
                 }.`
               : "Not in use: never set up, or reset and not set up again yet."}
           </p>
+          {person.systemAdmin === true && secondStep.inUse && secondStep.method === "email" ? (
+            <Note tone="amber">
+              This system manager signs in with emailed codes, which are less secure than an
+              authenticator app: anyone who can read their email could sign in as them. While they
+              use emailed codes they can&apos;t reset other people&apos;s authenticator apps. An
+              authenticator app is recommended, not required.
+            </Note>
+          ) : null}
           {secondStep.recentAlerts > 0 ? (
             <Note tone="amber">
               Someone typed wrong codes for this account {String(secondStep.recentAlerts)}{" "}

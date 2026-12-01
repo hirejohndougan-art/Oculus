@@ -550,14 +550,22 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     readonly sentTo: string | null;
     readonly rule: "authenticator" | "email" | "either";
     readonly desktop: boolean;
+    readonly systemManager: boolean;
   }) {
+    const next = options.desktop === true && state.desktop ? ("desktop" as const) : state.next;
+    const methods = allowedSecondStepMethods(state.rule, mailAvailable);
     return {
       // T-105b (D-216): the desktop launcher signs in without a code someone
       // with no set-up, on a database with the owner's mark.
-      next: options.desktop === true && state.desktop ? ("desktop" as const) : state.next,
+      next,
       method: state.method,
       sentTo: state.sentTo,
-      methods: allowedSecondStepMethods(state.rule, mailAvailable),
+      methods,
+      // S-163 (John, 2026-12-01 14:15 CT): a system manager choosing how to
+      // sign in is warned that emailed codes are weaker. Said only at
+      // set-up, when email is offered: someone who has only the password
+      // of an account already set up learns nothing about its rights.
+      emailWarning: next === "set_up" && state.systemManager && methods.includes("email"),
     };
   }
 

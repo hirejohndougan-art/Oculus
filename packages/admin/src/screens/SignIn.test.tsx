@@ -199,6 +199,68 @@ describe("the code screen", () => {
     expect(await screen.findByRole("heading", { name: "Save your recovery codes" })).toBeTruthy();
   });
 
+  it("warns a system manager that emailed codes are less secure, and still lets them choose email (S-163)", async () => {
+    fakeServer({
+      "GET /api/sign-in/pending": [
+        200,
+        {
+          ...PENDING,
+          next: "set_up",
+          method: null,
+          methods: ["authenticator", "email"],
+          emailWarning: true,
+        },
+      ],
+      "POST /api/sign-in/set-up": [
+        200,
+        { method: "email", sentTo: "r•••@example.org", expiresAt: "2026-11-24T18:00:00.000Z" },
+      ],
+    });
+    renderAt("/sign-in/set-up");
+    const warning = await screen.findByText(/You are a system manager/);
+    const note = warning.closest("div") ?? warning;
+    expect(note.textContent).toContain("less secure than an authenticator app");
+    expect(note.textContent).toContain("could sign in as you");
+    expect(note.textContent).toContain("can't reset other people's authenticator apps");
+    expect(note.textContent).toContain("We recommend an authenticator app.");
+    // Not required: email is still offered, and said again once a code is sent.
+    await userEvent.click(screen.getByRole("button", { name: "Email me a code instead" }));
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy();
+    expect(screen.getByText(/You are a system manager/)).toBeTruthy();
+  });
+
+  it("points a system manager on an email-only install to System settings (S-163)", async () => {
+    fakeServer({
+      "GET /api/sign-in/pending": [
+        200,
+        { ...PENDING, next: "set_up", method: null, methods: ["email"], emailWarning: true },
+      ],
+    });
+    renderAt("/sign-in/set-up");
+    const warning = await screen.findByText(/You are a system manager/);
+    expect((warning.closest("div") ?? warning).textContent).toContain(
+      "under System settings, Two-step sign-in",
+    );
+  });
+
+  it("doesn't warn someone who isn't a system manager (S-163)", async () => {
+    fakeServer({
+      "GET /api/sign-in/pending": [
+        200,
+        {
+          ...PENDING,
+          next: "set_up",
+          method: null,
+          methods: ["authenticator", "email"],
+          emailWarning: false,
+        },
+      ],
+    });
+    renderAt("/sign-in/set-up");
+    expect(await screen.findByRole("button", { name: "Use an authenticator app" })).toBeTruthy();
+    expect(screen.queryByText(/You are a system manager/)).toBeNull();
+  });
+
   it("says a wrong code is wrong, and offers a recovery code instead", async () => {
     const sent = fakeServer({
       "GET /api/sign-in/pending": [200, PENDING],

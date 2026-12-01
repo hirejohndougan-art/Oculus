@@ -44,6 +44,8 @@ export interface PendingState {
   readonly sentTo?: string | null;
   /** The methods set-up may offer (T-104b). */
   readonly methods?: readonly ("authenticator" | "email")[];
+  /** A system manager at set-up with email offered: warn that emailed codes are weaker (S-163). */
+  readonly emailWarning?: boolean;
   readonly csrfToken: string | null;
 }
 
