@@ -61,6 +61,8 @@ import {
   checkHeaderValue,
   MailContentError,
   renderInvitation,
+  renderDeedFormLink,
+  type DeedFormLinkMailInput,
   renderPasswordChanged,
   renderPasswordReset,
   renderSecondStepAlert,
@@ -319,6 +321,11 @@ export interface Mailer {
   readonly deliverPasswordChanged: PasswordChangedDelivery;
   /** For `sendSecondStepAlertNotices` (D-077): someone is guessing codes. */
   readonly deliverAlert: SecondStepAlertDelivery;
+  /** A donor's one-time deed form link (T-067d2). */
+  readonly deliverDeedFormLink: (
+    message: DeedFormLinkMailInput,
+    signal?: AbortSignal,
+  ) => Promise<void>;
   readonly outbox: MailOutbox;
   /** Stops the outbox (drops what is waiting, aborts sends in progress). */
   close(): Promise<void>;
@@ -369,6 +376,8 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("two_step_setup", undefined, () => renderTwoStepSetup(message, origin)),
     deliverInvitation: (message, signal) =>
       hand("invitation", signal, () => renderInvitation(message, origin)),
+    deliverDeedFormLink: (message, signal) =>
+      hand("deed_form_link", signal, () => renderDeedFormLink(message, options.production)),
     deliverPasswordChanged: (message) =>
       hand("password_changed", undefined, () => renderPasswordChanged(message, origin)),
     deliverAlert: (message) =>

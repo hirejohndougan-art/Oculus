@@ -219,6 +219,7 @@ import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
 import { deedFormLinkApiRoutes } from "./deed-form-links-api.js";
+import type { DeedFormLinkMailInput } from "./mail-messages.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
 import { newsApiRoutes } from "./news-api.js";
@@ -289,6 +290,14 @@ export interface StaffApiOptions {
   readonly updates?: UpdateApiOptions;
   /** The cached public Subjects counts (S-038, public-subjects.ts), for their staff view. */
   readonly publicSubjects?: Pick<PublicSubjects, "statusFor">;
+  /**
+   * For donors' deed form links (T-067d2): each public site's origin, and
+   * the mailer's sender for emailing a link.
+   */
+  readonly deedFormLinks?: {
+    readonly siteOrigin?: (siteId: string) => string | undefined;
+    readonly deliver?: (message: DeedFormLinkMailInput) => Promise<void>;
+  };
   /**
    * The edit bar (T-087a, D-166): the passes `POST /api/sites/:id/editor-pass`
    * makes, and the public hosts they open. Without it the route answers
@@ -2461,7 +2470,18 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // Deed of gift templates (T-069d, D-145).
     ...deedTemplateApiRoutes({ service, log, signedIn }),
     // Links that open the deed form for one donor (T-067d1, D-160).
-    ...deedFormLinkApiRoutes({ service, log, signedIn }),
+    ...deedFormLinkApiRoutes({
+      service,
+      log,
+      signedIn,
+      db,
+      ...(options.deedFormLinks?.siteOrigin === undefined
+        ? {}
+        : { siteOrigin: options.deedFormLinks.siteOrigin }),
+      ...(options.deedFormLinks?.deliver === undefined
+        ? {}
+        : { deliver: options.deedFormLinks.deliver }),
+    }),
     // A site's Public submissions (T-088h3a, D-173): staff-only.
     ...submissionsApiRoutes({ service, log, signedIn }),
     ...newsApiRoutes({ service, log, signedIn }),

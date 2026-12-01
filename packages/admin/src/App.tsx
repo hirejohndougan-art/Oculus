@@ -43,6 +43,7 @@ import {
 import { AccessionList } from "./accessions/AccessionList";
 import { AccessionScreen } from "./accessions/AccessionForm";
 import { DeedScreen, Deeds } from "./accessions/Deeds";
+import { DonorLinks } from "./accessions/DonorLinks";
 import { DonorScreen, Donors } from "./accessions/Donors";
 import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
 import { LoanScreen } from "./loans/LoanScreen";
@@ -191,6 +192,8 @@ export const ROUTES: RouteObject[] = [
           { path: "accessions/:accessionId/deed", element: <DeedScreen /> },
           { path: "accessions/:accessionId/thank-you", element: <ThankYouLetter /> },
           { path: "deeds", element: <Deeds /> },
+          // Links that open the deed form for one donor (T-067d2, D-160).
+          { path: "donor-links", element: <DonorLinks /> },
           { path: "donors", element: <Donors /> },
           { path: "donors/:agentId", element: <DonorScreen /> },
           // Loans in and out (T-076b2).

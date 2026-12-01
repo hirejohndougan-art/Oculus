@@ -331,3 +331,36 @@ describe("the form opened from a donor's link (T-067d1, D-160)", () => {
     expect((await page("/deed-of-gift/link?t=not-a-secret")).statusCode).toBe(404);
   });
 });
+
+describe("tablet mode (T-067d2)", () => {
+  it("keeps tablet mode through the form, then asks for the tablet back and shows nothing sent", async () => {
+    const donors = { organizationId: w.a, actor: actorOf(w.donor) };
+    const made = ok(await w.service.createDeedFormLink(donors, { siteId: w.a1, templateId }));
+    const at = `/deed-of-gift/link?t=${made.token}&tablet=1`;
+    const shown = await page(at);
+    expect(shown.statusCode).toBe(200);
+    // The form is sent back in tablet mode too.
+    expect(shown.body).toContain(`action="/deed-of-gift/link?t=${made.token}&amp;tablet=1"`);
+    const seal = sealOf(shown.body);
+    now += 20_000;
+    const taken = await app.inject({
+      method: "POST",
+      url: at,
+      remoteAddress: "198.51.100.61",
+      headers: {
+        host: "127.0.0.1",
+        origin: PUBLIC,
+        accept: BROWSER,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      payload: new URLSearchParams(good(seal)).toString(),
+    });
+    expect(taken.statusCode, taken.body).toBe(200);
+    expect(taken.body).toContain("Please hand this tablet back to a member of staff.");
+    // Nothing of what was sent: no name, no reference.
+    expect(taken.body).not.toContain("Invented Ada Example");
+    expect(taken.body).not.toContain("Keep this reference");
+    // Going back opens nothing: the link is used up.
+    expect((await page(at)).statusCode).toBe(404);
+  });
+});
