@@ -12,6 +12,9 @@
  *   (IdentifierTypes.tsx, T-047a).
  * - **Sign-in rules:** how long a session may sit unused and how long it
  *   lasts at most (`/api/system-settings`, with the version it started from).
+ * - **Finding aids:** the session organization's EAD settings: its agency
+ *   and country codes, its name and the language of its descriptions
+ *   (EadSettings.tsx, S-071c).
  * - **Virus scanning:** whether uploads are scanned, and scanning every
  *   file again (FileScans.tsx, S-040).
  *
@@ -128,8 +131,9 @@ export function SettingsLayout() {
         <ScanningOffWarning />
         <p className={records.lead}>
           Settings for the whole of Oculus, for every organization and site. Only system managers
-          see these. Adding or renaming a site, changing the sign-in rules and turning the review
-          step on or off ask for your password again if you signed in a while ago.
+          see these. Adding or renaming a site, changing the sign-in rules or the finding aid
+          settings and turning the review step on or off ask for your password again if you signed
+          in a while ago.
         </p>
       </div>
       <nav aria-label="System settings">
@@ -157,6 +161,11 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/publishing">
               Publishing
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/finding-aids">
+              Finding aids
             </NavLink>
           </li>
           <li>
