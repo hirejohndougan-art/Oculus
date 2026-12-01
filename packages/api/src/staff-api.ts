@@ -91,6 +91,10 @@
  * the changes also need a recent sign-in (`403 reauthentication_required`).
  * `GET`/`PUT /api/organization/time-zone` read the organization's time
  * zone and local day, and set it (system managers, recent sign-in; T-034e).
+ * `GET`/`PUT /api/organization/ead-settings` read and replace its EAD
+ * settings (S-071b: agency and country codes, its name in EAD files, the
+ * language of its descriptions; system managers, recent sign-in, the
+ * version as the ETag like the sign-in rules).
  * Proposed changes (T-035b2, D-140): while the approval step is on,
  * `POST /api/records/:id/proposals` (the body `PUT /api/records/:id` takes,
  * `If-Match` the version it starts from) proposes an edit of a published
@@ -2205,6 +2209,38 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         });
         return answer(result, reply, (value) => {
           reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      // S-071b: the organization's EAD settings (its agency and country
+      // codes, its name in EAD files, the language of its descriptions).
+      // System managers; the version is the ETag, 0 before the first change.
+      method: "GET",
+      path: "/api/organization/ead-settings",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.readEadSettings(context);
+        return answer(result, reply, (value) => {
+          if (value.version > 0) reply.header("etag", `"v${String(value.version)}"`);
+          return value;
+        });
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/organization/ead-settings",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["settings"], reply);
+        if (extra) return extra;
+        recentSignIn(session);
+        const result = await service.changeEadSettings(context, body.settings, {
+          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+        });
+        return answer(result, reply, (value) => {
+          if (value.version > 0) reply.header("etag", `"v${String(value.version)}"`);
           return value;
         });
       }),

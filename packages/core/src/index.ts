@@ -923,6 +923,13 @@ export type {
   EadImportPlan,
 } from "./ead-import.js";
 export { MAX_EAD_EXPORT_BYTES, MAX_EXPORT_UNITS, findingAidFromUnits } from "./ead-export.js";
+export {
+  MAX_EAD_SETTING_TEXT,
+  eadCreationStatement,
+  validateEadSettings,
+  withEadSettings,
+} from "./ead-settings.js";
+export type { EadSettings } from "./ead-settings.js";
 export type {
   EadAudience,
   EadExport,

@@ -53,6 +53,9 @@ const COVERED = [
   // shape checks. That table is newer than the seed (0058), so its rows are
   // written and upgraded by a test of their own below.
   "0128_theme_events.sql",
+  // 0195 (S-071b, W18) adds the EAD settings to organizations (the seed's
+  // organization): none set, at version 0.
+  "0195_ead_settings.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -280,6 +283,14 @@ describe("upgrading a database that holds data", () => {
                approval_changed_at::text AS at
         FROM public.organizations WHERE id = ${seeded.org}::uuid`),
     ).toEqual([{ on: false, by: null, at: null }]);
+    // …and (0195) no EAD settings, at version 0, changed by no one.
+    expect(
+      await db.rows(sql`
+        SELECT ead_agency_code AS agency, ead_country_code AS country, ead_agency_name AS name,
+               ead_language_name AS language, ead_settings_version AS version,
+               ead_settings_changed_by::text AS by
+        FROM public.organizations WHERE id = ${seeded.org}::uuid`),
+    ).toEqual([{ agency: null, country: null, name: null, language: null, version: 0, by: null }]);
     // …with 0050's new counts at zero.
     expect(
       await db.rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM public.second_step_throttles

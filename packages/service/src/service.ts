@@ -111,6 +111,7 @@ import {
   MAX_EAD_EXPORT_BYTES,
   valueFitsField,
   writeEad,
+  withEadSettings,
   type EadExportField,
   type EadExportUnit,
   type EadVersion,
@@ -175,6 +176,7 @@ import {
   insertRecord,
   isActorId,
   insertEadImport,
+  readEadSettings,
   readEadImportContent,
   readEadImportTop,
   sessionIsUsable,
@@ -3450,7 +3452,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             if (!made.ok) return made;
             const time = now();
             if (!time.ok) return time;
-            const written = writeEad(made.value.findingAid, { version, generatedAt: time.value });
+            // The organization's EAD settings and how the file was made (S-071b).
+            const stored = await readEadSettings(tx, who.organizationId);
+            const written = writeEad(
+              withEadSettings(made.value.findingAid, stored?.settings ?? {}, time.value),
+              { version, generatedAt: time.value },
+            );
             if (!written.ok) return written;
             if (Buffer.byteLength(written.value.xml, "utf8") > MAX_EAD_EXPORT_BYTES) {
               return refusal(
