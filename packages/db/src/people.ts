@@ -10,6 +10,7 @@
  * organization, stage, times and label only (as `listSessions`, D-069).
  */
 import {
+  DEED_STATUSES,
   isBuiltInRole,
   isCustomRoleKey,
   isOrganizationId,
@@ -17,6 +18,7 @@ import {
   isSiteId,
   isUserId,
   issue,
+  type DeedStatus,
   type OrganizationId,
   type SiteId,
   type UserId,
@@ -671,6 +673,29 @@ export type AuditEntry =
     }
   | {
       /**
+       * A deed of gift's status or signing day changed (T-066c's log,
+       * S-095b2); like accession saves, only with `donors.view` on every
+       * site (scope.accessions), and by the accession's number only. A new
+       * accession whose deed is simply missing is no line: its save is one.
+       */
+      readonly type: "deed";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly accessionId: string;
+      /** The accession's version this change was saved as. */
+      readonly version: number;
+      /** The accession's number now. */
+      readonly number: string | null;
+      /** The status before; null on the accession's first save. */
+      readonly from: DeedStatus | null;
+      readonly to: DeedStatus;
+      /** The signing day the accession gave then (`YYYY-MM-DD`), if any. */
+      readonly signedOn: string | null;
+    }
+  | {
+      /**
        * A step in a share's life (T-041c): offered, accepted or declined,
        * then withdrawn or removed (by a person) or ended because the
        * record was deleted or moved (`automatic`). In the home
@@ -741,6 +766,28 @@ export type AuditEntry =
       readonly siteId: string;
       /** The site's password version it happened under. */
       readonly version: number;
+    }
+  | {
+      /**
+       * One of the organization's own roles made, changed or deleted
+       * (T-041a's change log, D-121; in the trail since T-041g2). For
+       * system managers only, who alone manage custom roles.
+       */
+      readonly type: "custom_role";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: "role_created" | "role_changed" | "role_deleted";
+      readonly roleKey: string;
+      /** The role's label after the change (its last, for a deletion). */
+      readonly label: string;
+      /** Its permissions after the change (its last, for a deletion). */
+      readonly permissions: readonly string[];
+      /** How many grants named it then. */
+      readonly grants: number;
+      /** For a deletion: the role its holders were moved to, if it had any. */
+      readonly movedTo: string | null;
     };
 
 /** The scan events the audit trail shows (S-072). */
@@ -798,9 +845,13 @@ export interface AuditPage {
   readonly next: string | null;
 }
 
-/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c><key>`, as `next` gives it. */
+/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c|k|g><key>`, as `next` gives it (`c`: a deed scan, `k`: a custom role's change, `g`: a deed change). */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpc][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckg][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+
+function deedStatus(value: unknown): DeedStatus | null {
+  return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
+}
 
 export function isAuditCursor(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 80) return false;
@@ -831,9 +882,11 @@ interface AuditRow {
     | "move"
     | "accession"
     | "deed_scan"
+    | "deed"
     | "share"
     | "scan"
-    | "site_password";
+    | "site_password"
+    | "custom_role";
   at: string;
   position: string;
   actor: string;
@@ -876,6 +929,21 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         kind: (r.kind ?? "unlock_failed") as Extract<AuditEntry, { type: "site_password" }>["kind"],
         siteId: r.site_id ?? "",
         version: r.version ?? 0,
+      });
+    case "custom_role":
+      return Object.freeze({
+        type: "custom_role" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind:
+          r.kind === "role_created" || r.kind === "role_deleted"
+            ? r.kind
+            : ("role_changed" as const),
+        roleKey: r.role ?? "",
+        label: r.title ?? "",
+        permissions: Object.freeze([...(r.changed_fields ?? [])]),
+        grants: r.file_count ?? 0,
+        movedTo: r.version_to,
       });
     case "definition":
       return Object.freeze({
@@ -931,6 +999,18 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         fileId: text(detail.fileId) ?? "",
         bytes: r.byte_count ?? 0,
       });
+    case "deed":
+      return Object.freeze({
+        type: "deed" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        accessionId: text(detail.accessionId) ?? "",
+        version: r.version ?? 0,
+        number: text(detail.number),
+        from: deedStatus(detail.from),
+        to: deedStatus(r.kind) ?? ("missing" as const),
+        signedOn: text(detail.signedOn),
+      });
     case "share":
       return Object.freeze({
         type: "share" as const,
@@ -974,8 +1054,9 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
  * page's length never shows that hidden rows matched) and by `filter`.
  * Since S-064 (D-117) it also shows definitions made or changed, files
  * attached and removed, moves, accession saves and share steps, and since
- * S-072 (D-124) virus scan events for system managers, each scoped as its
- * own comment in the query says.
+ * S-072 (D-124) virus scan events for system managers, and since T-041g2
+ * the organization's custom role changes for system managers, each scoped
+ * as its own comment in the query says.
  * Names are given for actors and subjects who are members of the
  * organization or system admins; anyone else is an ID only.
  */
@@ -1187,7 +1268,30 @@ export async function readAuditTrail(
         AND (${actor}::text IS NULL OR c.actor = 'user:' || ${actor}::text)
         AND (${from}::timestamptz IS NULL OR c.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR c.occurred_at < ${to}::timestamptz)
-      
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Deed status and signing-day changes (T-066c's log; S-095b2): the same
+      -- rule as accession saves (scope.accessions), so on a two-site
+      -- accession only someone with donors.view on every site sees who
+      -- recorded it. Only the accession's number, never the donor. A new
+      -- accession with no deed yet is no line (its save already is one).
+      SELECT 'deed', g.recorded_at, 'g' || g.id::text, 'user:' || g.recorded_by::text,
+             NULL, g.accession_version, NULL, NULL, NULL, NULL, NULL, NULL,
+             g.id::text, g.to_status, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('accessionId', g.accession_id,
+                                'number', acc.definition #>> '{number,value}',
+                                'from', g.from_status,
+                                'signedOn', to_char(g.signed_on, 'YYYY-MM-DD'))
+      FROM public.accession_deed_events g
+      LEFT JOIN public.accessions acc
+        ON acc.organization_id = g.organization_id AND acc.id = g.accession_id
+      WHERE ${scope.accessions === true && filter.recordId === undefined}::boolean
+        AND g.organization_id = ${organizationId}::uuid
+        AND NOT (g.from_status IS NULL AND g.to_status = 'missing')
+        AND (${actor}::uuid IS NULL OR g.recorded_by = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR g.recorded_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR g.recorded_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`
@@ -1316,6 +1420,24 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR p.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR p.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR p.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- The organization's own roles made, changed and deleted (T-041a,
+      -- D-121; T-041g2): for system managers only, who alone manage them.
+      -- The label travels in title, the permissions in changed_fields, the
+      -- role's key in role, the role its holders were moved to in
+      -- version_to and the count of grants in file_count.
+      SELECT 'custom_role', c.occurred_at, 'k' || c.id::text, 'user:' || c.actor_id::text,
+             NULL, NULL, NULL, c.label, NULL, c.permissions, NULL, NULL,
+             c.id::text, c.kind, NULL, c.role_key, NULL, NULL, NULL, c.moved_to, NULL,
+             c.grants, NULL, NULL
+      FROM public.custom_role_events c
+      WHERE ${wantSystem}::boolean
+        AND c.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR c.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR c.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR c.occurred_at < ${to}::timestamptz)
       `)}
     )
     SELECT x.type, to_char(x.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
