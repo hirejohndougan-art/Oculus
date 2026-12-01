@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 19:21 CT — W18 — S-071b The organization's EAD settings and their use in every export
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-071b, last commit 9b28afca; base: autopilot/S-071a. System managers set the organization's agency code, country code, name and description language (`/api/organization/ead-settings`, by version, logged); the staff and public EAD exports, both versions, write them into the header with "This finding aid was produced by Oculus on <time>". Migration 0195.
+- Decisions: D-120 amended
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: S-071c (the settings screen) can now be built on this branch
+
 ## 2026-11-30 18:49 CT — W18 — T-089 Online deed form: its own wording in the template's language
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: branch autopilot/T-089, last commit 65e43f0a; base: autopilot/T-067d2. The form page's own wording (buttons, steps, hints, problems, thank-you pages, the script's words, file problems) comes from one table per language in the code; Spanish is written as a draft and English stays the fallback. docs/DEED_FORM_WORDING.md lists English beside Spanish for a fluent reader.
