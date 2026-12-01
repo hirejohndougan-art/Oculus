@@ -2,6 +2,35 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 12:25 CT — O5 — T-102 Legal pages: the approved starter wording in the Pages tab
+- Result: built, not reviewed
+- What changed: autopilot/T-102 (d56a731d): the attorney-approved wording of docs/LEGAL_PAGES.md offered when adding a legal page, its "include only if" paragraphs by ticked features, brackets listed, and a legal page with a starter placeholder refused at publish.
+- Decisions: D-213 (updates D-170)
+- Review: n/a (Stage 2b: merge now, review later)
+- Gate: PASS · tests_passing 7570 (floor 7554) · npm audit clean
+- Next: O5 merges it (Stage 3), then T-088c4b and S-141.
+
+## 2026-12-01 11:52 CT — O4 — S-128 merged, not reviewed (Stage 2b, own merge)
+- Result: merged, not reviewed
+- What changed: autopilot/S-128 fast-forwarded into main under the merge lock (Stage 3: no merge train has pushed in the last 90 minutes). Main gained only docs since the branch's gate; Prettier checked.
+- Decisions: D-147 extended (on the branch)
+- Review: none (Stage 2b); listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on autopilot/S-128 before the lock · tests_passing 7555 (floor 7554 → 7555) · npm audit clean
+- Next: T-073c3b, then S-123
+## 2026-12-01 11:48 CT — O4 — S-128 "Accepted for the organization" joins T-089's list of deed wording
+- Result: built, not reviewed
+- What changed: autopilot/S-128 (7c00af98): `acceptedForOrganization` in every deed form wording table (Spanish draft), the sheet docs/DEED_FORM_WORDING.md regenerated, a test that it is used only once approved. The heading is drawn only by S-090 (not on main); S-152 filed for S-090's PDF to use it.
+- Decisions: D-147 extended
+- Review: none (Stage 2b)
+- Gate: PASS on autopilot/S-128 · tests_passing 7555 (floor 7554) · npm audit clean
+- **For John:** the Spanish heading "Aceptado en nombre de la organización" is a draft for the fluent reader with the rest of T-089's sheet. S-090 (the paper form's countersignature block, a tagged PDF, Noto Sans) is built on its branch by S5 but was never marked built, so no train merged it, and main has moved past it (T-067e reworked deed-pdf.ts): S-128's heading and S-152 wait for it.
+- Next: O4 merges S-128 (Stage 3: no train has pushed in 90 minutes), then T-073c3b and S-123.
+## 2026-12-01 11:50 CT — O8 — T-110a to T-110c built: all twenty designed themes, Reading Room always installed
+- Result: built, not reviewed (risky): T-110a (the fifteen themes as data, their 22 OFL fonts bundled), T-110b (migration 0266: Reading Room always installed, not removable), T-110c (the Themes tab offers the other nineteen, with swatches, notes and Install all). Each had an independent security review; findings fixed.
+- Decisions: D-217 (amends D-132's and D-135's starter notes; overturns the design notes' "five starters", John 11:01 CT).
+- Changed from the design: Card Catalog's highlight #b23a2e to #b0392e (under the 5:1 warning line) and its header plain to bar; no font replaced.
+- Next: merge the three in order (Stage 2b's train steps, O8).
+
 ## 2026-12-01 05:02 CT — MT1 — merge train MT1 stops; Stage 3 starts
 - Result: Stage 2b finished. MT1 merged 120 items in 14 batches (train-MT1-1 to train-MT1-14), every batch through the full gate before the lock; none held back.
 - What changed: SPRINT.md's Status line now says Stage 3 (review later). Carried over by hand (built on bases that no longer matched main): S-074, S-075, S-086b2b, T-066b, the deed template and deed form chains (T-069c to T-069f, T-067b to T-067f4b, T-058d), S-097c, S-097b and T-089; their notes are in REVIEW-LATER.md. Tasks filed on merged branches and dropped by the roadmap merges were put back (S-116, S-102, S-121, S-122).
