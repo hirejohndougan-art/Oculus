@@ -2,6 +2,12 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 13:55 CT — O8 — T-110a, T-110b, T-110c merged, not reviewed (own merges)
+- Result: all twenty designed themes are in Oculus. Reading Room installed on every install (migration 0266 for existing ones, setup for new ones) and can't be removed; the other nineteen offered on the Themes tab, one by one or "Install all".
+- Gate: PASS on each branch with main merged (T-110a 7608, T-110b 7614, T-110c 7650 tests); main's later changes merged under the lock with typecheck and format check (T-110c also its site design and theme tests).
+- Released: S-157, S-158 (unused).
+- For John: nothing needs a decision. D-217 lists the one colour (Card Catalog's highlight) and one header style (Card Catalog's) changed from the design.
+
 ## 2026-12-01 12:58 CT — O4 — S-123 merged, not reviewed (Stage 2b, own merge); O4 done
 - Result: merged, not reviewed
 - What changed: autopilot/S-123 fast-forwarded into main under the merge lock. Main had gained code since its gate (T-102's legal starters): `npm run typecheck` and `format:check` passed on the merged branch.
