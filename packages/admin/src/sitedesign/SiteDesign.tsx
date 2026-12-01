@@ -26,6 +26,9 @@
  *   back to the Pages tab with that page open (`?page=<id>`); OpenSite.tsx.
  * - **Redirects** (T-088a, D-167): old links sent on to new addresses on
  *   the site, live as soon as saved (not drafted); RedirectsTab.tsx.
+ * - **Search and sharing** (T-088c3, D-169): whether search engines are
+ *   asked not to list the site, and its description; saved live, not
+ *   drafted; SearchTab.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
  *   the live settings; a bar above the tabs says what isn't published yet
@@ -55,6 +58,7 @@ import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
 import { OpenSiteButton } from "./OpenSite";
 import { FieldDisplay, siteFieldDisplayKey } from "./FieldDisplay";
 import { RedirectsTab } from "./RedirectsTab";
+import { SearchTab } from "./SearchTab";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -86,6 +90,7 @@ export const TABS = [
   { path: "page-templates", label: "Page templates" },
   { path: "headers-footers", label: "Headers and Footers" },
   { path: "redirects", label: "Redirects" },
+  { path: "search", label: "Search and sharing" },
 ] as const;
 
 export function siteThemeKey(siteId: string) {
@@ -183,6 +188,8 @@ export function SiteDesign() {
         />
       ) : known.path === "menus" ? (
         <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={linkPages} />
+      ) : known.path === "search" ? (
+        <SearchTab siteId={siteId} />
       ) : known.path === "pages" ? (
         <PagesTab siteId={siteId} draft={drafts.data.draft.pages ?? null} />
       ) : known.path === "page-templates" ? (

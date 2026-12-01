@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // A site's Design (T-084a): the sidebar link only for those the server
-// answers the site's theme settings to; the six tabs; choosing a theme (the
+// answers the site's theme settings to; the seven tabs; choosing a theme (the
 // first save with If-None-Match: *, later ones with If-Match); colours and
 // fonts saved as only the changed ones, a malformed colour caught before
 // sending, the server's contrast refusal and warnings shown as text; the
@@ -104,7 +104,7 @@ describe("who sees Design", () => {
     expect(within(sidebar).queryByRole("link", { name: "Design" })).toBeNull();
   });
 
-  it("has the seven tabs (Redirects since T-088a)", async () => {
+  it("has its tabs (Redirects since T-088a, Search and sharing since T-088c3)", async () => {
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
       [`GET /api/sites/${SITE_1}/header-footer`]: [
@@ -126,6 +126,7 @@ describe("who sees Design", () => {
       "Page templates",
       "Headers and Footers",
       "Redirects",
+      "Search and sharing",
     ]);
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`${DESIGN}/themes`);
@@ -1530,5 +1531,97 @@ describe("edit mode for one page (T-087b)", () => {
     expect(
       within(about).getByRole("link", { name: "Edit as on the site" }).getAttribute("href"),
     ).toBe(EDIT);
+  });
+});
+
+describe("search and sharing (T-088c3)", () => {
+  const SEARCH = `${DESIGN}/search`;
+
+  it("saves the defaults the first time with If-None-Match, then from the version read", async () => {
+    const puts: Sent[] = [];
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/search`]: [
+        200,
+        { settings: { indexing: "allow", description: "" }, version: 0 },
+      ],
+      [`PUT /api/sites/${SITE_1}/search`]: (sent) => {
+        puts.push(sent);
+        return [200, { settings: sent.body, version: puts.length }];
+      },
+    });
+    renderAt(SEARCH);
+    expect(await screen.findByText(/aren't part of the design draft/)).toBeTruthy();
+    // No note about hiding while search engines may list it.
+    expect(screen.queryByText(/doesn't hide it/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Search engines/ }));
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Ask search engines not to list this site" }),
+    );
+    expect(screen.getByText(/doesn't hide it/)).toBeTruthy();
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /Description/ }),
+      "An invented <town> archive & museum.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    expect(await screen.findByText("Saved. The public site uses these now.")).toBeTruthy();
+    expect(puts[0]?.headers["if-none-match"]).toBe("*");
+    expect(puts[0]?.body).toEqual({
+      indexing: "ask_not",
+      description: "An invented <town> archive & museum.",
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await waitFor(() => {
+      expect(puts).toHaveLength(2);
+    });
+    expect(puts[1]?.headers["if-match"]).toBe('"v1"');
+  });
+
+  it("shows stored settings as text, and the server's reasons by the field", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/search`]: [
+        200,
+        { settings: { indexing: "ask_not", description: "<b>Old</b> words" }, version: 3 },
+      ],
+      [`PUT /api/sites/${SITE_1}/search`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["description"],
+              code: "invalid_text",
+              message: "A description is one line of plain text.",
+            },
+          ],
+        },
+      ],
+    });
+    renderAt(SEARCH);
+    const description = await screen.findByRole<HTMLInputElement>("textbox", {
+      name: /Description/,
+    });
+    expect(description.value).toBe("<b>Old</b> words");
+    expect(document.querySelector("form b")).toBeNull();
+    expect(screen.getByText(/doesn't hide it/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    expect(
+      (await screen.findAllByText("A description is one line of plain text.")).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("says so when the settings can't be read", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/search`]: [429, { error: "rate_limited" }],
+    });
+    renderAt(SEARCH);
+    expect(
+      await screen.findByText(
+        "Too many tries from here in a short time. Wait a minute and try again.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save search and sharing" })).toBeNull();
   });
 });
