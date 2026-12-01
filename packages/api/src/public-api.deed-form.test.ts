@@ -1,0 +1,248 @@
+// The online deed of gift form without script (T-067c1, D-150, D-151) on a
+// site's public host: an approved, offered template's form, its wording
+// escaped and its merge fields filled; a form sent back too soon, with a
+// broken or old seal, with the honeypot filled, or past the per-address
+// limit is refused with nothing stored and the donor's answers kept; core's
+// problems shown beside their fields; a good form stored with its proof and
+// thanked; anything not offered is the page-not-found page. Every person
+// and answer is invented.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { newSiteId } from "@oculus/core";
+import {
+  grantPublicReaderRole,
+  openDatabase,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import type { FastifyInstance } from "fastify";
+import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { FormSeal } from "./deed-form-page.js";
+import { checkPublicSites } from "./public-sites.js";
+import { publicPages } from "./public-pages.js";
+import { buildServer } from "./server.js";
+import { actorOf, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+
+const PUBLIC = "http://127.0.0.1";
+const BROWSER = "text/html,application/xhtml+xml,*/*;q=0.8";
+
+let w: World;
+let reader: Database;
+let readerRole: string;
+let app: FastifyInstance;
+let now = Date.UTC(2026, 10, 30, 12, 0, 0);
+let templateId = "";
+let unapproved = "";
+
+async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
+  await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
+                          set_config('oculus_test.statement', ${statement}, true)`);
+  await q.execute(sql`DO $$ BEGIN
+    EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
+  END $$`);
+}
+
+const page = (url: string) =>
+  app.inject({ method: "GET", url, headers: { host: "127.0.0.1", accept: BROWSER } });
+
+function post(url: string, fields: Record<string, string>, ip = "198.51.100.7") {
+  return app.inject({
+    method: "POST",
+    url,
+    remoteAddress: ip,
+    headers: {
+      host: "127.0.0.1",
+      origin: PUBLIC,
+      accept: BROWSER,
+      "content-type": "application/x-www-form-urlencoded",
+      "user-agent": "Invented browser",
+    },
+    payload: new URLSearchParams(fields).toString(),
+  });
+}
+
+/** The seal from a form page. */
+function sealOf(body: string): string {
+  const match = /name="seal" value="([^"]+)"/.exec(body);
+  if (match?.[1] === undefined) throw new Error("no seal");
+  return match[1];
+}
+
+function good(seal: string, over: Record<string, string> = {}): Record<string, string> {
+  return {
+    seal,
+    website: "",
+    "a.donor-name": "Invented Ada Example",
+    "a.donor-address": "1 Invented Lane",
+    "a.items.0.description": "Invented family letters",
+    "a.restriction": "none",
+    "a.disposal": "return",
+    "a.ownership": "yes",
+    "a.electronic-signature-consent": "yes",
+    "a.donor-signature": "Invented Ada Example",
+    ...over,
+  };
+}
+
+async function submissions(): Promise<number> {
+  const rows = await w.db.rows<{ n: number }>(sql`
+    SELECT count(*)::integer AS n FROM public.deed_submissions`);
+  return rows[0]?.n ?? 0;
+}
+
+beforeAll(async () => {
+  w = await makeWorld();
+  readerRole = `oculus_t067c_reader_${newSiteId().slice(0, 8)}`;
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "CREATE ROLE %I LOGIN", readerRole));
+  } finally {
+    await server.close();
+  }
+  await w.db.transaction((q) => grantPublicReaderRole(q, readerRole));
+  const url = new URL(w.testDb.url);
+  url.username = readerRole;
+  reader = openDatabase(url.toString(), { max: 2 });
+  const donors = { organizationId: w.a, actor: actorOf(w.donor) };
+  const made = ok(
+    await w.service.createDeedTemplate(donors, { copyOf: { starter: "standard-deed" } }),
+  );
+  ok(
+    await w.service.approveDeedTemplate(donors, made.id, {
+      expectedVersion: 1,
+      recentlySignedIn: true,
+    }),
+  );
+  const draft = ok(
+    await w.service.createDeedTemplate(donors, { copyOf: { starter: "standard-deed" } }),
+  );
+  ok(
+    await w.service.setSiteDeedTemplates({ organizationId: w.a, actor: actorOf(w.root) }, w.a1, {
+      templateIds: [made.id],
+    }),
+  );
+  templateId = made.id;
+  unapproved = draft.id;
+  const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+  const pages = publicPages({
+    db: reader,
+    sites,
+    deedForms: w.service,
+    clock: () => now,
+    formSeal: new FormSeal(Buffer.alloc(32, 7)),
+  });
+  app = await buildServer({
+    env: { OCULUS_ORIGINS: PUBLIC },
+    logger: false,
+    routes: pages.routes,
+    notFoundPage: pages.notFoundPage,
+  });
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await reader.close();
+  await w.db.close();
+  await w.testDb.drop();
+  const server = openDatabase(testServerUrl(), { max: 1 });
+  try {
+    await server.transaction((q) => withRole(q, "DROP ROLE IF EXISTS %I", readerRole));
+  } finally {
+    await server.close();
+  }
+});
+
+describe("the deed of gift form page", () => {
+  it("shows an offered, approved form with no script, its merge fields filled", async () => {
+    const r = await page(`/deed-of-gift/${templateId}`);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toBe("text/html; charset=utf-8");
+    expect(r.body).not.toMatch(/<script/i);
+    expect(r.body).toContain(`<form method="post" action="/deed-of-gift/${templateId}"`);
+    expect(r.body).toContain('name="a.donor-name"');
+    expect(r.body).toContain('name="a.donor-signature"');
+    expect(r.body).toContain('name="website"');
+    expect(r.body.match(/.{0,80}\{\{.{0,40}/g) ?? []).toEqual([]);
+    // The receiving organization's signature and staff-only sections never show.
+    expect(r.body).not.toMatch(/representative/i);
+    expect(sealOf(r.body)).toMatch(/^\d{13}\./);
+    // A block shown only for some answers is never `required` in the browser,
+    // or the form couldn't be sent when it doesn't apply (core checks it).
+    const closedUntil = /<input[^>]*name="a\.closed-until-date"[^>]*>/.exec(r.body)?.[0] ?? "";
+    expect(closedUntil).not.toBe("");
+    expect(closedUntil).not.toMatch(/\brequired\b/);
+    expect(r.body).toMatch(/<input[^>]*name="a\.donor-name"[^>]*\brequired\b/);
+  });
+
+  it("answers anything not offered with the page-not-found page", async () => {
+    const unknown = await page("/no-such-page");
+    for (const id of [unapproved, "00000000-0000-4000-8000-000000000999", "not-an-id"]) {
+      const r = await page(`/deed-of-gift/${id}`);
+      expect([id, r.statusCode, r.body]).toEqual([id, 404, unknown.body]);
+    }
+  });
+});
+
+describe("sending the form", () => {
+  it("refuses a form sent too soon, with a broken seal or the honeypot filled, storing nothing", async () => {
+    const seal = sealOf((await page(`/deed-of-gift/${templateId}`)).body);
+    const before = await submissions();
+    const soon = await post(`/deed-of-gift/${templateId}`, good(seal));
+    expect(soon.statusCode).toBe(422);
+    expect(soon.body).toContain("Please read the form before signing it");
+    // What was typed is kept.
+    expect(soon.body).toContain('value="Invented Ada Example"');
+    now += 20_000;
+    const broken = await post(`/deed-of-gift/${templateId}`, good(`${seal.slice(0, -2)}xx`));
+    expect(broken.body).toContain("opened too long ago, or on another page");
+    const trap = await post(`/deed-of-gift/${templateId}`, good(seal, { website: "spam" }));
+    expect(trap.body).toContain("couldn&#39;t be sent");
+    const forged = new FormSeal(Buffer.alloc(32, 9)).seal(
+      { siteId: w.a1, templateId, version: 1 },
+      now - 60_000,
+    );
+    expect((await post(`/deed-of-gift/${templateId}`, good(forged))).body).toContain(
+      "opened too long ago",
+    );
+    expect(await submissions()).toBe(before);
+  });
+
+  it("shows core's problems beside their fields, then takes a good form and thanks the donor", async () => {
+    const seal = sealOf((await page(`/deed-of-gift/${templateId}`)).body);
+    now += 20_000;
+    const missing = await post(
+      `/deed-of-gift/${templateId}`,
+      good(seal, { "a.donor-signature": "", "a.ownership": "" }),
+      "198.51.100.20",
+    );
+    expect(missing.statusCode).toBe(422);
+    expect(missing.body).toContain('id="p-donor-signature"');
+    expect(missing.body).toContain('aria-describedby="p-donor-signature" aria-invalid="true"');
+    const before = await submissions();
+    const taken = await post(`/deed-of-gift/${templateId}`, good(seal), "198.51.100.20");
+    expect(taken.statusCode, taken.body).toBe(200);
+    expect(taken.body).toContain("Thank you");
+    expect(taken.body).toContain("Keep this reference");
+    expect(await submissions()).toBe(before + 1);
+    const stored = await w.db.rows<{ client_address: string; user_agent: string }>(sql`
+      SELECT client_address::text AS client_address, user_agent FROM public.deed_submissions
+      ORDER BY signed_at DESC LIMIT 1`);
+    expect(stored[0]?.user_agent).toBe("Invented browser");
+  });
+
+  it("takes at most five forms an hour from one address", async () => {
+    const seal = sealOf((await page(`/deed-of-gift/${templateId}`)).body);
+    now += 20_000;
+    const codes: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      codes.push((await post(`/deed-of-gift/${templateId}`, good(seal), "203.0.113.9")).statusCode);
+    }
+    expect(codes).toEqual([200, 200, 200, 200, 200, 429]);
+    const last = await post(`/deed-of-gift/${templateId}`, good(seal), "203.0.113.9");
+    expect(last.body).toContain("Too many forms have been sent from here");
+    // Another address is still taken.
+    expect((await post(`/deed-of-gift/${templateId}`, good(seal), "203.0.113.10")).statusCode).toBe(
+      200,
+    );
+  });
+});

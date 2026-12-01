@@ -128,20 +128,21 @@ export function pageBodyWith(page: PageReply, bar?: SafeHtml): string {
 }
 
 const made = new WeakSet<object>();
-const PAGE_STATUSES: ReadonlySet<number> = new Set([200, 401, 403, 404]);
+const PAGE_STATUSES: ReadonlySet<number> = new Set([200, 401, 403, 404, 422, 429]);
 
 /** Whether `value` is a reply `pageReply` made (a copy or a look-alike isn't). */
 export function isPageReply(value: unknown): value is PageReply {
   return typeof value === "object" && value !== null && made.has(value);
 }
 
-/** A whole page (`<!doctype html>` first), with its status: 200, 401, 403 or 404. */
+/** A whole page (`<!doctype html>` first), with its status: 200, 401, 403, 404, 422 or 429. */
 export function pageReply(
-  status: 200 | 401 | 403 | 404,
+  status: 200 | 401 | 403 | 404 | 422 | 429,
   page: SafeHtml,
   options: { readonly editPageId?: string } = {},
 ): PageReply {
-  if (!PAGE_STATUSES.has(status)) throw new TypeError("A page is a 200, 401, 403 or 404.");
+  if (!PAGE_STATUSES.has(status))
+    throw new TypeError("A page is a 200, 401, 403, 404, 422 or 429.");
   if (!SafeHtml.is(page)) throw new TypeError("A page is html`` markup.");
   const body = page.toString();
   if (!body.startsWith("<!doctype html>"))
