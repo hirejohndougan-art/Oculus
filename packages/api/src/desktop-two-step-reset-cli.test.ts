@@ -10,6 +10,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { createServer as createHttpServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { privateTempFolder } from "./desktop-folder.fixtures.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate, openDatabase, setUpFirstInstall, type Database } from "@oculus/db";
@@ -24,6 +26,7 @@ import { loadSecretKeyring } from "../../db/src/secret-key.js";
 import { sql } from "../../db/src/sql.js";
 import { freshDatabase, type TestDatabase } from "../../db/src/test-database.fixtures.js";
 import { defaultMigrationsDir } from "../../db/src/migrate.js";
+import { instanceProof, takeLock } from "./desktop.js";
 import { CONFIRMATION, runTwoStepReset } from "./desktop-two-step-reset-cli.js";
 
 let database: TestDatabase;
@@ -71,6 +74,7 @@ function run(answers: (string | undefined)[], env: Record<string, string> = {}) 
     out: (l) => lines.push(l),
     err: (l) => lines.push(`ERR ${l}`),
     now: () => new Date("2026-11-30T08:00:00.000Z"),
+    probeTimeoutMs: 1000,
   });
   return { done, lines, asked };
 }
@@ -103,6 +107,80 @@ describe("npm run desktop:two-step-reset", () => {
       await db.execute(sql`DROP SCHEMA oculus_restore_unfinished`);
     }
     expect(await liveFactors()).toBe(before);
+  });
+
+  describe("while Oculus runs on this computer (S-120)", () => {
+    async function lostKeyInstall(): Promise<void> {
+      // One live set-up per person: reuse one an earlier test left (sealed with the same fake key).
+      if ((await liveFactors()) === 0) await giveTestFactor(db, testKeyring(), rootId, 1, 10);
+      writeFileSync(join(folder, "secret-key"), `${FAKE_TEST_SECRET_KEY_2}\n`, { mode: 0o600 });
+    }
+
+    it("refuses while a launcher is starting, and changes nothing", async () => {
+      await lostKeyInstall();
+      const before = await liveFactors();
+      const lock = await takeLock(folder, "test-database");
+      expect(lock.kind).toBe("taken");
+      try {
+        const r = run([CONFIRMATION]);
+        expect(await r.done).toBe(1);
+        expect(r.lines.join("\n")).toContain("Oculus is starting on this computer");
+        expect(r.asked).toEqual([]);
+      } finally {
+        if (lock.kind === "taken") lock.release();
+      }
+      expect(await liveFactors()).toBe(before);
+    });
+
+    it("refuses while a launcher answers at its address, and names the address", async () => {
+      await lostKeyInstall();
+      const before = await liveFactors();
+      const lock = await takeLock(folder, "test-database");
+      if (lock.kind !== "taken") throw new Error("lock not taken");
+      const server: Server = createHttpServer((req, res) => {
+        const challenge = new URL(req.url ?? "/", "http://127.0.0.1").searchParams.get("challenge");
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ proof: instanceProof(lock.lock.token, challenge ?? "") }));
+      });
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      try {
+        const { port } = server.address() as AddressInfo;
+        expect(lock.setUrl(`http://127.0.0.1:${String(port)}/`)).toBe(true);
+        const r = run([CONFIRMATION]);
+        expect(await r.done).toBe(1);
+        expect(r.lines.join("\n")).toContain(
+          `Oculus is running on this computer (http://127.0.0.1:${String(port)}/)`,
+        );
+        expect(r.asked).toEqual([]);
+      } finally {
+        lock.release();
+        await new Promise<void>((resolve) =>
+          server.close(() => {
+            resolve();
+          }),
+        );
+      }
+      expect(await liveFactors()).toBe(before);
+    });
+
+    it("goes on when the lock is stale (its launcher is gone)", async () => {
+      await lostKeyInstall();
+      writeFileSync(
+        join(folder, "desktop.lock"),
+        JSON.stringify({
+          pid: 2_147_483_000,
+          token: "a".repeat(43),
+          database: "test-database",
+          started: Date.now() - 60 * 60_000,
+        }),
+        { mode: 0o600 },
+      );
+      const r = run([undefined]);
+      expect(await r.done).toBe(1);
+      // It got as far as asking for the typed confirmation; nobody typed it.
+      expect(r.asked).toHaveLength(1);
+      expect(r.lines.join("\n")).not.toContain("nothing was changed");
+    });
   });
 
   it("keeps set-ups a previous key opens (OCULUS_SECRET_KEY_PREVIOUS)", async () => {
