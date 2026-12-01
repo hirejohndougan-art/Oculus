@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "0263_automatic_updates.sql";
+export const CATALOG_DETAIL_MIGRATION = "0266_reading_room_installed.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -236,7 +236,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     template_versions: "240453f89c3549db",
     templates: "f67b4d5b08a7b3bd",
     terms: "d083051f0cfeb41e",
-    themes: "9956e258ed442a85",
+    themes: "81d24debf66725d3",
     users: "6e5903f544d91333",
   },
   constraints: {
@@ -647,6 +647,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     system_events_check_new: "133ffc84fa16d0f1",
     system_settings_version_step: "c50e03d24660793e",
     template_versions_lock: "745e03c99f43d6cb",
+    themes_keep_default: "2c0067647d3a48bc",
     themes_next_revision: "aa3100f6b0621314",
     totp_step_now: "30ee786a6cf44524",
     users_check_invitation: "570067a35ad63eed",
@@ -746,7 +747,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     template_versions: "9df51d7ec2a561ad",
     templates: "fdcbb9f415918718",
     terms: "b96cb57a2a338cac",
-    themes: "8379a4e0dfc50af6",
+    themes: "a4f80655e5234bf1",
     users: "b8b55be8825a4d2d",
   },
   types: {},
