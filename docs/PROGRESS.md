@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:32 CT — W8 (Stage 2b) — U-012b1 Admin guide: people, roles and custom roles.
+- Result: built, not reviewed
+- What changed: branch autopilot/U-012b1, last commit 27ae21c1; base: autopilot/U-012a (merge it first; this branch holds it); docs only (docs/guide/admin/people.md, a line in its README). Each rule checked against core permissions.ts, service admin.ts and custom-roles.ts and the admin's People screens. When S-067 (custom roles that manage people) and T-041g1 (the custom roles screen) merge, its Custom roles section needs updating (noted in the page's comment).
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 ## 2026-11-30 18:30 CT — W8 (Stage 2b) — T-041g3 Custom roles: a lock when making one, and batched deletes.
 - Result: built, not reviewed
 - What changed: branch autopilot/T-041g3, last commit 634830c5; base: main; no migration, D-121 amended. Tests run: api custom-roles (a lock test that fails without the fix; a batched move test with batch size 2), people-api, service permissions, db migrate, typecheck, lint, Prettier. For the reviewer: moveRoleAssignments in db permissions.ts moves a batch with data-modifying CTEs (delete, revoke events, insert ON CONFLICT DO NOTHING, grant events); the service refuses retry if fewer grants were removed than locked.
