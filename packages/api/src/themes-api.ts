@@ -58,12 +58,20 @@
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves them as a draft, checked whole by core.
  *
+ * - `POST /api/sites/:id/editor-pass` `{ path? }` (T-087a, D-166): for
+ *   those who may change the site's design (as its drafts; anyone else
+ *   gets `404`), a single-use link `{ url }` that opens the site's public
+ *   host with the edit bar, at `path` (a plain path on the site, `/` when
+ *   not given). `409 no_public_host` when no public host shows the site.
+ *
  * A theme is data only (D-132): nothing in a request or a reply here is
  * ever run, fetched or written into a page as markup.
  */
 import { issue, STARTER_THEMES, starterTheme } from "@oculus/core";
 import type { RecordService } from "@oculus/service";
+import { landingPath, type EditorPasses } from "./editor-bar.js";
 import { Refusal } from "./errors.js";
+import type { PublicSiteHost } from "./public-sites.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import {
@@ -78,7 +86,15 @@ import {
   type Handler,
 } from "./staff-api.js";
 
+/** What the editor pass route needs (T-087a, D-166). */
+export interface EditorPassOptions {
+  readonly passes: EditorPasses;
+  /** The public hosts; a site's first one is where its pass leads. */
+  readonly sites: readonly PublicSiteHost[];
+}
+
 interface Shared {
+  readonly editor?: EditorPassOptions;
   readonly service: RecordService;
   readonly log: (record: ApiLogRecord) => void;
   readonly signedIn: (
@@ -89,7 +105,7 @@ interface Shared {
 }
 
 export function themeApiRoutes(shared: Shared): OculusRoute[] {
-  const { service, log, signedIn } = shared;
+  const { service, log, signedIn, editor } = shared;
 
   return [
     {
@@ -241,6 +257,28 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.settings.version)}"`);
         return { theme: result.value };
+      }),
+    },
+    // The edit bar's way in (T-087a, D-166).
+    {
+      method: "POST",
+      path: "/api/sites/:id/editor-pass",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["path"], reply);
+        if (extra) return extra;
+        const siteId = request.params.id ?? "";
+        // Those who may change the site's design, as for its drafts.
+        const result = await service.readSiteDesignDraft(context, siteId);
+        if (!result.ok) return refused(result, reply, log);
+        const landing = body.path === undefined ? "/" : landingPath(body.path);
+        if (landing === undefined) throw new Refusal(400, "invalid_path");
+        const host = editor?.sites.find((s) => s.siteId === siteId);
+        if (editor === undefined || host === undefined) throw new Refusal(409, "no_public_host");
+        const pass = editor.passes.issuePass(siteId);
+        return {
+          url: `${host.origin}/site/editor?pass=${pass}&to=${encodeURIComponent(landing)}`,
+        };
       }),
     },
     {

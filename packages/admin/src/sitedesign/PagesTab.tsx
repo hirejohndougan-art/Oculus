@@ -6,6 +6,9 @@
  * draft (`PUT /api/sites/:id/design/pages`, D-149) over the live ones
  * (`GET /api/sites/:id/pages`) and published with the rest of the design.
  *
+ * `?page=<id>` opens that page for editing (the public site's edit bar,
+ * T-087a).
+ *
  * The server checks the pages whole (core's `validateSitePages`): addresses
  * the public site already uses are refused, and so is any markup; its
  * reasons are shown by the page and block they are about. Every value is
@@ -13,6 +16,7 @@
  */
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
@@ -199,7 +203,12 @@ function PagesForm(props: {
   const { siteId, draft } = props;
   const queries = useQueryClient();
   const [pages, setPages] = useState<readonly PageRow[]>(() => props.start.pages.map(pageRowOf));
-  const [editing, setEditing] = useState<string>();
+  // The edit bar's Edit page (T-087a) names the page to open: `?page=<id>`.
+  const [search] = useSearchParams();
+  const [editing, setEditing] = useState<string | undefined>(() => {
+    const asked = search.get("page");
+    return props.start.pages.some((p) => p.id === asked) ? (asked ?? undefined) : undefined;
+  });
   const [adding, setAdding] = useState<BlockType>("text");
   const [saved, setSaved] = useState(false);
   const save = useMutation({

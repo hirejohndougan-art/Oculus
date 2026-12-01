@@ -18,6 +18,9 @@
  * - **Page templates** (T-084e): each kind of page's layout.
  * - **Headers and Footers** (T-084f1, D-161): the site's one header and
  *   one footer as blocks, saved as a draft; HeadersFootersTab.tsx.
+ * - **The edit bar** (T-087a, D-166): "View the site with the edit bar"
+ *   opens the public site in a new tab with the bar; its Edit page comes
+ *   back to the Pages tab with that page open (`?page=<id>`); OpenSite.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
  *   the live settings; a bar above the tabs says what isn't published yet
@@ -44,6 +47,7 @@ import { MenusTab, siteMenusKey } from "./MenusTab";
 import { StarterThemes } from "./StarterThemes";
 import { PagesTab, sitePagesKey, useSitePages } from "./PagesTab";
 import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
+import { OpenSiteButton } from "./OpenSite";
 import {
   COLOR_LABELS,
   COLOR_ROLES,
@@ -129,6 +133,7 @@ export function SiteDesign() {
   return (
     <>
       {heading}
+      {theme.data === undefined ? null : <OpenSiteButton siteId={siteId} />}
       {drafts.data === undefined ? null : <DraftBar siteId={siteId} draft={drafts.data.draft} />}
       <nav aria-label="Design">
         <ul className={settings.tabs}>

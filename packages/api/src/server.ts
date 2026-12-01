@@ -139,7 +139,7 @@ import {
 } from "./file-replies.js";
 import { SECURITY_HEADERS } from "./headers.js";
 import { PUBLIC_HOME_SECURITY_HEADERS, publicHomePages, type PublicHome } from "./public-home.js";
-import { isPageReply, PAGE_SECURITY_HEADERS, type PageReply } from "./pages.js";
+import { isPageReply, PAGE_SECURITY_HEADERS, pageBodyWith, type PageReply } from "./pages.js";
 import { failsOriginCheck, originsFromEnv } from "./origin.js";
 import { RouteTable, pathOf, pathProblem } from "./paths.js";
 import { trustedProxyFromEnv } from "./proxy.js";
@@ -255,6 +255,14 @@ export interface PublicGateRequest {
   readonly ip: string;
   /** The raw Cookie header, read only through cookies.ts's `readOculusCookie`. */
   readonly cookie: string | undefined;
+  /**
+   * A page's body as sent (T-087a, D-166: the edit bar on a public host);
+   * without it, `pageBodyWith(page)`: the page with no bar.
+   */
+  readonly pageBody?: (
+    request: { readonly protocol: string; readonly host: string; readonly cookie: unknown },
+    page: PageReply,
+  ) => string;
 }
 
 /** A gate's answer: a page (pages.ts) or a JSON body with its status. */
@@ -497,6 +505,7 @@ function addRoute(
   downloads: Set<{ stop: () => void }>,
   downloadsClosed: { value: boolean },
   uploadHandlerMs: number,
+  pageBody: (request: FastifyRequest, page: PageReply) => string,
 ): void {
   const credentials = route.credentials === true;
   const handler = route.handler;
@@ -607,7 +616,7 @@ function addRoute(
         // A page (pages.ts): exactly the page headers, whatever the handler set.
         for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
         pageReplies.add(request);
-        return reply.code(page.status).send(page.body);
+        return reply.code(page.status).send(pageBody(request, page));
       }
       if (file !== undefined) {
         // Whatever throws between here and the reply being handed over
@@ -765,6 +774,15 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
   const trustProxy = trustedProxyFromEnv(env);
   const origins = originsFromEnv(env);
   const appRoutes = (options.routes ?? []).map(checkRoute);
+  // A page's body as sent (T-087a, D-166): the edit bar for an editor on a public host.
+  const pageBodyOption = options.pageBody;
+  const pageBody = (request: FastifyRequest, page: PageReply): string =>
+    pageBodyOption === undefined
+      ? pageBodyWith(page)
+      : pageBodyOption(
+          { protocol: request.protocol, host: request.host, cookie: request.headers.cookie },
+          page,
+        );
   // With an upload route, Node's whole-request limit (one per server) is the
   // upload's, and every other request gets its usual limit from a timer of
   // our own (the onRequest hook below).
@@ -1076,7 +1094,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
             return reply.code(404).send({ error: "not_found" });
           }
           pageReplies.add(request);
-          return reply.code(page.status).send(page.body);
+          return reply.code(page.status).send(pageBody(request, page));
         },
         () => reply.code(404).send({ error: "not_found" }),
       );
@@ -1097,9 +1115,25 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     done();
   });
   const health = checkRoute({ method: "GET", path: "/health", handler: () => ({ status: "ok" }) });
-  addRoute(app, health, timeouts.download, downloads, downloadsClosed, uploadTimeouts.request);
+  addRoute(
+    app,
+    health,
+    timeouts.download,
+    downloads,
+    downloadsClosed,
+    uploadTimeouts.request,
+    pageBody,
+  );
   for (const route of appRoutes) {
-    addRoute(app, route, timeouts.download, downloads, downloadsClosed, uploadTimeouts.request);
+    addRoute(
+      app,
+      route,
+      timeouts.download,
+      downloads,
+      downloadsClosed,
+      uploadTimeouts.request,
+      pageBody,
+    );
   }
 
   const onClose = options.onClose;
