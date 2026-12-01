@@ -47,6 +47,7 @@ import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
 import { SiteDesign } from "./sitedesign/SiteDesign";
+import { SiteSubmissions } from "./submissions/Submissions";
 import { Invite } from "./people/Invite";
 import { PeopleList } from "./people/PeopleList";
 import { Person } from "./people/Person";
@@ -173,6 +174,7 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
           // Edit mode for one page, from the public site's edit bar (T-087b).
           { path: "sites/:siteId/design/pages/:pageId", element: <PageEditor /> },
+          { path: "sites/:siteId/submissions", element: <SiteSubmissions /> },
           // Accessions, deeds and donors, for Donor relations (T-073b).
           { path: "accessions", element: <AccessionList /> },
           { path: "accessions/new", element: <AccessionScreen isNew /> },

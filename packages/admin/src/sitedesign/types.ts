@@ -253,6 +253,7 @@ export type PageBlock =
       readonly caption?: string;
     }
   | { readonly type: "links"; readonly items: readonly MenuItem[] }
+  | { readonly type: "form"; readonly kind: FormKind; readonly intro?: string }
   | CollectionBlock;
 
 /** The collection blocks' kinds (T-085). */
@@ -321,6 +322,13 @@ export interface GlobalPlacement {
 /** A block on a page: a block, or a global block placed. */
 export type SitePageBlock = PageBlock | GlobalPlacement;
 
+/** The forms a page may hold (T-088h1, core's site-forms.ts), at most one a page. */
+export const FORM_KINDS = ["contact", "research_request", "donation_offer"] as const;
+export type FormKind = (typeof FORM_KINDS)[number];
+
+/** The longest a form's introduction may be (core's `MAX_FORM_INTRO`). */
+export const MAX_FORM_INTRO = 1000;
+
 export interface SitePage {
   readonly id: string;
   readonly title: string;
@@ -336,6 +344,8 @@ export interface SitePages {
   readonly pages: readonly SitePage[];
   /** The site's global blocks (T-088f, D-172); left out when it has none. */
   readonly globals?: readonly GlobalBlock[];
+  /** The site's exhibits (T-088i1, core's site-pages.ts): kept as read until the Exhibits tab edits them. */
+  readonly exhibits?: readonly unknown[];
 }
 
 /** A named list of blocks, edited once and placed on many pages (T-088f, D-172). */

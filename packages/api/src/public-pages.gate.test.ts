@@ -197,6 +197,60 @@ describe("the gate", () => {
     ).toBe(200);
   });
 
+  it("covers the routes built after it: a locked site answers each like any other path", async () => {
+    // The site's own pages (found by the not-found handler), their images
+    // and media, the fonts, browse and search, the sitemap, the edit bar
+    // and the forms came from branches built beside the gate (T-084d3 and
+    // T-084d4's notes ask for this check at their merge). None is exempt:
+    // only the stylesheet, the logo and the unlock post are served.
+    await setPassword(SITE_PASSWORD);
+    await setAccess("password");
+    const locked = await get(`/records/${published}`);
+    expect([locked.statusCode, locked.json()]).toEqual([403, { error: "site_locked" }]);
+    const id = newSiteId();
+    for (const path of [
+      "/about",
+      "/news",
+      "/events",
+      "/browse",
+      "/search?q=lantern",
+      "/subjects",
+      "/robots.txt",
+      "/sitemap.txt",
+      `/iiif/${published}/manifest`,
+      `/records/${published}/ead`,
+      `/records/${published}/files/${id}`,
+      `/site/images/${published}/${id}`,
+      `/site/media/${id}`,
+      "/site/fonts/roboto-latin-400-normal.woff2",
+      "/site/editor",
+    ]) {
+      const data = await get(path);
+      expect([path, data.statusCode, data.body]).toEqual([path, 403, locked.body]);
+      const page = await get(path, { accept: HTML });
+      expect([path, page.statusCode, page.body.includes("This site needs a password")]).toEqual([
+        path,
+        403,
+        true,
+      ]);
+    }
+    // And what is posted to it: a form's answers, leaving the edit bar.
+    for (const url of [`/site/forms/${id}`, "/site/editor/leave"]) {
+      const posted = await app.inject({
+        method: "POST",
+        url,
+        headers: {
+          host: "127.0.0.1",
+          origin: PUBLIC,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        payload: "message=hello",
+      });
+      expect([url, posted.statusCode, posted.body]).toEqual([url, 403, locked.body]);
+    }
+    await setAccess("open");
+  });
+
   it("unlocks with the right password: a host-only cookie and a 303 back to this host only", async () => {
     await setPassword(SITE_PASSWORD);
     await setAccess("password");
