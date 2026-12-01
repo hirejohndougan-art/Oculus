@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:14 CT — W18 — U-011b Staff guide: publishing, review and history
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/U-011b (on autopilot/U-011a). `docs/guide/staff/publishing-review-and-history.md`: statuses, the publish check, what becomes public, the review step and its queues, history and restoring, the audit trail, sharing items between sites.
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run (Stage 2b); the guides' script test passed; Prettier clean
+- Next: U-011c (accessions, donors and deeds; EAD; the Design screen), which has to be written from unmerged branches
+
 ## 2026-11-30 18:13 CT — W22 — U-012a Admin guide: the environment settings, rate limits and security settings
 - Result: built, not reviewed (Stage 2b: the trains merge it)
 - What changed: `docs/guide/admin/README.md` and `docs/guide/admin/settings.md` on autopilot/U-012a (e31ca69a): every `OCULUS_` setting (what it is, its default, what happens without it), which database role each command uses, the secret key and how to change it, the client address, public sites, email, files, virus scanning, updates, the setup command, the built-in request limits and sign-in waits, a security checklist, and the desktop version's settings. U-012 split into U-012a and U-012b.
