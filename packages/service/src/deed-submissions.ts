@@ -63,7 +63,9 @@ import {
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import { signedDeedPdf } from "./signed-deed-pdf.js";
 import { hasOnly, own, type Runner } from "./admin.js";
-import type { ServiceRefusal, ServiceResult } from "./service.js";
+import type { ServiceContext, ServiceRefusal, ServiceResult } from "./service.js";
+import type { FileStore } from "./file-store.js";
+import type { FileOperations } from "./files.js";
 
 /** The job the public deed form runs as (D-063's `system:` actors). */
 export const DEED_FORM_ACTOR = "system:deed-form";
@@ -106,6 +108,29 @@ export interface DeedFormView {
    * approved, online members, itself included, by language tag.
    */
   readonly languages: readonly { readonly templateId: string; readonly language: string }[];
+}
+
+/**
+ * What became of filing the signed PDF on the accession (T-067f1, D-157):
+ * the accession file it is (`created` false when the same PDF was there
+ * already), or the code that stopped it (`files_unavailable`,
+ * `quota_exceeded`, `digest_mismatch` and the like). The review stands
+ * either way; `fileSignedDeed` tries again.
+ */
+export type SignedDeedFiling =
+  | { readonly ok: true; readonly fileId: string; readonly created: boolean }
+  | { readonly ok: false; readonly code: string };
+
+/** A review's reply: the form, and for `reviewed` what became of filing its PDF. */
+export interface ReviewedDeedSubmission extends DeedSubmissionView {
+  readonly filing?: SignedDeedFiling;
+}
+
+/** The file store and the accession file steps filing uses (files.ts's). */
+export interface DeedFiling {
+  readonly store: FileStore | undefined;
+  readonly mayAttach: FileOperations["mayAttachAccessionFile"];
+  readonly attach: FileOperations["attachAccessionFile"];
 }
 
 export interface DeedSubmissionOperations {
@@ -166,12 +191,32 @@ export interface DeedSubmissionOperations {
   ): Promise<
     ServiceResult<{ readonly pdf: Uint8Array; readonly fileName: string; readonly digest: string }>
   >;
-  /** `{ state: "reviewed", accessionId }` or `{ state: "rejected" }`, once. */
+  /**
+   * `{ state: "reviewed", accessionId }` or `{ state: "rejected" }`, once.
+   * A `reviewed` form's signed PDF is then filed on the accession
+   * (`fileSignedDeed`), and the reply says how that went (`filing`).
+   */
   reviewDeedSubmission(
     context: unknown,
     submissionId: unknown,
     review: unknown,
-  ): Promise<ServiceResult<DeedSubmissionView>>;
+  ): Promise<ServiceResult<ReviewedDeedSubmission>>;
+  /**
+   * Files a reviewed form's signed PDF on its accession as an accession file
+   * (T-067f1, D-157): through the file store, scanned and in the change log
+   * like an uploaded deed scan (T-066a). `donors.edit`. The PDF is the same
+   * bytes each time, so asking again keeps the one file (`created: false`).
+   */
+  fileSignedDeed(
+    context: unknown,
+    submissionId: unknown,
+  ): Promise<
+    ServiceResult<{
+      readonly fileId: string;
+      readonly created: boolean;
+      readonly accessionId: string;
+    }>
+  >;
 }
 
 type Refusal = ServiceRefusal;
@@ -234,7 +279,23 @@ function textOf(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations {
+/** One PDF as the stream the file store receives. */
+async function* bytesOf(pdf: Uint8Array): AsyncIterable<Uint8Array> {
+  await Promise.resolve();
+  yield pdf;
+}
+
+const RECEIVE_REFUSALS: Readonly<Record<string, string>> = {
+  file_too_large: "The signed PDF is larger than the server takes.",
+  empty_file: "The signed PDF came out empty.",
+  quota_exceeded: "The organization's file space is full.",
+  disk_full: "The server's disk is too full to keep the signed PDF.",
+};
+
+export function deedSubmissionOperations(
+  run: Runner,
+  filing?: DeedFiling,
+): DeedSubmissionOperations {
   async function staff(
     tx: Queryable,
     who: { organizationId: OrganizationId; actor: string },
@@ -295,7 +356,33 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
     };
   }
 
-  return {
+  /** The fixed PDF of a form whose record still matches its digest (T-067e, D-154). */
+  async function pdfOf(v: DeedSubmissionView): Promise<
+    | {
+        ok: true;
+        value: { readonly pdf: Uint8Array; readonly fileName: string; readonly digest: string };
+      }
+    | Refusal
+  > {
+    if (v.template === null || !v.digestMatches) {
+      return refusal(
+        ["submissionId"],
+        "digest_mismatch",
+        "This signed form no longer matches what was signed, so no copy is made of it.",
+      );
+    }
+    const made = await signedDeedPdf({ ...v, template: v.template });
+    return {
+      ok: true,
+      value: Object.freeze({
+        pdf: made.pdf,
+        fileName: `signed-deed-${v.signedAt.slice(0, 10)}-${v.id.slice(0, 8)}.pdf`,
+        digest: v.digest,
+      }),
+    };
+  }
+
+  const operations: DeedSubmissionOperations = {
     deedFormForSite(context, siteId, templateId) {
       return run("deedFormForSite", context, async (tx, who) => {
         if (who.actor !== DEED_FORM_ACTOR) return NOT_PERMITTED();
@@ -651,79 +738,140 @@ export function deedSubmissionOperations(run: Runner): DeedSubmissionOperations 
         if (typeof submissionId !== "string") return UNKNOWN();
         const read = await view(tx, who.organizationId, submissionId);
         if (!read.ok) return read;
-        const v = read.value;
-        if (v.template === null || !v.digestMatches) {
-          return refusal(
-            ["submissionId"],
-            "digest_mismatch",
-            "This signed form no longer matches what was signed, so no copy is made of it.",
-          );
-        }
-        const made = await signedDeedPdf({ ...v, template: v.template });
-        return {
-          ok: true,
-          value: Object.freeze({
-            pdf: made.pdf,
-            fileName: `signed-deed-${v.signedAt.slice(0, 10)}-${v.id.slice(0, 8)}.pdf`,
-            digest: v.digest,
-          }),
-        };
+        return pdfOf(read.value);
       });
     },
 
-    reviewDeedSubmission(context, submissionId, review) {
-      return run("reviewDeedSubmission", context, async (tx, who) => {
-        const may = await staff(tx, who, "donors.view");
+    async fileSignedDeed(context, submissionId) {
+      if (filing?.store === undefined) {
+        return refusal(["files"], "files_unavailable", "Files can't be stored on this server.");
+      }
+      const store = filing.store;
+      const made = await run("fileSignedDeed", context, async (tx, who) => {
+        const may = await staff(tx, who, "donors.edit");
         if (!may.ok) return may;
         if (typeof submissionId !== "string") return UNKNOWN();
-        const row = await readDeedSubmission(tx, who.organizationId, submissionId, { lock: true });
-        if (row === undefined) return UNKNOWN();
-        const edit = await staff(tx, who, "donors.edit");
-        if (!edit.ok) return edit;
-        const state = own(review, "state");
-        const accessionId = own(review, "accessionId");
-        if (
-          state === "rejected"
-            ? !hasOnly(review, ["state"])
-            : !(state === "reviewed" && hasOnly(review, ["state", "accessionId"]))
-        ) {
-          return refusal(
-            ["review"],
-            "invalid_request",
-            'A review is { state: "reviewed", accessionId } or { state: "rejected" }.',
-          );
-        }
-        if (
-          state === "reviewed" &&
-          (typeof accessionId !== "string" ||
-            !(await accessionOfOrganization(tx, who.organizationId, accessionId)))
-        ) {
-          return refusal(
-            ["review", "accessionId"],
-            "unknown_accession",
-            "Choose one of the organization's accessions.",
-          );
-        }
-        if (row.state !== "waiting_review") {
+        const read = await view(tx, who.organizationId, submissionId);
+        if (!read.ok) return read;
+        const v = read.value;
+        if (v.state !== "reviewed" || v.accessionId === null) {
           return refusal(
             ["submissionId"],
-            "already_reviewed",
-            "This signed form was reviewed already.",
+            "not_reviewed",
+            "Only a form reviewed with an accession is filed on it.",
           );
         }
-        const done = await reviewDeedSubmissionRow(tx, who.organizationId, row.id, {
-          state: state === "reviewed" ? "reviewed" : "rejected",
-          accessionId: state === "reviewed" ? (accessionId as string) : null,
-          by: edit.userId,
-        });
-        if (!done)
-          return refusal(
-            ["submissionId"],
-            "already_reviewed",
-            "This signed form was reviewed already.",
-          );
-        return view(tx, who.organizationId, row.id);
+        const pdf = await pdfOf(v);
+        if (!pdf.ok) return pdf;
+        return {
+          ok: true as const,
+          value: { ...pdf.value, accessionId: v.accessionId, organizationId: who.organizationId },
+        };
       });
+      if (!made.ok) return made;
+      const { pdf, fileName, accessionId, organizationId } = made.value;
+      // The run checked the context, so it is a ServiceContext.
+      const as = context as ServiceContext;
+      const check = await filing.mayAttach(as, accessionId, { declaredBytes: pdf.byteLength });
+      if (!check.ok) return check;
+      const received = await store.receive(organizationId, bytesOf(pdf), {
+        declaredBytes: pdf.byteLength,
+        usedBytes: check.value.usedBytes,
+        maxBytes: check.value.maxFileBytes,
+      });
+      if (!received.ok) {
+        return refusal(
+          ["files"],
+          received.code,
+          RECEIVE_REFUSALS[received.code] ?? "The signed PDF can't be kept.",
+        );
+      }
+      // attachAccessionFile always discards the temporary file.
+      const attached = await filing.attach(as, accessionId, received.file, {
+        name: fileName,
+        claimedType: "application/pdf",
+      });
+      if (!attached.ok) return attached;
+      return {
+        ok: true,
+        value: Object.freeze({
+          fileId: attached.value.file.id,
+          created: attached.value.created,
+          accessionId,
+        }),
+      };
+    },
+
+    async reviewDeedSubmission(context, submissionId, review) {
+      const reviewed = await reviewOnce(context, submissionId, review);
+      if (!reviewed.ok || reviewed.value.state !== "reviewed") return reviewed;
+      // After the review committed: filing is its own steps (the file
+      // store's), and a failure leaves the review as it is.
+      const filed = await operations.fileSignedDeed(context, reviewed.value.id);
+      const result: SignedDeedFiling = filed.ok
+        ? { ok: true, fileId: filed.value.fileId, created: filed.value.created }
+        : { ok: false, code: filed.issues[0]?.code ?? "internal_error" };
+      return { ok: true, value: Object.freeze({ ...reviewed.value, filing: result }) };
     },
   };
+  return operations;
+
+  function reviewOnce(
+    context: unknown,
+    submissionId: unknown,
+    review: unknown,
+  ): Promise<ServiceResult<DeedSubmissionView>> {
+    return run("reviewDeedSubmission", context, async (tx, who) => {
+      const may = await staff(tx, who, "donors.view");
+      if (!may.ok) return may;
+      if (typeof submissionId !== "string") return UNKNOWN();
+      const row = await readDeedSubmission(tx, who.organizationId, submissionId, { lock: true });
+      if (row === undefined) return UNKNOWN();
+      const edit = await staff(tx, who, "donors.edit");
+      if (!edit.ok) return edit;
+      const state = own(review, "state");
+      const accessionId = own(review, "accessionId");
+      if (
+        state === "rejected"
+          ? !hasOnly(review, ["state"])
+          : !(state === "reviewed" && hasOnly(review, ["state", "accessionId"]))
+      ) {
+        return refusal(
+          ["review"],
+          "invalid_request",
+          'A review is { state: "reviewed", accessionId } or { state: "rejected" }.',
+        );
+      }
+      if (
+        state === "reviewed" &&
+        (typeof accessionId !== "string" ||
+          !(await accessionOfOrganization(tx, who.organizationId, accessionId)))
+      ) {
+        return refusal(
+          ["review", "accessionId"],
+          "unknown_accession",
+          "Choose one of the organization's accessions.",
+        );
+      }
+      if (row.state !== "waiting_review") {
+        return refusal(
+          ["submissionId"],
+          "already_reviewed",
+          "This signed form was reviewed already.",
+        );
+      }
+      const done = await reviewDeedSubmissionRow(tx, who.organizationId, row.id, {
+        state: state === "reviewed" ? "reviewed" : "rejected",
+        accessionId: state === "reviewed" ? (accessionId as string) : null,
+        by: edit.userId,
+      });
+      if (!done)
+        return refusal(
+          ["submissionId"],
+          "already_reviewed",
+          "This signed form was reviewed already.",
+        );
+      return view(tx, who.organizationId, row.id);
+    });
+  }
 }

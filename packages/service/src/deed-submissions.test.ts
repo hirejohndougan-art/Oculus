@@ -464,27 +464,35 @@ describe("reviewing signed forms (T-067b)", () => {
   });
 });
 
+/**
+ * The files folder of the database's one file store binding: every service
+ * with files in this file uses it (a second folder would be refused as
+ * another store, `marker_missing`).
+ */
+let filesDir: string | undefined;
+function filesFolder(): string {
+  filesDir ??= mkdtempSync(join(tmpdir(), "oculus-deed-form-files-"));
+  return filesDir;
+}
+
+afterAll(() => {
+  if (filesDir !== undefined) rmSync(filesDir, { recursive: true, force: true });
+});
+
 describe("photos and files sent with the form (T-067c2c1, D-158)", () => {
-  let dir: string | undefined;
   let store: FileStore;
   let withFiles: RecordService;
   let later: RecordService;
 
   beforeAll(async () => {
     await ready();
-    const folder = mkdtempSync(join(tmpdir(), "oculus-deed-form-files-"));
-    dir = folder;
-    store = await openFileStore({ dir: folder, maxFileBytes: 30 * 1024 * 1024 });
+    store = await openFileStore({ dir: filesFolder(), maxFileBytes: 30 * 1024 * 1024 });
     withFiles = createService(s.writer, { files: store });
     expect(await withFiles.bindFileStore()).toEqual({ ok: true });
     later = createService(s.writer, {
       files: store,
       now: () => new Date(Date.now() + DEED_FORM_FILE_HOLD_MS + 60_000),
     });
-  });
-
-  afterAll(() => {
-    if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
   });
 
   const formKey = () => createHash("sha256").update(randomBytes(16)).digest("hex");
@@ -763,5 +771,144 @@ describe("links that open the form for one donor (T-067d1, D-160)", () => {
     await expect(s.reader.rows(sql`SELECT count(*) FROM public.deed_form_links`)).rejects.toThrow(
       /permission denied/,
     );
+  });
+});
+
+describe("filing the signed PDF on the accession (T-067f1)", () => {
+  it("files it once on review, scanned and in the change log, and again on asking only as the same file", async () => {
+    await ready();
+    // The database's one bound files folder (the T-067c2c1 tests' too).
+    const dir = filesFolder();
+    {
+      const store = await openFileStore({ dir, maxFileBytes: 1024 * 1024 });
+      const scanned: string[] = [];
+      const withFiles = createService(s.writer, {
+        files: store,
+        scanner: {
+          maxBytes: 1024 * 1024,
+          timeoutMs: 10_000,
+          async scan(source, size) {
+            let read = 0;
+            for await (const chunk of source as AsyncIterable<Buffer>) read += chunk.length;
+            scanned.push(String(read === size ? size : -1));
+            return { ok: true as const, verdict: "clean" as const };
+          },
+        },
+      });
+      expect(await withFiles.bindFileStore()).toEqual({ ok: true });
+      const w = await world();
+      const taken = ok(
+        await withFiles.submitDeedForm(form(w), {
+          siteId: w.site,
+          templateId: w.templateId,
+          answers: answers(),
+        }),
+      );
+      const accession = ok(
+        await withFiles.createAccession(as_(w, w.donors), {
+          number: { type: "accession_number", value: `2026.f${String(count)}` },
+          sourceAgent: { recordId: w.agentId, label: "Invented Ada Example" },
+          receivedOn: "2026-11-30",
+          method: "gift",
+          materials: "Invented family letters",
+          deedStatus: "missing",
+          records: [],
+        }),
+      ).accession.id;
+      // Not filed before a review, nor by someone who can't edit donors.
+      expect(codes(await withFiles.fileSignedDeed(as_(w, w.donors), taken.id))).toEqual([
+        "not_reviewed",
+      ]);
+      expect(codes(await withFiles.fileSignedDeed(as_(w, w.cataloger), taken.id))).toEqual([
+        "not_permitted",
+      ]);
+      const reviewed = ok(
+        await withFiles.reviewDeedSubmission(as_(w, w.donors), taken.id, {
+          state: "reviewed",
+          accessionId: accession,
+        }),
+      );
+      expect(reviewed.filing).toMatchObject({ ok: true, created: true });
+      const fileId = reviewed.filing?.ok === true ? reviewed.filing.fileId : "";
+      const listed = ok(await withFiles.listAccessionFiles(as_(w, w.donors), accession));
+      expect(listed).toHaveLength(1);
+      expect(listed[0]).toMatchObject({ id: fileId, mediaType: "application/pdf" });
+      expect(listed[0]?.name).toMatch(/^signed-deed-\d{4}-\d\d-\d\d-[0-9a-f]{8}\.pdf$/);
+      // The very bytes staff download.
+      const pdf = ok(await withFiles.readSignedDeedPdf(as_(w, w.donors), taken.id));
+      expect(listed[0]?.sha256).toBe(createHash("sha256").update(pdf.pdf).digest("hex"));
+      // In the change log, by the reviewer.
+      const events = await s.owner.rows<{ kind: string; actor: string }>(sql`
+        SELECT kind, actor FROM public.accession_file_events
+        WHERE accession_id = ${accession}::uuid ORDER BY kind`);
+      expect(events.map((e) => e.actor)).toContain(actorOf(w.donors));
+      expect(events.length).toBeGreaterThan(0);
+      // Scanned like an upload.
+      await withFiles.scanQueuedFiles();
+      expect(scanned).toContain(String(listed[0]?.size));
+      expect(
+        ok(await withFiles.listAccessionFiles(as_(w, w.donors), accession)).map((f) => f.scan),
+      ).toEqual(["clean"]);
+      // Asking again keeps the one file.
+      expect(ok(await withFiles.fileSignedDeed(as_(w, w.donors), taken.id))).toEqual({
+        fileId,
+        created: false,
+        accessionId: accession,
+      });
+      expect(ok(await withFiles.listAccessionFiles(as_(w, w.donors), accession))).toHaveLength(1);
+      // A rejected form is never filed; another organization's answers as missing.
+      const other = await world();
+      expect(codes(await withFiles.fileSignedDeed(as_(other, other.donors), taken.id))).toEqual([
+        "unknown_deed_submission",
+      ]);
+      await withFiles.stopFileScans();
+    }
+  });
+
+  it("leaves the review standing and says why when the server keeps no files", async () => {
+    await ready();
+    const w = await world();
+    const taken = ok(
+      await service.submitDeedForm(form(w), {
+        siteId: w.site,
+        templateId: w.templateId,
+        answers: answers(),
+      }),
+    );
+    const accession = ok(
+      await service.createAccession(as_(w, w.donors), {
+        number: { type: "accession_number", value: `2026.n${String(count)}` },
+        sourceAgent: { recordId: w.agentId, label: "Invented Ada Example" },
+        receivedOn: "2026-11-30",
+        method: "gift",
+        materials: "Invented family letters",
+        deedStatus: "missing",
+        records: [],
+      }),
+    ).accession.id;
+    const reviewed = ok(
+      await service.reviewDeedSubmission(as_(w, w.donors), taken.id, {
+        state: "reviewed",
+        accessionId: accession,
+      }),
+    );
+    expect(reviewed).toMatchObject({
+      state: "reviewed",
+      filing: { ok: false, code: "files_unavailable" },
+    });
+    const rejected = ok(
+      await service.reviewDeedSubmission(
+        as_(w, w.donors),
+        ok(
+          await service.submitDeedForm(form(w), {
+            siteId: w.site,
+            templateId: w.templateId,
+            answers: answers(),
+          }),
+        ).id,
+        { state: "rejected" },
+      ),
+    );
+    expect(rejected.filing).toBeUndefined();
   });
 });

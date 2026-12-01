@@ -209,6 +209,8 @@ export type {
   DeedSubmissionSummary,
   DeedSubmissionView,
   DeedFormView,
+  ReviewedDeedSubmission,
+  SignedDeedFiling,
 } from "./deed-submissions.js";
 export {
   DEED_FORM_ACTOR,

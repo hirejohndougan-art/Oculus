@@ -3323,6 +3323,22 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     return { ok: true, value: Object.freeze({ record, version: 1, changed: true }) };
   }
 
+  // T-067f1 files signed deeds through the accession file steps.
+  const files = fileOperations(
+    db,
+    run,
+    (tx, who, recordId, rowLock, all, any) =>
+      mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
+    options.files,
+    clock,
+    options.thumbnails,
+    options.thumbnailLimits,
+    options.thumbnailsEnabled,
+    scanQueue,
+    fileWarning,
+    // Deciding a held file change changes what the public sees (S-082).
+    (tx, who, recordId) => publicChangeRefused(tx, who, recordId, "publish"),
+  );
   return Object.freeze({
     async createRecord(context, draftInput, createOptions) {
       return run("createRecord", context, async (tx, who) => {
@@ -4690,21 +4706,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...adminOperations(run),
     ...definitionOperations(run, { maxListedPublished: options.maxListedPublished }),
     ...peopleOperations(db, run, onError, searchTimeoutMs),
-    ...fileOperations(
-      db,
-      run,
-      (tx, who, recordId, rowLock, all, any) =>
-        mayChange(tx, { ...who, siteId: null, sessionId: null }, recordId, rowLock, all, any),
-      options.files,
-      clock,
-      options.thumbnails,
-      options.thumbnailLimits,
-      options.thumbnailsEnabled,
-      scanQueue,
-      fileWarning,
-      // Deciding a held file change changes what the public sees (S-082).
-      (tx, who, recordId) => publicChangeRefused(tx, who, recordId, "publish"),
-    ),
+    ...files,
     // A site's logo (T-079c, D-138): a file of its own, through the same queue.
     ...siteLogoOperations(run, options.files, scanQueue, fileWarning),
     ...siteMediaOperations(run, options.files, scanQueue, fileWarning),
@@ -4717,7 +4719,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
     ...deedTemplateOperations(run),
-    ...deedSubmissionOperations(run),
+    ...deedSubmissionOperations(run, {
+      store: options.files,
+      mayAttach: (context, accessionId, check) =>
+        files.mayAttachAccessionFile(context, accessionId, check),
+      attach: (context, accessionId, received, attachOptions) =>
+        files.attachAccessionFile(context, accessionId, received, attachOptions),
+    }),
     // A site's search and sharing settings (T-088c1, D-169).
     ...siteSearchOperations(run),
     // What visitors send through a site's forms (T-088h1, D-173).
