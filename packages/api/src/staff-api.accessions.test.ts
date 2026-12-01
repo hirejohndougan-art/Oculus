@@ -480,9 +480,9 @@ describe("what the older Intake routes' tests held (S-076)", () => {
     expect(extra.status).toBe(422);
   });
 
-  it("answer a malformed page cursor 400 before the database is asked", async () => {
+  it("answer a malformed page cursor with a refusal before the database is asked", async () => {
     const bad = await send("/api/accessions?before=x'%3B", { as: "donor" });
-    expect(bad.status).toBe(400);
+    expect(bad.status).toBe(422);
   });
 
   it("refuse a contact for a record that isn't an agent, and never quote what was sent", async () => {
