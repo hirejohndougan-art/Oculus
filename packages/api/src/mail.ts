@@ -61,7 +61,9 @@ import {
   checkHeaderValue,
   MailContentError,
   renderInvitation,
+  renderDeedCopy,
   renderDeedFormLink,
+  type DeedCopyMailInput,
   type DeedFormLinkMailInput,
   renderPasswordChanged,
   renderPasswordReset,
@@ -243,6 +245,17 @@ export function smtpTransport(config: SmtpConfig, testing: SmtpTestingOptions = 
         subject: mail.subject,
         text: mail.text,
         html: mail.html,
+        // Bytes only (never a path or URL), each named and typed as built.
+        ...(mail.attachments === undefined
+          ? {}
+          : {
+              attachments: mail.attachments.map((a) => ({
+                filename: a.fileName,
+                content: Buffer.from(a.content),
+                contentType: a.contentType,
+                contentDisposition: "attachment" as const,
+              })),
+            }),
         disableFileAccess: true,
         disableUrlAccess: true,
         signal,
@@ -293,6 +306,9 @@ export function devTransport(options: DevTransportOptions): MailTransport {
       log({ event: "mail_dev", operation: mail.kind });
       if (dir === undefined && !show) return Promise.resolve();
       let body = `To: ${mail.to}\nSubject: ${mail.subject}\n\n${mail.text}`;
+      for (const a of mail.attachments ?? []) {
+        body += `[attached: ${a.fileName}, ${String(a.content.byteLength)} bytes]\n`;
+      }
       if (!show) {
         for (const secret of mail.secrets) body = body.replaceAll(secret, "[token hidden]");
       }
@@ -321,6 +337,8 @@ export interface Mailer {
   readonly deliverPasswordChanged: PasswordChangedDelivery;
   /** For `sendSecondStepAlertNotices` (D-077): someone is guessing codes. */
   readonly deliverAlert: SecondStepAlertDelivery;
+  /** The donor's copy of a deed signed online (T-067f4a, D-157): queued, never awaited. */
+  readonly deliverDeedCopy: (message: DeedCopyMailInput) => Promise<void>;
   /** A donor's one-time deed form link (T-067d2). */
   readonly deliverDeedFormLink: (
     message: DeedFormLinkMailInput,
@@ -382,6 +400,7 @@ export function createMailer(options: MailerOptions): Mailer {
       hand("password_changed", undefined, () => renderPasswordChanged(message, origin)),
     deliverAlert: (message) =>
       hand("two_step_alert", undefined, () => renderSecondStepAlert(message, origin)),
+    deliverDeedCopy: (message) => hand("deed_copy", undefined, () => renderDeedCopy(message)),
     outbox,
     close: () => outbox.close(),
   } satisfies Mailer);
