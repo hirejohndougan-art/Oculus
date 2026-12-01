@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 01:10 CT — MT2 (merge train) — train-MT2-9: S-117, T-084a2b2, T-088g2, S-102
+- Result: merged, not reviewed (Stage 2b): four more built branches whose bases are on main
+- What changed: merged from autopilot/S-117, T-084a2b2, T-088g2 and S-102: the plain and sidebar header styles, the Site Design screen's last review items (a way out of an unreadable theme, the Design link from roles, the page in the e2e accessibility run), a popup shown once per visitor, and setup's check of named roles' grants. No migrations.
+- Fixed by the train: three of the four tips were merges of conflicting parents or had main merged after their work, so each was merged against the ordinary merge base and every line it adds checked present in the batch; DECISIONS.md merged entry by entry.
+- Decisions: none new here (they came with the branches; D-203 for the popup's cookie)
+- Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md. T-088g2's line asks that the starter privacy wording (docs/LEGAL_PAGES.md, held for John and his attorney) gains D-203's sentence about its cookie
+- Gate: PASS on the batch branch with main merged in · tests_passing 7,188 (floor was 7,108) · npm audit clean
+- Next: U-004 (Argon2id) is marked needs John and stays unmerged; S-097b and T-089 wait for MT1's chains
+
 ## 2026-12-01 00:36 CT — MT2 (merge train) — train-MT2-8: S-078, S-112, S-076, S-120, T-001b, S-116
 - Result: merged, not reviewed (Stage 2b): six branches built after the Phase 4 batches, each with its base already on main
 - What changed: merged from autopilot/S-078, S-112, S-076, S-120, T-001b and S-116: imported events leave out locked sites, held file changes in the audit trail (migration 0251, as reserved), one set of accession screens with redirects from /intake, the desktop's lost-key reset and public-site notes, and the TypeScript 7 and Vite 8 revisit.
