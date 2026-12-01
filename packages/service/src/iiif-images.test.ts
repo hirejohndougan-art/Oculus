@@ -12,6 +12,7 @@ import { newOrganizationId, type OrganizationId } from "@oculus/core";
 import { openFileStore, type FileStore } from "./file-store.js";
 import { iiifCacheKey, iiifImage, iiifInformation, type IiifSource } from "./iiif-images.js";
 import { decodeJpeg, makeJpeg } from "./images.fixtures.js";
+import { RENDERING_VERSION } from "./thumbnail-worker.js";
 import { createThumbnailRenderer, type ThumbnailRenderer } from "./thumbnails.js";
 
 let dir: string;
@@ -90,6 +91,48 @@ describe("iiifInformation and iiifImage (T-058c2)", () => {
       expect(existsSync(cacheFolder)).toBe(false);
       expect(readdirSync(join(dir, org, "trash", source.sha256))).toContain(
         `iiif-${iiifCacheKey(first.value.canonical)}.jpg`,
+      );
+    },
+  );
+
+  it("names cached renderings by the encoder's version too (S-079b)", () => {
+    const canonical = "0,0,512,512/max/0/default.jpg";
+    const expected = createHash("sha256")
+      .update(`${RENDERING_VERSION}\n${canonical}`, "utf8")
+      .digest("hex")
+      .slice(0, 32);
+    expect(iiifCacheKey(canonical)).toBe(expected);
+    const unversioned = createHash("sha256").update(canonical, "utf8").digest("hex").slice(0, 32);
+    expect(iiifCacheKey(canonical)).not.toBe(unversioned);
+    expect(RENDERING_VERSION).toMatch(/^r\d+q\d+$/);
+  });
+
+  it(
+    "renders but keeps nothing when the disk is low on space (S-079b)",
+    { timeout: 60_000 },
+    async () => {
+      const source = await stored(makeJpeg(600, 400), "image/jpeg");
+      let writes = 0;
+      const full: FileStore = {
+        ...store,
+        lowOnSpace: () => Promise.resolve(true),
+        writeIiifImage: (...args) => {
+          writes += 1;
+          return store.writeIiifImage(...args);
+        },
+      };
+      const first = await iiifImage(full, renderer, source, request("0,0,512,400", "512,"));
+      expect(first.ok).toBe(true);
+      const again = await iiifImage(full, renderer, source, request("0,0,512,400", "512,"));
+      expect(again.ok && again.value.cached).toBe(false);
+      expect(writes).toBe(0);
+      // A failing space check counts as low, too.
+      const unsure: FileStore = { ...full, lowOnSpace: () => Promise.reject(new Error("statfs")) };
+      const third = await iiifImage(unsure, renderer, source, request("0,0,512,400", "512,"));
+      expect(third.ok && third.value.cached).toBe(false);
+      expect(writes).toBe(0);
+      expect(existsSync(join(dir, org, "iiif", source.sha256.slice(0, 2), source.sha256))).toBe(
+        false,
       );
     },
   );

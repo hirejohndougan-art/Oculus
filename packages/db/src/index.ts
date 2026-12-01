@@ -135,6 +135,7 @@ export {
   inheritedValues,
   effectiveEntries,
   recordDependents,
+  hasPublishedDependent,
   recordClosureIds,
   lockRecordsShared,
   readWorkflowState,
@@ -716,10 +717,15 @@ export { readPublicRecordFiles } from "./public-files.js";
 export type { PublicFile } from "./public-files.js";
 export {
   MAX_PENDING_LIST,
+  MAX_PENDING_REQUEST_BYTES,
   PENDING_CHANGE_TABLE_PRIVILEGES,
+  PENDING_CHANGE_CLOSED_REASONS,
+  applyingPendingChange,
+  closePendingChange,
   decidePendingChange,
   insertPendingChange,
   listPendingChanges,
+  pendingRequestTooLarge,
   readPendingChange,
 } from "./pending-changes.js";
 export type { PendingChange, PendingChangeState } from "./pending-changes.js";
@@ -761,10 +767,13 @@ export type { FindingAidUnitRow, PublicFindingAidOptions } from "./finding-aids.
 export {
   EAD_IMPORT_TABLE_PRIVILEGES,
   MAX_EAD_IMPORT_BYTES,
+  confirmStaffOnlyReview,
   findEadImports,
   insertEadImport,
   readEadImportContent,
   readEadImportTop,
+  staffOnlyReviewPending,
+  underUnconfirmedStaffOnly,
 } from "./ead-imports.js";
 export type { EadImportEntry, NewEadImport } from "./ead-imports.js";
 export { readPublicSiteLook } from "./public-look.js";

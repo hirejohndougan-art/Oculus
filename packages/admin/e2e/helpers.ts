@@ -7,8 +7,22 @@ import { Audit, Outcome } from "@siteimprove/alfa-act";
 import { Playwright } from "@siteimprove/alfa-playwright";
 import rules from "@siteimprove/alfa-rules";
 import { expect, type Page } from "@playwright/test";
-import { decodeBase32, totpAt } from "@oculus/core";
-import { openDatabase, sql } from "@oculus/db";
+import {
+  decodeBase32,
+  hashPassword,
+  newSiteId,
+  totpAt,
+  type OrganizationId,
+  type UserId,
+} from "@oculus/core";
+import {
+  acceptInvitation,
+  createInvitation,
+  insertRoleAssignment,
+  insertSite,
+  openDatabase,
+  sql,
+} from "@oculus/db";
 
 export interface Seed {
   readonly email: string;
@@ -229,6 +243,74 @@ export async function setApprovalStep(on: boolean): Promise<void> {
         approval_changed_by = (SELECT u.id FROM public.users u WHERE u.email = ${seed().rootEmail}),
         approval_changed_at = clock_timestamp()
       WHERE approval_required IS DISTINCT FROM ${on}::boolean`);
+  } finally {
+    await db.close();
+  }
+}
+
+/**
+ * A second site with a password, and a new member with a cataloger's role
+ * on it alone (S-099's unlock page test), made straight in the throwaway
+ * database as its owner: the site, the invitation accepted, the role, and
+ * the site's password row as `setSitePassword` writes it (version 1, set by
+ * the system manager). Made by the test itself, after the other specs'
+ * people have their one site, so nobody else's landing page changes.
+ */
+export async function makeLockedSite(input: {
+  readonly siteName: string;
+  readonly email: string;
+  readonly displayName: string;
+  readonly sitePassword: string;
+}): Promise<void> {
+  const { databaseUrl, rootEmail, password } = seed();
+  const db = openDatabase(databaseUrl, { max: 2 });
+  const must = <T>(result: { ok: true; value: T } | { ok: false; issues: unknown }): T => {
+    if (!result.ok) throw new Error(JSON.stringify(result.issues));
+    return result.value;
+  };
+  try {
+    const [place] = await db.rows<{ organization_id: OrganizationId; root: UserId }>(sql`
+      SELECT o.id::text AS organization_id, u.id::text AS root
+      FROM public.organizations o, public.users u WHERE u.email = ${rootEmail} LIMIT 1`);
+    if (place === undefined) throw new Error("the seed has no organization or system manager");
+    const organizationId = place.organization_id;
+    const siteId = newSiteId();
+    must(await insertSite(db, { id: siteId, organizationId, name: input.siteName }));
+    const box: { token: string }[] = [];
+    must(
+      await createInvitation(
+        db,
+        { organizationId, email: input.email, invitedBy: place.root },
+        (message) => {
+          box.push(message);
+          return Promise.resolve();
+        },
+      ),
+    );
+    const userId = must(
+      await acceptInvitation(db, {
+        token: box[0]?.token ?? "",
+        organizationId,
+        email: input.email,
+        displayName: input.displayName,
+        password,
+      }),
+    ).userId;
+    must(
+      await insertRoleAssignment(db, {
+        id: crypto.randomUUID(),
+        organizationId,
+        userId,
+        role: "cataloger",
+        siteId,
+        scope: null,
+        grantedBy: place.root,
+      }),
+    );
+    const stored = await hashPassword(input.sitePassword);
+    await db.execute(sql`
+      INSERT INTO public.site_passwords (organization_id, site_id, password_hash, version, set_by)
+      VALUES (${organizationId}::uuid, ${siteId}::uuid, ${stored}, 1, ${place.root}::uuid)`);
   } finally {
     await db.close();
   }

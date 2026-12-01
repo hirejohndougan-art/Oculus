@@ -31,6 +31,7 @@ declare const styles: {
   readonly publicNone: string;
   readonly publicNoneLight: string;
   readonly publicReason: string;
+  readonly screens: string;
   readonly section: string;
   readonly sectionHeader: string;
   readonly selector: string;

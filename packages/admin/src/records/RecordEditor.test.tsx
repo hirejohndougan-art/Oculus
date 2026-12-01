@@ -248,6 +248,9 @@ describe("the record editor's form", () => {
   });
 });
 
+/** The question before an imported staff-only unit is published (S-096b). */
+const ASK_STAFF_ONLY = "Publish a unit that was marked staff-only?";
+
 describe("workflow and delete", () => {
   it("publishes with If-Match and shows why it can't when the server refuses", async () => {
     const sent = server([200, recordReply({ can: ALL })], {
@@ -268,6 +271,83 @@ describe("workflow and delete", () => {
     expect(screen.getByText("Choose a rights statement.")).toBeTruthy();
     const post = sent.find((s) => s.path === `${API}/publish`);
     expect(post?.headers["if-match"]).toBe('"v3"');
+  });
+
+  // S-096b (D-188): an imported unit its finding aid marked staff-only.
+  it("says a unit was marked staff-only and asks before publishing it, sending the confirmation only then", async () => {
+    const sent = server(
+      [200, { ...recordReply({ can: ALL }), staffOnlyImport: { unit: true, above: false } }],
+      { [`POST ${API}/publish`]: [200, {}] },
+    );
+    renderAt(PATH);
+    await opened();
+    expect(
+      screen.getByText(
+        /The finding aid this unit was imported from marked it staff-only\..*You will be asked to confirm that you have read it when you publish it\./,
+      ),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    // Nothing is sent until the person confirms; saying no sends nothing.
+    const asked = await screen.findByRole("region", { name: ASK_STAFF_ONLY });
+    expect(sent.some((s) => s.path === `${API}/publish`)).toBe(false);
+    await userEvent.click(within(asked).getByRole("button", { name: "Don't publish" }));
+    expect(screen.queryByRole("region", { name: ASK_STAFF_ONLY })).toBeNull();
+    expect(sent.some((s) => s.path === `${API}/publish`)).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await userEvent.click(
+      within(await screen.findByRole("region", { name: ASK_STAFF_ONLY })).getByRole("button", {
+        name: "I have read it. Publish",
+      }),
+    );
+    expect(await screen.findByText("Published. It is on the public site now.")).toBeTruthy();
+    const posts = sent.filter((s) => s.path === `${API}/publish`);
+    expect(posts.map((s) => s.body)).toEqual([{ confirmStaffOnlyRead: true }]);
+    expect(posts[0]?.headers["if-match"]).toBe('"v3"');
+  });
+
+  it("asks too when only the server knows the unit is marked, and sends no confirmation for other records", async () => {
+    let confirmed = false;
+    const sent = server([200, recordReply({ can: ALL })], {
+      [`POST ${API}/publish`]: (s) => {
+        confirmed = (s.body as { confirmStaffOnlyRead?: boolean }).confirmStaffOnlyRead === true;
+        return confirmed ? [200, {}] : [409, { error: "staff_only_unconfirmed", issues: [] }];
+      },
+    });
+    renderAt(PATH);
+    await opened();
+    expect(screen.queryByText(/marked it staff-only/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await userEvent.click(
+      within(await screen.findByRole("region", { name: ASK_STAFF_ONLY })).getByRole("button", {
+        name: "I have read it. Publish",
+      }),
+    );
+    expect(await screen.findByText("Published. It is on the public site now.")).toBeTruthy();
+    expect(sent.filter((s) => s.path === `${API}/publish`).map((s) => s.body)).toEqual([
+      {},
+      { confirmStaffOnlyRead: true },
+    ]);
+  });
+
+  it("tells someone who can't publish, and a unit under a marked one, why it can't be published yet", async () => {
+    server([
+      200,
+      { ...recordReply({ can: CATALOGER }), staffOnlyImport: { unit: true, above: false } },
+    ]);
+    renderAt(PATH);
+    await opened();
+    expect(
+      screen.getByText(/Someone who may publish has to confirm that they have read it first\./),
+    ).toBeTruthy();
+    cleanup();
+    server([200, { ...recordReply({ can: ALL }), staffOnlyImport: { unit: true, above: true } }]);
+    renderAt(PATH);
+    await opened();
+    expect(
+      screen.getByText(
+        /A unit above this one was marked staff-only .* nobody has confirmed reading it yet\./,
+      ),
+    ).toBeTruthy();
   });
 
   it("says when the template has no Dublin Core mapping, so no public site shows the record (T-050e)", async () => {
@@ -558,6 +638,78 @@ describe("leaving and creating", () => {
         recordTypeKey: "lantern",
         fields: { note: "Brass." },
       },
+    });
+  });
+});
+
+describe("the approval step (S-085b)", () => {
+  const STEP = "GET /api/organization/approval-step";
+  const ON = { required: true, changedBy: null, changedAt: null };
+
+  it("offers Publish only for a record ready for review while the step is on, and says why", async () => {
+    server([200, recordReply({ can: ALL })], { [STEP]: [200, ON] });
+    const first = renderAt(PATH);
+    await opened();
+    expect(
+      await screen.findByText(
+        "This organization reviews records before they are published: send it for review first.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Send for review" })).toBeTruthy();
+    first.unmount();
+    cleanup();
+
+    server([200, recordReply({ state: "ready_for_review", can: ALL })], { [STEP]: [200, ON] });
+    renderAt(PATH);
+    await opened();
+    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
+    expect(screen.queryByText(/send it for review first/)).toBeNull();
+  });
+
+  it("says nothing to someone who couldn't publish anyway, and offers Publish with the step off", async () => {
+    server([200, recordReply({ can: CATALOGER })], { [STEP]: [200, ON] });
+    const first = renderAt(PATH);
+    await opened();
+    expect(await screen.findByRole("button", { name: "Send for review" })).toBeTruthy();
+    expect(screen.queryByText(/send it for review first/)).toBeNull();
+    first.unmount();
+    cleanup();
+
+    server([200, recordReply({ can: ALL })], { [STEP]: [200, { ...ON, required: false }] });
+    renderAt(PATH);
+    await opened();
+    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
+  });
+
+  it("shows the server's words and drops Publish when the step went on meanwhile", async () => {
+    let on = false;
+    server([200, recordReply({ can: ALL })], {
+      [STEP]: () => [200, { ...ON, required: on }],
+      [`POST ${API}/publish`]: () => {
+        on = true;
+        return [
+          409,
+          {
+            error: "review_required",
+            issues: [
+              {
+                path: ["action"],
+                code: "review_required",
+                message:
+                  "This organization reviews records before they are published: submit it for review first.",
+              },
+            ],
+          },
+        ];
+      },
+    });
+    renderAt(PATH);
+    await opened();
+    await userEvent.click(await screen.findByRole("button", { name: "Publish" }));
+    expect(await screen.findByText(/submit it for review first/)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
     });
   });
 });

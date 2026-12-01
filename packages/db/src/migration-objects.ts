@@ -38,10 +38,14 @@
  * reader taught first (the "every prefix" test in first-setup.test.ts fails
  * until then).
  *
- * Not compared (S-080): constraints, column defaults and generated columns,
- * added columns, indexes, owners and grants, row security switched on with
- * no policy, a view's text, and rows already in
- * tables other than `users` and `organizations`.
+ * Not compared here: constraints, column defaults and generated columns,
+ * added columns, indexes, row security switched on with no policy, a view's
+ * text, a function's argument types and a condition's brackets. Those can't
+ * be read reliably from SQL text, so `checkBeforeSetup` compares the
+ * catalog itself with a checked-in fingerprint next (catalog-fingerprint.ts,
+ * S-080 and D-190), then owners, grants to PUBLIC and rows already there.
+ * This reader stays for what it does well: naming the object that is
+ * someone else's.
  */
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
@@ -311,7 +315,7 @@ function functionAt(
  * constant) is a different condition. Only plain comparisons read the same
  * from both; the "every prefix" test in first-setup.test.ts fails for a
  * condition that doesn't. Brackets going means `a AND (b OR c)` reads as
- * `(a AND b) OR c` (S-080).
+ * `(a AND b) OR c` here; the catalog fingerprint (S-080) tells them apart.
  */
 export function normalWhen(condition: string): string {
   const { code, strings } = scanSql(condition);

@@ -3,7 +3,7 @@
  * (T-032, D-067), checking who may do what in the same transaction (T-041,
  * D-072). No HTTP here; `packages/api` wraps it (T-042).
  */
-export { createService, MAX_VERSION_PAGE } from "./service.js";
+export { createService, MAX_VERSION_PAGE, PENDING_PAGE } from "./service.js";
 export type {
   RecordService,
   ServiceContext,
@@ -11,6 +11,7 @@ export type {
   ServiceResult,
   ServiceRefusal,
   SavedRecord,
+  PendingChangePage,
   DroppedNumber,
   CreateOptions,
   UpdateOptions,
@@ -67,7 +68,7 @@ export type {
   StoreMarker,
 } from "./file-store.js";
 export { MAX_THUMBNAIL_SOURCE_BYTES, VIEW_HEADER_BYTES } from "./files.js";
-export { shownScanState } from "./files.js";
+export { scanStalled, shownScanState } from "./files.js";
 export {
   CLAMD_DEFAULT_STREAM_MAX_BYTES,
   DEFAULT_CHUNK_BYTES,

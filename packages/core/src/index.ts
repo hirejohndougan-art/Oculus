@@ -828,6 +828,7 @@ export type {
   EadDate,
   EadExtent,
   EadLanguage,
+  EadDescriptionLanguage,
   EadContainer,
   EadLink,
   EadUnit,

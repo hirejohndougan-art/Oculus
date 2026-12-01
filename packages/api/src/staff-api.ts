@@ -100,14 +100,23 @@
  * Proposed changes (T-035b2, D-140): while the approval step is on,
  * `POST /api/records/:id/proposals` (the body `PUT /api/records/:id` takes,
  * `If-Match` the version it starts from) proposes an edit of a published
- * record; `GET /api/proposals` lists the waiting ones (without their
- * drafts) and `/api/proposals/:changeId` reads one;
+ * record, and `POST /api/records/:id/versions/:version/restore-proposals`
+ * proposes a restore the same way (S-086b2b; the restore route's body);
+ * `GET /api/proposals` lists the waiting ones (without their
+ * drafts), 50 a page with `next` the `?after=` for the page that follows
+ * (`null` when none does), and `/api/proposals/:changeId` reads one;
  * `POST /api/proposals/:changeId/approve`, `/reject` (`{ "reason" }`
  * optional; the publish permission) and `/withdraw` (the proposer) decide.
+ * A proposal over 4 MiB as stored is `422 proposal_too_large`.
  * A save the step holds is `409 review_required`; a second waiting change
  * `409 already_pending`; a change already decided `409 not_pending`; an
  * approval of a change whose proposer may no longer edit the record
- * `409 proposer_not_permitted` (S-086a).
+ * `409 proposer_not_permitted` (S-086a); an approval of a change whose
+ * record changed since it was proposed `409 version_conflict` (it sends no
+ * `If-Match`, so not 412; S-086b1). Such a change has closed itself by then
+ * (state `closed`, `decisionReason` `record_changed`; S-086b2b), as one
+ * whose record was deleted or whose proposer lost access has: rejecting or
+ * withdrawing a closed change is `409 not_pending`.
  * Files behind the step (S-082, D-181): a file attached to a published
  * asset while the step is on answers `"held": true` and isn't public until
  * approved; `DELETE` of a public file of such an asset answers `202` with
@@ -139,7 +148,9 @@
  * upload (at most `MAX_EAD_IMPORT_BYTES`, counted as it streams; its name in
  * `X-Oculus-File-Name`) with `?template=`, `?identifierType=`,
  * `?fillMissing=1` and `?asCopy=1`, in their own rate bucket (`import`).
- * The same file again is `409 already_imported` unless `asCopy=1`.
+ * The same file again is `409 already_imported` unless `asCopy=1`. With a
+ * virus scanner set up the file is scanned before anything is imported
+ * (S-074): `422 infected_file`, `413 too_large_to_scan`, `503 scan_failed`.
  * Nothing of the body is read until the query, the name, a declared length
  * and the person's right to import are checked; a session runs one EAD
  * transfer at a time and the process `MAX_EAD_TRANSFERS` (`429
@@ -147,7 +158,11 @@
  * nothing (`401`).
  * `GET /api/ead-imports/:id/original` downloads the original file, always
  * as an attachment, for those who may edit its top unit; anyone else, and
- * an import that doesn't exist, get the same `404 not_found`.
+ * an import that doesn't exist, get the same `404 not_found`. With a files
+ * store the original is kept there too (S-075) and its virus scan decides,
+ * as any file's: `409 scan_pending`, `409 scan_failed`, `423 quarantined`;
+ * an import the store can't take is `413 payload_too_large`,
+ * `413 quota_exceeded` or `507 disk_full`.
  *
  * Not here: signing in, the second step, password reset and signing out
  * (T-045 adds those routes beside these, with `credentials: true` for the
@@ -701,11 +716,15 @@ export function refused(
   // sound but the record's or the proposal's state doesn't allow it, each
   // with its own `error` so a screen can offer the next step (propose
   // instead of save; read the waiting change).
+  // `staff_only_unconfirmed` (S-096a, D-188): publishing an imported
+  // staff-only unit needs `confirmStaffOnlyRead` in the request.
   for (const code of [
     "review_required",
     "already_pending",
     "not_pending",
     "proposer_not_permitted",
+    "staff_only_unconfirmed",
+    "staff_only_above_unconfirmed",
   ]) {
     if (codes.has(code)) {
       reply.status(409);
@@ -825,11 +844,19 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path,
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const expectedVersion = ifMatchVersion(request);
-        const read = optionalBody(request, ["reason"], reply);
+        // `confirmStaffOnlyRead` (S-096a): publish only; the service checks its type.
+        const read = optionalBody(
+          request,
+          move === "publish" ? ["reason", "confirmStaffOnlyRead"] : ["reason"],
+          reply,
+        );
         if ("error" in read) return read;
         const options: WorkflowOptions = {
           expectedVersion,
           ...(read.body.reason === undefined ? {} : { reason: read.body.reason as string }),
+          ...(read.body.confirmStaffOnlyRead === undefined
+            ? {}
+            : { confirmStaffOnlyRead: read.body.confirmStaffOnlyRead as boolean }),
         };
         const result = await service[move](context, recordId(request), options);
         return answer(result, reply, (value) => {
@@ -1175,6 +1202,17 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             reply.status(409);
             return { error: "already_imported", issues: result.issues };
           }
+          // The original's virus scan (S-074): as uploads' own codes.
+          if (!result.ok) {
+            const codes = new Set(result.issues.map((i) => i.code));
+            if (codes.has("infected_file")) throw new Refusal(422, "infected_file");
+            if (codes.has("too_large_to_scan")) throw new Refusal(413, "too_large_to_scan");
+            if (codes.has("scan_failed")) throw new Refusal(503, "scan_failed");
+            // The files store, which keeps the original too (S-075), can't take it.
+            if (codes.has("file_too_large")) throw new Refusal(413, "payload_too_large");
+            if (codes.has("quota_exceeded")) throw new Refusal(413, "quota_exceeded");
+            if (codes.has("disk_full")) throw new Refusal(507, "disk_full");
+          }
           return answer(result, reply, (value) => {
             reply.status(201).header("location", `/api/records/${value.topRecordId}`);
             return value;
@@ -1192,7 +1230,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         // Held whole in memory on its way out, so counted like an upload.
         oneEadTransfer(session, async () => {
           const result = await service.eadImportOriginal(context, request.params.id ?? "");
-          if (!result.ok) return refused(result, reply, log);
+          if (!result.ok) {
+            // Kept in the files store, its scan decides (S-075), as any file's.
+            const fixed = fileRefusal(result);
+            if (fixed !== undefined) throw fixed;
+            return refused(result, reply, log);
+          }
           return fileReply({
             body: result.value.content,
             size: result.value.content.byteLength,
@@ -1943,6 +1986,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             state: value.state,
             can: value.can,
             inherited: value.inherited,
+            // An imported staff-only unit not yet confirmed, or a unit under one (S-096b).
+            ...(value.staffOnlyImport === undefined
+              ? {}
+              : { staffOnlyImport: value.staffOnlyImport }),
           };
         });
       }),
@@ -2044,15 +2091,22 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
-      // The waiting changes of records the person may edit or publish, oldest first.
+      // The waiting changes of records the person may edit or publish, oldest
+      // first, a page at a time: `?after=` the `next` of the page before
+      // (`null` when nothing follows; S-086 item 2).
       method: "GET",
       path: "/api/proposals",
-      handler: signedIn("read", false, async (_request, reply, { context }) => {
-        const result = await service.listPendingChanges(context);
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const after = queryText(request, "after");
+        const result = await service.listPendingChanges(
+          context,
+          after === undefined ? {} : { after },
+        );
         // Without each change's request (a whole draft of the record, up to
         // the body limit each): `GET /api/proposals/:changeId` has it.
         return answer(result, reply, (value) => ({
-          changes: value.map((change) => ({
+          next: value.next,
+          changes: value.changes.map((change) => ({
             id: change.id,
             recordId: change.recordId,
             recordTitle: change.recordTitle,
@@ -2090,6 +2144,17 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const options = reason === undefined ? {} : { reason: reason as string };
         if (move === "approve") {
           const result = await service.approveRecordChange(context, id, options);
+          // The record changed since the change was proposed: a conflict with
+          // the proposal's state, not a failed precondition of this request,
+          // which sends no `If-Match` (S-086b1; RFC 9110 15.5.10, 15.5.13).
+          if (!result.ok && result.issues.some((i) => i.code === "version_conflict")) {
+            reply.status(409);
+            return {
+              error: "version_conflict",
+              issues: result.issues,
+              ...(result.conflict === undefined ? {} : { conflict: result.conflict }),
+            };
+          }
           return answer(result, reply, (value) => {
             reply.header("etag", `"v${String(value.saved.version)}"`);
             return {
@@ -2291,6 +2356,33 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => {
           reply.header("etag", `"v${String(value.version)}"`);
           return { record: value.record, version: value.version };
+        });
+      }),
+    },
+    {
+      // A restore of a record the approval step holds, proposed for review
+      // (S-086b2b, D-140): the same request as the restore itself.
+      method: "POST",
+      path: "/api/records/:id/versions/:version/restore-proposals",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const read = optionalBody(request, ["reason", "confirmMadePublic"], reply);
+        if ("error" in read) return read;
+        const result = await service.proposeRecordRestore(
+          context,
+          recordId(request),
+          versionNumber(request.params.version),
+          {
+            expectedVersion,
+            ...(read.body.reason === undefined ? {} : { reason: read.body.reason }),
+            ...(read.body.confirmMadePublic === undefined
+              ? {}
+              : { confirmMadePublic: read.body.confirmMadePublic }),
+          } as never,
+        );
+        return answer(result, reply, (value) => {
+          reply.status(201).header("location", `/api/proposals/${value.id}`);
+          return { change: value };
         });
       }),
     },

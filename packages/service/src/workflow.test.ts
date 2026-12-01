@@ -23,13 +23,16 @@ import {
   type Validated,
 } from "@oculus/core";
 import {
+  MAX_PENDING_LIST,
   WRITER_PRIVILEGES,
   checkPublicReaderConnection,
   changeWorkflowState,
   checkWriterConnection,
   grantPublicReaderRole,
   grantWriterRole,
+  hasPublishedDependent,
   insertIdentifierType,
+  pendingRequestTooLarge,
   insertOrganization,
   insertTemplateVersion,
   migrate,
@@ -55,6 +58,7 @@ import {
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
 import {
+  PENDING_PAGE,
   createService,
   type PublicChangeRequest,
   type RecordService,
@@ -2711,6 +2715,11 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
       ),
     ).toEqual(["review_required"]);
     expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(2);
+    // A save that changes nothing isn't held: it answers as with the step off (S-086b1).
+    const same = ok(
+      await service.updateRecord(ctx(org), record.id, record, { expectedVersion: 2 }),
+    );
+    expect([same.changed, same.version]).toEqual([false, 2]);
     // A restore of an older version, different from now: held too.
     const { record: other } = await create(org, objectDraft());
     ok(
@@ -2758,7 +2767,7 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
     });
     // Nothing public changed yet.
     expect((await publicText(org, record.id)).text).not.toContain("wire handle");
-    expect(ok(await service.listPendingChanges(ctx(org, BOB))).map((c) => c.id)).toEqual([
+    expect(ok(await service.listPendingChanges(ctx(org, BOB))).changes.map((c) => c.id)).toEqual([
       proposed.id,
     ]);
     // One change of a record waits at a time.
@@ -2813,7 +2822,7 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
       decisionReason: "Not what the label says.",
     });
     expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(2);
-    expect(ok(await service.listPendingChanges(ctx(org))).length).toBe(0);
+    expect(ok(await service.listPendingChanges(ctx(org))).changes.length).toBe(0);
     expect(
       await refusal(s.owner.execute(sql`DELETE FROM public.pending_record_changes`)),
     ).toMatchObject({ code: "23000" });
@@ -2846,14 +2855,355 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
     expect(codes(await service.rejectRecordChange(ctx(org, carol), proposed.id))).toEqual([
       "not_permitted",
     ]);
-    // The record moves on (withdrawn and published again): the change is stale.
+    // The record moves on (withdrawn and published again): the change can
+    // never be applied at the version it was proposed from, so it closes
+    // itself (S-086b2b) instead of waiting for someone to reject it.
     ok(await service.withdraw(ctx(org), record.id, { expectedVersion: 2 }));
+    expect(ok(await service.readPendingChange(ctx(org), proposed.id))).toMatchObject({
+      state: "closed",
+      decisionReason: "record_changed",
+      decidedBy: null,
+      appliedVersion: null,
+    });
     ok(await service.submitForReview(ctx(org), record.id, { expectedVersion: 3 }));
     ok(await service.publish(ctx(org), record.id, { expectedVersion: 4 }));
+    // Approving it still says why, as before changes closed themselves
+    // (S-086b1's answer); it was decided, so it can't be rejected.
     expect(codes(await service.approveRecordChange(ctx(org, BOB), proposed.id))).toContain(
       "version_conflict",
     );
+    expect(codes(await service.rejectRecordChange(ctx(org, BOB), proposed.id))).toEqual([
+      "not_pending",
+    ]);
+    expect(ok(await service.readPendingChange(ctx(org), proposed.id)).state).toBe("closed");
+    expect(ok(await service.listPendingChanges(ctx(org, BOB))).changes).toEqual([]);
+    // And the record's one waiting place is free again.
+    const again = ok(
+      await service.proposeRecordChange(ctx(org, carol), record.id, note(record, "Carol again."), {
+        expectedVersion: 5,
+      }),
+    );
+    expect(again.state).toBe("pending");
+  });
+
+  // S-086b2b (T-035b1's review, item 3): a proposal never closed itself.
+  it("closes a waiting change when its record is deleted, and tells the database's own closes from a person's decision", async () => {
+    const { org, record } = await publishedRecord();
+    const proposed = ok(
+      await service.proposeRecordChange(ctx(org), record.id, note(record, "Soon gone."), {
+        expectedVersion: 2,
+      }),
+    );
+    // Deleting needs the record off the public site first: the withdrawal
+    // closes the change, as a changed record.
+    ok(await service.withdraw(ctx(org, BOB), record.id, { expectedVersion: 2 }));
+    expect(ok(await service.readPendingChange(ctx(org, BOB), proposed.id)).state).toBe("closed");
+    // By direct SQL too, for every writer: a waiting change whose record
+    // goes is closed by the delete itself.
+    const { record: second } = await create(org, objectDraft());
+    await s.owner.execute(sql`
+      INSERT INTO public.pending_record_changes (organization_id, id, record_id, base_version,
+        request, proposed_by)
+      SELECT ${org}::uuid, gen_random_uuid(), ${second.id}::uuid, 1,
+        '{"draft": {}, "options": {}}'::jsonb, proposed_by
+      FROM public.pending_record_changes WHERE id = ${proposed.id}::uuid`);
+    ok(await service.deleteRecord(ctx(org, BOB), second.id, { expectedVersion: 1 }));
+    const rows = await s.owner.rows<{ state: string; why: string | null; by: string | null }>(sql`
+      SELECT state, decision_reason AS why, decided_by::text AS by
+      FROM public.pending_record_changes WHERE record_id = ${second.id}::uuid`);
+    expect(rows).toEqual([{ state: "closed", why: "record_deleted", by: null }]);
+    // A closed change names one of the fixed reasons and nobody; a person's
+    // decision still names the person.
+    expect(
+      await refusal(
+        s.owner.execute(sql`
+          INSERT INTO public.pending_record_changes (organization_id, id, record_id, base_version,
+            request, proposed_by, state)
+          SELECT organization_id, gen_random_uuid(), record_id, 1, request, proposed_by, 'closed'
+          FROM public.pending_record_changes WHERE id = ${proposed.id}::uuid`),
+      ),
+    ).toMatchObject({ constraint: "pending_record_changes_guard" });
+    const { record: third } = await create(org, objectDraft());
+    await s.owner.execute(sql`
+      INSERT INTO public.pending_record_changes (organization_id, id, record_id, base_version,
+        request, proposed_by)
+      SELECT ${org}::uuid, gen_random_uuid(), ${third.id}::uuid, 1,
+        '{"draft": {}, "options": {}}'::jsonb, proposed_by
+      FROM public.pending_record_changes WHERE id = ${proposed.id}::uuid`);
+    for (const set of [
+      sql`state = 'closed', decision_reason = 'because'`,
+      sql`state = 'closed', decision_reason = 'record_changed', decided_by = proposed_by`,
+      sql`state = 'rejected', decision_reason = 'record_changed'`,
+    ]) {
+      expect(
+        await refusal(
+          s.owner.execute(sql`UPDATE public.pending_record_changes SET ${set}
+            WHERE record_id = ${third.id}::uuid`),
+        ),
+      ).toMatchObject({ constraint: "pending_record_changes_decided" });
+    }
+  });
+
+  it("an approval's own write leaves its change for the approval to decide, and closes no other record's", async () => {
+    const { org, record } = await publishedRecord();
+    const { record: other } = await create(org, objectDraft());
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), false));
+    ok(await service.publish(ctx(org), other.id, { expectedVersion: 1 }));
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    const mine = ok(
+      await service.proposeRecordChange(ctx(org), record.id, note(record, "Mine."), {
+        expectedVersion: 2,
+      }),
+    );
+    const theirs = ok(
+      await service.proposeRecordChange(ctx(org), other.id, note(other, "Theirs."), {
+        expectedVersion: 2,
+      }),
+    );
+    const approved = ok(await service.approveRecordChange(ctx(org, BOB), mine.id));
+    expect(approved.change).toMatchObject({
+      state: "approved",
+      appliedVersion: 3,
+      decidedBy: BOB.slice(5),
+    });
+    expect(ok(await service.readPendingChange(ctx(org), theirs.id)).state).toBe("pending");
+    // The name an approval gives its change lasts only for its transaction.
+    const [left] = await s.writer.rows<{ applying: string | null }>(
+      sql`SELECT current_setting('oculus.applying_change', true) AS applying`,
+    );
+    expect(left?.applying ?? "").toBe("");
+    // Naming a change excuses nothing else: another change of the same
+    // record, proposed from a version it no longer has, is still closed.
+    ok(await service.approveRecordChange(ctx(org, BOB), theirs.id));
+  });
+
+  it("closes a waiting change whose proposer may no longer edit the record when someone next proposes", async () => {
+    const { org, record } = await publishedRecord();
+    const cataloger = await folks?.member(org, "Erin");
+    if (cataloger === undefined || folks === undefined) throw new Error("no people");
+    const granted = await grant(service, folks.root, org, {
+      userId: cataloger,
+      role: "cataloger",
+      siteId: siteFor(org),
+    });
+    const erin = actorOf(cataloger);
+    const stuck = ok(
+      await service.proposeRecordChange(ctx(org, erin), record.id, note(record, "Erin's."), {
+        expectedVersion: 2,
+      }),
+    );
+    // While Erin may still edit it, her change keeps the record's one place.
+    expect(
+      codes(
+        await service.proposeRecordChange(ctx(org), record.id, note(record, "Mine."), {
+          expectedVersion: 2,
+        }),
+      ),
+    ).toEqual(["already_pending"]);
+    // Her role goes: the change could never be approved (approval asks her
+    // rights again), so the next proposal closes it and takes the place.
+    ok(await service.revokeRole(ctx(org, actorOf(folks.root)), granted));
+    const next = ok(
+      await service.proposeRecordChange(ctx(org), record.id, note(record, "Mine."), {
+        expectedVersion: 2,
+      }),
+    );
+    expect(next.state).toBe("pending");
+    expect(ok(await service.readPendingChange(ctx(org), stuck.id))).toMatchObject({
+      state: "closed",
+      decisionReason: "proposer_lost_access",
+      decidedBy: null,
+    });
+  });
+
+  // S-086b2b (item 1): a restore of a held record was refused with
+  // `review_required` and had no proposal path.
+  it("proposes a restore of a held record, and approving it runs the restore", async () => {
+    await ready();
+    const org = await organization();
+    const { record } = await create(org, objectDraft());
+    ok(
+      await service.updateRecord(ctx(org), record.id, note(record, "Second thoughts."), {
+        expectedVersion: 1,
+      }),
+    );
+    ok(await service.publish(ctx(org), record.id, { expectedVersion: 2 }));
+    // Without the step there is nothing to propose.
+    expect(
+      codes(
+        await service.proposeRecordRestore(ctx(org), record.id, 1, {
+          expectedVersion: 3,
+          confirmMadePublic: ["note"],
+        }),
+      ),
+    ).toEqual(["no_review_step"]);
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    expect(
+      codes(
+        await service.restoreVersion(ctx(org), record.id, 1, {
+          expectedVersion: 3,
+          confirmMadePublic: ["note"],
+        }),
+      ),
+    ).toEqual(["review_required"]);
+    // What the restore itself would refuse, the proposal refuses: a
+    // version that isn't there, and a record changed since.
+    expect(
+      (
+        await service.proposeRecordRestore(ctx(org), record.id, 9, {
+          expectedVersion: 3,
+          confirmMadePublic: ["note"],
+        })
+      ).ok,
+    ).toBe(false);
+    expect(
+      (await service.proposeRecordRestore(ctx(org), record.id, 1, { expectedVersion: 2 })).ok,
+    ).toBe(false);
+    const proposed = ok(
+      await service.proposeRecordRestore(ctx(org), record.id, 1, {
+        expectedVersion: 3,
+        confirmMadePublic: ["note"],
+        reason: "The first description was right.",
+      }),
+    );
+    expect(proposed).toMatchObject({ state: "pending", baseVersion: 3 });
+    expect(proposed.request.restore).toEqual({ version: 1 });
+    // What the record would hold, for the reviewer to compare.
+    expect(proposed.request.draft).toMatchObject({ id: record.id, fields: record.fields });
+    // Nothing was restored by proposing it.
+    expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(3);
+    expect((await publicText(org, record.id)).text).toContain("Second thoughts");
+
+    const approved = ok(await service.approveRecordChange(ctx(org, BOB), proposed.id));
+    expect(approved.change).toMatchObject({ state: "approved", appliedVersion: 4 });
+    expect(approved.saved).toMatchObject({ version: 4, changed: true });
+    expect((await publicText(org, record.id)).text).not.toContain("Second thoughts");
+    const history = ok(await readVersions(s.owner, org, record.id)).versions;
+    expect(history.at(-1)).toMatchObject({
+      version: 4,
+      actor: BOB,
+      // The change log says it was a restore, as for a restore made directly.
+      reason: "restored version 1: The first description was right.",
+    });
+    const [now] = await s.owner.rows<{ fields: unknown }>(
+      sql`SELECT fields FROM public.records WHERE id = ${record.id}::uuid`,
+    );
+    expect(now?.fields).toEqual(record.fields);
+  });
+
+  it("a restore proposal is only what its proposer could restore, and waits like any other change", async () => {
+    await ready();
+    const org = await organization();
+    const { record } = await create(org, objectDraft());
+    ok(
+      await service.updateRecord(ctx(org), record.id, note(record, "Second."), {
+        expectedVersion: 1,
+      }),
+    );
+    ok(await service.publish(ctx(org), record.id, { expectedVersion: 2 }));
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    // Someone with no role here is refused, as for the restore itself.
+    const stranger = await folks?.member(org, "Frank");
+    if (stranger === undefined) throw new Error("no people");
+    const refusedStranger = await service.proposeRecordRestore(
+      ctx(org, actorOf(stranger)),
+      record.id,
+      1,
+      { expectedVersion: 3, confirmMadePublic: ["note"] },
+    );
+    expect(refusedStranger.ok).toBe(false);
+    expect(
+      codes(
+        await service.restoreVersion(ctx(org, actorOf(stranger)), record.id, 1, {
+          expectedVersion: 3,
+          confirmMadePublic: ["note"],
+        }),
+      ),
+    ).toEqual(codes(refusedStranger));
+    const proposed = ok(
+      await service.proposeRecordRestore(ctx(org), record.id, 1, {
+        expectedVersion: 3,
+        confirmMadePublic: ["note"],
+      }),
+    );
+    expect(
+      codes(
+        await service.proposeRecordChange(ctx(org), record.id, note(record, "Third."), {
+          expectedVersion: 3,
+        }),
+      ),
+    ).toEqual(["already_pending"]);
+    expect(ok(await service.withdrawRecordChange(ctx(org), proposed.id)).state).toBe("withdrawn");
+    expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(3);
+  });
+
+  // The merge of S-086b2b with S-086a, S-086b1 and S-086b2a (MT1): a
+  // proposed restore under the rules the others made for proposed edits.
+  it("a proposed restore is capped, listed, asks its proposer's rights when approved and closes with them", async () => {
+    await ready();
+    const org = await organization();
+    const { record } = await create(org, objectDraft());
+    ok(
+      await service.updateRecord(ctx(org), record.id, note(record, "Second."), {
+        expectedVersion: 1,
+      }),
+    );
+    ok(await service.publish(ctx(org), record.id, { expectedVersion: 2 }));
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    const person = await folks?.member(org, "Gwen");
+    if (person === undefined || folks === undefined) throw new Error("no people");
+    // A reviewer: the restore makes an old note public, which needs the
+    // publish permission of whoever proposes it.
+    const granted = await grant(service, folks.root, org, {
+      userId: person,
+      role: "reviewer",
+      siteId: siteFor(org),
+    });
+    const gwen = actorOf(person);
+    const asked = { expectedVersion: 3, confirmMadePublic: ["note"] };
+    // S-086b2a's cap counts a restore's stored request too.
+    const capped = createService(s.writer, { now: () => NOW, proposalByteLimit: 200 });
+    expect(codes(await capped.proposeRecordRestore(ctx(org, gwen), record.id, 1, asked))).toEqual([
+      "proposal_too_large",
+    ]);
+    expect(ok(await service.listPendingChanges(ctx(org, BOB))).changes).toEqual([]);
+    // And S-086b2a's paged list shows it.
+    const proposed = ok(await service.proposeRecordRestore(ctx(org, gwen), record.id, 1, asked));
+    const page = ok(await service.listPendingChanges(ctx(org, BOB)));
+    expect(page.next).toBeNull();
+    expect(page.changes.map((c) => [c.id, c.request.restore])).toEqual([
+      [proposed.id, { version: 1 }],
+    ]);
+    // S-086a: her role goes, and her restore isn't made through an approver.
+    ok(await service.revokeRole(ctx(org, actorOf(folks.root)), granted));
+    expect(codes(await service.approveRecordChange(ctx(org, BOB), proposed.id))).toEqual([
+      "proposer_not_permitted",
+    ]);
+    expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(3);
+    expect((await publicText(org, record.id)).text).toContain("Second.");
     expect(ok(await service.readPendingChange(ctx(org), proposed.id)).state).toBe("pending");
+    // The next proposal closes it, as a proposed edit's is closed, and takes its place.
+    const next = ok(await service.proposeRecordRestore(ctx(org), record.id, 1, asked));
+    expect(ok(await service.readPendingChange(ctx(org), proposed.id))).toMatchObject({
+      state: "closed",
+      decisionReason: "proposer_lost_access",
+      decidedBy: null,
+    });
+    expect(codes(await service.approveRecordChange(ctx(org, BOB), proposed.id))).toEqual([
+      "not_pending",
+    ]);
+    // S-086b1: the record moves on, the waiting restore closes, and
+    // approving it says the record changed; the queue no longer shows it.
+    ok(await service.withdraw(ctx(org), record.id, { expectedVersion: 3 }));
+    expect(ok(await service.readPendingChange(ctx(org), next.id))).toMatchObject({
+      state: "closed",
+      decisionReason: "record_changed",
+    });
+    expect(codes(await service.approveRecordChange(ctx(org, BOB), next.id))).toEqual([
+      "version_conflict",
+    ]);
+    expect(ok(await service.listPendingChanges(ctx(org, BOB))).changes).toEqual([]);
+    expect(ok(await readVersions(s.owner, org, record.id)).versions).toHaveLength(4);
   });
 
   it("isn't approved once its proposer may no longer edit the record (S-086a)", async () => {
@@ -3108,7 +3458,7 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
         ),
       ),
     ).toEqual(["version_conflict"]);
-    expect(ok(await service.listPendingChanges(ctx(org))).length).toBe(0);
+    expect(ok(await service.listPendingChanges(ctx(org))).changes.length).toBe(0);
     // What she could save, she may propose; nothing was written by the try.
     const fine = ok(
       await service.proposeRecordChange(
@@ -3121,6 +3471,55 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
     expect(fine.state).toBe("pending");
     expect(ok(await readVersions(s.owner, org, file.id)).versions).toHaveLength(2);
     expect((await publicText(org, file.id)).text).not.toContain("renamed");
+  });
+
+  it("lets a deployment's own publish rule decide approvals, for people who may read proposals (S-086 item 9)", async () => {
+    const { org, record } = await publishedRecord();
+    if (folks === undefined) throw new Error("not ready");
+    const cataloger = await folks.member(org, "Cathy");
+    await grant(service, folks.root, org, {
+      userId: cataloger,
+      role: "cataloger",
+      siteId: siteFor(org),
+    });
+    const reader = await folks.member(org, "Rita");
+    await grant(service, folks.root, org, {
+      userId: reader,
+      role: "read_only",
+      siteId: siteFor(org),
+    });
+    const cathy = actorOf(cataloger);
+    const rita = actorOf(reader);
+    // The deployment lets Cathy publish, and nobody else.
+    const widened = createService(s.writer, {
+      now: () => NOW,
+      mayChangePublicOutput: (_tx, request) =>
+        Promise.resolve(
+          request.actor === cathy
+            ? undefined
+            : { ok: false as const, issues: [{ path: [], code: "not_permitted", message: "No." }] },
+        ),
+    });
+    const proposed = ok(
+      await service.proposeRecordChange(ctx(org), record.id, note(record, "Widened."), {
+        expectedVersion: 2,
+      }),
+    );
+    // Without the hook, the role decides: Cathy can't.
+    expect(codes(await service.approveRecordChange(ctx(org, cathy), proposed.id))).toEqual([
+      "not_permitted",
+    ]);
+    // Rita can't read proposals: it stays unknown to her, hook or not.
+    expect(codes(await widened.rejectRecordChange(ctx(org, rita), proposed.id))).toEqual([
+      "unknown_change",
+    ]);
+    // Bob holds the role, but this deployment's rule says no.
+    expect(codes(await widened.approveRecordChange(ctx(org, BOB), proposed.id))).toEqual([
+      "not_permitted",
+    ]);
+    const approved = ok(await widened.approveRecordChange(ctx(org, cathy), proposed.id));
+    expect(approved.change).toMatchObject({ state: "approved", appliedVersion: 3 });
+    expect((await publicText(org, record.id)).text).toContain("Widened.");
   });
 
   it("shows proposals only to people who may edit or publish the record", async () => {
@@ -3142,7 +3541,7 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
     expect(codes(await service.readPendingChange(ctx(org, dana), proposed.id))).toEqual([
       "unknown_change",
     ]);
-    expect(ok(await service.listPendingChanges(ctx(org, dana)))).toEqual([]);
+    expect(ok(await service.listPendingChanges(ctx(org, dana))).changes).toEqual([]);
     // To her it is as unknown as a missing one, whatever she asks of it.
     for (const asked of [
       service.rejectRecordChange(ctx(org, dana), proposed.id),
@@ -3152,5 +3551,129 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
       expect(codes(await asked)).toEqual(["unknown_change"]);
     }
     expect(ok(await service.readPendingChange(ctx(org, BOB), proposed.id)).state).toBe("pending");
+  });
+
+  it("pages the queue and finds the changes a person may see past many they may not (S-086 item 2)", async () => {
+    await ready();
+    const org = await organization();
+    if (folks === undefined) throw new Error("not ready");
+    const other = await makeSite(service, folks.root, org, "Invented other site");
+    const person = await folks.member(org, "Esme");
+    await grant(service, folks.root, org, { userId: person, role: "site_manager", siteId: other });
+    const esme = actorOf(person);
+    const made = async (siteId: SiteId, count: number) => {
+      const ids: RecordId[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const saved = ok(
+          await service.createRecord(
+            { organizationId: org, actor: rootActor(), siteId },
+            objectDraft(),
+          ),
+        );
+        ids.push(saved.record.id);
+      }
+      return ids;
+    };
+    // More of Alice's site's changes than one batch reads, all older than
+    // the other site's: before S-086 Esme saw none of hers.
+    const hidden = await made(siteFor(org), MAX_PENDING_LIST + 1);
+    const shown = await made(other, PENDING_PAGE + 1);
+    const waiting = async (ids: readonly RecordId[], from: number) => {
+      await s.owner.execute(sql`
+        INSERT INTO public.pending_record_changes (organization_id, id, record_id, base_version,
+          request, proposed_by, proposed_at)
+        SELECT ${org}::uuid, gen_random_uuid(), r.id, 1, '{"draft": {}, "options": {}}'::jsonb,
+          ${folks?.root ?? ""}::uuid,
+          timestamptz '2026-01-01' + make_interval(secs => ${from}::integer + r.n::integer)
+        FROM unnest(${ids}::uuid[]) WITH ORDINALITY AS r(id, n)`);
+    };
+    await waiting(hidden, 0);
+    await waiting(shown, 10_000);
+    const first = ok(await service.listPendingChanges(ctx(org, esme)));
+    expect(first.changes.map((c) => c.recordId)).toEqual(shown.slice(0, PENDING_PAGE));
+    expect(first.next).toBe(first.changes.at(-1)?.id);
+    const second = ok(
+      await service.listPendingChanges(ctx(org, esme), { after: String(first.next) }),
+    );
+    expect(second.changes.map((c) => c.recordId)).toEqual(shown.slice(PENDING_PAGE));
+    expect(second.next).toBeNull();
+    // Alice sees her site's, a page at a time, and none of the other site's.
+    const alices: string[] = [];
+    let after: string | undefined;
+    for (;;) {
+      const page = ok(
+        await service.listPendingChanges(ctx(org), after === undefined ? {} : { after }),
+      );
+      alices.push(...page.changes.map((c) => c.recordId));
+      if (page.next === null) break;
+      after = page.next;
+    }
+    expect(alices).toEqual(hidden);
+    expect(codes(await service.listPendingChanges(ctx(org), { after: "not an id" }))).toEqual([
+      "invalid_after",
+    ]);
+    // A cursor from another organization gives nothing.
+    const elsewhere = await organization();
+    expect(
+      ok(await service.listPendingChanges(ctx(elsewhere), { after: String(first.next) })).changes,
+    ).toEqual([]);
+  }, 120_000);
+
+  it("answers a proposal over the stored cap plainly (S-086 item 6)", async () => {
+    const { org, record } = await publishedRecord();
+    // The cap lowered for the test: a real one needs a draft over 4 MiB.
+    const capped = createService(s.writer, { now: () => NOW, proposalByteLimit: 2_500 });
+    const sized = (text: string) => ({ ...record, fields: { ...record.fields, note: text } });
+    const asked = await capped.proposeRecordChange(ctx(org), record.id, sized("漢".repeat(1000)), {
+      expectedVersion: 2,
+    });
+    expect(codes(asked)).toEqual(["proposal_too_large"]);
+    expect(asked.ok ? "" : asked.issues[0]?.message).toContain("2500 bytes");
+    expect(ok(await service.listPendingChanges(ctx(org))).changes).toEqual([]);
+    // Under it, proposed as before.
+    ok(
+      await capped.proposeRecordChange(ctx(org), record.id, sized("x".repeat(1000)), {
+        expectedVersion: 2,
+      }),
+    );
+    expect(() => createService(s.writer, { proposalByteLimit: 4_194_305 })).toThrow(RangeError);
+    // Measured as 0121's CHECK measures it: `jsonb` as text, with its spaces.
+    const draft = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`k${String(i)}`, i]));
+    const compact = Buffer.byteLength(JSON.stringify({ draft, options: {} }));
+    const stored = (
+      await s.owner.rows<{ size: number }>(
+        sql`SELECT octet_length(${JSON.stringify({ draft, options: {} })}::jsonb::text) AS size`,
+      )
+    )[0]?.size;
+    expect(stored).toBeGreaterThan(compact);
+    expect(await pendingRequestTooLarge(s.owner, draft, {}, compact)).toBe(true);
+    expect(await pendingRequestTooLarge(s.owner, draft, {}, stored ?? 0)).toBe(false);
+    expect(await pendingRequestTooLarge(s.owner, draft, {}, compact - 1)).toBe(true);
+  });
+
+  it("holds an unpublished record with a published record further below, and checks no further (S-086 item 7)", async () => {
+    await ready();
+    const org = await organization();
+    const fonds = await unitOf(org, "Invented Fonds", "fonds");
+    const series = await unitOf(org, "Invented series", "series", fonds.id);
+    const file = await unitOf(org, "Invented file", "file", series.id);
+    await unitOf(org, "Invented other series", "series", fonds.id);
+    expect(await s.owner.transaction((q) => hasPublishedDependent(q, org, fonds.id))).toBe(false);
+    ok(await service.publish(ctx(org), file.id, { expectedVersion: 1 }));
+    for (const id of [fonds.id, series.id]) {
+      expect(await s.owner.transaction((q) => hasPublishedDependent(q, org, id))).toBe(true);
+    }
+    expect(await s.owner.transaction((q) => hasPublishedDependent(q, org, file.id))).toBe(false);
+    ok(await service.changeApprovalStep(ctx(org, rootActor()), true));
+    expect(
+      codes(
+        await service.updateRecord(
+          ctx(org),
+          fonds.id,
+          { ...fonds, title: "Invented Fonds, renamed" },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["review_required"]);
   });
 });
