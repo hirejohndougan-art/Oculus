@@ -169,6 +169,7 @@ import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";
 import { siteSearchOperations, type SiteSearchOperations } from "./site-search.js";
+import { siteNewsOperations, type SiteNewsOperations } from "./site-news.js";
 import {
   approvalRequired,
   changeWorkflowState,
@@ -589,6 +590,7 @@ export interface RecordService
     SitePublicAccessOperations,
     SubmissionOperations,
     SiteLogoOperations,
+    SiteNewsOperations,
     SiteSearchOperations,
     SiteRedirectOperations,
     SiteMediaOperations,
@@ -3960,6 +3962,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...siteMediaOperations(run, options.files, scanQueue, fileWarning),
     // A site's redirects from old links (T-088a, D-167).
     ...siteRedirectOperations(run),
+    ...siteNewsOperations(run),
     ...shareOperations(db, run, outside),
     ...accessionOperations(run),
     ...storageOperations(run),
