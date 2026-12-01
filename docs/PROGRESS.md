@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 20:27 CT — W18 — S-118 A public ID number type more published records carry than can be listed
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-118, last commit 558b9b6d; base: autopilot/S-103c. Past the list's limit, saving a public ID number type (making it public, or renaming it) was refused outright; it is now confirmed by the exact count of published records, as a first Dublin Core mapping is (S-039). The admin's confirmation says the number.
+- Decisions: D-096's S-039 note extended. Correction: my 20:12 CT edit of S-118's line said S-103a had already fixed the rename; it hadn't (S-103a's own line says so). The line is right now.
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 ## 2026-11-30 20:01 CT — MT2 (merge train) — train-MT2-2: T-080f4, T-084a, T-084b, T-084e, T-084c, T-084d1, T-084d2, T-084d3, T-084d4, T-081a
 - Result: merged, not reviewed (Stage 2b): the locked-site setting in the admin and the Site Design chain up to pages and their images, with the five starter themes as data
 - What changed: merged from autopilot/T-080f4, integrate-T-084a, autopilot/T-084b, T-084e, T-084c, T-084d1, T-084d2, T-084d3, T-084d4 and T-081a. Migrations renumbered above main's highest: 0087 to 0156, 0098 to 0157, 0100 to 0158, 0101 to 0159.
