@@ -1,5 +1,5 @@
 // A site's global blocks on its public pages (T-088f1, D-172, migration
-// 0108) through the real admin server: a global block placed on a page is
+// 0166) through the real admin server: a global block placed on a page is
 // drawn in its place, its values as text; a record it uses is shown only
 // while public on the site; a global block no page places, and one in a
 // draft, never reach a page; a stored global block core refuses is left

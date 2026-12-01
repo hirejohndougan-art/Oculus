@@ -1,5 +1,5 @@
 // A page's popup on the site's public pages (T-088g, D-177, migration
-// 0115) through the real admin server: the global block it shows drawn in
+// 0167) through the real admin server: the global block it shows drawn in
 // a non-modal box after the page's content, titled, closed by a button that
 // needs no script; its records only while public on the site; nothing when
 // the stored global block can't be drawn; and the box's style in site.css.

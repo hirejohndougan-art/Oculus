@@ -1,6 +1,6 @@
--- A page's map (T-086b1, D-179). Numbered 0116, reserved in docs/SPRINT.md.
+-- A page's map (T-086b1, D-179). Numbered 0168, reserved in docs/SPRINT.md.
 --
--- The public reader can read no table (D-080), so, like 0101, two SECURITY
+-- The public reader can read no table (D-080), so, like 0159, two SECURITY
 -- DEFINER functions owned by the migrating owner, search_path pinned, every
 -- name qualified, EXECUTE left to PUBLIC (D-064); PUBLIC_READER_FUNCTIONS
 -- in roles.ts lists them.

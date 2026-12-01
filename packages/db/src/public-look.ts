@@ -9,7 +9,6 @@ import {
   isOrganizationId,
   isRecordId,
   isSha256Hex,
-  isRecordId,
   isSiteId,
   type OrganizationId,
   type SiteId,
@@ -252,7 +251,7 @@ export async function readPublicSiteMedia(
 
 /**
  * The install's map tile provider as the System settings hold it (T-086b1,
- * migration 0116): `{ set: false }` when they don't name one (the default
+ * migration 0168): `{ set: false }` when they don't name one (the default
  * applies), else the stored value, unchecked (the caller checks it with
  * core), `null` meaning no maps.
  */
@@ -291,7 +290,7 @@ export interface PublicPlacePoint {
 
 /**
  * Of `ids` (at most 50 are looked at), the places public on the site with
- * both coordinates, by ID (migration 0116). Anything else is left out.
+ * both coordinates, by ID (migration 0168). Anything else is left out.
  */
 export async function readPublicPlacePoints(
   db: Database,

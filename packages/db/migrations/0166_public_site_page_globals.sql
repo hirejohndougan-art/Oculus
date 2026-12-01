@@ -1,10 +1,10 @@
 -- A site's global blocks on its public pages (T-088f1, D-172). Numbered
--- 0108, reserved in docs/SPRINT.md.
+-- 0166, reserved in docs/SPRINT.md.
 --
--- Global blocks live in the same pages document as the pages (0100's
+-- Global blocks live in the same pages document as the pages (0158's
 -- site_pages, `pages -> 'globals'`), drafted and published with them
 -- (D-149), so no table changes. public_site_page(org, site, address) is
--- redefined (same signature, same SECURITY DEFINER rules as 0101: owned by
+-- redefined (same signature, same SECURITY DEFINER rules as 0159: owned by
 -- the migrating owner, search_path pinned, every name qualified, EXECUTE
 -- left to PUBLIC, D-064) to add:
 --   globals        the live global blocks the page places (by `globalId`),

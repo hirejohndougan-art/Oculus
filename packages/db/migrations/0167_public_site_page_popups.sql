@@ -1,10 +1,10 @@
 -- A page's popup on the site's public pages (T-088g, D-177). Numbered
--- 0115, reserved in docs/SPRINT.md.
+-- 0167, reserved in docs/SPRINT.md.
 --
 -- A page's popup (`popup: { globalId, title }`, in the same pages
 -- document) shows one of the site's global blocks. public_site_page(org,
--- site, address) is redefined again (same signature and rules as 0101 and
--- 0108) so that `globals` also holds the global block the page's popup
+-- site, address) is redefined again (same signature and rules as 0159 and
+-- 0166) so that `globals` also holds the global block the page's popup
 -- shows, and publicRecords the records it uses. Nothing else changes.
 
 CREATE OR REPLACE FUNCTION public.public_site_page(p_org uuid, p_site uuid, p_address text)
