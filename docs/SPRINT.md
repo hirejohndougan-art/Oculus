@@ -41,6 +41,10 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 - **New: T-107, the Claude connection** (risky): an on/off switch, Claude uploading files, changing data, setting up sites and building the public sites, levels of access a system manager gives (whole system or chosen sites), and Oculus reporting its own errors and bugs for Claude to diagnose and fix. Built by its own Opus chat (CL1). Reserved: T-107a to T-107f, D-210 to D-212, migrations 0260 to 0262. John's exception to D-004, recorded in D-210.
 
+## John's answers (2026-12-01 11:01 CT)
+
+- **All twenty designed themes go into Oculus (T-110):** Reading Room is always installed and the default; the other nineteen (the four other starters and the fifteen from design/public-site-themes) are offered in the Themes tab, one by one or all at once. This overturns the design notes' "five starters". Built by O8 (Opus).
+
 ## John's answers (2026-12-01 04:05 CT)
 
 - **Q-26: B.** Ship the publisher's public update keys in the repository so new installs trust John's releases out of the box; `OCULUS_UPDATE_KEYS` still overrides, and forks replace the file. Built as S-150 (reserved).
@@ -333,6 +337,8 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0263 | MT1 | T-106b's 0253 as merged: main had reached 0262 (T-107) before it, so it moves above (step 2's rule) |
 | D-213, S-151 | O5 | T-102: offering the approved legal-page wording (D-213 updates D-170; S-151 only if a question for John comes up, released if unused) |
 | D-214, S-152, S-153 | O4 | T-073c3b (D-214: Generate deed and Mark as signed from an accession, the staff blank-PDF route); S-152, S-153 follow-ups or questions for John from T-073c3b, S-123 and S-128 (released if unused) |
+| migrations 0264 and 0265, D-215, D-216, S-154 to S-156, T-104a to T-104d | O3 | T-104 (0264 and D-215: emailed codes and the methods setting; T-104a to T-104d its parts) and T-105 (0265 and D-216: the desktop mark); S-154 to S-156 follow-ups or questions for John (released if unused) |
+| migration 0266, D-217, T-110a to T-110c, S-157, S-158 | O8 | T-110: all twenty designed themes (D-217 the decision, amending D-132's and D-135's starter notes; 0266 Reading Room always installed; S-157 and S-158 follow-ups or questions for John, released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
