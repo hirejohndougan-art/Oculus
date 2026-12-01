@@ -31,6 +31,12 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 **Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
 
+## John's answers (2026-12-01 00:08 CT)
+
+- **Q-25 / S-138:** A, the desktop settings folder keeps requiring the computer's administrator, as built. Both `[x]`.
+- **S-128:** A, translate "Accepted for the organization" with the rest of the deed wording (T-089's list). Now an ordinary task.
+- **S-139:** stop accepting scrypt hashes six months after the Society's cutover. Waits for that date; no worker takes it before.
+
 ## John's answers (2026-11-30 22:50 CT)
 
 All recommended answers: **Q-15** keep logging every unlock; **Q-16** B, restricted, as narrowed by **S-124** A: only people who may edit every record a loan names read its valuation, insurance, lender or borrower and terms (Donor relations doesn't); **S-125** A, a closed loan follows its record's site; **S-126** A, "kept", "renewed", "returned"; **Q-17** A, only records and their files wait for approval; **Q-18** A, as built; **Q-19** as built; **Q-20** A, every file removal waits. All marked `[x]` in ROADMAP.md; nothing to rebuild.
