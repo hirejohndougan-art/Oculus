@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 12:16 CT — O4 — T-073c3b Accessions and donors: Generate deed and Mark as signed
+- Result: built, not reviewed (risky)
+- What changed: autopilot/T-073c3b: the staff paper-form route `GET /api/deed-templates/:id/pdf?accessionId=` (service paper-deed.ts) and, on the accession's deed screen, Generate a deed (approved templates only; the paper PDF; a donor link noted with the accession's number) and Mark the deed (sent, or signed on a day); staff guide section.
+- Decisions: D-214
+- Review: none (Stage 2b)
+- Gate: PASS on autopilot/T-073c3b with main merged in · tests_passing 7571 (floor 7555) · npm audit clean
+- Next: O4 merges it, then S-123.
 ## 2026-12-01 12:15 CT — O3 — T-104a, T-104b, T-105a, T-105b built, not reviewed (risky)
 - Result: built, not reviewed (merging next, as one stack, Stage 2b's train steps)
 - What changed: emailed two-step codes and the organization's methods rule (T-104a: migration 0264, db and core; T-104b: routes and the mail message); the desktop version without a required second step (T-105a: migration 0265, the owner-only mark; T-105b: launcher, `desktop:database`, `/api/sign-in/desktop`, `npm run db:require-two-step`, docs). T-104c (screens and docs) and T-104d (moving from email to an authenticator) are still `[ ]`.
