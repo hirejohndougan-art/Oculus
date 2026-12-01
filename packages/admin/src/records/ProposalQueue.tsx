@@ -41,7 +41,7 @@ function decisionProblem(error: unknown): string {
       return "You don't have permission to approve or reject changes here.";
     }
     if (code === "version_conflict") {
-      return "The record has changed since this was proposed, so it can't be applied. Reject it, and ask for it to be proposed again.";
+      return "The record has changed since this was proposed, so it can't be applied and has been closed. Ask for it to be proposed again.";
     }
     if (code === "not_pending") return "Someone has already decided this change.";
     if (code === "proposer_not_permitted") {

@@ -185,6 +185,74 @@ describe("proposed changes over HTTP (T-035b2)", () => {
     );
   });
 
+  // S-086b2b: a restore of a held record was refused with no way to propose it.
+  it("proposes a restore of a held record, and approving it restores the old version", async () => {
+    const { id, record } = await publishedRecord();
+    const root = { organizationId: w.a, actor: actorOf(w.root) };
+    // An edit made while the step is off, so there is something to go back from.
+    ok(await w.service.changeApprovalStep(root, false));
+    const edited = await call(
+      "PUT",
+      `/api/records/${id}`,
+      "manager",
+      { record: withNote(record, "A later note.") },
+      { ifMatch: '"v2"' },
+    );
+    expect(edited.status).toBe(200);
+    ok(await w.service.changeApprovalStep(root, true));
+    const direct = await call(
+      "POST",
+      `/api/records/${id}/versions/1/restore`,
+      "manager",
+      { confirmMadePublic: ["note"] },
+      { ifMatch: '"v3"' },
+    );
+    expect([direct.status, direct.json.error]).toEqual([409, "review_required"]);
+    // Only the restore's own keys, and the version it starts from.
+    const extra = await call(
+      "POST",
+      `/api/records/${id}/versions/1/restore-proposals`,
+      "manager",
+      { record },
+      { ifMatch: '"v3"' },
+    );
+    expect(extra.status).toBe(422);
+    const stale = await call(
+      "POST",
+      `/api/records/${id}/versions/1/restore-proposals`,
+      "manager",
+      { confirmMadePublic: ["note"] },
+      { ifMatch: '"v2"' },
+    );
+    expect(stale.status).toBeGreaterThanOrEqual(400);
+    const proposed = await call(
+      "POST",
+      `/api/records/${id}/versions/1/restore-proposals`,
+      "manager",
+      // The restore's own confirmation (D-065): the note's old value becomes public.
+      { reason: "The later note was wrong.", confirmMadePublic: ["note"] },
+      { ifMatch: '"v3"' },
+    );
+    expect(proposed.status).toBe(201);
+    const change = proposed.json.change as {
+      id: string;
+      state: string;
+      baseVersion: number;
+      request: { restore?: { version: number } };
+    };
+    expect(proposed.headers.location).toBe(`/api/proposals/${change.id}`);
+    expect(change).toMatchObject({ state: "pending", baseVersion: 3 });
+    expect(change.request.restore).toEqual({ version: 1 });
+    // Nothing is restored until it is approved.
+    const waiting = await call("GET", `/api/records/${id}`, "manager");
+    expect(JSON.stringify(waiting.json.record)).toContain("A later note.");
+    const approved = await call("POST", `/api/proposals/${change.id}/approve`, "manager", {});
+    expect(approved.status).toBe(200);
+    const after = await call("GET", `/api/records/${id}`, "manager");
+    expect(after.json.version).toBe(4);
+    expect(JSON.stringify(after.json.record)).not.toContain("A later note.");
+  });
+
   it("are rejected by a manager or withdrawn by the proposer, changing nothing", async () => {
     const { id, record } = await publishedRecord();
     const first = await call(
@@ -247,8 +315,19 @@ describe("proposed changes over HTTP (T-035b2)", () => {
       ["version_conflict"],
     ]);
     expect((await call("GET", `/api/records/${id}`, "manager")).headers.etag).toBe('"v5"');
+    // Since S-086b2b the stale change has closed itself (it waited to be
+    // rejected before): nobody decided it, and it can't be rejected now.
+    const closed = await call("GET", `/api/proposals/${changeId}`, "manager");
+    expect(closed.json.change).toMatchObject({
+      state: "closed",
+      decisionReason: "record_changed",
+      decidedBy: null,
+    });
     const rejected = await call("POST", `/api/proposals/${changeId}/reject`, "manager");
-    expect(rejected.json.change).toMatchObject({ state: "rejected" });
+    expect([rejected.status, rejected.json.error]).toEqual([409, "not_pending"]);
+    // And it is out of the queue, with the record's one waiting place free.
+    const queue = await call("GET", "/api/proposals", "manager");
+    expect((queue.json.changes as { id: string }[]).map((c) => c.id)).not.toContain(changeId);
   });
 
   it("answers 409 proposer_not_permitted when the proposer may no longer edit the record (S-086a)", async () => {

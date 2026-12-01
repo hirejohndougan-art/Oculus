@@ -63,6 +63,10 @@ const COVERED = [
   // 0143 (T-041a's review, W18) replaces role_assignments' CHECK of the
   // role's name (the seed's grants, one of each built-in role).
   "0143_custom_roles.sql",
+  // 0148 (S-086b2b, W18) widens pending_record_changes' state and decision
+  // checks. That table is newer than the seed (0121), so its rows are
+  // written and upgraded by a test of their own below.
+  "0148_pending_changes_closed.sql",
   // 0200 (S-074; built as 0088) adds ead_imports.scan and scanned_at. That
   // table is newer than the seed (0127): its rows are written and upgraded
   // by a test of their own below.
@@ -783,6 +787,87 @@ describe("upgrading a database that holds data", () => {
       db.execute(sql`UPDATE public.ead_imports SET in_store = true
                      WHERE organization_id = ${org}::uuid`),
     ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+  });
+
+  it("keeps proposed changes in every state through 0148's wider checks, then closes a stale one", async () => {
+    // Everything before 0148: proposed changes as 0121 made them.
+    const { db, url } = await migratedTo("0148");
+    const org = randomUUID();
+    const admin = randomUUID();
+    const site = randomUUID();
+    const changes = {
+      pending: randomUUID(),
+      approved: randomUUID(),
+      rejected: randomUUID(),
+      withdrawn: randomUUID(),
+    };
+    let record = "";
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${admin}::uuid, 'admin@example.test', 'Admin', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.templates (organization_id, key) VALUES (${org}::uuid, 'item')`);
+      record = await insertRecord(q, org, site, "An invented lantern");
+      for (const [state, id] of Object.entries(changes)) {
+        // The decided ones are of other records (one change of a record waits at a time).
+        await q.execute(sql`
+          INSERT INTO public.pending_record_changes (organization_id, id, record_id, base_version,
+            request, proposed_by)
+          VALUES (${org}::uuid, ${id}::uuid,
+            ${state === "pending" ? record : randomUUID()}::uuid, 1,
+            '{"draft": {"title": "Proposed"}, "options": {}}'::jsonb, ${admin}::uuid)`);
+        if (state !== "pending") {
+          await q.execute(sql`
+            UPDATE public.pending_record_changes
+            SET state = ${state}, decided_by = ${admin}::uuid,
+                applied_version = ${state === "approved" ? 2 : null}::integer
+            WHERE id = ${id}::uuid`);
+        }
+      }
+    });
+    const rows = () =>
+      db.rows<{ id: string; row: string }>(sql`
+        SELECT id::text AS id, to_jsonb(p)::text AS row
+        FROM public.pending_record_changes p ORDER BY id`);
+    const before = await rows();
+    expect(before).toHaveLength(4);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0148_pending_changes_closed.sql");
+    expect(await rows()).toEqual(before);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // The old waiting change now closes itself when its record moves on,
+    // and the decided ones stay as they were decided.
+    await db.transaction(async (q) => {
+      await q.execute(sql`
+        UPDATE public.records SET version = version + 1, title = 'An invented lantern, renamed'
+        WHERE id = ${record}::uuid`);
+      await storeDirectVersion(q, org, record);
+    });
+    expect(
+      await db.rows<{ id: string; state: string; why: string | null }>(sql`
+        SELECT id::text AS id, state, decision_reason AS why
+        FROM public.pending_record_changes ORDER BY state`),
+    ).toEqual(
+      [
+        { id: changes.approved, state: "approved", why: null },
+        { id: changes.pending, state: "closed", why: "record_changed" },
+        { id: changes.rejected, state: "rejected", why: null },
+        { id: changes.withdrawn, state: "withdrawn", why: null },
+      ].sort((a, b) => a.state.localeCompare(b.state)),
+    );
   });
 
   it("names every later migration that changes an existing table", () => {

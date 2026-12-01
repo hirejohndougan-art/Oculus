@@ -100,7 +100,9 @@
  * Proposed changes (T-035b2, D-140): while the approval step is on,
  * `POST /api/records/:id/proposals` (the body `PUT /api/records/:id` takes,
  * `If-Match` the version it starts from) proposes an edit of a published
- * record; `GET /api/proposals` lists the waiting ones (without their
+ * record, and `POST /api/records/:id/versions/:version/restore-proposals`
+ * proposes a restore the same way (S-086b2b; the restore route's body);
+ * `GET /api/proposals` lists the waiting ones (without their
  * drafts), 50 a page with `next` the `?after=` for the page that follows
  * (`null` when none does), and `/api/proposals/:changeId` reads one;
  * `POST /api/proposals/:changeId/approve`, `/reject` (`{ "reason" }`
@@ -111,7 +113,10 @@
  * approval of a change whose proposer may no longer edit the record
  * `409 proposer_not_permitted` (S-086a); an approval of a change whose
  * record changed since it was proposed `409 version_conflict` (it sends no
- * `If-Match`, so not 412; S-086b1).
+ * `If-Match`, so not 412; S-086b1). Such a change has closed itself by then
+ * (state `closed`, `decisionReason` `record_changed`; S-086b2b), as one
+ * whose record was deleted or whose proposer lost access has: rejecting or
+ * withdrawing a closed change is `409 not_pending`.
  * Files behind the step (S-082, D-181): a file attached to a published
  * asset while the step is on answers `"held": true` and isn't public until
  * approved; `DELETE` of a public file of such an asset answers `202` with
@@ -2214,6 +2219,33 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => {
           reply.header("etag", `"v${String(value.version)}"`);
           return { record: value.record, version: value.version };
+        });
+      }),
+    },
+    {
+      // A restore of a record the approval step holds, proposed for review
+      // (S-086b2b, D-140): the same request as the restore itself.
+      method: "POST",
+      path: "/api/records/:id/versions/:version/restore-proposals",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const read = optionalBody(request, ["reason", "confirmMadePublic"], reply);
+        if ("error" in read) return read;
+        const result = await service.proposeRecordRestore(
+          context,
+          recordId(request),
+          versionNumber(request.params.version),
+          {
+            expectedVersion,
+            ...(read.body.reason === undefined ? {} : { reason: read.body.reason }),
+            ...(read.body.confirmMadePublic === undefined
+              ? {}
+              : { confirmMadePublic: read.body.confirmMadePublic }),
+          } as never,
+        );
+        return answer(result, reply, (value) => {
+          reply.status(201).header("location", `/api/proposals/${value.id}`);
+          return { change: value };
         });
       }),
     },
