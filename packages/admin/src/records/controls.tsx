@@ -145,6 +145,21 @@ export function StatePill(props: { readonly state: string }) {
 }
 
 /**
+ * The items list's mark for an imported unit the finding aid marked
+ * staff-only and nobody has confirmed reading (S-096b2, D-188), or a unit
+ * under one: said in words (never by colour alone), beside the status.
+ */
+export function StaffOnlyPill(props: {
+  readonly mark: { readonly unit: boolean; readonly above: boolean };
+}) {
+  return (
+    <span className={`${styles.pill} ${styles.amber}`}>
+      {props.mark.unit ? "Marked staff-only: read before publishing" : "Under a staff-only unit"}
+    </span>
+  );
+}
+
+/**
  * A confirmation shown in the page, before something that can't be taken
  * back lightly. Focus moves to it when it opens (its heading is announced);
  * Tab reaches its buttons; Escape cancels. Not a modal: the rest of the page
