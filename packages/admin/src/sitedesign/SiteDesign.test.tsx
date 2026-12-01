@@ -890,3 +890,48 @@ describe("headers and footers (T-084f1)", () => {
     expect(await screen.findByText(/Not published yet: the header and footer/)).toBeTruthy();
   });
 });
+
+describe("starter themes (T-081c)", () => {
+  it("are offered to system managers only, and installed with one click", async () => {
+    let installed = false;
+    const routes = {
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }] as Reply,
+      "GET /api/themes/starters": () =>
+        [
+          200,
+          {
+            starters: installed
+              ? []
+              : [{ key: "plain-access", name: "Plain <Access>", description: "The floor." }],
+          },
+        ] as Reply,
+      "POST /api/themes/starters/plain-access": () => {
+        installed = true;
+        return [201, { theme: { key: "plain-access" }, revision: 1, warnings: [] }] as Reply;
+      },
+    };
+    server(routes);
+    renderAt(`${DESIGN}/themes`);
+    await screen.findByRole("button", { name: "Use Reading Room" });
+    expect(screen.queryByRole("heading", { name: "Starter themes" })).toBeNull();
+    cleanup();
+    const sent = fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/themes": [200, { themes: THEMES }],
+      [`GET /api/sites/${SITE_1}/logo`]: [404, { error: "not_found" }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      ...routes,
+    });
+    renderAt(`${DESIGN}/themes`);
+    expect(await screen.findByRole("heading", { name: "Starter themes" })).toBeTruthy();
+    expect(screen.getByText("Plain <Access>")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Install Plain <Access>" }));
+    expect(
+      await screen.findByText("Plain <Access> is installed. Sites can choose it now."),
+    ).toBeTruthy();
+    expect(
+      sent.some((x) => x.method === "POST" && x.path === "/api/themes/starters/plain-access"),
+    ).toBe(true);
+  });
+});

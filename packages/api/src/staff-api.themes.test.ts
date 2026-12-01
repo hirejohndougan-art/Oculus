@@ -624,3 +624,37 @@ describe("a site's header and footer over HTTP (T-084f1)", () => {
     }
   });
 });
+
+describe("the starter themes over HTTP (T-081c)", () => {
+  it("lists the ones not installed, and installs one for a system manager only", async () => {
+    const listed = await call("GET", "/api/themes/starters", { as: "manager" });
+    expect(listed.status).toBe(200);
+    const keys = (listed.json.starters as { key: string }[]).map((t) => t.key);
+    expect(keys).toContain("reading-room");
+    expect(keys).toContain("plain-access");
+    const byManager = await call("POST", "/api/themes/starters/plain-access", {
+      as: "manager",
+      body: {},
+    });
+    expect(byManager.status).toBeGreaterThanOrEqual(400);
+    expect(
+      (await call("POST", "/api/themes/starters/no-such-theme", { as: "root", body: {} })).status,
+    ).toBe(404);
+    const installed = await call("POST", "/api/themes/starters/plain-access", {
+      as: "root",
+      body: {},
+    });
+    expect([installed.status, (installed.json.theme as { key: string }).key]).toEqual([
+      201,
+      "plain-access",
+    ]);
+    const after = await call("GET", "/api/themes/starters", { as: "manager" });
+    expect((after.json.starters as { key: string }[]).map((t) => t.key)).not.toContain(
+      "plain-access",
+    );
+    // Installing it again is a conflict, not a second copy.
+    const again = await call("POST", "/api/themes/starters/plain-access", { as: "root", body: {} });
+    expect(again.status).toBeGreaterThanOrEqual(400);
+    expect((await call("GET", "/api/themes/starters", { as: "cataloger" })).status).toBe(403);
+  });
+});
