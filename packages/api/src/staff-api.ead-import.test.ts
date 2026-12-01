@@ -67,8 +67,10 @@ async function call(method: "GET" | "POST", path: string, c: Call) {
   if (c.origin !== null) headers.origin = c.origin ?? SAME_ORIGIN.origin;
   if (method === "POST") {
     if (c.csrf !== false) headers[CSRF_HEADER] = csrfTokenFor(token) ?? "";
-    headers["content-type"] = "application/octet-stream";
-    headers[FILE_NAME_HEADER] = encodeURIComponent(c.name ?? "example-family.xml");
+    if (c.body !== undefined) {
+      headers["content-type"] = "application/octet-stream";
+      headers[FILE_NAME_HEADER] = encodeURIComponent(c.name ?? "example-family.xml");
+    }
   }
   const res = await app.inject({
     method,
@@ -94,6 +96,23 @@ const plan = (c: Partial<Call> = {}) =>
   });
 const importIt = (c: Partial<Call> = {}) =>
   call("POST", "/api/ead-imports", { as: "cataloger", body: FILE, query: "template=t-unit", ...c });
+
+const startJob = (c: Partial<Call> = {}) =>
+  call("POST", "/api/ead-imports/jobs", {
+    as: "cataloger",
+    body: FILE,
+    query: "template=t-unit",
+    ...c,
+  });
+
+async function jobEnds(as: string, jobId: string) {
+  for (let n = 0; n < 6000; n += 1) {
+    const r = await call("GET", `/api/ead-imports/jobs/${jobId}`, { as });
+    if (r.status !== 200 || r.json.finishedAt !== null) return r;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error("the job did not end");
+}
 
 async function units(org: OrganizationId): Promise<number> {
   const [row] = await w.db.rows<{ n: number }>(sql`
@@ -220,10 +239,6 @@ describe("EAD import routes", () => {
       [Buffer.from("not xml at all"), "not_well_formed"],
       [Buffer.from('<!DOCTYPE ead [<!ENTITY x "y">]><ead><archdesc/></ead>'), "doctype_subset"],
       [Buffer.from("<html><body/></html>"), "not_ead"],
-      [
-        xml(`<dsc>${'<c level="file"><did><unittitle>F</unittitle></did></c>'.repeat(5000)}</dsc>`),
-        "too_many_units",
-      ],
     ];
     for (const [body, code] of cases) {
       for (const send of [plan, importIt]) {
@@ -232,6 +247,17 @@ describe("EAD import routes", () => {
         expect(codesOf(r), code).toEqual([code]);
       }
     }
+    // More units than one request imports (S-097b): the dry run reads it and
+    // says it needs a background import; the import is refused, saying so.
+    const big = xml(
+      `<dsc>${'<c level="file"><did><unittitle>F</unittitle></did></c>'.repeat(5000)}</dsc>`,
+    );
+    const dry = await plan({ body: big });
+    expect(dry.status).toBe(200);
+    expect(dry.json.needsJob).toBe(true);
+    const refusedImport = await importIt({ body: big });
+    expect(refusedImport.status).toBe(422);
+    expect(codesOf(refusedImport)).toEqual(["too_many_units"]);
     expect(await units(w.a)).toBe(before);
   });
 
@@ -436,5 +462,75 @@ describe("EAD import routes", () => {
       await service.stopFileScans();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("EAD import as a background job (S-097b, D-196)", () => {
+  beforeAll(async () => {
+    // Fresh sessions: earlier tests end some of the others.
+    tokens.jobber = (await fullSession(w.db, w.cataloger, w.a)).token;
+  });
+
+  it("answers 202 with the job, reports its end, and imports what an import does", async () => {
+    const before = await units(w.a);
+    const started = await startJob({ query: "template=t-unit&asCopy=1" });
+    expect(started.status).toBe(202);
+    const jobId = started.json.jobId as string;
+    expect(started.res.headers.location).toBe(`/api/ead-imports/jobs/${jobId}`);
+    const done = await jobEnds("cataloger", jobId);
+    expect(done.status).toBe(200);
+    expect(done.json.state).toBe("done");
+    expect((done.json.result as { created: number }).created).toBe(5);
+    expect(done.json.made).toBe(5);
+    expect(await units(w.a)).toBe(before + 5);
+  });
+
+  it("is refused without CSRF, from another origin, without a template or for a reader", async () => {
+    expect((await startJob({ csrf: false })).status).toBe(403);
+    expect((await startJob({ origin: "https://evil.example" })).status).toBe(403);
+    expect((await startJob({ query: "" })).status).toBe(400);
+    expect((await startJob({ as: "reader" })).status).toBe(403);
+    expect((await startJob({ body: Buffer.alloc(0) })).status).toBe(400);
+  });
+
+  it("is read and stopped only by the person who started it", async () => {
+    const started = await startJob({ query: "template=t-unit&asCopy=1" });
+    expect(started.status).toBe(202);
+    const jobId = started.json.jobId as string;
+    for (const who of ["other", "stranger", "reader"]) {
+      expect((await call("GET", `/api/ead-imports/jobs/${jobId}`, { as: who })).status).toBe(404);
+    }
+    expect(
+      (await call("POST", `/api/ead-imports/jobs/${jobId}/cancel`, { as: "other" })).status,
+    ).toBe(404);
+    // Same person on another session: still theirs.
+    expect((await call("GET", `/api/ead-imports/jobs/${jobId}`, { as: "jobber" })).status).toBe(
+      200,
+    );
+    await jobEnds("cataloger", jobId);
+    expect(
+      (await call("GET", "/api/ead-imports/jobs/no-such-job", { as: "cataloger" })).status,
+    ).toBe(404);
+  });
+
+  it("refuses a second job while one runs for the organization (409)", async () => {
+    const many = Buffer.from(
+      `<ead xmlns="urn:isbn:1-931666-22-9"><eadheader><eadid>jobs-many</eadid><filedesc><titlestmt><titleproper>T</titleproper></titlestmt></filedesc></eadheader><archdesc level="collection"><did><unittitle>Invented papers</unittitle></did><dsc>${'<c level="file"><did><unittitle>F</unittitle></did></c>'.repeat(300)}</dsc></archdesc></ead>`,
+    );
+    const first = await startJob({ body: many });
+    expect(first.status).toBe(202);
+    const second = await startJob({ as: "jobber", query: "template=t-unit&asCopy=1" });
+    expect(second.status).toBe(409);
+    expect(second.json.error).toBe("import_running");
+    const stopped = await call(
+      "POST",
+      `/api/ead-imports/jobs/${first.json.jobId as string}/cancel`,
+      {
+        as: "cataloger",
+      },
+    );
+    expect(stopped.status).toBe(200);
+    const ended = await jobEnds("cataloger", first.json.jobId as string);
+    expect(["cancelled", "done"]).toContain(ended.json.state);
   });
 });

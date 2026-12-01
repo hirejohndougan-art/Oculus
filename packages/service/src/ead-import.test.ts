@@ -863,17 +863,21 @@ describe("EAD import: the Stage 2 review's fixes", () => {
     expect(await markOf(w.cataloger, "Invented appraisal")).toEqual({ unit: true, above: false });
   });
 
-  it("refuses a file with more units than one import makes, before planning, and writes nothing", async () => {
+  it("refuses a file with more units than one request imports, and writes nothing", async () => {
     await ready();
     const w = await world();
     const components = `<c level="file"><did><unittitle>F</unittitle></did></c>`.repeat(
       MAX_EAD_IMPORT_UNITS,
     );
     const content = xml(`<dsc>${components}</dsc>`);
-    const dry = await service.planEadImport(at(w, w.cataloger), input({ content }));
-    expect(codes(dry)).toEqual(["too_many_units"]);
+    // S-097b: the dry run reads files up to a background job's cap and says
+    // which way this one must go; one request's import still refuses it, and
+    // says a background import takes it.
+    const dry = ok(await service.planEadImport(at(w, w.cataloger), input({ content })));
+    expect(dry.needsJob).toBe(true);
     const done = await service.importEad(at(w, w.cataloger), input({ content }));
     expect(codes(done)).toEqual(["too_many_units"]);
+    expect(JSON.stringify(done)).toContain("in the background");
     expect(await recordCount(w.org)).toBe(0);
     const [row] = await s.owner.rows<{ n: number }>(sql`
       SELECT count(*)::int AS n FROM public.ead_imports WHERE organization_id = ${w.org}::uuid`);
