@@ -40,6 +40,7 @@ import {
   issue,
   menuPageIds,
   menuRecordIds,
+  pageMediaIds,
   pageRecordIds,
   permits,
   RIGHTS_FIELD_KEY,
@@ -72,6 +73,7 @@ import {
   listTemplates,
   listThemes,
   readSiteFieldDisplay as readStoredFieldDisplay,
+  mediaNotOnSite,
   readDesignDrafts,
   readSiteMenus as readStoredMenus,
   readSitePages as readStoredPages,
@@ -653,6 +655,7 @@ export function themeOperations(run: Runner): ThemeOperations {
   async function checkPages(
     tx: Queryable,
     org: OrganizationId,
+    site: SiteId,
     pages: unknown,
   ): Promise<{ ok: true; pages: SitePages } | Refusal> {
     const result = validateSitePages(pages);
@@ -685,6 +688,26 @@ export function themeOperations(run: Runner): ThemeOperations {
                 );
               }
             });
+          }
+        });
+      });
+      return { ok: false, issues };
+    }
+    // Site media (T-088e2, D-171): only this site's own images; another
+    // site's answers as a missing one.
+    const notHere = new Set(await mediaNotOnSite(tx, org, site, pageMediaIds(result.value)));
+    if (notHere.size > 0) {
+      const issues: Issue[] = [];
+      result.value.pages.forEach((page, p) => {
+        page.blocks.forEach((block, b) => {
+          if (block.type === "media" && notHere.has(block.mediaId)) {
+            issues.push(
+              issue(
+                ["pages", "pages", p, "blocks", b, "mediaId"],
+                "unknown_media",
+                "This site has no such image. Add it under Media first.",
+              ),
+            );
           }
         });
       });
@@ -1175,7 +1198,7 @@ export function themeOperations(run: Runner): ThemeOperations {
             continue;
           }
           if (draft.part === "pages") {
-            const result = await checkPages(tx, who.organizationId, draft.document);
+            const result = await checkPages(tx, who.organizationId, site.siteId, draft.document);
             if (!result.ok) return result;
             const live = await readStoredPages(tx, who.organizationId, site.siteId, {
               lock: true,
@@ -1430,7 +1453,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (!site.ok) return site;
         const expected = counter(own(options, "expectedVersion"));
         if (expected === undefined) return BAD_NUMBER("expectedVersion");
-        const result = await checkPages(tx, who.organizationId, pages);
+        const result = await checkPages(tx, who.organizationId, site.siteId, pages);
         if (!result.ok) return result;
         const live = await readStoredPages(tx, who.organizationId, site.siteId);
         const written = await writeDesignDraft(

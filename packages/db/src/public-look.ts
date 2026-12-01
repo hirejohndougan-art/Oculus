@@ -7,6 +7,7 @@
  */
 import {
   isOrganizationId,
+  isRecordId,
   isSha256Hex,
   isSiteId,
   type OrganizationId,
@@ -195,5 +196,42 @@ export async function readPublicSitePage(
       pageAddresses: addressesOf(found.pageAddresses),
       publicRecords: idsOf(found.publicRecords),
     });
+  });
+}
+
+/** One image of a site's own media, as its public host sends and draws it (T-088e2, 0110). */
+export type PublicSiteMedia = NonNullable<PublicSiteLook["logo"]>;
+
+/**
+ * One image of the site's media (D-171), or `undefined` when the site has no
+ * such image (another site's included) or the ID isn't one.
+ */
+export async function readPublicSiteMedia(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  mediaId: string,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<PublicSiteMedia | undefined> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(mediaId)) {
+    return undefined;
+  }
+  const timeLimitMs = options.timeLimitMs ?? PUBLIC_READ_TIME_LIMIT_MS;
+  if (
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > MAX_PUBLIC_READ_TIME_LIMIT_MS
+  ) {
+    throw new RangeError("Not a time limit.");
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ found: unknown }>(sql`
+      SELECT public.public_site_media(${organizationId}::uuid, ${siteId}::uuid,
+                                      ${mediaId}::uuid) AS found`);
+    return logoOf(rows[0]?.found ?? null) ?? undefined;
   });
 }

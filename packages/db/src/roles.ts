@@ -705,6 +705,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_site_hidden_fields(uuid, uuid, text)",
   // T-088c1 (D-169): a site's search and sharing settings, for its public host.
   "public.public_site_search(uuid, uuid)",
+  // T-088e2 (D-171): one image of a site's own media.
+  "public.public_site_media(uuid, uuid, uuid)",
 ]);
 
 /**

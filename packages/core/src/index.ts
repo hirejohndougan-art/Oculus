@@ -983,6 +983,7 @@ export {
   legalPagesAmong,
   pageAt,
   pageLinkIds,
+  pageMediaIds,
   pageRecordIds,
   validateSitePage,
   validateSitePages,

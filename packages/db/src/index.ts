@@ -756,13 +756,18 @@ export {
   writeSiteHeaderFooter,
 } from "./site-header-footers.js";
 export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
-export { readPublicSitePage, type PublicSitePage } from "./public-look.js";
+export {
+  readPublicSitePage,
+  readPublicSiteMedia,
+  type PublicSitePage,
+  type PublicSiteMedia,
+} from "./public-look.js";
 export {
   SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
   readSiteFieldDisplay,
   writeSiteFieldDisplay,
+  type StoredSiteFieldDisplay,
 } from "./site-field-displays.js";
-export type { StoredSiteFieldDisplay } from "./site-field-displays.js";
 export {
   SITE_MEDIA_MAX_BYTES,
   SITE_MEDIA_MAX_PER_SITE,
@@ -775,6 +780,7 @@ export {
   insertSiteMediaEvent,
   isSiteMediaDescription,
   listSiteMedia,
+  mediaNotOnSite,
   readSiteMedia,
   updateSiteMediaDescription,
 } from "./site-media.js";

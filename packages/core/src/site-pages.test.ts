@@ -11,6 +11,7 @@ import {
   legalPageAt,
   legalPagesAmong,
   pageAt,
+  pageMediaIds,
   pageRecordIds,
   validateSitePages,
   type SitePages,
@@ -245,5 +246,41 @@ describe("legal pages' fixed places (T-088d, D-170)", () => {
       })),
     };
     expect(validateSitePages(pages).ok).toBe(true);
+  });
+});
+
+describe("media blocks (T-088e2, D-171)", () => {
+  it("show one of the site's images by ID, with a required description, and are listed", () => {
+    const media = newRecordId();
+    const result = validateSitePages({
+      pages: [
+        page({
+          blocks: [
+            { type: "media", mediaId: media, description: " A harbour banner ", caption: "1909" },
+            { type: "media", mediaId: media, description: "Again" },
+          ],
+        }),
+      ],
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.issues));
+    expect(result.value.pages[0]?.blocks[0]).toEqual({
+      type: "media",
+      mediaId: media,
+      description: "A harbour banner",
+      caption: "1909",
+    });
+    expect(pageMediaIds(result.value)).toEqual([media]);
+    expect(pageRecordIds(result.value)).toEqual([]);
+  });
+
+  it("refuse a missing or malformed ID, no description, and a record ID in its place", () => {
+    const one = (block: Record<string, unknown>) => codes({ pages: [page({ blocks: [block] })] });
+    expect(one({ type: "media", description: "x" })).toEqual(["invalid_media"]);
+    expect(one({ type: "media", mediaId: "nope", description: "x" })).toEqual(["invalid_media"]);
+    expect(one({ type: "media", mediaId: newRecordId() })).toEqual(["not_text"]);
+    expect(one({ type: "media", recordId: newRecordId(), description: "x" })).toEqual([
+      "unknown_key",
+      "invalid_media",
+    ]);
   });
 });

@@ -231,6 +231,12 @@ export type PageBlock =
       readonly description: string;
       readonly caption?: string;
     }
+  | {
+      readonly type: "media";
+      readonly mediaId: string;
+      readonly description: string;
+      readonly caption?: string;
+    }
   | { readonly type: "links"; readonly items: readonly MenuItem[] };
 
 export interface SitePage {

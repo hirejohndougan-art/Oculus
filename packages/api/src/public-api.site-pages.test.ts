@@ -430,6 +430,113 @@ describe("image blocks on the public host (T-084d4)", () => {
   });
 });
 
+describe("the site's own media on the public host (T-088e2, D-171)", () => {
+  it("draws a media block with its description, and sends this site's image only", async () => {
+    const token = (await fullSession(w.db, w.root, w.a)).token;
+    const add = async (site: string, body: Buffer, description: string) => {
+      const r = await app.inject({
+        method: "POST",
+        url: `/api/sites/${site}/media?description=${encodeURIComponent(description)}`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+          "content-type": "application/octet-stream",
+        },
+        payload: body,
+      });
+      expect(r.statusCode, r.body).toBe(201);
+      return r.json<{ media: { id: string; version: number } }>().media;
+    };
+    const banner = await add(w.a1, pngOf(1200, 300, new Uint8Array([2])), "Staff note: banner");
+    const other = await add(w.a2, pngOf(40, 40, new Uint8Array([3])), "The second site's");
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    // Another site's image can't be put on this site's page: as a missing one.
+    const draft = ok(await w.service.readSiteDesignDraft(as, w.a1));
+    const refused = await w.service.saveSitePagesDraft(
+      as,
+      w.a1,
+      {
+        pages: [
+          {
+            id: ABOUT,
+            title: "About",
+            address: "/about",
+            blocks: [{ type: "media", mediaId: other.id, description: "Theirs" }],
+          },
+        ],
+      },
+      { expectedVersion: draft.pages?.version ?? 0 },
+    );
+    expect(refused.ok ? [] : refused.issues.map((i) => i.code)).toEqual(["unknown_media"]);
+    await publishDesign(
+      {
+        pages: [
+          {
+            id: ABOUT,
+            title: "About",
+            address: "/about",
+            blocks: [
+              {
+                type: "media",
+                mediaId: banner.id,
+                description: 'Our "harbour" banner',
+                caption: "Invented <harbour>",
+              },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/about", BROWSER);
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain(`src="/site/media/${banner.id}?v=${String(banner.version)}"`);
+    expect(page.body).toContain('alt="Our &quot;harbour&quot; banner"');
+    expect(page.body).toContain('width="1200"');
+    expect(page.body).toContain("<figcaption>Invented &lt;harbour&gt;</figcaption>");
+    // The block's words are shown, never the staff's own description of the image.
+    expect(page.body).not.toContain("Staff note");
+    const image = await get(`/site/media/${banner.id}`);
+    expect([image.statusCode, image.headers["content-type"]]).toEqual([200, "image/png"]);
+    expect(String(image.headers["content-disposition"])).toMatch(/^inline/);
+    expect(image.headers["x-content-type-options"]).toBe("nosniff");
+    // Another site's image, a made-up one and a malformed ID: the same 404.
+    for (const path of [
+      `/site/media/${other.id}`,
+      "/site/media/00000000-0000-4000-8000-000000000999",
+      "/site/media/not-an-id",
+    ]) {
+      expect([path, (await get(path)).statusCode]).toEqual([path, 404]);
+    }
+    // The public reader reads it through its function, and no table.
+    const [row] = await reader.rows<{ found: unknown }>(sql`
+      SELECT public.public_site_media(${w.a}::uuid, ${w.a2}::uuid, ${banner.id}::uuid) AS found`);
+    expect(row?.found).toBeNull();
+    await expect(reader.rows(sql`SELECT * FROM public.site_media`)).rejects.toThrow(
+      /permission denied/,
+    );
+    // Removed: the page leaves it out, and it is no longer sent.
+    const removed = await app.inject({
+      method: "DELETE",
+      url: `/api/sites/${w.a1}/media/${banner.id}`,
+      headers: {
+        host: "localhost",
+        origin: ADMIN,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+      },
+    });
+    expect(removed.statusCode).toBe(200);
+    const after = await get("/about", BROWSER);
+    expect(after.statusCode).toBe(200);
+    expect(after.body).not.toContain(banner.id);
+    expect(after.body).not.toContain("harbour");
+    expect((await get(`/site/media/${banner.id}`)).statusCode).toBe(404);
+  });
+});
+
 describe("the header and footer on the public host (T-084f2)", () => {
   it("draws them on every page, as text, with only the links that may be shown", async () => {
     const as = { organizationId: w.a, actor: actorOf(w.root) };
