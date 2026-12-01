@@ -104,4 +104,26 @@ describe("signedDeedPdf (T-067e)", () => {
     const other = await signedDeedPdf({ ...source, digest: "cd".repeat(32) });
     expect(Buffer.from(a.pdf).equals(Buffer.from(other.pdf))).toBe(false);
   });
+
+  it("writes no marked content and no object numbers it doesn't use (S-090's review)", async () => {
+    // The shared writer tags the blank form; the signed form has no
+    // structure tree, so it must not carry marked content or object
+    // numbers set aside for one (qpdf warned about the count).
+    const r = await signedDeedPdf(source);
+    const raw = Buffer.from(r.pdf).toString("latin1");
+    const contents: string[] = [];
+    for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+      const body = Buffer.from(m[1] ?? "", "latin1");
+      try {
+        contents.push(inflateSync(body).toString("latin1"));
+      } catch {
+        contents.push(body.toString("latin1"));
+      }
+    }
+    expect(contents.join("\n")).not.toMatch(/\b(BDC|BMC|EMC)\b/);
+    expect(raw).not.toContain("/StructTreeRoot");
+    const numbers = [...raw.matchAll(/^(\d+) 0 obj/gm)].map((m) => Number(m[1]));
+    const size = Number(/\/Size (\d+)/.exec(raw)?.[1]);
+    expect(size).toBe(Math.max(...numbers) + 1);
+  });
 });

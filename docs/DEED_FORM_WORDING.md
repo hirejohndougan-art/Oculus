@@ -13,6 +13,7 @@ Status: draft, not yet approved; not shown on public forms.
 | Where | English | Translation |
 | --- | --- | --- |
 | `skip` | Skip to the main content | Ir al contenido principal |
+| `poweredBy` | Powered by Oculus | Funciona con Oculus |
 | `required` | (required) | (obligatorio) |
 | `onlyIf` | Only if your answer to “[question]” is [options]. | Solo si su respuesta a «[question]» es [options]. |
 | `onlyIfNot` | Only if your answer to “[question]” isn't [options]. | Solo si su respuesta a «[question]» no es [options]. |

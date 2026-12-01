@@ -29,6 +29,7 @@ import {
   SMALL,
   TITLE,
   Writer,
+  standardFace,
   wording,
   type DeedPdf,
   type DeedPdfValues,
@@ -137,7 +138,7 @@ export async function signedDeedPdf(source: SignedDeedSource): Promise<DeedPdf> 
   doc.setLanguage(source.template.language);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const w = new Writer(doc, font, bold);
+  const w = new Writer(doc, standardFace(font), standardFace(bold), false);
 
   w.paragraph(wording(source.template.title, values), { size: TITLE, bold: true });
   w.paragraph(`Signed online on ${source.signedAt.replace("T", " ").replace("Z", "")} (UTC).`, {

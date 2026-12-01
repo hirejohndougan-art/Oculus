@@ -97,6 +97,12 @@ export interface FileReplyInput {
   /** Asked for; `inline` is given only to `INLINE_FILE_TYPES`. Default `attachment`. */
   readonly disposition?: "inline" | "attachment";
   /**
+   * The server's own fixed file, shipped with Oculus and never uploaded
+   * (T-109: the Oculus icon): sent inline as its `mediaType` when that is
+   * one of `OWN_ASSET_TYPES`. Never set it for anything a person supplied.
+   */
+  readonly ownAsset?: true;
+  /**
    * Called once by the server when the reply is over, however it ended:
    * sent whole, cut off, refused, or never sent at all (the client gone,
    * the handler timed out, the server closing, a HEAD). For what a route
@@ -145,6 +151,17 @@ export function mayShowInline(mediaType: unknown): boolean {
   const essence = essenceOf(mediaType);
   return essence !== undefined && INLINE_FILE_TYPES.has(essence);
 }
+
+/**
+ * The types a server's own fixed file may be sent as inline (T-109): the
+ * icon's formats. An SVG is sent with a sandboxing policy too, so opened on
+ * its own it can run nothing.
+ */
+export const OWN_ASSET_TYPES: ReadonlySet<string> = new Set([
+  "image/x-icon",
+  "image/svg+xml",
+  "image/png",
+]);
 
 /**
  * A Windows device name (CON, nul.txt, COM1, CONIN$ …), case-insensitive,
@@ -259,11 +276,16 @@ export function fileReply(input: FileReplyInput): FileReply {
   } else {
     throw new Error("a file's body must be bytes or a function that opens a stream");
   }
-  const inline = asked === "inline" && mayShowInline(mediaType);
+  const essence = essenceOf(mediaType);
+  const own = input.ownAsset === true && essence !== undefined && OWN_ASSET_TYPES.has(essence);
+  const inline = asked === "inline" && (mayShowInline(mediaType) || own);
   const headers = Object.freeze({
-    "content-type": inline ? (essenceOf(mediaType) ?? DOWNLOAD_TYPE) : DOWNLOAD_TYPE,
+    "content-type": inline ? (essence ?? DOWNLOAD_TYPE) : DOWNLOAD_TYPE,
     "content-disposition": contentDisposition(inline ? "inline" : "attachment", fileName),
     "content-length": String(size),
+    ...(inline && essence === "image/svg+xml"
+      ? { "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" }
+      : {}),
   });
   const ended: unknown = input.ended;
   if (ended !== undefined && typeof ended !== "function") {

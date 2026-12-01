@@ -10,6 +10,7 @@ declare const styles: {
   readonly cards: string;
   readonly content: string;
   readonly frame: string;
+  readonly icon: string;
   readonly initials: string;
   readonly lead: string;
   readonly listbox: string;

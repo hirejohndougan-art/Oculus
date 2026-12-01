@@ -1,0 +1,95 @@
+{
+  "note": "Font files only, under the SIL Open Font License 1.1 (D-073). Script subsets, unmodified. Read by the paper deed form (S-090, D-143) and embedded, as subsets of the glyphs a form uses, in its PDF.",
+  "files": {
+    "noto-sans-cyrillic-400-normal.woff": {
+      "family": "Noto Sans",
+      "weight": 400,
+      "subset": "cyrillic",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSans-OFL.txt",
+      "source": "npm @fontsource/noto-sans 5.3.0 (files/), from notofonts/latin-greek-cyrillic, unmodified",
+      "sha256": "e199c2ac3c8bd6c99ec9e44cc3363128d86c94eed54d2f22d5b6ef9ca16bc484"
+    },
+    "noto-sans-cyrillic-700-normal.woff": {
+      "family": "Noto Sans",
+      "weight": 700,
+      "subset": "cyrillic",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSans-OFL.txt",
+      "source": "npm @fontsource/noto-sans 5.3.0 (files/), from notofonts/latin-greek-cyrillic, unmodified",
+      "sha256": "d625de137caf50d84f0b2fd1b44efcbc0642a4e8fa53d7124fc35de28f177882"
+    },
+    "noto-sans-greek-400-normal.woff": {
+      "family": "Noto Sans",
+      "weight": 400,
+      "subset": "greek",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSans-OFL.txt",
+      "source": "npm @fontsource/noto-sans 5.3.0 (files/), from notofonts/latin-greek-cyrillic, unmodified",
+      "sha256": "4c5ed8867362c35cb02a6b29d7c62aeeb4067c60883e708a9f618ece360460aa"
+    },
+    "noto-sans-greek-700-normal.woff": {
+      "family": "Noto Sans",
+      "weight": 700,
+      "subset": "greek",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSans-OFL.txt",
+      "source": "npm @fontsource/noto-sans 5.3.0 (files/), from notofonts/latin-greek-cyrillic, unmodified",
+      "sha256": "792788acda28a78f752d56d4b00d5c0ed9a810afc24ac8a90487089567d295fb"
+    },
+    "noto-sans-latin-400-normal.woff": {
+      "family": "Noto Sans",
+      "weight": 400,
+      "subset": "latin",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSans-OFL.txt",
+      "source": "npm @fontsource/noto-sans 5.3.0 (files/), from notofonts/latin-greek-cyrillic, unmodified",
+      "sha256": "18e2e5b23a9bc5e8e636d6c7984b8ac6635aefc1c497ed1c5012f3c637761b91"
+    },
+    "noto-sans-latin-700-normal.woff": {
+      "family": "Noto Sans",
+      "weight": 700,
+      "subset": "latin",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSans-OFL.txt",
+      "source": "npm @fontsource/noto-sans 5.3.0 (files/), from notofonts/latin-greek-cyrillic, unmodified",
+      "sha256": "cac2e44ebc446d5c71a9a16fd5592bf80abf6f56dd564a7b90eb01c5f9d29793"
+    },
+    "noto-sans-latin-ext-400-normal.woff": {
+      "family": "Noto Sans",
+      "weight": 400,
+      "subset": "latin-ext",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSans-OFL.txt",
+      "source": "npm @fontsource/noto-sans 5.3.0 (files/), from notofonts/latin-greek-cyrillic, unmodified",
+      "sha256": "7d1342e0aff3b553fd479b7375d5d16b1c029b0ccb1f0d6077fd012ee895506a"
+    },
+    "noto-sans-latin-ext-700-normal.woff": {
+      "family": "Noto Sans",
+      "weight": 700,
+      "subset": "latin-ext",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSans-OFL.txt",
+      "source": "npm @fontsource/noto-sans 5.3.0 (files/), from notofonts/latin-greek-cyrillic, unmodified",
+      "sha256": "ca402e45382c7e22d530dc0777be5a3743735e4452cd537774520075f28baf0f"
+    },
+    "noto-sans-vietnamese-400-normal.woff": {
+      "family": "Noto Sans",
+      "weight": 400,
+      "subset": "vietnamese",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSans-OFL.txt",
+      "source": "npm @fontsource/noto-sans 5.3.0 (files/), from notofonts/latin-greek-cyrillic, unmodified",
+      "sha256": "d2e105791e742b90799d015f86ecbc376b29a31aeb605f77937bb846dfa36985"
+    },
+    "noto-sans-vietnamese-700-normal.woff": {
+      "family": "Noto Sans",
+      "weight": 700,
+      "subset": "vietnamese",
+      "license": "OFL-1.1",
+      "licenseFile": "NotoSans-OFL.txt",
+      "source": "npm @fontsource/noto-sans 5.3.0 (files/), from notofonts/latin-greek-cyrillic, unmodified",
+      "sha256": "43f3d814c58cf51ac77a618e9f7334fcd24ac72b54a860f986f4a9468e3a5316"
+    }
+  }
+}

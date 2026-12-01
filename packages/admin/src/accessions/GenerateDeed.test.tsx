@@ -18,7 +18,15 @@ import {
   type Reply,
   type Sent,
 } from "../testing.fixtures";
-import { characterText, localToday, paperCheckUrl, paperFormUrl } from "./GenerateDeed";
+import { ApiError } from "../api";
+import {
+  characterText,
+  localToday,
+  paperCheckUrl,
+  paperFileName,
+  paperFormUrl,
+  paperProblem,
+} from "./GenerateDeed";
 import { markedInput } from "./MarkDeed";
 import type { AccessionView } from "./model";
 
@@ -110,19 +118,17 @@ describe("Generate a deed (T-073c3b)", () => {
     const choice = await screen.findByRole("combobox", { name: "Deed template" });
     const options = Array.from(choice.querySelectorAll("option")).map((o) => o.textContent);
     expect(options).toEqual(["Invented standard deed (en)"]);
-    const paper = screen.getByRole("link", { name: "Download the paper form (PDF)" });
-    expect(paper.getAttribute("href")).toBe(paperFormUrl(APPROVED, ACC));
-    expect(paper.getAttribute("href")).toBe(
+    expect(screen.getByRole("button", { name: "Download the paper form (PDF)" })).toBeTruthy();
+    expect(paperFormUrl(APPROVED, ACC)).toBe(
       `/api/deed-templates/${APPROVED}/pdf?accessionId=${ACC}`,
     );
-    expect(paper.hasAttribute("download")).toBe(true);
   });
 
   it("says so when no template is approved yet", async () => {
     server({}, { "GET /api/deed-templates": [200, { templates: [] }] });
     renderAt(DEED);
     expect(await screen.findByText(/no approved deed of gift template yet/)).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /paper form/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /paper form/ })).toBeNull();
   });
 
   it("makes a donor link noted with the accession's number and shows its address once", async () => {
@@ -269,13 +275,15 @@ describe("the paper form's warning (S-123)", () => {
     expect(warning.textContent).toContain("4 characters");
     expect(warning.textContent).toContain("“谢” (U+8C22)");
     expect(warning.textContent).toContain("(U+202E)");
-    expect(screen.getByRole("link", { name: "Download the paper form (PDF)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Download the paper form (PDF)" })).toBeTruthy();
   });
 
   it("says nothing when every character prints, or when the check can't be read", async () => {
     server({}, { [CHECK]: [200, { pages: 3, replaced: 0, unprintable: [], font: "standard" }] });
     renderAt(DEED);
-    expect(await screen.findByRole("link", { name: "Download the paper form (PDF)" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Download the paper form (PDF)" }),
+    ).toBeTruthy();
     await waitFor(() => {
       expect(screen.queryByText(/isn.t faithful/)).toBeNull();
     });
@@ -300,5 +308,76 @@ describe("the paper form's warning (S-123)", () => {
   it("writes a character with its code point, astral ones whole", () => {
     expect(characterText("Ω")).toBe("“Ω” (U+03A9)");
     expect(characterText("😀")).toBe("“😀” (U+1F600)");
+  });
+});
+
+describe("downloading the paper form (S-153)", () => {
+  const PDF = `GET ${paperFormUrl(APPROVED, ACC)}`;
+
+  function stubSaving() {
+    const saved: { blob: Blob; name: string }[] = [];
+    const createObjectURL = vi.fn((blob: Blob) => {
+      saved.push({ blob, name: "" });
+      return "blob:invented";
+    });
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      const last = saved.at(-1);
+      if (last !== undefined) last.name = this.download;
+    });
+    return { saved, click };
+  }
+
+  it("fetches the form for this accession and saves it as a PDF named by the accession", async () => {
+    const sent = server({}, { [PDF]: [200, { invented: "bytes" }] });
+    const { saved, click } = stubSaving();
+    renderAt(DEED);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Download the paper form (PDF)" }),
+    );
+    await waitFor(() => {
+      expect(saved).toHaveLength(1);
+    });
+    expect(sent.some((r) => r.method === "GET" && r.path === paperFormUrl(APPROVED, ACC))).toBe(
+      true,
+    );
+    expect(saved[0]?.blob.type).toBe("application/pdf");
+    expect(saved[0]?.name).toBe("deed-of-gift-2026.014.pdf");
+    expect(screen.queryByRole("alert")).toBeNull();
+    click.mockRestore();
+  });
+
+  it.each([
+    [409, { error: "not_approved" }, /no longer approved/],
+    [404, { error: "not_found" }, /isn.t here any more/],
+    [403, { error: "not_permitted" }, /no longer have donor access/],
+    [401, { error: "unauthenticated" }, /Your sign-in has ended/],
+    [500, {}, /couldn.t be downloaded/],
+  ] as const)("says a %i refusal in words and saves nothing", async (status, reply, said) => {
+    server({}, { [PDF]: [status, reply] });
+    const { saved, click } = stubSaving();
+    renderAt(DEED);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Download the paper form (PDF)" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toMatch(said);
+    expect(saved).toHaveLength(0);
+    expect(click).not.toHaveBeenCalled();
+    click.mockRestore();
+  });
+
+  it("names the file safely whatever the accession number holds", () => {
+    expect(paperFileName("2026/../x y")).toBe("deed-of-gift-2026-..-x-y.pdf");
+    expect(paperFileName("///")).toBe("deed-of-gift.pdf");
+    // As the server names it (paperDeedFileName): accents dropped, never a path.
+    expect(paperFileName("Ñ-1")).toBe("deed-of-gift-N--1.pdf");
+  });
+
+  it("explains a refusal that isn't from the server", () => {
+    expect(paperProblem(new Error("x"))).toMatch(/went wrong/);
+    expect(paperProblem(new ApiError(0, "network_error", {}))).toMatch(/couldn.t be reached/);
   });
 });

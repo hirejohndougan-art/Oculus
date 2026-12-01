@@ -378,15 +378,16 @@ describe("whether the paper form is faithful (S-123)", () => {
   it('names each character printed as "?", from the template and from the accession, once each', async () => {
     const blank = await get(checkPath(ids.foreign ?? ""), "donor");
     expect(blank.status).toBe(200);
-    expect(blank.json).toMatchObject({ replaced: 3, unprintable: ["谢", "Ω"], font: "standard" });
+    // Since S-090 the bundled Noto Sans prints "Ω" (and the donor's "Đ" and
+    // "ặ"); only the Chinese, which no bundled font has, is "?".
+    expect(blank.json).toMatchObject({ replaced: 2, unprintable: ["谢"], font: "noto-sans" });
     const filled = await get(checkPath(ids.foreign ?? "", ids.dangAccession), "donor");
     expect(filled.status).toBe(200);
-    // "Đ" and "ặ" from the donor's name, wherever it is filled in.
-    expect(filled.json.unprintable).toEqual(expect.arrayContaining(["谢", "Ω", "Đ", "ặ"]));
-    expect((filled.json.unprintable as string[]).length).toBe(4);
-    // The file itself agrees: the letters are "?" on the page.
+    expect(filled.json).toMatchObject({ replaced: 2, unprintable: ["谢"], font: "noto-sans" });
+    // The file itself agrees: drawn with the bundled font, the donor's name in it.
     const pdf = await get(pdfPath(ids.foreign ?? "", ids.dangAccession), "donor");
-    expect(textOf(pdf.body)).toContain("Thank you, The invented ??ng family. ?? ?");
+    expect(pdf.status).toBe(200);
+    expect(pdf.body.toString("latin1")).toContain("NotoSans-vietnamese");
   });
 
   it("carries only the counts, never the file or anything staff-only", async () => {

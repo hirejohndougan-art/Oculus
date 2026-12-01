@@ -252,6 +252,17 @@ export type AuditEntry =
       readonly version: number;
     }
   | {
+      /** "Powered by Oculus" turned on or off in a site's footer (T-108). */
+      readonly type: "site_footer_credit";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly shown: boolean;
+      readonly siteId: string;
+      readonly version: number;
+    }
+  | {
       /** A site's public access set (T-080f4): open, password or restricted. */
       readonly type: "site_public_access";
       readonly at: string;
