@@ -343,8 +343,8 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-214, S-152, S-153 | O4 | T-073c3b (D-214: Generate deed and Mark as signed from an accession, the staff blank-PDF route; all used: S-152 S-090's paper heading from T-089's list, from S-128; S-153 the paper form's failed download, from S-123's read) |
 | migrations 0264 and 0265, D-215, D-216, S-154 to S-156, T-104a to T-104d | O3 | T-104 (0264 and D-215: emailed codes and the methods setting; T-104a to T-104d its parts) and T-105 (0265 and D-216: the desktop mark); S-154 to S-156 follow-ups or questions for John (released if unused) |
 | migration 0266, D-217, T-110a to T-110c, S-157, S-158 | O8 | T-110: all twenty designed themes (D-217 and 0266 used, merged; S-157 and S-158 released, unused) |
-| Q-27, Q-28, S-159, S-160 | O7 | S-143: questions for John (Q-27, Q-28) and follow-ups (S-159, S-160) from the updates-from-GitHub follow-ups; S-150 needs no new number (D-209 amended). Released if unused |
-| migration 0267, D-218, D-219, S-161, S-162 | O7 | T-108 (0267 the per-site setting, D-218 the footer line) and T-109 (D-219 the icon); S-161, S-162 follow-ups (released if unused) |
+| Q-27, Q-28, S-159 (S-160 released, unused) | O7 | S-143: questions for John (Q-27, Q-28) and S-159 (all used, on main); S-150 needs no new number (D-209 amended) |
+| migration 0267, D-218, D-219, S-161 (S-162 released, unused) | O7 | T-108 (0267 the per-site setting, D-218 the footer line) and T-109 (D-219 the icon, S-161 a site's own favicon); all used |
 | S-164, S-165 | O9 | S-090's merge: S-164 its follow-ups (tag the signed form too; the countersignature when the organization's donor-side signature is conditional); S-165 spare for a question for John (released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
