@@ -129,6 +129,15 @@ export const MIN_UI_CONTRAST = 3;
  * Every colour pair a theme is checked for: what is drawn on what, and the
  * least contrast it needs. Links are always underlined in running text
  * (T-080), so a link need not stand apart from text by colour alone.
+ * `border` has no pair: it edges panels, cards and the header's and footer's
+ * rules, which carry no meaning of their own (WCAG 1.4.11 asks 3:1 of what
+ * is needed to tell a control or its state, not of decoration); a control's
+ * own edge is `inputBorder`. `accent` has only its text pair (`onAccent`):
+ * it fills buttons and the skip link, which their words identify, and the
+ * public pages draw no focus ring in it (T-077a: rings are drawn in `text`
+ * on the page and on panels, and in the header's and footer's own text
+ * colours there, all checked above), so a brand's bright accent needn't
+ * reach 3:1 against the page.
  */
 export const THEME_CONTRAST_PAIRS: readonly {
   readonly foreground: ThemeColorRole;
@@ -154,6 +163,11 @@ export const THEME_CONTRAST_PAIRS: readonly {
   },
   { foreground: "inputBorder", background: "inputBackground", minimum: MIN_UI_CONTRAST },
   { foreground: "inputBorder", background: "surface", minimum: MIN_UI_CONTRAST },
+  // Where the public pages draw them (T-077a, from T-080's stylesheet): a box
+  // to type in stands on the page itself too (the password page), and a box
+  // with a problem is edged in the highlight.
+  { foreground: "inputBorder", background: "page", minimum: MIN_UI_CONTRAST },
+  { foreground: "highlight", background: "inputBackground", minimum: MIN_UI_CONTRAST },
 ];
 
 export interface Theme {
