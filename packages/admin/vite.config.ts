@@ -4,10 +4,50 @@
 // cookie and CSRF checks run unchanged (list http://localhost:5173 in
 // OCULUS_ORIGINS and OCULUS_ADMIN_ORIGIN).
 import react from "@vitejs/plugin-react-swc";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+import { ADMIN_ICONS, adminManifest, iconBytes } from "../../scripts/icons.mjs";
+
+/**
+ * The Oculus icon (T-109, D-219): copied from design/icon/ into the build,
+ * with the app manifest, and served the same way by the dev server.
+ */
+function oculusIcons(): Plugin {
+  const files = (): [string, Uint8Array | string][] => [
+    ...ADMIN_ICONS.map((n): [string, Uint8Array] => [n, iconBytes(n)]),
+    ["manifest.webmanifest", adminManifest()],
+  ];
+  return {
+    name: "oculus-icons",
+    generateBundle() {
+      for (const [fileName, source] of files()) {
+        this.emitFile({ type: "asset", fileName, source });
+      }
+    },
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const found = files().find(([name]) => request.url === `/${name}`);
+        if (found === undefined) {
+          next();
+          return;
+        }
+        response.setHeader(
+          "content-type",
+          found[0].endsWith(".svg")
+            ? "image/svg+xml"
+            : found[0].endsWith(".ico")
+              ? "image/x-icon"
+              : found[0].endsWith(".webmanifest")
+                ? "application/manifest+json"
+                : "image/png",
+        );
+        response.end(found[1]);
+      });
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), oculusIcons()],
   build: {
     outDir: "dist",
     emptyOutDir: true,

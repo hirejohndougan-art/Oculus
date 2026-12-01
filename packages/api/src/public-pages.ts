@@ -72,6 +72,7 @@
  *   to go back to; the right one sets `__Host-oculus_visitor` (7 days) and
  *   answers `303` to `safeReturnPath`; otherwise the password page says why.
  */
+import { PUBLIC_ICON_FILES, loadPublicIcons } from "./public-icons.js";
 import { createHash } from "node:crypto";
 import {
   DEED_FORM_LIMITS,
@@ -794,6 +795,15 @@ export function poweredByHtml(words = "Powered by Oculus"): SafeHtml {
   </p>`;
 }
 
+/**
+ * The Oculus icon in every public page's head (T-109, D-219): a site has no
+ * favicon of its own yet (S-161), so the Oculus icon, served by the site's
+ * own host (public-icons.ts).
+ */
+const ICON_LINKS = html`<link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" href="/oculus-icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />`;
+
 /** A whole page on the site's layout. */
 export function layout(
   look: Look,
@@ -843,6 +853,7 @@ export function layout(
         <title>${page.title} · ${look.siteName}</title>
         ${head}
         <link rel="stylesheet" href="/site.css" />
+        ${ICON_LINKS}
       </head>
       <body class="header-${look.header.style}">
         <a class="skip" href="#main">${page.skip ?? "Skip to the main content"}</a>
@@ -2726,6 +2737,7 @@ export function publicPages(options: PublicPageOptions): {
     windowMs: logoLimits?.windowMs ?? MIN_DOWNLOAD_WINDOW_MS,
   });
   const fonts = options.fonts ?? loadPublicFonts();
+  const icons = loadPublicIcons();
   const forms = options.forms;
   const formClock = forms?.clock ?? Date.now;
   const seal = forms?.seal ?? new SubmissionSeal();
@@ -3217,7 +3229,10 @@ export function publicPages(options: PublicPageOptions): {
           // Served while locked: the page's own look, and the form's post.
           if (
             (request.method === "GET" || request.method === "HEAD") &&
-            (request.path === "/site.css" || request.path === "/site/logo")
+            (request.path === "/site.css" ||
+              request.path === "/site/logo" ||
+              // The Oculus icon (T-109): the same for every site, so the locked page's tab has it.
+              Object.hasOwn(PUBLIC_ICON_FILES, request.path.slice(1)))
           ) {
             return undefined;
           }
@@ -4058,6 +4073,24 @@ export function publicPages(options: PublicPageOptions): {
         form: true,
         handler: (request) => takeForm(request),
       },
+      // The Oculus icon (T-109, D-219): fixed files from memory, the same for every site.
+      ...Object.entries(PUBLIC_ICON_FILES).map(([name, type]): OculusRoute => ({
+        method: "GET",
+        path: `/${name}`,
+        handler: (request) => {
+          siteOf(request);
+          const body = icons.get(name);
+          if (body === undefined) throw new Refusal(404, "not_found");
+          return fileReply({
+            body,
+            size: body.byteLength,
+            mediaType: type,
+            fileName: name,
+            disposition: "inline",
+            ownAsset: true,
+          });
+        },
+      })),
       {
         method: "GET",
         path: "/site.css",

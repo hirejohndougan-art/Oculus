@@ -5,7 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <title>Oculus</title>
-    <link rel="icon" href="data:," />
+    <!-- The Oculus icon (T-109, DESIGN.md §10), copied from design/icon/ by the build. -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/oculus-icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- The desktop version's app window reads its name and icons here. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
     <!-- React Aria's press rule from our own origin (public/react-aria.css), so it injects no inline style. -->
     <link rel="stylesheet" id="react-aria-pressable-style" href="/react-aria.css" />
   </head>

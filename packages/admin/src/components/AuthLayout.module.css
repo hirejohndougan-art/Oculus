@@ -56,6 +56,14 @@
 .wordmark {
   font: 700 34px var(--font-heading);
   color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+/* The Oculus icon beside the wordmark (T-109, DESIGN.md §10): decorative. */
+.icon {
+  display: block;
+  flex: none;
 }
 .tagline {
   font-size: var(--size-body);
