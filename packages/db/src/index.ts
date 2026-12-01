@@ -526,6 +526,7 @@ export {
   MEMBER_ALERTS_LISTED,
   MAX_AUDIT_PAGE,
   DEFAULT_AUDIT_PAGE,
+  FILE_HOLD_STEPS,
 } from "./people.js";
 export type {
   Member,
@@ -539,6 +540,7 @@ export type {
   AuditEntry,
   DefinitionSubject,
   ShareStep,
+  FileHoldStep,
   ScanEventKind,
   AuditPage,
 } from "./people.js";

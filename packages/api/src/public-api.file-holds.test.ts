@@ -552,3 +552,318 @@ describe("the hold rows (0144)", () => {
     expect(await publicFiles(id)).toEqual([first]);
   });
 });
+
+// S-112 (D-200): what S-082's review left. Held file changes in the audit
+// trail, holds closed with their asset, the waiting list paged, Remove for
+// an editor, a held file on a receiving site, and the review queue's count
+// of files added after a record was sent for review.
+describe("held file changes after S-082 (S-112)", () => {
+  interface Line {
+    type: string;
+    kind?: string;
+    holdId?: string;
+    actor?: string;
+    [k: string]: unknown;
+  }
+  const trail = async (who: UserId, org: OrganizationId = w.a): Promise<Line[]> => {
+    const r = await w.service.auditTrail(
+      { organizationId: org, actor: actorOf(who) },
+      {
+        limit: 100,
+      },
+    );
+    return r.ok ? (r.value.entries as unknown as Line[]) : [];
+  };
+  const holdLines = (lines: Line[], holdId: string) =>
+    lines.filter((l) => l.type === "file_hold" && l.holdId === holdId);
+
+  it("puts each held change and its decision in the audit trail, for those who see the asset only", async () => {
+    const { id } = await publishedAsset();
+    const fileId = fileIdOf(await upload(id, text("for the trail"), "trail.txt", "scanner"));
+    const hold = await holdOf(id, fileId);
+    expect((await decide(hold.id, "approve", "manager")).status).toBe(200);
+    const asked = await remove(id, fileId, "cataloger");
+    const removal = (asked.json.hold as { id: string }).id;
+    expect((await decide(removal, "reject", "manager")).status).toBe(200);
+
+    const lines = await trail(w.root);
+    expect(holdLines(lines, hold.id)).toEqual([
+      expect.objectContaining({
+        kind: "approved",
+        change: "attach",
+        actor: actorOf(w.manager),
+        recordId: id,
+        fileId,
+        fileName: "trail.txt",
+        deleted: false,
+      }),
+      expect.objectContaining({ kind: "asked", change: "attach", actor: actorOf(scanner) }),
+    ]);
+    expect(holdLines(lines, removal).map((l) => [l.kind, l.change, l.actor])).toEqual([
+      ["rejected", "remove", actorOf(w.manager)],
+      ["asked", "remove", actorOf(w.cataloger)],
+    ]);
+    // The manager of A1 sees them; filtered by the record, and by the person.
+    const record = await w.service.auditTrail(
+      { organizationId: w.a, actor: actorOf(w.manager) },
+      { record: id, limit: 100 },
+    );
+    if (!record.ok) throw new Error("no trail");
+    expect(record.value.entries.filter((e) => e.type === "file_hold")).toHaveLength(4);
+    const byScanner = await w.service.auditTrail(
+      { organizationId: w.a, actor: actorOf(w.root) },
+      { person: scanner, limit: 100 },
+    );
+    if (!byScanner.ok) throw new Error("no trail");
+    const scannerHolds = byScanner.value.entries.filter((e) => e.type === "file_hold");
+    expect(new Set(scannerHolds.map((e) => e.actor))).toEqual(new Set([actorOf(scanner)]));
+    expect(scannerHolds).toContainEqual(
+      expect.objectContaining({ holdId: hold.id, kind: "asked" }),
+    );
+    // A cataloger of A1 sees A1's history (records.history), as its file events.
+    expect(holdLines(await trail(w.cataloger), hold.id)).toHaveLength(2);
+    // The attack: someone without A1's history (a cataloger of A2 only, a
+    // read-only person, the Scanner who asked, donor relations) and another
+    // organization never read A1's held changes or their file names.
+    for (const [who, org] of [
+      [w.other, w.a],
+      [w.reader, w.a],
+      [scanner, w.a],
+      [w.donor, w.a],
+      [w.stranger, w.b],
+    ] as const) {
+      const theirs = await trail(who, org);
+      expect(theirs.filter((l) => l.type === "file_hold" && l.recordId === id)).toEqual([]);
+      expect(JSON.stringify(theirs)).not.toContain("trail.txt");
+    }
+  });
+
+  it("pages the trail through held changes without losing or repeating one", async () => {
+    const { id } = await publishedAsset();
+    for (let i = 0; i < 3; i += 1) {
+      await upload(id, text(`paged ${String(i)}`), `p${String(i)}.txt`, "scanner");
+    }
+    const seen: string[] = [];
+    let after: string | undefined;
+    for (let pages = 0; pages < 50; pages += 1) {
+      const r = await w.service.auditTrail(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        { record: id, limit: 2, ...(after === undefined ? {} : { after }) },
+      );
+      if (!r.ok) throw new Error("no trail");
+      for (const e of r.value.entries) {
+        if (e.type === "file_hold") seen.push(`${e.holdId}:${e.kind}`);
+      }
+      if (r.value.next === null) break;
+      after = r.value.next;
+    }
+    expect(seen).toHaveLength(3);
+    expect(new Set(seen).size).toBe(3);
+  });
+
+  it("closes a waiting hold when its asset is deleted, in the trail as automatic", async () => {
+    const { id, first } = await publishedAsset();
+    const fileId = fileIdOf(await upload(id, text("left behind"), "left.txt", "scanner"));
+    const hold = await holdOf(id, fileId);
+    // The files leave some way that doesn't decide the hold (straight SQL,
+    // as an older path or a repair would), then the asset is withdrawn
+    // and deleted.
+    await w.db.execute(sql`DELETE FROM public.stored_files
+      WHERE organization_id = ${w.a}::uuid AND record_id = ${id}::uuid`);
+    const root = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(await w.service.withdraw(root, id as never, { expectedVersion: 2 }));
+    ok(await w.service.deleteRecord(root, id as never, { expectedVersion: 3 }));
+    const rows = await w.db.rows<{ state: string; decided_by: string | null; why: string | null }>(
+      sql`SELECT state, decided_by, decision_reason AS why FROM public.stored_file_holds
+          WHERE id = ${hold.id}::uuid`,
+    );
+    expect(rows).toEqual([{ state: "closed", decided_by: null, why: "record_deleted" }]);
+    expect(holdLines(await trail(w.root), hold.id)).toEqual([
+      expect.objectContaining({
+        kind: "closed",
+        actor: "automatic",
+        reason: "record_deleted",
+        deleted: true,
+        title: null,
+      }),
+      expect.objectContaining({ kind: "asked" }),
+    ]);
+    // A site manager sees a deleted asset's lines no more than its file events.
+    expect(holdLines(await trail(w.manager), hold.id)).toEqual([]);
+    expect(first).not.toBe(fileId);
+    // Closed is a decision: nothing reopens or changes it.
+    await expect(
+      w.db.execute(sql`UPDATE public.stored_file_holds SET state = 'pending', decided_at = NULL,
+        decision_reason = NULL WHERE id = ${hold.id}::uuid`),
+    ).rejects.toMatchObject({ constraint: "stored_file_holds_guard" });
+    // And a closed hold says why; a person's decision never carries a reason.
+    await expect(
+      w.db.execute(sql`INSERT INTO public.stored_file_holds (organization_id, id, record_id,
+          file_id, change, proposed_by) VALUES (${w.a}::uuid, ${newSiteId()}::uuid,
+          ${newSiteId()}::uuid, ${newSiteId()}::uuid, 'attach', ${actorOf(scanner)})`),
+    ).resolves.toBe(1);
+    await expect(
+      w.db.execute(sql`UPDATE public.stored_file_holds SET state = 'closed'
+        WHERE organization_id = ${w.a}::uuid AND state = 'pending'
+          AND NOT EXISTS (SELECT 1 FROM public.records r WHERE r.id = record_id)`),
+    ).rejects.toMatchObject({ constraint: "stored_file_holds_decided" });
+    await expect(
+      w.db.execute(sql`UPDATE public.stored_file_holds SET state = 'rejected',
+          decided_by = ${actorOf(w.root)}, decision_reason = 'record_deleted'
+        WHERE organization_id = ${w.a}::uuid AND state = 'pending'
+          AND NOT EXISTS (SELECT 1 FROM public.records r WHERE r.id = record_id)`),
+    ).rejects.toMatchObject({ constraint: "stored_file_holds_decided" });
+  });
+
+  it("pages the waiting list, and lists nothing to someone who sees none of the assets", async () => {
+    const { id } = await publishedAsset();
+    const made: string[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      made.push(
+        fileIdOf(await upload(id, text(`queued ${String(i)}`), `q${String(i)}.txt`, "scanner")),
+      );
+    }
+    const all = replyOf(
+      await staff.inject({
+        method: "GET",
+        url: "/api/file-holds",
+        headers: headers("manager", false),
+      }),
+    );
+    expect(all.status).toBe(200);
+    expect(all.json.next).toBeNull();
+    const listed = all.json.holds as (Hold & { fileId: string; proposedAt: string })[];
+    expect(made.every((f) => listed.some((h) => h.fileId === f))).toBe(true);
+    // Oldest first, and `after` goes on after a hold.
+    const times = listed.map((h) => h.proposedAt);
+    expect([...times].sort()).toEqual(times);
+    const cut = listed.findIndex((h) => h.fileId === made[1]);
+    const rest = replyOf(
+      await staff.inject({
+        method: "GET",
+        url: `/api/file-holds?after=${listed[cut]?.id ?? ""}`,
+        headers: headers("manager", false),
+      }),
+    );
+    expect((rest.json.holds as Hold[]).map((h) => h.id)).toEqual(
+      listed.slice(cut + 1).map((h) => h.id),
+    );
+    // A bad cursor, and someone who sees none of A1's assets.
+    const bad = replyOf(
+      await staff.inject({
+        method: "GET",
+        url: "/api/file-holds?after=nope",
+        headers: headers("manager", false),
+      }),
+    );
+    expect(bad.status).toBe(422);
+    expect(JSON.stringify(bad.json)).toContain("invalid_after");
+    for (const who of ["other", "stranger", "reader"]) {
+      expect((await queue(who)).filter((h) => made.includes(h.fileId ?? ""))).toEqual([]);
+    }
+    // The publisher is offered the decision; a cataloger sees the waiting
+    // files without it.
+    expect((await queue("cataloger")).filter((h) => made.includes(h.fileId ?? ""))).toEqual(
+      expect.arrayContaining([expect.objectContaining({ mayDecide: false })]),
+    );
+    expect(listed.find((h) => h.fileId === made[0])).toMatchObject({ mayDecide: true });
+  });
+
+  it("offers Remove of someone else's waiting upload to an editor, never to a Scanner", async () => {
+    const { id } = await publishedAsset();
+    const fileId = fileIdOf(await upload(id, text("someone else's"), "else.txt", "scanner"));
+    expect(await holdOf(id, fileId, "cataloger")).toMatchObject({
+      own: false,
+      mayDecide: false,
+      mayRemove: true,
+    });
+    expect(await holdOf(id, fileId, "scanner")).toMatchObject({ own: true, mayRemove: true });
+    // Another Scanner's upload: this Scanner may not remove it, and isn't told so.
+    const byCataloger = fileIdOf(await upload(id, text("a cataloger's"), "cat.txt", "cataloger"));
+    expect(await holdOf(id, byCataloger, "scanner")).toMatchObject({
+      own: false,
+      mayRemove: false,
+    });
+    expect((await remove(id, byCataloger, "scanner")).status).toBe(403);
+    // The cataloger removes the Scanner's at once: it was never public.
+    const holdId = (await holdOf(id, fileId)).id;
+    const removed = await remove(id, fileId, "cataloger");
+    expect(removed.json).toEqual({ removed: true });
+    const rows = await w.db.rows<{ state: string }>(
+      sql`SELECT state FROM public.stored_file_holds WHERE id = ${holdId}::uuid`,
+    );
+    expect(rows).toEqual([{ state: "withdrawn" }]);
+    // A waiting removal is never "removable" from the list.
+    const { id: other, first } = await publishedAsset();
+    expect((await remove(other, first, "cataloger")).status).toBe(202);
+    expect(await holdOf(other, first, "cataloger")).toMatchObject({
+      change: "remove",
+      mayRemove: false,
+    });
+  });
+
+  it("keeps a held file off a receiving site until approved at home (D-111)", async () => {
+    await step(false);
+    const home = { organizationId: w.a, actor: actorOf(w.root), siteId: w.a2 };
+    const item = await makeAs(w, w.a, w.a2, asset(`An invented shared letter ${String(++seq)}`));
+    const first = fileIdOf(await upload(item, text("shared first"), "s1.txt", "other", 1));
+    await publishAs(w, w.a, item);
+    const share = ok(
+      await w.service.offerRecord(home, {
+        recordId: item,
+        targetOrganizationId: w.a,
+        targetSiteId: w.a1,
+      }),
+    );
+    ok(
+      await w.service.acceptShare(
+        { organizationId: w.a, actor: actorOf(w.root), siteId: w.a1 },
+        share.id,
+      ),
+    );
+    await step(true);
+    // The public host here is A1's: the item is shared into it.
+    expect(await publicFiles(item)).toEqual([first]);
+    const up = await upload(item, text("held at home"), "s2.txt", "other");
+    expect(up.json.held).toBe(true);
+    const fileId = fileIdOf(up);
+    expect(await publicFiles(item)).toEqual([first]);
+    const unknown = await visit(
+      `/records/${item}/files/${"0".repeat(8)}-0000-4000-8000-${"0".repeat(12)}`,
+    );
+    const held = await visit(`/records/${item}/files/${fileId}`);
+    expect(held.statusCode).toBe(404);
+    expect(held.body).toBe(unknown.body);
+    expect((await visit(`/iiif/${item}/manifest`)).body).not.toContain(fileId);
+    // A1's manager (the receiving site) can't decide it: it is A2's.
+    const hold = await holdOf(item, fileId, "root");
+    expect((await decide(hold.id, "approve", "manager")).status).not.toBe(200);
+    expect(await publicFiles(item)).toEqual([first]);
+    expect((await decide(hold.id, "approve", "root")).status).toBe(200);
+    expect(await publicFiles(item)).toEqual([first, fileId]);
+    ok(await w.service.withdrawShare(home, share.id));
+  });
+
+  it("tells the review queue how many files came after a record was sent for review", async () => {
+    await step(true);
+    const id = await makeAs(w, w.a, w.a1, asset(`An invented asset for review ${String(++seq)}`));
+    await upload(id, text("before sending"), "before.txt", "cataloger", 1);
+    const cataloger = { organizationId: w.a, actor: actorOf(w.cataloger) };
+    ok(await w.service.submitForReview(cataloger, id as never, { expectedVersion: 1 }));
+    const entry = async () => {
+      const r = await w.service.reviewQueue(
+        { organizationId: w.a, actor: actorOf(w.manager) },
+        {
+          limit: 100,
+        },
+      );
+      if (!r.ok) throw new Error("no queue");
+      return r.value.records.find((x) => x.id === id);
+    };
+    expect(await entry()).toMatchObject({ filesSinceListed: 0 });
+    // Not held: a draft's files aren't (D-140), so the queue says so instead.
+    const late = await upload(id, text("after sending"), "after.txt", "scanner", 2);
+    expect(late.json.held).toBe(false);
+    expect(await entry()).toMatchObject({ filesSinceListed: 1 });
+  });
+});

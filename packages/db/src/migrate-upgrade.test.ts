@@ -81,6 +81,11 @@ const COVERED = [
   "0200_ead_import_scans.sql",
   // 0201 (S-075; built as 0090) adds ead_imports.in_store: the same test.
   "0201_ead_originals_in_store.sql",
+  // 0251 (S-112, O2) adds stored_file_holds.decision_reason and the state
+  // `closed`, and closes the holds of assets already deleted. That table is
+  // newer than the seed (0144): its rows are written and upgraded by a test
+  // of their own below.
+  "0251_file_holds_closed.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -925,6 +930,74 @@ describe("upgrading a database that holds data", () => {
         { id: changes.withdrawn, state: "withdrawn", why: null },
       ].sort((a, b) => a.state.localeCompare(b.state)),
     );
+  });
+
+  it("keeps held file changes in every state through 0251, and closes those of deleted assets", async () => {
+    // Everything before 0251: holds as 0144 made them.
+    const { db, url } = await migratedTo("0251");
+    const org = randomUUID();
+    const site = randomUUID();
+    const actor = `user:${randomUUID()}`;
+    const holds = {
+      waiting: randomUUID(),
+      orphaned: randomUUID(),
+      approved: randomUUID(),
+      rejected: randomUUID(),
+      withdrawn: randomUUID(),
+    };
+    let record = "";
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.templates (organization_id, key) VALUES (${org}::uuid, 'item')`);
+      record = await insertRecord(q, org, site, "An invented lantern");
+      for (const [name, id] of Object.entries(holds)) {
+        // Only the first is of a record that exists; the rest name records
+        // gone or never there (no foreign key, 0144).
+        await q.execute(sql`
+          INSERT INTO public.stored_file_holds (organization_id, id, record_id, file_id, change,
+            proposed_by)
+          VALUES (${org}::uuid, ${id}::uuid, ${name === "waiting" ? record : randomUUID()}::uuid,
+            ${randomUUID()}::uuid, 'attach', ${actor})`);
+        if (name !== "waiting" && name !== "orphaned") {
+          await q.execute(sql`
+            UPDATE public.stored_file_holds SET state = ${name}, decided_by = ${actor}
+            WHERE id = ${id}::uuid`);
+        }
+      }
+    });
+    const rows = () =>
+      db.rows<{ id: string; state: string; why: string | null; decided: boolean }>(sql`
+        SELECT id::text AS id, state, decision_reason AS why, decided_at IS NOT NULL AS decided
+        FROM public.stored_file_holds ORDER BY id`);
+    const before = await db.rows<{ n: number }>(
+      sql`SELECT count(*)::integer AS n FROM public.stored_file_holds`,
+    );
+    expect(before).toEqual([{ n: 5 }]);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0251_file_holds_closed.sql");
+    const after = new Map((await rows()).map((r) => [r.id, r]));
+    expect(after.get(holds.waiting)).toMatchObject({ state: "pending", why: null, decided: false });
+    expect(after.get(holds.orphaned)).toMatchObject({
+      state: "closed",
+      why: "record_deleted",
+      decided: true,
+    });
+    for (const name of ["approved", "rejected", "withdrawn"] as const) {
+      expect(after.get(holds[name])).toMatchObject({ state: name, why: null, decided: true });
+    }
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
   });
 
   it("names every later migration that changes an existing table", () => {

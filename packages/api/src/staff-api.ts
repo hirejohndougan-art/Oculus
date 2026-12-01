@@ -121,7 +121,8 @@
  * asset while the step is on answers `"held": true` and isn't public until
  * approved; `DELETE` of a public file of such an asset answers `202` with
  * `{ "removed": false, "hold": … }` and the file stays until approved.
- * `GET /api/file-holds` lists the waiting ones; `POST
+ * `GET /api/file-holds` lists the waiting ones, a page at a time
+ * (`?after=`, `next`; S-112); `POST
  * /api/file-holds/:holdId/approve`, `/reject` (the publish permission) and
  * `/withdraw` (whoever asked) decide, with no body.
  * `GET`/`PUT /api/organization/approval-step` read and turn on or off the
@@ -1369,12 +1370,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     },
     {
       // Held file changes (S-082, D-181): the waiting ones on assets the
-      // person may edit or publish, oldest first.
+      // person may edit or publish, oldest first, a page at a time (S-112:
+      // `?after=<the last page's next>`; `next` is null at the end).
       method: "GET",
       path: "/api/file-holds",
-      handler: signedIn("read", false, async (_request, reply, { context }) => {
-        const result = await service.listFileHolds(context);
-        return answer(result, reply, (value) => ({ holds: value }));
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const after = queryText(request, "after");
+        const result = await service.listFileHolds(context, after === undefined ? {} : { after });
+        return answer(result, reply, (value) => ({ holds: value.holds, next: value.next }));
       }),
     },
     ...(["approve", "reject", "withdraw"] as const).map((move): OculusRoute => ({

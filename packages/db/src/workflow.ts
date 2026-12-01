@@ -166,6 +166,14 @@ export interface StateListEntry {
   /** The record's version now: a move needs it as `expectedVersion`. */
   readonly version: number;
   readonly updatedAt: string;
+  /**
+   * Files attached to it since it last entered this state (S-112 item 6,
+   * D-200): a file added to an asset that is ready for review isn't held
+   * (D-140 doesn't hold drafts), so the review queue says how many came
+   * after it was sent, for the reviewer to look at before publishing.
+   * 0 for any record without files.
+   */
+  readonly filesSinceListed: number;
 }
 
 export const MAX_STATE_LIST_LIMIT = 200;
@@ -229,6 +237,7 @@ export async function recordsInState(
     site_id: SiteId | null;
     version: number;
     updated_at: string;
+    files_since: number;
   }>(sql`
     WITH RECURSIVE scope(unit, site) AS (
       SELECT * FROM unnest(${scopes.map((g) => g.unit)}::uuid[],
@@ -256,7 +265,22 @@ export async function recordsInState(
                   OR (c.kind = 'digital_asset' AND c.hops < 9)))
     )
     SELECT id::text AS id, kind, title, site_id::text AS site_id, version,
-           to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at
+           to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at,
+           -- Files attached after the version that moved it into this
+           -- state (S-112 item 6): only a digital asset has files.
+           CASE WHEN kind <> 'digital_asset' THEN 0 ELSE (
+             SELECT count(*)::integer FROM public.stored_files f
+             WHERE f.organization_id = rec.organization_id AND f.record_id = rec.id
+               AND f.created_at > coalesce((
+                 SELECT max(v.recorded_at) FROM public.record_versions v
+                 WHERE v.organization_id = rec.organization_id AND v.record_id = rec.id
+                   AND v.action = CASE rec.workflow_state
+                                    WHEN 'ready_for_review' THEN 'submit_for_review'
+                                    WHEN 'published' THEN 'publish'
+                                    WHEN 'draft' THEN 'return_to_draft'
+                                    WHEN 'withdrawn' THEN 'withdraw'
+                                    ELSE '' END), '-infinity'::timestamptz)
+           ) END AS files_since
     FROM public.records rec
     WHERE organization_id = ${organizationId}::uuid
       AND workflow_state = ${state}
@@ -280,6 +304,7 @@ export async function recordsInState(
             siteId: r.site_id,
             version: r.version,
             updatedAt: r.updated_at,
+            filesSinceListed: r.files_since,
           }),
         ),
       ),

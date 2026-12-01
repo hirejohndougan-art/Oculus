@@ -629,6 +629,32 @@ export type AuditEntry =
       readonly bytes: number;
     }
   | {
+      /**
+       * A held change of a published asset's file (S-082, D-181; in the
+       * trail since S-112, D-200): asked for (`asked`), then approved,
+       * rejected, withdrawn by whoever asked, or `closed` by the database
+       * when the asset was deleted (actor `automatic`). Scoped like file
+       * events.
+       */
+      readonly type: "file_hold";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly holdId: string;
+      readonly kind: FileHoldStep;
+      /** `attach`: a file added, held until approved; `remove`: its removal, held. */
+      readonly change: "attach" | "remove";
+      readonly recordId: string;
+      /** The record's title now; null once it has been deleted. */
+      readonly title: string | null;
+      readonly deleted: boolean;
+      readonly fileId: string;
+      /** The file's name while it is still on its record; null once it is gone. */
+      readonly fileName: string | null;
+      /** Why a closed hold closed (`record_deleted`); null otherwise. */
+      readonly reason: string | null;
+    }
+  | {
       /** A record moved to a storage location (T-018d). */
       readonly type: "move";
       readonly at: string;
@@ -756,6 +782,16 @@ export const DEFINITION_SUBJECTS = Object.freeze([
 ] as const);
 export type DefinitionSubject = (typeof DEFINITION_SUBJECTS)[number];
 
+/** The steps of a held file change the audit trail shows (S-112). */
+export const FILE_HOLD_STEPS = Object.freeze([
+  "asked",
+  "approved",
+  "rejected",
+  "withdrawn",
+  "closed",
+] as const);
+export type FileHoldStep = (typeof FILE_HOLD_STEPS)[number];
+
 export type ShareStep =
   "offered" | "accepted" | "declined" | "withdrawn" | "removed" | "deleted" | "moved";
 
@@ -793,9 +829,9 @@ export interface AuditPage {
   readonly next: string | null;
 }
 
-/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p><key>`, as `next` gives it. */
+/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|k><key>`, as `next` gives it. */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvp][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvp][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:k[0-9a-f-]{36}:[ad]))$/;
 
 export function isAuditCursor(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 80) return false;
@@ -823,6 +859,7 @@ interface AuditRow {
     | "system"
     | "definition"
     | "file"
+    | "file_hold"
     | "move"
     | "accession"
     | "share"
@@ -905,6 +942,22 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         title: r.title,
         fileId: text(detail.fileId) ?? "",
         bytes: r.byte_count ?? 0,
+      });
+    case "file_hold":
+      return Object.freeze({
+        type: "file_hold" as const,
+        ...base,
+        holdId: r.event_id ?? "",
+        kind: (FILE_HOLD_STEPS as readonly string[]).includes(r.kind ?? "")
+          ? (r.kind as FileHoldStep)
+          : "asked",
+        change: r.action === "remove" ? ("remove" as const) : ("attach" as const),
+        recordId: r.record_id ?? "",
+        title: r.title,
+        deleted: r.deleted === true,
+        fileId: text(detail.fileId) ?? "",
+        fileName: text(detail.fileName),
+        reason: r.reason,
       });
     case "move":
       return Object.freeze({
@@ -1124,6 +1177,49 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR f.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR f.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR f.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Held file changes asked for (S-112, D-200; holds are S-082's,
+      -- D-181), scoped like file events: by the asset's site, and only for
+      -- whole-organization viewers once the asset is gone.
+      SELECT 'file_hold', h.proposed_at, 'k' || h.id::text || ':a', h.proposed_by,
+             h.record_id::text, NULL, h.change, r.title, r.kind, NULL, NULL, r.id IS NULL,
+             h.id::text, 'asked', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             jsonb_build_object('fileId', h.file_id, 'fileName', f.original_name)
+      FROM public.stored_file_holds h
+      LEFT JOIN public.records r ON r.organization_id = h.organization_id AND r.id = h.record_id
+      LEFT JOIN public.stored_files f
+        ON f.organization_id = h.organization_id AND f.id = h.file_id AND f.record_id = h.record_id
+      WHERE ${wantRecords}::boolean
+        AND h.organization_id = ${organizationId}::uuid
+        AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${actor}::text IS NULL OR h.proposed_by = 'user:' || ${actor}::text)
+        AND (${filter.recordId ?? null}::uuid IS NULL OR h.record_id = ${filter.recordId ?? null}::uuid)
+        AND (${from}::timestamptz IS NULL OR h.proposed_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR h.proposed_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Their decisions (S-112): approved, rejected, withdrawn, or closed by
+      -- the database when the asset was deleted (no person: automatic).
+      SELECT 'file_hold', h.decided_at, 'k' || h.id::text || ':d',
+             coalesce(h.decided_by, 'automatic'),
+             h.record_id::text, NULL, h.change, r.title, r.kind, NULL, h.decision_reason,
+             r.id IS NULL, h.id::text, h.state, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+             NULL, jsonb_build_object('fileId', h.file_id, 'fileName', f.original_name)
+      FROM public.stored_file_holds h
+      LEFT JOIN public.records r ON r.organization_id = h.organization_id AND r.id = h.record_id
+      LEFT JOIN public.stored_files f
+        ON f.organization_id = h.organization_id AND f.id = h.file_id AND f.record_id = h.record_id
+      WHERE ${wantRecords}::boolean
+        AND h.organization_id = ${organizationId}::uuid
+        AND h.decided_at IS NOT NULL
+        AND (${recordSites === null}::boolean OR r.site_id = ANY (${recordSites ?? []}::uuid[]))
+        AND (${actor}::text IS NULL OR h.decided_by = 'user:' || ${actor}::text)
+        AND (${filter.recordId ?? null}::uuid IS NULL OR h.record_id = ${filter.recordId ?? null}::uuid)
+        AND (${from}::timestamptz IS NULL OR h.decided_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR h.decided_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

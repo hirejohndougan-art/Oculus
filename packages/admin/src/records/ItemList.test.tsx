@@ -169,6 +169,38 @@ describe("Waiting for review", () => {
     expect(current.getAttribute("aria-current")).toBe("page");
   });
 
+  it("says how many files were added after a record was sent for review (S-112)", async () => {
+    server(
+      {
+        "GET /api/review-queue?limit=25": [
+          200,
+          {
+            records: [
+              {
+                id: RECORD_ID,
+                kind: "digital_asset",
+                title: "An asset to check",
+                siteId: SITE_1,
+                version: 2,
+                updatedAt: "2026-11-24T11:00:00.000Z",
+                filesSinceListed: 2,
+              },
+            ],
+            next: null,
+          },
+        ],
+      },
+      true,
+    );
+    renderAt(`/sites/${SITE_1}/review`);
+    await screen.findByRole("link", { name: "An asset to check" });
+    expect(
+      screen.getByText(
+        "2 files were added after it was sent for review: check them before publishing.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("tells anyone else the list is for people who may publish", async () => {
     server({ "GET /api/review-queue?limit=25": [403, { error: "not_permitted" }] });
     renderAt(`/sites/${SITE_1}/review`);
