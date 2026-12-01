@@ -332,6 +332,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migrations 0260 to 0262, D-210 to D-212, T-107a to T-107f, S-142, S-145 to S-147 | CL1 | T-107: the Claude connection (0260 levels and settings, 0261 conversations, 0262 problems; S-142 reseal the Claude key, S-145 job failures as problems, S-146 more site tools) |
 | migration 0263 | MT1 | T-106b's 0253 as merged: main had reached 0262 (T-107) before it, so it moves above (step 2's rule) |
 | D-213, S-151 | O5 | T-102: offering the approved legal-page wording (D-213 updates D-170; S-151 only if a question for John comes up, released if unused) |
+| D-214, S-152, S-153 | O4 | T-073c3b (D-214: Generate deed and Mark as signed from an accession, the staff blank-PDF route); S-152, S-153 follow-ups or questions for John from T-073c3b, S-123 and S-128 (released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
