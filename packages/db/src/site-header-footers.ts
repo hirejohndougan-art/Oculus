@@ -1,5 +1,5 @@
 /**
- * A site's live header and footer (T-084f1, D-161; migration 0160). Reads return the
+ * A site's live header and footer (T-084f1, D-161; migration 0230). Reads return the
  * stored JSON as it is; the service checks it with core
  * (`validateSiteHeaderFooter`) before writing and again when reading. Drafts are
  * site-designs.ts's (part `header_footer`). Nothing here decides who may do what.
@@ -17,7 +17,7 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0160's table (D-067 allow-list, roles.ts). */
+/** The writer's grants on 0230's table (D-067 allow-list, roles.ts). */
 export const SITE_HEADER_FOOTER_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Made at the first publish, then changed; never deleted.

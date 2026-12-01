@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { openDatabase, type Database, type Queryable } from "./client.js";
 import { defaultMigrationsDir, migrate, MIGRATION_FILE } from "./migrate.js";
+import { BUILT_IN_ROLES } from "@oculus/core";
 import { sql } from "./sql.js";
 import { insertTemplateVersion } from "./catalog.js";
 import type { OrganizationId } from "@oculus/core";
@@ -59,6 +60,13 @@ const COVERED = [
   // Both tables are newer than the seed (0048): their rows are written and
   // upgraded by a test of their own below.
   "0142_file_scan_release.sql",
+  // 0143 (T-041a's review, W18) replaces role_assignments' CHECK of the
+  // role's name (the seed's grants, one of each built-in role).
+  "0143_custom_roles.sql",
+  // 0148 (S-086b2b, W18) widens pending_record_changes' state and decision
+  // checks. That table is newer than the seed (0121), so its rows are
+  // written and upgraded by a test of their own below.
+  "0148_pending_changes_closed.sql",
   // 0152 (T-080f2, W2; built as 0092) widens sign_in_throttles' key check
   // again, for a visitor's wrong site passwords (the seed's signInKeys, as
   // for 0072).
@@ -67,6 +75,12 @@ const COVERED = [
   // public_search_documents. That table is newer than the seed (0154): its
   // rows are written and upgraded by a test of their own below.
   "0155_public_search_facets.sql",
+  // 0200 (S-074; built as 0088) adds ead_imports.scan and scanned_at. That
+  // table is newer than the seed (0127): its rows are written and upgraded
+  // by a test of their own below.
+  "0200_ead_import_scans.sql",
+  // 0201 (S-075; built as 0090) adds ead_imports.in_store: the same test.
+  "0201_ead_originals_in_store.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -97,6 +111,7 @@ function migrationsUpTo(last: string): string {
 interface Seeded {
   org: string;
   admin: string;
+  member: string;
   siteA: string;
   siteB: string;
   shares: Record<"offered" | "accepted" | "declined" | "withdrawn" | "removed", string>;
@@ -218,7 +233,46 @@ async function seed(db: Database): Promise<Seeded> {
     await db.execute(sql`INSERT INTO public.second_step_alerts (id, user_id, failures)
       VALUES (${id}::uuid, ${admin}::uuid, ${5 + 10 * i})`);
   }
-  return { org, admin, siteA, siteB, shares, records, throttleKeys, signInKeys, events, alerts };
+  // One grant of each built-in role, as 0013's CHECK allowed them (0143
+  // replaces that CHECK with a shape check and a trigger for new grants).
+  const member = randomUUID();
+  await db.transaction(async (q) => {
+    // A member joins by an invitation accepted in the same transaction.
+    const invitation = randomUUID();
+    await q.execute(sql`
+      INSERT INTO public.invitations (organization_id, id, email, token_hash, invited_by, expires_at)
+      VALUES (${org}::uuid, ${invitation}::uuid, 'member@example.test', sha256(${invitation}::bytea),
+              ${admin}::uuid, now() + interval '1 day')`);
+    await q.execute(sql`
+      UPDATE public.invitations SET accepted_at = clock_timestamp(), accepted_by = ${member}::uuid
+      WHERE id = ${invitation}::uuid`);
+    await q.execute(sql`
+      INSERT INTO public.users (id, email, display_name, password_hash, created_by_invitation)
+      VALUES (${member}::uuid, 'member@example.test', 'Member', ${PLACEHOLDER_HASH},
+              ${invitation}::uuid)`);
+    await q.execute(sql`
+      INSERT INTO public.organization_members (organization_id, user_id, invitation_id)
+      VALUES (${org}::uuid, ${member}::uuid, ${invitation}::uuid)`);
+    for (const role of BUILT_IN_ROLES) {
+      await q.execute(sql`
+        INSERT INTO public.role_assignments (organization_id, id, user_id, role, site_id, granted_by)
+        VALUES (${org}::uuid, gen_random_uuid(), ${member}::uuid, ${role}, ${siteA}::uuid,
+                ${admin}::uuid)`);
+    }
+  });
+  return {
+    org,
+    admin,
+    member,
+    siteA,
+    siteB,
+    shares,
+    records,
+    throttleKeys,
+    signInKeys,
+    events,
+    alerts,
+  };
 }
 
 async function migratedTo(last: string | undefined): Promise<{ db: Database; url: string }> {
@@ -302,6 +356,26 @@ describe("upgrading a database that holds data", () => {
     // …and 0040's new key shape is now accepted beside them.
     await db.execute(sql`INSERT INTO public.second_step_throttles (key, failures)
       VALUES (${`wrong:${seeded.admin}`}, 1)`);
+
+    // Roles (0143): every old grant kept under the new shape check; a new
+    // grant still names a built-in role or one of the organization's own.
+    expect(
+      (
+        await db.rows<{ role: string }>(
+          sql`SELECT role FROM public.role_assignments WHERE user_id = ${seeded.member}::uuid`,
+        )
+      )
+        .map((r) => r.role)
+        .sort(),
+    ).toEqual([...BUILT_IN_ROLES].sort());
+    const grant = (role: string, site: string) => sql`
+      INSERT INTO public.role_assignments (organization_id, id, user_id, role, site_id, granted_by)
+      VALUES (${seeded.org}::uuid, gen_random_uuid(), ${seeded.member}::uuid, ${role},
+              ${site}::uuid, ${seeded.admin}::uuid)`;
+    await db.execute(grant("read_only", seeded.siteB));
+    await expect(db.execute(grant("made_up", seeded.siteB))).rejects.toThrow(
+      /built-in role or one of the organization/,
+    );
 
     // The change log: both old rows, unchanged, the new columns empty.
     expect(
@@ -566,6 +640,103 @@ describe("upgrading a database that holds data", () => {
     ).toEqual([{ state: "pending", released: true }]);
   });
 
+  it("writes the deed log from the accessions' kept history (0146), whoever saved them last", async () => {
+    // Everything before 0146: accessions and their versions, no deed log.
+    const { db, url } = await migratedTo("0146");
+    const org = randomUUID();
+    const pat = randomUUID();
+    const lee = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${pat}::uuid, 'pat@example.test', 'Pat Invented', ${PLACEHOLDER_HASH}, true, true)`);
+      // Lee: invited by Pat and accepted, the only way a second account is made.
+      const invitation = randomUUID();
+      await q.execute(sql`
+        INSERT INTO public.invitations
+          (organization_id, id, email, token_hash, invited_by, expires_at)
+        VALUES (${org}::uuid, ${invitation}::uuid, 'lee@example.test', sha256('invented'::bytea),
+                ${pat}::uuid, now() + interval '1 day')`);
+      await q.execute(sql`
+        UPDATE public.invitations SET accepted_at = clock_timestamp(), accepted_by = ${lee}::uuid
+        WHERE id = ${invitation}::uuid`);
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, created_by_invitation)
+        VALUES (${lee}::uuid, 'lee@example.test', 'Lee Invented', ${PLACEHOLDER_HASH},
+                ${invitation}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.organization_members (organization_id, user_id, invitation_id)
+        VALUES (${org}::uuid, ${lee}::uuid, ${invitation}::uuid)`);
+    });
+    const definition = (id: string, number: string, extra: Record<string, unknown>) =>
+      JSON.stringify({
+        id,
+        organizationId: org,
+        number: { type: "accession_number", value: number },
+        receivedOn: "2026-03-14",
+        method: "gift",
+        records: [],
+        ...extra,
+      });
+    const insert = async (number: string, extra: Record<string, unknown>): Promise<string> => {
+      const id = randomUUID();
+      await db.execute(sql`INSERT INTO public.accessions
+        (organization_id, id, definition, number_key, created_by, updated_by)
+        VALUES (${org}::uuid, ${id}::uuid, ${definition(id, number, extra)}::jsonb, ${number},
+                ${pat}::uuid, ${pat}::uuid)`);
+      return id;
+    };
+    const resave = async (
+      id: string,
+      number: string,
+      by: string,
+      version: number,
+      extra: Record<string, unknown>,
+    ): Promise<void> => {
+      await db.execute(sql`UPDATE public.accessions
+        SET definition = ${definition(id, number, extra)}::jsonb, version = ${version}::integer,
+            updated_by = ${by}::uuid
+        WHERE id = ${id}::uuid`);
+    };
+    // Sent, then marked signed by Pat, then a note fixed by Lee.
+    const signed = await insert("2026.001", { deedStatus: "sent" });
+    const mark = { deedStatus: "signed", deedSignedOn: "2026-03-20" };
+    await resave(signed, "2026.001", pat, 2, mark);
+    await resave(signed, "2026.001", lee, 3, { ...mark, materials: "Invented: one box" });
+    // Rows only direct SQL could have written: no deed status, and a day that isn't one.
+    const bare = await insert("2026.002", {});
+    const badDay = await insert("2026.003", { deedStatus: "signed", deedSignedOn: "2026-02-30" });
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0146_accession_deed_events.sql");
+    const log = async (id: string) =>
+      (
+        await db.rows<{ v: number; f: string | null; t: string; d: string | null; by: string }>(sql`
+          SELECT accession_version AS v, from_status AS f, to_status AS t,
+                 to_char(signed_on, 'YYYY-MM-DD') AS d, recorded_by::text AS by
+          FROM public.accession_deed_events WHERE accession_id = ${id}::uuid
+          ORDER BY accession_version`)
+      ).map((r) => [r.v, r.f, r.t, r.d, r.by]);
+    // Pat marked it signed; Lee's later save changed nothing about the deed.
+    expect(await log(signed)).toEqual([
+      [1, null, "sent", null, pat],
+      [2, "sent", "signed", "2026-03-20", pat],
+    ]);
+    expect(await log(bare)).toEqual([]);
+    expect(await log(badDay)).toEqual([[1, null, "signed", null, pat]]);
+    // And such rows still save afterwards, logged or left out the same way.
+    await resave(bare, "2026.002", lee, 2, { materials: "Invented" });
+    await resave(badDay, "2026.003", lee, 2, { deedStatus: "signed", deedSignedOn: "soon" });
+    expect(await log(bare)).toEqual([]);
+    expect(await log(badDay)).toEqual([
+      [1, null, "signed", null, pat],
+      [2, "signed", "signed", null, lee],
+    ]);
+  });
+
   it("keeps public search documents through 0155's new facet columns", async () => {
     // Everything before 0155: search documents as 0154 made them.
     const { db, url } = await migratedTo("0155");
@@ -613,6 +784,147 @@ describe("upgrading a database that holds data", () => {
         SET decades = ARRAY(SELECT generate_series(1000, 1500, 10))
         WHERE organization_id = ${org}::uuid`),
     ).rejects.toThrow();
+  });
+
+  it("keeps recorded EAD imports through 0200's scan columns and 0201's in_store, as not scanned and not in the store", async () => {
+    // Everything before 0200: imports as 0127 and 0139 made them.
+    const { db, url } = await migratedTo("0200");
+    const org = randomUUID();
+    const contents = ["<ead>invented one</ead>", "<ead>invented two</ead>"];
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      // No top unit, as an import whose top unit was deleted later.
+      for (const [index, content] of contents.entries()) {
+        await q.execute(sql`
+          INSERT INTO public.ead_imports (organization_id, id, file_id, sha256, byte_size, content,
+            original_name, unit_count, as_copy, created_by)
+          VALUES (${org}::uuid, gen_random_uuid(), 'invented', encode(sha256(${content}::bytea), 'hex'),
+            octet_length(${content}::bytea), ${content}::bytea, 'invented.xml', 3,
+            ${index === 1}, 'system:test')`);
+      }
+    });
+    const imports = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(e) - 'scan' - 'scanned_at' - 'in_store' AS row FROM public.ead_imports e
+        ORDER BY sha256`);
+    const before = await imports();
+    expect(before).toHaveLength(2);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0200_ead_import_scans.sql");
+    expect(result.applied).toContain("0201_ead_originals_in_store.sql");
+    // Every row as it was; nothing says an old original was scanned, or
+    // that its bytes are in the files store: the file jobs don't count it.
+    expect(await imports()).toEqual(before);
+    expect(
+      await db.rows<{ scan: string; at: string | null; in_store: boolean }>(sql`
+        SELECT DISTINCT scan, scanned_at::text AS at, in_store FROM public.ead_imports`),
+    ).toEqual([{ scan: "not_scanned", at: null, in_store: false }]);
+    expect(
+      await db.rows<{ n: number; kept: boolean }>(sql`
+        SELECT (SELECT count(*)::int FROM public.stored_contents
+                WHERE organization_id = ${org}::uuid) AS n,
+               bool_or(public.stored_content_kept(organization_id, sha256)) AS kept
+        FROM public.ead_imports WHERE organization_id = ${org}::uuid`),
+    ).toEqual([{ n: 0, kept: false }]);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // And the result stays fixed, like the rest of the row.
+    await expect(
+      db.execute(sql`UPDATE public.ead_imports SET scan = 'clean', scanned_at = now()
+                     WHERE organization_id = ${org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+    await expect(
+      db.execute(sql`UPDATE public.ead_imports SET in_store = true
+                     WHERE organization_id = ${org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
+  });
+
+  it("keeps proposed changes in every state through 0148's wider checks, then closes a stale one", async () => {
+    // Everything before 0148: proposed changes as 0121 made them.
+    const { db, url } = await migratedTo("0148");
+    const org = randomUUID();
+    const admin = randomUUID();
+    const site = randomUUID();
+    const changes = {
+      pending: randomUUID(),
+      approved: randomUUID(),
+      rejected: randomUUID(),
+      withdrawn: randomUUID(),
+    };
+    let record = "";
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${admin}::uuid, 'admin@example.test', 'Admin', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.templates (organization_id, key) VALUES (${org}::uuid, 'item')`);
+      record = await insertRecord(q, org, site, "An invented lantern");
+      for (const [state, id] of Object.entries(changes)) {
+        // The decided ones are of other records (one change of a record waits at a time).
+        await q.execute(sql`
+          INSERT INTO public.pending_record_changes (organization_id, id, record_id, base_version,
+            request, proposed_by)
+          VALUES (${org}::uuid, ${id}::uuid,
+            ${state === "pending" ? record : randomUUID()}::uuid, 1,
+            '{"draft": {"title": "Proposed"}, "options": {}}'::jsonb, ${admin}::uuid)`);
+        if (state !== "pending") {
+          await q.execute(sql`
+            UPDATE public.pending_record_changes
+            SET state = ${state}, decided_by = ${admin}::uuid,
+                applied_version = ${state === "approved" ? 2 : null}::integer
+            WHERE id = ${id}::uuid`);
+        }
+      }
+    });
+    const rows = () =>
+      db.rows<{ id: string; row: string }>(sql`
+        SELECT id::text AS id, to_jsonb(p)::text AS row
+        FROM public.pending_record_changes p ORDER BY id`);
+    const before = await rows();
+    expect(before).toHaveLength(4);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0148_pending_changes_closed.sql");
+    expect(await rows()).toEqual(before);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // The old waiting change now closes itself when its record moves on,
+    // and the decided ones stay as they were decided.
+    await db.transaction(async (q) => {
+      await q.execute(sql`
+        UPDATE public.records SET version = version + 1, title = 'An invented lantern, renamed'
+        WHERE id = ${record}::uuid`);
+      await storeDirectVersion(q, org, record);
+    });
+    expect(
+      await db.rows<{ id: string; state: string; why: string | null }>(sql`
+        SELECT id::text AS id, state, decision_reason AS why
+        FROM public.pending_record_changes ORDER BY state`),
+    ).toEqual(
+      [
+        { id: changes.approved, state: "approved", why: null },
+        { id: changes.pending, state: "closed", why: "record_changed" },
+        { id: changes.rejected, state: "rejected", why: null },
+        { id: changes.withdrawn, state: "withdrawn", why: null },
+      ].sort((a, b) => a.state.localeCompare(b.state)),
+    );
   });
 
   it("names every later migration that changes an existing table", () => {

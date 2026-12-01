@@ -357,8 +357,11 @@ export interface PurgeCandidate {
 /**
  * The organization's contents the purge may move to the trash (S-052,
  * D-086), **denying by default**: nothing keeps the content (the one list
- * of what does is the database's `stored_content_kept` (S-052's migration): today a
- * stored_files row; S-040's quarantine adds one line there); this
+ * of what does is the database's `stored_content_kept` (S-052's migration): a
+ * row of any kind of stored file, or S-040's quarantine; a migration that
+ * adds a kind writes the list out again with every kind, and
+ * stored-content-kinds.test.ts in packages/api fails if one is left out,
+ * D-180); this
  * database's newest event for it (counting only events since `since`, the
  * last `files:adopt`) is a removal that logged the copy's time, at least
  * `REMOVED_FILE_GRACE_SECONDS` old by the database's clock; no attach of it

@@ -204,6 +204,8 @@ function TemplateForm(props: {
     stored === undefined ? newTemplateDraft(organizationId) : templateDraft(stored.template),
   );
   const [asked, setAsked] = useState<Confirmation>();
+  // Each answer that asks again shows the panel anew, so focus goes to what it now says (S-103a).
+  const [asks, setAsks] = useState(0);
   const [edited, setEdited] = useState(false);
   const saved = props.justSaved === true && !edited;
   const key = stored?.key ?? newKey.trim();
@@ -266,6 +268,7 @@ function TemplateForm(props: {
       // changes records use): what the person already confirmed stays
       // confirmed. A new list of changes replaces the old one (the server
       // wants exactly that set).
+      setAsks((n) => n + 1);
       setAsked(
         sent === undefined
           ? next
@@ -305,6 +308,9 @@ function TemplateForm(props: {
       : undefined;
 
   function change(next: Partial<TemplateDraft>) {
+    // While a save is on its way the form stays as sent (S-103a): what the
+    // server then asks to confirm, or saves, is what the person sees here.
+    if (save.isPending) return;
     setEdited(true);
     setAsked(undefined);
     // A save waiting for the password form was for the draft as it was.
@@ -329,7 +335,12 @@ function TemplateForm(props: {
 
   return (
     <>
-      <form className={records.layout} onSubmit={submit} aria-label="Template">
+      <form
+        className={records.layout}
+        onSubmit={submit}
+        aria-label="Template"
+        aria-busy={save.isPending}
+      >
         <div className={records.panel}>
           <div>
             <h2 className={records.sectionTitle}>
@@ -355,11 +366,13 @@ function TemplateForm(props: {
                 label="Key"
                 value={newKey}
                 onChange={(v) => {
+                  if (save.isPending) return;
                   setNewKey(v);
                   change({});
                 }}
                 isRequired
                 maxLength={64}
+                isReadOnly={save.isPending}
                 help="Records name their template by this. It can't change later."
                 errors={keyProblem === undefined ? undefined : [keyProblem]}
               />
@@ -372,6 +385,7 @@ function TemplateForm(props: {
               }}
               isRequired
               maxLength={200}
+              isReadOnly={save.isPending}
             />
             <TextInput
               className={records.wide}
@@ -382,6 +396,7 @@ function TemplateForm(props: {
               }}
               multiline
               help="Optional. Shown to staff choosing a template."
+              isReadOnly={save.isPending}
             />
           </div>
           <fieldset className={records.fieldset}>
@@ -498,6 +513,7 @@ function TemplateForm(props: {
             <p>You have changes to this template that are not saved.</p>
           </ConfirmPanel>
           <ConfirmPanel
+            key={asks}
             isOpen={asked !== undefined}
             title="Confirm these changes"
             confirmLabel="Save with these changes"

@@ -11,13 +11,16 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newRecordId, newSiteId } from "@oculus/core";
 import {
   grantPublicReaderRole,
+  IdleLimitError,
   insertTemplateVersion,
   isDatabaseTimeout,
   listPublishedForOai,
+  MAX_OAI_RESTAMPS,
   oaiRepository,
   oaiStoredStamp,
   openDatabase,
   sql,
+  writeOaiStamps,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -1220,10 +1223,12 @@ describe("a record always slower than the public read limit (S-043b)", () => {
           .map((id) => `${PREFIX}${id}`)
           .sort(),
       );
-      // Read first at the routes' limit, then twice at the larger one, each
-      // gap between statements bounded too (the limit plus IDLE_MARGIN_MS).
+      // Read first at the routes' limit, then twice at the larger one. The
+      // server's idle limit is the larger limit plus IDLE_MARGIN_MS for every
+      // read (S-104), so a read waiting while a slow record's output is
+      // worked out keeps its connection.
       expect(limits).toEqual([
-        { statement: "200ms", idle: "1200ms" },
+        { statement: "200ms", idle: "2s" },
         { statement: "1s", idle: "2s" },
         { statement: "1s", idle: "2s" },
       ]);
@@ -1385,6 +1390,543 @@ describe("a record always slower than the public read limit (S-043b)", () => {
       expect(limits.map((l) => l.statement)).toEqual(["1s"]);
     } finally {
       await server.close();
+    }
+  });
+});
+
+describe("reads held up by other reads, and a request's last seconds (S-104)", () => {
+  /** The public reader, but the first `times` reads of `target` lose their connection as the server ends an idle one. */
+  function idledOut(target: string, times: number) {
+    let left = times;
+    const idle: string[] = [];
+    const db: Database = {
+      ...reader,
+      transaction: (work) =>
+        reader.transaction((tx) =>
+          work({
+            rows: async (query) => {
+              if (query.text.includes("public_record_snapshot") && query.values.includes(target)) {
+                const [now] = await tx.rows<{ idle: string }>(sql`
+                  SELECT pg_catalog.current_setting('idle_in_transaction_session_timeout') AS idle`);
+                idle.push(now?.idle ?? "");
+                if (left > 0) {
+                  left -= 1;
+                  throw new IdleLimitError(
+                    Object.assign(
+                      new Error("terminating connection due to idle-in-transaction timeout"),
+                      { code: "25P03" },
+                    ),
+                  );
+                }
+              }
+              return tx.rows(query);
+            },
+            execute: (query) => tx.execute(query),
+          }),
+        ),
+    };
+    return { db, idle };
+  }
+
+  it("a connection the server ended for idling is 503 busy with Retry-After, never unavailable, and nothing is held against the record", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const site = sites[0];
+    if (site === undefined) throw new Error("no public site");
+    const target = more[4] ?? "";
+    const { db, idle } = idledOut(target, 3);
+    const slowReads = new SlowReads({ limitMs: 1_000 });
+    const logged: { event: string; name?: string }[] = [];
+    const server = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      routes: [
+        ...oaiPmhRoutes({
+          db: w.db,
+          publicDb: db,
+          sites,
+          adminEmail: EMAIL,
+          rateLimits: { oai: 10_000 },
+          timeLimitMs: 200,
+          slowReads,
+          log: (r) => logged.push(r),
+        }),
+        ...publicApiRoutes({ db, sites, timeLimitMs: 200, slowReads, log: (r) => logged.push(r) }),
+      ],
+    });
+    try {
+      // One record by OAI-PMH, and by the site's own route.
+      const one = await oai(
+        `verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${target}`,
+        "127.0.0.1",
+        server,
+      );
+      expect([one.statusCode, one.headers["retry-after"], one.json()]).toEqual([
+        503,
+        "5",
+        { error: "busy" },
+      ]);
+      const page = await server.inject({
+        method: "GET",
+        url: `/records/${target}`,
+        headers: { host: "127.0.0.1" },
+      });
+      expect([page.statusCode, page.json()]).toEqual([503, { error: "busy" }]);
+      // A harvest: busy once (the page that began with it), then whole.
+      const seen: string[] = [];
+      let query = "verb=ListIdentifiers&metadataPrefix=oai_dc";
+      let busy = 0;
+      for (let requests = 0; requests < 40; requests++) {
+        const reply = await oai(query, "127.0.0.1", server);
+        if (reply.statusCode === 503) {
+          expect([reply.headers["retry-after"], reply.json()]).toEqual(["5", { error: "busy" }]);
+          busy += 1;
+          continue;
+        }
+        expect(reply.statusCode).toBe(200);
+        seen.push(...identifiers(reply.body));
+        const token = tokenIn(reply.body);
+        if (token === undefined) break;
+        query = `verb=ListIdentifiers&resumptionToken=${token}`;
+      }
+      expect(busy).toBeLessThanOrEqual(1);
+      expect(seen.sort()).toEqual([published, ...more].map((id) => `${PREFIX}${id}`).sort());
+      // Logged as a time limit (a loss mid-page just ends the page, unlogged);
+      // the record was never taken for slow: every read of it ran at the
+      // routes' own limit, its idle limit the larger one's.
+      const errors = logged.filter((r) => r.event === "service_error").map((r) => r.name);
+      expect(errors.length).toBeGreaterThanOrEqual(2);
+      expect(new Set(errors)).toEqual(new Set(["timeout"]));
+      expect(slowReads.isSlow(slowKey(site, target))).toBe(false);
+      expect(new Set(idle)).toEqual(new Set(["2s"]));
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+describe("a database slow for every record, and a record slow on its own (S-105)", () => {
+  const storedStamp = async (id: string) =>
+    (
+      await w.db.rows<{ stamp: string }>(sql`
+        SELECT to_char(stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS stamp
+        FROM public.oai_datestamps
+        WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid AND record_id = ${id}::uuid`)
+    )[0]?.stamp ?? "";
+
+  it("no record loses its place in a harvest while every read runs out of time, however long (a real statement_timeout)", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const logged: { event: string; name?: string }[] = [];
+    let now = 0;
+    const slowReads = new SlowReads({ limitMs: 1_000, clock: () => now });
+    const server = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      routes: oaiPmhRoutes({
+        db: w.db,
+        publicDb: reader,
+        sites,
+        adminEmail: EMAIL,
+        rateLimits: { oai: 10_000 },
+        timeLimitMs: 200,
+        slowReads,
+        log: (r) => logged.push(r),
+      }),
+    });
+    // Every public read waits on this lock until its statement_timeout cancels it.
+    let unlock: () => void = () => undefined;
+    let locked: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (unlock = resolve));
+    const isLocked = new Promise<void>((resolve) => (locked = resolve));
+    const lock = w.db.transaction(async (tx) => {
+      await tx.execute(sql`LOCK TABLE public.records IN ACCESS EXCLUSIVE MODE`);
+      locked();
+      await held;
+    });
+    try {
+      await isLocked;
+      // A harvester retrying through the slow spell, each try a strike's gap after the last.
+      for (let requests = 0; requests < 5; requests++) {
+        const reply = await oai("verb=ListIdentifiers&metadataPrefix=oai_dc", "127.0.0.1", server);
+        expect([reply.statusCode, reply.headers["retry-after"], reply.json()]).toEqual([
+          503,
+          "5",
+          { error: "busy" },
+        ]);
+        now += SLOW_READ_STRIKE_GAP_MS;
+      }
+      expect(logged.filter((r) => r.event === "oai_record_skipped")).toEqual([]);
+      expect(logged.filter((r) => r.event === "service_error").map((r) => r.name)).toEqual(
+        Array.from({ length: 5 }, () => "timeout"),
+      );
+    } finally {
+      unlock();
+      await lock;
+    }
+    try {
+      // The spell over: the whole list, nothing left out.
+      const seen: string[] = [];
+      let query = "verb=ListIdentifiers&metadataPrefix=oai_dc";
+      for (let pages = 0; pages < 40; pages++) {
+        const reply = await oai(query, "127.0.0.1", server);
+        expect(reply.statusCode).toBe(200);
+        seen.push(...identifiers(reply.body));
+        const token = tokenIn(reply.body);
+        if (token === undefined) break;
+        query = `verb=ListIdentifiers&resumptionToken=${token}`;
+      }
+      expect(seen.sort()).toEqual([published, ...more].map((id) => `${PREFIX}${id}`).sort());
+      expect(logged.filter((r) => r.event === "oai_record_skipped")).toEqual([]);
+    } finally {
+      await server.close();
+    }
+  }, 60_000);
+
+  it("the pool's wait for a connection reaching a route is 503 busy with Retry-After, and marks no record slow", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const site = sites[0];
+    if (site === undefined) throw new Error("no public site");
+    const url = new URL(w.testDb.url);
+    url.username = readerRole;
+    // One connection, and at most 300 ms waiting for it.
+    const small = openDatabase(url.toString(), { max: 1, connectionTimeoutMillis: 300 });
+    const slowReads = new SlowReads({ limitMs: 1_000 });
+    const server = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      routes: [
+        ...oaiPmhRoutes({
+          db: w.db,
+          publicDb: small,
+          sites,
+          adminEmail: EMAIL,
+          rateLimits: { oai: 10_000 },
+          slowReads,
+        }),
+        ...publicApiRoutes({ db: small, sites, slowReads }),
+      ],
+    });
+    let free: () => void = () => undefined;
+    let taken: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (free = resolve));
+    const isTaken = new Promise<void>((resolve) => (taken = resolve));
+    const holding = small.transaction(async () => {
+      taken();
+      await held;
+    });
+    try {
+      await isTaken;
+      const one = await oai(
+        `verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${published}`,
+        "127.0.0.1",
+        server,
+      );
+      expect([one.statusCode, one.headers["retry-after"], one.json()]).toEqual([
+        503,
+        "5",
+        { error: "busy" },
+      ]);
+      const list = await oai("verb=ListRecords&metadataPrefix=oai_dc", "127.0.0.1", server);
+      expect([list.statusCode, list.headers["retry-after"]]).toEqual([503, "5"]);
+      const page = await server.inject({
+        method: "GET",
+        url: `/records/${published}`,
+        headers: { host: "127.0.0.1" },
+      });
+      expect([page.statusCode, page.json()]).toEqual([503, { error: "busy" }]);
+      for (const id of [published, ...more]) {
+        expect(slowReads.isSlow(slowKey(site, id))).toBe(false);
+      }
+    } finally {
+      free();
+      await holding;
+      await server.close();
+      await small.close();
+    }
+  });
+
+  it("a record slow on its own is still stepped past; once it reads again the pass gives it a new datestamp, so a harvest with from meets it", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const target = more[5] ?? "";
+    let failing = true;
+    const db: Database = {
+      ...reader,
+      transaction: (work) =>
+        reader.transaction((tx) =>
+          work({
+            rows: (query) =>
+              failing &&
+              query.text.includes("public_record_snapshot") &&
+              query.values.includes(target)
+                ? Promise.reject(
+                    Object.assign(new Error("canceling statement due to statement timeout"), {
+                      code: "57014",
+                    }),
+                  )
+                : tx.rows(query),
+            execute: (query) => tx.execute(query),
+          }),
+        ),
+    };
+    const logged: { event: string; code?: string }[] = [];
+    let now = 0;
+    const slowReads = new SlowReads({ limitMs: 1_000, clock: () => now });
+    const server = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      routes: oaiPmhRoutes({
+        db: w.db,
+        publicDb: db,
+        sites,
+        adminEmail: EMAIL,
+        rateLimits: { oai: 10_000 },
+        timeLimitMs: 200,
+        slowReads,
+        log: (r) => logged.push(r),
+      }),
+    });
+    const pass = new PublicSubjects({
+      db: w.db,
+      sites,
+      oaiStamps: true,
+      minGapMs: 0,
+      recovered: slowReads,
+    });
+    try {
+      // A first pass with nothing waiting: the datestamps stay.
+      await pass.check();
+      const before = await storedStamp(target);
+      const otherBefore = await storedStamp(published);
+      expect(before).not.toBe("");
+      const harvest = async (first: string) => {
+        const seen: string[] = [];
+        let query = first;
+        for (let requests = 0; requests < 40; requests++) {
+          const reply = await oai(query, "127.0.0.1", server);
+          now += SLOW_READ_STRIKE_GAP_MS;
+          if (reply.statusCode === 503) continue;
+          expect(reply.statusCode).toBe(200);
+          if (errorCode(reply.body) === "noRecordsMatch") break;
+          seen.push(...identifiers(reply.body));
+          const token = tokenIn(reply.body);
+          if (token === undefined) break;
+          query = `verb=ListIdentifiers&resumptionToken=${token}`;
+        }
+        return seen;
+      };
+      // Others read in time while it never does: stepped past, as before S-105.
+      const first = await harvest("verb=ListIdentifiers&metadataPrefix=oai_dc");
+      expect(first).not.toContain(`${PREFIX}${target}`);
+      expect(first).toHaveLength(more.length);
+      expect(logged.filter((r) => r.event === "oai_record_skipped").map((r) => r.code)).toEqual([
+        target,
+      ]);
+      // Still too slow: the pass has nothing to restamp.
+      await pass.check();
+      expect(await storedStamp(target)).toBe(before);
+      // It reads again (a visitor, a harvester's GetRecord): the next pass
+      // gives it, and only it, a datestamp of now.
+      failing = false;
+      const one = await oai(
+        `verb=GetRecord&metadataPrefix=oai_dc&identifier=${PREFIX}${target}`,
+        "127.0.0.1",
+        server,
+      );
+      expect(one.statusCode).toBe(200);
+      expect(errorCode(one.body)).toBeUndefined();
+      await pass.check();
+      const after = await storedStamp(target);
+      expect(after > before).toBe(true);
+      expect(await storedStamp(published)).toBe(otherBefore);
+      // A harvester asking only for what changed since its last harvest meets it.
+      const since = await harvest(
+        `verb=ListIdentifiers&metadataPrefix=oai_dc&from=${after}`.replace(/\.\d+Z$/, "Z"),
+      );
+      expect(since).toEqual([`${PREFIX}${target}`]);
+      // Once: a later pass leaves the datestamp alone.
+      await pass.check();
+      expect(await storedStamp(target)).toBe(after);
+      // The write takes only record IDs to restamp, and not without end.
+      await expect(writeOaiStamps(w.db, w.a, w.a1, new Map(), ["not-an-id"])).rejects.toThrow();
+      await expect(
+        writeOaiStamps(
+          w.db,
+          w.a,
+          w.a1,
+          new Map(),
+          Array.from({ length: MAX_OAI_RESTAMPS + 1 }, () => target),
+        ),
+      ).rejects.toThrow();
+      expect(await storedStamp(target)).toBe(after);
+    } finally {
+      await pass.stop();
+      await server.close();
+    }
+  }, 60_000);
+
+  it("with no other record to compare with, a record too slow twice is still stepped past, so a harvest never waits there for good", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    // The record the test above restamped: alone in its datestamp's second.
+    const target = more[5] ?? "";
+    const from = (await storedStamp(target)).replace(/\.\d+Z$/, "Z");
+    const db: Database = {
+      ...reader,
+      transaction: (work) =>
+        reader.transaction((tx) =>
+          work({
+            rows: (query) =>
+              query.text.includes("public_record_snapshot") && query.values.includes(target)
+                ? Promise.reject(
+                    Object.assign(new Error("canceling statement due to statement timeout"), {
+                      code: "57014",
+                    }),
+                  )
+                : tx.rows(query),
+            execute: (query) => tx.execute(query),
+          }),
+        ),
+    };
+    const logged: { event: string; code?: string }[] = [];
+    let now = 0;
+    const server = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      routes: oaiPmhRoutes({
+        db: w.db,
+        publicDb: db,
+        sites,
+        adminEmail: EMAIL,
+        rateLimits: { oai: 10_000 },
+        timeLimitMs: 200,
+        // Its own memory: nothing has read quickly here yet.
+        slowReads: new SlowReads({ limitMs: 1_000, clock: () => now }),
+        log: (r) => logged.push(r),
+      }),
+    });
+    try {
+      const statuses: number[] = [];
+      let last = "";
+      for (let requests = 0; requests < 6; requests++) {
+        const reply = await oai(
+          `verb=ListIdentifiers&metadataPrefix=oai_dc&from=${from}&until=${from}`,
+          "127.0.0.1",
+          server,
+        );
+        now += SLOW_READ_STRIKE_GAP_MS;
+        statuses.push(reply.statusCode);
+        last = reply.body;
+        if (reply.statusCode === 200) break;
+      }
+      // Busy at the normal limit, busy at the larger one (a strike), then stepped past.
+      expect(statuses).toEqual([503, 503, 200]);
+      expect(errorCode(last)).toBe("noRecordsMatch");
+      expect(logged.filter((r) => r.event === "oai_record_skipped").map((r) => r.code)).toEqual([
+        target,
+      ]);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+describe("a list request's last seconds (S-104)", () => {
+  it("ends the page with a token once no time is left for another list read, never a list read with a 1 ms limit", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    // 36 new records with a datestamp of their own second, 30 of them no
+    // longer shown (withdrawn since the pass): a page needs a second list read.
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    const fresh: string[] = [];
+    for (let i = 0; i < 36; i++) {
+      const id = (await makeObject(w, w.a, w.a1, `An invented late lamp ${String(i)}`)).id;
+      await publishAs(w, w.a, id);
+      fresh.push(id);
+    }
+    await stamps.check();
+    const [stamped] = await w.db.rows<{ at: string }>(sql`
+      SELECT to_char(date_trunc('second', stamp) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at
+      FROM public.oai_datestamps
+      WHERE organization_id = ${w.a}::uuid AND site_id = ${w.a1}::uuid AND record_id = ${fresh[0] ?? ""}::uuid`);
+    const from = stamped?.at ?? "";
+    for (const id of fresh.slice(0, 30)) {
+      ok(
+        await w.service.withdraw({ organizationId: w.a, actor: actorOf(w.root) }, id as never, {
+          expectedVersion: 2,
+        }),
+      );
+    }
+    // Each record read takes at least 25 ms, so the first list read's 30
+    // candidates use up the half second a list read may still start in.
+    const slowed: Database = {
+      ...reader,
+      transaction: async (work) => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        return reader.transaction(work);
+      },
+    };
+    // The staff connection, with every statement time limit it is given noted.
+    const limits: string[] = [];
+    const staff: Database = {
+      ...w.db,
+      transaction: (work) =>
+        w.db.transaction((tx) =>
+          work({
+            rows: (query) => tx.rows(query),
+            execute: (query) => {
+              if (query.text.includes("statement_timeout")) limits.push(String(query.values[0]));
+              return tx.execute(query);
+            },
+          }),
+        ),
+    };
+    const server = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      routes: oaiPmhRoutes({
+        db: staff,
+        publicDb: slowed,
+        sites,
+        adminEmail: EMAIL,
+        rateLimits: { oai: 10_000 },
+        timeLimitMs: 200,
+        // A slow record's whole budget (2 s) is kept back from the request's 2.5 s.
+        slowReads: new SlowReads({ limitMs: 1_000, budgetMs: 2_000 }),
+        requestBudgetMs: 2_500,
+      }),
+    });
+    try {
+      const seen: string[] = [];
+      let query = `verb=ListIdentifiers&metadataPrefix=oai_dc&from=${from}`;
+      let pages = 0;
+      for (; pages < 40; pages++) {
+        const reply = await oai(query, "127.0.0.1", server);
+        expect(reply.statusCode).toBe(200);
+        seen.push(...identifiers(reply.body));
+        const token = tokenIn(reply.body);
+        if (token === undefined) break;
+        query = `verb=ListIdentifiers&resumptionToken=${token}`;
+      }
+      // More than one page (the first ended early, with a token), the list whole.
+      expect(pages).toBeGreaterThanOrEqual(1);
+      expect(seen.sort()).toEqual(
+        fresh
+          .slice(30)
+          .map((id) => `${PREFIX}${id}`)
+          .sort(),
+      );
+      expect(limits.length).toBeGreaterThan(0);
+      expect(limits).not.toContain("1");
+    } finally {
+      await server.close();
+      // The withdrawn records get their deleted headers.
+      await stamps.check();
+    }
+  }, 120_000);
+
+  it("refuses a request budget it couldn't use when the routes are built", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    for (const bad of [0, 1.5, 25_001]) {
+      expect(() =>
+        oaiPmhRoutes({
+          db: w.db,
+          publicDb: reader,
+          sites,
+          adminEmail: EMAIL,
+          requestBudgetMs: bad,
+        }),
+      ).toThrow(RangeError);
     }
   });
 });

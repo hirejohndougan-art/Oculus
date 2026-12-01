@@ -50,6 +50,39 @@ interface Quarantined {
     readonly recordId: string;
     readonly name: string;
   }[];
+  /** Deed scans holding it (S-111); absent from a server before S-111. */
+  readonly deedScanCount?: number;
+  readonly deedScans?: readonly {
+    readonly fileId: string;
+    readonly accessionId: string;
+    readonly accessionNumber: string | null;
+    readonly name: string;
+  }[];
+  /** Other stored things holding it (a site's logo and the like). */
+  readonly otherCount?: number;
+}
+
+/** What holds a quarantined content, as people read it: file names, then deed scans by accession. */
+function holders(item: Quarantined): string[] {
+  return [
+    ...item.files.map((f) => f.name),
+    ...(item.deedScans ?? []).map((d) =>
+      d.accessionNumber === null
+        ? `${d.name} (a deed scan)`
+        : `${d.name} (deed scan, accession ${d.accessionNumber})`,
+    ),
+  ];
+}
+
+/** How many holders aren't named in the list. */
+function unlisted(item: Quarantined): number {
+  return (
+    item.fileCount -
+    item.files.length +
+    (item.deedScanCount ?? 0) -
+    (item.deedScans?.length ?? 0) +
+    (item.otherCount ?? 0)
+  );
 }
 
 /** The longest reason the server keeps (D-124). */
@@ -252,7 +285,7 @@ function QuarantinedFiles() {
         body: { sha256: item.sha256, signature: item.signature, reason: reason.trim() },
       }),
     onSuccess: (_reply, item) => {
-      setReleased(item.files[0]?.name ?? "The file");
+      setReleased(holders(item)[0] ?? "The file");
       setChosen(undefined);
       setReason("");
     },
@@ -310,9 +343,9 @@ function QuarantinedFiles() {
         <ul className={records.meta} aria-label="Quarantined files">
           {read.data.map((item) => (
             <li key={item.sha256}>
-              <strong>{item.files.map((f) => f.name).join(", ")}</strong>
-              {item.fileCount > item.files.length
-                ? ` and ${plural(item.fileCount - item.files.length, "other file", "other files")}`
+              <strong>{holders(item).join(", ") || "A stored file"}</strong>
+              {unlisted(item) > 0
+                ? ` and ${plural(unlisted(item), "other file", "other files")}`
                 : ""}
               {`: the scanner found ${item.signature}, ${when(item.quarantinedAt)}. `}
               <Button
@@ -326,7 +359,7 @@ function QuarantinedFiles() {
                   setChosen(item);
                 }}
               >
-                {`Release ${item.files[0]?.name ?? "this file"}…`}
+                {`Release ${holders(item)[0] ?? "this file"}…`}
               </Button>
             </li>
           ))}
@@ -365,9 +398,10 @@ function QuarantinedFiles() {
         }}
       >
         <p>
-          {chosen?.files.map((f) => f.name).join(", ")} will be scanned again. Until that scan finds
-          it clean, no one can open it; if the scanner still finds {chosen?.signature}, it is
-          quarantined again. Your name and reason are recorded with the file&rsquo;s scan results.
+          {chosen === undefined ? "" : holders(chosen).join(", ")} will be scanned again. Until that
+          scan finds it clean, no one can open it; if the scanner still finds {chosen?.signature},
+          it is quarantined again. Your name and reason are recorded with the file&rsquo;s scan
+          results.
         </p>
         <Field
           label="Why is this a false positive?"

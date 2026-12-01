@@ -33,11 +33,16 @@ import { Home } from "./frame/Home";
 import {
   SiteHome,
   SiteNewRecord,
+  SiteEadImport,
   SiteRecord,
   SiteReview,
   SiteShared,
   SiteSharedItem,
 } from "./frame/SiteHome";
+import { AccessionList } from "./accessions/AccessionList";
+import { AccessionScreen } from "./accessions/AccessionForm";
+import { DeedScreen, Deeds } from "./accessions/Deeds";
+import { DonorScreen, Donors } from "./accessions/Donors";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
@@ -52,6 +57,7 @@ import { Code } from "./screens/Code";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { PublishingSettings } from "./settings/Publishing";
+import { TimeZoneSettings } from "./settings/TimeZone";
 import { DublinCoreScreen } from "./settings/DublinCoreEditor";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
 import { IdentifierTypeList, IdentifierTypeScreen } from "./settings/IdentifierTypes";
@@ -155,6 +161,8 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId", element: <SiteHome /> },
           { path: "sites/:siteId/review", element: <SiteReview /> },
           { path: "sites/:siteId/records/new", element: <SiteNewRecord /> },
+          // Import a finding aid (T-059c4).
+          { path: "sites/:siteId/import-ead", element: <SiteEadImport /> },
           { path: "sites/:siteId/records/:recordId", element: <SiteRecord /> },
           // Items shared with the site (T-041e).
           { path: "sites/:siteId/shared", element: <SiteShared /> },
@@ -164,6 +172,14 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/design/:tab", element: <SiteDesign /> },
           // Edit mode for one page, from the public site's edit bar (T-087b).
           { path: "sites/:siteId/design/pages/:pageId", element: <PageEditor /> },
+          // Accessions, deeds and donors, for Donor relations (T-073b).
+          { path: "accessions", element: <AccessionList /> },
+          { path: "accessions/new", element: <AccessionScreen isNew /> },
+          { path: "accessions/:accessionId", element: <AccessionScreen /> },
+          { path: "accessions/:accessionId/deed", element: <DeedScreen /> },
+          { path: "deeds", element: <Deeds /> },
+          { path: "donors", element: <Donors /> },
+          { path: "donors/:agentId", element: <DonorScreen /> },
           // People, roles and the audit trail (T-048).
           { path: "people", element: <PeopleList /> },
           { path: "people/invite", element: <Invite /> },
@@ -187,6 +203,8 @@ export const ROUTES: RouteObject[] = [
               { path: "sign-in", element: <SignInSettings /> },
               // The review step (S-085a).
               { path: "publishing", element: <PublishingSettings /> },
+              // The organization's time zone (T-034g).
+              { path: "time-zone", element: <TimeZoneSettings /> },
               // Virus scanning (S-040).
               { path: "files", element: <FileScanSettings /> },
               // Software updates (T-060).

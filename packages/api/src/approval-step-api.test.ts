@@ -105,6 +105,18 @@ describe("the approval step setting (T-035a)", () => {
     expect(on.json.changedBy).toBe(w.root);
     expect(await stepOf(w.a)).toBe(true);
     expect(await stepOf(w.b)).toBe(false);
+    // Everyone reads whether it is on; who changed it and when only a
+    // system manager (S-085b).
+    const mine = await call("GET", "root");
+    expect(mine.json).toMatchObject({ required: true, changedBy: w.root });
+    expect(typeof mine.json.changedAt).toBe("string");
+    for (const who of ["manager", "cataloger"]) {
+      expect((await call("GET", who)).json).toEqual({
+        required: true,
+        changedBy: null,
+        changedAt: null,
+      });
+    }
     const off = await call("PUT", "root", { required: false });
     expect(off.json.required).toBe(false);
   });

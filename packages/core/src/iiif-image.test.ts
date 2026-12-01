@@ -281,4 +281,19 @@ describe("iiifListed (what is cached, T-058c2)", () => {
     expect(listed("full", "123,")).toBe(false);
     expect(listed("0,0,512,512", "!100,100")).toBe(false);
   });
+
+  it("caches one size per tile: the edge tile's own floor or ceiling, never a pixel beside it (S-079b)", () => {
+    const image = { width: 1301, height: 701 };
+    const listed = (region: string, size: string) =>
+      iiifListed(rendered(ask(region, size, {}, image)), image);
+    // 277 / 2 = 138.5 and 701 / 2 = 350.5: a viewer may round either way,
+    // so 138 or 139 by 350 or 351 name the same tile; a pixel beyond doesn't.
+    expect(listed("1024,0,277,701", "138,350")).toBe(true);
+    expect(listed("1024,0,277,701", "139,351")).toBe(true);
+    expect(listed("1024,0,277,701", "137,350")).toBe(false);
+    expect(listed("1024,0,277,701", "140,351")).toBe(false);
+    expect(listed("1024,0,277,701", "138,352")).toBe(false);
+    // A full-size tile allows exactly its own width (bigger is refused as upscaling).
+    expect(listed("0,0,512,512", "511,")).toBe(false);
+  });
 });

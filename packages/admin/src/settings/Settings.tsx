@@ -128,8 +128,9 @@ export function SettingsLayout() {
         <ScanningOffWarning />
         <p className={records.lead}>
           Settings for the whole of Oculus, for every organization and site. Only system managers
-          see these. Adding or renaming a site, changing the sign-in rules and turning the review
-          step on or off ask for your password again if you signed in a while ago.
+          see these. Adding or renaming a site, changing the sign-in rules or the time zone and
+          turning the review step on or off ask for your password again if you signed in a while
+          ago.
         </p>
       </div>
       <nav aria-label="System settings">
@@ -157,6 +158,11 @@ export function SettingsLayout() {
           <li>
             <NavLink className={styles.tab} to="/settings/publishing">
               Publishing
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/time-zone">
+              Time zone
             </NavLink>
           </li>
           <li>
@@ -212,7 +218,11 @@ export function organizationsOf(me: Me): readonly { id: string; name: string }[]
   return [...out].map(([id, name]) => ({ id, name }));
 }
 
-function SiteRow(props: { readonly site: SiteChoice; readonly here: string }) {
+function SiteRow(props: {
+  readonly site: SiteChoice;
+  readonly here: string;
+  readonly desktopOpen: boolean;
+}) {
   const { site } = props;
   const queries = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -282,6 +292,7 @@ function SiteRow(props: { readonly site: SiteChoice; readonly here: string }) {
           siteName={site.siteName}
           publicOrigin={site.publicOrigin}
           place="settings"
+          desktopOpen={props.desktopOpen}
         />
       </td>
       <td>
@@ -364,7 +375,12 @@ export function SitesSettings() {
               </thead>
               <tbody>
                 {me.sites.map((site) => (
-                  <SiteRow key={site.siteId} site={site} here={me.organizationId} />
+                  <SiteRow
+                    key={site.siteId}
+                    site={site}
+                    here={me.organizationId}
+                    desktopOpen={me.opensPublicSites === "desktop"}
+                  />
                 ))}
               </tbody>
             </table>

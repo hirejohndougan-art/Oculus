@@ -107,28 +107,51 @@ describe("SessionRateLimiter", () => {
     expect(limiter.size).toBe(2);
   });
 
-  it("a new key costs the same with 45,000 windows held as with 1,000 (S-060a)", () => {
-    // A ratio measured in one process, so a busy machine slows both sides:
-    // a scan over the windows made it about 50 times dearer (the review).
-    const perNewKey = (live: number): number => {
+  it("a new key costs the same with 45,000 windows held as with 1,000 (S-060a, S-094b)", () => {
+    // Work counted, not time measured (S-094b: a wall-time ratio could fail
+    // on a loaded machine): the queue entries looked at, moved or copied per
+    // new key. A scan over the windows (the review's finding) would cost
+    // about `live` steps for each new key.
+    const perNewKey = (live: number, bucket: "read" | "oai", perKey: number): number => {
       let now = 0;
-      const limiter = new SessionRateLimiter(DEFAULT_RATE_LIMITS, () => now);
-      for (let i = 0; i < live; i++) limiter.take(`k${String(i)}`, "read");
-      const n = 20_000;
-      let best = Number.POSITIVE_INFINITY;
-      for (let round = 0; round < 3; round++) {
-        const t = performance.now();
-        for (let i = 0; i < n; i++) {
-          now += 1;
-          limiter.take(`n${String(round)}-${String(i)}`, "read");
-        }
-        best = Math.min(best, performance.now() - t);
+      const limiter = new SessionRateLimiter({ ...DEFAULT_RATE_LIMITS, oai: 2 }, () => now);
+      for (let i = 0; i < live; i++) {
+        for (let k = 0; k < perKey; k++) limiter.take(`k${String(i)}`, bucket);
       }
-      return best / n;
+      const n = 60_000;
+      const before = limiter.work;
+      for (let i = 0; i < n; i++) {
+        // Windows end while new ones start, so both the drop from the front
+        // and the batches that let old entries go are counted.
+        now += 7;
+        for (let k = 0; k < perKey; k++) limiter.take(`n${String(i)}`, bucket);
+      }
+      expect(limiter.size).toBeLessThanOrEqual(50_000);
+      return (limiter.work - before) / n;
     };
-    perNewKey(1_000);
-    expect(perNewKey(45_000) / perNewKey(1_000)).toBeLessThan(8);
-  }, 60_000);
+    // Windows still counting, and windows at their limit (the second queue).
+    for (const [bucket, perKey] of [
+      ["read", 1],
+      ["oai", 2],
+    ] as const) {
+      const few = perNewKey(1_000, bucket, perKey);
+      const many = perNewKey(45_000, bucket, perKey);
+      expect(few, bucket).toBeLessThanOrEqual(12);
+      expect(many, bucket).toBeLessThanOrEqual(12);
+      expect(many, bucket).toBeLessThanOrEqual(few + 2);
+    }
+  });
+
+  it("the work count sees a scan (S-094b)", () => {
+    // The counter itself: filling past the bound drops one old window per
+    // new key, a step each, so the count moves with the work done.
+    const limiter = new SessionRateLimiter(DEFAULT_RATE_LIMITS, () => 0);
+    for (let i = 0; i < 50_000; i++) limiter.take(`k${String(i)}`, "read");
+    const before = limiter.work;
+    for (let i = 0; i < 1_000; i++) limiter.take(`n${String(i)}`, "read");
+    expect(limiter.work - before).toBeGreaterThanOrEqual(2_000);
+    expect(limiter.work - before).toBeLessThanOrEqual(12_000);
+  });
 
   it("a limit of 1 refuses the second request", () => {
     const limiter = new SessionRateLimiter({ ...DEFAULT_RATE_LIMITS, write: 1 }, () => 0);

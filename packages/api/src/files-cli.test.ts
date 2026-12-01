@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { migrate, openDatabase, type Database } from "@oculus/db";
+import { migrate, openDatabase, sql, type Database } from "@oculus/db";
 import { ADOPT_QUIET_MS, STORE_MARKER, createService, openFileStore } from "@oculus/service";
 import { newRecordId } from "@oculus/core";
 import { freshDatabase, type TestDatabase } from "../../db/src/test-database.fixtures.js";
@@ -55,6 +55,21 @@ describe("files-cli", () => {
       { out: () => undefined, err: () => undefined },
     );
     expect(await missing).toBe(2);
+  });
+
+  it("refuses a database a restore left unfinished, changing nothing (S-094a)", async () => {
+    const before = readFileSync(join(dir, STORE_MARKER), "utf8");
+    await db.execute(sql`CREATE SCHEMA oculus_restore_unfinished`);
+    try {
+      for (const args of [["adopt"], ["purge"], ["purge", "--dry-run"]]) {
+        const refused = run(args);
+        expect(await refused.done).toBe(1);
+        expect(refused.lines.join("\n")).toContain("A restore into this database did not finish");
+      }
+    } finally {
+      await db.execute(sql`DROP SCHEMA oculus_restore_unfinished`);
+    }
+    expect(readFileSync(join(dir, STORE_MARKER), "utf8")).toBe(before);
   });
 
   it("purges by the admin's rules: a dry run changes nothing, a step takes the lease", async () => {

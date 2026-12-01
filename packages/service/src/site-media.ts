@@ -1,6 +1,6 @@
 /**
  * A site's own media through the service (T-088e1, D-171; storage:
- * migration 0162): images for the site's pages, such as banners, kept apart
+ * migration 0232): images for the site's pages, such as banners, kept apart
  * from the catalog's files.
  *
  * **Who.** As the logo (D-138): `site.settings` on that site (system

@@ -19,7 +19,12 @@
  * No URL, path or secret is printed.
  */
 import { pathToFileURL } from "node:url";
-import { databaseIdentity, openDatabase } from "@oculus/db";
+import {
+  databaseIdentity,
+  openDatabase,
+  RESTORE_UNFINISHED_MESSAGE,
+  restoreUnfinished,
+} from "@oculus/db";
 import { createService, type PurgeReport, type PurgeTotals } from "@oculus/service";
 import { fileStoreFromEnv } from "./admin-server.js";
 
@@ -124,6 +129,12 @@ export async function runFilesCli(
     return 2;
   }
   try {
+    // S-094a, D-183: never bind the files folder to, or purge by, a database
+    // a restore left unfinished or unchecked.
+    if (await restoreUnfinished(db).catch(() => false)) {
+      io.err(RESTORE_UNFINISHED_MESSAGE);
+      return 1;
+    }
     let files;
     try {
       files = await fileStoreFromEnv(env);

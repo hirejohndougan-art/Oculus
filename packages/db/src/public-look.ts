@@ -37,7 +37,7 @@ export interface PublicSiteLook {
   } | null;
   /** The site's live menus as stored, unchecked (T-084d3, 0159); `null` before any. */
   readonly menus?: unknown;
-  /** The site's live header and footer as stored, unchecked (T-084f, 0160); `null` before any. */
+  /** The site's live header and footer as stored, unchecked (T-084f, 0230); `null` before any. */
   readonly headerFooter?: unknown;
   /** Each live page's ID and address, as stored (for menu links to pages). */
   readonly pageAddresses?: Readonly<Record<string, string>>;

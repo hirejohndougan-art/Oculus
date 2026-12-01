@@ -12,6 +12,7 @@ import {
   type Database,
   type Queryable,
 } from "./client.js";
+import { saveRecordIdentifiers } from "./identifiers.js";
 import { sql, type Sql } from "./sql.js";
 
 export const TEST_URL_VARIABLE = "OCULUS_TEST_DATABASE_URL";
@@ -98,4 +99,24 @@ export async function deleteRecordDirectly(
   return q.execute(sql`
     DELETE FROM public.records
     WHERE organization_id = ${organizationId}::uuid AND id = ${recordId}::uuid`);
+}
+
+/**
+ * Saves a record's identifiers as any direct writer must since 0141 (S-092):
+ * `saveRecordIdentifiers`, then the record's next version (the row with 1
+ * added to `version`, by `system:direct_sql`), whose snapshot holds the new
+ * numbers. A refused save writes no version. Run in a transaction.
+ */
+export async function saveIdentifiersDirectly(
+  q: Queryable,
+  input: unknown,
+): ReturnType<typeof saveRecordIdentifiers> {
+  const saved = await saveRecordIdentifiers(q, input);
+  if (!saved.ok) return saved;
+  const { organizationId, recordId } = saved.value;
+  await q.execute(sql`
+    UPDATE public.records SET version = version + 1
+    WHERE organization_id = ${organizationId}::uuid AND id = ${recordId}::uuid`);
+  await storeDirectVersion(q, organizationId, recordId);
+  return saved;
 }
