@@ -27,6 +27,7 @@
  * Nothing here checks who may call it: the service does (packages/service).
  */
 import {
+  capAccess,
   DEFAULT_SYSTEM_SETTINGS,
   CUSTOM_ROLE_PERMISSIONS,
   isBuiltInRole,
@@ -49,6 +50,7 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
+import { readAssistantCap } from "./assistant.js";
 import type { RecordPlace } from "./catalog.js";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
@@ -139,7 +141,7 @@ export async function loadAccess(
       }),
     );
   }
-  return Object.freeze({
+  const access: Access = Object.freeze({
     organizationId,
     systemManager: user.system_admin,
     grants: Object.freeze(
@@ -151,6 +153,13 @@ export async function loadAccess(
         : await withoutLockedSites(db, organizationId, userId, grants),
     ),
   });
+  // A request the service marked as Claude's for this person (T-107a,
+  // D-210): their access cut down to their level, in this same read, so
+  // every check of every operation sees no more than the person has and
+  // no more than the level allows. Someone else's rights, read in the same
+  // request, are not cut: the mark names the person it is for.
+  const cap = await readAssistantCap(db, organizationId, userId);
+  return cap === undefined ? access : capAccess(access, cap.level, cap.sites);
 }
 
 /**

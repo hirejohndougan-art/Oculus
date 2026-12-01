@@ -1140,3 +1140,28 @@ export {
   validateSiteEvent,
 } from "./site-news.js";
 export type { NewsPost, SiteEvent } from "./site-news.js";
+export {
+  apiKeyHint,
+  ASSISTANT_ABILITIES,
+  ASSISTANT_ABILITY_LABELS,
+  ASSISTANT_ABILITY_PERMISSIONS,
+  ASSISTANT_CONFIRM_MODES,
+  ASSISTANT_MODEL_LABELS,
+  ASSISTANT_MODELS,
+  capAccess,
+  DEFAULT_ASSISTANT_MODEL,
+  DEFAULT_ASSISTANT_SETTINGS,
+  isAssistantAbility,
+  MAX_ASSISTANT_SITES,
+  NO_ASSISTANT_LEVEL,
+  validateAssistantApiKey,
+  validateAssistantLevel,
+  validateAssistantSettings,
+} from "./assistant.js";
+export type {
+  AssistantAbility,
+  AssistantConfirmMode,
+  AssistantLevel,
+  AssistantModel,
+  AssistantSettings,
+} from "./assistant.js";

@@ -994,3 +994,23 @@ export {
   type PublicEventsPage,
   type PublicNewsPage,
 } from "./public-news.js";
+export {
+  ASSISTANT_SETTING,
+  ASSISTANT_TABLE_PRIVILEGES,
+  listAssistantActions,
+  listAssistantLevels,
+  logAssistantAction,
+  openAssistantApiKey,
+  organizationSites,
+  readAssistantCap,
+  readAssistantLevel,
+  readAssistantSettings,
+  writeAssistantLevel,
+  writeAssistantSettings,
+} from "./assistant.js";
+export type {
+  AssistantAction,
+  AssistantWriteResult,
+  ListedAssistantLevel,
+  StoredAssistantSettings,
+} from "./assistant.js";

@@ -250,3 +250,5 @@ export type {
   SiteNewsOperations,
   ImportableEventView,
 } from "./site-news.js";
+export { isAssistantRequest } from "./assistant.js";
+export type { AssistantOperations, MyAssistant } from "./assistant.js";
