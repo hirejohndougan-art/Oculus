@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 05:45 CT — S7 — S-069b2 EAD reader and import: the rest of S-069b
+- Result: built, not reviewed (risky: review first)
+- What changed: autopilot/S-069b2 (6724e87f). Core reader notices for lost inline attributes, labels, empty names, link types, trimmed addresses and a title's cut punctuation; the plan lists losses first past its cap and names what each unit dropped; real refused text is tidied to fit; the service reads and plans uploads in a worker thread (own heap and time limits).
+- Decisions: D-110 and D-141 amended (places' URIs kept as built, decision (g)); no new decision number used.
+- Review: n/a (Stage 2b; the later review takes it first)
+- Gate: full gate run; all steps passed but `npm audit` (cross-spawn advisory, fixed on main) · tests_passing 6873 · baseline untouched
+- Next: S-097b (autopilot/S-097b, based on this branch)
+
 ## 2026-11-30 23:37 CT — MT1 — train-MT1-6: 10 built branches merged, not reviewed (Stage 2b)
 - Result: merged, not reviewed
 - What changed: T-076a, S-095a, S-095b1, S-095b2, S-095c, T-041g1, T-041g2, T-041g3, S-067 and T-073c3a (autopilot branches). The audit trail (db people.ts, admin Audit.tsx and types.ts) was changed by four of them and by MT2's T-080f4: all parts kept, S-095b1's deed scans paged like the others (S-066), cursor letters c (deed scans), k (custom roles) and g (deed changes) in the cursor's pattern. S-067's migration renumbered 0150 to 0202 (MT2's train had used 0150), references fixed, in the upgrade test; fingerprints regenerated. T-073c3a applied as its own change since autopilot/T-073c1. **For the later review:** T-080f4 (MT2's) gives a site's public access entries the cursor letter g but never added it to the cursor's pattern, so paging the audit trail past such an entry was refused; S-095b2 uses g too and adds it to the pattern, which lets both through, but two kinds now share a letter. At the gate two items met each other and were fixed small, each covered by an existing test: the Custom roles screen (T-041g1) now offers "Manage the site's people" with a confirmation, as S-067 added to core (its in-step test caught it), and S-095c's deed-files test uses its own accession number (2026.780; S-059b's test had 2026.778). Also: cross-spawn 7.0.6 to 7.1.2 in the lockfile (ESLint's only) for a critical advisory published this weekend (GHSA-ghv9-86vm-4v8m), which made npm audit fail the gate on main too; 7.1.2 is two days old and was read before taking it (the escaping fix only).
@@ -41,7 +49,15 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: the full gate on the batch branch passed every step but the audit: a critical advisory for cross-spawn (GHSA-ghv9-86vm-4v8m, a dependency of ESLint) was published while it ran. `npm audit fix` moved cross-spawn 7.0.6 to 7.1.2 (the lock file only); then npm ci, lint, the audit (clean), the licence check and the baseline passed · tests_passing 6,920 (floor was 6,852)
 - Next: train-MT2-7 (Phase 4's follow-ups: T-084a2a, T-084a2b1, S-108, S-113, T-077a, T-088d2)
 
-## 2026-11-30 23:25 CT — O2 — S-112 Held file changes: what S-082 left
+## 2026-11-30 23:41 CT — O2 — S-088b Settings check: a narrower group rule, file systems without permissions, ACLs; update backups pruned per database
+- Result: built, not reviewed (RISKY: review first). Branch autopilot/S-088b (db95dfad).
+- What changed: group-only write refused with its own message; an administrator-only accept file (`/etc/oculus/desktop-settings-accept`, root's alone or ignored) lets exactly one named path through for its mode, said at every start of the four desktop commands; macOS access lists read and refused when they let someone else change a path; update backups named and pruned per database. DESKTOP.md "Who may change the settings".
+- Decisions: D-126 amended. For John: Q-25 (S-138): accept a person's own group, or a drive without permissions, without the administrator?
+- Review: n/a (Stage 2b); own security check: the accept file can't be written by the people the check guards against (tests try another owner, a group-writable file and folder, a link held by another account, a link as the file), never covers another account's path or an ACL, and is never silent.
+- Gate: PASS on the branch (6809 tests, floor 6800; with the cross-spawn 7.1.2 lockfile bump that main's npm audit needs).
+- Next: the trains merge S-112 (in train-MT2-8) and S-088b; John: Q-25.
+
+## 2026-11-30 23:08 CT — O2 — S-112 Held file changes: what S-082 left
 - Result: built, not reviewed (RISKY: review first). Branch autopilot/S-112 (d86877b5).
 - What changed: held file changes and their decisions in the audit trail; holds closed when their asset is deleted (migration 0251, state `closed`); `GET /api/file-holds` paged; Remove for an editor on someone else's waiting upload; a test of a held file on a receiving site; the review queue counts files added after a record was sent for review (item 6's decision).
 - Decisions: D-200 (D-181 points to it). Item 7 is Q-20 (John).
