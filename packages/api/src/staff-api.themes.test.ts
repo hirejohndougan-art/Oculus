@@ -645,6 +645,38 @@ describe("a site's header and footer over HTTP (T-084f1)", () => {
   });
 });
 
+describe("a site's dated notice over HTTP (T-088b, D-168)", () => {
+  it("is saved with the header and footer, checked by core, and read back as stored", async () => {
+    const site = w.a2;
+    const badTime = await call("PUT", `/api/sites/${site}/design/header-footer`, {
+      as: "root",
+      headers: { "if-none-match": "*" },
+      body: {
+        notice: { text: "Closed", startsAt: "24 December", endsAt: "2026-12-25T00:00Z" },
+      },
+    });
+    expect([badTime.status, issueCodes(badTime)]).toEqual([422, ["invalid_notice_time"]]);
+    const notice = {
+      text: "Closed on 24 December",
+      startsAt: "2026-12-24T06:00:00.000Z",
+      endsAt: "2026-12-25T06:00:00.000Z",
+    };
+    const saved = await call("PUT", `/api/sites/${site}/design/header-footer`, {
+      as: "root",
+      headers: { "if-none-match": "*" },
+      body: { header: { blocks: [] }, footer: { blocks: [] }, notice },
+    });
+    expect(saved.status).toBe(200);
+    const published = await call("POST", `/api/sites/${site}/design/publish`, {
+      as: "root",
+      body: {},
+    });
+    expect(published.status).toBe(200);
+    const read = await call("GET", `/api/sites/${site}/header-footer`, { as: "root" });
+    expect(read.json).toMatchObject({ headerFooter: { notice } });
+  });
+});
+
 describe("the starter themes over HTTP (T-081c)", () => {
   it("lists the ones not installed, and installs one for a system manager only", async () => {
     const listed = await call("GET", "/api/themes/starters", { as: "manager" });

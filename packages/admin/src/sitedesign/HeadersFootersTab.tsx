@@ -7,11 +7,16 @@
  * (`GET /api/sites/:id/header-footer`) and published with the rest of the
  * design. The server checks them whole; its reasons are shown by the block
  * they are about. Every value is plain text.
+ *
+ * The notice (T-088b, D-168): one dated notice shown above the header on
+ * every public page from its start up to its end. The times are entered in
+ * this computer's time zone and sent as UTC instants; all three fields
+ * empty means no notice.
  */
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
-import { Button, Note } from "../components/ui";
+import { Button, Field, Note } from "../components/ui";
 import { Choice } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
@@ -31,6 +36,8 @@ import {
 } from "./PagesTab";
 import {
   MAX_HEADER_FOOTER_BLOCKS,
+  MAX_NOTICE_TEXT,
+  type SiteNotice,
   type HeaderFooterDraftView,
   type SiteDesignDraft,
   type SiteHeaderFooter,
@@ -49,6 +56,39 @@ const PART_HELP: Readonly<Record<Part, string>> = {
 
 /** Headers and footers hold no images: the logo is the header's picture. */
 const CHOICES = BLOCK_CHOICES.filter((c) => c.id !== "image");
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** A UTC instant as a `datetime-local` value in this computer's time zone ("" when unreadable). */
+export function localInputOf(instant: string): string {
+  const date = new Date(instant);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * A `datetime-local` value (this computer's time zone) as a UTC instant;
+ * anything else is sent as it is, for the server to refuse with its reason.
+ */
+export function instantOf(local: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return local;
+  const date = new Date(local);
+  return Number.isNaN(date.getTime()) ? local : date.toISOString();
+}
+
+/** The notice to send: none when all three fields are empty. */
+export function noticeOf(text: string, start: string, end: string): SiteNotice | undefined {
+  if (text.trim() === "" && start === "" && end === "") return undefined;
+  return { text, startsAt: instantOf(start), endsAt: instantOf(end) };
+}
+
+function timeZoneName(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return "this computer's time zone";
+  }
+}
 
 export function siteHeaderFooterKey(siteId: string) {
   return ["site", siteId, "header-footer"] as const;
@@ -99,6 +139,11 @@ function Form(props: {
     header: "text",
     footer: "text",
   });
+  const [notice, setNotice] = useState(() => ({
+    text: props.start.notice?.text ?? "",
+    start: props.start.notice == null ? "" : localInputOf(props.start.notice.startsAt),
+    end: props.start.notice == null ? "" : localInputOf(props.start.notice.endsAt),
+  }));
   const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: async (body: SiteHeaderFooter) => {
@@ -125,10 +170,12 @@ function Form(props: {
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setSaved(false);
+    const dated = noticeOf(notice.text, notice.start, notice.end);
     save.mutate(
       {
         header: { blocks: rows.header.map(blockOf) },
         footer: { blocks: rows.footer.map(blockOf) },
+        ...(dated === undefined ? {} : { notice: dated }),
       },
       {
         onSuccess: () => {
@@ -147,6 +194,48 @@ function Form(props: {
         This site has one header and one footer, shown on every public page. A record shows in a
         link only while it is public on this site.
       </p>
+      <fieldset className={styles.menu}>
+        <legend className={records.sectionTitle}>Notice</legend>
+        <p className={records.meta}>
+          A short notice shown above the header on every public page from its start until its end,
+          such as a closure. Times are in {timeZoneName()}. Leave all three empty for no notice.
+        </p>
+        <Field
+          label="Notice text"
+          name="notice-text"
+          value={notice.text}
+          maxLength={MAX_NOTICE_TEXT}
+          onChange={(text) => {
+            setSaved(false);
+            setNotice((old) => ({ ...old, text }));
+          }}
+        />
+        <div className={settings.row}>
+          <Field
+            label="Starts"
+            name="notice-starts"
+            type="datetime-local"
+            value={notice.start}
+            onChange={(start) => {
+              setSaved(false);
+              setNotice((old) => ({ ...old, start }));
+            }}
+          />
+          <Field
+            label="Ends"
+            name="notice-ends"
+            type="datetime-local"
+            value={notice.end}
+            onChange={(end) => {
+              setSaved(false);
+              setNotice((old) => ({ ...old, end }));
+            }}
+          />
+        </div>
+        {reasonsAt(save.error, ["headerFooter", "notice"]).length === 0 ? null : (
+          <Note tone="amber">{reasonsAt(save.error, ["headerFooter", "notice"]).join(" ")}</Note>
+        )}
+      </fieldset>
       {PARTS.map((part) => (
         <fieldset key={part} className={styles.menu}>
           <legend className={records.sectionTitle}>{PART_TITLES[part]}</legend>

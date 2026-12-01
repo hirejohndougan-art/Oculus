@@ -414,3 +414,73 @@ describe("the header and footer on the public host (T-084f2)", () => {
     expect(css).toContain(".site-header .site-blocks h2");
   });
 });
+
+describe("the dated notice on the public host (T-088b, D-168)", () => {
+  const as = () => ({ organizationId: w.a, actor: actorOf(w.root) });
+  async function publishNotice(notice: unknown): Promise<void> {
+    const draft = ok(await w.service.readSiteDesignDraft(as(), w.a1));
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as(),
+        w.a1,
+        { header: { blocks: [] }, footer: { blocks: [] }, notice },
+        { expectedVersion: draft.headerFooter?.version ?? 0 },
+      ),
+    );
+    ok(await w.service.publishSiteDesign(as(), w.a1));
+  }
+  const hour = 3_600_000;
+  const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+
+  it("shows a running notice above the header on every page, as text, and only while it runs", async () => {
+    await publishNotice({
+      text: "Closed <early> & on 24 December",
+      startsAt: at(-hour),
+      endsAt: at(hour),
+    });
+    for (const [path, status] of [
+      ["/about", 200],
+      ["/no-such-page", 404],
+    ] as const) {
+      const r = await get(path, BROWSER);
+      expect([path, r.statusCode]).toEqual([path, status]);
+      expect(r.body).toContain('<aside class="site-notice" aria-label="Notice">');
+      expect(r.body).toContain("<p>Closed &lt;early&gt; &amp; on 24 December</p>");
+      expect(r.body).not.toContain("<early>");
+      // Above the banner, after the skip link.
+      expect(r.body.indexOf("site-notice")).toBeLessThan(r.body.indexOf('role="banner"'));
+      expect(r.body.indexOf('class="skip"')).toBeLessThan(r.body.indexOf("site-notice"));
+    }
+    // The page-not-found page is still the same bytes for every path.
+    expect((await get("/no-such-page", BROWSER)).body).toBe(
+      (await get("/another-missing-page", BROWSER)).body,
+    );
+    expect((await get("/site.css")).body).toContain(".site-notice{");
+    // Not yet started, or ended: not shown.
+    for (const window of [
+      { startsAt: at(hour), endsAt: at(2 * hour) },
+      { startsAt: at(-2 * hour), endsAt: at(-hour) },
+    ]) {
+      await publishNotice({ text: "A notice out of its time", ...window });
+      expect((await get("/about", BROWSER)).body).not.toContain("site-notice");
+    }
+    // Taken off.
+    await publishNotice(null);
+    expect((await get("/about", BROWSER)).body).not.toContain("site-notice");
+  });
+
+  it("isn't shown while only a draft", async () => {
+    await publishNotice(null);
+    const draft = ok(await w.service.readSiteDesignDraft(as(), w.a1));
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as(),
+        w.a1,
+        { notice: { text: "A drafted notice", startsAt: at(-hour), endsAt: at(hour) } },
+        { expectedVersion: draft.headerFooter?.version ?? 0 },
+      ),
+    );
+    expect((await get("/about", BROWSER)).body).not.toContain("A drafted notice");
+    ok(await w.service.discardSiteDesignDraft(as(), w.a1));
+  });
+});
