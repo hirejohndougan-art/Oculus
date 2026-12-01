@@ -70,6 +70,21 @@ describe("the form's wording tables", () => {
     }
   });
 
+  it("has the paper form's countersignature heading, approved the same way (S-128)", () => {
+    expect(EN.acceptedForOrganization).toBe("Accepted for the organization");
+    expect(deedFormWords("es").acceptedForOrganization).toBe(
+      APPROVED_WORDINGS.has("es")
+        ? "Aceptado en nombre de la organización"
+        : "Accepted for the organization",
+    );
+    expect(deedFormWords("es-MX", { drafts: true }).acceptedForOrganization).toBe(
+      "Aceptado en nombre de la organización",
+    );
+    expect(deedFormWords("fr", { drafts: true }).acceptedForOrganization).toBe(
+      "Accepted for the organization",
+    );
+  });
+
   it("uses a translation only once it is approved, or where drafts were asked for", () => {
     expect(APPROVED_WORDINGS.has("en")).toBe(true);
     for (const [tag, words] of others) {
@@ -153,7 +168,7 @@ describe("the sheet a fluent reader checks", () => {
     const lines = [
       "# The deed of gift form's own wording",
       "",
-      "Everything a donor reads on the online deed of gift form that isn't the organization's own template: buttons, hints, problems and the thank-you pages (T-089). Each translation is read by a fluent speaker and approved by John before a public form uses it; until then the form's own wording stays English.",
+      "Everything a donor reads on the online deed of gift form that isn't the organization's own template: buttons, hints, problems and the thank-you pages (T-089); and the paper form's heading over the organization's countersignature, \"Accepted for the organization\" (`acceptedForOrganization`, S-128). Each translation is read by a fluent speaker and approved by John before a public form uses it; until then the form's own wording stays English.",
       "",
       "This file is written from `packages/api/src/deed-form-words.ts` (run `OCULUS_WRITE_WORDING_SHEET=1 npx vitest run packages/api/src/deed-form-words.test.ts` after changing the table). Words in [square brackets] or {curly brackets} are filled in on the page: an organization's name, a question, a file's name, a number.",
       "",
