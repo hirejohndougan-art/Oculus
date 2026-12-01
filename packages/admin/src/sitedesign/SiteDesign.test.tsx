@@ -365,23 +365,34 @@ describe("review fixes (T-084a, Stage 2)", () => {
   };
 
   it("says when someone else saved first, and starts again from their version", async () => {
-    let stored = { ...VIEW };
+    // Saves go to the draft since T-084b: the first try finds someone else's
+    // draft already there, and the next one is checked against its version.
+    type Settings = Omit<typeof VIEW, "adjustments"> & { adjustments: object };
+    let draft: { settings: Settings; basedOn: number; changedAt: string } | null = null;
     let refuse = true;
     const sent = server({
-      [`GET /api/sites/${SITE_1}/theme`]: () => [200, { settings: stored }],
-      [`PUT /api/sites/${SITE_1}/theme`]: (s) => {
-        if (refuse) {
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: draft } }],
+      [`PUT /api/sites/${SITE_1}/design/theme`]: (s) => {
+        if (refuse || draft === null) {
           // Someone else's save got there first.
           refuse = false;
-          stored = { ...VIEW, version: 2, adjustments: { colors: { link: "#112233" } } };
+          draft = {
+            settings: { ...VIEW, version: 2, adjustments: { colors: { link: "#112233" } } },
+            basedOn: 1,
+            changedAt: "2026-11-30T10:00:00.000Z",
+          };
           return [412, { error: "version_conflict" }];
         }
-        stored = {
-          ...stored,
-          version: 3,
-          adjustments: (s.body as { adjustments: object }).adjustments,
+        draft = {
+          ...draft,
+          settings: {
+            ...draft.settings,
+            version: 3,
+            adjustments: (s.body as { adjustments: object }).adjustments,
+          },
         };
-        return [200, { settings: stored }];
+        return [200, { theme: draft }];
       },
     });
     const user = userEvent.setup();
