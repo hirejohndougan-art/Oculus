@@ -37,6 +37,10 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 - **Desktop version (new task T-105):** when Oculus is installed as a desktop app, two-step sign-in isn't required. Details on T-105's line.
 - Both touch sign-in, so they count as "most serious first" for builders and as risky in docs/REVIEW-LATER.md. Reserved: T-104, T-105 (the builder reserves its migration and decision numbers at the claim).
 
+## John's answers (2026-12-01 02:09 CT)
+
+- **New: T-107, the Claude connection** (risky): an on/off switch, Claude uploading files, changing data, setting up sites and building the public sites, levels of access a system manager gives (whole system or chosen sites), and Oculus reporting its own errors and bugs for Claude to diagnose and fix. Built by its own Opus chat (CL1). Reserved: T-107a to T-107f, D-210 to D-212, migrations 0260 and 0261. John's exception to D-004, recorded in D-210.
+
 ## John's answers (2026-12-01 01:43 CT)
 
 - **New: T-106, updates from GitHub** (risky): the project's GitHub Releases as the update source, a notice for system managers when a newer signed release exists, and automatic updates they can turn on (code-only releases install automatically; database-changing ones are downloaded and checked, then wait for the command on the server). Built by its own Opus chat (O6). Reserved: T-106, D-207 to D-209.
