@@ -281,12 +281,28 @@ export type CollectionBlock =
       readonly description: string;
       readonly caption?: string;
     }
-  | { readonly type: "recent"; readonly heading?: string; readonly count: number };
+  | { readonly type: "recent"; readonly heading?: string; readonly count: number }
+  // The theme blocks (T-086a).
+  | { readonly type: "decades"; readonly heading?: string }
+  | {
+      readonly type: "filmstrip";
+      readonly heading?: string;
+      readonly frames: readonly { readonly recordId: string }[];
+    }
+  | { readonly type: "departures"; readonly heading?: string; readonly count: number }
+  | {
+      readonly type: "postcard";
+      readonly recordId: string;
+      readonly description: string;
+      readonly message?: string;
+    };
 
-/** Core's limits for the collection blocks (site-pages.ts). */
+/** Core's limits for the collection and theme blocks (site-pages.ts). */
 export const MAX_SEARCH_LABEL = 60;
 export const MAX_GRID_ITEMS = 48;
 export const MAX_RECENT_ITEMS = 12;
+export const MAX_FILMSTRIP_ITEMS = 12;
+export const MAX_POSTCARD_MESSAGE = 500;
 
 export interface SitePage {
   readonly id: string;
