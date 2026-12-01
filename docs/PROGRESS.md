@@ -10,6 +10,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: none (John, 17:16 CT); every item is in docs/REVIEW-LATER.md with what to look at
 - Gate: PASS on the batch branch before the lock; under the lock main (MT1's batches) was merged in, four files took both sides, main's cleanup runner got the new visitor-unlock count, and the type check, Prettier and the touched tests passed · tests_passing 6,193 on the batch (main's floor of 6,254, raised by MT1 meanwhile, is kept) (floor was 6,039 when the batch was built) · npm audit clean. One of main's own tests (staff-api.file-scans.release.test.ts, the events after a release) failed once in an earlier run when the scan finished before the test read the events, and passed alone and in the next full run: a timing fault in the test, noted in REVIEW-LATER.md.
 - Next: train-MT2-2 (T-080f4 and the Site Design chain, T-084a to T-084d4, T-081a)
+## 2026-11-30 19:26 CT — W18 — S-071c Admin: the EAD settings screen
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-071c, last commit 5a7ea912; base: autopilot/S-071b. System settings › Finding aids: system managers enter the agency code, country code, the organization's name and the language of its descriptions, each rule said in words, the server's problems shown by box.
+- Decisions: a note under D-120
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
 
 ## 2026-11-30 19:25 CT — build run — S-096b2 Imported staff-only units: the mark in lists (Stage 2b, build)
 - Result: built, not reviewed
