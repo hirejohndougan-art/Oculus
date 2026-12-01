@@ -1780,3 +1780,123 @@ describe("the fields a site hides (T-082a, D-164, D-026)", () => {
     }
   });
 });
+
+describe("a site's search and sharing settings (T-088c1, D-169)", () => {
+  it("start as the defaults, are saved from the version read and live at once", async () => {
+    await ready();
+    const w = await world();
+    expect(ok(await service.readSiteSearch(as_(w, w.manager), w.site))).toEqual({
+      settings: { indexing: "allow", description: "" },
+      version: 0,
+    });
+    const saved = ok(
+      await service.saveSiteSearch(
+        as_(w, w.manager),
+        w.site,
+        { indexing: "ask_not", description: "  Photographs of an invented harbour.  " },
+        { expectedVersion: 0 },
+      ),
+    );
+    expect(saved).toEqual({
+      settings: { indexing: "ask_not", description: "Photographs of an invented harbour." },
+      version: 1,
+    });
+    expect(ok(await service.readSiteSearch(as_(w, w.manager), w.site))).toEqual(saved);
+    // The public reader sees the two settings only, through its function.
+    const [row] = await s.reader.rows<{ settings: unknown }>(
+      sql`SELECT public.public_site_search(${w.org}::uuid, ${w.site}::uuid) AS settings`,
+    );
+    expect(row?.settings).toEqual(saved.settings);
+    const [none] = await s.reader.rows<{ settings: unknown }>(
+      sql`SELECT public.public_site_search(${w.org}::uuid, ${w.otherSite}::uuid) AS settings`,
+    );
+    expect(none?.settings).toBeNull();
+    await expect(
+      s.reader.rows(sql`SELECT * FROM public.site_search_settings`),
+    ).rejects.toMatchObject({ code: "42501" });
+    // A stale version, a bad one, and core's refusals.
+    expect(
+      codes(
+        await service.saveSiteSearch(
+          as_(w, w.manager),
+          w.site,
+          { indexing: "allow", description: "" },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["version_conflict"]);
+    expect(
+      codes(
+        await service.saveSiteSearch(
+          as_(w, w.manager),
+          w.site,
+          { indexing: "allow", description: "" },
+          { expectedVersion: "1" },
+        ),
+      ),
+    ).toEqual(["invalid_version"]);
+    const refused = await service.saveSiteSearch(
+      as_(w, w.manager),
+      w.site,
+      { indexing: "hide", description: "Two\nlines", extra: true },
+      { expectedVersion: 1 },
+    );
+    expect(refused.ok ? [] : refused.issues.map((i) => [i.path.join("."), i.code])).toEqual([
+      ["settings.extra", "unknown_key"],
+      ["settings.indexing", "invalid_indexing"],
+      ["settings.description", "not_one_line"],
+    ]);
+  });
+
+  it("never use a stored document core refuses, and keep their version steps", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await service.saveSiteSearch(
+        as_(w, w.manager),
+        w.site,
+        { indexing: "allow", description: "An invented archive." },
+        { expectedVersion: 0 },
+      ),
+    );
+    await expect(
+      s.owner.execute(sql`
+        UPDATE public.site_search_settings SET version = version + 2, changed_at = clock_timestamp()
+        WHERE site_id = ${w.site}::uuid`),
+    ).rejects.toMatchObject({ constraint: "site_search_settings_version" });
+    await s.owner.execute(sql`
+      UPDATE public.site_search_settings SET document = '{"indexing":"maybe","description":""}'::jsonb,
+        version = version + 1, changed_at = clock_timestamp()
+      WHERE site_id = ${w.site}::uuid`);
+    expect(codes(await service.readSiteSearch(as_(w, w.manager), w.site))).toEqual([
+      "unreadable_search_settings",
+    ]);
+  });
+
+  it("are for the site's managers only; another site, another organization's and none answer alike", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    for (const [user, site] of [
+      [w.cataloger, w.site],
+      [w.manager, w.otherSite],
+      [w.manager, other.site],
+      [w.manager, newSiteId()],
+      [w.manager, "not-a-site"],
+    ] as const) {
+      expect(codes(await service.readSiteSearch(as_(w, user), site))).toEqual(["unknown_site"]);
+      expect(
+        codes(
+          await service.saveSiteSearch(
+            as_(w, user),
+            site,
+            { indexing: "allow", description: "" },
+            { expectedVersion: 0 },
+          ),
+        ),
+      ).toEqual(["unknown_site"]);
+    }
+    // A system manager may manage any of the organization's sites.
+    expect(ok(await service.readSiteSearch(as_(w, w.root), w.otherSite)).version).toBe(0);
+  });
+});

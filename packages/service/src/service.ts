@@ -167,6 +167,7 @@ import {
 import { siteLogoOperations, type SiteLogoOperations } from "./site-logos.js";
 import { siteMediaOperations, type SiteMediaOperations } from "./site-media.js";
 import { siteRedirectOperations, type SiteRedirectOperations } from "./site-redirects.js";
+import { siteSearchOperations, type SiteSearchOperations } from "./site-search.js";
 import {
   approvalRequired,
   changeWorkflowState,
@@ -586,6 +587,7 @@ export interface RecordService
     ThemeOperations,
     SitePublicAccessOperations,
     SiteLogoOperations,
+    SiteSearchOperations,
     SiteRedirectOperations,
     SiteMediaOperations,
     LoanOperations,
@@ -3961,6 +3963,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...storageOperations(run),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
+    // A site's search and sharing settings (T-088c1, D-169).
+    ...siteSearchOperations(run),
     ...loanOperations(run),
     submitForReview: workflowAction("submit_for_review"),
     returnToDraft: workflowAction("return_to_draft"),

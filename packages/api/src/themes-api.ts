@@ -82,6 +82,12 @@
  *   redirect from `from` goes (404 when there is none).
  * - `DELETE /api/sites/:id/redirects?from=<old path>`: removes it (404
  *   when there is none). Redirects are live at once, not drafted.
+ * - `GET /api/sites/:id/search`: the site's search and sharing settings
+ *   (T-088c1, D-169), `{ settings: { indexing, description }, version }`
+ *   (the defaults and version 0 before any), with `ETag: "v<version>"`.
+ * - `PUT /api/sites/:id/search` `{ indexing, description }` (with
+ *   `If-None-Match: *` the first time, else `If-Match: "v<version>"`):
+ *   saves them, live at once (not part of the design draft).
  *
  * A theme is data only (D-132): nothing in a request or a reply here is
  * ever run, fetched or written into a page as markup.
@@ -462,6 +468,33 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.version)}"`);
         return { fieldDisplay: result.value };
+      }),
+    },
+    // A site's search and sharing settings (T-088c1, D-169): live when saved.
+    {
+      method: "GET",
+      path: "/api/sites/:id/search",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.readSiteSearch(context, request.params.id ?? "");
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
+      }),
+    },
+    {
+      method: "PUT",
+      path: "/api/sites/:id/search",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const precondition = newOrMatch(request, VERSION_TAG);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["indexing", "description"], reply);
+        if (extra) return extra;
+        const result = await service.saveSiteSearch(context, request.params.id ?? "", body, {
+          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        reply.header("etag", `"v${String(result.value.version)}"`);
+        return result.value;
       }),
     },
     {

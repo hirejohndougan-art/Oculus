@@ -790,3 +790,10 @@ export {
   writeSiteRedirect,
 } from "./site-redirects.js";
 export type { StoredSiteRedirect } from "./site-redirects.js";
+export {
+  SITE_SEARCH_TABLE_PRIVILEGES,
+  readPublicSiteSearch,
+  readSiteSearch,
+  writeSiteSearch,
+} from "./site-search-settings.js";
+export type { StoredSiteSearch } from "./site-search-settings.js";

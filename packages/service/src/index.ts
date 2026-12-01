@@ -192,3 +192,4 @@ export type { EadImportOriginal } from "./ead-import.js";
 export type { SitePublicAccessOperations } from "./site-public-access.js";
 export type { SiteMediaContent, SiteMediaOperations, SiteMediaView } from "./site-media.js";
 export type { SiteRedirectOperations, SiteRedirectPage } from "./site-redirects.js";
+export type { SiteSearchOperations, SiteSearchView } from "./site-search.js";

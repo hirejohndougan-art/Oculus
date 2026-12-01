@@ -1043,3 +1043,10 @@ export {
   validateSiteRedirect,
 } from "./site-redirects.js";
 export type { SiteRedirect } from "./site-redirects.js";
+export {
+  validateSiteSearchSettings,
+  DEFAULT_SITE_SEARCH,
+  MAX_SITE_DESCRIPTION,
+  SITE_INDEXING,
+} from "./site-search.js";
+export type { SiteIndexing, SiteSearchSettings } from "./site-search.js";
