@@ -1,5 +1,5 @@
 -- A site logo's descriptions over time (S-108, from T-079c's Stage 2
--- review; a note under D-138). Numbered 0147, reserved in docs/SPRINT.md;
+-- review; a note under D-138). Numbered 0243, reserved in docs/SPRINT.md;
 -- after 0137 (site_logos).
 --
 -- 0137 keeps only the logo's last description, who set it and when: one

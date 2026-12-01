@@ -26,7 +26,7 @@ export const SITE_LOGO_TABLE_PRIVILEGES: Readonly<Record<string, readonly string
     site_logos: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
     // Every placing, setting and removal, append-only.
     site_logo_events: Object.freeze(["INSERT"]),
-    // Each description a logo has had (S-108, 0147): written by site_logos' trigger, append-only.
+    // Each description a logo has had (S-108, 0243): written by site_logos' trigger, append-only.
     site_logo_descriptions: Object.freeze(["INSERT"]),
   });
 
@@ -250,7 +250,7 @@ export async function insertSiteLogoEvent(
       ${touchFailed}::boolean, ${version}::integer)`);
 }
 
-/** One description a site's logo has had (S-108, 0147), newest first in `listSiteLogoDescriptions`. */
+/** One description a site's logo has had (S-108, 0243), newest first in `listSiteLogoDescriptions`. */
 export interface SiteLogoDescription {
   readonly logoId: string;
   readonly version: number;

@@ -443,7 +443,11 @@ describe("a site's logo", () => {
     const second = (await upload(w.a2, WEBP, "A new image")).json<{
       logo: { id: string; version: number };
     }>().logo;
-    expect((await call("DELETE", logoUrl(w.a2), "root")).statusCode).toBe(200);
+    // Taken off with its version (T-084a2a: a removal without one is 428).
+    expect(
+      (await call("DELETE", logoUrl(w.a2), "root", { ifMatch: `"v${String(second.version)}"` }))
+        .statusCode,
+    ).toBe(200);
     const history = (await call("GET", `${logoUrl(w.a2)}/history`, "root")).json<{
       descriptions: {
         logoId: string;

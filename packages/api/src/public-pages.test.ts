@@ -219,6 +219,9 @@ describe("the stylesheet", () => {
     const colors = {
       ...DEFAULT_LOOK.colors,
       accent: "#003a70",
+      // DEFAULT_LOOK is Reading Room's since T-081c: its text on the accent
+      // is dark, so this palette names its own (T-081c's note for the merge).
+      onAccent: "#ffffff",
       link: "#003a70",
       headerBackground: "#003a70",
       headerText: "#ffffff",
