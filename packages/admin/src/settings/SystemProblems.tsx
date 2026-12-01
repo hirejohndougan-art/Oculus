@@ -1,0 +1,245 @@
+/**
+ * System settings › Problems (T-107d, D-212): what Oculus found wrong with
+ * itself — server errors, failed requests, the admin's own errors, failed
+ * checks — with where, the error's name, how often, and code locations.
+ * Nothing private is ever in them. A system manager runs the checks, marks
+ * each problem, asks Claude to diagnose it, or opens a ready-written GitHub
+ * issue for a bug in Oculus's code, which they read and send themselves.
+ */
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "../api";
+import { Button, Note } from "../components/ui";
+import { Choice } from "../records/controls";
+import records from "../records/Records.module.css";
+import { openClaude } from "../assistant/ClaudePanel";
+import { Problems as Refusals } from "./Settings";
+import styles from "./Settings.module.css";
+
+interface Problem {
+  readonly id: string;
+  readonly source: string;
+  readonly place: string;
+  readonly errorName: string | null;
+  readonly errorCode: string | null;
+  readonly frames: readonly string[];
+  readonly occurrences: number;
+  readonly firstSeen: string;
+  readonly lastSeen: string;
+  readonly state: "open" | "diagnosed" | "fixed" | "ignored";
+  readonly note: string | null;
+  readonly version: number;
+}
+
+interface Check {
+  readonly check: string;
+  readonly ok: boolean;
+  readonly detail: string;
+}
+
+const KEY = ["system-problems"] as const;
+const SOURCES: Readonly<Record<string, string>> = {
+  server: "Server",
+  request: "A request",
+  admin: "The admin in a browser",
+  job: "A background job",
+  check: "A check",
+};
+const STATES = [
+  { id: "open", label: "Open" },
+  { id: "diagnosed", label: "Diagnosed" },
+  { id: "fixed", label: "Fixed" },
+  { id: "ignored", label: "Ignored" },
+];
+
+export function SystemProblems() {
+  const [filter, setFilter] = useState("");
+  const queries = useQueryClient();
+  const list = useQuery({
+    queryKey: [...KEY, filter],
+    queryFn: () =>
+      api<{ problems: readonly Problem[] }>(
+        `/api/system/problems${filter === "" ? "" : `?state=${filter}`}`,
+      ),
+  });
+  const checks = useMutation({
+    mutationFn: () =>
+      api<{ checks: readonly Check[] }>("/api/system/problems/checks", { method: "POST" }),
+    onSuccess: () => {
+      void queries.invalidateQueries({ queryKey: KEY });
+    },
+  });
+  return (
+    <section className={records.panel} aria-labelledby="problems-title">
+      <h2 id="problems-title" className={records.sectionTitle}>
+        Problems
+      </h2>
+      <p className={records.lead}>
+        Errors and failed checks Oculus noticed in itself. They hold only where something went wrong
+        and in which part of the code, never records, people or what anyone typed.
+      </p>
+      <div className={records.actions}>
+        <Button
+          variant="secondary"
+          isDisabled={checks.isPending}
+          onPress={() => {
+            checks.mutate();
+          }}
+        >
+          Run the checks now
+        </Button>
+        <Choice
+          label="Show"
+          value={filter}
+          options={[
+            { id: "", label: "All but ignored" },
+            ...STATES,
+            { id: "all", label: "Everything" },
+          ]}
+          onChange={setFilter}
+        />
+      </div>
+      {checks.data === undefined ? null : (
+        <ul aria-label="Check results">
+          {checks.data.checks.map((c) => (
+            <li key={c.check}>
+              <Note tone={c.ok ? "green" : "amber"}>
+                <strong>{c.check}:</strong> {c.detail}
+              </Note>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Refusals error={checks.error} />
+      {list.data === undefined ? (
+        list.error === null ? (
+          <p role="status">Loading…</p>
+        ) : (
+          <Refusals error={list.error} />
+        )
+      ) : list.data.problems.length === 0 ? (
+        <Note tone="green">No problems recorded.</Note>
+      ) : (
+        <ul className={styles.fieldList}>
+          {list.data.problems.map((p) => (
+            <ProblemCard key={`${p.id}:${String(p.version)}`} problem={p} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ProblemCard(props: { readonly problem: Problem }) {
+  const { problem } = props;
+  const queries = useQueryClient();
+  const [state, setState] = useState<string>(problem.state);
+  const [note, setNote] = useState(problem.note ?? "");
+  const [open, setOpen] = useState(false);
+  const save = useMutation({
+    mutationFn: () =>
+      api(`/api/system/problems/${problem.id}`, {
+        method: "PUT",
+        body: { state, note },
+        ifMatch: problem.version,
+      }),
+    onSuccess: () => {
+      void queries.invalidateQueries({ queryKey: KEY });
+    },
+  });
+  const report = useQuery({
+    queryKey: [...KEY, "report", problem.id, problem.version],
+    queryFn: () => api<{ report: { url: string } }>(`/api/system/problems/${problem.id}`),
+    enabled: open,
+  });
+  const diagnose = useMutation({
+    mutationFn: () =>
+      api<{ conversationId: string }>(`/api/system/problems/${problem.id}/diagnose`, {
+        method: "POST",
+      }),
+    onSuccess: (turn) => {
+      openClaude(turn.conversationId);
+    },
+  });
+  const what = problem.errorName ?? problem.errorCode ?? "error";
+  return (
+    <li className={styles.fieldCard}>
+      <div className={styles.fieldHead}>
+        <span className={styles.fieldName}>
+          {problem.place} — {what}
+        </span>
+        <span className={styles.muted}>
+          {SOURCES[problem.source] ?? problem.source} · {problem.occurrences} time
+          {problem.occurrences === 1 ? "" : "s"} · last{" "}
+          {new Date(problem.lastSeen).toLocaleString()} · {problem.state}
+        </span>
+      </div>
+      <Button
+        variant="link"
+        expanded={open}
+        onPress={() => {
+          setOpen((o) => !o);
+        }}
+      >
+        {open ? "Hide details" : "Details"}
+      </Button>
+      {open ? (
+        <div>
+          <p className={records.meta}>
+            First seen {new Date(problem.firstSeen).toLocaleString()}.
+            {problem.errorCode === null ? "" : ` Code ${problem.errorCode}.`}
+          </p>
+          {problem.frames.length === 0 ? null : (
+            <ul aria-label="Code locations">
+              {problem.frames.map((f) => (
+                <li key={f}>
+                  <code>{f}</code>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className={records.grid}>
+            <Choice label="State" value={state} options={STATES} onChange={setState} />
+            <label className={records.legend}>
+              Note
+              <textarea
+                className={records.textarea}
+                value={note}
+                maxLength={8000}
+                onChange={(e) => {
+                  setNote(e.target.value);
+                }}
+              />
+            </label>
+          </div>
+          <Refusals error={save.error ?? diagnose.error} />
+          <div className={records.actions}>
+            <Button
+              variant="secondary"
+              isDisabled={save.isPending}
+              onPress={() => {
+                save.mutate();
+              }}
+            >
+              Save
+            </Button>
+            <Button
+              variant="secondary"
+              isDisabled={diagnose.isPending}
+              onPress={() => {
+                diagnose.mutate();
+              }}
+            >
+              Ask Claude to diagnose
+            </Button>
+            {report.data === undefined ? null : (
+              <a href={report.data.report.url} target="_blank" rel="noopener noreferrer">
+                Report to Oculus developers (opens GitHub; you review it before sending)
+              </a>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </li>
+  );
+}

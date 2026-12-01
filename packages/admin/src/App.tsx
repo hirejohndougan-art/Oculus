@@ -67,6 +67,8 @@ import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settin
 import { FileScanSettings } from "./settings/FileScans";
 import { PublishingSettings } from "./settings/Publishing";
 import { EadSettings } from "./settings/EadSettings";
+import { ClaudeSettings } from "./settings/ClaudeSettings";
+import { SystemProblems } from "./settings/SystemProblems";
 import { TimeZoneSettings } from "./settings/TimeZone";
 import { DublinCoreScreen } from "./settings/DublinCoreEditor";
 import { TemplateList, TemplateScreen } from "./settings/TemplateEditor";
@@ -242,6 +244,9 @@ export const ROUTES: RouteObject[] = [
               { path: "publishing", element: <PublishingSettings /> },
               // The organization's EAD settings (S-071c).
               { path: "finding-aids", element: <EadSettings /> },
+              // The Claude connection and the Problems list (T-107c, T-107d).
+              { path: "claude", element: <ClaudeSettings /> },
+              { path: "problems", element: <SystemProblems /> },
               { path: "maps", element: <MapSettings /> },
               // The organization's time zone (T-034g).
               { path: "time-zone", element: <TimeZoneSettings /> },

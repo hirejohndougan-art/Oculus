@@ -204,6 +204,16 @@ export function SettingsLayout() {
               Removed files
             </NavLink>
           </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/claude">
+              Claude
+            </NavLink>
+          </li>
+          <li>
+            <NavLink className={styles.tab} to="/settings/problems">
+              Problems
+            </NavLink>
+          </li>
         </ul>
       </nav>
       <Outlet context={context} />
