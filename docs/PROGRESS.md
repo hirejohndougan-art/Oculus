@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:05 CT — W8 (Stage 2b) — S-097c EAD import: the kept originals.
+- Result: built, not reviewed
+- What changed: branch autopilot/S-097c, last commit c6109795; base: main; migration 0149, D-142 amended. Tests run: service ead-import, api ead-import, files, site logo and deed files, db migrate, migrate-upgrade (0149 named in COVERED, with its own upgrade test), backup, typecheck, lint, Prettier. For the reviewer: the writer gains UPDATE on ead_imports (the trigger allows only the removal or the top unit's SET NULL); organizationFileBytes now adds the kept originals, so the files quota counts them, but an import isn't refused over the quota; no admin screen yet.
+- Decisions: none
+- Review: n/a (Stage 2b: the trains merge, review later)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 ## 2026-11-30 18:04 CT — W18 — S-086b2b Pending changes: restores of held records, and proposals that close themselves
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: branch autopilot/S-086b2b. Migration 0148: a `closed` state for proposed changes and a trigger on `records` that closes a waiting change when its record gets another version or is deleted; an approval names the change it is applying so its own write leaves it. The service closes a waiting change whose proposer may no longer edit the record when someone next proposes. `proposeRecordRestore` and `POST /api/records/:id/versions/:version/restore-proposals`: a restore of a held record proposed, and run as a restore when approved (`restoreVersionIn`).
