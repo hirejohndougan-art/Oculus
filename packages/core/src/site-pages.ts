@@ -77,6 +77,12 @@
  * (`unknown_global` on the page that places it). They are drafted and
  * published with the pages (D-149).
  *
+ * **A popup** (T-088g, D-177): a page may have `popup` `{ globalId, title }`:
+ * one of the site's global blocks shown over the page in a non-modal box
+ * with its title (1 to 80 characters, its accessible name), closed with a
+ * button that needs no script. The global block must be the site's, as
+ * for a placement, so one shown as a popup can't be removed either.
+ *
  * At most 50 pages a site. Plain text everywhere follows the menus' rule:
  * NFC, trimmed, no control or format characters. Nothing else is
  * accepted: unknown keys and block types are refused.
@@ -101,6 +107,7 @@ export const MAX_BLOCK_LINK_LABEL = 60;
 export const MAX_GLOBAL_BLOCKS = 50;
 export const MAX_GLOBAL_BLOCK_BLOCKS = 20;
 export const MAX_GLOBAL_BLOCK_NAME = 80;
+export const MAX_POPUP_TITLE = 80;
 
 /**
  * First segments a page's address may never use: the public pages' own
@@ -232,11 +239,19 @@ export interface GlobalBlockPlacement {
 /** A block on a page: one of the blocks, or a global block placed. */
 export type SitePageBlock = PageBlock | GlobalBlockPlacement;
 
+/** A global block shown over a page in a closable box (T-088g). */
+export interface PagePopup {
+  readonly globalId: string;
+  readonly title: string;
+}
+
 export interface SitePage {
   readonly id: string;
   readonly title: string;
   readonly address: string;
   readonly blocks: readonly SitePageBlock[];
+  /** Left out when the page has none. */
+  readonly popup?: PagePopup;
 }
 
 /** A named list of blocks, edited once and placed on many pages (T-088f1). */
@@ -716,6 +731,34 @@ function checkGlobal(
   return Object.freeze({ id, name, blocks: Object.freeze(blocks) });
 }
 
+/** A page's popup `{ globalId, title }` (T-088g). */
+function checkPopup(
+  value: unknown,
+  path: (string | number)[],
+  issues: Issue[],
+): PagePopup | undefined {
+  if (!isPlainObject(value)) {
+    issues.push(issue(path, "not_an_object", "A popup is { globalId, title }."));
+    return undefined;
+  }
+  onlyKeys(value, ["globalId", "title"], path, issues);
+  const globalId = value.globalId;
+  if (!isRecordId(globalId)) {
+    issues.push(
+      issue([...path, "globalId"], "invalid_global", "A popup shows a global block, by its ID."),
+    );
+  }
+  const title = checkPlainText(
+    value.title,
+    MAX_POPUP_TITLE,
+    [...path, "title"],
+    issues,
+    "A popup's title",
+  );
+  if (!isRecordId(globalId) || title === undefined) return undefined;
+  return Object.freeze({ globalId, title });
+}
+
 function checkPage(
   value: unknown,
   path: (string | number)[],
@@ -725,7 +768,7 @@ function checkPage(
     issues.push(issue(path, "not_an_object", "A page is { id, title, address, blocks }."));
     return undefined;
   }
-  onlyKeys(value, ["id", "title", "address", "blocks"], path, issues);
+  onlyKeys(value, ["id", "title", "address", "blocks", "popup"], path, issues);
   const id = value.id;
   if (!isRecordId(id)) {
     issues.push(issue([...path, "id"], "invalid_id", "A page's ID is a random UUID."));
@@ -752,9 +795,18 @@ function checkPage(
         : checkBlock(b, at, issues);
     if (block !== undefined) blocks.push(block);
   });
+  const popup =
+    value.popup === undefined ? undefined : checkPopup(value.popup, [...path, "popup"], issues);
   if (!isRecordId(id) || title === undefined || address === undefined) return undefined;
   if (blocks.length !== list.length) return undefined;
-  return Object.freeze({ id, title, address, blocks: Object.freeze(blocks) });
+  if (value.popup !== undefined && popup === undefined) return undefined;
+  return Object.freeze({
+    id,
+    title,
+    address,
+    blocks: Object.freeze(blocks),
+    ...(popup === undefined ? {} : { popup }),
+  });
 }
 
 /** Checks a site's pages (untrusted) and returns a frozen copy, or every problem. Never throws. */
@@ -881,6 +933,15 @@ export function validateSitePages(input: unknown): Validated<SitePages> {
     };
     pages.forEach((page, p) => {
       linksIn(page.blocks, ["pages", p, "blocks"]);
+      if (page.popup !== undefined && !globalIds.has(page.popup.globalId)) {
+        issues.push(
+          issue(
+            ["pages", p, "popup", "globalId"],
+            "unknown_global",
+            "This site has no such global block.",
+          ),
+        );
+      }
     });
     globals.forEach((global, g) => {
       linksIn(global.blocks, ["globals", g, "blocks"]);
@@ -943,6 +1004,7 @@ export function validateGlobalBlock(input: unknown): Validated<GlobalBlock> {
 export function placedGlobalIds(page: SitePage): readonly string[] {
   const ids = new Set<string>();
   for (const block of page.blocks) if (block.type === "global") ids.add(block.globalId);
+  if (page.popup !== undefined) ids.add(page.popup.globalId);
   return [...ids];
 }
 

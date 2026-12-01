@@ -1332,6 +1332,47 @@ describe("pages (T-084d2)", () => {
     expect(sent.filter((x) => x.method === "PUT").at(-1)?.body).toEqual({ pages: [ABOUT] });
   });
 
+  it("shows a global block as a page's popup, and won't remove it while shown (T-088g)", async () => {
+    const GLOBAL = "7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
+    const globals = [
+      { id: GLOBAL, name: "Holiday notice", blocks: [{ type: "text", paragraphs: ["Closed."] }] },
+    ];
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT], globals }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/pages`);
+    const user = userEvent.setup();
+    const about = await screen.findByRole("group", { name: "Page: About <i>us</i>" });
+    await user.click(within(about).getByRole("button", { name: "Edit" }));
+    const popup = screen.getByRole("group", { name: "Popup" });
+    expect(within(popup).queryByRole("textbox", { name: /Popup title/ })).toBeNull();
+    await user.click(within(popup).getByRole("button", { name: /Popup/ }));
+    await user.click(await screen.findByRole("option", { name: "Holiday notice" }));
+    await user.type(
+      within(popup).getByRole("textbox", { name: /Popup title/ }),
+      "Closed for the holidays",
+    );
+    const listed = screen.getByRole("group", { name: "Global block: Holiday notice" });
+    expect(within(listed).getByText("On About <i>us</i>")).toBeTruthy();
+    const remove = within(listed).getByRole("button", { name: "Remove Holiday notice" });
+    expect(remove.hasAttribute("disabled") || remove.getAttribute("aria-disabled") === "true").toBe(
+      true,
+    );
+    await user.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [{ ...ABOUT, popup: { globalId: GLOBAL, title: "Closed for the holidays" } }],
+      globals,
+    });
+  });
+
   it("shows the server's refusal by the field, and the menus can link to a page", async () => {
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],

@@ -176,3 +176,41 @@ describe("global blocks", () => {
     expect(validateGlobalBlock("x").ok).toBe(false);
   });
 });
+
+describe("a page's popup (T-088g)", () => {
+  it("shows one of the site's global blocks, with a title", () => {
+    const result = validateSitePages({
+      pages: [{ ...page(P1, "/visit", []), popup: { globalId: G1, title: "Closed Monday" } }],
+      globals: [hours],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const first = result.value.pages[0];
+    expect(first?.popup).toEqual({ globalId: G1, title: "Closed Monday" });
+    expect(first === undefined ? [] : placedGlobalIds(first)).toEqual([G1]);
+  });
+
+  it("refuses a global block the site doesn't have, a missing title and unknown keys", () => {
+    const with_ = (popup: unknown, globals: unknown[] = [hours]) =>
+      codes(validateSitePages({ pages: [{ ...page(P1, "/visit", []), popup }], globals }));
+    expect(with_({ globalId: G2, title: "x" })).toEqual(["pages.0.popup.globalId:unknown_global"]);
+    // So a global block shown as a popup can't be removed either.
+    expect(with_({ globalId: G1, title: "x" }, [])).toEqual([
+      "pages.0.popup.globalId:unknown_global",
+    ]);
+    expect(with_({ globalId: G1, title: "" })[0]).toMatch(/^pages\.0\.popup\.title:/);
+    expect(with_({ globalId: G1, title: "x".repeat(81) })[0]).toMatch(/^pages\.0\.popup\.title:/);
+    expect(with_({ globalId: "nope", title: "x" })).toEqual([
+      "pages.0.popup.globalId:invalid_global",
+    ]);
+    expect(with_({ globalId: G1, title: "x", html: "<b>" })).toEqual([
+      "pages.0.popup.html:unknown_key",
+    ]);
+    expect(with_("x")).toEqual(["pages.0.popup:not_an_object"]);
+  });
+
+  it("is left out when the page has none", () => {
+    const result = validateSitePages({ pages: [page(P1, "/visit", [])] });
+    expect(result.ok && "popup" in (result.value.pages[0] ?? {})).toBe(false);
+  });
+});
