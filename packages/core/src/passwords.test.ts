@@ -6,7 +6,7 @@
 // scrypt hashes are made here the way every hash before U-004 was made.
 import { scrypt } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { argon2WorkersAlive, runArgon2id } from "./argon2-pool.js";
+import { argon2WorkersAlive, endIdleArgon2Workers, runArgon2id } from "./argon2-pool.js";
 import {
   ALLOWED_ARGON2ID_SETTINGS,
   ALLOWED_SCRYPT_SETTINGS,
@@ -91,6 +91,18 @@ describe("Argon2id itself", () => {
     ).rejects.toThrow(/Argon2id failed/);
     await expect(hashPassword("still working afterwards")).resolves.toMatch(PHC);
     expect(argon2WorkersAlive()).toBeLessThanOrEqual(MAX_CONCURRENT_HASHES);
+  });
+
+  it("starts new threads at once after idle ones end, even while they are still shutting down", async () => {
+    await Promise.all(Array.from({ length: MAX_CONCURRENT_HASHES }, () => hashPassword("warm up")));
+    endIdleArgon2Workers();
+    expect(argon2WorkersAlive()).toBe(0);
+    // The ended threads' exits haven't been seen yet: a full set of new
+    // jobs must still find room.
+    const hashes = await Promise.all(
+      Array.from({ length: MAX_CONCURRENT_HASHES }, () => hashPassword("right after")),
+    );
+    for (const h of hashes) expect(h).toMatch(PHC);
   });
 
   it("runs off the event loop: timers keep firing while hashes run", async () => {

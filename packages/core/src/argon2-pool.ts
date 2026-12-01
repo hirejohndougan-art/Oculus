@@ -68,35 +68,38 @@ interface PoolWorker {
   readonly worker: Worker;
   idleTimer: NodeJS.Timeout | undefined;
   job: { resolve: (hash: Buffer) => void; reject: (error: Error) => void } | undefined;
+  gone: boolean;
 }
 
 const idle: PoolWorker[] = [];
 let live = 0;
 
-function retire(w: PoolWorker): void {
+/**
+ * Takes a thread out of the pool at once (it no longer counts against
+ * MAX_ARGON2_WORKERS, even while it is still shutting down), fails the job
+ * it held, if any, and ends it.
+ */
+function end(w: PoolWorker, error?: Error): void {
+  if (w.gone) return;
+  w.gone = true;
   const at = idle.indexOf(w);
   if (at >= 0) idle.splice(at, 1);
   if (w.idleTimer !== undefined) clearTimeout(w.idleTimer);
   live -= 1;
+  const job = w.job;
+  w.job = undefined;
+  job?.reject(error ?? new Error("The password worker was ended."));
+  void w.worker.terminate();
 }
 
 function start(): PoolWorker {
   const worker = new Worker(WORKER_SOURCE, { eval: true, workerData: { lib: libraryPath() } });
-  const w: PoolWorker = { worker, idleTimer: undefined, job: undefined };
+  const w: PoolWorker = { worker, idleTimer: undefined, job: undefined, gone: false };
   live += 1;
-  let gone = false;
-  const fail = (error: Error): void => {
-    if (gone) return;
-    gone = true;
-    retire(w);
-    const job = w.job;
-    w.job = undefined;
-    job?.reject(error);
-  };
   worker.on("message", (answer: { ok: boolean; hash?: Uint8Array; message?: string }) => {
     const job = w.job;
     w.job = undefined;
-    if (job === undefined) return;
+    if (job === undefined || w.gone) return;
     park(w);
     if (answer.ok && answer.hash instanceof Uint8Array) {
       job.resolve(Buffer.from(answer.hash.buffer, answer.hash.byteOffset, answer.hash.byteLength));
@@ -104,9 +107,11 @@ function start(): PoolWorker {
       job.reject(new Error(`Argon2id failed: ${answer.message ?? "no answer"}`));
     }
   });
-  worker.on("error", fail);
+  worker.on("error", (error: unknown) => {
+    end(w, error instanceof Error ? error : new Error(String(error)));
+  });
   worker.on("exit", (code) => {
-    fail(new Error(`The password worker stopped (${String(code)}).`));
+    end(w, new Error(`The password worker stopped (${String(code)}).`));
   });
   return w;
 }
@@ -116,12 +121,14 @@ function park(w: PoolWorker): void {
   w.worker.unref();
   idle.push(w);
   w.idleTimer = setTimeout(() => {
-    const at = idle.indexOf(w);
-    if (at < 0) return;
-    idle.splice(at, 1);
-    void w.worker.terminate();
+    end(w);
   }, IDLE_MS);
   w.idleTimer.unref();
+}
+
+/** Ends every idle thread now, as the idle timer would (tests only). */
+export function endIdleArgon2Workers(): void {
+  for (const w of [...idle]) end(w);
 }
 
 /**

@@ -4,7 +4,7 @@
  * test file makes its own fresh databases on that server and drops them
  * afterwards. With no server, database tests fail; they are never skipped.
  */
-import { randomBytes } from "node:crypto";
+import { randomBytes, scrypt } from "node:crypto";
 import {
   createDatabase,
   dropDatabase,
@@ -12,6 +12,7 @@ import {
   type Database,
   type Queryable,
 } from "./client.js";
+import { setUpFirstInstall } from "./first-setup.js";
 import { saveRecordIdentifiers } from "./identifiers.js";
 import { sql, type Sql } from "./sql.js";
 
@@ -119,4 +120,54 @@ export async function saveIdentifiersDirectly(
     WHERE organization_id = ${organizationId}::uuid AND id = ${recordId}::uuid`);
   await storeDirectVersion(q, organizationId, recordId);
   return saved;
+}
+
+/** A scrypt hash as every release before U-004 made one (ln=14, r=8, p=5; D-052). */
+export function scryptHashAsBefore(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  return new Promise((resolve, reject) => {
+    scrypt(
+      Buffer.from(password.normalize("NFC"), "utf8"),
+      salt,
+      32,
+      { N: 2 ** 14, r: 8, p: 5, maxmem: 64 * 1024 * 1024 },
+      (error, key) => {
+        if (error) reject(error);
+        else {
+          const b64 = (b: Buffer) => b.toString("base64").replace(/=+$/, "");
+          resolve(`$scrypt$ln=14,r=8,p=5$${b64(salt)}$${b64(key)}`);
+        }
+      },
+    );
+  });
+}
+
+/**
+ * `setUpFirstInstall` on a database migrated with an older release's files.
+ * Before 0252 (U-004) the database stores only scrypt hashes, as that
+ * release wrote them; today's code writes Argon2id. So on such a database
+ * the first admin's hash is stored as that release would have stored it
+ * (the CHECK set aside for the setup, then put back exactly as 0009 made
+ * it), and the password still signs in after an update.
+ */
+export async function setUpFirstInstallAsBefore(
+  db: Database,
+  input: { password: string } & Record<string, unknown>,
+): ReturnType<typeof setUpFirstInstall> {
+  const probe = "$argon2id$v=19$m=19456,t=2,p=1$" + "A".repeat(22) + "$" + "A".repeat(43);
+  const [row] = await db.rows<{ ok: boolean }>(sql`SELECT public.password_hash_ok(${probe}) AS ok`);
+  if (row?.ok === true) return setUpFirstInstall(db, input);
+  await db.execute(sql`ALTER TABLE public.users DROP CONSTRAINT users_password_hash_check`);
+  try {
+    const result = await setUpFirstInstall(db, input);
+    if (result.ok) {
+      await db.execute(sql`
+        UPDATE public.users SET password_hash = ${await scryptHashAsBefore(input.password)}
+        WHERE id = ${result.value.userId}::uuid`);
+    }
+    return result;
+  } finally {
+    await db.execute(sql`ALTER TABLE public.users ADD CONSTRAINT users_password_hash_check
+      CHECK (public.password_hash_ok(password_hash))`);
+  }
 }

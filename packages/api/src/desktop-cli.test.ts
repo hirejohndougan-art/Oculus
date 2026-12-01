@@ -20,14 +20,18 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { request } from "node:http";
 import { privateTempFolder } from "./desktop-folder.fixtures.js";
 import type { UserId } from "@oculus/core";
-import { migrate, openDatabase, setUpFirstInstall, sql } from "@oculus/db";
+import { migrate, openDatabase, sql } from "@oculus/db";
 import {
   FAKE_TEST_SECRET_KEY,
   FAKE_TEST_SECRET_KEY_2,
   giveTestFactor,
   testKeyring,
 } from "../../db/src/second-factor.fixtures.js";
-import { freshDatabase, type TestDatabase } from "../../db/src/test-database.fixtures.js";
+import {
+  freshDatabase,
+  setUpFirstInstallAsBefore,
+  type TestDatabase,
+} from "../../db/src/test-database.fixtures.js";
 import { runDesktop, type DesktopOptions, type WindowProcess } from "./desktop-cli.js";
 
 const PASSWORD = "Invented-db-pw-4417";
@@ -43,7 +47,8 @@ async function setUpDatabase(dir?: string): Promise<{ database: TestDatabase; us
   await migrate({ connectionString: database.url, ...(dir === undefined ? {} : { dir }) });
   const db = openDatabase(database.url, { max: 1 });
   try {
-    const result = await setUpFirstInstall(db, {
+    // An older release's files store the hash that release made (U-004).
+    const result = await setUpFirstInstallAsBefore(db, {
       email: "root@example.org",
       displayName: "Invented Root",
       password: "Invented river bend lantern 2026",
