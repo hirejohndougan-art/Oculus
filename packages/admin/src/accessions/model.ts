@@ -124,6 +124,18 @@ export interface AccessionFileEntry {
     | "failed"
     | "not_scanned";
   readonly scanQueued?: boolean;
+  readonly scanStalled?: boolean;
+}
+
+/** What an item's "Deed of gift" panel reads (T-066a, T-066c). */
+export interface DeedOfGiftReply {
+  readonly accession: {
+    readonly id: string;
+    readonly deedStatus: string | null;
+    /** While the deed is signed: the day it was signed, if given. */
+    readonly signing?: { readonly signedOn: string | null } | null;
+    readonly files: readonly AccessionFileEntry[];
+  } | null;
 }
 
 /** One change of the deed (T-066c). */

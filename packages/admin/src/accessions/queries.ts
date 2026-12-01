@@ -15,6 +15,7 @@ import type {
   AccessionView,
   ContactView,
   DeedEvent,
+  DeedOfGiftReply,
   DonorContact,
   DonorList,
   SavedAccession,
@@ -24,6 +25,7 @@ export const ACCESSIONS_KEY = ["accessions"] as const;
 export const accessionKey = (id: string) => ["accession", id] as const;
 export const accessionFilesKey = (id: string) => ["accession", id, "files"] as const;
 export const deedHistoryKey = (id: string) => ["accession", id, "deed-history"] as const;
+export const deedOfGiftKey = (recordId: string) => ["record", recordId, "deed-of-gift"] as const;
 export const DONORS_KEY = ["donors"] as const;
 export const contactKey = (agentId: string) => ["donor-contact", agentId] as const;
 
@@ -117,10 +119,21 @@ export function accessionFileUrl(id: string, fileId: string, what: "content" | "
   return `${accessionFilesPath(id)}/${enc(fileId)}/${what}`;
 }
 
+/** `background`: a timed re-read while scans run, not the person's own doing (D-098). */
 export function listAccessionFiles(
   id: string,
+  options: { readonly background?: boolean } = {},
 ): Promise<{ files: AccessionFileEntry[]; maxFileBytes: number | null }> {
-  return api(accessionFilesPath(id));
+  return api(accessionFilesPath(id), options.background === true ? { background: true } : {});
+}
+
+/**
+ * The item's "Deed of gift" panel (T-066a's route): the accession that
+ * produced the record, read with the working site as the record is. 403
+ * for people without donor permissions.
+ */
+export function readDeedOfGift(recordId: string, siteId: string): Promise<DeedOfGiftReply> {
+  return api<DeedOfGiftReply>(`/api/records/${enc(recordId)}/deed-of-gift`, { site: siteId });
 }
 
 export function removeAccessionFile(id: string, fileId: string): Promise<unknown> {

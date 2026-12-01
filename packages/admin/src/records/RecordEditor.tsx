@@ -37,6 +37,7 @@ import { EadPanel } from "./EadPanel";
 import { FilesPanel } from "./FilesPanel";
 import { HistoryPanel } from "./HistoryPanel";
 import { SharingPanel } from "../shares/SharingPanel";
+import { DeedOfGiftPanel } from "../accessions/DeedScans";
 import {
   AGENT_TYPES,
   KIND_LABELS,
@@ -986,6 +987,15 @@ function Editor(props: EditorProps) {
         ) : null}
 
         {reply?.record.kind === "archival_unit" ? <EadPanel recordId={reply.record.id} /> : null}
+
+        {/* The deed of gift of the accession that produced it (T-066b): only for people who work with donors. */}
+        {reply !== undefined ? (
+          <DeedOfGiftPanel
+            key={`deed-${reply.record.id}`}
+            recordId={reply.record.id}
+            siteId={siteId}
+          />
+        ) : null}
 
         {reply !== undefined && can.history ? (
           <HistoryPanel
