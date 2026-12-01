@@ -6,6 +6,7 @@
  * remove) and the history of its status (T-066c).
  * The status itself is changed on the accession's form.
  */
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { ApiError, problemText } from "../api";
@@ -15,13 +16,21 @@ import { whenText } from "../records/model";
 import styles from "../records/Records.module.css";
 import { DONOR_ONLY, DeedPill, useAccessionRows } from "./AccessionList";
 import { AccessionScans } from "./DeedScans";
-import { DEED_LABELS, dayText, deedHolds } from "./model";
+import { HeldBack } from "./HeldBack";
+import { MarkDeed } from "./MarkDeed";
+import { DEED_LABELS, dayText, deedHolds, type AccessionLink } from "./model";
 import { deedHistoryKey, readDeedHistory, useAccession } from "./queries";
 
 export function Deeds() {
   const { pages, rows, failed, more } = useAccessionRows();
   const waiting = rows.filter((r) => deedHolds(r.accession.deedStatus));
   const sorted = [...waiting, ...rows.filter((r) => !deedHolds(r.accession.deedStatus))];
+  // After a mark that holds published records back (S-076): the offer to withdraw them.
+  const [held, setHeld] = useState<{
+    key: number;
+    ids: readonly string[];
+    links: readonly AccessionLink[];
+  }>();
   return (
     <>
       <div className={styles.header}>
@@ -34,6 +43,9 @@ export function Deeds() {
         </div>
         <TextLink href="/accessions/new">Log an accession</TextLink>
       </div>
+      {held === undefined ? null : (
+        <HeldBack key={held.key} recordIds={held.ids} links={held.links} />
+      )}
       {pages.data === undefined ? (
         (failed ?? <p role="status">Loading…</p>)
       ) : (
@@ -59,23 +71,43 @@ export function Deeds() {
                     <th scope="col">Donor</th>
                     <th scope="col">Deed status</th>
                     <th scope="col">Signed on</th>
+                    <th scope="col">Mark</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {sorted.map(({ accession }) => (
-                    <tr key={accession.id}>
-                      <td>
-                        <TextLink href={`/accessions/${accession.id}/deed`}>
-                          {accession.number.value}
-                        </TextLink>
-                      </td>
-                      <td>{accession.sourceAgent.label}</td>
-                      <td>
-                        <DeedPill status={accession.deedStatus} />
-                      </td>
-                      <td>{dayText(accession.deedSignedOn)}</td>
-                    </tr>
-                  ))}
+                  {sorted.map((view) => {
+                    const { accession } = view;
+                    return (
+                      <tr key={`${accession.id}:${String(view.version)}`}>
+                        <td>
+                          <TextLink href={`/accessions/${accession.id}/deed`}>
+                            {accession.number.value}
+                          </TextLink>
+                        </td>
+                        <td>{accession.sourceAgent.label}</td>
+                        <td>
+                          <DeedPill status={accession.deedStatus} />
+                        </td>
+                        <td>{dayText(accession.deedSignedOn)}</td>
+                        <td>
+                          <MarkDeed
+                            view={view}
+                            onSaved={(saved) => {
+                              setHeld((now) =>
+                                saved.nowHeld.length > 0
+                                  ? {
+                                      key: (now?.key ?? 0) + 1,
+                                      ids: saved.nowHeld,
+                                      links: saved.accession.records,
+                                    }
+                                  : undefined,
+                              );
+                            }}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

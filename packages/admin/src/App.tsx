@@ -42,7 +42,10 @@ import {
 import { AccessionList } from "./accessions/AccessionList";
 import { AccessionScreen } from "./accessions/AccessionForm";
 import { DeedScreen, Deeds } from "./accessions/Deeds";
+import { DonorLinks } from "./accessions/DonorLinks";
 import { DonorScreen, Donors } from "./accessions/Donors";
+import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
+import { SignedForm, SignedForms } from "./accessions/SignedForms";
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";
@@ -183,6 +186,12 @@ export const ROUTES: RouteObject[] = [
           { path: "deeds", element: <Deeds /> },
           { path: "donors", element: <Donors /> },
           { path: "donors/:agentId", element: <DonorScreen /> },
+          // Donor links (T-067d2) and signed forms (T-067f3), moved here from Intake (S-076).
+          { path: "donor-links", element: <DonorLinks /> },
+          { path: "signed-forms", element: <SignedForms /> },
+          { path: "signed-forms/:submissionId", element: <SignedForm /> },
+          // The older Intake addresses lead to the kept screens (S-076, D-198).
+          ...intakeRedirectRoutes,
           // People, roles and the audit trail (T-048).
           { path: "people", element: <PeopleList /> },
           { path: "people/invite", element: <Invite /> },

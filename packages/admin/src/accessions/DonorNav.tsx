@@ -1,6 +1,6 @@
 /**
- * The sidebar's Donor relations links (T-073b): Accessions, Deeds and
- * Donors, shown only when the server lists the accessions for this person
+ * The sidebar's Donor relations links (T-073b): Accessions, Deeds,
+ * Donors, Donor links and Signed forms (S-076), shown only when the server lists the accessions for this person
  * (it answers 403 to anyone without Donor relations): the screens ask, the
  * server decides. The list's first page is the screens' own, so it is
  * asked for once.
@@ -29,6 +29,16 @@ export function DonorNav() {
         <li>
           <NavLink className={styles.navLink} to="/donors">
             Donors
+          </NavLink>
+        </li>
+        <li>
+          <NavLink className={styles.navLink} to="/donor-links">
+            Donor links
+          </NavLink>
+        </li>
+        <li>
+          <NavLink className={styles.navLink} to="/signed-forms">
+            Signed forms
           </NavLink>
         </li>
       </ul>
