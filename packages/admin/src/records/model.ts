@@ -187,6 +187,8 @@ export interface QueueEntry {
 export interface SiteAbilities {
   readonly createKinds: readonly string[];
   readonly review: boolean;
+  /** Whether the person may change this site's look (T-084a2b2); absent from an older server. */
+  readonly design?: boolean;
 }
 
 export interface Issue {

@@ -169,6 +169,13 @@ export interface SiteThemeView {
   readonly unreadableAdjustments?: boolean;
 }
 
+/** The site's stored theme is missing or can't be read: choose another theme and save (T-084a2b2). */
+export interface SiteThemeUnreadable {
+  readonly unreadableTheme: true;
+  readonly themeKey: string;
+  readonly version: number;
+}
+
 export interface SiteLogo {
   readonly id: string;
   readonly size: number;

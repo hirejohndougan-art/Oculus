@@ -77,7 +77,7 @@ const DESIGN = `/sites/${SITE_1}/design`;
 function server(routes: Record<string, Reply | ((s: Sent) => Reply)>) {
   return fakeServer({
     "GET /api/me": [200, me([A1])],
-    "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+    "GET /api/working-site": [200, { createKinds: ["object"], review: false, design: true }],
     "GET /api/themes": [200, { themes: THEMES }],
     [`GET /api/sites/${SITE_1}/logo`]: [404, { error: "not_found" }],
     [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
@@ -92,7 +92,10 @@ describe("who sees Design", () => {
     const nav = await screen.findByRole("navigation", { name: "Oculus" });
     expect(await within(nav).findByRole("link", { name: "Design" })).toBeTruthy();
     cleanup();
-    server({ [`GET /api/sites/${SITE_1}/theme`]: [404, { error: "not_found" }] });
+    server({
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false, design: false }],
+      [`GET /api/sites/${SITE_1}/theme`]: [404, { error: "not_found" }],
+    });
     renderAt(DESIGN + "/themes");
     expect(
       await screen.findByText(
@@ -102,6 +105,34 @@ describe("who sees Design", () => {
     expect(screen.queryByRole("navigation", { name: "Design" })).toBeNull();
     const sidebar = screen.getByRole("navigation", { name: "Oculus" });
     expect(within(sidebar).queryByRole("link", { name: "Design" })).toBeNull();
+  });
+
+  it("decides the sidebar's link from what the person may do, not from the theme loading (T-084a2b2)", async () => {
+    // A manager whose theme settings fail to load still has the link.
+    server({ [`GET /api/sites/${SITE_1}/theme`]: [500, { error: "internal_error" }] });
+    renderAt(`/sites/${SITE_1}`);
+    let nav = await screen.findByRole("navigation", { name: "Oculus" });
+    expect(await within(nav).findByRole("link", { name: "Design" })).toBeTruthy();
+    cleanup();
+    // Someone without the right has no link, even though the theme would load.
+    server({
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false, design: false }],
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+    });
+    renderAt(`/sites/${SITE_1}`);
+    nav = await screen.findByRole("navigation", { name: "Oculus" });
+    await screen.findByRole("heading", { level: 1 });
+    expect(within(nav).queryByRole("link", { name: "Design" })).toBeNull();
+    cleanup();
+    // An older server that doesn't say: no link.
+    server({
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+    });
+    renderAt(`/sites/${SITE_1}`);
+    nav = await screen.findByRole("navigation", { name: "Oculus" });
+    await screen.findByRole("heading", { level: 1 });
+    expect(within(nav).queryByRole("link", { name: "Design" })).toBeNull();
   });
 
   it("has its tabs", async () => {
@@ -195,6 +226,32 @@ describe("themes", () => {
       adjustments: { colors: { accent: "#e0b341" } },
     });
     expect(put?.headers["if-match"]).toBe('"v2"');
+  });
+});
+
+describe("a site whose chosen theme can't be read (T-084a2b2)", () => {
+  it("shows the page with a way out: say so on the Themes tab and choose another theme", async () => {
+    let draft: unknown = null;
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [
+        200,
+        { settings: { unreadableTheme: true, themeKey: "gone-theme", version: 4 } },
+      ],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: draft } }],
+      [`PUT /api/sites/${SITE_1}/design/theme`]: () => {
+        draft = DRAFT({});
+        return [200, { theme: draft }];
+      },
+    });
+    renderAt(`${DESIGN}/themes`);
+    expect(await screen.findByText(/gone-theme/)).toBeTruthy();
+    expect(screen.getByText(/is missing or can't be read now/)).toBeTruthy();
+    // The tabs are there, and the other tabs don't fail.
+    expect(screen.getByRole("navigation", { name: "Design" })).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: "Use Plain Access" }));
+    expect(await screen.findByText("The site now uses Plain Access.")).toBeTruthy();
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.body).toEqual({ themeKey: "plain-access", adjustments: {} });
   });
 });
 
