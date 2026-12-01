@@ -26,6 +26,7 @@ import { FIELD_KINDS, KIND_LABELS, RECORD_KINDS } from "../records/model";
 import records from "../records/Records.module.css";
 import type { SettingsContext } from "./Settings";
 import { useReauthenticated } from "../people/Reauth";
+import { RecordLinks } from "./RecordLinks";
 import { Problems, RowButton } from "./Settings";
 import {
   KIND_NAMES,
@@ -283,6 +284,12 @@ function TemplateForm(props: {
               messages: next.confirm.length > 0 ? next.messages : sent.messages,
               publishedRecords:
                 next.publishedRecords > 0 ? next.publishedRecords : sent.publishedRecords,
+              ...((next.publishedRecords > 0 ? next.publishedIds : sent.publishedIds) === undefined
+                ? {}
+                : {
+                    publishedIds:
+                      (next.publishedRecords > 0 ? next.publishedIds : sent.publishedIds) ?? [],
+                  }),
             },
       );
     },
@@ -540,6 +547,7 @@ function TemplateForm(props: {
                 <li>
                   This change shows values at once on {asked.publishedRecords} published{" "}
                   {asked.publishedRecords === 1 ? "record" : "records"}.
+                  <RecordLinks ids={asked.publishedIds ?? []} label="Show these records" />
                 </li>
               ) : null}
             </ul>

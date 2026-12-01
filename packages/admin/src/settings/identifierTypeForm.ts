@@ -131,6 +131,8 @@ export interface TypeConfirmation {
   readonly messages: readonly string[];
   /** Published records the change shows numbers on at once (D-076), or 0. */
   readonly publishedRecords: number;
+  /** Those records' IDs, as the server lists them, for links (S-103c). */
+  readonly publishedIds?: readonly string[];
   /**
    * Published records a new format takes off the public sites (S-033): the
    * server wants exactly these IDs back (`confirmDropped`).
@@ -142,6 +144,7 @@ export function typeConfirmationOf(issues: readonly Issue[]): TypeConfirmation {
   const confirm: { code: string; key: string }[] = [];
   const messages: string[] = [];
   const dropped: string[] = [];
+  const publishedIds: string[] = [];
   let published = 0;
   let publishes = false;
   for (const i of issues) {
@@ -155,6 +158,8 @@ export function typeConfirmationOf(issues: readonly Issue[]): TypeConfirmation {
       publishes = true;
     } else if (i.code === "published_record_affected") {
       published += 1;
+      const id = i.path[1];
+      if (i.path[0] === "publishedRecords" && typeof id === "string") publishedIds.push(id);
     } else if (i.code === "published_record_dropped" && i.path[0] === "droppedFromPublic") {
       const id = i.path[1];
       if (typeof id === "string" && !dropped.includes(id)) dropped.push(id);
@@ -164,6 +169,7 @@ export function typeConfirmationOf(issues: readonly Issue[]): TypeConfirmation {
     confirm,
     messages,
     publishedRecords: publishes ? Math.max(published, 1) : 0,
+    ...(publishes && publishedIds.length > 0 ? { publishedIds } : {}),
     dropped,
   };
 }
@@ -182,6 +188,11 @@ export function mergedConfirmation(
     confirm: next.confirm.length > 0 ? next.confirm : sent.confirm,
     messages: next.confirm.length > 0 ? next.messages : sent.messages,
     publishedRecords: next.publishedRecords > 0 ? next.publishedRecords : sent.publishedRecords,
+    ...((next.publishedRecords > 0 ? next.publishedIds : sent.publishedIds) === undefined
+      ? {}
+      : {
+          publishedIds: (next.publishedRecords > 0 ? next.publishedIds : sent.publishedIds) ?? [],
+        }),
     dropped: next.dropped.length > 0 ? next.dropped : sent.dropped,
   };
 }

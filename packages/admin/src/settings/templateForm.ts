@@ -246,6 +246,8 @@ export interface Confirmation {
   readonly messages: readonly string[];
   /** Published records the change shows values on at once (D-076), or 0. */
   readonly publishedRecords: number;
+  /** Those records' IDs, when the server lists them (not when it only counts), for links (S-103c). */
+  readonly publishedIds?: readonly string[];
   /**
    * Too many to list: the server counted them, and the save is confirmed
    * by sending that number back (`confirmPublishedCount`, S-039).
@@ -256,6 +258,7 @@ export interface Confirmation {
 export function confirmationOf(issues: readonly Issue[]): Confirmation {
   const confirm: { code: string; key: string }[] = [];
   const messages: string[] = [];
+  const publishedIds: string[] = [];
   let published = 0;
   let publishes = false;
   let counted: number | undefined;
@@ -270,6 +273,8 @@ export function confirmationOf(issues: readonly Issue[]): Confirmation {
       publishes = true;
     } else if (i.code === "published_record_affected") {
       published += 1;
+      const id = i.path[1];
+      if (i.path[0] === "publishedRecords" && typeof id === "string") publishedIds.push(id);
     } else if (i.code === "published_records_counted") {
       const n = i.path[1];
       if (typeof n === "number" && Number.isInteger(n) && n > 0) counted = n;
@@ -282,5 +287,6 @@ export function confirmationOf(issues: readonly Issue[]): Confirmation {
     confirm,
     messages,
     publishedRecords: publishes ? Math.max(published, 1) : 0,
+    ...(publishes && publishedIds.length > 0 ? { publishedIds } : {}),
   };
 }
