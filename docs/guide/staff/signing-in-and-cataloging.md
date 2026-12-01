@@ -35,6 +35,8 @@ If the code is refused, wait for the app to show the next one and type that. Cod
 
 **No phone with you, or no email arriving?** Choose **Use a recovery code instead** and type one of the codes you saved. Each works once, so cross it off.
 
+**Moving from emailed codes to an app.** If you use emailed codes and your organization allows authenticator apps, choose **Use an authenticator app** in your account menu (your initials, top right). Oculus may ask for your password and an emailed code again, then shows a QR code: scan it with the app, type the code the app shows, and save the 10 new recovery codes (your old ones stop working). From then on you sign in with the app; emailed codes no longer work for you, and you are signed out on other computers. If your organization stops allowing emailed codes, Oculus says your next emailed code is the last one and takes you to this set-up right after it.
+
 **Lost your phone, or your recovery codes?** Ask your administrator to reset your two-step sign-in. They send an email with a one-time set-up code, and you set it up again as above.
 
 **Forgot your password?** On the sign-in screen choose **Forgot your password?**, type the email address you sign in with, and choose **Send the link**. If the address belongs to an account, a link arrives by email. It works once, for 30 minutes. You still need your two-step code afterwards. If nothing arrives, ask your administrator.

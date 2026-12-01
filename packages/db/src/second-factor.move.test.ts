@@ -508,27 +508,31 @@ describe("moving from emailed codes to an authenticator", () => {
     }
   });
 
-  it("is undone by a system manager's reset while it waits", async () => {
+  it("is undone by a system manager's reset while it waits, even one on emailed codes", async () => {
     await ready();
     const org = await organization();
     const person = await emailPerson(org);
     const here = await signInByEmail(person);
     ok2(await startAuthenticatorMove(db, keys, here.token));
-    // The system manager, with an authenticator of their own.
-    const managerFactor = await giveTestFactor(db, keys, admin);
+    // The system manager, on emailed codes: the person mid-move is still on
+    // email, so their emailed code may reset them (D-215's guard is about
+    // an authenticator in use).
+    const managerMail = mailbox();
     const mp = await pending(admin, org);
-    const manager = await completeSecondStep(db, keys, mp.token, {
+    ok2(await startEmailEnrolment(db, mp.token, managerMail.deliver));
+    const manager = await confirmEnrolment(db, keys, mp.token, {
+      code: managerMail.last(),
       source: source(),
-      recoveryCode: managerFactor.codes[0] ?? "",
     });
     if (!manager.ok) throw new Error(JSON.stringify(manager));
+    ok2(await sendSecondStepCode(db, manager.token, "admin_reset", managerMail.deliver));
     const box: EnrolmentMessage[] = [];
     const reset = await resetSecondFactor(
       db,
       keys,
       manager.token,
       person.userId,
-      { source: source(), recoveryCode: managerFactor.codes[1] ?? "" },
+      { source: source(), code: managerMail.last() },
       (m) => {
         box.push(m);
         return Promise.resolve();

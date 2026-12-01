@@ -346,10 +346,12 @@ BEGIN
       USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_step_passes_factor';
   END IF;
   -- T-104a's review: a system manager's emailed code never resets someone
-  -- with an authenticator (0264).
+  -- with an authenticator (0264). A move's authenticator not yet confirmed
+  -- isn't one in use (T-104d): the person is still on email.
   IF NEW.purpose = 'admin_reset' AND NEW.method = 'email' AND EXISTS (
       SELECT 1 FROM public.second_factors t
-      WHERE t.user_id = NEW.target_user_id AND t.kind = 'totp' AND t.state <> 'revoked') THEN
+      WHERE t.user_id = NEW.target_user_id AND t.kind = 'totp' AND t.state <> 'revoked'
+        AND NOT (t.state = 'pending' AND t.replaces IS NOT NULL)) THEN
     RAISE EXCEPTION 'Resetting someone''s authenticator needs a system manager''s authenticator or recovery code.'
       USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'second_step_passes_target';
   END IF;

@@ -176,9 +176,9 @@ describe("moving to an authenticator over HTTP", () => {
     const second = fullOf(await send("POST", "/api/sign-in/code", { code: lastCode() }, waiting));
 
     // CSRF and a session first.
-    expect((await send("POST", "/api/two-step/move", {}, { cookie: full.cookie })).statusCode).toBe(
-      403,
-    );
+    expect(
+      (await send("POST", "/api/two-step/move", {}, { cookie: full.cookie ?? "" })).statusCode,
+    ).toBe(403);
     expect((await send("POST", "/api/two-step/move", {}, {})).statusCode).toBe(401);
     expect((await send("POST", "/api/two-step/move", { extra: "x" }, full)).statusCode).toBe(400);
 

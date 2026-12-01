@@ -2461,7 +2461,9 @@ export async function resetSecondFactor(
       if (factor.kind === "email" && code.kind === "totp") {
         const theirs = await db.rows(sql`
           SELECT 1 FROM public.second_factors
-          WHERE user_id = ${targetUserId}::uuid AND kind = 'totp' AND state <> 'revoked'`);
+          WHERE user_id = ${targetUserId}::uuid AND kind = 'totp' AND state <> 'revoked'
+            -- T-104d: a move's authenticator not yet confirmed isn't in use.
+            AND NOT (state = 'pending' AND replaces IS NOT NULL)`);
         if (theirs.length > 0) {
           return refused(
             "not_permitted",

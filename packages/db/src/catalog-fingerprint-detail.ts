@@ -620,7 +620,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_next_order: "8c345d2d48455fea",
     second_step_pass_here: "fac7d5dc948a10df",
     second_step_passes_append_only: "b4f648a83897e440",
-    second_step_passes_check_new: "dd9c88338433425a",
+    second_step_passes_check_new: "faad4860e3627a56",
     second_step_recovery_codes_check_change: "8b1c1dc6217545cc",
     second_step_recovery_codes_check_new: "b185ae58abd580dd",
     second_step_recovery_codes_supersede: "a29b88bf77afe011",
