@@ -52,12 +52,15 @@ describe("a site's header and footer", () => {
     expect(
       codes({
         header: { blocks: [{ type: "search" }, { type: "recent", count: 3 }] },
-        footer: { blocks: [{ type: "featured", recordId: RECORD, description: "x" }] },
+        footer: {
+          blocks: [{ type: "featured", recordId: RECORD, description: "x" }, { type: "decades" }],
+        },
       }),
     ).toEqual([
       "header.blocks.0.type:not_here",
       "header.blocks.1.type:not_here",
       "footer.blocks.0.type:not_here",
+      "footer.blocks.1.type:not_here",
     ]);
     expect(codes({ footer: { blocks: [{ type: "html", html: "<b>" }] } })).toEqual([
       "footer.blocks.0.type:unknown_block",

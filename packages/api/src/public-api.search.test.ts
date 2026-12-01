@@ -17,6 +17,7 @@ import {
   type Database,
   facetsOfSearch,
   facetsOfSite,
+  decadesOfSite,
   publicSearchDocument,
   publicTermCountsForStaff,
   searchShownOnSite,
@@ -286,6 +287,10 @@ describe("the search page (T-080d2)", () => {
     expect(site.subjects).toEqual([{ value: "Lanterns & <lamps>", count: 1 }]);
     expect(site.decades).toEqual([{ value: "1950", count: 1 }]);
     expect(site.types.map((t) => t.value)).toContain("http://purl.org/dc/dcmitype/PhysicalObject");
+    // The decade bar's counts (T-086a): every decade, earliest first.
+    expect(await decadesOfSite(w.db, w.a, w.a1)).toEqual([{ value: "1950", count: 1 }]);
+    expect(await decadesOfSite(w.db, w.a, w.a2)).toEqual([]);
+    await expect(decadesOfSite(w.db, w.a, "not-a-site")).rejects.toThrow(TypeError);
     // Another site's are its own (none here).
     expect(await facetsOfSite(w.db, w.a, w.a2)).toEqual({ types: [], subjects: [], decades: [] });
     await expect(facetsOfSite(w.db, w.a, "not-a-site")).rejects.toThrow(TypeError);

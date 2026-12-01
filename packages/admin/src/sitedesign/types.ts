@@ -256,7 +256,18 @@ export type PageBlock =
   | CollectionBlock;
 
 /** The collection blocks' kinds (T-085). */
-export type CollectionBlockType = "search" | "facets" | "items" | "tree" | "featured" | "recent";
+export type CollectionBlockType =
+  | "search"
+  | "facets"
+  | "items"
+  | "tree"
+  | "featured"
+  | "recent"
+  // The theme blocks (T-086a).
+  | "decades"
+  | "filmstrip"
+  | "departures"
+  | "postcard";
 
 /** A collection block (T-085, core's site-pages.ts): settings only; drawn by the public pages. */
 export type CollectionBlock =

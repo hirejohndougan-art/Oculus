@@ -106,6 +106,10 @@ export const BLOCK_NAMES: Readonly<Record<BlockType, string>> = {
   tree: "Finding-aid tree",
   featured: "Featured item",
   recent: "Recent additions",
+  decades: "Decade bar",
+  filmstrip: "Film strip",
+  departures: "Departure board",
+  postcard: "Postcard",
 };
 
 export function sitePagesKey(siteId: string) {

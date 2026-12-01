@@ -102,6 +102,8 @@ export type { OaiCandidate, OaiListOptions, OaiReadOptions, ShownRecord } from "
 export {
   facetsOfSearch,
   facetsOfSite,
+  decadesOfSite,
+  MAX_DECADES_SHOWN,
   isDecade,
   isFacetValue,
   publicSearchDocument,
