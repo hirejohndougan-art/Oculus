@@ -331,6 +331,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0253, D-207 to D-209, T-106a to T-106c, S-143, Q-26 | O6 | T-106: updates from GitHub (D-207 the source, check and notice; D-208 automatic updates and 0253 their change-log kinds; D-209 the admin and desktop, released if unused; S-143 T-106's follow-ups; Q-26 a question for John about update keys) |
 | migrations 0260 to 0262, D-210 to D-212, T-107a to T-107f, S-142, S-145 to S-147 | CL1 | T-107: the Claude connection (0260 levels and settings, 0261 conversations, 0262 problems; S-142 reseal the Claude key, S-145 job failures as problems, S-146 more site tools) |
 | migration 0263 | MT1 | T-106b's 0253 as merged: main had reached 0262 (T-107) before it, so it moves above (step 2's rule) |
+| D-213, S-151 | O5 | T-102: offering the approved legal-page wording (D-213 updates D-170; S-151 only if a question for John comes up, released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
