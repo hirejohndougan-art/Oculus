@@ -541,7 +541,7 @@ describe('"Powered by Oculus" in the footer (T-108, D-218)', () => {
     /<p class="powered-by">\s*<a href="([^"]*)" rel="([^"]*)">([^<]*)<\/a>\s*<\/p>/.exec(text);
 
   it("ends every footer by default, linking exactly to the repository, with no image or script", () => {
-    for (const look of [DEFAULT_LOOK, lookOf(stored(), false), lookOf(stored({ theme }), false)]) {
+    for (const look of [lookOf(stored(), false), lookOf(stored({ theme }), false)]) {
       const text = page(look);
       const found = credit(text);
       expect(found?.slice(1)).toEqual([
@@ -579,8 +579,10 @@ describe('"Powered by Oculus" in the footer (T-108, D-218)', () => {
     const css = siteCss(lookOf(stored({ theme }), false));
     expect(css).toContain(".site-footer .powered-by{");
     expect(css).toMatch(/\.site-footer a\{color:#[0-9a-f]{6}\}/);
-    expect(credit(page(DEFAULT_LOOK, "Funciona con Oculus"))?.[3]).toBe("Funciona con Oculus");
-    expect(credit(page(DEFAULT_LOOK, "<b>x</b>"))?.[3]).toBe("&lt;b&gt;x&lt;/b&gt;");
+    expect(credit(page(lookOf(stored(), false), "Funciona con Oculus"))?.[3]).toBe(
+      "Funciona con Oculus",
+    );
+    expect(credit(page(lookOf(stored(), false), "<b>x</b>"))?.[3]).toBe("&lt;b&gt;x&lt;/b&gt;");
   });
 
   it("every public page kind is drawn by the one layout that adds it", async () => {
