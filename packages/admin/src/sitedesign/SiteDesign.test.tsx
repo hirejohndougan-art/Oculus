@@ -2464,7 +2464,7 @@ describe("starter themes (T-081c)", () => {
     server(routes);
     renderAt(`${DESIGN}/themes`);
     await screen.findByRole("button", { name: "Use Reading Room" });
-    expect(screen.queryByRole("heading", { name: "Starter themes" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "More themes" })).toBeNull();
     cleanup();
     const sent = fakeServer({
       "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
@@ -2475,7 +2475,7 @@ describe("starter themes (T-081c)", () => {
       ...routes,
     });
     renderAt(`${DESIGN}/themes`);
-    expect(await screen.findByRole("heading", { name: "Starter themes" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "More themes" })).toBeTruthy();
     expect(screen.getByText("Plain <Access>")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Install Plain <Access>" }));
     expect(
@@ -2484,6 +2484,64 @@ describe("starter themes (T-081c)", () => {
     expect(
       sent.some((x) => x.method === "POST" && x.path === "/api/themes/starters/plain-access"),
     ).toBe(true);
+  });
+});
+
+describe("the designed themes, all offered (T-110c)", () => {
+  const STARTERS = [
+    {
+      key: "timeline",
+      name: "Timeline",
+      description: "Navy and parchment.",
+      notes: "Designed around the Decade bar block: add it to a page in the Pages tab.",
+      colors: {
+        page: "#f7f4ec",
+        surface: "#ffffff",
+        accent: "#e6c15a",
+        headerBackground: "#1b2a4a",
+        // Never reaches the page: only a checked #rrggbb is drawn.
+        text: "red;background:url(https://evil.example/x)",
+      },
+    },
+    { key: "ledger", name: "<b>Ledger</b>", notes: "<script>x</script>" },
+  ];
+
+  function serve(installed: { all: boolean }) {
+    return fakeServer({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/themes": [200, { themes: THEMES }],
+      [`GET /api/sites/${SITE_1}/logo`]: [404, { error: "not_found" }],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+      "GET /api/themes/starters": () => [200, { starters: installed.all ? [] : STARTERS }] as Reply,
+      "POST /api/themes/starters": () => {
+        installed.all = true;
+        return [200, { installed: ["timeline", "ledger"] }] as Reply;
+      },
+    });
+  }
+
+  it("shows each with its swatch, description and notes as text, and installs all with one click", async () => {
+    const sent = serve({ all: false });
+    const { container } = renderAt(`${DESIGN}/themes`);
+    expect(await screen.findByRole("heading", { name: "More themes" })).toBeTruthy();
+    expect(
+      screen.getByText("Designed around the Decade bar block: add it to a page in the Pages tab."),
+    ).toBeTruthy();
+    expect(screen.getByText("<b>Ledger</b>")).toBeTruthy();
+    expect(screen.getByText("<script>x</script>")).toBeTruthy();
+    expect(container.querySelector("script")).toBeNull();
+    // Four checked colours drawn for Timeline; the bad one isn't.
+    const card = screen.getByRole("heading", { name: "Timeline" }).closest("li");
+    const fills = [...(card?.querySelectorAll("rect") ?? [])].map((r) => r.getAttribute("fill"));
+    expect(fills).toEqual(["#f7f4ec", "#ffffff", "#e6c15a", "#1b2a4a"]);
+    expect(container.innerHTML).not.toContain("evil.example");
+    await userEvent.click(screen.getByRole("button", { name: "Install all 2 themes" }));
+    expect(
+      await screen.findByText("2 themes are installed. Sites can choose them now."),
+    ).toBeTruthy();
+    expect(sent.some((x) => x.method === "POST" && x.path === "/api/themes/starters")).toBe(true);
   });
 });
 

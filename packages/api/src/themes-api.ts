@@ -23,10 +23,17 @@
  *   pair and the ratio); ones close to the line are saved and listed in
  *   `warnings`.
  *
- * - `GET /api/themes/starters`: the starter themes (T-081c) not installed
- *   yet, for those who may list themes. `POST /api/themes/starters/:key`
- *   `{}`: installs one, as `POST /api/themes` installs a file (system
- *   managers with a recent sign-in; the same checks).
+ * - `GET /api/themes/starters`: the designed themes that come with Oculus
+ *   (T-081c, T-110c, D-217: all twenty but Reading Room, which is always
+ *   installed) not installed yet, for those who may list themes, each with
+ *   its `notes` for the Themes tab. `POST /api/themes/starters/:key` `{}`:
+ *   installs one, as `POST /api/themes` installs a file (system managers
+ *   with a recent sign-in; the same checks).
+ * - `POST /api/themes/starters` `{}` ("Install all", T-110c): installs every
+ *   one not installed yet, each through `installTheme` as above, after the
+ *   same recent sign-in and system-manager checks, made before anything is
+ *   installed. `{ installed: [keys] }`; a theme installed meanwhile by
+ *   someone else is skipped, not an error.
  * - `GET /api/sites/:id/design`: the site's design drafts (T-084b, D-149):
  *   `{ draft: { theme } }`, `theme` null without a draft.
  * - `PUT /api/sites/:id/design/theme` `{ themeKey, adjustments }` (with
@@ -93,7 +100,7 @@
  * A theme is data only (D-132): nothing in a request or a reply here is
  * ever run, fetched or written into a page as markup.
  */
-import { issue, STARTER_THEMES, starterTheme } from "@oculus/core";
+import { issue, STARTER_THEMES, starterTheme, starterThemeNotes } from "@oculus/core";
 import type { RecordService } from "@oculus/service";
 import { landingPath, type EditorPasses } from "./editor-bar.js";
 import { Refusal } from "./errors.js";
@@ -150,7 +157,42 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         const result = await service.listThemes(context);
         if (!result.ok) return refused(result, reply, log);
         const installed = new Set(result.value.map((t) => t.theme.key));
-        return { starters: STARTER_THEMES.filter((t) => !installed.has(t.key)) };
+        return {
+          starters: STARTER_THEMES.filter((t) => !installed.has(t.key)).map((t) => ({
+            ...t,
+            notes: starterThemeNotes(t.key) ?? "",
+          })),
+        };
+      }),
+    },
+    // "Install all" (T-110c, D-217): every designed theme not installed yet.
+    {
+      method: "POST",
+      path: "/api/themes/starters",
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, [], reply);
+        if (extra) return extra;
+        // Who and how recently first, before anything is read or installed.
+        recentSignIn(session);
+        if (!session.systemAdmin) throw new Refusal(403, "not_permitted");
+        const listed = await service.listThemes(context);
+        if (!listed.ok) return refused(listed, reply, log);
+        const already = new Set(listed.value.map((t) => t.theme.key));
+        const installed: string[] = [];
+        for (const theme of STARTER_THEMES) {
+          if (already.has(theme.key)) continue;
+          // The same check and permission as one starter or any theme file.
+          const result = await service.installTheme(context, theme, { expectedRevision: 0 });
+          if (result.ok) {
+            installed.push(theme.key);
+            continue;
+          }
+          // Installed meanwhile by someone else: nothing to do for it.
+          if (result.issues.some((i) => i.code === "version_conflict")) continue;
+          return refused(result, reply, log);
+        }
+        return { installed };
       }),
     },
     {
