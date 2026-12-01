@@ -208,6 +208,502 @@
       "licenseFile": "Inter-OFL.txt",
       "source": "npm @fontsource/inter 5.3.0 (files/), from rsms/inter",
       "sha256": "6f56409fd3d64bb85f7d070bce20749db2d66b6d63cec586cc22d1c761be2491"
+    },
+    "playfair-display-latin-400-normal.woff2": {
+      "family": "Playfair Display",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "PlayfairDisplay-OFL.txt",
+      "source": "npm @fontsource/playfair-display 5.3.0 (files/), from clauseggers/Playfair-Display",
+      "sha256": "1fe9ad5d8b2ebd8ecb8fbd05bed1e3fdfa52dae3f1a04e1c219918442fe9394d"
+    },
+    "playfair-display-latin-600-normal.woff2": {
+      "family": "Playfair Display",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "PlayfairDisplay-OFL.txt",
+      "source": "npm @fontsource/playfair-display 5.3.0 (files/), from clauseggers/Playfair-Display",
+      "sha256": "5d2286941a6b02a29387efa94809a064f8917598eafa67b938261cf13bb887cd"
+    },
+    "playfair-display-latin-700-normal.woff2": {
+      "family": "Playfair Display",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "PlayfairDisplay-OFL.txt",
+      "source": "npm @fontsource/playfair-display 5.3.0 (files/), from clauseggers/Playfair-Display",
+      "sha256": "28453852ea165c47b5a941be00e418402e1407002ed87507f062a1e316328fe6"
+    },
+    "source-serif-4-latin-400-normal.woff2": {
+      "family": "Source Serif 4",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "SourceSerif4-OFL.txt",
+      "source": "npm @fontsource/source-serif-4 5.3.1 (files/), from adobe-fonts/source-serif (licence text from there)",
+      "sha256": "02194deb92d3975dd30e11a3824a1f1db32b48c93654e60560cb81ce8e7b5f95"
+    },
+    "source-serif-4-latin-600-normal.woff2": {
+      "family": "Source Serif 4",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "SourceSerif4-OFL.txt",
+      "source": "npm @fontsource/source-serif-4 5.3.1 (files/), from adobe-fonts/source-serif (licence text from there)",
+      "sha256": "f2b7e1cf1d277b7608231868135648f8ad8e2b58d8e97ca088bee15dc357bee7"
+    },
+    "source-serif-4-latin-700-normal.woff2": {
+      "family": "Source Serif 4",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "SourceSerif4-OFL.txt",
+      "source": "npm @fontsource/source-serif-4 5.3.1 (files/), from adobe-fonts/source-serif (licence text from there)",
+      "sha256": "7691c51bc286a9014db0048277d2c3f2ad0a90b533dc8adfb16cb22a95390d39"
+    },
+    "zilla-slab-latin-400-normal.woff2": {
+      "family": "Zilla Slab",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "ZillaSlab-OFL.txt",
+      "source": "npm @fontsource/zilla-slab 5.3.0 (files/), from google/fonts",
+      "sha256": "ab2607313bc04e82a53aca235853a0b83463e99b3ae88b17cc963e371f8fe91c"
+    },
+    "zilla-slab-latin-600-normal.woff2": {
+      "family": "Zilla Slab",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "ZillaSlab-OFL.txt",
+      "source": "npm @fontsource/zilla-slab 5.3.0 (files/), from google/fonts",
+      "sha256": "fd78ed94061d91a141bf6be05559398e21a3d8aab8f7e21594d434573fcf3305"
+    },
+    "zilla-slab-latin-700-normal.woff2": {
+      "family": "Zilla Slab",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "ZillaSlab-OFL.txt",
+      "source": "npm @fontsource/zilla-slab 5.3.0 (files/), from google/fonts",
+      "sha256": "896b6ebb8cd10aca90bdff88a5a1b648cbc0d50751740bd5a6d012007aef9ebe"
+    },
+    "courier-prime-latin-400-normal.woff2": {
+      "family": "Courier Prime",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "CourierPrime-OFL.txt",
+      "source": "npm @fontsource/courier-prime 5.3.0 (files/), from quoteunquoteapps/CourierPrime",
+      "sha256": "f09844e1f4fe9e67df2cc77474519e68756d559b4648278b9dd4f03c8ac9c31f"
+    },
+    "courier-prime-latin-700-normal.woff2": {
+      "family": "Courier Prime",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "CourierPrime-OFL.txt",
+      "source": "npm @fontsource/courier-prime 5.3.0 (files/), from quoteunquoteapps/CourierPrime",
+      "sha256": "5c7ae1cc9aae183453565c836b74a1b988f5f2e52b65098decb909b3930957ec"
+    },
+    "fraunces-latin-400-normal.woff2": {
+      "family": "Fraunces",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "Fraunces-OFL.txt",
+      "source": "npm @fontsource/fraunces 5.3.0 (files/), from undercasetype/Fraunces",
+      "sha256": "e558f39453a9c611908be04294b50dea5f21ae6c49b41c6e47f4115e91f90209"
+    },
+    "fraunces-latin-600-normal.woff2": {
+      "family": "Fraunces",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "Fraunces-OFL.txt",
+      "source": "npm @fontsource/fraunces 5.3.0 (files/), from undercasetype/Fraunces",
+      "sha256": "3a1de7711d147bad4422825045f87597fd77cca72e7c96d3b0a81735d00dda82"
+    },
+    "fraunces-latin-700-normal.woff2": {
+      "family": "Fraunces",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "Fraunces-OFL.txt",
+      "source": "npm @fontsource/fraunces 5.3.0 (files/), from undercasetype/Fraunces",
+      "sha256": "c38570d224b830056e69484bb9e768e1d3fa7ba4755c8891a3c6d366194d2ff3"
+    },
+    "public-sans-latin-400-normal.woff2": {
+      "family": "Public Sans",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "PublicSans-OFL.txt",
+      "source": "npm @fontsource/public-sans 5.3.0 (files/), from uswds/public-sans",
+      "sha256": "36274b5787b4f03b27e65ae971d6c808a96838ccd60c9dabaee154889b6bba82"
+    },
+    "public-sans-latin-600-normal.woff2": {
+      "family": "Public Sans",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "PublicSans-OFL.txt",
+      "source": "npm @fontsource/public-sans 5.3.0 (files/), from uswds/public-sans",
+      "sha256": "c7842f97346df1b3b470e9d71acde90f132dd858508ec5ae6606401e5d0938f7"
+    },
+    "public-sans-latin-700-normal.woff2": {
+      "family": "Public Sans",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "PublicSans-OFL.txt",
+      "source": "npm @fontsource/public-sans 5.3.0 (files/), from uswds/public-sans",
+      "sha256": "dace741613696827f61dbee2d984e8685f14a2846136783f3ad1c8950914bf1d"
+    },
+    "archivo-latin-400-normal.woff2": {
+      "family": "Archivo",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "Archivo-OFL.txt",
+      "source": "npm @fontsource/archivo 5.3.0 (files/), from Omnibus-Type/Archivo",
+      "sha256": "07f9160163da2ec0f6376ef9d27a2bb8163f98019ba798da4baafb154e30056e"
+    },
+    "archivo-latin-600-normal.woff2": {
+      "family": "Archivo",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "Archivo-OFL.txt",
+      "source": "npm @fontsource/archivo 5.3.0 (files/), from Omnibus-Type/Archivo",
+      "sha256": "d9e8c29fdd348edde2a4f9aae438e569dd165bbbdebda78495824a2d9aaa67e8"
+    },
+    "archivo-latin-700-normal.woff2": {
+      "family": "Archivo",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "Archivo-OFL.txt",
+      "source": "npm @fontsource/archivo 5.3.0 (files/), from Omnibus-Type/Archivo",
+      "sha256": "abada6cd4c92a9a706f6d7ed3189f322ff43dd78b9402c7d1137465b861d2a04"
+    },
+    "work-sans-latin-400-normal.woff2": {
+      "family": "Work Sans",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "WorkSans-OFL.txt",
+      "source": "npm @fontsource/work-sans 5.3.0 (files/), from weiweihuanghuang/Work-Sans",
+      "sha256": "418b06936717d2e9b6c7a1fb61acb7e2f40030be4b230452f96505230e7b6b41"
+    },
+    "work-sans-latin-600-normal.woff2": {
+      "family": "Work Sans",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "WorkSans-OFL.txt",
+      "source": "npm @fontsource/work-sans 5.3.0 (files/), from weiweihuanghuang/Work-Sans",
+      "sha256": "c536b548fdcb2734cdc97e0ff0bf26e6719a8b067856d7021971f52ed53a874e"
+    },
+    "work-sans-latin-700-normal.woff2": {
+      "family": "Work Sans",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "WorkSans-OFL.txt",
+      "source": "npm @fontsource/work-sans 5.3.0 (files/), from weiweihuanghuang/Work-Sans",
+      "sha256": "c1e51267967030c3d8893931aa3b2e087b9caf44332cf7c384f4f4c22da0dadc"
+    },
+    "bitter-latin-400-normal.woff2": {
+      "family": "Bitter",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "Bitter-OFL.txt",
+      "source": "npm @fontsource/bitter 5.3.0 (files/), from solmatas/BitterPro",
+      "sha256": "a9960fdb72f913dc0ccd67dbf6c520f720123bd1a4542cb05555e7ebb2dae42f"
+    },
+    "bitter-latin-600-normal.woff2": {
+      "family": "Bitter",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "Bitter-OFL.txt",
+      "source": "npm @fontsource/bitter 5.3.0 (files/), from solmatas/BitterPro",
+      "sha256": "5ad4987b6c8ef6b3bae409820ec205f6167651d5d8e4d19e2646e7591b0f4267"
+    },
+    "bitter-latin-700-normal.woff2": {
+      "family": "Bitter",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "Bitter-OFL.txt",
+      "source": "npm @fontsource/bitter 5.3.0 (files/), from solmatas/BitterPro",
+      "sha256": "222764fa2fd737779886878c572108b38f675e3c04c87f82376cd56e92bac2d6"
+    },
+    "karla-latin-400-normal.woff2": {
+      "family": "Karla",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "Karla-OFL.txt",
+      "source": "npm @fontsource/karla 5.3.0 (files/), from googlefonts/karla",
+      "sha256": "250bb48fdea5ba354fa85161f3877121ef679c6f7a1ef3d8f173fb8979628906"
+    },
+    "karla-latin-600-normal.woff2": {
+      "family": "Karla",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "Karla-OFL.txt",
+      "source": "npm @fontsource/karla 5.3.0 (files/), from googlefonts/karla",
+      "sha256": "2ca9205edf2d9bf34e433d00c966ee63b07c965c01290271df8fc1180d1dd99b"
+    },
+    "karla-latin-700-normal.woff2": {
+      "family": "Karla",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "Karla-OFL.txt",
+      "source": "npm @fontsource/karla 5.3.0 (files/), from googlefonts/karla",
+      "sha256": "b3613b987992f48294da8bce46723ef9683a16422318cd41712421084dd4c2c4"
+    },
+    "libre-baskerville-latin-400-normal.woff2": {
+      "family": "Libre Baskerville",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "LibreBaskerville-OFL.txt",
+      "source": "npm @fontsource/libre-baskerville 5.3.0 (files/), from impallari/Libre-Baskerville",
+      "sha256": "3eb80fbca70498126925ce16ff5c20b2fa35e67ae7123ddb46302d2778dfbf0e"
+    },
+    "libre-baskerville-latin-600-normal.woff2": {
+      "family": "Libre Baskerville",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "LibreBaskerville-OFL.txt",
+      "source": "npm @fontsource/libre-baskerville 5.3.0 (files/), from impallari/Libre-Baskerville",
+      "sha256": "77377dafc0579fdc4e45266cc74f09d0c9ef5a309805fb576f491a48f1ddad08"
+    },
+    "libre-baskerville-latin-700-normal.woff2": {
+      "family": "Libre Baskerville",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "LibreBaskerville-OFL.txt",
+      "source": "npm @fontsource/libre-baskerville 5.3.0 (files/), from impallari/Libre-Baskerville",
+      "sha256": "96fa63376eed93029fa2514a02f5cb80276b016e239426858787de6e794d8619"
+    },
+    "barlow-condensed-latin-400-normal.woff2": {
+      "family": "Barlow Condensed",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "BarlowCondensed-OFL.txt",
+      "source": "npm @fontsource/barlow-condensed 5.3.0 (files/), from jpt/barlow",
+      "sha256": "7fff1bb22e5773f0d1a55d3093068b6dac4539e8bb3ac23fb9f0a729df2c7bb4"
+    },
+    "barlow-condensed-latin-600-normal.woff2": {
+      "family": "Barlow Condensed",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "BarlowCondensed-OFL.txt",
+      "source": "npm @fontsource/barlow-condensed 5.3.0 (files/), from jpt/barlow",
+      "sha256": "215a93c696f442034a46fbb382958f753fda60e30490683aeea6b235fcbb2b66"
+    },
+    "barlow-condensed-latin-700-normal.woff2": {
+      "family": "Barlow Condensed",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "BarlowCondensed-OFL.txt",
+      "source": "npm @fontsource/barlow-condensed 5.3.0 (files/), from jpt/barlow",
+      "sha256": "3787a5a419171630e6890cfa47c4da067474d005cd0ff8dc11ec090fdc3ee2b8"
+    },
+    "barlow-latin-400-normal.woff2": {
+      "family": "Barlow",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "Barlow-OFL.txt",
+      "source": "npm @fontsource/barlow 5.3.0 (files/), from jpt/barlow",
+      "sha256": "b0a8ad37ac45f5fb22ced461576db72e44e295107aad7a9c8a7a4bad728fd03b"
+    },
+    "barlow-latin-600-normal.woff2": {
+      "family": "Barlow",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "Barlow-OFL.txt",
+      "source": "npm @fontsource/barlow 5.3.0 (files/), from jpt/barlow",
+      "sha256": "4b52ddd4836b592df0e4832b8286956883cdc651b015126bdd18f184b7f90cc3"
+    },
+    "barlow-latin-700-normal.woff2": {
+      "family": "Barlow",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "Barlow-OFL.txt",
+      "source": "npm @fontsource/barlow 5.3.0 (files/), from jpt/barlow",
+      "sha256": "2d797dd8b35dcb3413e1af9d7052b3f4f8c341a147cdcb01f4f06af80db53289"
+    },
+    "space-grotesk-latin-400-normal.woff2": {
+      "family": "Space Grotesk",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "SpaceGrotesk-OFL.txt",
+      "source": "npm @fontsource/space-grotesk 5.3.0 (files/), from floriankarsten/space-grotesk",
+      "sha256": "65fd17fcbd2e2f522940b5f67ead3d23329e02891aa5495e74d11a499c0b0673"
+    },
+    "space-grotesk-latin-600-normal.woff2": {
+      "family": "Space Grotesk",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "SpaceGrotesk-OFL.txt",
+      "source": "npm @fontsource/space-grotesk 5.3.0 (files/), from floriankarsten/space-grotesk",
+      "sha256": "685bbbf69fa616df1ef81847c85fc76be097ddfb3468ff2257be54511ab3130f"
+    },
+    "space-grotesk-latin-700-normal.woff2": {
+      "family": "Space Grotesk",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "SpaceGrotesk-OFL.txt",
+      "source": "npm @fontsource/space-grotesk 5.3.0 (files/), from floriankarsten/space-grotesk",
+      "sha256": "35f8aec56cfd5cbfdb03cc68733a54a0b05bb3617ffcd5fd332badc0b045ca55"
+    },
+    "space-mono-latin-400-normal.woff2": {
+      "family": "Space Mono",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "SpaceMono-OFL.txt",
+      "source": "npm @fontsource/space-mono 5.3.0 (files/), from googlefonts/spacemono",
+      "sha256": "fb4a81a2d0a893e5c38c394a7e716a1cef0b24610a0af49c96f6d529bd66bf2b"
+    },
+    "space-mono-latin-700-normal.woff2": {
+      "family": "Space Mono",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "SpaceMono-OFL.txt",
+      "source": "npm @fontsource/space-mono 5.3.0 (files/), from googlefonts/spacemono",
+      "sha256": "2d46bd159b53f55c41167a4f1540a074649464194fd1e416f5b4694a6c0f282c"
+    },
+    "dm-serif-display-latin-400-normal.woff2": {
+      "family": "DM Serif Display",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "DMSerifDisplay-OFL.txt",
+      "source": "npm @fontsource/dm-serif-display 5.3.0 (files/), from google/fonts",
+      "sha256": "fdf61e20fd2c0108e0ea28da4daca0035205b4b7fc031a3974b865b704de160a"
+    },
+    "dm-sans-latin-400-normal.woff2": {
+      "family": "DM Sans",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "DMSans-OFL.txt",
+      "source": "npm @fontsource/dm-sans 5.3.0 (files/), from googlefonts/dm-fonts",
+      "sha256": "4ab51eb2cd7305d177187908d6397474d4520663f6c6e572feb0a64f4fa80006"
+    },
+    "dm-sans-latin-600-normal.woff2": {
+      "family": "DM Sans",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "DMSans-OFL.txt",
+      "source": "npm @fontsource/dm-sans 5.3.0 (files/), from googlefonts/dm-fonts",
+      "sha256": "6bb2b2645ba5eeaecf56322c543fa3a75b87b927977b9c03b1dabc4205089120"
+    },
+    "dm-sans-latin-700-normal.woff2": {
+      "family": "DM Sans",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "DMSans-OFL.txt",
+      "source": "npm @fontsource/dm-sans 5.3.0 (files/), from googlefonts/dm-fonts",
+      "sha256": "35c5efa0e5daa52ee5c6500f5be354bf751fb65c4e49e1d6806c6eb5883e8fe9"
+    },
+    "merriweather-latin-400-normal.woff2": {
+      "family": "Merriweather",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "Merriweather-OFL.txt",
+      "source": "npm @fontsource/merriweather 5.3.0 (files/), from EbenSorkin/Merriweather4",
+      "sha256": "66f5bd22d738a801a9e58d71920559743b0baaced04be299e3c4feca3dce3556"
+    },
+    "merriweather-latin-600-normal.woff2": {
+      "family": "Merriweather",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "Merriweather-OFL.txt",
+      "source": "npm @fontsource/merriweather 5.3.0 (files/), from EbenSorkin/Merriweather4",
+      "sha256": "3ef93c94387a5a08bbe3115b15b912ea9ed27cae4d5b7db869dc07c443fadc4c"
+    },
+    "merriweather-latin-700-normal.woff2": {
+      "family": "Merriweather",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "Merriweather-OFL.txt",
+      "source": "npm @fontsource/merriweather 5.3.0 (files/), from EbenSorkin/Merriweather4",
+      "sha256": "4e1ab49396c02be0d9a2a25eed7bc73781c047d85fcb5dfc2889873eaf992b09"
+    },
+    "libre-franklin-latin-400-normal.woff2": {
+      "family": "Libre Franklin",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "LibreFranklin-OFL.txt",
+      "source": "npm @fontsource/libre-franklin 5.3.0 (files/), from googlefonts/Libre-Franklin",
+      "sha256": "50a24a85106ad722ab9d1353977c1f7b3b3d18465a807c0d6f1551b57a705f41"
+    },
+    "libre-franklin-latin-600-normal.woff2": {
+      "family": "Libre Franklin",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "LibreFranklin-OFL.txt",
+      "source": "npm @fontsource/libre-franklin 5.3.0 (files/), from googlefonts/Libre-Franklin",
+      "sha256": "aaa877781157fd03a54d6b0f27283e5b153a6d1b44a20c2d80c695f5e07d242b"
+    },
+    "libre-franklin-latin-700-normal.woff2": {
+      "family": "Libre Franklin",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "LibreFranklin-OFL.txt",
+      "source": "npm @fontsource/libre-franklin 5.3.0 (files/), from googlefonts/Libre-Franklin",
+      "sha256": "8ef7121d145d9e99857854efd61831391e1a8b0a91ff255f18907a1f5b9d6943"
+    },
+    "manrope-latin-400-normal.woff2": {
+      "family": "Manrope",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "Manrope-OFL.txt",
+      "source": "npm @fontsource/manrope 5.3.0 (files/), from sharanda/manrope",
+      "sha256": "849290ef12a2eeb9af5c11924120d11aa4ae8b435ed3347d7fc8bc240c293ca3"
+    },
+    "manrope-latin-600-normal.woff2": {
+      "family": "Manrope",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "Manrope-OFL.txt",
+      "source": "npm @fontsource/manrope 5.3.0 (files/), from sharanda/manrope",
+      "sha256": "f7ac6258da20ab7541939b59851155753d1d24f1b30cbcb949077a3faa3d1593"
+    },
+    "manrope-latin-700-normal.woff2": {
+      "family": "Manrope",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "Manrope-OFL.txt",
+      "source": "npm @fontsource/manrope 5.3.0 (files/), from sharanda/manrope",
+      "sha256": "d2a12c85a831e4b5db341767d0347fa3d1361d22a1fcb3e361a16b6c90080f71"
+    },
+    "jetbrains-mono-latin-400-normal.woff2": {
+      "family": "JetBrains Mono",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "JetBrainsMono-OFL.txt",
+      "source": "npm @fontsource/jetbrains-mono 5.3.0 (files/), from JetBrains/JetBrainsMono",
+      "sha256": "14425ba9c695763c1547f48a206b7aa60350a33ae23de09f0407877f3fcd89eb"
+    },
+    "jetbrains-mono-latin-600-normal.woff2": {
+      "family": "JetBrains Mono",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "JetBrainsMono-OFL.txt",
+      "source": "npm @fontsource/jetbrains-mono 5.3.0 (files/), from JetBrains/JetBrainsMono",
+      "sha256": "400c6bfda18d5d14acad1c15d6dcb9f8e13c015e7286317e0b9a482539bef147"
+    },
+    "jetbrains-mono-latin-700-normal.woff2": {
+      "family": "JetBrains Mono",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "JetBrainsMono-OFL.txt",
+      "source": "npm @fontsource/jetbrains-mono 5.3.0 (files/), from JetBrains/JetBrainsMono",
+      "sha256": "d0d4e818808f2a0ba39b2b09d1989366f63494e295f003c7ef436697378507e8"
+    },
+    "newsreader-latin-400-normal.woff2": {
+      "family": "Newsreader",
+      "weight": 400,
+      "license": "OFL-1.1",
+      "licenseFile": "Newsreader-OFL.txt",
+      "source": "npm @fontsource/newsreader 5.3.0 (files/), from productiontype/Newsreader",
+      "sha256": "e66067814f1c672d33a457e4f4d102c818b481420e2234cf685ebdbf2f443904"
+    },
+    "newsreader-latin-600-normal.woff2": {
+      "family": "Newsreader",
+      "weight": 600,
+      "license": "OFL-1.1",
+      "licenseFile": "Newsreader-OFL.txt",
+      "source": "npm @fontsource/newsreader 5.3.0 (files/), from productiontype/Newsreader",
+      "sha256": "05c91a26d19a61eafe7ce8e0b77eff3fd279ce994dc89f432f4cd06784935e84"
+    },
+    "newsreader-latin-700-normal.woff2": {
+      "family": "Newsreader",
+      "weight": 700,
+      "license": "OFL-1.1",
+      "licenseFile": "Newsreader-OFL.txt",
+      "source": "npm @fontsource/newsreader 5.3.0 (files/), from productiontype/Newsreader",
+      "sha256": "8b5c3b65cbda1d79ed371d23df3ef1fe194e590558965cf9942042441480ec61"
     }
   }
 }
