@@ -9,7 +9,7 @@ On your own computer (never on a server, never in this repository, never in a Gi
 1. `npm ci && npm run build`
 2. `npm run release -- keygen --out ~/oculus-keys/main.pem` and `npm run release -- keygen --out <a USB drive>/oculus-backup.pem`. Each prints a public key (`ed25519:…`) and its ID.
 3. Keep the two `.pem` files somewhere only you can reach, the backup apart from the main one. Losing both means servers must be given a new key by hand.
-4. **Paste both public keys into `packages/api/update-keys.txt`** in this repository, one per line, exactly as keygen printed them (`ed25519:` and 43 letters), below the `#` lines. Commit and push it ("Publisher's update keys"). Public keys aren't secret; the `.pem` files are, and never go in this file or anywhere in the repository (the gate refuses a file with anything shaped like a private key, but by then it would already be public: if that ever happens, treat that key as stolen, below).
+4. **Paste both public keys into `packages/api/update-keys.txt`** in this repository, one per line, exactly as keygen printed them (`ed25519:` and 43 letters), below the `#` lines. Commit and push it ("Publisher's update keys"). Public keys aren't secret; the `.pem` files are, and never go in this file or anywhere in the repository (the gate and `pack` refuse a file with a PEM or PKCS#8 private key in it, but a pushed one is already public: if that ever happens, treat that key as stolen, below).
    From the next release on, every server and desktop copy trusts these keys without any setting (S-150). A server whose administrator sets `OCULUS_UPDATE_KEYS` uses that instead (`none` trusts nothing). Copies installed before the file had your keys still need `OCULUS_UPDATE_KEYS` set once, or the next release installed by hand.
 
 ## Each release
@@ -19,6 +19,7 @@ On your own computer (never on a server, never in this repository, never in a Gi
 3. `npm ci && npm run build`, then:
    `npm run release -- pack --key ~/oculus-keys/main.pem --version X.Y.Z --notes "What changed, in plain words." --out ~/oculus-releases/oculus-X.Y.Z.zip`
    (with `--out` outside the repository folder, so the files are never committed by mistake)
+   `pack` refuses unless `packages/api/update-keys.txt` lists the public key of the key you sign with, because servers that install this release trust that file from then on (S-150). A fork whose servers all set `OCULUS_UPDATE_KEYS` themselves may pass `--shipped-keys none` while the file is empty.
    This writes three files beside each other:
    - `oculus-X.Y.Z.zip`: the signed package
    - `oculus-X.Y.Z.update.json`: a copy of its manifest

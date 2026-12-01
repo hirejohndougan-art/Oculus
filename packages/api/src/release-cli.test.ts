@@ -140,7 +140,20 @@ describe("what goes in a package", () => {
 describe("the commands", () => {
   const lines: string[] = [];
   const out = (l: string) => lines.push(l);
+  // The invented repository's packages/api/update-keys.txt lists no keys,
+  // so `pack` says `--shipped-keys none` unless a test lists keys there
+  // itself (S-150; the S-150 tests below check pack's refusals directly).
   const run = (args: string[], env: Record<string, string> = {}) =>
+    runReleaseCli(
+      args[0] === "pack" && !args.includes("--shipped-keys")
+        ? [...args, "--shipped-keys", "none"]
+        : args,
+      { INIT_CWD: work, ...env },
+      out,
+      out,
+      repo,
+    );
+  const runAsTyped = (args: string[], env: Record<string, string> = {}) =>
     runReleaseCli(args, { INIT_CWD: work, ...env }, out, out, repo);
 
   it("keygen, pack, verify and a first install", async () => {
@@ -281,6 +294,45 @@ describe("the commands", () => {
     expect(await run(["verify", "oculus-1.0.0.zip"])).toBe(1);
     expect(lines.join("\n")).toMatch(/private_key_in_file/);
     expect(lines.join("\n")).not.toContain(pem.split("\n")[1] ?? "-");
+  });
+
+  it("packs only with a shipped keys file that lists the signing key, or --shipped-keys none (S-150's review)", async () => {
+    await run(["keygen", "--out", "main.pem"]);
+    const mainKey = /ed25519:[A-Za-z0-9_-]{43}/.exec(lines.join("\n"))?.[0] ?? "";
+    lines.length = 0;
+    await run(["keygen", "--out", "backup.pem"]);
+    const backupKey = /ed25519:[A-Za-z0-9_-]{43}/.exec(lines.join("\n"))?.[0] ?? "";
+    const pack = (version: string) =>
+      runAsTyped(["pack", "--key", "main.pem", "--version", version]);
+    // No keys listed: refused, nothing written.
+    lines.length = 0;
+    expect(await pack("1.0.0")).toBe(1);
+    expect(lines.join("\n")).toMatch(/lists no update keys/);
+    await expect(stat(join(work, "oculus-1.0.0.zip"))).rejects.toThrow();
+    expect(
+      await runAsTyped(["pack", "--key", "main.pem", "--version", "1.0.0", "--shipped-keys", "x"]),
+    ).toBe(2);
+    // A file without the signing key: refused (the next release would be refused).
+    await put("packages/api/update-keys.txt", `${backupKey}\n`);
+    lines.length = 0;
+    expect(await pack("1.0.0")).toBe(1);
+    expect(lines.join("\n")).toMatch(/doesn't list the public key of main\.pem/);
+    // A malformed or private-key file: refused before anything is built.
+    const pem = await readFile(join(work, "main.pem"), "utf8");
+    await put("packages/api/update-keys.txt", `${mainKey}\n${pem}`);
+    lines.length = 0;
+    expect(await pack("1.0.0")).toBe(1);
+    expect(lines.join("\n")).toMatch(/private_key_in_file/);
+    await expect(stat(join(work, "oculus-1.0.0.zip"))).rejects.toThrow();
+    await put("packages/api/update-keys.txt", `${mainKey}\nnot a key\n`);
+    expect(await pack("1.0.0")).toBe(1);
+    // collectRelease checks the bytes it ships, too.
+    await expect(collectRelease(repo, "1.0.0", "x")).rejects.toThrow(/line 2/);
+    // Main and backup listed: packed, and the package carries the file.
+    await put("packages/api/update-keys.txt", `# main\n${mainKey}\n# backup\n${backupKey}\n`);
+    expect(await pack("1.0.0")).toBe(0);
+    const verified = await verifyPackage(join(work, "oculus-1.0.0.zip"), parseTrustedKeys(mainKey));
+    expect(verified.manifest.files.map((f) => f.path)).toContain("packages/api/update-keys.txt");
   });
 
   it("never trusts a key a package brings in its own keys file (S-150)", async () => {

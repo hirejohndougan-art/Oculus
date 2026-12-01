@@ -94,10 +94,10 @@ export function parseUpdateKeysFile(
   if (keys.length === 0) return undefined;
   try {
     return parseTrustedKeys(keys.join(","));
-  } catch (error) {
+  } catch {
     throw new PackageError(
       "bad_key_file",
-      `${name} must list one to eight usable keys (${(error as Error).message})`,
+      `${name} must list one to eight usable public keys, each ed25519: and 43 letters.`,
     );
   }
 }
@@ -114,10 +114,10 @@ export function readUpdateKeysFile(
   try {
     // O_NOFOLLOW is missing on Windows (the desktop version): there the
     // regular-file check below still refuses a directory or device.
-    fd = openSync(
-      path,
-      constants.O_RDONLY | ((constants as Partial<typeof constants>).O_NOFOLLOW ?? 0),
-    );
+    // O_NONBLOCK: a named pipe at the path can't hang the start before
+    // that check (S-150's review); it changes nothing for a regular file.
+    const c = constants as Partial<typeof constants>;
+    fd = openSync(path, constants.O_RDONLY | (c.O_NOFOLLOW ?? 0) | (c.O_NONBLOCK ?? 0));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw new PackageError("bad_key_file", `${UPDATE_KEYS_FILE_NAME} can't be read.`);
