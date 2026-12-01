@@ -117,7 +117,8 @@ const COLUMNS: Readonly<Record<string, string>> = {
 };
 
 /** The longest merge value drawn (an organization's name or address, not a document). */
-const MAX_VALUE_LENGTH = 500;
+/** The longest merge value printed; a longer one is left as a blank to write on (see `filled`). */
+export const MAX_VALUE_LENGTH = 500;
 /** How much of an over-long word is measured at a time when it is cut to fit. */
 const CUT_WINDOW = 300;
 

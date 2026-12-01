@@ -16,7 +16,8 @@
  *
  * **What is filled in.** The organization's name always. From the
  * accession: the donor's name (its source agent's label), the day it was
- * received (`gift.date`), what arrived (`gift.description`) and its
+ * received (`gift.date`), what arrived (`gift.description`, left blank
+ * when longer than a merge value prints, never cut short) and its
  * number (`accession.number`, a staff-only field, which the blank PDF
  * never prints: it leaves staff-only sections out). **Never the donor's
  * email, phone or address, the accession's restrictions or notes, or
@@ -37,7 +38,7 @@ import {
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import { accessionConnected, donorSites, holdsDonorPermission } from "./accessions.js";
 import { own, type Runner } from "./admin.js";
-import { blankDeedPdf, type DeedPdf, type DeedPdfValues } from "./deed-pdf.js";
+import { MAX_VALUE_LENGTH, blankDeedPdf, type DeedPdf, type DeedPdfValues } from "./deed-pdf.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** A paper form, ready to send as a file. */
@@ -104,7 +105,11 @@ export function accessionDeedValues(accession: Accession): DeedPdfValues {
   return {
     "donor.name": accession.sourceAgent.label,
     "gift.date": accession.receivedOn,
-    "gift.description": accession.materials,
+    // A description longer than a merge value prints would be cut short on a
+    // document the donor signs: left as a blank to write on instead.
+    ...(accession.materials.trim().length <= MAX_VALUE_LENGTH
+      ? { "gift.description": accession.materials }
+      : {}),
     "accession.number": accession.number.value,
   };
 }

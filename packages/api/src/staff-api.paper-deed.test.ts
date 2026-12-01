@@ -408,3 +408,30 @@ describe("whether the paper form is faithful (S-123)", () => {
     expect((await get(checkPath(ids.approved ?? ""))).status).toBe(401);
   });
 });
+
+describe("a gift description too long to print whole (review of T-073c3b)", () => {
+  it("is left as a blank to write on, never cut short", async () => {
+    const donors = { organizationId: w.a, actor: actorOf(w.donor) };
+    const read = ok(await w.service.readAccession(donors, ids.accession));
+    const long = `Invented letters, ${"one more invented folder, ".repeat(30)}and a quilt.`;
+    ok(
+      await w.service.updateAccession(
+        donors,
+        ids.accession,
+        { ...withoutIds(read.accession), materials: long },
+        { expectedVersion: read.version },
+      ),
+    );
+    const r = await get(pdfPath(ids.approved ?? "", ids.accession), "donor");
+    expect(r.status).toBe(200);
+    const text = textOf(r.body);
+    expect(text).toContain("Received on 2026-03-14: __________");
+    expect(text).not.toContain("one more invented folder");
+  });
+});
+
+function withoutIds(accession: object): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(accession).filter(([key]) => key !== "id" && key !== "organizationId"),
+  );
+}
