@@ -13,7 +13,7 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 **Every worker except MT1 and MT2 (the merge trains):**
 1. **If you hold a `Reviewing (…)` claim:** stop the review now. Commit and push your `integrate-<id>` branch with whatever fixes you've made (it doesn't have to pass the gate). Change the claim to `BUILT, NOT REVIEWED (review stopped by Stage 2b, <you>, <time>): merge from integrate-<id>` and add one line listing any findings you hadn't fixed yet. Push to main. The trains merge your integrate branch, fixes included.
 2. **Don't start new reviews, and don't merge into main yourself.** The merge lock belongs to the trains now. (If your review is already done, every finding fixed and your full gate has passed, you may finish that one merge under the lock as before; then follow this section.)
-3. **Then build.** Take not-started `[ ]` tasks as Stage 1 says: claim, build with tests on `autopilot/<id>` (base: main), push, mark `BUILT, NOT REVIEWED`. Don't review it; the trains merge it. Most serious first (security and data loss, then Phase 2, Phase 3 fixes, Phase 3b, Phase 4). Skip T-051 (deploy), `(needs John)` items, and T-009a unless its sources can be read.
+3. **Then build.** Take not-started `[ ]` tasks as Stage 1 says: claim, build with tests on `autopilot/<id>` (base: main), push, mark `BUILT, NOT REVIEWED`. Don't review it; the trains merge it. Most serious first (security and data loss, then Phase 2, Phase 3 fixes, Phase 3b, Phase 4). **When none of those is left, take the Documentation tasks (U-011 to U-013, split into parts)** (John, 2026-11-30 17:43 CT). **Don't take Phase 6:** John runs the Omeka S migration himself with Claude in a separate chat (17:48 CT). Skip T-051 (deploy), `(needs John)` items, and T-009a unless its sources can be read.
 4. When nothing is left to build, stop.
 
 **The merge trains (MT1, MT2):**
@@ -25,9 +25,20 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 6. Repeat until no built branch is ready. Then wait for the builders' new branches, checking main every 10 minutes for up to 90 minutes. When nothing is left built and no `Building` claim is live, the train that finds this changes the Status line above to "Stage 3 (review later), started <time>" and stops.
 7. A train that stops in the middle (session ends) leaves its `Merging` marks; the other train takes them over after 60 minutes with no push to `train-<MTn>-<k>`.
 
+**Note for the trains (F5, 2026-11-30 17:50 CT): once S-080 (integrate-S-080) is in a batch or on main, every batch that adds or renumbers a migration runs `npm run db:fingerprints` after its merges and commits `packages/db/src/catalog-fingerprints.ts`** (D-190: what the catalog is after each migration, which first-time setup compares a migrated database with). Until then the gate fails in `catalog-fingerprint.test.ts`, which names the command. A conflict in that file is settled by running the command again, never by hand.
+
 **Stage 3 (review later):** one chat at a time, which is the 2-hour build run, works through docs/REVIEW-LATER.md from the top, **risky and security-sensitive items first** (logins, roles and permissions, donor data, file uploads and downloads, public pages, anything marked risky), then the rest. For each item: read its diff on main, do Stage 2's bug and security checks, fix what it finds (test, gate, merge), and tick the line in REVIEW-LATER.md with the date and what it found. Its open-ended bug and security checks follow when the list is done.
 
 **Progress counts:** `[x] MERGED, NOT REVIEWED` counts as merged for the progress chart; REVIEW-LATER.md shows how many still wait for the later review.
+
+## John's answers (2026-11-30 17:43 CT)
+
+- **Q-14: A.** Keep OAI-PMH's "deleted" listing for once-public records (as built). Q-14 marked `[x]`.
+- **S-095c:** a manager of **either** site an accession belongs to may remove its deed scan; logged, file kept for recovery. S-095c is now an ordinary task.
+- **S-034f:** John runs the Windows 11 check himself after the build. No worker takes it.
+- **Phase 6 planned** (T-090 to T-101 in ROADMAP.md): the Omeka S import and the Society's cutover. **Update 17:48: John does Phase 6 himself with Claude in a separate chat; sprint workers don't take it.**
+- **Documentation now:** staff guide (U-011), admin and install guide (U-012), developer handbook (U-013).
+- Reserved: T-090 to T-101, U-011 to U-013, D-192 (T-090's decision).
 
 ## John's answers (2026-11-30 04:14 CT)
 
@@ -141,6 +152,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 
 | Number | Reserved by | For |
 |---|---|---|
+| D-191, T-076a and T-076b | W24 | T-076a (the loans routes; D-191 used, on autopilot/T-076a; T-076b the screens) |
 | S-074 | John's answers (2026-11-30) | EAD original file virus-scanned |
 | migration 0127 | W15 | T-059c2 (used: its migration 0077 renumbered in review) |
 | S-096, S-097 | W15 | T-059c2's review: S-096 the staff-only mark of imported units shown in the admin and checked at publish; S-097 large EAD imports as a background job |
@@ -215,6 +227,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | ~~migration 0130~~ (released) | build run | T-059b: its review removed the migration (no public reader listing function), so 0130 is unused |
 | S-111 | build run | S-040a's merge: quarantined deed scans (accession files) can't yet be listed or released |
 | migration 0142 (was 0135) | build run | S-040a's merge: main reached 0137 before it merged, so its migration moves above main's highest and every reservation |
+| T-041g1 to T-041g3 | build run | T-041g |
 | S-093 | build run | T-074a's review: tests that decode real AC data in subsampled and progressive JPEGs |
 | S-091 | W12 | T-019d1's review: the whole site's wait after right passwords; rehashing the site's hash |
 | S-109 | W12 | T-034f's review: what the access-holds pass still can't see |
@@ -243,20 +256,25 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migration 0144 (was 0138, was 0132; both released, unused), D-181, S-112 | F3 | S-082 (0144 and D-181 used, on integrate-S-082): files added to or removed from a published asset held by the approval step (S-112 its follow-up task). S-040a's 0142 merged first and redefines `public_record_files`, so S-082's migration moves above it and defines the function again with 0142's released mark **and** its own condition (a file whose attach is held and not approved is left out). **A later migration that redefines that function must keep both**; packages/api's public-api.file-holds test fails if the condition is dropped |
 | D-182, S-101 | F4 | S-081 (both used: D-182 on main with S-081; S-101 filed as its follow-up) |
 | D-183 | F2 | S-094a: the restore's window with the backup's sign-ins (D-183 used, on autopilot/S-094a; migration 0134 released, unused) |
-| D-190 (was D-183, which F2 also took for S-094a), S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (D-190 used, on main with S-080; S-102 filed) |
-| migration 0141, S-115 | F5 | S-092: the deferred check on the identifier tables (S-115 its follow-up task, if one is needed; D-063 amended, no new decision number) |
+| D-190 (was D-183, which F2 also took for S-094a), S-102 | F5 | S-080: the setup check compares a migrated, empty database with a catalog fingerprint (D-190 used, on integrate-S-080; S-102 filed there) |
+| migration 0141 | F5 | S-092: the deferred check on the identifier tables (0141 used, on autopilot/S-092; S-115 released, unused; D-063 amended, no new decision number) |
 | D-184 | W25 | S-068: the validator the tests check EAD3 exports with (released if unused) |
 | migration 0137 (was 0081), S-108 | W23 | T-079c's review: main passed 0081, so the logo's migration moves above main's highest and every reservation (step 2). Used: on main as `0137_site_logos.sql`; branches built on autopilot/T-079c (T-080a, T-084a and what follows them) still name `0081_site_logos.sql`: merging main renames it. S-108 filed: its follow-ups (a description change's trail, animated WebP) |
 | migration 0140 (was 0086), S-113 | W23 | T-080a's review: main passed 0086, so `public_site_look`'s migration moves above main's highest and every reservation (step 2); S-113 its follow-up task, if one is needed |
-| migration 0147 | W23 | S-108: a log of a site logo's descriptions (a note under D-138, no new decision number) |
+| migration 0147 | W23 | S-108: a log of a site logo's descriptions (used, on autopilot/S-108; a note under D-138, no new decision number) |
 | S-103 | W20 | T-047a's review: the ID number and template screens' follow-ups |
-| S-106, D-185 | P2a | S-104 and S-105 (S-106 their follow-up task, D-185 a decision entry; each released if unused) |
+| ~~S-106, D-185~~ (released) | P2a | S-104 and S-105: both unused (D-100 amended on the branch; no follow-up filed) |
 | D-186 | P2b | S-094b (D-186 used, on integrate-P2b). D-187 and S-107 released, unused: S-083 amends D-148 |
 | S-114 (was S-108, which W23 also used) | W21 | S-091's follow-ups: the second step's address counter after right codes; right site passwords that end unrecorded (filed) |
 | ~~D-189, S-110~~ (released) | P2b | T-034g and S-109 used neither: T-034g amends D-103, S-109 amends D-123 |
 | S-116 | W18 | T-071's review: the desktop's public sites, smaller notes (filed) |
 | S-069a, S-069b | W14b | S-069 split (no migration or decision number) |
 | migration 0145 | W14b | S-084 (`file_scans_stamp` clears the released mark on INSERT) |
+| migration 0150, D-194 | W8 | S-067: custom roles that manage people (the grant guard widened) |
+| migration 0149 | W8 | S-097c: an EAD import's original removed by a system manager (the row stays) |
+| D-193 | W8 | S-086b2c: which other writes the approval step holds (John to confirm) |
+| migration 0148 | W18 | S-086b2b (used, on autopilot/S-086b2b) |
+| migrations 0200 to 0229 | MT1 | Stage 2b: new numbers for old branches' migrations that must move above main's highest as MT1 merges them (0200: S-074's 0088; 0201: S-075's 0090). MT2's renumbering counts up from 0150 |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 

@@ -520,6 +520,12 @@ export interface AuditScope {
    */
   readonly accessions?: boolean;
   /**
+   * Virus scan events (S-072, D-124): infected verdicts, rescans and
+   * releases of false positives with their reasons. System managers only
+   * (the service decides), like the virus scanning settings.
+   */
+  readonly scans?: boolean;
+  /**
    * The receiving side of shares (S-070): the steps of shares offered to
    * these sites (every site of the organization for "all"), as D-094 shows
    * them to the site's manager; never a deleted or moved record's share
@@ -671,6 +677,38 @@ export type AuditEntry =
     }
   | {
       /**
+       * A virus scan event (S-072, D-124): a content found infected and
+       * quarantined, every file asked to be scanned again, or a quarantined
+       * content released as a false positive (with the reason). Clean and
+       * failed results are routine and only counted (System settings).
+       */
+      readonly type: "scan";
+      readonly at: string;
+      /** `user:<id>`, or `system:virus-scan` for the scanner's verdicts. */
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly kind: ScanEventKind;
+      /** The content (null for a rescan of every file). */
+      readonly sha256: string | null;
+      /** What the scanner found (infected) or what was released. */
+      readonly signature: string | null;
+      /** Why a release was made. */
+      readonly reason: string | null;
+      /** How many contents a rescan queued. */
+      readonly queued: number | null;
+      /** The first stored file holding the content now, if any: its name and record. */
+      readonly fileName: string | null;
+      readonly recordId: string | null;
+      readonly title: string | null;
+      /** How many stored files hold the content now. */
+      readonly files: number;
+      /** How many deed scans (accession files) and site logos hold it now (never named). */
+      readonly deedFiles: number;
+      readonly siteLogos: number;
+    }
+  | {
+      /**
        * A site's password set, changed or removed, a wrong one typed, or a
        * site unlocked with it (T-019d3, D-128): for whole-organization
        * viewers (system managers) only. Never the password.
@@ -685,6 +723,10 @@ export type AuditEntry =
       /** The site's password version it happened under. */
       readonly version: number;
     };
+
+/** The scan events the audit trail shows (S-072). */
+export const SCAN_EVENT_KINDS = Object.freeze(["infected", "rescan", "released"] as const);
+export type ScanEventKind = (typeof SCAN_EVENT_KINDS)[number];
 
 export const DEFINITION_SUBJECTS = Object.freeze([
   "identifier_type",
@@ -737,9 +779,9 @@ export interface AuditPage {
   readonly next: string | null;
 }
 
-/** `<time to the microsecond>_<r|e|s|d|f|m|a|h|p><key>`, as `next` gives it. */
+/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p><key>`, as `next` gives it. */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmp][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvp][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
 
 export function isAuditCursor(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 80) return false;
@@ -770,6 +812,7 @@ interface AuditRow {
     | "move"
     | "accession"
     | "share"
+    | "scan"
     | "site_password";
   at: string;
   position: string;
@@ -868,6 +911,25 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
         deleted: r.deleted === true,
         targetSiteId: r.site_id,
       });
+    case "scan":
+      return Object.freeze({
+        type: "scan" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        kind: (SCAN_EVENT_KINDS as readonly string[]).includes(r.kind ?? "")
+          ? (r.kind as ScanEventKind)
+          : "infected",
+        sha256: text(detail.sha256),
+        signature: text(detail.signature),
+        reason: r.reason,
+        queued: r.file_count,
+        fileName: text(detail.fileName),
+        recordId: r.record_id,
+        title: r.title,
+        files: typeof detail.files === "number" ? detail.files : 0,
+        deedFiles: typeof detail.deedFiles === "number" ? detail.deedFiles : 0,
+        siteLogos: typeof detail.siteLogos === "number" ? detail.siteLogos : 0,
+      });
     default:
       return undefined;
   }
@@ -880,8 +942,9 @@ function auditEntryOf(r: AuditRow): AuditEntry | undefined {
  * itself (installs and rollbacks, T-060a), filtered in the query by `scope` (so a
  * page's length never shows that hidden rows matched) and by `filter`.
  * Since S-064 (D-117) it also shows definitions made or changed, files
- * attached and removed, moves, accession saves and share steps, each
- * scoped as its own comment in the query says.
+ * attached and removed, moves, accession saves and share steps, and since
+ * S-072 (D-124) virus scan events for system managers, each scoped as its
+ * own comment in the query says.
  * Names are given for actors and subjects who are members of the
  * organization or system admins; anyone else is an ID only.
  */
@@ -1143,6 +1206,49 @@ export async function readAuditTrail(
         AND (${filter.recordId ?? null}::uuid IS NULL OR sh.record_id = ${filter.recordId ?? null}::uuid)
         AND (${from}::timestamptz IS NULL OR step.at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR step.at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Virus scan events (S-072, D-124): infected verdicts, rescans and
+      -- releases (with their reasons), for system managers only
+      -- (scope.scans). Clean and failed results are routine: counted in
+      -- System settings, not listed. With a record filter, the events of
+      -- the contents its files hold (rescans of every file are left out).
+      SELECT 'scan', e.occurred_at, 'v' || e.id::text, e.actor, held.record_id, NULL, NULL,
+             held.title, NULL, NULL, e.reason, NULL, e.id::text, e.kind, NULL, NULL, NULL, NULL,
+             NULL, NULL, NULL, e.queued, NULL,
+             jsonb_build_object('sha256', e.sha256, 'signature', e.signature,
+                                'fileName', held.original_name,
+                                'files', coalesce(held.n, 0),
+                                -- Deed scans and site logos are scanned too
+                                -- (stored_contents): counted, never named here.
+                                'deedFiles', (SELECT count(*)::integer FROM public.accession_files a
+                                              WHERE a.organization_id = e.organization_id
+                                                AND a.sha256 = e.sha256),
+                                'siteLogos', (SELECT count(*)::integer FROM public.site_logos l
+                                              WHERE l.organization_id = e.organization_id
+                                                AND l.sha256 = e.sha256))
+      FROM public.file_scan_events e
+      LEFT JOIN LATERAL (
+        SELECT f.record_id::text AS record_id, r.title, f.original_name,
+               (count(*) OVER ())::integer AS n
+        FROM public.stored_files f
+        LEFT JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
+        WHERE f.organization_id = e.organization_id AND f.sha256 = e.sha256
+        -- With a record filter, that record's own file first.
+        ORDER BY (f.record_id IS NOT DISTINCT FROM ${filter.recordId ?? null}::uuid) DESC,
+          f.created_at, f.id
+        LIMIT 1) held ON true
+      WHERE ${scope.scans === true}::boolean
+        AND e.organization_id = ${organizationId}::uuid
+        AND e.kind IN ('infected', 'rescan', 'released')
+        AND (${actor}::text IS NULL OR e.actor = 'user:' || ${actor}::text)
+        AND (${filter.recordId ?? null}::uuid IS NULL
+             OR EXISTS (SELECT 1 FROM public.stored_files f
+                        WHERE f.organization_id = e.organization_id AND f.sha256 = e.sha256
+                          AND f.record_id = ${filter.recordId ?? null}::uuid))
+        AND (${from}::timestamptz IS NULL OR e.occurred_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR e.occurred_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`
