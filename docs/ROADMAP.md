@@ -855,8 +855,8 @@ John: "Fully build a Claude connection into oculus. Have it where it can be togg
   - [~] T-107f **Guides: Claude in the staff and admin guides.** Building (CL1, 2026-12-01 03:12 CT): branch autopilot/T-107f; base: autopilot/T-107c. Sprint: build only. deps: T-107c, T-107d What Claude can and can't do, what is sent to Anthropic, how to set levels, how to read the action log and the Problems list.
 
   - [ ] S-142 **The reseal command also reseals Claude's API key.** deps: T-107a, S-119 (risky; filed by CL1, D-210) `npm run reseal-secrets` (and the desktop's) reseal `assistant_settings.api_key_sealed` under the new secret key, with the additional data `assistant api key:<organization id>`, before saying the old key may be removed.
-  - [ ] S-143 **Background jobs' failures in the Problems list.** deps: T-107d (filed by CL1, D-212) The cleanup, alert-notice, file-scan and public-count runners report their failures to the problem recorder (source `job`), with the same no-private-data rules.
-  - [ ] S-144 **Claude tools for site logos, site media and installing themes.** deps: T-107e (risky; filed by CL1) Uploads run in the browser on Confirm, as `upload_file` does; installing a theme is a system manager's and always asks.
+  - [ ] S-145 **Background jobs' failures in the Problems list.** deps: T-107d (filed by CL1, D-212) The cleanup, alert-notice, file-scan and public-count runners report their failures to the problem recorder (source `job`), with the same no-private-data rules.
+  - [ ] S-146 **Claude tools for site logos, site media and installing themes.** deps: T-107e (risky; filed by CL1) Uploads run in the browser on Confirm, as `upload_file` does; installing a theme is a system manager's and always asks.
 
 ## Documentation (John, 2026-11-30 17:43 CT)
 

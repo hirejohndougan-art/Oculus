@@ -4,7 +4,7 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 ## 2026-12-01 03:12 CT — CL1 (manual chat) — T-107a to T-107e The Claude connection
 - Result: built (Stage 2b: build and push only)
-- What changed: five stacked branches, all pushed: T-107a 125a751 (switch, sealed key, levels, the cap in db `loadAccess`), T-107b 050e301 (the agent, tools, Confirm), T-107d 4410e4f (problems recorded with no private data, checks, GitHub bug-report links), T-107e fd17a5e (site-building tools), T-107c e5b6ed1 (admin: System settings › Claude and › Problems, the Claude panel, the admin's own error reports). Follow-ups S-142 to S-144 filed.
+- What changed: five stacked branches, all pushed: T-107a 125a751 (switch, sealed key, levels, the cap in db `loadAccess`), T-107b 050e301 (the agent, tools, Confirm), T-107d 4410e4f (problems recorded with no private data, checks, GitHub bug-report links), T-107e fd17a5e (site-building tools), T-107c e5b6ed1 (admin: System settings › Claude and › Problems, the Claude panel, the admin's own error reports). Follow-ups S-142, S-145 and S-146 filed (S-143 is O6's).
 - Decisions: D-210 (John's exception to D-004), D-211, D-212
 - Review: not yet (Stage 2b); all five are risky, listed for the later review
 - Gate: not run whole; packages/core, db, service, api and admin test suites run in full against PostgreSQL 16 (ead-offthread's out-of-memory test fails here, as on main); typecheck, ESLint, Prettier clean on changed files
