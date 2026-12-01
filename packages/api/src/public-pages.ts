@@ -553,6 +553,11 @@ const px = (value: number, min: number, max: number): string => {
   return `${String(value)}px`;
 };
 
+/** The admin server's `lookCacheMs` (S-113): a page with its stylesheet and logo is one read of the look. */
+export const PUBLIC_LOOK_CACHE_MS = 2_000;
+/** The longest a look may be kept: a change always shows within this long. */
+export const MAX_LOOK_CACHE_MS = 10_000;
+
 /** The site's stylesheet, from checked values only (never text a person typed). */
 export function siteCss(look: Look): string {
   const c = look.colors;
@@ -660,6 +665,18 @@ export function siteCss(look: Look): string {
     `.site-form button{font:inherit;background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.5)} ${unit(1.25)};cursor:pointer}`,
     `.problem{font-weight:700;border-left:4px solid ${color(c.accent)};padding-left:${unit(0.5)};margin:${unit(0.25)} 0}`,
     ".trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}",
+    // Focus rings where the page colours aren't behind them (S-113): `accent`
+    // is never checked against the header or the footer, so a theme whose
+    // header is its accent colour hid the ring (WCAG 2.4.7, 1.4.11). Each is
+    // drawn in the text colour D-132's pairs already check on that ground.
+    `.site-header a:focus-visible{outline-color:${color(c.headerTitle)}}`,
+    `.site-footer a:focus-visible{outline-color:${color(c.footerText)}}`,
+    // The theme's shadow on what is drawn as a box (S-113): none, soft or offset.
+    ...(look.shape.shadow === "soft"
+      ? [".panel,.contents.grid li{box-shadow:0 1px 3px rgba(0,0,0,0.2)}"]
+      : look.shape.shadow === "offset"
+        ? [`.panel,.contents.grid li{box-shadow:4px 4px 0 ${color(c.border)}}`]
+        : []),
     "",
   ].join("\n");
 }
@@ -2230,6 +2247,14 @@ export interface PublicPageOptions {
    * `public` limit as record reads (D-147). Left out: one of its own.
    */
   readonly limiter?: SessionRateLimiter;
+  /**
+   * How long a site's look, once read, answers the requests that follow
+   * (S-113), in milliseconds: a page and the stylesheet and logo it loads
+   * then cost one read, not three. 0 (the default here) reads it every
+   * time; the admin server sets `PUBLIC_LOOK_CACHE_MS`. A change of theme,
+   * logo or site name shows on the public site within this long.
+   */
+  readonly lookCacheMs?: number;
   readonly timeLimitMs?: number;
   /** The public pool's read slots, shared with the record reads and OAI-PMH. */
   readonly slots?: ReadSlots;
@@ -2335,12 +2360,32 @@ export function publicPages(options: PublicPageOptions): {
     );
   };
 
+  // Each site's look as last read, kept for `lookCacheMs` (S-113): one entry
+  // a site this server serves, so never more than `options.sites`. Timed by
+  // the process's own steady clock, never the wall clock or a test's.
+  const lookCacheMs = Math.max(0, Math.min(MAX_LOOK_CACHE_MS, options.lookCacheMs ?? 0));
+  const looks = new Map<string, { readonly at: number; readonly look: PublicSiteLook }>();
+
   /** The site's look; `undefined` when it can't be read now (no slot free, a fault). */
   const read = async (site: PublicSite): Promise<PublicSiteLook | undefined> => {
+    if (lookCacheMs > 0) {
+      const kept = looks.get(site.siteId);
+      if (kept !== undefined && performance.now() - kept.at < lookCacheMs) return kept.look;
+    }
     // A read slot or none at all: requests never queue behind slow reads (S-037).
     if (!slots.take()) return undefined;
     try {
-      return await readPublicSiteLook(options.db, site.organizationId, site.siteId, timeLimit);
+      const look = await readPublicSiteLook(
+        options.db,
+        site.organizationId,
+        site.siteId,
+        timeLimit,
+      );
+      // Timed from when the answer came, so a slow read isn't served longer for it.
+      if (lookCacheMs > 0 && look !== undefined) {
+        looks.set(site.siteId, { at: performance.now(), look });
+      }
+      return look;
     } catch (error) {
       log({
         event: "service_error",

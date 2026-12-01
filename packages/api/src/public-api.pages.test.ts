@@ -27,8 +27,10 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { pngOf } from "../../service/src/images.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
-import { buildAdminServer } from "./admin-server.js";
+import { buildAdminServer, lookCacheFromEnv } from "./admin-server.js";
 import { OCULUS_COOKIES } from "./cookies.js";
+import { checkPublicSites } from "./public-sites.js";
+import { buildServer } from "./server.js";
 import { CSRF_HEADER } from "./staff-api.js";
 import {
   INC,
@@ -41,7 +43,12 @@ import {
   publishAs,
   type World,
 } from "./staff-api.fixtures.js";
-import { DEFAULT_LOOK, publicPages } from "./public-pages.js";
+import {
+  DEFAULT_LOOK,
+  MAX_LOOK_CACHE_MS,
+  PUBLIC_LOOK_CACHE_MS,
+  publicPages,
+} from "./public-pages.js";
 
 const ADMIN = "http://localhost";
 const PUBLIC = "http://127.0.0.1";
@@ -100,6 +107,9 @@ beforeAll(async () => {
       OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
       OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
       OCULUS_FILES_DIR: filesDir,
+      // These tests change the look and read it at once; how long a look is
+      // kept has tests of its own below (S-113).
+      OCULUS_PUBLIC_LOOK_CACHE_MS: "0",
     },
     adminFiles: loadAdminFiles(dir),
     log: () => undefined,
@@ -783,6 +793,142 @@ describe("the public pages' limit", () => {
       expect((await ask("/site.css")).statusCode).toBe(429);
       const after = await ask("/no-such-page", BROWSER);
       expect([after.statusCode, after.json()]).toEqual([404, { error: "not_found" }]);
+    }
+  });
+});
+
+describe("how long a site's look is kept (S-113)", () => {
+  const rename = (name: string) =>
+    w.db.execute(sql`UPDATE public.sites SET name = ${name} WHERE id = ${w.a1}::uuid`);
+
+  async function serverKeeping(lookCacheMs: number | undefined) {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const pages = publicPages({
+      db: reader,
+      sites,
+      ...(lookCacheMs === undefined ? {} : { lookCacheMs }),
+    });
+    return buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      routes: pages.routes,
+      notFoundPage: pages.notFoundPage,
+    });
+  }
+  const page = (on: FastifyInstance) =>
+    on.inject({
+      method: "GET",
+      url: "/no-such-page",
+      headers: { host: "127.0.0.1", accept: "text/html" },
+    });
+
+  it("reads the look every time unless told to keep it", async () => {
+    const on = await serverKeeping(undefined);
+    try {
+      await rename("Invented name one");
+      expect((await page(on)).body).toContain("Invented name one");
+      await rename("Invented name two");
+      expect((await page(on)).body).toContain("Invented name two");
+    } finally {
+      await on.close();
+    }
+  });
+
+  it("answers a page, its stylesheet and what follows from one read, and shows a change once the time is up", async () => {
+    const on = await serverKeeping(150);
+    try {
+      await rename("Invented name three");
+      const first = await page(on);
+      expect(first.body).toContain("Invented name three");
+      // Changed in the database: requests inside the time still get the look as read.
+      await rename("Invented name four");
+      const css = await on.inject({
+        method: "GET",
+        url: "/site.css",
+        headers: { host: "127.0.0.1" },
+      });
+      expect(css.statusCode).toBe(200);
+      expect((await page(on)).body).toContain("Invented name three");
+      // Only the kept look answered them: the public reader made no further read.
+      await new Promise((resolve) => setTimeout(resolve, 220));
+      expect((await page(on)).body).toContain("Invented name four");
+    } finally {
+      await on.close();
+      await rename("Invented <Harbour> & Society");
+    }
+  });
+
+  it("a burst of pages costs one read of the look where it cost one each (the measure)", async () => {
+    // Every use of the public reader's pool, counted.
+    const counted = (db: Database) => {
+      let uses = 0;
+      const proxy = new Proxy(db, {
+        get(target, prop, receiver) {
+          const value: unknown = Reflect.get(target, prop, receiver);
+          if (typeof value !== "function") return value;
+          return (...args: unknown[]) => {
+            if (prop === "rows" || prop === "execute" || prop === "transaction") uses++;
+            return (value as (...a: unknown[]) => unknown).apply(target, args);
+          };
+        },
+      });
+      return { db: proxy, uses: () => uses };
+    };
+    const burst = async (lookCacheMs: number) => {
+      const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+      const pool = counted(reader);
+      const pages = publicPages({ db: pool.db, sites, lookCacheMs });
+      const on = await buildServer({
+        env: { OCULUS_ORIGINS: PUBLIC },
+        logger: false,
+        routes: pages.routes,
+        notFoundPage: pages.notFoundPage,
+      });
+      try {
+        const before = pool.uses();
+        for (let i = 0; i < 20; i++) {
+          const reply = await on.inject({
+            method: "GET",
+            url: `/no-such-page-${String(i)}`,
+            headers: { host: "127.0.0.1", accept: "text/html" },
+          });
+          expect(reply.statusCode).toBe(404);
+          const css = await on.inject({
+            method: "GET",
+            url: "/site.css",
+            headers: { host: "127.0.0.1" },
+          });
+          expect(css.statusCode).toBe(200);
+        }
+        return pool.uses() - before;
+      } finally {
+        await on.close();
+      }
+    };
+    const every = await burst(0);
+    const kept = await burst(10_000);
+    // Forty requests: forty reads of the look before, one with the look kept.
+    expect(every).toBeGreaterThanOrEqual(40);
+    expect(kept).toBeLessThanOrEqual(Math.ceil(every / 40));
+    expect(kept).toBeGreaterThanOrEqual(1);
+  });
+
+  it("never keeps a look longer than the longest time allowed, whatever it is told", () => {
+    expect(MAX_LOOK_CACHE_MS).toBeLessThanOrEqual(10_000);
+    expect(PUBLIC_LOOK_CACHE_MS).toBeLessThanOrEqual(MAX_LOOK_CACHE_MS);
+    for (const [given, ms] of [
+      [{}, PUBLIC_LOOK_CACHE_MS],
+      [{ OCULUS_PUBLIC_LOOK_CACHE_MS: "" }, PUBLIC_LOOK_CACHE_MS],
+      [{ OCULUS_PUBLIC_LOOK_CACHE_MS: "0" }, 0],
+      [{ OCULUS_PUBLIC_LOOK_CACHE_MS: " 500 " }, 500],
+      [{ OCULUS_PUBLIC_LOOK_CACHE_MS: "10000" }, 10_000],
+    ] as const) {
+      expect([given, lookCacheFromEnv(given)]).toEqual([given, ms]);
+    }
+    for (const bad of ["10001", "-1", "1.5", "2s", "on", "00", "999999"]) {
+      expect(() => lookCacheFromEnv({ OCULUS_PUBLIC_LOOK_CACHE_MS: bad })).toThrow(
+        /OCULUS_PUBLIC_LOOK_CACHE_MS must be a whole number of milliseconds from 0 to 10000/,
+      );
     }
   });
 });
