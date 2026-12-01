@@ -13,8 +13,11 @@ import { csrfTokenFor, newSiteId } from "@oculus/core";
 import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
+  insertTemplateVersion,
   openDatabase,
   sql,
+  writeOaiStamps,
+  writePublicSearchDocuments,
   type Database,
   type Queryable,
 } from "@oculus/db";
@@ -29,6 +32,7 @@ import { CSRF_HEADER, FILE_NAME_HEADER } from "./staff-api.js";
 import {
   INC,
   actorOf,
+  field,
   fullSession,
   makeAs,
   makeObject,
@@ -655,5 +659,401 @@ describe("the dated notice on the public host (T-088b, D-168)", () => {
     );
     expect((await get("/about", BROWSER)).body).not.toContain("A drafted notice");
     ok(await w.service.discardSiteDesignDraft(as(), w.a1));
+  });
+});
+
+describe("collection blocks on the public host (T-085a)", () => {
+  it("draw a search box, a featured record and recent additions, only from what is public", async () => {
+    // Digital assets: their mapping was saved for the image blocks above.
+    const asset = (title: string) => ({
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title,
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const lantern = await makeAs(w, w.a, w.a1, asset("An invented <brass> lantern"));
+    await publishAs(w, w.a, lantern);
+    const kettle = await makeAs(w, w.a, w.a1, asset("An invented unpublished kettle"));
+    // The background pass's stamps, as the browse page reads them: the
+    // kettle's too (as if it had been public), so the page must check it.
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [lantern, "1".padStart(64, "0")],
+        [kettle, "2".padStart(64, "0")],
+      ]),
+    );
+    await publishDesign(
+      {
+        pages: [
+          // Kept: the menus and footer link to it.
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "Collections",
+            address: "/our-collection",
+            blocks: [
+              { type: "search", label: "Search the <letters>" },
+              {
+                type: "featured",
+                recordId: lantern,
+                description: "A lantern",
+                caption: "Gift of an <invented> family",
+              },
+              { type: "featured", recordId: kettle, description: "Not yet public" },
+              { type: "recent", heading: "New & noted", count: 5 },
+              { type: "items", recordId: lantern, count: 3 },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/our-collection", BROWSER);
+    expect(page.statusCode).toBe(200);
+    // The search box: to the site's search page, its label as text.
+    expect(page.body).toMatch(
+      /<form class="page-search" action="\/search" method="get" role="search">/,
+    );
+    expect(page.body).toContain('<label for="page-search-1">Search the &lt;letters&gt;</label>');
+    expect(page.body).toContain('id="page-search-1" name="q" type="search"');
+    // The featured record: its public title, linking to its page; no image, as it has none.
+    expect(page.body).toContain(
+      `<a href="/records/${lantern}">An invented &lt;brass&gt; lantern</a>`,
+    );
+    expect(page.body).toContain("<span>Gift of an &lt;invented&gt; family</span>");
+    // The unpublished one is never named, nor its block's words.
+    expect(page.body).not.toContain(kettle);
+    expect(page.body).not.toContain("unpublished kettle");
+    expect(page.body).not.toContain("Not yet public");
+    // Recent additions: the published records, newest first, under the block's heading.
+    expect(page.body).toContain("<h2>New &amp; noted</h2>");
+    const recent = page.body.slice(page.body.indexOf("New &amp; noted"));
+    expect(recent).toContain(`href="/records/${lantern}"`);
+    expect(recent).toContain('<a href="/browse">Browse the whole collection</a>');
+    // Not drawn before T-085b: nothing, not a broken block.
+    expect(page.body).not.toContain("undefined");
+  });
+});
+
+describe("item grids, finding-aid trees and browse facets on the public host (T-085b)", () => {
+  it("draw a unit's public parts and the site's public facets, nothing unpublished", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-unit",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const unit = (title: string, level: string, parentId?: string) =>
+      makeAs(w, w.a, w.a1, {
+        kind: "archival_unit",
+        level,
+        ...(parentId === undefined ? {} : { parentId }),
+        title,
+        templateKey: "t-unit",
+        fields: { rights: { uri: INC } },
+      });
+    const fonds = await unit("An invented <harbour> fonds", "fonds");
+    await publishAs(w, w.a, fonds);
+    const series = await unit("An invented series of letters", "series", fonds);
+    await publishAs(w, w.a, series);
+    const secret = await unit("An invented secret series", "series", fonds);
+    const file1 = await unit("An invented file of 1909", "file", series);
+    await publishAs(w, w.a, file1);
+    const file2 = await unit("An invented file of 1910", "file", series);
+    await publishAs(w, w.a, file2);
+    const file3 = await unit("An invented file of 1911", "file", series);
+    await publishAs(w, w.a, file3);
+    const hidden = await unit("An invented unpublished fonds", "fonds");
+    // The public search index, as the background pass writes it.
+    await writePublicSearchDocuments(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [
+          file1,
+          { text: "letters", types: ["Text"], subjects: ["Harbours & <ships>"], decades: [1900] },
+        ],
+        [file2, { text: "letters", types: ["Text"], subjects: [], decades: [1910] }],
+      ]),
+    );
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "Finding aids",
+            address: "/finding-aids",
+            blocks: [
+              { type: "tree", recordId: fonds },
+              { type: "items", recordId: series, count: 2 },
+              { type: "facets", heading: "Browse by <kind>" },
+              { type: "items", recordId: hidden, count: 4 },
+              { type: "tree", recordId: hidden },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/finding-aids", BROWSER);
+    expect(page.statusCode).toBe(200);
+    const body = page.body;
+    // The tree: the fonds' public parts under it, its title escaped.
+    const tree = body.slice(body.indexOf('<section class="page-tree">'));
+    expect(tree).toContain(`<a href="/records/${fonds}">An invented &lt;harbour&gt; fonds</a>`);
+    expect(tree).toContain(`href="/records/${series}"`);
+    expect(tree).toContain(`href="/records/${file1}"`);
+    // The grid: two of the series' parts, and a link to see the rest.
+    const grid = body.slice(body.indexOf('<section class="page-items">'));
+    expect(grid).toMatch(/<ul class="contents grid">/);
+    expect((grid.slice(0, grid.indexOf("</ul>")).match(/<li>/g) ?? []).length).toBe(2);
+    expect(grid).toContain(`<a href="/records/${series}">See everything in`);
+    // The facets: public values only, as links to searches.
+    expect(body).toContain('<nav aria-label="Browse by &lt;kind&gt;" class="facets page-facets">');
+    expect(body).toContain(
+      `<a href="/search?subject=${encodeURIComponent("Harbours & <ships>").replace(/&/g, "&amp;")}">`,
+    );
+    expect(body).toContain("Harbours &amp; &lt;ships&gt;");
+    expect(body).toContain('href="/search?decade=1910"');
+    // Nothing unpublished is named or drawn.
+    for (const id of [secret, hidden]) expect(body).not.toContain(id);
+    expect(body).not.toContain("secret series");
+    expect(body).not.toContain("unpublished fonds");
+    expect((body.match(/<section class="page-items">/g) ?? []).length).toBe(1);
+    expect((body.match(/<section class="page-tree">/g) ?? []).length).toBe(1);
+  });
+});
+
+describe("theme blocks on the public host (T-086a)", () => {
+  it("draw a decade bar, a film strip, a departure board and a postcard from public output only", async () => {
+    const token = (await fullSession(w.db, w.root, w.a)).token;
+    const asset = (title: string) => ({
+      kind: "digital_asset",
+      mediaType: "image/png",
+      title,
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const upload = async (record: string, body: Buffer, name: string) => {
+      const r = await app.inject({
+        method: "POST",
+        url: `/api/records/${record}/files`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+          "content-type": "application/octet-stream",
+          "if-match": '"v1"',
+          [FILE_NAME_HEADER]: encodeURIComponent(name),
+        },
+        payload: body,
+      });
+      expect([200, 201], r.body).toContain(r.statusCode);
+      return r.json<{ file: { id: string } }>().file.id;
+    };
+    const depot = await makeAs(w, w.a, w.a1, asset("The invented <depot>, 1909"));
+    const depotPng = await upload(depot, pngOf(40, 30, new Uint8Array([2])), "depot-secret.png");
+    await publishAs(w, w.a, depot);
+    const bridge = await makeAs(w, w.a, w.a1, asset("An invented bridge, no picture"));
+    await upload(bridge, Buffer.from("An invented note."), "note.txt");
+    await publishAs(w, w.a, bridge);
+    const draft = await makeAs(w, w.a, w.a1, asset("An invented draft cupola"));
+    const draftPng = await upload(draft, pngOf(16, 16, new Uint8Array([3])), "cupola.png");
+    await writePublicSearchDocuments(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [depot, { text: "depot", types: ["StillImage"], subjects: [], decades: [1900] }],
+        [bridge, { text: "bridge", types: ["Text"], subjects: [], decades: [1920] }],
+      ]),
+    );
+    await writeOaiStamps(
+      w.db,
+      w.a,
+      w.a1,
+      new Map([
+        [depot, "a".padStart(64, "0")],
+        [bridge, "b".padStart(64, "0")],
+        [draft, "c".padStart(64, "0")],
+      ]),
+    );
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "The depot",
+            address: "/depot",
+            blocks: [
+              { type: "decades", heading: "Through the <years>" },
+              {
+                type: "filmstrip",
+                heading: "Contact sheet",
+                frames: [{ recordId: depot }, { recordId: bridge }, { recordId: draft }],
+              },
+              { type: "departures", count: 5 },
+              {
+                type: "postcard",
+                recordId: depot,
+                description: "The depot with passengers",
+                message: "Wish you were <here>",
+              },
+              { type: "postcard", recordId: draft, description: "Not yet public" },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/depot", BROWSER);
+    expect(page.statusCode).toBe(200);
+    const body = page.body;
+    // The decade bar: earliest first, each a link to its search.
+    expect(body).toContain('<nav aria-label="Through the &lt;years&gt;" class="page-decades">');
+    const bar = body.slice(body.indexOf('<ol class="decade-bar">'));
+    expect(bar.indexOf('href="/search?decade=1900"')).toBeGreaterThan(-1);
+    expect(bar.indexOf('href="/search?decade=1920"')).toBeGreaterThan(
+      bar.indexOf('href="/search?decade=1900"'),
+    );
+    // The film strip: only the public record with an image.
+    const strip = body.slice(body.indexOf('<section class="page-filmstrip">'));
+    const stripEnd = strip.indexOf("</section>");
+    expect(strip.slice(0, stripEnd)).toContain(`src="/site/images/${depot}/${depotPng}"`);
+    expect(strip.slice(0, stripEnd)).not.toContain(bridge);
+    // The departure board: a table of the public records, with their pages.
+    const board = body.slice(body.indexOf('<section class="page-departures">'));
+    expect(board).toContain('<th scope="col">Date</th>');
+    expect(board.slice(0, board.indexOf("</table>"))).toContain(`href="/records/${depot}"`);
+    expect(board.slice(0, board.indexOf("</table>"))).toContain(`href="/records/${bridge}"`);
+    // The postcard: the image with its description, the title and the message, as text.
+    expect(body).toContain('alt="The depot with passengers"');
+    expect(body).toContain("The invented &lt;depot&gt;, 1909");
+    expect(body).toContain('<p class="postcard-message">Wish you were &lt;here&gt;</p>');
+    // The unpublished record is never named, nor its words; no private file name.
+    for (const text of [draft, draftPng, "draft cupola", "Not yet public", "depot-secret"]) {
+      expect([text, body.includes(text)]).toEqual([text, false]);
+    }
+    expect((body.match(/<figure class="page-postcard">/g) ?? []).length).toBe(1);
+  });
+});
+
+describe("map blocks on the public host (T-086b1)", () => {
+  it("draw public places as pins on the provider's tiles, open images to that host only, and list them", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-place",
+        organizationId: w.a,
+        label: "Place",
+        appliesTo: ["place"],
+        fields: [field("rights", "rights")],
+      }),
+    );
+    ok(
+      await w.service.saveDublinCoreMapping(
+        as,
+        "t-place",
+        { entries: [{ field: "rights", term: "rights" }] },
+        { expectedVersion: 0 },
+      ),
+    );
+    const place = (title: string, coordinates?: { lat: number; lng: number }) =>
+      makeAs(w, w.a, w.a1, {
+        kind: "place",
+        title,
+        templateKey: "t-place",
+        fields: { rights: { uri: INC } },
+        ...(coordinates === undefined ? {} : { coordinates }),
+      });
+    const depot = await place("The invented <depot>", { lat: 29.4606, lng: -95.0513 });
+    await publishAs(w, w.a, depot);
+    const bridge = await place("An invented bridge", { lat: 29.462, lng: -95.045 });
+    await publishAs(w, w.a, bridge);
+    const nowhere = await place("An invented place with no position");
+    await publishAs(w, w.a, nowhere);
+    const secret = await place("An invented secret burial ground", { lat: 29.47, lng: -95.06 });
+    await publishDesign(
+      {
+        pages: [
+          { id: ABOUT, title: "About", address: "/about", blocks: [] },
+          {
+            id: VISIT,
+            title: "Where",
+            address: "/where",
+            blocks: [
+              {
+                type: "map",
+                heading: "Around <town>",
+                places: [
+                  { recordId: depot },
+                  { recordId: bridge },
+                  { recordId: nowhere },
+                  { recordId: secret },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const page = await get("/where", BROWSER);
+    expect(page.statusCode).toBe(200);
+    const body = page.body;
+    // Tiles from the default provider, pins as links with the places' names.
+    expect(body).toMatch(
+      /<image\s+href="https:\/\/tile\.openstreetmap\.org\/1[0-6]\/\d+\/\d+\.png"/,
+    );
+    expect(body).toMatch(
+      new RegExp(`<a href="/records/${depot}"\\s*><title>The invented &lt;depot&gt;</title`),
+    );
+    expect((body.match(/<circle class="pin"/g) ?? []).length).toBe(2);
+    // The list holds every public place, with or without a position.
+    const list = body.slice(body.indexOf('<ul class="map-places">'));
+    expect(list).toContain(`href="/records/${nowhere}"`);
+    expect(body).toContain(
+      '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>',
+    );
+    // The unpublished place: never named, never pinned (its position never leaves).
+    expect(body).not.toContain(secret);
+    expect(body).not.toContain("burial ground");
+    expect(body).not.toContain("29.47");
+    // Images from that one host, an origin-only Referer, and nothing else loosened.
+    const csp = String(page.headers["content-security-policy"]);
+    expect(csp).toContain("img-src 'self' https://tile.openstreetmap.org;");
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).not.toContain("script-src");
+    expect(page.headers["referrer-policy"]).toBe("strict-origin");
+    // A page without a map keeps the usual policy.
+    const about = await get("/about", BROWSER);
+    expect(String(about.headers["content-security-policy"])).toContain("img-src 'self';");
+    expect(about.headers["referrer-policy"]).toBe("no-referrer");
+
+    // Maps turned off in System settings: the list only, the usual policy.
+    const settings = ok(await w.service.readSystemSettings(as));
+    ok(
+      await w.service.changeSystemSettings(
+        as,
+        { ...settings.settings, mapTiles: null },
+        { expectedVersion: settings.version },
+      ),
+    );
+    const off = await get("/where", BROWSER);
+    expect(off.body).not.toContain("<svg");
+    expect(off.body).toContain(`href="/records/${depot}"`);
+    expect(String(off.headers["content-security-policy"])).toContain("img-src 'self';");
+    expect(off.headers["referrer-policy"]).toBe("no-referrer");
   });
 });

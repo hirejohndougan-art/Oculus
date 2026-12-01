@@ -103,6 +103,9 @@ export {
 export type { OaiCandidate, OaiListOptions, OaiReadOptions, ShownRecord } from "./oai.js";
 export {
   facetsOfSearch,
+  facetsOfSite,
+  decadesOfSite,
+  MAX_DECADES_SHOWN,
   isDecade,
   isFacetValue,
   publicSearchDocument,
@@ -817,6 +820,7 @@ export {
   writeSiteHeaderFooter,
 } from "./site-header-footers.js";
 export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
+export { readPublicMapTiles, readPublicPlacePoints, type PublicPlacePoint } from "./public-look.js";
 export {
   readPublicSitePage,
   readPublicSiteMedia,

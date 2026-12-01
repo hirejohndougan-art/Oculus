@@ -60,6 +60,7 @@ import {
   type SiteId,
   type SiteHeaderFooter,
   type SiteMenus,
+  type SitePageBlock,
   type SitePages,
   type Theme,
   type ThemeAdjustments,
@@ -662,13 +663,57 @@ export function themeOperations(run: Runner): ThemeOperations {
     const missing = new Set(await recordsNotInOrganization(tx, org, pageRecordIds(result.value)));
     if (missing.size > 0) {
       const issues: Issue[] = [];
-      result.value.pages.forEach((page, p) => {
-        page.blocks.forEach((block, b) => {
-          const at = ["pages", "pages", p, "blocks", b];
-          if (block.type === "image" && missing.has(block.recordId)) {
+      // Pages, and the global blocks they place (T-088f1, D-172).
+      const lists: [string, number, readonly SitePageBlock[]][] = [
+        ...result.value.pages.map((page, p): [string, number, readonly SitePageBlock[]] => [
+          "pages",
+          p,
+          page.blocks,
+        ]),
+        ...(result.value.globals ?? []).map(
+          (global, g): [string, number, readonly SitePageBlock[]] => ["globals", g, global.blocks],
+        ),
+      ];
+      for (const [list, p, blocks] of lists) {
+        blocks.forEach((block, b) => {
+          const at = ["pages", list, p, "blocks", b];
+          if (
+            (block.type === "image" ||
+              block.type === "featured" ||
+              block.type === "items" ||
+              block.type === "tree" ||
+              block.type === "postcard") &&
+            missing.has(block.recordId)
+          ) {
             issues.push(
               issue([...at, "recordId"], "unknown_record", "There is no such record here."),
             );
+          }
+          if (block.type === "map") {
+            block.places.forEach((place, i) => {
+              if (missing.has(place.recordId)) {
+                issues.push(
+                  issue(
+                    [...at, "places", i, "recordId"],
+                    "unknown_record",
+                    "There is no such record here.",
+                  ),
+                );
+              }
+            });
+          }
+          if (block.type === "filmstrip") {
+            block.frames.forEach((frame, i) => {
+              if (missing.has(frame.recordId)) {
+                issues.push(
+                  issue(
+                    [...at, "frames", i, "recordId"],
+                    "unknown_record",
+                    "There is no such record here.",
+                  ),
+                );
+              }
+            });
           }
           if (block.type === "links") {
             block.items.forEach((item, i) => {
@@ -684,7 +729,7 @@ export function themeOperations(run: Runner): ThemeOperations {
             });
           }
         });
-      });
+      }
       return { ok: false, issues };
     }
     // Site media (T-088e2, D-171): only this site's own images; another

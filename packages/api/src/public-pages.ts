@@ -86,7 +86,20 @@ import {
   redirectTarget,
   validateSiteHeaderFooter,
   validateSiteMenus,
+  validateGlobalBlock,
   validateSitePage,
+  DEFAULT_MAP_TILES,
+  MAP_WIDTH,
+  MAP_HEIGHT,
+  MAX_MAP_POINTS,
+  TILE_SIZE,
+  isMapPoint,
+  mapLayout,
+  tileOrigin,
+  tileUrl,
+  validateMapTiles,
+  type MapPoint,
+  type MapTiles,
   validateTheme,
   validateThemeAdjustments,
   validateSiteSearchSettings,
@@ -94,6 +107,7 @@ import {
   type SiteSearchSettings,
   type HeaderFooterBlock,
   type MenuItem,
+  type PageBlock,
   type SitePage,
   type Theme,
   type ThemeColorRole,
@@ -104,6 +118,8 @@ import {
   MAX_PUBLIC_SEARCH_OFFSET,
   MAX_PUBLIC_SEARCH_QUERY,
   facetsOfSearch,
+  facetsOfSite,
+  decadesOfSite,
   isDecade,
   isFacetValue,
   readPublicRecord,
@@ -129,6 +145,8 @@ import {
   type PublicFile,
   type PublicSiteMedia,
   type PublicSitePage,
+  readPublicMapTiles,
+  readPublicPlacePoints,
 } from "@oculus/db";
 import { OCULUS_COOKIES, readOculusCookie } from "./cookies.js";
 import type { PublicGateAnswer, PublicGateRequest } from "./server.js";
@@ -555,6 +573,25 @@ export function siteCss(look: Look): string {
     `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(c.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
     `.page-image{margin:${unit(1.25)} 0}.page-image img{max-width:100%;height:auto}`,
     `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    // The collection blocks (T-085a).
+    `.page-search{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.5)};margin:${unit(1)} 0}.page-search label{flex-basis:100%;font-weight:700}`,
+    `.page-feature{margin:${unit(1.25)} 0}.page-feature img{display:block;max-width:100%;height:auto}.page-feature figcaption{margin-top:${unit(0.5)}}`,
+    `.page-feature figcaption span{display:block;color:${color(c.muted)};font-size:0.9rem}`,
+    `.page-items,.page-tree,.page-facets{margin:${unit(1.25)} 0}`,
+    // The theme blocks (T-086a).
+    `.page-decades,.page-filmstrip,.page-departures,.page-postcard,.page-map{margin:${unit(1.25)} 0}`,
+    `.page-map svg.map{display:block;width:100%;height:auto;max-width:48rem;border:1px solid ${color(c.border)};background:${color(c.surface)}}`,
+    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}`,
+    `.decade-bar{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)}}.decade-bar li{border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.25)} ${unit(0.75)}}`,
+    `.filmstrip{list-style:none;padding:0;margin:0;display:flex;gap:${unit(0.5)};overflow-x:auto}.filmstrip li{flex:0 0 10rem}.filmstrip img{display:block;width:100%;height:7rem;object-fit:cover}.filmstrip span{display:block;font-size:0.9rem}`,
+    `.departures{border-collapse:collapse;width:100%}.departures th,.departures td{text-align:left;padding:${unit(0.5)};border-bottom:1px solid ${color(c.border)}}`,
+    `.page-postcard{background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};padding:${unit(1)};display:grid;gap:${unit(1)}}.page-postcard img{display:block;max-width:100%;height:auto}`,
+    "@media (min-width:48rem){.page-postcard{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}}",
+    `.postcard-message{font-style:italic;white-space:pre-line}`,
+    // A page's popup (T-088g): a box at the foot of the window, never over the whole page.
+    `.site-popup{position:fixed;inset:auto ${unit(1)} ${unit(1)} auto;max-width:min(28rem,calc(100vw - 2rem));max-height:60vh;overflow:auto;margin:0;background:${color(c.surface)};color:${color(c.text)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
+    `.site-popup h2{margin-top:0;font-size:1.2rem}`,
+    `.site-popup button{font:inherit;padding:${unit(0.5)} ${unit(1)};background:${color(c.accent)};color:${color(c.onAccent)};border:0;border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
     `.item-body{display:grid;gap:${unit(1.5)}}`,
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
@@ -685,16 +722,234 @@ export interface PageMedia {
   readonly height: number;
 }
 
+/**
+ * What a page's collection blocks show (T-085a), read for the request:
+ * each featured record as its own page reads it (missing when it isn't
+ * public on the site now), and the site's most recent records.
+ */
+export interface PageCollections {
+  readonly featured: ReadonlyMap<string, BrowseEntry>;
+  /** Newest first; as many as the largest recent block asks for. */
+  readonly recent: readonly BrowseEntry[];
+  /** The whole site's facet counts, for a facets block (T-085b). */
+  readonly facets?: SearchFacets;
+  /** Each item grid's or finding-aid tree's unit, by the block's place on the page (T-085b). */
+  readonly units?: ReadonlyMap<number, PageUnit>;
+  /** Every decade the site shows, earliest first, for a decade bar (T-086a). */
+  readonly decades?: readonly FacetCount[];
+  /** The film strips' frames: each chosen record public on the site with an image (T-086a). */
+  readonly frames?: ReadonlyMap<string, PageFrame>;
+  /** The maps' places and tile provider (T-086b1): read only when the page has a map. */
+  readonly map?: PageMap;
+}
+
+/** What a page's map blocks show (T-086b1, D-179). */
+export interface PageMap {
+  /** The install's tile provider, or `null` for none (the maps draw only their lists). */
+  readonly tiles: MapTiles | null;
+  /** Each chosen place public on the site, as its own page reads it. */
+  readonly places: ReadonlyMap<string, BrowseEntry>;
+  /** Of those, each with a public position. */
+  readonly points: ReadonlyMap<string, MapPoint>;
+}
+
+/** A map block: the tiles and pins (when there is a provider and a position), then the places as a list, then the credit. */
+function mapBlockHtml(
+  block: { readonly places: readonly { readonly recordId: string }[]; readonly heading?: string },
+  records: ReadonlySet<string>,
+  map: PageMap | undefined,
+  index: number,
+): SafeHtml | string {
+  if (map === undefined) return "";
+  const shown = block.places.flatMap(({ recordId }) => {
+    const entry = records.has(recordId) ? map.places.get(recordId) : undefined;
+    return entry === undefined ? [] : [entry];
+  });
+  if (shown.length === 0) return "";
+  const pinned = shown.flatMap((e) => {
+    const point = map.points.get(e.id);
+    return point === undefined ? [] : [{ entry: e, point }];
+  });
+  const layout =
+    map.tiles === null || pinned.length === 0
+      ? undefined
+      : mapLayout(
+          pinned.map((p) => p.point),
+          map.tiles.maxZoom,
+        );
+  const tiles = map.tiles;
+  const heading = block.heading ?? "Places on the map";
+  const id = `page-map-${String(index + 1)}`;
+  const picture =
+    layout === undefined || tiles === null
+      ? ""
+      : html`<svg
+          class="map"
+          viewBox="0 0 ${MAP_WIDTH} ${MAP_HEIGHT}"
+          role="group"
+          aria-labelledby="${id}"
+        >
+          ${layout.tiles.map(
+            (t) =>
+              html`<image
+                href="${tileUrl(tiles, t.z, t.x, t.y)}"
+                x="${t.left}"
+                y="${t.top}"
+                width="${TILE_SIZE}"
+                height="${TILE_SIZE}"
+              />`,
+          )}
+          ${pinned.map((p, n) => {
+            const at = layout.points[n];
+            return at === undefined
+              ? ""
+              : html`<a href="/records/${p.entry.id}"
+                  ><title>${p.entry.title}</title
+                  ><circle class="pin" cx="${at.left}" cy="${at.top}" r="9"
+                /></a>`;
+          })}
+        </svg>`;
+  return html`<section class="page-map">
+    <h2 id="${id}">${heading}</h2>
+    ${picture}
+    <ul class="map-places">
+      ${shown.map((e) => html`<li><a href="/records/${e.id}">${e.title}</a></li>`)}
+    </ul>
+    ${
+      picture === "" || tiles === null
+        ? ""
+        : html`<p class="muted map-credit">
+            Map:
+            ${
+              tiles.attributionUrl === undefined
+                ? tiles.attribution
+                : html`<a href="${tiles.attributionUrl}">${tiles.attribution}</a>`
+            }
+          </p>`
+    }
+  </section>`;
+}
+
+/** A film strip's frame (T-086a): a chosen record public on the site, with its first image. */
+export interface PageFrame {
+  readonly id: string;
+  readonly title: string;
+  readonly fileId: string;
+}
+
+/** The most film-strip frames read for one page (T-086a). */
+export const MAX_PAGE_FRAMES = 24;
+
+/** The unit an item grid or finding-aid tree shows: its public title and its public parts. */
+export interface PageUnit {
+  readonly recordId: string;
+  readonly title: string;
+  readonly contents: UnitContents;
+}
+
+const NO_COLLECTIONS: PageCollections = { featured: new Map(), recent: [] };
+
+/** The most item grids and finding-aid trees read for one page (T-085b). */
+export const MAX_PAGE_UNITS = 4;
+
+/** A decade bar (T-086a): each decade the site shows as a link to its search, earliest first. */
+function decadesBlockHtml(heading: string, decades: readonly FacetCount[] | undefined) {
+  if (decades === undefined || decades.length === 0) return "";
+  return html`<nav aria-label="${heading}" class="page-decades">
+    <h2>${heading}</h2>
+    <ol class="decade-bar">
+      ${decades.map(
+        (d) =>
+          html`<li>
+            <a href="${searchHref("", { decade: Number(d.value) })}"
+              >${facetLabel("decade", Number(d.value))}</a
+            >
+            <span class="muted">(${d.count})</span>
+          </li>`,
+      )}
+    </ol>
+  </nav>`;
+}
+
+/** A page's facets block: each facet's commonest values as links to the site's search. */
+function facetsBlockHtml(heading: string, facets: SearchFacets | undefined): SafeHtml | string {
+  if (facets === undefined) return "";
+  const groups: [keyof PublicSearchFilters, readonly FacetCount[]][] = [
+    ["type", facets.types],
+    ["subject", facets.subjects],
+    ["decade", facets.decades],
+  ];
+  const shown = groups.filter(([, counts]) => counts.length > 0);
+  if (shown.length === 0) return "";
+  return html`<nav aria-label="${heading}" class="facets page-facets">
+    <h2>${heading}</h2>
+    ${shown.map(
+      ([facet, counts]) =>
+        html`<h3>${FACET_HEADINGS[facet]}</h3>
+          <ul>
+            ${counts.map((c) => {
+              const value = facet === "decade" ? Number(c.value) : c.value;
+              return html`<li>
+                <a href="${searchHref("", { [facet]: value })}">${facetLabel(facet, value)}</a>
+                <span class="muted">(${c.count})</span>
+              </li>`;
+            })}
+          </ul>`,
+    )}
+  </nav>`;
+}
+
+/** The most featured blocks' records read for one page (T-085a). */
+export const MAX_PAGE_FEATURES = 12;
+
 /** One of the site's own pages (D-161), drawn from its checked blocks. */
+/**
+ * The page's blocks with each placed global block's blocks in its place
+ * (T-088f1, D-172). A global block is drawn only as the read gave it for
+ * this page (`found.globals`) and only if core accepts it whole and its ID
+ * is the one placed; otherwise it is left out, never drawn half-checked.
+ */
+export function pageBlocksWithGlobals(page: SitePage, found: PublicSitePage): PageBlock[] {
+  const blocksOf = globalBlocksOf(found);
+  return page.blocks.flatMap((block) =>
+    block.type === "global" ? [...blocksOf(block.globalId)] : [block],
+  );
+}
+
+/** A global block's blocks by ID, each checked once by core; none for one refused or missing. */
+function globalBlocksOf(found: PublicSitePage): (id: string) => readonly PageBlock[] {
+  const checked = new Map<string, readonly PageBlock[] | undefined>();
+  return (id) => {
+    if (!checked.has(id)) {
+      const stored = Object.hasOwn(found.globals, id) ? found.globals[id] : undefined;
+      const global = stored === undefined ? undefined : validateGlobalBlock(stored);
+      checked.set(
+        id,
+        global?.ok === true && global.value.id === id ? global.value.blocks : undefined,
+      );
+    }
+    return checked.get(id) ?? [];
+  };
+}
+
+/**
+ * The blocks of the page's popup (T-088g, D-177): its global block's, or
+ * none when it has no popup or its global block can't be drawn.
+ */
+export function popupBlocks(page: SitePage, found: PublicSitePage): readonly PageBlock[] {
+  return page.popup === undefined ? [] : globalBlocksOf(found)(page.popup.globalId);
+}
+
 export function sitePage(
   look: Look,
   page: SitePage,
   found: PublicSitePage,
   images: ReadonlyMap<string, PageImage> = new Map(),
   media: ReadonlyMap<string, PageMedia> = new Map(),
+  collections: PageCollections = NO_COLLECTIONS,
 ): PageReply {
   const records = new Set(found.publicRecords);
-  const blocks = page.blocks.map((block) => {
+  const draw = (block: PageBlock, index: number) => {
     switch (block.type) {
       case "heading":
       case "text":
@@ -723,16 +978,179 @@ export function sitePage(
           />${block.caption === undefined ? "" : html`<figcaption>${block.caption}</figcaption>`}
         </figure>`;
       }
+      case "search": {
+        // A search box (T-085a): to the site's own search page, no script.
+        const id = `page-search-${String(index + 1)}`;
+        return html`<form class="page-search" action="/search" method="get" role="search">
+          <label for="${id}">${block.label ?? "Search the collection"}</label>
+          <input id="${id}" name="q" type="search" maxlength="${MAX_PUBLIC_SEARCH_QUERY}" />
+          <button type="submit">Search</button>
+        </form>`;
+      }
+      case "featured": {
+        // Shown only while the record is public on the site (D-080).
+        const entry = records.has(block.recordId)
+          ? collections.featured.get(block.recordId)
+          : undefined;
+        if (entry === undefined) return "";
+        const image = images.get(block.recordId);
+        const href = `/records/${entry.id}`;
+        return html`<figure class="page-feature">
+          ${
+            image === undefined
+              ? ""
+              : html`<a href="${href}"
+                  ><img
+                    src="/site/images/${image.recordId}/${image.fileId}"
+                    alt="${block.description}"
+                /></a>`
+          }
+          <figcaption>
+            <a href="${href}">${entry.title}</a>
+            ${block.caption === undefined ? "" : html`<span>${block.caption}</span>`}
+          </figcaption>
+        </figure>`;
+      }
+      case "recent": {
+        const entries = collections.recent.slice(0, block.count);
+        if (entries.length === 0) return "";
+        return html`<section class="page-recent">
+          <h2>${block.heading ?? "Recent additions"}</h2>
+          ${entryList(entries, "browse")}
+          <p><a href="/browse">Browse the whole collection</a></p>
+        </section>`;
+      }
+      case "facets":
+        return facetsBlockHtml(block.heading ?? "Browse the collection", collections.facets);
+      case "items": {
+        // A grid of the unit's public parts; nothing while it isn't public here.
+        const unit = records.has(block.recordId) ? collections.units?.get(index) : undefined;
+        if (unit === undefined || unit.contents.parts.length === 0) return "";
+        const href = `/records/${unit.recordId}`;
+        return html`<section class="page-items">
+          <h2><a href="${href}">${unit.title}</a></h2>
+          <ul class="contents grid">
+            ${unit.contents.parts.map(
+              (p) => html`<li><a href="/records/${p.id}">${p.title}</a></li>`,
+            )}
+          </ul>
+          ${unit.contents.next ? html`<p><a href="${href}">See everything in ${unit.title}</a></p>` : ""}
+        </section>`;
+      }
+      case "decades":
+        return decadesBlockHtml(block.heading ?? "Browse by decade", collections.decades);
+      case "filmstrip": {
+        // The chosen records public here that have an image, in a row.
+        const shown = block.frames.flatMap((f) => {
+          const frame = records.has(f.recordId) ? collections.frames?.get(f.recordId) : undefined;
+          return frame === undefined ? [] : [frame];
+        });
+        if (shown.length === 0) return "";
+        return html`<section class="page-filmstrip">
+          ${block.heading === undefined ? "" : html`<h2>${block.heading}</h2>`}
+          <ul class="filmstrip">
+            ${shown.map(
+              (f) =>
+                html`<li>
+                  <a href="/records/${f.id}"
+                    ><img src="/site/images/${f.id}/${f.fileId}" alt="" /><span>${f.title}</span></a
+                  >
+                </li>`,
+            )}
+          </ul>
+        </section>`;
+      }
+      case "departures": {
+        // The newest records as a departure board: date, record, type.
+        const entries = collections.recent.slice(0, block.count);
+        if (entries.length === 0) return "";
+        return html`<section class="page-departures">
+          <h2>${block.heading ?? "Latest arrivals"}</h2>
+          <table class="departures">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Record</th>
+                <th scope="col">Type</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${entries.map(
+                (e) =>
+                  html`<tr>
+                    <td>${e.date ?? ""}</td>
+                    <td><a href="/records/${e.id}">${e.title}</a></td>
+                    <td>${e.type === undefined ? "" : facetLabel("type", e.type)}</td>
+                  </tr>`,
+              )}
+            </tbody>
+          </table>
+        </section>`;
+      }
+      case "postcard": {
+        // Shown only while the record is public on the site (D-080).
+        const entry = records.has(block.recordId)
+          ? collections.featured.get(block.recordId)
+          : undefined;
+        if (entry === undefined) return "";
+        const image = images.get(block.recordId);
+        const href = `/records/${entry.id}`;
+        return html`<figure class="page-postcard">
+          ${
+            image === undefined
+              ? ""
+              : html`<a href="${href}"
+                  ><img
+                    src="/site/images/${image.recordId}/${image.fileId}"
+                    alt="${block.description}"
+                /></a>`
+          }
+          <figcaption>
+            <a href="${href}">${entry.title}</a>
+            ${block.message === undefined ? "" : html`<p class="postcard-message">${block.message}</p>`}
+          </figcaption>
+        </figure>`;
+      }
+      case "map":
+        return mapBlockHtml(block, records, collections.map, index);
+      case "tree": {
+        const unit = records.has(block.recordId) ? collections.units?.get(index) : undefined;
+        if (unit === undefined || unit.contents.parts.length === 0) return "";
+        return html`<section class="page-tree">
+          <h2><a href="/records/${unit.recordId}">${unit.title}</a></h2>
+          ${treeHtml(unit.contents.parts)}
+          ${unit.contents.cut ? html`<p class="muted">Not every part is shown here.</p>` : ""}
+        </section>`;
+      }
     }
-  });
+  };
+  const blocks = pageBlocksWithGlobals(page, found).map(draw);
+  // The page's popup (T-088g, D-177): a non-modal box after the page's own
+  // content, so it is read after it and covers nothing for screen readers;
+  // its Close button needs no script (`method="dialog"`).
+  const shown = popupBlocks(page, found);
+  const popup =
+    page.popup === undefined || shown.length === 0
+      ? ""
+      : html`<dialog open class="site-popup" aria-labelledby="site-popup-title">
+          <h2 id="site-popup-title">${page.popup.title}</h2>
+          ${shown.map((block, i) => draw(block, blocks.length + i))}
+          <form method="dialog"><button type="submit">Close</button></form>
+        </dialog>`;
+  // A page with a map may load images from the tile provider (T-086b1).
+  const tiles = collections.map?.tiles;
+  const drawsMap =
+    tiles !== undefined &&
+    tiles !== null &&
+    blocks.some((b) => b.toString().includes('class="map"'));
   return pageReply(
     200,
     layout(look, {
       title: page.title,
       main: html`<h1>${page.title}</h1>
-        ${blocks}`,
+        ${blocks}${popup}`,
     }),
-    { editPageId: page.id },
+    { editPageId: page.id, ...(drawsMap ? { imageOrigin: tileOrigin(tiles) } : {}) },
   );
 }
 
@@ -1590,6 +2008,9 @@ export function publicPages(options: PublicPageOptions): {
     recordId: string,
     look: Look,
     page: number,
+    // A page's item grid or finding-aid tree (T-085b) asks for its shape.
+    shape: "auto" | "list" | "tree" = "auto",
+    pageSize = CONTENTS_PAGE,
   ): Promise<UnitContents | undefined> => {
     if (!isRecordId(recordId)) return undefined;
     if (!slots.take()) return undefined;
@@ -1603,15 +2024,17 @@ export function publicPages(options: PublicPageOptions): {
       );
       if (first === undefined) return undefined;
       const tree =
-        look.layouts.findingAid === "tree" &&
-        (first.level === "fonds" || first.level === "collection");
+        shape === "tree" ||
+        (shape === "auto" &&
+          look.layouts.findingAid === "tree" &&
+          (first.level === "fonds" || first.level === "collection"));
       if (!tree) {
         const contents = await readPublicRecordContents(
           options.db,
           site.organizationId,
           site.siteId,
           recordId,
-          { offset: (page - 1) * CONTENTS_PAGE, limit: CONTENTS_PAGE, ...timeLimit },
+          { offset: (page - 1) * pageSize, limit: pageSize, ...timeLimit },
         );
         if (contents === undefined) return undefined;
         const parts: ContentsPart[] = [];
@@ -1683,6 +2106,184 @@ export function publicPages(options: PublicPageOptions): {
       title: dc.title?.[0] ?? "Untitled",
       ...(type === undefined ? {} : { type }),
       ...(date === undefined ? {} : { date }),
+    };
+  };
+
+  /**
+   * What the page's collection blocks show (T-085a): each featured record
+   * that is public on the site, read as its own page reads it (at most
+   * `MAX_PAGE_FEATURES`), and the site's newest records for the recent
+   * blocks (the browse page's list, `listDb`). A block whose read fails or
+   * is refused for load shows nothing; the rest of the page is still drawn.
+   */
+  const pageCollections = async (
+    site: PublicSite,
+    page: SitePage,
+    found: PublicSitePage,
+    look: Look,
+  ): Promise<PageCollections> => {
+    const records = new Set(found.publicRecords);
+    const wanted = [
+      ...new Set(
+        page.blocks.flatMap((b) =>
+          (b.type === "featured" || b.type === "postcard") && records.has(b.recordId)
+            ? [b.recordId]
+            : [],
+        ),
+      ),
+    ].slice(0, MAX_PAGE_FEATURES);
+    const recentCount = Math.max(
+      0,
+      ...page.blocks.map((b) => (b.type === "recent" || b.type === "departures" ? b.count : 0)),
+    );
+    const wantsFacets = page.blocks.some((b) => b.type === "facets");
+    const wantsDecades = page.blocks.some((b) => b.type === "decades");
+    // The maps' places public here (at most 50 in all).
+    const placeIds = [
+      ...new Set(
+        page.blocks.flatMap((b) =>
+          b.type === "map" ? b.places.map((p) => p.recordId).filter((id) => records.has(id)) : [],
+        ),
+      ),
+    ].slice(0, MAX_MAP_POINTS);
+    // Item grids and trees of units public here, the first few only.
+    const unitBlocks = page.blocks
+      .map((b, index) => ({ b, index }))
+      .filter(({ b }) => (b.type === "items" || b.type === "tree") && records.has(b.recordId))
+      .slice(0, MAX_PAGE_UNITS);
+    // Film-strip frames public here, the first few only.
+    const frameIds = [
+      ...new Set(
+        page.blocks.flatMap((b) =>
+          b.type === "filmstrip"
+            ? b.frames.map((f) => f.recordId).filter((id) => records.has(id))
+            : [],
+        ),
+      ),
+    ].slice(0, MAX_PAGE_FRAMES);
+    if (
+      wanted.length === 0 &&
+      recentCount === 0 &&
+      !wantsFacets &&
+      !wantsDecades &&
+      unitBlocks.length === 0 &&
+      frameIds.length === 0 &&
+      placeIds.length === 0
+    ) {
+      return NO_COLLECTIONS;
+    }
+    const featured = new Map<string, BrowseEntry>();
+    const recent: BrowseEntry[] = [];
+    let facets: SearchFacets | undefined;
+    let decades: readonly FacetCount[] | undefined;
+    const units = new Map<number, PageUnit>();
+    const frames = new Map<string, PageFrame>();
+    let map: PageMap | undefined;
+    // Each grid or tree takes its own read slot, as the unit's own page does.
+    for (const { b, index } of unitBlocks) {
+      if (b.type !== "items" && b.type !== "tree") continue;
+      try {
+        const contents =
+          b.type === "items"
+            ? await unitContents(site, b.recordId, look, 1, "list", b.count)
+            : await unitContents(site, b.recordId, look, 1, "tree");
+        if (contents === undefined) continue;
+        if (!slots.take()) continue;
+        let title: string | undefined;
+        try {
+          title = await partTitle(site, b.recordId);
+        } finally {
+          slots.give();
+        }
+        if (title !== undefined) units.set(index, { recordId: b.recordId, title, contents });
+      } catch (error) {
+        log({
+          event: "service_error",
+          operation: "pageUnits",
+          name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+        });
+      }
+    }
+    if (!slots.take()) return { featured, recent, units };
+    try {
+      // Each frame read as its own page reads it, with its first image the
+      // public file rules serve; one without either is left out.
+      const files = options.files;
+      if (files !== undefined) {
+        for (const id of frameIds) {
+          const entry = await entryOf(site, id);
+          if (entry === undefined) continue;
+          const [file] = await publicImages(site, id, files.scanLimitBytes);
+          if (file !== undefined) frames.set(id, { id, title: entry.title, fileId: file.id });
+        }
+      }
+      for (const id of wanted) {
+        const entry = await entryOf(site, id);
+        if (entry !== undefined) featured.set(id, entry);
+      }
+      const listDb = options.listDb;
+      if (recentCount > 0 && listDb !== undefined) {
+        // A few extra, for those no longer public since the last pass.
+        const shown = await listShownOnSite(listDb, site.organizationId, site.siteId, {
+          limit: Math.min(recentCount * 2, BROWSE_PAGE_SIZE + 1),
+        });
+        for (const candidate of shown) {
+          if (recent.length >= recentCount) break;
+          const entry = await entryOf(site, candidate.id);
+          if (entry !== undefined) recent.push(entry);
+        }
+      }
+      if (wantsFacets && listDb !== undefined) {
+        facets = await facetsOfSite(listDb, site.organizationId, site.siteId, timeLimit);
+      }
+      if (wantsDecades && listDb !== undefined) {
+        decades = await decadesOfSite(listDb, site.organizationId, site.siteId, timeLimit);
+      }
+      if (placeIds.length > 0) {
+        const places = new Map<string, BrowseEntry>();
+        for (const id of placeIds) {
+          const entry = await entryOf(site, id);
+          if (entry !== undefined) places.set(id, entry);
+        }
+        const points = new Map<string, MapPoint>();
+        for (const p of await readPublicPlacePoints(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          [...places.keys()],
+          timeLimit,
+        )) {
+          const point = { lat: p.lat, lng: p.lng };
+          if (isMapPoint(point)) points.set(p.id, point);
+        }
+        // The provider: the default when the settings don't name one, none
+        // when the stored one isn't one core accepts.
+        const stored = await readPublicMapTiles(options.db, timeLimit);
+        const checked = stored.set ? validateMapTiles(stored.tiles) : undefined;
+        const tiles = checked === undefined ? DEFAULT_MAP_TILES : checked.ok ? checked.value : null;
+        map = { tiles, places, points };
+      }
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "pageCollections",
+        name: isDatabaseTimeout(error)
+          ? "timeout"
+          : error instanceof Error
+            ? error.constructor.name.slice(0, 40)
+            : "unknown",
+      });
+    } finally {
+      slots.give();
+    }
+    return {
+      featured,
+      recent,
+      units,
+      frames,
+      ...(map === undefined ? {} : { map }),
+      ...(facets === undefined ? {} : { facets }),
+      ...(decades === undefined ? {} : { decades }),
     };
   };
 
@@ -1873,8 +2474,11 @@ export function publicPages(options: PublicPageOptions): {
     const records = new Set(found.publicRecords);
     const wanted = [
       ...new Set(
-        page.blocks.flatMap((b) =>
-          b.type === "image" && records.has(b.recordId) ? [b.recordId] : [],
+        [...pageBlocksWithGlobals(page, found), ...popupBlocks(page, found)].flatMap((b) =>
+          (b.type === "image" || b.type === "featured" || b.type === "postcard") &&
+          records.has(b.recordId)
+            ? [b.recordId]
+            : [],
         ),
       ),
     ].slice(0, MAX_PAGE_IMAGES);
@@ -2514,7 +3118,8 @@ export function publicPages(options: PublicPageOptions): {
             if (images === "unavailable") return undefined;
             const media = await pageMedia(site, page.value);
             if (media === "unavailable") return undefined;
-            return sitePage(look, page.value, found, images, media);
+            const collections = await pageCollections(site, page.value, found, look);
+            return sitePage(look, page.value, found, images, media, collections);
           }
         }
       }
