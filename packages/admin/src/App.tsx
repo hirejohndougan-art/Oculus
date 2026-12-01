@@ -44,12 +44,9 @@ import { AccessionScreen } from "./accessions/AccessionForm";
 import { DeedScreen, Deeds } from "./accessions/Deeds";
 import { DonorLinks } from "./accessions/DonorLinks";
 import { DonorScreen, Donors } from "./accessions/Donors";
-<<<<<<< HEAD
 import { intakeRedirectRoutes } from "./accessions/IntakeRedirects";
 import { SignedForm, SignedForms } from "./accessions/SignedForms";
-=======
 import { AccessionRegister, ThankYouLetter } from "./accessions/Printouts";
->>>>>>> origin/main
 import { Audit } from "./people/Audit";
 import { SiteSettings } from "./sitesettings/SiteSettings";
 import { PageEditor } from "./sitedesign/PageEditor";

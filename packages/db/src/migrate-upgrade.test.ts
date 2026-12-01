@@ -84,19 +84,16 @@ const COVERED = [
   "0200_ead_import_scans.sql",
   // 0201 (S-075; built as 0090) adds ead_imports.in_store: the same test.
   "0201_ead_originals_in_store.sql",
-<<<<<<< HEAD
-  // 0251 (S-112, O2) adds stored_file_holds.decision_reason and the state
-  // `closed`, and closes the holds of assets already deleted. That table is
-  // newer than the seed (0144): its rows are written and upgraded by a test
-  // of their own below.
-  "0251_file_holds_closed.sql",
-=======
   // 0202 (S-067, W8; built as 0150) lets a custom role hold site.people: custom_roles'
   // permissions check is dropped and added again, wider. custom_roles is
   // newer than the seed (0143): its rows are written and upgraded by a test
   // of their own below.
   "0202_custom_roles_manage_people.sql",
->>>>>>> origin/main
+  // 0251 (S-112, O2) adds stored_file_holds.decision_reason and the state
+  // `closed`, and closes the holds of assets already deleted. That table is
+  // newer than the seed (0144): its rows are written and upgraded by a test
+  // of their own below.
+  "0251_file_holds_closed.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

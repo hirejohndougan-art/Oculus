@@ -895,23 +895,17 @@ export interface AuditPage {
   readonly next: string | null;
 }
 
-<<<<<<< HEAD
-/** `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|k><key>`, as `next` gives it. */
-const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvp][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:k[0-9a-f-]{36}:[ad]))$/;
-=======
 /**
- * `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c|k|g><key>`, as `next` gives it (`c`: a deed
+ * `<time to the microsecond>_<r|e|s|d|f|m|v|a|h|p|c|k|g|o><key>`, as `next` gives it (`c`: a deed
  * scan, S-095b1; `k`: a custom role's change, T-041g2; `g`: a deed change, S-095b2, and a site's
- * public access, T-080f4).
+ * public access, T-080f4; `o`: a held file change proposed or decided, S-112).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckg][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode]))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckg][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad]))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
 }
->>>>>>> origin/main
 
 export function isAuditCursor(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 80) return false;
@@ -1305,7 +1299,7 @@ export async function readAuditTrail(
       -- Held file changes asked for (S-112, D-200; holds are S-082's,
       -- D-181), scoped like file events: by the asset's site, and only for
       -- whole-organization viewers once the asset is gone.
-      SELECT 'file_hold', h.proposed_at, 'k' || h.id::text || ':a', h.proposed_by,
+      SELECT 'file_hold', h.proposed_at, 'o' || h.id::text || ':a', h.proposed_by,
              h.record_id::text, NULL, h.change, r.title, r.kind, NULL, NULL, r.id IS NULL,
              h.id::text, 'asked', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
              jsonb_build_object('fileId', h.file_id, 'fileName', f.original_name)
@@ -1325,7 +1319,7 @@ export async function readAuditTrail(
       ${paged(sql`
       -- Their decisions (S-112): approved, rejected, withdrawn, or closed by
       -- the database when the asset was deleted (no person: automatic).
-      SELECT 'file_hold', h.decided_at, 'k' || h.id::text || ':d',
+      SELECT 'file_hold', h.decided_at, 'o' || h.id::text || ':d',
              coalesce(h.decided_by, 'automatic'),
              h.record_id::text, NULL, h.change, r.title, r.kind, NULL, h.decision_reason,
              r.id IS NULL, h.id::text, h.state, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
