@@ -121,6 +121,7 @@ describe("who sees Design", () => {
     ).toEqual([
       "Menus",
       "Pages",
+      "Exhibits",
       "Themes",
       "Theme settings",
       "Page templates",
@@ -1872,6 +1873,124 @@ describe("exhibits kept by the Pages tab (T-088i1)", () => {
       pages: [PAGE, PART],
       exhibits: [EXHIBIT],
     });
+  });
+});
+
+describe("the Exhibits tab (T-088i2)", () => {
+  const page = (id: string, title: string, address: string) => ({ id, title, address, blocks: [] });
+  const COVER = page("6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b", "The depot", "/depot");
+  const ONE = page("1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d", "Arrival", "/depot/arrival");
+  const TWO = page("2e3d4c5b-6f7a-4b8c-9d0e-1f2a3b4c5d6e", "Moving day", "/depot/moving-day");
+  const VISIT = page("3f4e5d6c-7a8b-4c9d-8e0f-2a3b4c5d6e7f", "Visit", "/visit");
+  const EXHIBIT = {
+    id: "7f8a9b0c-1d2e-4f3a-8b4c-6d7e8f9a0b1c",
+    title: "Saving the depot",
+    coverPageId: COVER.id,
+    pageIds: [ONE.id],
+  };
+  function exhibitsServer(extra: Record<string, Reply | ((s: Sent) => Reply)> = {}) {
+    return server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [
+        200,
+        { pages: { pages: [COVER, ONE, TWO, VISIT], exhibits: [EXHIBIT] }, version: 1 },
+      ],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null, pages: null } }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+      ...extra,
+    });
+  }
+
+  it("edits an exhibit's pages, order, summary and days, and saves the pages as they were read", async () => {
+    const sent = exhibitsServer();
+    renderAt(`${DESIGN}/exhibits`);
+    const table = await screen.findByRole("table", { name: "The site's exhibits" });
+    expect(within(table).getByText("Saving the depot")).toBeTruthy();
+    expect(within(table).getByText("No days set")).toBeTruthy();
+    await userEvent.click(within(table).getByRole("button", { name: "Edit Saving the depot" }));
+    // A page to add: neither the cover nor one already in it.
+    await userEvent.click(screen.getByRole("button", { name: /A page to add/ }));
+    expect(screen.queryByRole("option", { name: "The depot (/depot)" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Arrival (/depot/arrival)" })).toBeNull();
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Moving day (/depot/moving-day)" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Add the page" }));
+    // Moving day first, then Arrival.
+    await userEvent.click(
+      within(
+        screen.getByRole("group", { name: "Exhibit page 2: Moving day (/depot/moving-day)" }),
+      ).getByRole("button", { name: "Move up" }),
+    );
+    await userEvent.type(screen.getByRole("textbox", { name: /Summary/ }), "How it was saved.");
+    await userEvent.type(screen.getByRole("textbox", { name: /On view from/ }), "2026-03-01");
+    await userEvent.click(screen.getByRole("button", { name: "Save exhibits" }));
+    expect(
+      await screen.findByText("Exhibits saved in the draft. Publish to show them."),
+    ).toBeTruthy();
+    const put = sent.find((x) => x.method === "PUT");
+    expect(put?.headers["if-none-match"]).toBe("*");
+    expect(put?.body).toEqual({
+      pages: [COVER, ONE, TWO, VISIT],
+      exhibits: [
+        {
+          ...EXHIBIT,
+          pageIds: [TWO.id, ONE.id],
+          summary: "How it was saved.",
+          opensOn: "2026-03-01",
+        },
+      ],
+    });
+  });
+
+  it("adds and removes exhibits, and shows the server's reasons by the exhibit", async () => {
+    const sent = exhibitsServer({
+      [`PUT /api/sites/${SITE_1}/design/pages`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["pages", "exhibits", 0, "pageIds", 0],
+              code: "page_in_two_exhibits",
+              message: "A page can be in one exhibit only.",
+            },
+          ],
+        },
+      ],
+    });
+    vi.stubGlobal("crypto", { randomUUID: () => "9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e2f" });
+    renderAt(`${DESIGN}/exhibits`);
+    await screen.findByRole("table", { name: "The site's exhibits" });
+    await userEvent.click(screen.getByRole("button", { name: "Add an exhibit" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "Visiting");
+    await userEvent.click(screen.getByRole("button", { name: /Cover page/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Visit (/visit)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save exhibits" }));
+    expect(
+      (await screen.findAllByText("A page can be in one exhibit only.")).length,
+    ).toBeGreaterThan(0);
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [COVER, ONE, TWO, VISIT],
+      exhibits: [
+        EXHIBIT,
+        {
+          id: "9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e2f",
+          title: "Visiting",
+          coverPageId: VISIT.id,
+          pageIds: [],
+        },
+      ],
+    });
+    const table = screen.getByRole("table", { name: "The site's exhibits" });
+    expect(within(table).getByText("This exhibit needs fixing: choose Edit.")).toBeTruthy();
+    await userEvent.click(within(table).getByRole("button", { name: "Remove Saving the depot" }));
+    expect(within(table).queryByText("Saving the depot")).toBeNull();
   });
 });
 
