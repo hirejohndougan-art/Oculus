@@ -35,6 +35,8 @@ import styles from "./SetUp.module.css";
 interface Sent {
   readonly sentTo: string;
   readonly expiresAt: string;
+  /** A system manager setting up by email (S-163): said once a reset's set-up code is accepted. */
+  readonly emailWarning?: boolean;
 }
 
 /** What a refused send says (T-104c). */
@@ -227,7 +229,7 @@ export function SetUp() {
         title="Check your email"
         intro={`We sent a 6-digit code to ${sent.sentTo}. It works for 10 minutes. Nobody from your organization will ever ask you for it.`}
       >
-        {pending?.emailWarning === true ? (
+        {pending?.emailWarning === true || sent.emailWarning === true ? (
           <EmailCodesWarning authenticatorOffered={methods.includes("authenticator")} />
         ) : null}
         <form className={authStyles.form} onSubmit={(e) => void confirm(e)} noValidate>

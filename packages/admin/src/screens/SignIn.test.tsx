@@ -243,6 +243,40 @@ describe("the code screen", () => {
     );
   });
 
+  it('warns on "Check your email" when the set-up reply says so, after a reset\'s set-up code (S-163)', async () => {
+    fakeServer({
+      "GET /api/sign-in/pending": [
+        200,
+        {
+          ...PENDING,
+          next: "set_up",
+          setUpLinkRequired: true,
+          method: null,
+          methods: ["authenticator", "email"],
+          emailWarning: false,
+        },
+      ],
+      "POST /api/sign-in/set-up": [
+        200,
+        {
+          method: "email",
+          sentTo: "r•••@example.org",
+          expiresAt: "2026-11-24T18:00:00.000Z",
+          emailWarning: true,
+        },
+      ],
+    });
+    renderAt("/sign-in/set-up");
+    await userEvent.type(
+      await screen.findByLabelText(/^Set-up code from the email/),
+      "x".repeat(43),
+    );
+    expect(screen.queryByText(/You are a system manager/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Email me a code instead" }));
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy();
+    expect(screen.getByText(/You are a system manager/)).toBeTruthy();
+  });
+
   it("doesn't warn someone who isn't a system manager (S-163)", async () => {
     fakeServer({
       "GET /api/sign-in/pending": [

@@ -550,6 +550,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     readonly sentTo: string | null;
     readonly rule: "authenticator" | "email" | "either";
     readonly desktop: boolean;
+    readonly enrolmentTokenRequired: boolean;
     readonly systemManager: boolean;
   }) {
     const next = options.desktop === true && state.desktop ? ("desktop" as const) : state.next;
@@ -563,9 +564,16 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       methods,
       // S-163 (John, 2026-12-01 14:15 CT): a system manager choosing how to
       // sign in is warned that emailed codes are weaker. Said only at
-      // set-up, when email is offered: someone who has only the password
-      // of an account already set up learns nothing about its rights.
-      emailWarning: next === "set_up" && state.systemManager && methods.includes("email"),
+      // set-up, when email is offered, and never while a reset's emailed
+      // set-up code is still needed: someone who has only the password of
+      // an account set up (or reset) learns nothing about its rights. After
+      // a reset the warning comes with the set-up by email (below), once
+      // that code has been accepted.
+      emailWarning:
+        next === "set_up" &&
+        !state.enrolmentTokenRequired &&
+        state.systemManager &&
+        methods.includes("email"),
     };
   }
 
@@ -683,7 +691,15 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
             ...(body.setUpLink === undefined ? {} : { enrolmentToken: body.setUpLink }),
           });
           if (!sent.ok) return secondStepRefusal(reply, token, sent);
-          return { method: "email", sentTo: sent.sentTo, expiresAt: sent.expiresAt };
+          // S-163: the set-up is theirs now (any reset's set-up code was
+          // accepted), so a system manager is warned here too.
+          const now = await pendingSignInState(db, token, { onError: onError("pendingState") });
+          return {
+            method: "email",
+            sentTo: sent.sentTo,
+            expiresAt: sent.expiresAt,
+            emailWarning: now.ok && now.systemManager,
+          };
         }
         const started = await startEnrolment(db, keys, token, {
           onError: onError("startEnrolment"),
