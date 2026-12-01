@@ -330,12 +330,20 @@ export interface SitePage {
 
 export interface SitePages {
   readonly pages: readonly SitePage[];
-  /**
-   * The site's global blocks (T-088f1), kept as the server gave them and
-   * sent back unchanged with the pages; edited in T-088f2.
-   */
-  readonly globals?: readonly unknown[];
+  /** The site's global blocks (T-088f, D-172); left out when it has none. */
+  readonly globals?: readonly GlobalBlock[];
 }
+
+/** A named list of blocks, edited once and placed on many pages (T-088f, D-172). */
+export interface GlobalBlock {
+  readonly id: string;
+  readonly name: string;
+  readonly blocks: readonly PageBlock[];
+}
+
+export const MAX_GLOBAL_BLOCKS = 50;
+export const MAX_GLOBAL_BLOCK_BLOCKS = 20;
+export const MAX_GLOBAL_BLOCK_NAME = 80;
 
 export const MAX_PAGES = 50;
 

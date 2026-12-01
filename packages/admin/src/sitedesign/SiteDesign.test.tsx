@@ -1166,7 +1166,7 @@ describe("pages (T-084d2)", () => {
     expect(await screen.findByText(/Not published yet: the pages/)).toBeTruthy();
   });
 
-  it("keeps a placed global block and the site's global blocks as they were (T-088f1)", async () => {
+  it("keeps a placed global block and the site's global blocks as they were (T-088f)", async () => {
     const GLOBAL = "7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
     const globals = [
       {
@@ -1198,7 +1198,7 @@ describe("pages (T-084d2)", () => {
     const page = await screen.findByRole("group", { name: "Page: Visit" });
     await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
     const placed = screen.getByRole("group", { name: "Block 2: Global block" });
-    expect(within(placed).getByText(/A global block, shared with other pages/)).toBeTruthy();
+    expect(within(placed).getByText(/Shared with other pages/)).toBeTruthy();
     expect(document.querySelector("form b")).toBeNull();
     const heading = within(screen.getByRole("group", { name: "Block 1: Heading" })).getByRole(
       "textbox",
@@ -1219,6 +1219,117 @@ describe("pages (T-084d2)", () => {
       ],
       globals,
     });
+  });
+
+  it("adds a global block, places it on a page and won't remove it while placed (T-088f2)", async () => {
+    const ids = ["7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b"];
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT] }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) => [
+        200,
+        {
+          pages: { pages: put.body, version: 1, basedOn: 1, changedAt: "2026-11-30T10:00:00.000Z" },
+        },
+      ],
+    });
+    vi.stubGlobal("crypto", { randomUUID: () => ids.shift() ?? "" });
+    renderAt(`${DESIGN}/pages`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add a global block" }));
+    await user.type(screen.getByRole("textbox", { name: /Name/ }), "Opening hours");
+    await user.type(
+      within(screen.getByRole("group", { name: "Block 1: Text" })).getByRole("textbox", {
+        name: /Text/,
+      }),
+      "Tuesday to Saturday.",
+    );
+    const listed = screen.getByRole("group", { name: "Global block: Opening hours" });
+    expect(within(listed).getByText("Not on any page")).toBeTruthy();
+
+    // Place it on About.
+    const about = screen.getByRole("group", { name: "Page: About <i>us</i>" });
+    await user.click(within(about).getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: /A new block/ }));
+    await user.click(await screen.findByRole("option", { name: "A global block" }));
+    await user.click(screen.getByRole("button", { name: "Add the block" }));
+    const placed = screen.getByRole("group", { name: "Block 2: Global block" });
+    expect(within(placed).getByRole("button", { name: /Opening hours/ })).toBeTruthy();
+    expect(within(listed).getByText("On About <i>us</i>")).toBeTruthy();
+    const remove = within(listed).getByRole("button", { name: "Remove Opening hours" });
+    expect(remove.hasAttribute("disabled") || remove.getAttribute("aria-disabled") === "true").toBe(
+      true,
+    );
+    expect(within(listed).getByText(/take it off that page first/)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+      pages: [
+        {
+          ...ABOUT,
+          blocks: [
+            ...ABOUT.blocks,
+            { type: "global", globalId: "7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b" },
+          ],
+        },
+      ],
+      globals: [
+        {
+          id: "7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b",
+          name: "Opening hours",
+          blocks: [{ type: "text", paragraphs: ["Tuesday to Saturday."] }],
+        },
+      ],
+    });
+  });
+
+  it("removes a global block no page places, and shows the server's reasons by it", async () => {
+    const GLOBAL = "7b3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
+    const globals = [
+      { id: GLOBAL, name: "Old notice", blocks: [{ type: "text", paragraphs: ["Gone soon."] }] },
+    ];
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/pages`]: [200, { pages: { pages: [ABOUT], globals }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/pages`]: (put) =>
+        (put.body as { globals?: unknown }).globals === undefined
+          ? [
+              200,
+              {
+                pages: {
+                  pages: put.body,
+                  version: 1,
+                  basedOn: 1,
+                  changedAt: "2026-11-30T10:00:00.000Z",
+                },
+              },
+            ]
+          : [
+              422,
+              {
+                error: "invalid",
+                issues: [
+                  {
+                    path: ["pages", "globals", 0, "name"],
+                    code: "duplicate_name",
+                    message: "Another global block is already named Old notice.",
+                  },
+                ],
+              },
+            ],
+    });
+    renderAt(`${DESIGN}/pages`);
+    const user = userEvent.setup();
+    // A refusal about the global block is shown by it.
+    await user.click(await screen.findByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("This global block needs fixing: choose Edit.")).toBeTruthy();
+    // Removed: the save leaves globals out.
+    await user.click(screen.getByRole("button", { name: "Remove Old notice" }));
+    expect(screen.getByText("This site has no global blocks yet.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save pages" }));
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    expect(sent.filter((x) => x.method === "PUT").at(-1)?.body).toEqual({ pages: [ABOUT] });
   });
 
   it("shows the server's refusal by the field, and the menus can link to a page", async () => {
