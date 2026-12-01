@@ -233,7 +233,10 @@ describe("a form on a site's page", () => {
     );
     expect(trapped.statusCode).toBe(422);
     expect(trapped.body).toContain("This form couldn&#39;t be sent.");
-    for (const bad of ["", "nonsense", `${t.slice(0, -1)}A`]) {
+    // The last character is changed to a different one: `A` when it isn't
+    // already `A`, else `B` (S-143: the old `A` was sometimes no change at all).
+    const flipped = `${t.slice(0, -1)}${t.endsWith("A") ? "B" : "A"}`;
+    for (const bad of ["", "nonsense", flipped]) {
       const res = await post(CONTACT, { ...GOOD, t: bad }, "198.51.100.20");
       expect([bad, res.statusCode]).toEqual([bad, 422]);
     }

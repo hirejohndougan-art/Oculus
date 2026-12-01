@@ -86,6 +86,10 @@ export const DOWNLOAD_BYTES_PER_SECOND = 8 * 1024 * 1024;
 const RELEASES_PER_PAGE = 30;
 /** Candidates whose manifests are fetched in one check. */
 const MAX_CANDIDATES = 3;
+/** The available release's signed manifest and its signature, kept beside `github-check.json` (S-143). */
+const PROOF_MANIFEST = "github-check.manifest.json";
+const PROOF_SIGNATURE = "github-check.manifest.sig";
+
 /** Dismissals kept (one per person). */
 const MAX_DISMISSALS = 1000;
 
@@ -825,6 +829,8 @@ export class UpdateChecker {
   private readonly log: (event: string, fields: Readonly<Record<string, string>>) => void;
   private readonly checkTimeoutMs: number;
   private stored: Stored = { lastCheckedAt: null, lastError: null, available: null };
+  /** The available release's signed manifest and signature, kept beside the result (S-143). */
+  private proof: { readonly manifest: Buffer; readonly signature: Buffer } | null = null;
   private dismissed = new Map<string, string>();
   private loaded: Promise<void> | undefined;
   private running: Promise<void> | undefined;
@@ -867,7 +873,13 @@ export class UpdateChecker {
         try {
           const parsed: unknown = JSON.parse(await readFile(checkFile, "utf8"));
           if (plainObject(parsed)) {
-            const available = isAvailable(parsed.available) ? parsed.available : null;
+            // S-143: the kept release is believed only if its signed manifest,
+            // kept beside it, still passes `checkSignedManifest` with today's
+            // keys (a key removed since drops it); version, build date, notes
+            // and key come from that manifest, never from the JSON.
+            const available = isAvailable(parsed.available)
+              ? await this.recheck(parsed.available)
+              : null;
             this.stored = {
               lastCheckedAt: typeof parsed.lastCheckedAt === "string" ? parsed.lastCheckedAt : null,
               lastError: typeof parsed.lastError === "string" ? parsed.lastError : null,
@@ -903,13 +915,71 @@ export class UpdateChecker {
     return this.loaded;
   }
 
+  /** The kept release rebuilt from its kept signed manifest, or `null` when that doesn't check out. */
+  private async recheck(kept: AvailableRelease): Promise<AvailableRelease | null> {
+    try {
+      const manifestBytes = await this.readKept(PROOF_MANIFEST, MAX_MANIFEST_BYTES);
+      const signatureBytes = await this.readKept(PROOF_SIGNATURE, MAX_SIGNATURE_BYTES);
+      if (manifestBytes === null || signatureBytes === null) {
+        this.log("update_check_kept_refused", {});
+        return null;
+      }
+      // A kept pre-release isn't offered once pre-releases are turned off (S-143's review).
+      if (kept.prerelease && !this.prereleases) return null;
+      const { manifest, keyId } = checkSignedManifest(manifestBytes, signatureBytes, this.keys);
+      if (manifest.version !== kept.version) return null;
+      const have = await migrationsOf(this.runningRoot);
+      const newMigrations = manifest.migrations.filter((m) => !have.includes(m));
+      this.proof = { manifest: manifestBytes, signature: signatureBytes };
+      return Object.freeze({
+        version: manifest.version,
+        builtAt: manifest.builtAt,
+        notes: manifest.notes,
+        keyId,
+        publishedAt: kept.publishedAt,
+        prerelease: kept.prerelease,
+        newMigrations: Object.freeze(newMigrations),
+        changesDatabase: newMigrations.length > 0,
+        packageAsset: kept.packageAsset,
+      });
+    } catch {
+      this.log("update_check_kept_refused", {});
+      return null;
+    }
+  }
+
+  /** A kept file's bytes, refused past `max` or when it isn't a regular file; `null` when missing. */
+  private async readKept(name: string, max: number): Promise<Buffer | null> {
+    const file = this.file(name);
+    if (file === undefined) return null;
+    let handle;
+    try {
+      // O_NONBLOCK: a named pipe can't hang the load (S-143's review).
+      handle = await open(
+        file,
+        constants.O_RDONLY |
+          (process.platform === "win32" ? 0 : constants.O_NOFOLLOW | constants.O_NONBLOCK),
+      );
+    } catch {
+      return null;
+    }
+    try {
+      const info = await handle.stat();
+      if (!info.isFile() || info.size > max) return null;
+      return await handle.readFile();
+    } finally {
+      await handle.close();
+    }
+  }
+
   private async save(name: string, value: unknown): Promise<void> {
     const file = this.file(name);
     if (file === undefined || this.home === undefined) return;
     try {
       await mkdir(this.home, { recursive: true, mode: 0o700 });
       const temp = `${file}.${randomBytes(6).toString("hex")}`;
-      await writeFile(temp, JSON.stringify(value, null, 1) + "\n", { mode: 0o600 });
+      const data = value instanceof Uint8Array ? value : JSON.stringify(value, null, 1) + "\n";
+      await writeFile(temp, data, { mode: 0o600 });
       await rename(temp, file);
     } catch {
       this.log("update_check_not_saved", {});
@@ -1008,6 +1078,7 @@ export class UpdateChecker {
       if (running === null) {
         // A development build has no version to compare with.
         this.stored = { lastCheckedAt: at, lastError: "development_build", available: null };
+        this.proof = null;
         return;
       }
       const list = await this.releases.releases(abort.signal);
@@ -1018,9 +1089,10 @@ export class UpdateChecker {
         .slice(0, MAX_CANDIDATES);
       let available: AvailableRelease | null = null;
       let lastRefusal: string | null = null;
+      let proof: typeof this.proof = null;
       for (const release of candidates) {
         try {
-          available = await this.trusted(release, running, abort.signal);
+          ({ available, proof } = await this.trusted(release, running, abort.signal));
           break;
         } catch (error) {
           const code =
@@ -1035,6 +1107,7 @@ export class UpdateChecker {
         lastError: available === null ? lastRefusal : null,
         available,
       };
+      this.proof = proof;
       if (available !== null) this.log("update_available", { version: available.version });
     } catch (error) {
       const code = error instanceof UpdateRefusal ? error.code : "failed";
@@ -1043,6 +1116,11 @@ export class UpdateChecker {
       this.stored = { ...this.stored, lastCheckedAt: at, lastError: code };
     } finally {
       clearTimeout(timer);
+      // The proof first, so a kept result never names a release without it (S-143).
+      if (this.stored.available !== null && this.proof !== null) {
+        await this.save(PROOF_MANIFEST, this.proof.manifest);
+        await this.save(PROOF_SIGNATURE, this.proof.signature);
+      }
       await this.save("github-check.json", this.stored);
     }
   }
@@ -1056,7 +1134,10 @@ export class UpdateChecker {
     release: ReleaseInfo,
     running: string,
     signal: AbortSignal,
-  ): Promise<AvailableRelease> {
+  ): Promise<{
+    available: AvailableRelease;
+    proof: { readonly manifest: Buffer; readonly signature: Buffer };
+  }> {
     const names = releaseAssetNames(release.version);
     const find = (name: string) => release.assets.find((a) => a.name === name);
     const pkg = find(names.package);
@@ -1094,7 +1175,7 @@ export class UpdateChecker {
     }
     const have = await migrationsOf(this.runningRoot);
     const newMigrations = manifest.migrations.filter((m) => !have.includes(m));
-    return Object.freeze({
+    const available = Object.freeze({
       version: manifest.version,
       builtAt: manifest.builtAt,
       notes: manifest.notes,
@@ -1105,6 +1186,7 @@ export class UpdateChecker {
       changesDatabase: newMigrations.length > 0,
       packageAsset: pkg,
     });
+    return { available, proof: { manifest: manifestBytes, signature: signatureBytes } };
   }
 
   // -------------------------------------------------------------- download

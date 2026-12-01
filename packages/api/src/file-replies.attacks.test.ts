@@ -824,3 +824,43 @@ describe("streamed file replies over real HTTP", () => {
     expect(opened).toBe(0);
   });
 });
+
+describe("the server's own fixed files (T-109)", () => {
+  const svg = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+  );
+  it("sends an SVG or icon inline only when it is the server's own, an SVG sandboxed", () => {
+    const own = fileReply({
+      body: svg,
+      size: svg.length,
+      mediaType: "image/svg+xml",
+      fileName: "oculus-icon.svg",
+      disposition: "inline",
+      ownAsset: true,
+    });
+    expect(own.headers["content-type"]).toBe("image/svg+xml");
+    expect(own.headers["content-security-policy"]).toBe(
+      "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    );
+    // Without the mark (anything uploaded), an SVG is still only a download.
+    const uploaded = fileReply({
+      body: svg,
+      size: svg.length,
+      mediaType: "image/svg+xml",
+      fileName: "x.svg",
+      disposition: "inline",
+    });
+    expect(uploaded.headers["content-type"]).toBe("application/octet-stream");
+    expect(uploaded.headers["content-disposition"]).toMatch(/^attachment/);
+    // The mark never widens past the icon's types.
+    const html = fileReply({
+      body: svg,
+      size: svg.length,
+      mediaType: "text/html",
+      fileName: "x.html",
+      disposition: "inline",
+      ownAsset: true,
+    });
+    expect(html.headers["content-type"]).toBe("application/octet-stream");
+  });
+});

@@ -248,6 +248,58 @@ export async function catalogFingerprint(db: Database): Promise<CatalogFingerpri
   return fingerprintOf(await catalogLines(db));
 }
 
+/**
+ * Each part's lines by what they belong to (S-141): a table, view,
+ * sequence or composite type by name for every part but these: a domain's
+ * constraints by the domain's name, a function by its name (overloads
+ * together), a type by its name. One short hash (16 hex digits) per name,
+ * over that name's lines in order. Only to say *where* a part differs:
+ * whether it does is the part's whole hash.
+ */
+export type CatalogDetail = Readonly<Record<FingerprintPart, Readonly<Record<string, string>>>>;
+
+/** What a line of a part belongs to: its first non-empty name (a constraint's table, else its domain). */
+function ownerOf(line: string): string {
+  const parsed: unknown = JSON.parse(line);
+  if (!Array.isArray(parsed)) return "";
+  const [first, second] = parsed as unknown[];
+  if (typeof first === "string" && first !== "") return first;
+  return typeof second === "string" ? second : "";
+}
+
+/** The per-name hashes of each part's lines (`CatalogDetail`). */
+export function catalogDetailOf(
+  lines: Readonly<Record<FingerprintPart, readonly string[]>>,
+): CatalogDetail {
+  const out = {} as Record<FingerprintPart, Record<string, string>>;
+  for (const part of FINGERPRINT_PARTS) {
+    const byName = new Map<string, string[]>();
+    for (const line of lines[part]) {
+      const name = ownerOf(line);
+      const list = byName.get(name);
+      if (list === undefined) byName.set(name, [line]);
+      else list.push(line);
+    }
+    const hashes: Record<string, string> = {};
+    for (const name of [...byName.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+      hashes[name] = createHash("sha256")
+        .update((byName.get(name) ?? []).join("\n"), "utf8")
+        .digest("hex")
+        .slice(0, 16);
+    }
+    out[part] = hashes;
+  }
+  return out;
+}
+
+/** The fingerprint and its per-name detail, from one reading of the catalog, in a transaction the caller holds. */
+export async function catalogFingerprintAndDetailIn(
+  tx: Queryable,
+): Promise<{ fingerprint: CatalogFingerprint; detail: CatalogDetail }> {
+  const lines = await catalogLinesIn(tx);
+  return { fingerprint: fingerprintOf(lines), detail: catalogDetailOf(lines) };
+}
+
 function fingerprintOf(lines: Record<FingerprintPart, string[]>): CatalogFingerprint {
   const out = {} as Record<FingerprintPart, string>;
   for (const part of FINGERPRINT_PARTS) {
@@ -256,14 +308,38 @@ function fingerprintOf(lines: Record<FingerprintPart, string[]>): CatalogFingerp
   return out;
 }
 
+/** The most names one difference lists before "and N more". */
+export const MAX_NAMED_DIFFERENCES = 3;
+
 /**
  * The parts of `is` that aren't what `expected` says, as a person reads them
- * (`different constraints`); empty when they are the same.
+ * (`different constraints`); empty when they are the same. Given both
+ * sides' detail (S-141: the checked-in detail is the last migration's), each
+ * names where: `different constraints (users)`, `different indexes (sites,
+ * users and 2 more)`, a name on one side only included.
  */
-export function catalogDifferences(is: CatalogFingerprint, expected: CatalogFingerprint): string[] {
-  return FINGERPRINT_PARTS.filter((part) => is[part] !== expected[part]).map(
-    (part) => `different ${PART_NAMES[part]}`,
-  );
+export function catalogDifferences(
+  is: CatalogFingerprint,
+  expected: CatalogFingerprint,
+  detail?: { readonly is: CatalogDetail; readonly expected: CatalogDetail },
+): string[] {
+  return FINGERPRINT_PARTS.filter((part) => is[part] !== expected[part]).map((part) => {
+    const what = `different ${PART_NAMES[part]}`;
+    if (detail === undefined) return what;
+    const mine = detail.is[part];
+    const theirs = detail.expected[part];
+    const names = [...new Set([...Object.keys(mine), ...Object.keys(theirs)])]
+      .filter(
+        (name) =>
+          !Object.hasOwn(mine, name) || !Object.hasOwn(theirs, name) || mine[name] !== theirs[name],
+      )
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      .map((name) => (name === "" ? "(unnamed)" : name));
+    if (names.length === 0) return what;
+    const shown = names.slice(0, MAX_NAMED_DIFFERENCES).join(", ");
+    const more = names.length - MAX_NAMED_DIFFERENCES;
+    return more > 0 ? `${what} (${shown} and ${String(more)} more)` : `${what} (${shown})`;
+  });
 }
 
 /**
@@ -278,8 +354,12 @@ export function catalogDifferences(is: CatalogFingerprint, expected: CatalogFing
  * database to its files folder and renews that every hour) and the log of
  * installs and rollbacks (`system_events`: an update installed from the
  * command line). Refusing those would let a visitor, or just starting the
- * server, block setup for good. Reads one row at most from each
- * table. Call it only on a database whose tables are known to be the
+ * server, block setup for good. But the binding and the epochs are written
+ * together (a first start writes both in one transaction), so one without
+ * the other is refused (S-141): an epoch planted before the first start
+ * would stop it writing its own (`firstBinding` writes one only into an
+ * empty log), leaving the folder's marker and the database apart, so the
+ * purge never runs. Reads one row at most from each table. Call it only on a database whose tables are known to be the
  * migrations' (no rules, no foreign tables).
  */
 export async function tablesWithRows(db: Database): Promise<string[]> {
@@ -296,6 +376,8 @@ export async function tablesWithRowsIn(tx: Queryable): Promise<string[]> {
       DECLARE
         t record;
         n integer;
+        epochs integer;
+        bound integer;
         found text[] := '{}';
       BEGIN
         FOR t IN SELECT c.relname FROM pg_catalog.pg_class c
@@ -311,6 +393,21 @@ export async function tablesWithRowsIn(tx: Queryable): Promise<string[]> {
             t.relname) INTO n;
           IF n > 0 THEN found := pg_catalog.array_append(found, t.relname::text); END IF;
         END LOOP;
+        -- The file store's binding and its first epoch are written together,
+        -- in one transaction (S-141): one without the other was put there by
+        -- hand, and a planted epoch would stop a first start writing its own.
+        IF pg_catalog.to_regclass('public.file_store_epochs') IS NOT NULL
+           AND pg_catalog.to_regclass('public.file_store_binding') IS NOT NULL THEN
+          EXECUTE 'SELECT pg_catalog.count(*)::int FROM (SELECT 1 FROM public.file_store_epochs LIMIT 1) e'
+            INTO epochs;
+          EXECUTE 'SELECT pg_catalog.count(*)::int FROM (SELECT 1 FROM public.file_store_binding LIMIT 1) b'
+            INTO bound;
+          IF epochs > 0 AND bound = 0 THEN
+            found := pg_catalog.array_append(found, 'file_store_epochs');
+          ELSIF bound > 0 AND epochs = 0 THEN
+            found := pg_catalog.array_append(found, 'file_store_binding');
+          END IF;
+        END IF;
         PERFORM pg_catalog.set_config('oculus.tables_with_rows',
                                       pg_catalog.array_to_json(found)::text, true);
       END $$`);

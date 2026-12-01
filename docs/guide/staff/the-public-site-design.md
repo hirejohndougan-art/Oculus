@@ -70,6 +70,8 @@ The site's own images, such as banners, separate from the catalog's files: PNG, 
 
 Changing it asks for your password again if you signed in more than ten minutes ago, and is kept in the audit trail.
 
+**Footer: "Powered by Oculus".** Every public page's footer ends with a small line, "Powered by Oculus", linking to the Oculus project on GitHub. It is on for every site until you untick **Show 'Powered by Oculus' in the footer** and choose **Save footer**. It is live at once, needs no password again, and is kept in the audit trail. Visitors' browsers fetch nothing from GitHub unless they follow the link. The wording is fixed; the online deed form shows it in the form's language.
+
 ## What never goes public
 
 Drafts never reach visitors. Public pages are plain HTML with no scripts. Staff-only fields, deed and donor details, loans and unpublished records never appear. A record in a menu or on a page shows only while it is public on this site.

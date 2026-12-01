@@ -34,6 +34,18 @@
 }
 .wordmark {
   font: 700 22px var(--font-heading);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+/* The Oculus icon beside the wordmark (T-109, DESIGN.md §10): decorative,
+   drawn from the stylesheet so no <img> is added to the page. */
+.icon {
+  display: block;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  background: var(--oculus-icon) center / contain no-repeat;
 }
 .organization {
   font-size: var(--size-caption);
