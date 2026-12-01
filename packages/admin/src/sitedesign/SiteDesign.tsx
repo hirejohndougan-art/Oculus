@@ -56,6 +56,7 @@ import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
+import { issuesOf } from "../settings/templateForm";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { MenusTab, siteMenusKey } from "./MenusTab";
@@ -679,6 +680,35 @@ function ThemeSettingsTab(props: {
   );
 }
 
+const CONTRAST_MESSAGE =
+  /^"(\w+)" \(#[0-9a-fA-F]{6}\) on "(\w+)" \(#[0-9a-fA-F]{6}\) has a contrast of ([\d.]+):1; it needs at least ([\d.]+):1/;
+
+/**
+ * The contrast check's refusals by the colour each is about (T-084a2a):
+ * the server names the pair by its roles; here each goes on its own field,
+ * in the fields' words. `undefined` when the refusal holds anything else
+ * (then the general wording shows all of it).
+ */
+function contrastRefusals(error: unknown): ReadonlyMap<ColorRole, readonly string[]> | undefined {
+  if (!(error instanceof ApiError) || error.code !== "invalid") return undefined;
+  const issues = issuesOf(error.body);
+  if (issues.length === 0) return undefined;
+  const byRole = new Map<ColorRole, string[]>();
+  for (const issue of issues) {
+    const role = issue.path.at(-1);
+    if (issue.code !== "low_contrast" || !(COLOR_ROLES as readonly unknown[]).includes(role)) {
+      return undefined;
+    }
+    const m = CONTRAST_MESSAGE.exec(issue.message);
+    const line =
+      m === null
+        ? issue.message
+        : `Too little contrast on ${labelOf(m[2] ?? "")}: ${m[3] ?? ""} to 1 (at least ${m[4] ?? ""} to 1 needed).`;
+    byRole.set(role as ColorRole, [...(byRole.get(role as ColorRole) ?? []), line]);
+  }
+  return byRole;
+}
+
 function ColoursAndFonts(props: {
   readonly siteId: string;
   readonly current: SiteThemeView;
@@ -705,6 +735,7 @@ function ColoursAndFonts(props: {
     return v !== undefined && v !== "" && !isColor(v);
   });
 
+  const contrast = contrastRefusals(save.error);
   // A refused Save moves focus to the first colour to fix (its error is read with it).
   useEffect(() => {
     if (tried === 0) return;
@@ -748,6 +779,10 @@ function ColoursAndFonts(props: {
         onSuccess: (reply) => {
           props.onSaved(reply.settings.version);
         },
+        onError: (error) => {
+          // Colours the contrast check refused are marked: go to the first.
+          if (contrastRefusals(error) !== undefined) setTried((n) => n + 1);
+        },
       },
     );
   }
@@ -784,11 +819,12 @@ function ColoursAndFonts(props: {
                 // Room for a pasted value's spaces, which are trimmed.
                 maxLength={20}
                 help={base === undefined ? "" : `Theme: ${base.colors[role]}`}
-                errors={
-                  tried > 0 && badColors.includes(role)
+                errors={[
+                  ...(tried > 0 && badColors.includes(role)
                     ? ["Write it as # and six digits or letters a to f."]
-                    : []
-                }
+                    : []),
+                  ...(contrast?.get(role) ?? []),
+                ]}
               />
             </div>
           ))}
@@ -819,15 +855,24 @@ function ColoursAndFonts(props: {
           ))}
         </div>
       </fieldset>
-      <SaveProblems
-        error={save.error}
-        onReload={() => {
-          save.reset();
-          // The draft the save is checked against (T-084b), and the live settings under it.
-          void queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
-          void queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
-        }}
-      />
+      {contrast !== undefined ? (
+        <div role="alert">
+          <Note tone="amber">
+            Some colours are too low in contrast to read, so nothing was saved. They are marked
+            above.
+          </Note>
+        </div>
+      ) : (
+        <SaveProblems
+          error={save.error}
+          onReload={() => {
+            save.reset();
+            // The draft the save is checked against (T-084b), and the live settings under it.
+            void queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
+            void queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
+          }}
+        />
+      )}
       <div className={records.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending}>
           Save colours and fonts
@@ -942,6 +987,32 @@ function logoKey(siteId: string) {
   return ["site", siteId, "logo"] as const;
 }
 
+/** A question asked before something that can't be undone here; focus comes to it. */
+function Confirm(props: {
+  readonly question: string;
+  readonly yes: string;
+  readonly no: string;
+  readonly isDisabled: boolean;
+  readonly onYes: () => void;
+  readonly onNo: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <div ref={ref} tabIndex={-1} role="group" aria-label={props.question} className={settings.row}>
+      <p className={records.meta}>{props.question}</p>
+      <Button variant="primary" isDisabled={props.isDisabled} onPress={props.onYes}>
+        {props.yes}
+      </Button>
+      <Button variant="secondary" isDisabled={props.isDisabled} onPress={props.onNo}>
+        {props.no}
+      </Button>
+    </div>
+  );
+}
+
 /** Why a logo wasn't taken, in words (the upload route's fixed codes). */
 function logoFailure(error: unknown): string | undefined {
   if (!(error instanceof ApiError)) return undefined;
@@ -993,6 +1064,7 @@ function Logo(props: { readonly siteId: string }) {
     setPicker((n) => n + 1);
     setDescription("");
     setNewDescription(undefined);
+    setConfirming(false);
     await queries.invalidateQueries({ queryKey: logoKey(siteId) });
   };
   const upload = useMutation({
@@ -1013,8 +1085,12 @@ function Logo(props: { readonly siteId: string }) {
       }),
     onSuccess: () => refresh("Description saved."),
   });
+  // Taking the logo off is asked about first (it shows on the public site
+  // at once) and carries the version read, so it never removes a logo
+  // someone else has just saved (T-084a2a).
+  const [confirming, setConfirming] = useState(false);
   const remove = useMutation({
-    mutationFn: () => api(path, { method: "DELETE" }),
+    mutationFn: (version: number) => api(path, { method: "DELETE", ifMatch: version }),
     onSuccess: () => refresh("Logo taken off. The site's name shows in its place."),
   });
 
@@ -1076,7 +1152,21 @@ function Logo(props: { readonly siteId: string }) {
               another image.
             </p>
           )}
-          {newDescription === undefined ? (
+          {confirming ? (
+            <Confirm
+              question="Take the logo off the public site? The site's name will show in its place."
+              yes="Yes, take it off"
+              no="Keep the logo"
+              isDisabled={busy}
+              onYes={() => {
+                start();
+                remove.mutate(current.version);
+              }}
+              onNo={() => {
+                setConfirming(false);
+              }}
+            />
+          ) : newDescription === undefined ? (
             <div className={settings.row}>
               <p className={records.meta}>Description: {current.description}</p>
               <Button
@@ -1094,7 +1184,7 @@ function Logo(props: { readonly siteId: string }) {
                 isDisabled={busy}
                 onPress={() => {
                   start();
-                  remove.mutate();
+                  setConfirming(true);
                 }}
               >
                 Take the logo off
@@ -1162,12 +1252,13 @@ function Logo(props: { readonly siteId: string }) {
           </Button>
         </div>
       </form>
-      {isConflict(describe.error) ? (
+      {isConflict(describe.error) || isConflict(remove.error) ? (
         <SaveProblems
-          error={describe.error}
+          error={describe.error ?? remove.error}
           onReload={() => {
             start();
             setNewDescription(undefined);
+            setConfirming(false);
             void queries.invalidateQueries({ queryKey: logoKey(siteId) });
           }}
         />
