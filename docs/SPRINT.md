@@ -338,6 +338,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | D-213, S-151 | O5 | T-102: offering the approved legal-page wording (D-213 updates D-170; S-151 only if a question for John comes up, released if unused) |
 | D-214, S-152, S-153 | O4 | T-073c3b (D-214: Generate deed and Mark as signed from an accession, the staff blank-PDF route); S-152, S-153 follow-ups or questions for John from T-073c3b, S-123 and S-128 (released if unused) |
 | migrations 0264 and 0265, D-215, D-216, S-154 to S-156, T-104a to T-104d | O3 | T-104 (0264 and D-215: emailed codes and the methods setting; T-104a to T-104d its parts) and T-105 (0265 and D-216: the desktop mark); S-154 to S-156 follow-ups or questions for John (released if unused) |
+| migration 0266, D-217, T-110a to T-110c, S-157, S-158 | O8 | T-110: all twenty designed themes (D-217 the decision, amending D-132's and D-135's starter notes; 0266 Reading Room always installed; S-157 and S-158 follow-ups or questions for John, released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
 
