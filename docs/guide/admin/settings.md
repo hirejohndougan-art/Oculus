@@ -33,7 +33,7 @@ Oculus uses separate PostgreSQL roles so that the running server can't change it
 
 | Command | `OCULUS_DATABASE_URL` connects as |
 |---|---|
-| `npm run admin` (the server), `npm run holds`, `npm run files:purge`, `npm run files:adopt`, `npm run db:cleanup` | the writer role |
+| `npm run admin` (the server), `npm run holds`, `npm run files:purge`, `npm run files:adopt`, `npm run db:cleanup`, `npm run reseal-secrets` | the writer role |
 | `npm run db:migrate`, `npm run setup` | the role that owns the tables |
 | `npm run db:restore` | a plain role that owns the empty database being restored into |
 
@@ -50,8 +50,14 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 ```
 
 - **Keep it with the backups, but not in them.** A database restored without its key can't check anyone's two-step sign-in codes.
-- **To change it,** put the new key in `OCULUS_SECRET_KEY` and the old one in `OCULUS_SECRET_KEY_PREVIOUS`, so what the old key sealed can still be opened. Several old keys are separated by commas with **no spaces**: a space after a comma, or a comma at the end, is refused. Leave the old key there: there is no command yet that seals everything again under the new key (the code has the step, `resealSecondFactorSecrets`, but nothing an installer can run), and a person whose secret was sealed under a key you no longer give can't use their codes.
-- **If it leaks,** change it as above, then have everyone sign in again.
+- **To change it:**
+  1. Put the new key in `OCULUS_SECRET_KEY` and the old one in `OCULUS_SECRET_KEY_PREVIOUS`, so what the old key sealed can still be opened. Several old keys are separated by commas with **no spaces**: a space after a comma, or a comma at the end, is refused.
+  2. Restart every Oculus server with both settings. A server still running with only the old key can't open what step 3 seals.
+  3. Run `npm run reseal-secrets` (as the writer role, with the same two settings). It seals every two-step sign-in secret again under the new key, then says either that the old key may now be removed, or that some set-ups are still under it (someone set one up while it ran, or a server still has the old key as its current one): restart that server and run it again.
+  4. Only when it says so, take the old key out of `OCULUS_SECRET_KEY_PREVIOUS` everywhere and restart. Until then, the old key still opens what it sealed.
+
+  If it reports set-ups that open with none of the keys given, those were sealed with a key it wasn't given. Add that key to `OCULUS_SECRET_KEY_PREVIOUS` and run it again if anyone still has it; otherwise those people sign in with a recovery code, or a system manager resets their two-step sign-in. On the desktop version the command is `npm run desktop:reseal-secrets` (see [DESKTOP.md](../../DESKTOP.md)).
+- **If it leaks,** change it as above, run `npm run reseal-secrets` until it says the old key may be removed, remove it, then have everyone sign in again.
 
 ## The client address
 

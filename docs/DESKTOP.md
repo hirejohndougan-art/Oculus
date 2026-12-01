@@ -51,6 +51,10 @@ To undo an update with one of those backups, ask for help: it means making a new
 
 In a Command Prompt in the Oculus folder, run `node packages\api\dist\desktop-password-cli.js` (`npm run desktop:password` on a Mac or Linux). It asks for the account's email address and a new password, twice. It's the same reset as the emailed link, with this computer standing in for the email: anyone signed in to that account is signed out, and your two-step sign-in stays as it is, so you still need your phone's code or a recovery code. An account that hasn't set up two-step sign-in yet can only have its password reset by a system admin, from People. So sign in once and set up two-step sign-in right after the first-time setup, and keep your recovery codes.
 
+## Changing the secret key
+
+Change the key if a copy of it may have leaked. Close Oculus, keep the old key's text, and put a new key in `%APPDATA%\Oculus\secret-key` (make one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`). Start Oculus with the old key in `OCULUS_SECRET_KEY_PREVIOUS` (in a Command Prompt: `set OCULUS_SECRET_KEY_PREVIOUS=<old key>`, then start it from that window). Then, in a window with the same setting, run `node packages\api\dist\desktop-reseal-secrets-cli.js` (`npm run desktop:reseal-secrets` on a Mac or Linux). It seals everyone's two-step sign-in again under the new key and says when the old key may be removed. Only then start Oculus without `OCULUS_SECRET_KEY_PREVIOUS`, and back up the new key.
+
 ## If the secret key is truly lost
 
 First look everywhere for a copy of `%APPDATA%\Oculus\secret-key`: your backup drive, another computer, an old copy of the folder. Putting it back is always better.

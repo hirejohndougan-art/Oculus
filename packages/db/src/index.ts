@@ -605,6 +605,13 @@ export {
 } from "./system-events.js";
 export type { NewFilePurgeEvent, NewSystemEvent, SystemEventKind } from "./system-events.js";
 export { runSetupCli, terminalAsk } from "./setup-cli.js";
+export {
+  runReseal,
+  runResealCli,
+  resealUntilDone,
+  MAX_RESEAL_PASSES,
+} from "./reseal-secrets-cli.js";
+export type { ResealOptions, ResealReport } from "./reseal-secrets-cli.js";
 export type { Ask } from "./setup-cli.js";
 export { backup, BackupError } from "./backup.js";
 export type { BackupOptions, BackupResult } from "./backup.js";
