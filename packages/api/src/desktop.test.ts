@@ -36,6 +36,10 @@ import {
   finishUpdateBackups,
   noteUpdateBackup,
   pruneUpdateBackups,
+  aclWriterIn,
+  readSettingsAcceptances,
+  updateBackupName,
+  updateBackupTag,
   readDesktopSettings,
   readLock,
   settingsFolder,
@@ -883,8 +887,9 @@ function changeableByOthersThrows(path: string): string {
 }
 
 describe("pruneUpdateBackups (S-034c item 13)", () => {
+  // Named for one database (S-088b): the label X's tag, as the launcher names them.
   const name = (month: number): string =>
-    `before-update-2026-${String(month).padStart(2, "0")}-01T00-00-00-000Z.oculus-backup`;
+    `before-update-2026-${String(month).padStart(2, "0")}-01T00-00-00-000Z-${updateBackupTag("oculus as me on localhost")}.oculus-backup`;
 
   it("keeps the newest, by the time in the name, and removes the rest", () => {
     for (const month of [3, 1, 2, 5, 4]) writeFileSync(join(folder, name(month)), "x");
@@ -1006,10 +1011,11 @@ describe("pruneUpdateBackups (S-034c item 13)", () => {
     // A start on an up-to-date database changes nothing.
     expect(finishUpdateBackups(folder, 1, other)).toEqual([]);
     expect(noted()).toBe(name(1));
-    // An update of the other database prunes, but not X's way back.
-    expect(finishUpdateBackups(folder, 1, other, name(4)).sort()).toEqual([name(2), name(3)]);
+    // An update of the other database prunes only its own backups (S-088b:
+    // each database keeps its own count), never X's, and not X's way back.
+    expect(finishUpdateBackups(folder, 1, other, name(4))).toEqual([]);
     expect(noted()).toBe(name(1));
-    expect(readdirSync(folder).sort()).toEqual([name(1), name(4), NOTE].sort());
+    expect(readdirSync(folder).sort()).toEqual([name(1), name(2), name(3), name(4), NOTE].sort());
   });
 
   it("reads keepUpdateBackups from desktop.json, a whole number from 1 to 1000", () => {
@@ -1018,6 +1024,235 @@ describe("pruneUpdateBackups (S-034c item 13)", () => {
     for (const bad of [0, 1001, 2.5, "3", null]) {
       writeFileSync(join(folder, "desktop.json"), JSON.stringify({ keepUpdateBackups: bad }));
       expect(codeOf(() => readDesktopSettings(folder))).toBe("settings_invalid");
+    }
+  });
+});
+
+describe("update backups per database (S-088b item 4)", () => {
+  const A = "oculus as me on localhost";
+  const B = "archive as me on /var/run/postgresql";
+  const named = (month: number, database: string | undefined): string =>
+    `before-update-2026-${String(month).padStart(2, "0")}-01T00-00-00-000Z${database === undefined ? "" : `-${updateBackupTag(database)}`}.oculus-backup`;
+
+  it("names a backup by its time and a tag of its database, never the address", () => {
+    const at = new Date("2026-12-01T04:05:06.789Z");
+    const made = updateBackupName(at, "oculus as alice on db.example.test:5432");
+    expect(made).toMatch(/^before-update-2026-12-01T04-05-06-789Z-[0-9a-f]{12}\.oculus-backup$/);
+    expect(made).not.toContain("alice");
+    expect(made).not.toContain("example");
+    expect(updateBackupTag(A)).toBe(updateBackupTag(A));
+    expect(updateBackupTag(A)).not.toBe(updateBackupTag(B));
+  });
+
+  it("keeps each database's own count, and never prunes another's or an untagged backup", () => {
+    for (const month of [1, 2, 3, 4]) {
+      writeFileSync(join(folder, named(month, A)), "a");
+      writeFileSync(join(folder, named(month, B)), "b");
+      writeFileSync(join(folder, named(month, undefined)), "from before S-088b");
+    }
+    expect(finishUpdateBackups(folder, 2, A, named(4, A)).sort()).toEqual(
+      [named(1, A), named(2, A)].sort(),
+    );
+    const left = readdirSync(folder);
+    for (const month of [1, 2, 3, 4]) {
+      expect(left).toContain(named(month, B));
+      expect(left).toContain(named(month, undefined));
+    }
+    expect(pruneUpdateBackups(folder, 1, undefined, [], B).sort()).toEqual(
+      [named(1, B), named(2, B), named(3, B)].sort(),
+    );
+    expect(readdirSync(folder)).toContain(named(4, A));
+  });
+
+  it("keeps another database's unfinished update's backup, and prunes only its own", () => {
+    for (const month of [1, 2, 3]) {
+      writeFileSync(join(folder, named(month, A)), "a");
+      writeFileSync(join(folder, named(month, B)), "b");
+    }
+    noteUpdateBackup(folder, named(1, B), B);
+    expect(finishUpdateBackups(folder, 1, A, named(3, A)).sort()).toEqual(
+      [named(1, A), named(2, A)].sort(),
+    );
+    expect(readdirSync(folder)).toContain(named(1, B));
+    expect(readFileSync(join(folder, "update-not-finished"), "utf8")).toContain(named(1, B));
+  });
+});
+
+describe("the settings check: groups, drives without permissions, access lists (S-088b)", () => {
+  const posix = process.platform !== "win32";
+  const root = process.getuid?.() === 0;
+  const me = (): number => statSync(folder).uid;
+  const outcome = (run: () => unknown): string => {
+    try {
+      run();
+    } catch (error) {
+      return error instanceof DesktopError ? `${error.code}: ${error.message}` : "threw";
+    }
+    return "passed";
+  };
+  /** An accept file in its own folder, as the administrator would write it. */
+  function acceptFile(lines: string): string {
+    const dir = join(folder, "etc-oculus");
+    mkdirSync(dir, { recursive: true, mode: 0o755 });
+    const file = join(dir, "desktop-settings-accept");
+    writeFileSync(file, lines, { mode: 0o644 });
+    return file;
+  }
+  /** No accept file: the default check. */
+  const NONE = "/nonexistent/oculus-test/desktop-settings-accept";
+
+  it.runIf(posix)("says what to do about a folder only its group can change", () => {
+    const settings = join(folder, "settings");
+    mkdirSync(settings, { mode: 0o700 });
+    chmodSync(settings, 0o770);
+    const said = outcome(() => checkSettingsFolder(settings, "linux", me(), undefined, NONE));
+    expect(said).toContain("settings_exposed");
+    expect(said).toContain("members of its group");
+    expect(said).toContain("chmod g-w");
+    expect(said).toContain("/etc/oculus/desktop-settings-accept");
+    // Still refused by default: the safest answer until John says otherwise (Q-25).
+    chmodSync(settings, 0o750);
+    expect(outcome(() => checkSettingsFolder(settings, "linux", me(), undefined, NONE))).toBe(
+      "passed",
+    );
+  });
+
+  it.runIf(posix && root)(
+    "accepts exactly the path the administrator named, for what they named it, and says so every time",
+    () => {
+      const settings = join(folder, "on-a-shared-group");
+      mkdirSync(settings, { mode: 0o700 });
+      chmodSync(settings, 0o770);
+      const file = acceptFile(`# Accepted by the administrator\ngroup ${settings}\n`);
+      expect(readSettingsAcceptances(file)).toEqual([{ kind: "group", path: settings }]);
+      let notes: readonly string[] = [];
+      expect(
+        outcome(() => {
+          notes = checkSettingsFolder(settings, "linux", me(), undefined, file);
+        }),
+      ).toBe("passed");
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toContain(settings);
+      expect(notes[0]).toContain(file);
+      // `group` doesn't cover writing by everyone.
+      chmodSync(settings, 0o777);
+      expect(
+        outcome(() => checkSettingsFolder(settings, "linux", me(), undefined, file)),
+      ).toContain("settings_exposed");
+      // `no-permissions` does (a FAT or exFAT drive shows every file as 777).
+      writeFileSync(file, `no-permissions ${settings}\n`);
+      expect(outcome(() => checkSettingsFolder(settings, "linux", me(), undefined, file))).toBe(
+        "passed",
+      );
+      // The files inside are judged on their own: a desktop.json others can
+      // write to, not named, is still refused.
+      const json = join(settings, "desktop.json");
+      writeFileSync(json, "{}\n", { mode: 0o666 });
+      chmodSync(json, 0o666);
+      expect(
+        outcome(() => checkSettingsFolder(settings, "linux", me(), undefined, file)),
+      ).toContain(json);
+      rmSync(json);
+      // Naming the folder above, or a path below, accepts nothing here.
+      writeFileSync(file, `no-permissions ${folder}\nno-permissions ${json}\n`);
+      expect(
+        outcome(() => checkSettingsFolder(settings, "linux", me(), undefined, file)),
+      ).toContain("settings_exposed");
+    },
+  );
+
+  it.runIf(posix && root)(
+    "ignores an accept file that anyone but root owns or could change (the attack)",
+    () => {
+      const settings = join(folder, "exposed");
+      mkdirSync(settings, { mode: 0o700 });
+      chmodSync(settings, 0o777);
+      const file = acceptFile(`no-permissions ${settings}\n`);
+      expect(readSettingsAcceptances(file)).toHaveLength(1);
+      const refused = (): string =>
+        outcome(() => checkSettingsFolder(settings, "linux", me(), undefined, file));
+      // Written by someone else (not root).
+      chownSync(file, 65_534, 65_534);
+      expect(readSettingsAcceptances(file)).toEqual([]);
+      expect(refused()).toContain("settings_exposed");
+      chownSync(file, 0, 0);
+      // Root's, but others could change it, or the folder holding it.
+      chmodSync(file, 0o664);
+      expect(refused()).toContain("settings_exposed");
+      chmodSync(file, 0o644);
+      chmodSync(join(folder, "etc-oculus"), 0o777);
+      expect(refused()).toContain("settings_exposed");
+      chmodSync(join(folder, "etc-oculus"), 0o755);
+      // A link to a root-owned file, in a folder someone else owns.
+      const theirs = join(folder, "theirs");
+      mkdirSync(theirs, { mode: 0o755 });
+      chownSync(theirs, 65_534, 65_534);
+      const link = join(theirs, "accept");
+      symlinkSync(file, link);
+      expect(readSettingsAcceptances(link)).toEqual([]);
+      // As written by root, it is used.
+      expect(refused()).toBe("passed");
+    },
+  );
+
+  it.runIf(posix && root)("never accepts a path another account owns", () => {
+    const settings = join(folder, "someone-elses");
+    mkdirSync(settings, { mode: 0o755 });
+    chownSync(settings, 65_534, 65_534);
+    const file = acceptFile(`no-permissions ${settings}\ngroup ${settings}\n`);
+    expect(outcome(() => checkSettingsFolder(settings, "linux", 0, undefined, file))).toContain(
+      "belongs to another account",
+    );
+  });
+
+  it("reads the access list entries that let someone else change a path (macOS)", () => {
+    const listing = [
+      "drwx------+ 5 alice  staff  160 Dec  1 04:00 /Users/alice/Library/Application Support/Oculus",
+      " 0: group:everyone deny delete",
+      " 1: user:alice allow add_file,delete_child",
+      " 2: group:staff allow list,search,readattr",
+      "",
+    ].join("\n");
+    expect(aclWriterIn(listing, "alice")).toBeUndefined();
+    expect(aclWriterIn(`${listing} 3: user:bob allow list,add_file,search\n`, "alice")).toBe(
+      "user:bob",
+    );
+    expect(aclWriterIn(" 0: group:staff inherited allow write,append\n", "alice")).toBe(
+      "group:staff",
+    );
+    expect(aclWriterIn(" 0: group:everyone deny write,delete\n", "alice")).toBeUndefined();
+    expect(aclWriterIn("-rw-------  1 alice  staff  2 Dec  1 04:00 desktop.json\n", "alice")).toBe(
+      undefined,
+    );
+  });
+
+  it.runIf(posix)("refuses a path whose access list lets someone else change it (macOS)", () => {
+    writeFileSync(join(folder, "secret-key"), "x\n", { mode: 0o600 });
+    const key = join(folder, "secret-key");
+    const aclOn = (target: string) => (path: string) => (path === target ? "user:bob" : undefined);
+    const said = outcome(() =>
+      checkSettingsFolder(folder, "darwin", me(), undefined, NONE, aclOn(key)),
+    );
+    expect(said).toContain("settings_exposed");
+    expect(said).toContain("access list");
+    expect(said).toContain("chmod -N");
+    // On a folder above the settings too, unless it has the sticky bit.
+    const above = join(folder, "above");
+    const settings = join(above, "oculus");
+    mkdirSync(settings, { recursive: true, mode: 0o700 });
+    expect(
+      outcome(() => checkSettingsFolder(settings, "darwin", me(), undefined, NONE, aclOn(above))),
+    ).toContain(above);
+    chmodSync(above, 0o1755);
+    expect(
+      outcome(() => checkSettingsFolder(settings, "darwin", me(), undefined, NONE, aclOn(above))),
+    ).toBe("passed");
+    // An administrator's acceptance never covers an access list.
+    if (root) {
+      const file = acceptFile(`no-permissions ${key}\n`);
+      expect(
+        outcome(() => checkSettingsFolder(folder, "darwin", me(), undefined, file, aclOn(key))),
+      ).toContain("access list");
     }
   });
 });

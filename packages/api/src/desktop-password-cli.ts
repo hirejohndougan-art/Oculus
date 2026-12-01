@@ -74,7 +74,8 @@ export async function runDesktopPassword(options: DesktopPasswordOptions): Promi
   let url: string | undefined;
   try {
     const folder = settingsFolder(platform, options.env, options.home ?? homedir());
-    checkSettingsFolder(folder, platform, options.uid);
+    // An acceptance by the computer's administrator is said at every start (S-088b).
+    for (const note of checkSettingsFolder(folder, platform, options.uid)) err(note);
     url = readDesktopSettings(folder).databaseUrl;
   } catch (error) {
     if (error instanceof DesktopError) {
