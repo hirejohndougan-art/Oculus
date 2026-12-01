@@ -823,25 +823,26 @@ export {
   type StoredSiteSearch,
 } from "./site-search-settings.js";
 export {
+  IMPORTABLE_EVENTS_LIMIT,
   SITE_NEWS_LIST_LIMIT,
   SITE_NEWS_TABLE_PRIVILEGES,
   deleteNewsItem,
+  listImportableEvents,
   listNewsItems,
+  readImportableEvent,
   readNewsItem,
   writeNewsPost,
   writeSiteEvent,
 } from "./site-news.js";
-export type { NewsKind, NewsState, StoredNewsItem } from "./site-news.js";
+export type { NewsKind, NewsState, StoredNewsItem, ImportableEvent } from "./site-news.js";
 export {
   PUBLIC_NEWS_PAGE,
   readPublicEvent,
   readPublicEvents,
   readPublicNews,
   readPublicNewsPost,
-} from "./public-news.js";
-export type {
-  PublicEvent,
-  PublicEventRead,
-  PublicEventsPage,
-  PublicNewsPage,
+  type PublicEvent,
+  type PublicEventRead,
+  type PublicEventsPage,
+  type PublicNewsPage,
 } from "./public-news.js";

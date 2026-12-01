@@ -199,4 +199,9 @@ export type { SitePublicAccessOperations } from "./site-public-access.js";
 export type { SiteMediaContent, SiteMediaOperations, SiteMediaView } from "./site-media.js";
 export type { SiteRedirectOperations, SiteRedirectPage } from "./site-redirects.js";
 export type { SiteSearchOperations, SiteSearchView } from "./site-search.js";
-export type { NewsPostView, SiteEventView, SiteNewsOperations } from "./site-news.js";
+export type {
+  NewsPostView,
+  SiteEventView,
+  SiteNewsOperations,
+  ImportableEventView,
+} from "./site-news.js";
