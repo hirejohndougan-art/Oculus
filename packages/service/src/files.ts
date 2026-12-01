@@ -2380,9 +2380,10 @@ export function fileOperations(
               "No virus scanner is set up on this server, so a released file couldn't be scanned again.",
             );
           }
-          // A content no stored file names is never scanned again (the
-          // queue takes named contents only) and, once out of quarantine,
-          // is the purge's to delete: nothing to release. One larger than
+          // A content nothing stored names (no catalog file, deed scan,
+          // logo or other kind in stored_contents, S-111) is never scanned
+          // again (the queue takes named contents only) and, once out of
+          // quarantine, is the purge's to delete: nothing to release. One larger than
           // the scanner takes could never be found clean.
           // Under the organization's file lock, as removing a file is: the
           // last file naming the content can't go between this check and
