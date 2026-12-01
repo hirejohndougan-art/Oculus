@@ -1167,6 +1167,8 @@ describe("npm run setup", () => {
       expect(run.code).toBe(1);
       expect(run.asked).toEqual([]);
       expect(run.out).toContain("different constraints");
+      // Naming the table (S-141): the checked-in detail is the last migration's.
+      expect(run.out).toContain("different constraints (users)");
       expect((await counts(db)).users).toBe(0);
     } finally {
       try {
@@ -1456,6 +1458,62 @@ describe("npm run setup", () => {
       expect((await counts(db)).users).toBe(1);
     } finally {
       await dropRole(other);
+    }
+  }, 60_000);
+
+  it("names the table a part differs in, and refuses a file store binding or epoch planted alone (S-141)", async () => {
+    const testDb = await freshDatabase();
+    const db = openDatabase(testDb.url, { max: 1 });
+    try {
+      await migrate({ connectionString: testDb.url });
+      expect(await checkBeforeSetup(db)).toEqual({ state: "empty" });
+      await db.execute(sql`ALTER TABLE public.sites ADD CONSTRAINT extra CHECK (true) NOT VALID`);
+      await db.execute(sql`ALTER TABLE public.organizations ALTER COLUMN name SET DEFAULT 'x'`);
+      expect(await checkBeforeSetup(db)).toEqual({
+        state: "other",
+        reason: "not_from_migrations",
+        found: [
+          "different columns or their defaults (organizations)",
+          "different constraints (sites)",
+        ],
+      });
+      await db.execute(sql`ALTER TABLE public.sites DROP CONSTRAINT extra`);
+      await db.execute(sql`ALTER TABLE public.organizations ALTER COLUMN name DROP DEFAULT`);
+      expect(await checkBeforeSetup(db)).toEqual({ state: "empty" });
+      // An epoch of each kind with no binding: a first start would write no
+      // epoch of its own (firstBinding writes one only into an empty log), so
+      // its marker and the database would never agree and the purge never run.
+      for (const kind of ["bind", "renew", "purge", "adopt"]) {
+        const planted = await freshDatabase();
+        const p = openDatabase(planted.url, { max: 1 });
+        try {
+          await migrate({ connectionString: planted.url });
+          await p.execute(sql`INSERT INTO public.file_store_epochs (epoch, kind, database_identity)
+                              VALUES (gen_random_uuid(), ${kind}, 'test:1')`);
+          expect([kind, await checkBeforeSetup(p)]).toEqual([
+            kind,
+            { state: "other", reason: "not_from_migrations", found: ["rows in file_store_epochs"] },
+          ]);
+          // With the binding a start writes beside it, it is what a started server leaves.
+          await p.execute(sql`INSERT INTO public.file_store_binding (singleton, store_id)
+                              VALUES (true, '00000000-0000-4000-8000-000000000001')`);
+          expect([kind, await checkBeforeSetup(p)]).toEqual([kind, { state: "empty" }]);
+        } finally {
+          await p.close();
+          await planted.drop();
+        }
+      }
+      // A binding with no epoch at all is no start's either.
+      await db.execute(sql`INSERT INTO public.file_store_binding (singleton, store_id)
+                           VALUES (true, '00000000-0000-4000-8000-000000000002')`);
+      expect(await checkBeforeSetup(db)).toEqual({
+        state: "other",
+        reason: "not_from_migrations",
+        found: ["rows in file_store_binding"],
+      });
+    } finally {
+      await db.close();
+      await testDb.drop();
     }
   }, 60_000);
 

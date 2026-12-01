@@ -58,7 +58,7 @@ import {
 } from "./migrate.js";
 import {
   catalogDifferences,
-  catalogFingerprintIn,
+  catalogFingerprintAndDetailIn,
   fixedCatalogSettings,
   namedRoleGrants,
   otherOwnersAndOpenGrants,
@@ -66,6 +66,7 @@ import {
   type ExpectedRoles,
   type StoredFingerprint,
 } from "./catalog-fingerprint.js";
+import { CATALOG_DETAIL, CATALOG_DETAIL_MIGRATION } from "./catalog-fingerprint-detail.js";
 import { CATALOG_FINGERPRINTS } from "./catalog-fingerprints.js";
 import { foreignPublicObjects, madeByMigrations } from "./migration-objects.js";
 import {
@@ -504,7 +505,14 @@ async function catalogChanges(
   }
   const expected = fingerprints[last.name];
   if (expected === undefined) return [`no catalog fingerprint for ${last.name}`];
-  return catalogDifferences(await catalogFingerprintIn(db), expected);
+  const now = await catalogFingerprintAndDetailIn(db);
+  // The checked-in detail is the last migration's (S-141): with it, each
+  // difference names its tables.
+  const detail =
+    last.name === CATALOG_DETAIL_MIGRATION && expected === CATALOG_FINGERPRINTS[last.name]
+      ? { is: now.detail, expected: CATALOG_DETAIL }
+      : undefined;
+  return catalogDifferences(now.fingerprint, expected, detail);
 }
 
 /**
