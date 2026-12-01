@@ -963,6 +963,13 @@ export interface PublicRecordOptions {
   readonly budgetMs?: number;
   /** @internal The clock the gaps between statements are measured on (tests); `Date.now`. */
   readonly clock?: () => number;
+  /**
+   * Whether the site's field toggles apply (T-082b, D-164, D-026): the
+   * fields the site hides for the record's template are left out of every
+   * form of the output. Default true; only a feed for the whole
+   * organization (OAI-PMH) passes false, as D-026 says.
+   */
+  readonly siteFieldToggles?: boolean;
 }
 
 /** The largest whole-read time `readPublicRecord` takes (S-043b). */
@@ -1049,13 +1056,6 @@ async function limitPublicRead(tx: Queryable, timeLimitMs: number): Promise<void
                pg_catalog.set_config('idle_in_transaction_session_timeout',
                                      ${String(timeLimitMs + IDLE_MARGIN_MS)}, true)`,
   );
-  /**
-   * Whether the site's field toggles apply (T-082b, D-164, D-026): the
-   * fields the site hides for the record's template are left out of every
-   * form of the output. Default true; only a feed for the whole
-   * organization (OAI-PMH) passes false, as D-026 says.
-   */
-  readonly siteFieldToggles?: boolean;
 }
 
 /** `readPublicRecord`'s default time limit per statement (S-037). */
