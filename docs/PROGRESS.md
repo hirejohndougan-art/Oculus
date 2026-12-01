@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 12:22 CT — O4 — T-073c3b merged, not reviewed (Stage 2b, own merge)
+- Result: merged, not reviewed (risky)
+- What changed: autopilot/T-073c3b fast-forwarded into main under the merge lock. Main had gained code since the branch's gate (T-110's themes and fonts, other workers' merges): `npm run typecheck` and `format:check` passed on the merged branch, as Stage 2b's step 4 allows; DECISIONS.md's conflict kept both entries (D-217 and D-214).
+- Decisions: D-214 (on the branch)
+- Review: none (Stage 2b); listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on autopilot/T-073c3b before main's latest code · tests_passing 7571 then; floor kept at main's 7608 (not lowered)
+- Next: S-123
 ## 2026-12-01 12:16 CT — O4 — T-073c3b Accessions and donors: Generate deed and Mark as signed
 - Result: built, not reviewed (risky)
 - What changed: autopilot/T-073c3b: the staff paper-form route `GET /api/deed-templates/:id/pdf?accessionId=` (service paper-deed.ts) and, on the accession's deed screen, Generate a deed (approved templates only; the paper PDF; a donor link noted with the accession's number) and Mark the deed (sent, or signed on a day); staff guide section.
