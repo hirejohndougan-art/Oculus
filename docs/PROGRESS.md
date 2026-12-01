@@ -2,6 +2,13 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:08 CT — W22 — S-098a Review queue: what a proposed change does, shown before the decision (built, Stage 2 review and merge)
+- Result: done (built, reviewed and merged; S-098 split into S-098a and S-098b)
+- What changed: on the review page each waiting change has a "Show what this change does" button (by keyboard, `aria-expanded`, announced when it arrives): it reads the change's draft and the record as it is now, only when asked and afresh each time, and lists the fields that differ (Field, Now, Proposed; labels from the template), the ID numbers the change proposes, and a warning when the record has been saved since the proposal (it can't be applied then). Values are shown as text. The history panel's labels moved to model.ts (`differenceLabel`), with S-061's ID-number label kept. Branch integrate-S-098a.
+- Decisions: none; no migration
+- Review: light (an admin screen over two existing, checked read routes; no server change). Bug check: a draft that isn't a record, a change or record gone meanwhile (404), nothing different, a draft without fields, values equal but for property order, and the end-to-end run opens the panel by keyboard under Alfa's rules. Left for S-098b: comparing ID numbers with the current ones, and a server-made comparison.
+- Gate: PASS under the merge lock · tests_passing 6109 (floor 6039) · npm audit clean
+- Next: the next built branch whose bases are merged
 ## 2026-11-30 18:07 CT — W18 — U-013a Developer handbook: how Oculus is put together
 - Result: built, not reviewed (Stage 2b: the merge trains merge it)
 - What changed: branch autopilot/U-013a. `docs/guide/developer/`: the packages and what each may do, how functions answer, the data model, migrations and the three database roles, the permission checks, where public output is decided, where things run, and a map for finding things. `scripts/guide-paths.test.mjs` checks every repository path a guide names exists. U-013 split into U-013a and U-013b (how to change Oculus).
