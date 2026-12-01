@@ -81,6 +81,7 @@ import {
   zeroPng,
   webpHeader,
 } from "./images.fixtures.js";
+import { JPEG_DC_FIXTURES } from "./jpeg-dc.fixtures.js";
 
 const renderers: { close(): Promise<void> }[] = [];
 afterAll(async () => {
@@ -953,6 +954,31 @@ describe("large JPEGs from their DC terms, at 1/8 (T-074a)", () => {
       }
     }
     expect(total / count).toBeLessThan(2);
+  });
+
+  it("matches libjpeg's own 1/8 decode of files with real AC data (S-093)", () => {
+    expect(JPEG_DC_FIXTURES.map((f) => f.name)).toHaveLength(7);
+    for (const f of JPEG_DC_FIXTURES) {
+      const small = decodeJpegDc(f.jpeg);
+      const outW = Math.ceil(f.width / 8);
+      const outH = Math.ceil(f.height / 8);
+      expect({ width: small.width, height: small.height }, f.name).toEqual({
+        width: outW,
+        height: outH,
+      });
+      expect(f.expected.length, f.name).toBe(outW * outH * 3);
+      let worst = 0;
+      for (let p = 0; p < outW * outH; p++) {
+        for (let c = 0; c < 3; c++) {
+          const want = f.expected[p * 3 + c] ?? 0;
+          const got = small.data[p * 4 + c] ?? 0;
+          worst = Math.max(worst, Math.abs(want - got));
+        }
+        expect(small.data[p * 4 + 3], f.name).toBe(255);
+      }
+      // libjpeg converts colour in fixed point, jpeg-js's formulas in floating point.
+      expect(worst, f.name).toBeLessThanOrEqual(1);
+    }
   });
 
   it("plans a JPEG too large to decode whole at 1/8, and decodes small ones whole as before", () => {
