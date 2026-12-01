@@ -285,6 +285,7 @@ Add yours in your claim commit; release unused ones when you finish. Before the 
 | migrations 0203 to 0209 | MT1 (from its 0200 to 0229 block) | The deed template and deed form chains as MT1 carries them over: T-069c's 0084, T-069f's 0085, T-067b's 0089, T-067c2c1/c2c2's 0097, T-067d1/d2's 0099, in that order |
 | S-119 | W22 | U-012a: a command that reseals two-step secrets under a new secret key (filed) |
 | D-195 | S1 | T-001b: the recheck of TypeScript 7 and Vite 8 (a short decision note) |
+| D-196, S-123 to S-130, Q-21 to Q-23 | S5 | T-076b (D-196 the loans screens; S-123 to S-130 follow-ups and (needs John) questions filed from it; S-090 uses no new number: it amends D-143) |
 | migration 0250, D-196, D-197, S-121, S-122 | S7 | S-069b2 and S-097b (D-196: the EAD import job's all-or-nothing rule; 0250: its job table; D-197, S-121, S-122 spare, released if unused) |
 
 ## Branches already built before the sprint (waiting for Stage 2)
