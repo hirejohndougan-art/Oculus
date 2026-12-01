@@ -5,7 +5,7 @@ For the next maintainer of Oculus. It assumes you can read TypeScript and SQL an
 Two parts:
 
 1. **[How Oculus is put together](how-oculus-is-put-together.md)**: the packages and what each may do, the data model, migrations, the permission checks, and where public output is decided.
-2. **How to change Oculus** (U-013b, not written yet): adding a field, a route and a screen; the gate; how tests are organized; the roadmap and autopilot process; the decisions file; making a release.
+2. **[How to change Oculus](how-to-change-oculus.md)**: adding a field, a route and a screen; the gate; how tests are organized; the decisions file; the roadmap and autopilot process; making a release.
 
 Three habits will save you the most time:
 
