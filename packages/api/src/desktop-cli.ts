@@ -73,6 +73,7 @@ import {
   DEFAULT_KEEP_UPDATE_BACKUPS,
   finishUpdateBackups,
   noteUpdateBackup,
+  updateBackupName,
   ensureSettingsFolder,
   findAppBrowser,
   INSTANCE_PATH,
@@ -220,8 +221,8 @@ export async function backupBeforeUpdate(
   }
   if (pending === 0) return true;
   const dir = join(folder, "backups");
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const file = join(dir, `before-update-${stamp}.oculus-backup`);
+  // Named with its database's tag (S-088b), so each database keeps its own count.
+  const file = join(dir, updateBackupName(new Date(), databaseLabel(connectionString)));
   out(`This update changes Oculus's database (${String(pending)} change(s)). Backing it up first…`);
   // Ctrl+C or closing the console stops the backup cleanly (no partial file,
   // no private folder left behind); nothing is migrated then.
@@ -348,7 +349,8 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     const warning = windowsSettingsWarning(platform, env);
     if (warning !== undefined) err(warning);
     ensureSettingsFolder(folder);
-    checkSettingsFolder(folder, platform, options.uid);
+    // An acceptance by the computer's administrator is said at every start (S-088b).
+    for (const note of checkSettingsFolder(folder, platform, options.uid)) err(note);
     const settings = readDesktopSettings(folder);
     url = chooseDatabaseUrl(env, settings, folder);
     // The owner's address goes with the settings' writer address only: an

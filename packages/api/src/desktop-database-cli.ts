@@ -272,7 +272,8 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
   try {
     folder = settingsFolder(platform, env, home);
     ensureSettingsFolder(folder);
-    checkSettingsFolder(folder, platform, options.uid);
+    // An acceptance by the computer's administrator is said at every start (S-088b).
+    for (const note of checkSettingsFolder(folder, platform, options.uid)) err(note);
     const settings = readDesktopSettings(folder);
     if (settings.ownerDatabaseUrl !== undefined) {
       // Made by an earlier run: finish its setup questions if they weren't.

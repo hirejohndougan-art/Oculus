@@ -107,9 +107,26 @@ Everything is optional. In `desktop.json`:
 - `"databaseUrl"`: the database account Oculus works as (or set `OCULUS_DATABASE_URL`, which wins and is then used for everything).
 - `"ownerDatabaseUrl"`: the account that owns the database, used only to update it and check it at start (or `OCULUS_DATABASE_OWNER_URL`).
 - `"backupBeforeUpdate"`: `false` to skip the backup before an update changes the database (not recommended).
-- `"keepUpdateBackups"`: how many of those `before-update-*` backups to keep in the settings folder's `backups` folder (default 5; the oldest are removed once an update has finished, never while one keeps failing, and the backup made before an update's first try is kept through that update). Backups you make yourself, or rename, are never removed.
+- `"keepUpdateBackups"`: how many of those `before-update-*` backups to keep in the settings folder's `backups` folder (default 5; the oldest are removed once an update has finished, never while one keeps failing, and the backup made before an update's first try is kept through that update). Backups you make yourself, or rename, are never removed. Each database counts on its own (S-088b): a backup's name ends in a short tag for its database (never its address), so one settings folder used with two databases keeps that many of each; backups from before this change carry no tag and are never removed.
 - `"publicDatabaseUrl"`: the read-only account the public sites use (or `OCULUS_PUBLIC_DATABASE_URL`).
 - `"port"`: the port Oculus uses on this computer (default 4780; another free one if that's taken).
 - `"publicPorts"`: each site's public port, by site ID. Oculus fills this in itself (from 4781 up) and keeps it; change a number only if another program needs that port.
 
-Other settings: `OCULUS_DESKTOP_HOME` moves the settings folder (only to a folder no one else on the computer can open, since the secret key lives there; on macOS and Linux Oculus refuses to start if someone else could change the folder, `desktop.json`, the key, any folder above them, or a shortcut (symbolic link) on the way to them, and says which), `OCULUS_DESKTOP_BROWSER` names the browser to open, and `OCULUS_SECRET_KEY` replaces the key file.
+Other settings: `OCULUS_DESKTOP_HOME` moves the settings folder (only to a folder no one else on the computer can open, since the secret key lives there; on macOS and Linux Oculus refuses to start if someone else could change the folder, `desktop.json`, the key, any folder above them, or a shortcut (symbolic link) on the way to them, and says which; see "Who may change the settings" below), `OCULUS_DESKTOP_BROWSER` names the browser to open, and `OCULUS_SECRET_KEY` replaces the key file.
+
+### Who may change the settings (macOS and Linux)
+
+Oculus refuses to start when someone else on the computer could change its settings folder, `desktop.json` or the secret key: they name the database Oculus signs in to and seal two-step sign-in. The message names the folder or file that is the problem and what to run.
+
+- **Only its group can change it** (a folder made with `umask 002`, common where each person has a group of their own): `chmod g-w` on the path named fixes it. Oculus doesn't yet tell a group that is yours alone from a shared one, so it refuses both (S-088b; whether to accept a personal group is a question for John, Q-25).
+- **An access list (ACL) lets someone else change it.** On macOS Oculus reads each path's access list (`ls -le` shows it) and refuses an entry that lets anyone but you write, add or remove files, or change its permissions; `chmod -N` on the path removes every entry. On Linux nothing more is needed: an access list entry that lets anyone else write shows as the group's write permission, which is refused as above.
+- **A drive without permissions** (FAT or exFAT, or a Windows drive under WSL) shows every file as changeable by everyone, so it can never pass. Keep the settings folder on your own drive (leave `OCULUS_DESKTOP_HOME` unset). If it truly must be there, **the computer's administrator** can accept that one folder in `/etc/oculus/desktop-settings-accept`, one line per path, the folder's full path exactly as Oculus names it:
+
+  ```
+  # Oculus settings folders accepted by the administrator (S-088b)
+  no-permissions /mnt/usb/oculus
+  group /home/shared-desk/.config/oculus
+  ```
+
+  `no-permissions` accepts any write permission on that exact path; `group` accepts only its group's (never everyone's). The file, and every folder above it, must belong to root and be writable by no one else, or Oculus ignores it, so the people the check protects you from can't write one. It never covers a path that belongs to another account, an access list, or anything above or below the path named (`desktop.json` and the key are judged on their own). Every start that relies on it says so in the black window.
+

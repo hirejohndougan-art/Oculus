@@ -148,7 +148,8 @@ export async function runTwoStepReset(options: TwoStepResetOptions): Promise<num
     folder = settingsFolder(platform, env, options.home ?? homedir());
     // As the launcher (S-034c): a desktop.json or key someone else could
     // change is refused before this command acts as the database's owner.
-    checkSettingsFolder(folder, platform, options.uid);
+    // An acceptance by the computer's administrator is said at every start (S-088b).
+    for (const note of checkSettingsFolder(folder, platform, options.uid)) err(note);
     const settings = readDesktopSettings(folder);
     url = settings.ownerDatabaseUrl ?? settings.databaseUrl;
     appUrl = settings.ownerDatabaseUrl === undefined ? undefined : settings.databaseUrl;
