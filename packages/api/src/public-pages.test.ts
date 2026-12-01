@@ -121,10 +121,19 @@ describe("the stylesheet", () => {
     const css = siteCss(lookOf(stored({ theme: { ...theme, colors }, adjustments: {} }), false));
     expect(css).toContain(".site-header a:focus-visible{outline-color:#fff7e0}");
     expect(css).toContain(".site-footer a:focus-visible{outline-color:#f0f0f0}");
-    // Elsewhere the ring is still the accent, and these rules come after it.
-    const general = css.indexOf("a:focus-visible{outline:3px solid #003a70");
+    // Elsewhere the ring is the text colour (T-077a), never the accent, and
+    // the header's and footer's own rules come after it.
+    const general = css.indexOf(
+      `a:focus-visible,input:focus-visible,button:focus-visible{outline-color:${colors.text}}`,
+    );
     expect(general).toBeGreaterThanOrEqual(0);
     expect(css.indexOf(".site-header a:focus-visible")).toBeGreaterThan(general);
+    // Every ground a ring in the text colour is drawn on is one the text is checked on.
+    for (const ground of ["page", "surface", "inputBackground"] as const) {
+      expect(
+        THEME_CONTRAST_PAIRS.some((p) => p.foreground === "text" && p.background === ground),
+      ).toBe(true);
+    }
     // Each ring's colour is one the theme's contrast pairs check on its ground (4.5:1, above the 3:1 a ring needs).
     for (const [ring, ground] of [
       ["headerTitle", "headerBackground"],

@@ -298,6 +298,10 @@ export function siteCss(look: Look): string {
     // is never checked against the header or the footer, so a theme whose
     // header is its accent colour hid the ring (WCAG 2.4.7, 1.4.11). Each is
     // drawn in the text colour D-132's pairs already check on that ground.
+    // On the page and on panels the ring is the text colour (T-077a): checked
+    // at 4.5:1 on both and on a box's own background, where `accent` (a
+    // brand's colour, often bright) is checked against none of them.
+    `a:focus-visible,input:focus-visible,button:focus-visible{outline-color:${color(c.text)}}`,
     `.site-header a:focus-visible{outline-color:${color(c.headerTitle)}}`,
     `.site-footer a:focus-visible{outline-color:${color(c.footerText)}}`,
     // The theme's shadow on what is drawn as a box (S-113): none, soft or offset.
