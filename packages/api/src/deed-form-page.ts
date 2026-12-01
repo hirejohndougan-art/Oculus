@@ -11,8 +11,10 @@
  *   escaped (D-147). A block shown only for some answers says so beside it
  *   ("Only if …"); left empty, it is not sent, so it is never refused as a
  *   hidden answer. Signatures and initials are typed names, or drawn
- *   where the script runs (T-067c2a). A file block says files can be sent
- *   to the organization separately (files are T-067c2c's).
+ *   where the script runs (T-067c2a). A file block takes photos and files
+ *   through the script (T-067c2c2, D-158: each sent at once and held for
+ *   this page's seal, their IDs in a hidden `f.<block>` field); without
+ *   script it says to send them to the organization separately.
  * - **Steps and languages** (T-067c2b). Each section, split again at its
  *   page breaks, is a step (`<section class="step">`); on a small screen the
  *   script shows one at a time with Back and Next, and without it the whole
@@ -60,6 +62,13 @@ export interface DeedFormState {
   readonly fields?: Readonly<Record<string, string>>;
   /** Problems by block ID ("" for the whole form). */
   readonly problems?: Readonly<Record<string, readonly string[]>>;
+  /** The files already sent with this opening of the form (T-067c2c2), shown again. */
+  readonly files?: readonly {
+    readonly id: string;
+    readonly blockId: string;
+    readonly name: string;
+    readonly size: number;
+  }[];
   /** The languages the form is offered in here (T-067c2b); a choice is shown for two or more. */
   readonly languages?: readonly { readonly templateId: string; readonly language: string }[];
 }
@@ -122,6 +131,13 @@ const paragraphs = (text: string): SafeHtml =>
     .split(/\n{2,}/)
     .filter((p) => p.trim() !== "")
     .map((p) => html`<p>${p}</p>`)}`;
+
+/** A file's size for people: "820 KB", "3.4 MB". */
+export function sizeText(bytes: number): string {
+  if (bytes < 1000) return `${String(bytes)} bytes`;
+  if (bytes < 1_000_000) return `${String(Math.round(bytes / 1000))} KB`;
+  return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
 
 /** Where a block's answer is shown as typed, after a refusal. */
 const value = (state: DeedFormState, name: string): string => state.fields?.[name] ?? "";
@@ -287,14 +303,37 @@ ${value(state, name)}</textarea>`,
         ${problemsHtml(state, block.id)}
       </fieldset>`;
     }
-    case "file":
+    case "file": {
+      // Files go up one at a time through the form's script (T-067c2c2, D-158),
+      // held for this page's seal; without script, the donor sends them separately.
+      const held = (state.files ?? []).filter((f) => f.blockId === block.id);
       return html`<div class="field">
-        <p><strong>${label}</strong></p>
-        <p class="muted">
-          Photos and files can't be added on this page yet: send them to ${state.organizationName}
-          separately.
-        </p>
+        <label for="file.${block.id}">${label}${mark}</label>
+        ${conditionNote(state.template, block)}
+        <div class="files" data-block="${block.id}">
+          <ul class="file-list">
+            ${held.map(
+              (f) =>
+                html`<li data-file-id="${f.id}" data-file-name="${f.name}">
+                  ${f.name} <span class="muted">(${sizeText(f.size)})</span>
+                </li>`,
+            )}
+          </ul>
+          <p class="muted" data-files-hint="${block.id}">
+            Photos and files can't be added without JavaScript: send them to
+            ${state.organizationName} separately.
+          </p>
+          <p class="file-status" role="status" aria-live="polite"></p>
+        </div>
+        <input
+          type="hidden"
+          id="f.${block.id}"
+          name="f.${block.id}"
+          value="${held.map((f) => f.id).join(",")}"
+        />
+        ${problemsHtml(state, block.id)}
       </div>`;
+    }
   }
 }
 
@@ -469,8 +508,16 @@ export function answersFromForm(
       case "heading":
       case "text":
       case "pageBreak":
-      case "file":
+      case "file": {
+        // The IDs of the files held for this form (T-067c2c2); the service checks each.
+        const ids = (fields[`f.${block.id}`] ?? "")
+          .split(",")
+          .map((id) => id.trim())
+          .filter((id) => id !== "")
+          .slice(0, 50);
+        if (ids.length > 0) answers[block.id] = ids;
         break;
+      }
       case "signature":
       case "initials": {
         // Drawn (T-067c2a), when the pad sent strokes; else the typed name.

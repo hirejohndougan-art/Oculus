@@ -21,8 +21,15 @@
  * a field the browser finds wrong on sending brings its step back. Wider,
  * or without script, the whole form shows.
  *
- * It never reads or sends anything else, adds no network request and runs
- * no code from the page. The typed name stays beside it: without
+ * Photos and files (T-067c2c2, D-158): for each file block (`.files`) it
+ * adds a file chooser and sends each chosen file at once to
+ * `<form action>/files` (the page's own origin, `connect-src 'self'`) with
+ * the page's seal, lists what was sent with a Remove button each, and keeps
+ * their IDs in the hidden `f.<block>` field; the form waits for files still
+ * being sent.
+ *
+ * It sends nothing else, reads nothing else from the page and runs no code
+ * from the page. The typed name stays beside it: without
  * the script, or for anyone who can't draw, the form works as before
  * (WCAG 2.1 AA).
  */
@@ -202,5 +209,132 @@ export const SIGN_SCRIPT = `"use strict";
   }
   var forms = document.querySelectorAll("form.deed-form");
   for (var f = 0; f < forms.length; f++) steps(forms[f]);
+
+  // Photos and files (T-067c2c2, D-158): each one sent as it is chosen, to
+  // this page's own address, held for this page's seal; the form sends
+  // their IDs. Nothing else is sent, and nothing comes back but the file's
+  // ID, name and size, or a problem in plain words.
+  var MAX_FILE = 25 * 1024 * 1024;
+  var sending = 0;
+  function files(form, box) {
+    var block = box.getAttribute("data-block");
+    var field = document.getElementById("f." + block);
+    var sealInput = form.querySelector("input[name=seal]");
+    if (!block || !field || !sealInput) return;
+    var action = form.getAttribute("action") || "";
+    var list = box.querySelector(".file-list");
+    var status = box.querySelector(".file-status");
+    var hint = box.querySelector("[data-files-hint]");
+    if (hint) hint.textContent = "Photos (JPEG, PNG, HEIC and others), PDFs or a plain-text list of files; up to 25 MB each and 20 in all. Each file is sent as soon as you choose it.";
+    var input = document.createElement("input");
+    input.type = "file";
+    input.id = "file." + block;
+    input.multiple = true;
+    input.accept = "image/*,application/pdf,text/plain,.txt,.csv";
+    if (hint) {
+      hint.id = "fh." + block;
+      input.setAttribute("aria-describedby", hint.id);
+      box.insertBefore(hint, box.firstChild);
+    }
+    box.insertBefore(input, list);
+    function ids() {
+      var out = [];
+      var items = list.querySelectorAll("li[data-file-id]");
+      for (var i = 0; i < items.length; i++) out.push(items[i].getAttribute("data-file-id"));
+      field.value = out.join(",");
+    }
+    function say(text) {
+      if (status) status.textContent = text;
+    }
+    function removable(item) {
+      var off = document.createElement("button");
+      off.type = "button";
+      off.textContent = "Remove";
+      off.setAttribute("aria-label", "Remove " + (item.getAttribute("data-file-name") || item.firstChild.textContent));
+      off.addEventListener("click", function () {
+        var id = item.getAttribute("data-file-id");
+        off.disabled = true;
+        fetch(action + "/files/" + encodeURIComponent(id), {
+          method: "DELETE",
+          headers: { "x-oculus-form-seal": sealInput.value },
+          credentials: "same-origin",
+        }).then(function (r) {
+          if (r.ok || r.status === 404) {
+            item.parentNode.removeChild(item);
+            ids();
+            say("Removed.");
+          } else {
+            off.disabled = false;
+            return r.json().then(function (j) { say(j.message || "That file couldn't be removed."); });
+          }
+        }).catch(function () {
+          off.disabled = false;
+          say("That file couldn't be removed. Check your connection.");
+        });
+      });
+      item.appendChild(document.createTextNode(" "));
+      item.appendChild(off);
+    }
+    var shown = list.querySelectorAll("li[data-file-id]");
+    for (var k = 0; k < shown.length; k++) removable(shown[k]);
+    function size(bytes) {
+      return bytes < 1000000 ? Math.max(1, Math.round(bytes / 1000)) + " KB" : (bytes / 1000000).toFixed(1) + " MB";
+    }
+    function send(file) {
+      if (file.size > MAX_FILE) {
+        say(file.name + " is larger than 25 MB, so it can't be sent here.");
+        return;
+      }
+      sending++;
+      say("Sending " + file.name + "…");
+      fetch(action + "/files", {
+        method: "POST",
+        headers: {
+          "content-type": "application/octet-stream",
+          "x-oculus-form-seal": sealInput.value,
+          "x-oculus-file-block": block,
+          "x-oculus-file-name": encodeURIComponent(file.name),
+        },
+        credentials: "same-origin",
+        body: file,
+      }).then(function (r) {
+        return r.json().then(function (j) {
+          if (!r.ok || !j.file) {
+            say(file.name + ": " + (j.message || "it couldn't be sent."));
+            return;
+          }
+          if (!list.querySelector('li[data-file-id="' + j.file.id + '"]')) {
+            var item = document.createElement("li");
+            item.setAttribute("data-file-id", j.file.id);
+            item.setAttribute("data-file-name", j.file.name);
+            item.appendChild(document.createTextNode(j.file.name + " (" + size(j.file.size) + ")"));
+            removable(item);
+            list.appendChild(item);
+            ids();
+          }
+          say(j.file.name + " was sent.");
+        });
+      }).catch(function () {
+        say(file.name + " couldn't be sent. Check your connection and choose it again.");
+      }).then(function () {
+        sending--;
+      });
+    }
+    input.addEventListener("change", function () {
+      for (var i = 0; i < input.files.length; i++) send(input.files[i]);
+      input.value = "";
+    });
+  }
+  for (var g = 0; g < forms.length; g++) {
+    var boxes2 = forms[g].querySelectorAll(".files[data-block]");
+    for (var h = 0; h < boxes2.length; h++) files(forms[g], boxes2[h]);
+    forms[g].addEventListener("submit", function (event) {
+      if (sending > 0) {
+        event.preventDefault();
+        var note = document.querySelector(".file-status");
+        if (note) note.textContent = "Please wait until the files have been sent, then send the form.";
+      }
+    });
+  }
 })();
 `;

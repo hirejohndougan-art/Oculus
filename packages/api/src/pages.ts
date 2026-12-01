@@ -102,12 +102,14 @@ export const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.fr
 /**
  * The same headers for the one kind of page allowed a script (T-067c2a):
  * scripts from the page's own origin only (`script-src 'self'`), never
- * inline, never another origin's, never `eval`.
+ * inline, never another origin's, never `eval`; the script may send
+ * requests to its own origin only (`connect-src 'self'`, the deed form's
+ * file uploads, T-067c2c2).
  */
 export const PAGE_SCRIPT_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   ...PAGE_SECURITY_HEADERS,
   "content-security-policy":
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 });
 
 /** A page: made only by `pageReply`, sent only by the server. */
