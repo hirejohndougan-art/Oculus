@@ -2542,3 +2542,12 @@ Finishes what S-082's Stage 2 review left (D-181's "Left for S-112"). Migration 
 - **Files added after a record was sent for review: counted, not held.** D-140 holds only published records, so a file added to an asset that is ready for review isn't held; publishing it is the review. The review queue now says on the row how many files were added after the record was last sent for review (`filesSinceListed`: files created after its latest `submit_for_review` version), so the reviewer opens the record and looks before publishing. *Rejected:* holding such files (a second review of something not yet public, and D-140 is John's rule); showing nothing (a reviewer who looked before the upload would publish a file nobody saw).
 - **A receiving site (D-111)** is tested now: a file added at home while the step is on stays off the receiving site's record, its download and its manifest until approved at home, and the receiving site's manager can't approve it.
 - **Not changed:** a publisher's own take-down still waits for their own approval (Q-20, John's to answer; D-181).
+
+## D-195 — TypeScript 7 and Vite 8 still wait (2026-12-01, S1, T-001b)
+
+Rechecked on 2026-12-01 against the npm registry. Nothing that D-006 turned down has changed, so the toolchain stays as it is: TypeScript `~6.0`, Vite `^7.3.8`.
+
+- **TypeScript 7:** 7.0.2 is out, but the latest typescript-eslint (8.74.0, and `@typescript-eslint/parser` with it) still peers `typescript >=4.8.4 <6.1.0`. Its newest published lines are the 8.74.1 canary and the 8.0.0 release candidate; none lists TypeScript 7. Our lint rules are the strict type-checked set, so they can't run without it.
+- **Vite 8:** 8.4.0 still depends on `lightningcss ^1.33.0`, whose license is MPL-2.0 (file-level copyleft, not allowed under D-002; the license check would fail).
+- **Move when** typescript-eslint's peer range includes TypeScript 7, or Vite drops `lightningcss` as a required dependency; each move gets its own decision entry and task. T-001b stays open for the next recheck (the upkeep run's `npm outdated` step).
+- **Rejected:** adding MPL-2.0 to the license allowlist, or running lint against a TypeScript version outside its declared range.
