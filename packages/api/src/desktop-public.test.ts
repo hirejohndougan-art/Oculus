@@ -284,7 +284,7 @@ describe("the open-in-the-default-browser route", () => {
   let w: World;
   let app: FastifyInstance;
   const opened: string[] = [];
-  let openResult: boolean | Promise<boolean> | undefined;
+  let openResult: () => boolean | Promise<boolean> | undefined = () => undefined;
   let now = 0;
 
   beforeAll(async () => {
@@ -301,7 +301,7 @@ describe("the open-in-the-default-browser route", () => {
           ]),
           open: (url) => {
             opened.push(url);
-            return openResult;
+            return openResult();
           },
           clock: () => now,
         }),
@@ -398,16 +398,16 @@ describe("the open-in-the-default-browser route", () => {
       [CSRF_HEADER]: csrfTokenFor(token) ?? "",
     };
     now += 5000;
-    openResult = Promise.resolve(false);
+    openResult = () => Promise.resolve(false);
     const failed = await post({ siteId: w.a1 }, headers);
     expect([failed.statusCode, failed.json()]).toEqual([200, { opened: false }]);
     now += 5000;
-    openResult = Promise.reject(new Error("no xdg-open"));
+    openResult = () => Promise.reject(new Error("no xdg-open"));
     expect((await post({ siteId: w.a1 }, headers)).json()).toEqual({ opened: false });
     now += 5000;
-    openResult = Promise.resolve(true);
+    openResult = () => Promise.resolve(true);
     expect((await post({ siteId: w.a1 }, headers)).json()).toEqual({ opened: true });
-    openResult = undefined;
+    openResult = () => undefined;
   });
 
   it("lists the sites one organization holds, oldest first", async () => {
