@@ -49,6 +49,7 @@ import { Roles } from "./people/Roles";
 import { Updates } from "./settings/Updates";
 import { FileCleanup } from "./settings/FileCleanup";
 import { Code } from "./screens/Code";
+import { MapSettings } from "./settings/MapSettings";
 import { SettingsLayout, SignInSettings, SitesSettings } from "./settings/Settings";
 import { FileScanSettings } from "./settings/FileScans";
 import { PublishingSettings } from "./settings/Publishing";
@@ -187,6 +188,7 @@ export const ROUTES: RouteObject[] = [
               { path: "sign-in", element: <SignInSettings /> },
               // The review step (S-085a).
               { path: "publishing", element: <PublishingSettings /> },
+              { path: "maps", element: <MapSettings /> },
               // Virus scanning (S-040).
               { path: "files", element: <FileScanSettings /> },
               // Software updates (T-060).
