@@ -168,7 +168,9 @@ describe("the deed of gift form page", () => {
     expect(r.headers["content-type"]).toBe("text/html; charset=utf-8");
     // The one script is the signature pad's, loaded from this server (T-067c2a).
     expect(r.body.match(/<script[^>]*>/gi)).toEqual(['<script src="/deed-of-gift/sign.js">']);
-    expect(r.body).toContain(`<form method="post" action="/deed-of-gift/${templateId}"`);
+    expect(r.body).toMatch(
+      new RegExp(`<form\\s+method="post"\\s+action="/deed-of-gift/${templateId}"`),
+    );
     expect(r.body).toContain('name="a.donor-name"');
     expect(r.body).toContain('name="a.donor-signature"');
     expect(r.body).toContain('name="website"');

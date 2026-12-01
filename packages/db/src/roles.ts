@@ -46,6 +46,7 @@ import { FILE_SCAN_TABLE_PRIVILEGES } from "./file-scans.js";
 import { ACCESSION_TABLE_PRIVILEGES } from "./accessions.js";
 import { ACCESSION_FILE_TABLE_PRIVILEGES } from "./accession-files.js";
 import { SITE_LOGO_TABLE_PRIVILEGES } from "./site-logos.js";
+import { DEED_FORM_LINK_TABLE_PRIVILEGES } from "./deed-form-links.js";
 import { SITE_MEDIA_TABLE_PRIVILEGES } from "./site-media.js";
 import { LOAN_TABLE_PRIVILEGES } from "./loans.js";
 import { FILE_HOLD_TABLE_PRIVILEGES } from "./file-holds.js";
@@ -204,6 +205,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // log append-only.
   deed_form_files: ["INSERT", "UPDATE", "DELETE"],
   deed_form_file_events: ["INSERT"],
+  // Links that open the deed form for one donor (T-067d1, D-160): made,
+  // then used or revoked once (0207's trigger); never deleted.
+  ...DEED_FORM_LINK_TABLE_PRIVILEGES,
 });
 
 /**

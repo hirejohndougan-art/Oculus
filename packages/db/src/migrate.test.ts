@@ -37,6 +37,7 @@ const ALL_TABLES = [
   "custom_roles",
   "deed_form_file_events",
   "deed_form_files",
+  "deed_form_links",
   "deed_submissions",
   "deed_template_events",
   "deed_template_sites",

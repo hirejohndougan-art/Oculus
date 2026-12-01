@@ -62,6 +62,8 @@ export interface DeedFormState {
   readonly fields?: Readonly<Record<string, string>>;
   /** Problems by block ID ("" for the whole form). */
   readonly problems?: Readonly<Record<string, readonly string[]>>;
+  /** Where the form is sent; `/deed-of-gift/<templateId>` unless it was opened from a link (T-067d1). */
+  readonly action?: string;
   /** The files already sent with this opening of the form (T-067c2c2), shown again. */
   readonly files?: readonly {
     readonly id: string;
@@ -445,7 +447,11 @@ export function deedFormPage(
               </div>`
             : ""
         }
-        <form method="post" action="/deed-of-gift/${state.templateId}" class="deed-form">
+        <form
+          method="post"
+          action="${state.action ?? `/deed-of-gift/${state.templateId}`}"
+          class="deed-form"
+        >
           <input type="hidden" name="seal" value="${state.seal}" />
           <div class="trap" aria-hidden="true">
             <label for="website">Leave this empty</label>

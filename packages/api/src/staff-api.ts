@@ -218,6 +218,7 @@ import { updateApiRoutes, type UpdateApiOptions } from "./update-api.js";
 import { filesPurgeApiRoutes } from "./files-purge-api.js";
 import { loanApiRoutes } from "./loans-api.js";
 import { themeApiRoutes, type EditorPassOptions } from "./themes-api.js";
+import { deedFormLinkApiRoutes } from "./deed-form-links-api.js";
 import { deedTemplateApiRoutes } from "./deed-templates-api.js";
 import { submissionsApiRoutes } from "./submissions-api.js";
 import { newsApiRoutes } from "./news-api.js";
@@ -2459,6 +2460,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...loanApiRoutes({ service, log, signedIn }),
     // Deed of gift templates (T-069d, D-145).
     ...deedTemplateApiRoutes({ service, log, signedIn }),
+    // Links that open the deed form for one donor (T-067d1, D-160).
+    ...deedFormLinkApiRoutes({ service, log, signedIn }),
     // A site's Public submissions (T-088h3a, D-173): staff-only.
     ...submissionsApiRoutes({ service, log, signedIn }),
     ...newsApiRoutes({ service, log, signedIn }),

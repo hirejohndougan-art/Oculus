@@ -2335,6 +2335,7 @@ export interface PublicPageOptions {
     | "addDeedFormFile"
     | "heldDeedFormFiles"
     | "removeDeedFormFile"
+    | "deedFormForLink"
   >;
   /** The form seal's key (tests); a fresh random key per process otherwise. */
   readonly formSeal?: FormSeal;
@@ -2361,6 +2362,20 @@ function fileProblem(
 ): { readonly error: string; readonly message: string } {
   reply.status(status);
   return { error: code, message };
+}
+
+/** A donor's link's secret, from `?t=` on the link's routes (T-067d1); `undefined` elsewhere. */
+function linkOf(request: OculusRequest): string | undefined {
+  const path = request.path;
+  if (path !== "/deed-of-gift/link" && !path.startsWith("/deed-of-gift/link/")) return undefined;
+  const value = request.query.t;
+  return typeof value === "string" ? value.slice(0, 64) : "";
+}
+
+/** `{ link }` for a request on a link's routes, `{}` otherwise. */
+function linkPart(request: OculusRequest): { readonly link?: string } {
+  const link = linkOf(request);
+  return link === undefined ? {} : { link };
 }
 
 /** HTTP statuses for the service's file codes; anything else is 422. */
@@ -3291,6 +3306,7 @@ export function publicPages(options: PublicPageOptions): {
           readonly templateId: string;
           readonly formKey: string;
           readonly blockId: string;
+          readonly link?: string;
         };
       }
     | { readonly status: number; readonly error: string; readonly message: string }
@@ -3307,7 +3323,7 @@ export function publicPages(options: PublicPageOptions): {
       };
     }
     const context = { organizationId: site.organizationId, actor: DEED_FORM_ACTOR };
-    const form = await forms.deedFormForSite(context, site.siteId, request.params.templateId ?? "");
+    const form = await formOf(forms, context, site, request);
     if (!form.ok) throw new Refusal(404, "not_found");
     const token = request.headers[FORM_SEAL_HEADER];
     const sealed =
@@ -3347,8 +3363,220 @@ export function publicPages(options: PublicPageOptions): {
         templateId: form.value.templateId,
         formKey: formKeyOf(token),
         blockId: (request.headers[FILE_BLOCK_HEADER] ?? "").slice(0, 40),
+        ...linkPart(request),
       },
     };
+  };
+
+  /**
+   * The form a request is for: a form the site offers (`/deed-of-gift/:templateId`)
+   * or the one a donor's link opens (`/deed-of-gift/link/:token`, T-067d1, D-160).
+   */
+  const formOf = (
+    forms: NonNullable<PublicPageOptions["deedForms"]>,
+    context: ServiceContext,
+    site: PublicSite,
+    request: OculusRequest,
+  ) =>
+    linkOf(request) === undefined
+      ? forms.deedFormForSite(context, site.siteId, request.params.templateId ?? "")
+      : forms.deedFormForLink(context, site.siteId, linkOf(request));
+
+  /** Where the form is sent: the address it was opened at. */
+  const actionOf = (request: OculusRequest, form: { readonly templateId: string }): string =>
+    linkOf(request) === undefined
+      ? `/deed-of-gift/${form.templateId}`
+      : `/deed-of-gift/link?t=${encodeURIComponent(linkOf(request) ?? "")}`;
+
+  /** The form page (T-067c1); anything not offered is the page-not-found page (D-133). */
+  const showDeedForm = async (request: OculusRequest): Promise<unknown> => {
+    const site = siteOf(request);
+    const forms = options.deedForms;
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored), clock());
+    const form =
+      forms === undefined
+        ? undefined
+        : await formOf(
+            forms,
+            { organizationId: site.organizationId, actor: DEED_FORM_ACTOR },
+            site,
+            request,
+          );
+    // Anything not offered: the page-not-found page (D-133).
+    if (!form?.ok) return notFoundPage(look);
+    const now = clock();
+    const key = {
+      siteId: site.siteId,
+      templateId: form.value.templateId,
+      version: form.value.approvedVersion,
+    };
+    return deedFormPage(
+      look,
+      { ...form.value, seal: deedSeal.seal(key, now), action: actionOf(request, form.value) },
+      new Date(now).toISOString().slice(0, 10),
+    );
+  };
+
+  /** The form sent: checked, then taken or shown again with its problems (D-150). */
+  const takeDeedForm = async (request: OculusRequest): Promise<unknown> => {
+    const site = siteOf(request);
+    const forms = options.deedForms;
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    const look = lookOf(stored, logoServed(stored), clock());
+    const context = { organizationId: site.organizationId, actor: DEED_FORM_ACTOR };
+    const form = forms === undefined ? undefined : await formOf(forms, context, site, request);
+    if (forms === undefined || !form?.ok) return notFoundPage(look);
+    const body = request.body;
+    const fields: Record<string, string> =
+      typeof body === "object" && body !== null && !Array.isArray(body)
+        ? Object.fromEntries(
+            Object.entries(body as Record<string, unknown>).filter(
+              (e): e is [string, string] => typeof e[1] === "string",
+            ),
+          )
+        : {};
+    const now = clock();
+    const today = new Date(now).toISOString().slice(0, 10);
+    const key = {
+      siteId: site.siteId,
+      templateId: form.value.templateId,
+      version: form.value.approvedVersion,
+    };
+    // The seal as sent, when it is good: the page shown again keeps it, so
+    // the files held for it (T-067c2c2, D-158) stay with the form.
+    const sealed = deedSeal.check(fields.seal, key, now);
+    const kept = sealed === "ok" || sealed === "too_soon" ? fields.seal : undefined;
+    const again = async (problems: Record<string, string[]>, status: 422 | 429 = 422) => {
+      const held =
+        kept === undefined ? undefined : await forms.heldDeedFormFiles(context, formKeyOf(kept));
+      const state: DeedFormState = {
+        ...form.value,
+        seal: kept ?? deedSeal.seal(key, now),
+        fields,
+        problems,
+        files: held?.ok === true ? held.value : [],
+        action: actionOf(request, form.value),
+      };
+      return deedFormPage(look, state, today, status);
+    };
+    // The honeypot: a person never fills it in.
+    if ((fields.website ?? "") !== "") {
+      return again({ "": ["This form couldn't be sent. Try again."] });
+    }
+    if (sealed === "too_soon") {
+      return again({ "": ["Please read the form before signing it, then send it again."] });
+    }
+    if (sealed !== "ok") {
+      return again({
+        "": [
+          "This form was opened too long ago, or on another page. Check your answers and send it again.",
+        ],
+      });
+    }
+    if (
+      !deedCounter.take(
+        `client:${clientKey(request.ip)}`,
+        DEED_FORM_LIMITS.perAddressPerHour,
+        3_600_000,
+      ) ||
+      !deedCounter.take(`site:${site.siteId}`, DEED_FORM_LIMITS.perSitePerDay, 86_400_000)
+    ) {
+      return again(
+        {
+          "": [
+            `Too many forms have been sent from here. Please contact ${form.value.organizationName} instead.`,
+          ],
+        },
+        429,
+      );
+    }
+    const result = await forms.submitDeedForm(context, {
+      siteId: site.siteId,
+      templateId: form.value.templateId,
+      answers: answersFromForm(form.value.template, fields),
+      ...(kept === undefined ? {} : { formKey: formKeyOf(kept) }),
+      ...linkPart(request),
+      clientAddress: request.ip,
+      userAgent: (request.headers["user-agent"] ?? "").slice(0, 500),
+    });
+    if (!result.ok) {
+      const problems: Record<string, string[]> = {};
+      for (const issue of result.issues) {
+        const block =
+          issue.path[0] === "answers" && typeof issue.path[1] === "string" ? issue.path[1] : "";
+        (problems[block] ??= []).push(issue.message);
+      }
+      return again(problems);
+    }
+    return deedReceivedPage(
+      look,
+      { title: form.value.template.title, organizationName: form.value.organizationName },
+      result.value,
+    );
+  };
+
+  /** One file sent from the form's script (T-067c2c2, D-158), as JSON. */
+  const takeFile = async (request: OculusRequest, reply: OculusReply): Promise<unknown> => {
+    const site = siteOf(request);
+    const sent = await fileTarget(request);
+    if ("error" in sent) return fileProblem(reply, sent.status, sent.error, sent.message);
+    const { forms, store, context, target } = sent;
+    const upload = request.upload;
+    if (upload === undefined) throw new Refusal(400, "bad_body");
+    const declared = upload.declaredBytes;
+    if (declared === 0) return fileProblem(reply, 400, "empty_file", "The file is empty.");
+    const check = await forms.mayAddDeedFormFile(context, target, {
+      ...(declared === undefined ? {} : { declaredBytes: declared }),
+    });
+    if (!check.ok) return serviceProblem(reply, check.issues);
+    const received = await store.receive(site.organizationId, upload.chunks(), {
+      signal: request.signal,
+      usedBytes: check.value.usedBytes,
+      maxBytes: check.value.maxFileBytes,
+    });
+    if (!received.ok) {
+      switch (received.code) {
+        case "empty_file":
+          return fileProblem(reply, 400, "empty_file", "The file is empty.");
+        case "quota_exceeded":
+        case "disk_full":
+          return fileProblem(
+            reply,
+            507,
+            "no_room",
+            `Files can't be taken now. Please send them to the organization separately.`,
+          );
+        default:
+          return fileProblem(reply, 413, "file_too_large", "Each file can be at most 25 MB.");
+      }
+    }
+    const result = await forms.addDeedFormFile(context, target, received.file, {
+      name: fileNameOf(request),
+      ...(typeof request.headers["x-oculus-file-type"] === "string"
+        ? { claimedType: request.headers["x-oculus-file-type"].slice(0, 255) }
+        : {}),
+      clientAddress: request.ip,
+    });
+    if (!result.ok) return serviceProblem(reply, result.issues);
+    reply.status(result.value.created ? 201 : 200);
+    const file = result.value.file;
+    return { file: { id: file.id, name: file.name, size: file.size } };
+  };
+
+  /** One held file taken off before the form is sent. */
+  const dropFile = async (request: OculusRequest, reply: OculusReply): Promise<unknown> => {
+    const sent = await fileTarget(request);
+    if ("error" in sent) return fileProblem(reply, sent.status, sent.error, sent.message);
+    const result = await sent.forms.removeDeedFormFile(
+      sent.context,
+      sent.target.formKey,
+      request.params.fileId ?? "",
+    );
+    if (!result.ok) return serviceProblem(reply, result.issues);
+    return { removed: true };
   };
 
   const editor = options.editor;
@@ -3911,207 +4139,49 @@ export function publicPages(options: PublicPageOptions): {
         method: "POST",
         path: "/deed-of-gift/:templateId/files",
         upload: { maxBytes: DEED_FORM_FILE_MAX_BYTES },
-        handler: async (request, reply) => {
-          const site = siteOf(request);
-          const sent = await fileTarget(request);
-          if ("error" in sent) return fileProblem(reply, sent.status, sent.error, sent.message);
-          const { forms, store, context, target } = sent;
-          const upload = request.upload;
-          if (upload === undefined) throw new Refusal(400, "bad_body");
-          const declared = upload.declaredBytes;
-          if (declared === 0) return fileProblem(reply, 400, "empty_file", "The file is empty.");
-          const check = await forms.mayAddDeedFormFile(context, target, {
-            ...(declared === undefined ? {} : { declaredBytes: declared }),
-          });
-          if (!check.ok) return serviceProblem(reply, check.issues);
-          const received = await store.receive(site.organizationId, upload.chunks(), {
-            signal: request.signal,
-            usedBytes: check.value.usedBytes,
-            maxBytes: check.value.maxFileBytes,
-          });
-          if (!received.ok) {
-            switch (received.code) {
-              case "empty_file":
-                return fileProblem(reply, 400, "empty_file", "The file is empty.");
-              case "quota_exceeded":
-              case "disk_full":
-                return fileProblem(
-                  reply,
-                  507,
-                  "no_room",
-                  `Files can't be taken now. Please send them to the organization separately.`,
-                );
-              default:
-                return fileProblem(reply, 413, "file_too_large", "Each file can be at most 25 MB.");
-            }
-          }
-          const result = await forms.addDeedFormFile(context, target, received.file, {
-            name: fileNameOf(request),
-            ...(typeof request.headers["x-oculus-file-type"] === "string"
-              ? { claimedType: request.headers["x-oculus-file-type"].slice(0, 255) }
-              : {}),
-            clientAddress: request.ip,
-          });
-          if (!result.ok) return serviceProblem(reply, result.issues);
-          reply.status(result.value.created ? 201 : 200);
-          const file = result.value.file;
-          return { file: { id: file.id, name: file.name, size: file.size } };
-        },
+        handler: takeFile,
       },
       {
         method: "DELETE",
         path: "/deed-of-gift/:templateId/files/:fileId",
-        handler: async (request, reply) => {
-          const sent = await fileTarget(request);
-          if ("error" in sent) return fileProblem(reply, sent.status, sent.error, sent.message);
-          const result = await sent.forms.removeDeedFormFile(
-            sent.context,
-            sent.target.formKey,
-            request.params.fileId ?? "",
-          );
-          if (!result.ok) return serviceProblem(reply, result.issues);
-          return { removed: true };
-        },
+        handler: dropFile,
       },
       // The online deed of gift form (T-067c1, D-150): shown, then taken.
       {
         method: "GET",
         path: "/deed-of-gift/:templateId",
-        handler: async (request) => {
-          const site = siteOf(request);
-          const forms = options.deedForms;
-          const stored = await read(site);
-          if (stored === undefined) throw new Refusal(503, "unavailable");
-          const look = lookOf(stored, logoServed(stored), clock());
-          const form =
-            forms === undefined
-              ? undefined
-              : await forms.deedFormForSite(
-                  { organizationId: site.organizationId, actor: DEED_FORM_ACTOR },
-                  site.siteId,
-                  request.params.templateId ?? "",
-                );
-          // Anything not offered: the page-not-found page (D-133).
-          if (!form?.ok) return notFoundPage(look);
-          const now = clock();
-          const key = {
-            siteId: site.siteId,
-            templateId: form.value.templateId,
-            version: form.value.approvedVersion,
-          };
-          return deedFormPage(
-            look,
-            { ...form.value, seal: deedSeal.seal(key, now) },
-            new Date(now).toISOString().slice(0, 10),
-          );
-        },
+        handler: (request) => showDeedForm(request),
       },
       {
         method: "POST",
         path: "/deed-of-gift/:templateId",
         form: true,
-        handler: async (request) => {
-          const site = siteOf(request);
-          const forms = options.deedForms;
-          const stored = await read(site);
-          if (stored === undefined) throw new Refusal(503, "unavailable");
-          const look = lookOf(stored, logoServed(stored), clock());
-          const context = { organizationId: site.organizationId, actor: DEED_FORM_ACTOR };
-          const form =
-            forms === undefined
-              ? undefined
-              : await forms.deedFormForSite(context, site.siteId, request.params.templateId ?? "");
-          if (forms === undefined || !form?.ok) return notFoundPage(look);
-          const body = request.body;
-          const fields: Record<string, string> =
-            typeof body === "object" && body !== null && !Array.isArray(body)
-              ? Object.fromEntries(
-                  Object.entries(body as Record<string, unknown>).filter(
-                    (e): e is [string, string] => typeof e[1] === "string",
-                  ),
-                )
-              : {};
-          const now = clock();
-          const today = new Date(now).toISOString().slice(0, 10);
-          const key = {
-            siteId: site.siteId,
-            templateId: form.value.templateId,
-            version: form.value.approvedVersion,
-          };
-          // The seal as sent, when it is good: the page shown again keeps it, so
-          // the files held for it (T-067c2c2, D-158) stay with the form.
-          const sealed = deedSeal.check(fields.seal, key, now);
-          const kept = sealed === "ok" || sealed === "too_soon" ? fields.seal : undefined;
-          const again = async (problems: Record<string, string[]>, status: 422 | 429 = 422) => {
-            const held =
-              kept === undefined
-                ? undefined
-                : await forms.heldDeedFormFiles(context, formKeyOf(kept));
-            const state: DeedFormState = {
-              ...form.value,
-              seal: kept ?? deedSeal.seal(key, now),
-              fields,
-              problems,
-              files: held?.ok === true ? held.value : [],
-            };
-            return deedFormPage(look, state, today, status);
-          };
-          // The honeypot: a person never fills it in.
-          if ((fields.website ?? "") !== "") {
-            return again({ "": ["This form couldn't be sent. Try again."] });
-          }
-          if (sealed === "too_soon") {
-            return again({ "": ["Please read the form before signing it, then send it again."] });
-          }
-          if (sealed !== "ok") {
-            return again({
-              "": [
-                "This form was opened too long ago, or on another page. Check your answers and send it again.",
-              ],
-            });
-          }
-          if (
-            !deedCounter.take(
-              `client:${clientKey(request.ip)}`,
-              DEED_FORM_LIMITS.perAddressPerHour,
-              3_600_000,
-            ) ||
-            !deedCounter.take(`site:${site.siteId}`, DEED_FORM_LIMITS.perSitePerDay, 86_400_000)
-          ) {
-            return again(
-              {
-                "": [
-                  `Too many forms have been sent from here. Please contact ${form.value.organizationName} instead.`,
-                ],
-              },
-              429,
-            );
-          }
-          const result = await forms.submitDeedForm(context, {
-            siteId: site.siteId,
-            templateId: form.value.templateId,
-            answers: answersFromForm(form.value.template, fields),
-            ...(kept === undefined ? {} : { formKey: formKeyOf(kept) }),
-            clientAddress: request.ip,
-            userAgent: (request.headers["user-agent"] ?? "").slice(0, 500),
-          });
-          if (!result.ok) {
-            const problems: Record<string, string[]> = {};
-            for (const issue of result.issues) {
-              const block =
-                issue.path[0] === "answers" && typeof issue.path[1] === "string"
-                  ? issue.path[1]
-                  : "";
-              (problems[block] ??= []).push(issue.message);
-            }
-            return again(problems);
-          }
-          return deedReceivedPage(
-            look,
-            { title: form.value.template.title, organizationName: form.value.organizationName },
-            result.value,
-          );
-        },
+        handler: (request) => takeDeedForm(request),
+      },
+      // The same form opened from a donor's link (T-067d1, D-160): shown,
+      // taken once, and its files. The link's secret is in the query string
+      // (`?t=`), which the server never logs, never in the path.
+      {
+        method: "GET",
+        path: "/deed-of-gift/link",
+        handler: (request) => showDeedForm(request),
+      },
+      {
+        method: "POST",
+        path: "/deed-of-gift/link",
+        form: true,
+        handler: (request) => takeDeedForm(request),
+      },
+      {
+        method: "POST",
+        path: "/deed-of-gift/link/files",
+        upload: { maxBytes: DEED_FORM_FILE_MAX_BYTES },
+        handler: takeFile,
+      },
+      {
+        method: "DELETE",
+        path: "/deed-of-gift/link/files/:fileId",
+        handler: dropFile,
       },
     ],
     hooks: {
