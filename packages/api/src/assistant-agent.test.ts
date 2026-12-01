@@ -547,7 +547,7 @@ describe("the tool list", () => {
     expect(kinds.set_site_logo).toBe("upload");
     // Every upload tool checks what the browser reports.
     for (const t of ASSISTANT_TOOLS.filter((x) => x.kind === "upload")) {
-      expect(t.uploaded, t.name).toBeTypeOf("function");
+      expect(typeof t.uploaded, t.name).toBe("function");
     }
     // No tool touches the Claude settings or levels.
     expect(names.some((n) => /assistant|level|key/.test(n))).toBe(false);
