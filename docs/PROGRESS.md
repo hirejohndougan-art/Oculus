@@ -2,6 +2,15 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 18:49 CT — W18 — T-089 Online deed form: its own wording in the template's language
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/T-089, last commit 65e43f0a; base: autopilot/T-067d2. The form page's own wording (buttons, steps, hints, problems, thank-you pages, the script's words, file problems) comes from one table per language in the code; Spanish is written as a draft and English stays the fallback. docs/DEED_FORM_WORDING.md lists English beside Spanish for a fluent reader.
+- Decisions: D-147 extended
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Needs John: approve the Spanish wording (after a fluent speaker reads docs/DEED_FORM_WORDING.md) before any public form uses it
+- Next: the next not-started task
+
 ## 2026-11-30 18:47 CT — MT1 — train-MT1-2: 10 built branches merged, not reviewed (Stage 2b)
 - Result: merged, not reviewed
 - What changed: S-104 and S-105 (integrate-S-104, one branch for both), S-094a and S-086a (integrate-S-094a, both), S-082 (integrate-S-082), S-083 and S-094b (integrate-P2b, both), S-109 and S-092 (autopilot branches), S-079a (integrate-S-079a). Built on train-MT1-1. Conflicts: `isDatabaseTimeout` (db client.ts) keeps S-063's 55P03 and S-104's IdleLimitError; staff-api.ts keeps S-086a's, T-073a's and S-082's entries; DECISIONS.md and PROGRESS.md keep both sides; ROADMAP.md and SPRINT.md keep main's lines. S-092's migration 0141 lands below main's highest (out of number order, as others this sprint: for the end-of-sprint sweep).
