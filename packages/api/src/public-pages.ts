@@ -84,6 +84,9 @@ import {
   validateSitePage,
   validateTheme,
   validateThemeAdjustments,
+  validateSiteSearchSettings,
+  DEFAULT_SITE_SEARCH,
+  type SiteSearchSettings,
   type HeaderFooterBlock,
   type MenuItem,
   type SitePage,
@@ -180,6 +183,11 @@ export interface Look {
   readonly menus?: { readonly main: readonly DrawnLink[]; readonly footer: readonly DrawnLink[] };
   /** The footer's links to the site's live legal pages (T-088d, D-170). */
   readonly legal?: readonly DrawnLink[];
+  /**
+   * The site's search and sharing settings (T-088c2, D-169): asked not to
+   * be indexed, and its description. Absent: the defaults.
+   */
+  readonly search?: SiteSearchSettings;
   /** The site's header and footer as drawn (T-084f2): links that may be shown only. */
   readonly headerFooter?: {
     readonly header: readonly DrawnBlock[];
@@ -361,6 +369,44 @@ const RULES: ReadonlyMap<string, string> = new Map([
   ["double", "4px double"],
 ]);
 
+/**
+ * The site's search and sharing settings as its pages use them (T-088c2,
+ * D-169): the defaults before any were saved; stored ones core refuses ask
+ * not to be indexed, with no description (the manager may have asked).
+ */
+function searchOf(stored: PublicSiteLook): SiteSearchSettings {
+  if (stored.search === null || stored.search === undefined) return DEFAULT_SITE_SEARCH;
+  const checked = validateSiteSearchSettings(stored.search);
+  return checked.ok ? checked.value : { indexing: "ask_not", description: "" };
+}
+
+/** A site's `robots.txt` (RFC 9309) for its search settings. */
+export function robotsTxt(search: SiteSearchSettings): string {
+  return search.indexing === "ask_not"
+    ? [
+        "# This site asks search engines not to index it: its pages say noindex.",
+        "User-agent: *",
+        "Disallow: /records/*/files/",
+        "Disallow: /iiif/",
+        "Disallow: /site/images/",
+        "",
+      ].join("\n")
+    : ["User-agent: *", "Allow: /", ""].join("\n");
+}
+
+/** The longest description a page gives (D-169's limit for the site's own). */
+const PAGE_DESCRIPTION_LENGTH = 300;
+
+/** A value as one line of a description: spaces collapsed, cut at a word within the limit. */
+export function descriptionText(value: string): string {
+  const line = value.replace(/\s+/g, " ").trim();
+  const points = Array.from(line);
+  if (points.length <= PAGE_DESCRIPTION_LENGTH) return line;
+  const cut = points.slice(0, PAGE_DESCRIPTION_LENGTH - 1).join("");
+  const space = cut.lastIndexOf(" ");
+  return `${(space > PAGE_DESCRIPTION_LENGTH / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
 /** The look a site draws with: its checked theme and adjustments, or the default. */
 export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.now()): Look {
   const logo =
@@ -383,6 +429,7 @@ export function lookOf(stored: PublicSiteLook, logoShown: boolean, now = Date.no
     ...(headerFooter === undefined ? {} : { headerFooter }),
     ...(notice === undefined ? {} : { notice }),
     ...(legal.length === 0 ? {} : { legal }),
+    search: searchOf(stored),
   };
   if (stored.theme === null) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const theme = validateTheme(stored.theme);
@@ -507,8 +554,28 @@ function nav(name: string, links: readonly DrawnLink[] | undefined): SafeHtml | 
 /** A whole page on the site's layout. */
 export function layout(
   look: Look,
-  page: { readonly title: string; readonly main: SafeHtml },
+  page: {
+    readonly title: string;
+    readonly main: SafeHtml;
+    /**
+     * How the page is shared and listed (T-088c2, D-169): its own address
+     * (canonical and `og:url`), and a description of its own (else the
+     * site's).
+     */
+    readonly share?: { readonly url?: string; readonly description?: string };
+  },
 ): SafeHtml {
+  const search = look.search ?? DEFAULT_SITE_SEARCH;
+  const description = descriptionText(page.share?.description ?? search.description);
+  const url = page.share?.url;
+  const head = html`${search.indexing === "ask_not" ? html`<meta name="robots" content="noindex" />` : ""}
+    ${description === "" ? "" : html`<meta name="description" content="${description}" />`}
+    ${url === undefined ? "" : html`<link rel="canonical" href="${url}" />`}
+    <meta property="og:site_name" content="${look.siteName}" />
+    <meta property="og:title" content="${page.title}" />
+    <meta property="og:type" content="website" />
+    ${url === undefined ? "" : html`<meta property="og:url" content="${url}" />`}
+    ${description === "" ? "" : html`<meta property="og:description" content="${description}" />`}`;
   const logo =
     look.logo === undefined
       ? ""
@@ -525,6 +592,7 @@ export function layout(
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>${page.title} · ${look.siteName}</title>
+        ${head}
         <link rel="stylesheet" href="/site.css" />
       </head>
       <body>
@@ -841,10 +909,18 @@ export function itemPage(
           }
         </section>`;
   const layoutName = look.layouts.item === "stack" ? "stack" : "side";
+  // Shared and listed by its own address and description (T-088c2).
+  const about = view.dublinCore.description?.find((v) => v.trim() !== "");
+  const share = /^https?:\/\//.test(view.id)
+    ? { url: view.id, ...(about === undefined ? {} : { description: about }) }
+    : about === undefined
+      ? undefined
+      : { description: about };
   return pageReply(
     200,
     layout(look, {
       title,
+      ...(share === undefined ? {} : { share }),
       main: html`<article class="item layout-${layoutName}">
         <h1>${titles.length > 1 ? titles.join(" / ") : title}</h1>
         ${
@@ -1874,6 +1950,20 @@ export function publicPages(options: PublicPageOptions): {
           reply.clearCookie(OCULUS_COOKIES.editor);
           reply.status(303).header("location", "/");
           return {};
+        },
+      },
+      {
+        // What search engines are asked (T-088c2, D-169). Asked not to
+        // index, pages stay open to crawling so their noindex tag is seen;
+        // files, images and manifests, which carry no tag, are closed.
+        method: "GET",
+        path: "/robots.txt",
+        handler: async (request, reply) => {
+          const site = siteOf(request);
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          reply.type("text/plain; charset=utf-8");
+          return robotsTxt(searchOf(stored));
         },
       },
       {

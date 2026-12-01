@@ -42,6 +42,8 @@ export interface PublicSiteLook {
   readonly pageAddresses?: Readonly<Record<string, string>>;
   /** Which records the menus link to are public on the site. */
   readonly publicRecords?: readonly string[];
+  /** The site's search and sharing settings as stored, unchecked (T-088c2, 0106); `null` before any. */
+  readonly search?: unknown;
 }
 
 /** One of a site's own pages, for its public host (T-084d3, 0159). */
@@ -140,6 +142,9 @@ export async function readPublicSiteLook(
     const look = rows[0]?.look;
     if (look === null || look === undefined) return undefined;
     if (typeof look.siteName !== "string") throw new Error("A site's look doesn't read as one.");
+    // Its search and sharing settings (T-088c2, D-169), in the same snapshot.
+    const search = await tx.rows<{ search: unknown }>(sql`
+      SELECT public.public_site_search(${organizationId}::uuid, ${siteId}::uuid) AS search`);
     return Object.freeze({
       siteName: look.siteName,
       theme: look.theme ?? null,
@@ -149,6 +154,7 @@ export async function readPublicSiteLook(
       headerFooter: look.headerFooter ?? null,
       pageAddresses: addressesOf(look.pageAddresses),
       publicRecords: idsOf(look.publicRecords),
+      search: search[0]?.search ?? null,
     });
   });
 }
