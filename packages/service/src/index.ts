@@ -192,6 +192,13 @@ export type {
 } from "./ead-import.js";
 export { MAX_EAD_IMPORT_UNITS } from "./ead-import.js";
 export type {
+  DeedTemplateOperations,
+  DeedTemplateSummary,
+  DeedTemplateView,
+  StarterSummary,
+} from "./deed-templates.js";
+export { MAX_SITE_DEED_TEMPLATES } from "./deed-templates.js";
+export type {
   LoanDetail,
   LoanOperations,
   LoanVersion,

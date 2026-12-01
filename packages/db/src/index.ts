@@ -849,3 +849,14 @@ export {
   updateSiteMediaDescription,
 } from "./site-media.js";
 export type { SiteMedia } from "./site-media.js";
+export {
+  listDeedTemplates,
+  readDeedTemplateRow,
+  readDeedTemplateVersion,
+  insertDeedTemplate,
+  saveDeedTemplateVersion,
+  changeDeedTemplateStatus,
+  readSiteDeedTemplates,
+  replaceSiteDeedTemplates,
+} from "./deed-templates.js";
+export type { StoredDeedTemplate, DeedTemplateStatus } from "./deed-templates.js";

@@ -169,6 +169,7 @@ import { accessionOperations, type AccessionOperations } from "./accessions.js";
 import { loanOperations, type LoanOperations } from "./loans.js";
 import { storageOperations, type StorageOperations } from "./storage.js";
 import { themeOperations, type ThemeOperations } from "./themes.js";
+import { deedTemplateOperations, type DeedTemplateOperations } from "./deed-templates.js";
 import {
   sitePublicAccessOperations,
   type SitePublicAccessOperations,
@@ -669,7 +670,8 @@ export interface RecordService
     SiteMediaOperations,
     LoanOperations,
     EadImportOperations,
-    CustomRoleOperations {
+    CustomRoleOperations,
+    DeedTemplateOperations {
   /** The record as stored, for someone who may view it (`records.view`). */
   readRecord(context: ServiceContext, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   /**
@@ -4701,6 +4703,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...storageOperations(run),
     ...themeOperations(run),
     ...sitePublicAccessOperations(run),
+    ...deedTemplateOperations(run),
     ...loanOperations(run),
     ...customRoleOperations(run),
     submitForReview: workflowAction("submit_for_review"),
