@@ -109,3 +109,23 @@ Format: `- [ ] <id> · <title> · branch · risky or not · merged by, batch · 
 - [ ] T-088j2 · News and events on the public host · autopilot/T-088j2 · risky · MT2, train-MT2-6 · never reviewed; news and events on the public host; migration 0114 is now 0242
 - [ ] T-088j3 · Events: importing another site's published events (D-028) · autopilot/T-088j3 · risky · MT2, train-MT2-6 · never reviewed; importing other sites' published events (the one cross-organization read: check it reads only what the other site publishes)
 - [ ] T-088j4 · News and events in the admin · autopilot/T-088j4 · not risky · MT2, train-MT2-6 · never reviewed; the News and Events tabs
+- [ ] S-069b1 · EAD import plan: the template checked once per plan · autopilot/S-069b1 · not risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-089b2 · IIIF routes: cancelling queued decodes, remembering failed renderings, caching headers for tiles, CORS on the redirect · autopilot/S-089b2 · risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-093 · Tests that decode real AC data in subsampled and progressive JPEGs at 1/8 · integrate-S-093 · not risky · MT1, train-MT1-5 · tests only; its light review and gate were done
+- [ ] T-074b1 · Large baseline JPEGs' thumbnails at 1/4 or 1/2 · autopilot/T-074b1 · risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-096b2 · Imported staff-only units: the mark in lists, and confirming without publishing · autopilot/S-096b2 · not risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-098b · Review queue: a Propose button in the editor, withdrawing one's own proposal, and "more than these" · autopilot/S-098b · not risky · MT1, train-MT1-5 · never reviewed; combined by hand in Frame.tsx and RecordEditor.tsx
+- [ ] S-071b · The organization's EAD settings and their use in every export · autopilot/S-071b · risky · MT1, train-MT1-5 · never reviewed (migration 0195)
+- [ ] S-071c · Admin: the EAD settings screen · autopilot/S-071c · not risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-097a · EAD import: what a unit costs, and a higher cap · autopilot/S-097a · risky · MT1, train-MT1-5 · never reviewed
+- [ ] S-114 · Counters: the second step's address counter after right codes, and right site passwords that end unrecorded · autopilot/S-114 · not risky · MT1, train-MT1-5 · never reviewed
+- [ ] T-076a · Loans and condition checks: staff API routes · autopilot/T-076a · risky · MT1, train-MT1-6 · never reviewed
+- [ ] S-095a · Deed scans: the access check holds the accession, the panel's 403 and its choice of accession · autopilot/S-095a · risky · MT1, train-MT1-6 · never reviewed
+- [ ] S-095b1 · Deed scans attached and removed in the audit trail · autopilot/S-095b1 · risky · MT1, train-MT1-6 · never reviewed; its audit trail part wrapped in the paging by hand; accession_file_events has no (organization, time) index for it
+- [ ] S-095b2 · Deed changes in the audit trail · autopilot/S-095b2 · risky · MT1, train-MT1-6 · never reviewed; shares the cursor letter g with T-080f4's site access entries
+- [ ] S-095c · Removing a two-site accession's deed scan: a manager of either site may (John, 2026-11-30 17:43 CT) · autopilot/S-095c · not risky · MT1, train-MT1-6 · never reviewed
+- [ ] T-041g1 · Admin: the custom roles screen (list, make, change, delete) · autopilot/T-041g1 · risky · MT1, train-MT1-6 · never reviewed
+- [ ] T-041g2 · Custom role changes in the audit trail · autopilot/T-041g2 · risky · MT1, train-MT1-6 · never reviewed
+- [ ] T-041g3 · Custom roles: a lock when making one, and batched deletes · autopilot/T-041g3 · risky · MT1, train-MT1-6 · never reviewed
+- [ ] S-067 · Custom roles that manage people · autopilot/S-067 · risky · MT1, train-MT1-6 · never reviewed: custom roles that manage people (migration 0202, built as 0150)
+- [ ] T-073c3a · Accessions and donors: a thank-you letter and the printed accession register · autopilot/T-073c3a · risky · MT1, train-MT1-6 · never reviewed; merged as its own change only
