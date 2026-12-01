@@ -1,0 +1,181 @@
+# Settings, limits and security
+
+<!-- Written from main on 2026-11-30 (U-012a). Each setting was checked against the code that reads it; where this page and the code disagree, the code is right and this page needs fixing. Public sites (`OCULUS_PUBLIC_SITES`) are read by the server on main, but their pages were still being merged when this was written. -->
+
+Oculus is configured with **environment settings**: names that start with `OCULUS_`, given to the server when it starts. How you set them depends on the host (a control panel's "environment variables" page, a systemd unit, a `.env` file your process manager reads). This page lists every one.
+
+How to read the tables: **Needed** says whether the server starts without it. "Production" means every run where `NODE_ENV` is not `development` or `test`; leaving `NODE_ENV` unset counts as production, so a real install gets the strict checks without doing anything.
+
+The desktop version (one computer, `npm run desktop`) sets most of these itself. See [the desktop version](#the-desktop-version) at the end and `docs/DESKTOP.md`.
+
+## The settings every server needs
+
+| Setting | Needed | What it is |
+|---|---|---|
+| `OCULUS_DATABASE_URL` | always | The PostgreSQL address the server connects with, as a `postgresql://` URL. For the server (`npm run admin`) it must be the plain **writer** role, never the owner or a superuser: the server refuses to start as either, or as a writer that is missing a permission. |
+| `OCULUS_ORIGINS` | always | Every web address this server answers for, separated by commas: the admin's and each public site's. Each is a bare origin such as `https://admin.example.org` (no path, no trailing slash). Only `https`, except `http://localhost`, `http://127.0.0.1` and `http://[::1]`. |
+| `OCULUS_ADMIN_ORIGIN` | in production | The admin's own address. It must also be in `OCULUS_ORIGINS`. Links in emails are built from it. |
+| `OCULUS_SECRET_KEY` | always | The key that seals two-step sign-in secrets in the database. See [the secret key](#the-secret-key). |
+| `OCULUS_FILES_DIR` | always | The folder uploaded files are kept in: an absolute path to a folder that exists and that the server may write to. Use one folder per database. A folder that is not empty and belongs to another database is refused. |
+| `OCULUS_TRUSTED_PROXY` or `OCULUS_CLIENT_ADDRESS` | one of them, in production | How the server learns each visitor's address. See [the client address](#the-client-address). |
+| `OCULUS_SMTP_HOST` and `OCULUS_MAIL_FROM` | in production | The mail server and the sender's address, for invitations and password resets. See [email](#email). |
+
+Two more that are not required:
+
+| Setting | Default | What it is |
+|---|---|---|
+| `OCULUS_PORT` | 3000 | The port the server listens on (1 to 65535). |
+| `OCULUS_HOST` | 127.0.0.1 | The address it listens on. The default takes connections from this machine only, which is right behind a proxy on the same machine. |
+
+### Which database role each command uses
+
+Oculus uses separate PostgreSQL roles so that the running server can't change its own tables' structure or read more than it should.
+
+| Command | `OCULUS_DATABASE_URL` connects as |
+|---|---|
+| `npm run admin` (the server), `npm run holds`, `npm run files:purge`, `npm run files:adopt`, `npm run db:cleanup` | the writer role |
+| `npm run db:migrate`, `npm run setup` | the role that owns the tables |
+| `npm run db:restore` | a plain role that owns the empty database being restored into |
+
+`OCULUS_PUBLIC_DATABASE_URL` is a third role, the **public reader**, used only for the public sites. It is needed when `OCULUS_PUBLIC_SITES` is set, and must point at the same database as the writer.
+
+Every command connects to a database on another machine only over TLS with a certificate it can verify.
+
+## The secret key
+
+`OCULUS_SECRET_KEY` is at least 32 random bytes, written as base64, base64url or hexadecimal (64 or more hex characters), at most 512 characters long. A key that is too short or too regular (fewer than 16 different byte values) is refused. One way to make one:
+
+```
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+```
+
+- **Keep it with the backups, but not in them.** A database restored without its key can't check anyone's two-step sign-in codes.
+- **To change it,** put the new key in `OCULUS_SECRET_KEY` and the old one in `OCULUS_SECRET_KEY_PREVIOUS`, so what the old key sealed can still be opened. Several old keys are separated by commas with **no spaces**: a space after a comma, or a comma at the end, is refused. Leave the old key there: there is no command yet that seals everything again under the new key (the code has the step, `resealSecondFactorSecrets`, but nothing an installer can run), and a person whose secret was sealed under a key you no longer give can't use their codes.
+- **If it leaks,** change it as above, then have everyone sign in again.
+
+## The client address
+
+Sign-in waits and request limits count per visitor address, so the server must know the real one.
+
+- **Behind a proxy** (nginx, Apache, a host's front end): set `OCULUS_TRUSTED_PROXY` to the proxy's address. It takes addresses, ranges such as `10.0.0.0/8`, or the word `loopback` for a proxy on the same machine, separated by commas. A public range may be no wider than /16 (IPv4) or /32 (IPv6). Only then does Oculus believe the forwarded address the proxy sends.
+- **Facing visitors directly:** set `OCULUS_CLIENT_ADDRESS=direct` (exactly that word).
+
+In production the server refuses to start with neither. Without one of them every visitor would look like the proxy, and one person's wrong passwords would make everyone wait.
+
+## Public sites
+
+| Setting | What it is |
+|---|---|
+| `OCULUS_PUBLIC_SITES` | Which web address shows which site: `https://archive.example.org=<site id>`, several separated by commas. The site ID is the site's ID in Oculus (a lowercase UUID). Each address must be in `OCULUS_ORIGINS`, must not use the admin's host name, and may be listed once; two addresses may show the same site. Unset: no public sites. |
+| `OCULUS_PUBLIC_DATABASE_URL` | The public reader role's connection (above). Required when `OCULUS_PUBLIC_SITES` is set. |
+| `OCULUS_OAI_ADMIN_EMAIL` | Turns on OAI-PMH harvesting at `/oai` on the public sites, and is the contact address harvesters are shown. Unset: no OAI-PMH. |
+| `OCULUS_PUBLIC_DOWNLOADS_PER_ADDRESS` | How many files one address may be sent at the same time (1 to 256; default 8). Raise it if many visitors share one address, such as a reading room or a school. |
+
+## Email
+
+Oculus sends invitations, password resets and notices by SMTP. In production it refuses to start without a mail server.
+
+| Setting | Default | What it is |
+|---|---|---|
+| `OCULUS_SMTP_HOST` | none | The mail server's name or address. |
+| `OCULUS_SMTP_PORT` | 587, or 465 with `implicit` | Its port. |
+| `OCULUS_SMTP_TLS` | `starttls` | `starttls` (encryption is required, not optional), `implicit` (encrypted from the first byte), or `none`, which is allowed only for a mail server on this same machine. |
+| `OCULUS_SMTP_USER` | none | The account name, if the server asks for one. Set it together with a password. |
+| `OCULUS_SMTP_PASSWORD` or `OCULUS_SMTP_PASSWORD_FILE` | none | The password, or the path of a file that holds it (better: it stays out of the process list and the settings page). Not both. |
+| `OCULUS_MAIL_FROM` | none | The address messages come from. Required with a mail server. |
+| `OCULUS_MAIL_FROM_NAME` | Oculus | The name shown beside it (up to 100 characters). |
+
+For trying things out only (`NODE_ENV=development`, no mail server): messages are not sent. `OCULUS_DEV_MAIL_DIR` writes each to a file in a folder you made, and `OCULUS_DEV_MAIL_SHOW_TOKENS=1` shows the links in them. Both are refused in production.
+
+## Uploaded files
+
+| Setting | Default | What it is |
+|---|---|---|
+| `OCULUS_FILE_MAX_MIB` | 500 | The largest single file, in MiB. |
+| `OCULUS_FILES_TOTAL_MAX_MIB` | 20480 (20 GiB) | The most one organization may store, in MiB. |
+| `OCULUS_FILES_MIN_FREE_MIB` | 5% of the disk or 2 GiB, whichever is smaller | Uploads stop when the disk has less free space than this. |
+| `OCULUS_FILES_AUTO_PURGE` | `off` | `on` frees the space of removed files by itself, one step every 25 hours. Left off, a system manager does it from System settings ("Clean up removed files") or with `npm run files:purge`. |
+
+Oculus never deletes a stored file on its own unless you turn that last setting on.
+
+## Virus scanning
+
+Optional, and recommended wherever people outside the staff can send files. Oculus talks to a ClamAV daemon (`clamd`) that you install separately.
+
+| Setting | Default | What it is |
+|---|---|---|
+| `OCULUS_CLAMD_SOCKET` | none | The daemon's Unix socket (an absolute path). Preferred: the folder's permissions decide who may connect. |
+| `OCULUS_CLAMD_HOST` | none | Instead of a socket: the daemon's address, which must be this machine (`127.0.0.1` or `::1`), not a name. Not together with the socket. |
+| `OCULUS_CLAMD_PORT` | 3310 | Its port, with `OCULUS_CLAMD_HOST`. |
+| `OCULUS_CLAMD_TIMEOUT_SECONDS` | 120 | How long one scan may take (1 to 3600). |
+| `OCULUS_CLAMD_STREAM_MAX_MIB` | 100 | The largest file the daemon takes (1 to 4095). Make it match clamd's own `StreamMaxLength`. While scanning is on, larger uploads are refused. |
+| `OCULUS_CLAMD_CONCURRENCY` | 2 | How many files are scanned at once (1 to 16). |
+
+With neither a socket nor a host there is no scanning: files are served unscanned, the admin says so, and in production the server writes a warning when it starts but keeps running.
+
+## Updates from the admin
+
+Leave these unset and updates are installed by hand. Set them to let a system manager upload a signed update in System settings.
+
+| Setting | What it is |
+|---|---|
+| `OCULUS_UPDATE_DIR` | An absolute path to a folder for update packages. Unset: the feature is off. |
+| `OCULUS_UPDATE_KEYS` | Required with it: the public keys an update must be signed with, one to eight, each `ed25519:` followed by the key. An update signed by any other key is refused. |
+| `OCULUS_UPDATE_RESTART` | `exit` makes the server stop after an install so that your process manager starts the new version; `none` (the default) leaves restarting to you. |
+| `OCULUS_UPDATE_MIGRATE_DATABASE_URL` and `OCULUS_UPDATE_WRITER_ROLE` | Set both or neither. The table owner's connection and the writer role's name, used only when an update changes the database. Without them such an update is refused in the admin and must be installed with the command. |
+| `OCULUS_UPDATE_BACKUP` | `skip` installs without taking a backup first. Leave it unset. |
+
+## The first setup command
+
+`npm run setup` asks its questions at the keyboard. Four answers can be given ahead instead: `OCULUS_SETUP_ORGANIZATION`, `OCULUS_SETUP_SITE`, `OCULUS_SETUP_NAME` and `OCULUS_SETUP_EMAIL`. The first person's password is always typed (or piped in), never taken from a setting.
+
+## Limits people can meet
+
+These are built in. No setting changes them, except the downloads setting above.
+
+**Requests a minute.** Past a limit the server answers "too many requests" (`429`) and the admin asks the person to wait a minute.
+
+| What | Limit a minute | Counted per |
+|---|---|---|
+| Reading in the admin | 600 | signed-in session |
+| Saving and other changes | 120 | signed-in session |
+| Checks before saving | 600 | signed-in session |
+| Searches | 60 | signed-in session |
+| EAD exports; EAD imports | 6 each | signed-in session (exports on a public site: visitor address) |
+| Sign-in, codes, password resets | 60 | visitor address |
+| The same, for a whole IPv6 network (/48) | 600 | network |
+| Public pages and records | 300 | visitor address |
+| Public images (IIIF) | 900 | visitor address |
+| OAI-PMH harvesting | 12 | visitor address |
+
+An IPv6 address is counted by its /64, the block one connection usually has. Everyone in one IPv6 /48 also shares the 600 a minute for sign-in requests, so a very large institution on one allocation could, rarely, see "wait a minute" on the sign-in pages when many people load the admin at once.
+
+**Wrong passwords.** Nobody is ever locked out for good. After 5 wrong passwords for one account, each further try must wait: 1 second, then 2, 4 and so on up to 15 minutes; the count is forgotten after a day without a failure. An address gets 20 wrong tries before the same waits, forgotten after an hour, because offices share addresses. A right password clears the account's count.
+
+**Signed-in time.** A session ends after 30 minutes without activity, and after 12 hours whatever happens. Sensitive changes ask for the password again if it was last typed more than 10 minutes ago.
+
+**The counts live in the server's memory** (the per-minute ones) **or the database** (the password ones). Restarting the server clears the first kind only.
+
+## Security settings to check before staff use it
+
+1. **`https` everywhere.** Every address in `OCULUS_ORIGINS` is `https`. The admin then tells browsers to use `https` for it for a year (HSTS), and its sign-in cookie is one browsers only send over `https` to that exact host.
+2. **The admin on its own host name,** different from every public site's. Oculus refuses a public site on the admin's host.
+3. **The client address** setting matches how the server is reached (above). Check it by signing in from two networks: a wrong password on one must not slow the other.
+4. **The server runs as the writer role,** and the owner's password is used only for `npm run db:migrate` and updates.
+5. **The secret key** is random, kept outside the repository and the web folders, and saved somewhere the backups aren't.
+6. **Mail** uses `starttls` or `implicit`, and the password is in a file only the server's account can read.
+7. **`NODE_ENV` is unset or `production`.** `development` turns off the strict checks and must never be used on a server others can reach.
+8. **Two-step sign-in** is set up by each person at first sign-in; there is nothing to configure, and no setting turns it off.
+
+## The desktop version
+
+`npm run desktop` runs Oculus for one computer and sets the server's settings itself: the addresses (this computer only), the secret key (kept in a file in its settings folder), the files folder (a `files` folder there unless you set `OCULUS_FILES_DIR`), and development mode. It ignores `OCULUS_TRUSTED_PROXY` and `OCULUS_CLIENT_ADDRESS`. Don't set `OCULUS_PUBLIC_SITES` with it: the desktop has no public reader connection and will not start.
+
+| Setting | Default | What it is |
+|---|---|---|
+| `OCULUS_DESKTOP_HOME` | `%APPDATA%\Oculus` on Windows; `~/Library/Application Support/Oculus` on a Mac; `~/.config/oculus` on Linux | The settings folder (its settings file and the secret key). On a Mac or Linux it is refused if other accounts could change it. |
+| `OCULUS_DESKTOP_BROWSER` | the first Edge or Chrome found | The browser the window opens in, as a full path. |
+| `OCULUS_PORT` | 4780 | The port on this computer (1024 to 65535). |
+| `OCULUS_DATABASE_URL` | from the settings file | If set, it is used for everything, in place of the settings file's connections. |
+| `OCULUS_DATABASE_OWNER_URL` | from the settings file | The table owner's connection, for database changes and the backup before an update. |
+| `OCULUS_DESKTOP_ADMIN_URL` | `postgresql://postgres@localhost:5432/postgres` | Used once by `npm run desktop:database` to make the database and its roles. It must not contain a password: the command asks for it. |
