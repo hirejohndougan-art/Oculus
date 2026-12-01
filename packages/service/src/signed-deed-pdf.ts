@@ -222,5 +222,11 @@ export async function signedDeedPdf(source: SignedDeedSource): Promise<DeedPdf> 
     });
   });
   const pdf = await doc.save({ useObjectStreams: false });
-  return Object.freeze({ pdf, pages: total, replaced: w.replaced });
+  return Object.freeze({
+    pdf,
+    pages: total,
+    replaced: w.replaced,
+    unprintable: Object.freeze([...w.unprintable]),
+    font: "standard" as const,
+  });
 }

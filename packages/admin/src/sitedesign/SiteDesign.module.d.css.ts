@@ -9,6 +9,9 @@ declare const styles: {
   readonly draftText: string;
   readonly fileLabel: string;
   readonly legal: string;
+  readonly legalButtons: string;
+  readonly legalCheck: string;
+  readonly legalFeatures: string;
   readonly locked: string;
   readonly logoForm: string;
   readonly logoImage: string;

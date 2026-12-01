@@ -16,7 +16,8 @@
  *
  * **What is filled in.** The organization's name always. From the
  * accession: the donor's name (its source agent's label), the day it was
- * received (`gift.date`), what arrived (`gift.description`) and its
+ * received (`gift.date`), what arrived (`gift.description`, left blank
+ * when longer than a merge value prints, never cut short) and its
  * number (`accession.number`, a staff-only field, which the blank PDF
  * never prints: it leaves staff-only sections out). **Never the donor's
  * email, phone or address, the accession's restrictions or notes, or
@@ -37,7 +38,7 @@ import {
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
 import { accessionConnected, donorSites, holdsDonorPermission } from "./accessions.js";
 import { own, type Runner } from "./admin.js";
-import { blankDeedPdf, type DeedPdfValues } from "./deed-pdf.js";
+import { MAX_VALUE_LENGTH, blankDeedPdf, type DeedPdf, type DeedPdfValues } from "./deed-pdf.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** A paper form, ready to send as a file. */
@@ -46,6 +47,10 @@ export interface PaperDeedForm {
   readonly pages: number;
   /** Characters the fonts can't print, printed as "?" (D-143). */
   readonly replaced: number;
+  /** Those characters, each once, at most 20 (S-123). */
+  readonly unprintable: readonly string[];
+  /** The font the form is drawn with. */
+  readonly font: DeedPdf["font"];
   /** A name for the download (never a path; the file reply cleans it again). */
   readonly fileName: string;
   /** The template version printed: the approved one. */
@@ -100,7 +105,11 @@ export function accessionDeedValues(accession: Accession): DeedPdfValues {
   return {
     "donor.name": accession.sourceAgent.label,
     "gift.date": accession.receivedOn,
-    "gift.description": accession.materials,
+    // A description longer than a merge value prints would be cut short on a
+    // document the donor signs: left as a blank to write on instead.
+    ...(accession.materials.trim().length <= MAX_VALUE_LENGTH
+      ? { "gift.description": accession.materials }
+      : {}),
     "accession.number": accession.number.value,
   };
 }
@@ -160,6 +169,8 @@ export function paperDeedOperations(run: Runner): PaperDeedOperations {
             pdf: made.value.pdf,
             pages: made.value.pages,
             replaced: made.value.replaced,
+            unprintable: made.value.unprintable,
+            font: made.value.font,
             fileName: paperDeedFileName(accessionNumber),
             templateVersion: row.approvedVersion,
           }),

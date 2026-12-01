@@ -2,6 +2,29 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 12:58 CT — O4 — S-123 merged, not reviewed (Stage 2b, own merge); O4 done
+- Result: merged, not reviewed
+- What changed: autopilot/S-123 fast-forwarded into main under the merge lock. Main had gained code since its gate (T-102's legal starters): `npm run typecheck` and `format:check` passed on the merged branch.
+- Decisions: D-214 amended (on the branch)
+- Review: independent read before the merge (no security finding); listed in [REVIEW-LATER.md](REVIEW-LATER.md)
+- Gate: PASS on autopilot/S-123 before the lock · tests_passing 7651 (floor 7625 → 7651) · npm audit clean
+- **For John:** S-090 (the paper deed form's countersignature block, a tagged PDF and Noto Sans for other scripts; risky) is built on autopilot/S-090 by S5 but was never marked built, so no train merged it, and main's deed-pdf.ts has moved on since (T-067e, and S-123's `unprintable` here): someone must port it (S-127, S-152 wait on it). The Spanish heading "Aceptado en nombre de la organización" (S-128) is a draft for the fluent reader.
+- Next: O4's three tasks are merged; nothing else taken.
+## 2026-12-01 12:52 CT — O4 — S-123 The deed form's PDF route warns when letters were left out
+- Result: built, not reviewed
+- What changed: autopilot/S-123: `unprintable` and `font` from `blankDeedPdf`, `GET /api/deed-templates/:id/pdf/check`, the deed screen's warning; and fixes to T-073c3b from an independent read (long gift descriptions left blank, not cut; Mark the deed's status message and focus; the day's error tied to the field). S-153 filed.
+- Decisions: D-214 amended
+- Review: an independent subagent read T-073c3b and S-123: no security finding; fixed what is listed above; S-153 left
+- Gate: PASS on autopilot/S-123 with main merged in · tests_passing 7651 (floor 7608) · npm audit clean
+- Next: O4 merges it.
+## 2026-12-01 13:15 CT — O5 — T-102 merged (own merge, Stage 3)
+- Result: merged, not reviewed
+- What changed: autopilot/T-102 fast-forwarded into main with main merged in; the full gate passed on the branch with main merged in (7625 tests), then typecheck and format check after main's later code; one line in REVIEW-LATER.md.
+- Decisions: D-213
+- Review: n/a (later review, REVIEW-LATER.md)
+- Gate: PASS · tests_passing 7625 · npm audit clean
+- Next: O5 builds T-088c4b and S-141.
+
 ## 2026-12-01 12:22 CT — O4 — T-073c3b merged, not reviewed (Stage 2b, own merge)
 - Result: merged, not reviewed (risky)
 - What changed: autopilot/T-073c3b fast-forwarded into main under the merge lock. Main had gained code since the branch's gate (T-110's themes and fonts, other workers' merges): `npm run typecheck` and `format:check` passed on the merged branch, as Stage 2b's step 4 allows; DECISIONS.md's conflict kept both entries (D-217 and D-214).
