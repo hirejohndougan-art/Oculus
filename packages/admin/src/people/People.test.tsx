@@ -235,6 +235,40 @@ describe("a person's page", () => {
     expect(sent.find((s) => s.path.endsWith("/password-reset"))?.body).toEqual({});
   });
 
+  it("warns on a system manager's page while they use emailed codes, and not otherwise (S-163)", async () => {
+    const step = (method: string) => ({
+      inUse: true,
+      method,
+      enrolledAt: "2026-11-01T10:00:00.000Z",
+      recentAlerts: 0,
+      lastAlertAt: null,
+    });
+    server(SYSTEM, {
+      person: { ...person(), systemAdmin: true },
+      sessions: [],
+      secondStep: step("email"),
+    });
+    renderAt(`/people/${PERSON}`);
+    const note = await screen.findByText(/This system manager signs in with emailed codes/);
+    expect(note.textContent).toContain("less secure than an authenticator app");
+    expect(note.textContent).toContain("can't reset other people's authenticator apps");
+    expect(note.textContent).toContain("recommended, not required");
+    cleanup();
+    server(SYSTEM, {
+      person: { ...person(), systemAdmin: true },
+      sessions: [],
+      secondStep: step("authenticator"),
+    });
+    renderAt(`/people/${PERSON}`);
+    await screen.findByText(/with an authenticator app\./);
+    expect(screen.queryByText(/This system manager signs in with emailed codes/)).toBeNull();
+    cleanup();
+    server(SYSTEM, { sessions: [], secondStep: step("email") });
+    renderAt(`/people/${PERSON}`);
+    await screen.findByText(/with codes sent by email\./);
+    expect(screen.queryByText(/This system manager signs in with emailed codes/)).toBeNull();
+  });
+
   it("asks for the password and a code again when the server wants it, then retries", async () => {
     let calls = 0;
     const sent = server(

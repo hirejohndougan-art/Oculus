@@ -191,9 +191,10 @@ describe("POST /api/sign-in", () => {
     );
     expect(response.headers["cache-control"]).toBe("no-store");
     const body = response.json<Record<string, unknown>>();
-    // T-104b added how the code comes and the methods set-up may offer.
+    // T-104b added how the code comes and the methods set-up may offer; S-163 the warning.
     expect(Object.keys(body).sort()).toEqual([
       "csrfToken",
+      "emailWarning",
       "expiresAt",
       "method",
       "methods",

@@ -52,6 +52,8 @@ export interface PendingState {
   readonly methods?: readonly ("authenticator" | "email")[];
   /** After this emailed code, an authenticator app's set-up (T-104d, D-220). */
   readonly moveToAuthenticator?: boolean;
+  /** A system manager at set-up with email offered: warn that emailed codes are weaker (S-163). */
+  readonly emailWarning?: boolean;
   readonly csrfToken: string | null;
 }
 

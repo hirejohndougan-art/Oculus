@@ -10,6 +10,12 @@
  * allows (`methods` in the pending state): an authenticator app, an emailed
  * code, or a choice of the two. By email, the first code goes to the
  * account's address and confirming it gives the recovery codes the same way.
+ *
+ * S-163 (John, 2026-12-01 14:15 CT): a system manager offered emailed codes
+ * is told plainly, before choosing and again once a code is sent, that they
+ * are weaker than an authenticator app (anyone who can read the mailbox can
+ * sign in as them) and that while on email they can't reset other people's
+ * authenticators (D-215). An authenticator is recommended, never required.
  */
 import { useState, type SubmitEvent } from "react";
 import { useNavigate } from "react-router";
@@ -29,6 +35,8 @@ import styles from "./SetUp.module.css";
 interface Sent {
   readonly sentTo: string;
   readonly expiresAt: string;
+  /** A system manager setting up by email (S-163): said once a reset's set-up code is accepted. */
+  readonly emailWarning?: boolean;
 }
 
 /** What a refused send says (T-104c). */
@@ -46,6 +54,22 @@ export function sendProblem(error: unknown): string {
 interface Secret {
   readonly secret: string;
   readonly otpauthUri: string;
+}
+
+/** The warning a system manager sees about emailed codes (S-163, D-215). */
+export function EmailCodesWarning(props: { readonly authenticatorOffered: boolean }) {
+  return (
+    <Note tone="amber">
+      <strong>You are a system manager.</strong> Emailed codes are less secure than an authenticator
+      app: anyone who can read your email could sign in as you and manage the whole install. While
+      you use emailed codes, you can&apos;t reset other people&apos;s authenticator apps. We
+      recommend an authenticator app
+      {props.authenticatorOffered
+        ? "."
+        : ": this install allows emailed codes only, which you can change under System settings, Two-step sign-in."}{" "}
+      You may still use email.
+    </Note>
+  );
 }
 
 /** The key in groups of four, as authenticator apps show and accept it. */
@@ -205,6 +229,9 @@ export function SetUp() {
         title="Check your email"
         intro={`We sent a 6-digit code to ${sent.sentTo}. It works for 10 minutes. Nobody from your organization will ever ask you for it.`}
       >
+        {pending?.emailWarning === true || sent.emailWarning === true ? (
+          <EmailCodesWarning authenticatorOffered={methods.includes("authenticator")} />
+        ) : null}
         <form className={authStyles.form} onSubmit={(e) => void confirm(e)} noValidate>
           {organizations === undefined ? (
             <Field
@@ -312,6 +339,9 @@ export function SetUp() {
         }}
         noValidate
       >
+        {pending?.emailWarning === true ? (
+          <EmailCodesWarning authenticatorOffered={methods.includes("authenticator")} />
+        ) : null}
         {pending?.setUpLinkRequired === true ? (
           <Field
             label="Set-up code from the email"

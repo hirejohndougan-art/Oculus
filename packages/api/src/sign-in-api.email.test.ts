@@ -182,6 +182,8 @@ describe("emailed codes over HTTP", () => {
       method: "email",
       sentTo: expect.stringMatching(/^.•••@example\.org$/) as unknown,
       expiresAt: expect.any(String) as unknown,
+      // S-163: no warning for someone who isn't a system manager.
+      emailWarning: false,
     });
     const first = lastCode();
     expect(started.body).not.toContain(first);
