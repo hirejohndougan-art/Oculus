@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
 /**
  * The service layer: the one writer of records and their related rows
  * (T-032, D-067).
@@ -2654,6 +2655,54 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     onError?.(Object.assign(new Error(code), { code }), "files");
   };
 
+  /**
+   * An EAD original's virus scan before it is kept (S-074, D-142): with no
+   * scanner set up, `not_scanned` (as every file stored then, D-113);
+   * otherwise clean, or refused: too large for the scanner, infected (never
+   * stored), or no answer (try again).
+   */
+  async function scanOriginal(
+    content: Uint8Array,
+  ): Promise<
+    ServiceResult<
+      { readonly state: "clean"; readonly at: Date } | { readonly state: "not_scanned" }
+    >
+  > {
+    const scanner = options.scanner;
+    if (scanner === undefined) return { ok: true, value: { state: "not_scanned" } };
+    if (content.byteLength > scanner.maxBytes) {
+      return refusal(
+        ["content"],
+        "too_large_to_scan",
+        "This file is larger than the virus scanner takes, so it can't be imported.",
+      );
+    }
+    let verdict: Awaited<ReturnType<typeof scanner.scan>>;
+    try {
+      verdict = await scanner.scan(
+        Readable.from([Buffer.from(content.buffer, content.byteOffset, content.byteLength)]),
+        content.byteLength,
+      );
+    } catch {
+      verdict = { ok: false, failure: "unavailable" };
+    }
+    if (!verdict.ok) {
+      return refusal(
+        ["content"],
+        "scan_failed",
+        "The file couldn't be scanned for viruses just now, so nothing was imported. Try again.",
+      );
+    }
+    if (verdict.verdict === "infected") {
+      return refusal(
+        ["content"],
+        "infected_file",
+        "The virus scanner found a virus in this file, so nothing was imported and the file wasn't kept.",
+      );
+    }
+    return { ok: true, value: { state: "clean", at: clock() } };
+  }
+
   /** Whether the actor may make a top-level archival unit at the working site (an import's top). */
   async function mayImportHere(access: RecordAccess, who: Who): Promise<Refusal | undefined> {
     if (who.siteId !== null && !(await access.worksOn(who.siteId))) {
@@ -4161,6 +4210,27 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     async importEad(context, input) {
       const checked = readImportInput(input);
       if (!checked.ok) return checked;
+      // Who may import, and with a live session, before the scanner is
+      // asked anything (S-074); both are checked again in the import's own
+      // transaction below.
+      const may = await run("mayImportEad", context, async (tx, who) => {
+        const allowed = await accessFor(tx, who, "read");
+        if (!allowed.ok) return allowed;
+        if (checked.value.sessionId !== undefined) {
+          const user = who.actor.startsWith("user:") ? who.actor.slice(5) : undefined;
+          if (user === undefined || !(await sessionIsUsable(tx, checked.value.sessionId, user))) {
+            return refusal([], "no_session", "Sign in again.");
+          }
+        }
+        const denied = await mayImportHere(allowed.value, who);
+        return denied ?? { ok: true as const, value: true };
+      });
+      if (!may.ok) return may;
+      // The original is kept, so it is scanned first, outside any
+      // transaction (S-074, D-142): infected or unanswered, nothing is
+      // imported and nothing stored.
+      const scan = await scanOriginal(checked.value.content);
+      if (!scan.ok) return scan;
       return run("importEad", context, async (tx, who) => {
         const allowed = await accessFor(tx, who);
         if (!allowed.ok) return allowed;
@@ -4238,6 +4308,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           staffOnlyRecordIds,
           asCopy: checked.value.asCopy === true,
           createdBy: who.actor,
+          scan: scan.value,
         });
         return {
           ok: true,

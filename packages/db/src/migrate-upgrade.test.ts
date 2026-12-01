@@ -63,6 +63,10 @@ const COVERED = [
   // 0143 (T-041a's review, W18) replaces role_assignments' CHECK of the
   // role's name (the seed's grants, one of each built-in role).
   "0143_custom_roles.sql",
+  // 0200 (S-074; built as 0088) adds ead_imports.scan and scanned_at. That
+  // table is newer than the seed (0127): its rows are written and upgraded
+  // by a test of their own below.
+  "0200_ead_import_scans.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -717,6 +721,53 @@ describe("upgrading a database that holds data", () => {
       [1, null, "signed", null, pat],
       [2, "signed", "signed", null, lee],
     ]);
+  });
+
+  it("keeps recorded EAD imports through 0200's scan columns, as not scanned", async () => {
+    // Everything before 0200: imports as 0127 and 0139 made them.
+    const { db, url } = await migratedTo("0200");
+    const org = randomUUID();
+    const contents = ["<ead>invented one</ead>", "<ead>invented two</ead>"];
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      // No top unit, as an import whose top unit was deleted later.
+      for (const [index, content] of contents.entries()) {
+        await q.execute(sql`
+          INSERT INTO public.ead_imports (organization_id, id, file_id, sha256, byte_size, content,
+            original_name, unit_count, as_copy, created_by)
+          VALUES (${org}::uuid, gen_random_uuid(), 'invented', encode(sha256(${content}::bytea), 'hex'),
+            octet_length(${content}::bytea), ${content}::bytea, 'invented.xml', 3,
+            ${index === 1}, 'system:test')`);
+      }
+    });
+    const imports = () =>
+      db.rows<{ row: Record<string, unknown> }>(sql`
+        SELECT to_jsonb(e) - 'scan' - 'scanned_at' AS row FROM public.ead_imports e
+        ORDER BY sha256`);
+    const before = await imports();
+    expect(before).toHaveLength(2);
+
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("0200_ead_import_scans.sql");
+    // Every row as it was; nothing says an old original was scanned.
+    expect(await imports()).toEqual(before);
+    expect(
+      await db.rows<{ scan: string; at: string | null }>(sql`
+        SELECT DISTINCT scan, scanned_at::text AS at FROM public.ead_imports`),
+    ).toEqual([{ scan: "not_scanned", at: null }]);
+    expect(
+      await db.rows<{ name: string }>(sql`
+        SELECT conname AS name FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
+        WHERE n.nspname = 'public' AND NOT c.convalidated`),
+    ).toEqual([]);
+    // And the result stays fixed, like the rest of the row.
+    await expect(
+      db.execute(sql`UPDATE public.ead_imports SET scan = 'clean', scanned_at = now()
+                     WHERE organization_id = ${org}::uuid`),
+    ).rejects.toMatchObject({ constraint: "ead_imports_fixed" });
   });
 
   it("names every later migration that changes an existing table", () => {

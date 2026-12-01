@@ -7,6 +7,7 @@ import { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
 import { endSession, sql } from "@oculus/db";
+import { createService } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { EAD2002_SAMPLE } from "../../core/src/ead.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
@@ -305,5 +306,43 @@ describe("EAD import routes", () => {
     release();
     expect((await first).status).toBe(200);
     expect((await plan({ as: "cataloger3" })).status).toBe(200);
+  });
+  it("answers the original's virus scan with the uploads' codes (S-074)", async () => {
+    const verdicts = [
+      [{ ok: true, verdict: "infected", signature: "Eicar-Test-Signature" }, 422, "infected_file"],
+      [{ ok: false, failure: "timeout" }, 503, "scan_failed"],
+    ] as const;
+    for (const [verdict, status, error] of verdicts) {
+      const scanned = await buildServer({
+        env: TEST_ENV,
+        routes: staffApiRoutes({
+          db: w.db,
+          service: createService(w.db, {
+            scanner: { maxBytes: 1 << 20, timeoutMs: 1000, scan: () => Promise.resolve(verdict) },
+          }),
+          rateLimits: { import: 1000 },
+        }),
+      });
+      try {
+        const token = tokens.cataloger ?? "";
+        const res = await scanned.inject({
+          method: "POST",
+          url: "/api/ead-imports?template=t-unit&asCopy=1",
+          headers: {
+            cookie: `${OCULUS_COOKIES.session}=${token}`,
+            [SITE_HEADER]: w.a1,
+            origin: SAME_ORIGIN.origin,
+            [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+            "content-type": "application/octet-stream",
+            [FILE_NAME_HEADER]: encodeURIComponent("example-family.xml"),
+          },
+          payload: FILE,
+        });
+        expect(res.statusCode, error).toBe(status);
+        expect((JSON.parse(res.body) as { error: string }).error).toBe(error);
+      } finally {
+        await scanned.close();
+      }
+    }
   });
 });
