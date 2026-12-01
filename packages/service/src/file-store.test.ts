@@ -542,12 +542,12 @@ describe("the second review's changes", () => {
     expect(readdirSync(join(fresh, o, "trash", gone)).sort()).toEqual([
       "content",
       "marked",
-      "thumbnail-small-v1.jpg",
+      `thumbnail-small-${RENDERING_VERSION}.jpg`,
     ]);
     // While the copy is there, a thumbnail stays; another content's late write doesn't touch it.
     await own.writeThumbnail(o, stays, "small", jpeg);
     await own.writeThumbnail(o, gone, "small", jpeg);
-    expect(names()).toEqual([`${stays}.v1.jpg`]);
+    expect(names()).toEqual([`${stays}.${RENDERING_VERSION}.jpg`]);
     const read = await own.readThumbnail(o, stays, "small");
     expect(read instanceof Uint8Array && Buffer.from(read).equals(jpeg)).toBe(true);
 
@@ -558,7 +558,14 @@ describe("the second review's changes", () => {
     await own.writeThumbnail(o, racing, "small", jpeg);
     const racingStamp = await own.copyStamp(o, racing);
     if (racingStamp === undefined) throw new Error("no stamp");
-    const thumbnail = join(fresh, o, "thumbnails", "small", racing.slice(0, 2), `${racing}.v1.jpg`);
+    const thumbnail = join(
+      fresh,
+      o,
+      "thumbnails",
+      "small",
+      racing.slice(0, 2),
+      `${racing}.${RENDERING_VERSION}.jpg`,
+    );
     let removed = false;
     race.beforeRename = (from) => {
       if (from !== thumbnail) return;
@@ -592,7 +599,14 @@ describe("the second review's changes", () => {
     const fresh = mkdtempSync(join(tmpdir(), "oculus-store-version-"));
     const own = await openFileStore({ dir: fresh });
     const o = newOrganizationId();
-    const hash = "d".repeat(64);
+    // A stored copy: a thumbnail of content that isn't there removes itself (S-079a).
+    const got = await own.receive(
+      o,
+      chunksOf(Buffer.from("an invented file with an old thumbnail")),
+    );
+    if (!got.ok) throw new Error(got.code);
+    expect(await own.place(got.file)).toBe("stored");
+    const hash = got.file.sha256;
     const folder = join(fresh, o, "thumbnails", "small", hash.slice(0, 2));
     mkdirSync(folder, { recursive: true, mode: 0o700 });
     // An older install's thumbnail: a plain JPEG, never served now.
