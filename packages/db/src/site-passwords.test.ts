@@ -248,13 +248,14 @@ describe("setting and removing a site's password", () => {
     });
     const [row] = await db.rows<{ hash: string }>(sql`
       SELECT password_hash AS hash FROM public.site_passwords WHERE site_id = ${siteId}::uuid`);
-    expect(row?.hash).toMatch(/^\$scrypt\$ln=14,r=8,p=5\$/);
+    // Argon2id since U-004 (D-202).
+    expect(row?.hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
     expect(row?.hash).not.toContain(SITE_PASSWORD);
     // Never on the site row, and never in the change log.
     const logged = await db.rows<{ row: string }>(sql`
       SELECT to_jsonb(e)::text AS row FROM public.definition_events e
       UNION ALL SELECT to_jsonb(e)::text FROM public.site_password_events e`);
-    expect(logged.some((r) => r.row.includes("$scrypt$"))).toBe(false);
+    expect(logged.some((r) => r.row.includes("$scrypt$") || r.row.includes("$argon2"))).toBe(false);
     expect(await eventsOf(siteId)).toEqual([{ kind: "password_set", version: 1, actor: admin }]);
   });
 
@@ -828,6 +829,79 @@ describe("unlocking a site", () => {
     );
     expect((await readSiteProtection(db, organizationId, siteId))?.stored).toBe("current");
     expect((await unlockSite(db, token, { siteId, password: OTHER_SITE_PASSWORD })).ok).toBe(true);
+  }, 120_000);
+
+  it("keeps unlocking with a scrypt hash set before U-004, shows it as outdated, and never re-hashes it in place (D-202)", async () => {
+    const { organizationId, siteId } = await place();
+    ok(
+      await setSitePassword(db, await session(admin, organizationId), {
+        organizationId,
+        siteId,
+        password: SITE_PASSWORD,
+      }),
+    );
+    // The hash a site got before U-004: scrypt at ln=14, r=8, p=5, put in
+    // place as the owner, as a version change.
+    const { scrypt } = await import("node:crypto");
+    const salt = Buffer.alloc(16, 9);
+    const key = await new Promise<Buffer>((resolve, reject) => {
+      scrypt(
+        SITE_PASSWORD,
+        salt,
+        32,
+        { N: 2 ** 14, r: 8, p: 5, maxmem: 64 * 1024 * 1024 },
+        (e, k) => {
+          if (e) reject(e);
+          else resolve(k);
+        },
+      );
+    });
+    const b64 = (b: Buffer) => b.toString("base64").replace(/=+$/, "");
+    const legacy = `$scrypt$ln=14,r=8,p=5$${b64(salt)}$${b64(key)}`;
+    await db.execute(sql`
+      UPDATE public.site_passwords
+      SET password_hash = ${legacy}, version = version + 1, set_at = clock_timestamp()
+      WHERE site_id = ${siteId}::uuid`);
+    expect(await readSiteProtection(db, organizationId, siteId)).toEqual({
+      protected: true,
+      version: 2,
+      stored: "outdated",
+    });
+    const person = await member(organizationId, siteId);
+    const token = await session(person, organizationId);
+    expect(await unlockSite(db, token, { siteId, password: OTHER_SITE_PASSWORD })).toEqual({
+      ok: false,
+      code: "wrong_password",
+      message: WRONG_SITE_PASSWORD,
+    });
+    const right = await unlockSite(db, token, { siteId, password: SITE_PASSWORD });
+    if (!right.ok) throw new Error(JSON.stringify(right));
+    expect(await siteUnlocked(db, right.session.sessionId, organizationId, siteId)).toBe(true);
+    // Not re-hashed: the same hash and version, so nobody else's unlock ended.
+    expect(
+      await db.rows<{ hash: string; version: number }>(sql`
+        SELECT password_hash AS hash, version FROM public.site_passwords
+        WHERE site_id = ${siteId}::uuid`),
+    ).toEqual([{ hash: legacy, version: 2 }]);
+    expect((await readSiteProtection(db, organizationId, siteId))?.stored).toBe("outdated");
+    // A system manager setting it again makes it Argon2id and current.
+    ok(
+      await setSitePassword(db, await session(admin, organizationId), {
+        organizationId,
+        siteId,
+        password: SITE_PASSWORD,
+      }),
+    );
+    expect((await readSiteProtection(db, organizationId, siteId))?.stored).toBe("current");
+    // The database still refuses what isn't scrypt or Argon2id.
+    for (const bad of ["$argon2i$v=19$m=19456,t=2,p=1$x$y", "$pbkdf2$x", "plain"]) {
+      await expect(
+        db.execute(sql`
+          UPDATE public.site_passwords
+          SET password_hash = ${bad}, version = version + 1, set_at = clock_timestamp()
+          WHERE site_id = ${siteId}::uuid`),
+      ).rejects.toMatchObject({ code: "23514" });
+    }
   }, 120_000);
 
   it("lets the cleanup forget old site counters by their own rules", async () => {

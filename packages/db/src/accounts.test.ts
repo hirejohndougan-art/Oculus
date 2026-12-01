@@ -335,7 +335,8 @@ describe("invitations", () => {
     });
     const user = await db.rows<{ password_hash: string; system_admin: boolean }>(sql`
       SELECT password_hash, system_admin FROM public.users WHERE id = ${userId}::uuid`);
-    expect(user[0]?.password_hash).toMatch(/^\$scrypt\$ln=14,r=8,p=5\$/);
+    // Argon2id since U-004 (D-202).
+    expect(user[0]?.password_hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
     expect(user[0]?.system_admin).toBe(false);
   });
 
@@ -1945,6 +1946,66 @@ describe("passwords at sign-in", () => {
         WHERE id = ${person.userId}::uuid`);
       await db.execute(sql`ALTER TABLE public.users ADD CONSTRAINT users_password_hash_check
         CHECK (public.password_hash_ok(password_hash))`);
+    }
+  });
+
+  it("moves a person with a scrypt hash from before U-004 to Argon2id at their next right sign-in (D-202)", async () => {
+    await ready();
+    const org = await organization();
+    const person = await member(org);
+    const { scrypt } = await import("node:crypto");
+    const salt = Buffer.alloc(16, 6);
+    const key = await new Promise<Buffer>((resolve, reject) => {
+      scrypt(PASSWORD, salt, 32, { N: 2 ** 14, r: 8, p: 5, maxmem: 64 * 1024 * 1024 }, (e, k) => {
+        if (e) reject(e);
+        else resolve(k);
+      });
+    });
+    const b64 = (b: Buffer) => b.toString("base64").replace(/=+$/, "");
+    const legacy = `$scrypt$ln=14,r=8,p=5$${b64(salt)}$${b64(key)}`;
+    // The database still stores the one scrypt setting every older hash has.
+    await db.execute(
+      sql`UPDATE public.users SET password_hash = ${legacy} WHERE id = ${person.userId}::uuid`,
+    );
+    const stored = async () =>
+      (
+        await db.rows<{ h: string }>(sql`
+          SELECT password_hash AS h FROM public.users WHERE id = ${person.userId}::uuid`)
+      )[0]?.h;
+    // A wrong password changes nothing, at the cost of anyone's failure.
+    const before = passwordWorkCount();
+    expect(
+      await signIn(db, { email: person.email, password: "not the password", source: source() }),
+    ).toEqual(INVALID_CREDENTIALS);
+    expect(passwordWorkCount() - before).toBe(1);
+    expect(await stored()).toBe(legacy);
+    // The right one signs in and leaves an Argon2id hash in its place.
+    expect(
+      await signIn(db, { email: person.email, password: PASSWORD, source: source() }),
+    ).toMatchObject({ ok: true, userId: person.userId });
+    const now = await stored();
+    expect(now).toMatch(
+      /^\$argon2id\$v=19\$m=19456,t=2,p=1\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}$/,
+    );
+    // ... which works next time, and isn't replaced again.
+    expect(
+      await signIn(db, { email: person.email, password: PASSWORD, source: source() }),
+    ).toMatchObject({ ok: true });
+    expect(await stored()).toBe(now);
+    // No way back: the database refuses a downgrade to other scrypt
+    // settings or another Argon2 form, as it refuses any other hash.
+    for (const bad of [
+      legacy.replace("ln=14", "ln=10"),
+      (now ?? "").replace("$argon2id$", "$argon2i$"),
+      (now ?? "").replace("m=19456", "m=8"),
+      (now ?? "").replace("t=2", "t=1"),
+      (now ?? "").slice(0, -1),
+    ]) {
+      await expect(
+        db.execute(
+          sql`UPDATE public.users SET password_hash = ${bad} WHERE id = ${person.userId}::uuid`,
+        ),
+      ).rejects.toMatchObject({ code: "23514" });
     }
   });
 

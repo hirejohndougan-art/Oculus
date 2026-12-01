@@ -1,26 +1,31 @@
 /**
- * Password hashing and the rules for new passwords (T-036, D-052, D-068).
+ * Password hashing and the rules for new passwords (T-036, D-052, D-068,
+ * U-004's D-202).
  *
- * **Hashing.** scrypt from `node:crypto` with N=2^14, r=8, p=5 (16 MiB), a
+ * **Hashing.** Argon2id (D-202) with OWASP's m=19456 KiB, t=2, p=1, a
  * 16-byte random salt and a 32-byte key, stored as one PHC-format string:
- * `$scrypt$ln=14,r=8,p=5$<salt>$<hash>` (standard base64 without padding).
- * Always the async `crypto.scrypt` (the libuv thread pool), never
- * `scryptSync`, and at most `MAX_CONCURRENT_HASHES` run at once, with at
- * most `MAX_QUEUED_HASHES` waiting; beyond that `PasswordWorkBusyError` is
- * thrown, so a burst of sign-ins can't starve the server or grow memory
- * without bound. Hashes are compared with `timingSafeEqual`.
+ * `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>` (standard base64 without
+ * padding). It runs in worker threads (argon2-pool.ts), never on the event
+ * loop. Hashes made before U-004 are scrypt (`$scrypt$ln=14,r=8,p=5$…`,
+ * D-052): they are still checked, with the async `crypto.scrypt`, and a
+ * right password for one `needsRehash`, so sign-in stores an Argon2id hash
+ * in its place. At most `MAX_CONCURRENT_HASHES` password jobs run at once,
+ * with at most `MAX_QUEUED_HASHES` waiting; beyond that
+ * `PasswordWorkBusyError` is thrown before any work starts, so a burst of
+ * sign-ins can't starve the server or grow memory without bound. Hashes
+ * are compared with `timingSafeEqual`.
  *
- * Every failed `verifyPassword` costs at least one scrypt run at today's
- * settings, whatever it is given: a stored hash it can't read, or a
- * password longer than `MAX_PASSWORD_BYTES` or not well-formed, is checked
- * against `dummyPasswordHash()` and then refused, and a wrong password for
- * a hash with cheaper settings is padded with a dummy run. Sign-in uses the
- * same dummy hash for an unknown user, so a wrong user name costs the same
- * as a wrong password (ASVS 5.0 6.3.8).
- *
- * A stored hash whose settings differ from today's (`SCRYPT_SETTINGS`)
- * `needsRehash`: sign-in stores a new hash after a correct password. When
- * Argon2id arrives (U-004) the same field moves each person over.
+ * **Every failed `verifyPassword` costs the same**, whatever it is given:
+ * one Argon2id run at today's settings, plus, while any scrypt setting is
+ * still accepted (`ALLOWED_SCRYPT_SETTINGS`), one scrypt run at the
+ * costliest accepted one. A stored hash it can't read, or a password
+ * longer than `MAX_PASSWORD_BYTES` or not well-formed, runs both against
+ * random inputs and is refused; a wrong password for an Argon2id hash is
+ * padded with a scrypt run, and one for a scrypt hash with an Argon2id
+ * run. So an unknown user, a person with a new hash and a person whose
+ * hash is still scrypt all fail in the same time (ASVS 5.0 6.3.8), and the
+ * padding runs inside the same slot as the check, so a full queue can
+ * never answer "busy" only after a wrong password.
  *
  * **New passwords** (ASVS 5.0 6.2): at least `MIN_PASSWORD_LENGTH`
  * characters (15 recommended on the form), at most `MAX_PASSWORD_BYTES`
@@ -34,6 +39,7 @@
  * letters taken out, fewer than `MIN_PASSWORD_LENGTH` characters remain.
  */
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
+import { MAX_ARGON2_WORKERS, runArgon2id } from "./argon2-pool.js";
 import { COMMON_PASSWORDS_TEXT } from "./common-passwords.js";
 import { issue, type Issue, type Validated } from "./issues.js";
 
@@ -44,14 +50,16 @@ export const RECOMMENDED_PASSWORD_LENGTH = 15;
 /** Most bytes of UTF-8 in a password: keeps requests and hashing bounded (D-052). */
 export const MAX_PASSWORD_BYTES = 1024;
 
-/** Today's scrypt settings (D-052): N = 2^ln. */
+/** Today's Argon2id settings (D-202, OWASP): m in KiB, t passes, p lanes. */
+export const ARGON2ID_SETTINGS = Object.freeze({ m: 19456, t: 2, p: 1 });
+/** The scrypt settings every hash made before U-004 has (D-052): N = 2^ln. */
 export const SCRYPT_SETTINGS = Object.freeze({ ln: 14, r: 8, p: 5 });
 const SALT_BYTES = 16;
 const KEY_BYTES = 32;
 
-/** scrypt computations allowed at once in this process. */
-export const MAX_CONCURRENT_HASHES = 4;
-/** scrypt computations allowed to wait for a slot; more are refused. */
+/** Password jobs (a hash, or a whole check) allowed at once in this process. */
+export const MAX_CONCURRENT_HASHES = MAX_ARGON2_WORKERS;
+/** Password jobs allowed to wait for a slot; more are refused. */
 export const MAX_QUEUED_HASHES = 64;
 
 /** Thrown when too many password checks are already running or waiting. */
@@ -63,21 +71,7 @@ export class PasswordWorkBusyError extends Error {
 }
 
 // ---------------------------------------------------------------------------
-// The PHC string
-
-/** A parsed stored hash. Only settings within these bounds are ever run. */
-interface ScryptHash {
-  readonly ln: number;
-  readonly r: number;
-  readonly p: number;
-  readonly salt: Buffer;
-  readonly hash: Buffer;
-}
-
-// Standard base64 without padding, as the PHC string format uses: 16 bytes
-// are 22 characters, 32 bytes are 43.
-const PHC_SCRYPT =
-  /^\$scrypt\$ln=([1-9][0-9]?),r=([1-9][0-9]?),p=([1-9][0-9]?)\$([A-Za-z0-9+/]{22})\$([A-Za-z0-9+/]{43})$/;
+// The PHC strings
 
 /** One set of scrypt settings. */
 export interface ScryptSettings {
@@ -86,70 +80,125 @@ export interface ScryptSettings {
   readonly p: number;
 }
 
+/** One set of Argon2id settings. */
+export interface Argon2idSettings {
+  readonly m: number;
+  readonly t: number;
+  readonly p: number;
+}
+
+/** A parsed stored hash. Only settings in the allowed sets are ever run. */
+type StoredHash =
+  | ({ readonly kind: "argon2id" } & Argon2idSettings & { salt: Buffer; hash: Buffer })
+  | ({ readonly kind: "scrypt" } & ScryptSettings & { salt: Buffer; hash: Buffer });
+
+// Standard base64 without padding, as the PHC string format uses: 16 bytes
+// are 22 characters, 32 bytes are 43. Only version 19 (0x13) of Argon2.
+const PHC_SCRYPT =
+  /^\$scrypt\$ln=([1-9][0-9]?),r=([1-9][0-9]?),p=([1-9][0-9]?)\$([A-Za-z0-9+/]{22})\$([A-Za-z0-9+/]{43})$/;
+const PHC_ARGON2ID =
+  /^\$argon2id\$v=19\$m=([1-9][0-9]{0,6}),t=([1-9][0-9]?),p=([1-9][0-9]?)\$([A-Za-z0-9+/]{22})\$([A-Za-z0-9+/]{43})$/;
+
 /**
- * The only settings a stored hash may have (D-068): today's and, after a
- * change of `SCRYPT_SETTINGS`, the previous ones until a planned forced
- * re-hash or reset. A hash with any other settings (damaged, planted or
- * just odd) is never run: it is checked like an unknown user's, against
- * the dummy hash. So no stored row can make a check throw, cost seconds or
- * take a time of its own. The database's CHECK (`password_hash_ok`, 0009)
- * allows the same set.
+ * The only Argon2id settings a stored hash may have: today's (and, after a
+ * change of `ARGON2ID_SETTINGS`, the previous ones until a planned re-hash,
+ * as D-068's rule for a settings change says). The database's CHECK
+ * (`password_hash_ok`, 0252) allows the same set.
+ */
+export const ALLOWED_ARGON2ID_SETTINGS: readonly Argon2idSettings[] = Object.freeze([
+  ARGON2ID_SETTINGS,
+]);
+
+/**
+ * The scrypt settings still accepted (D-068, D-202): the one setting every
+ * hash made before U-004 has, kept until John chooses when people who
+ * haven't signed in since must reset their password (S-139). A hash with
+ * any other settings (damaged, planted or just odd) is never run: it is
+ * checked like an unknown user's. The database's CHECK allows the same set.
  */
 export const ALLOWED_SCRYPT_SETTINGS: readonly ScryptSettings[] = Object.freeze([SCRYPT_SETTINGS]);
 
-function sameSettings(a: ScryptSettings, b: ScryptSettings): boolean {
+function sameScrypt(a: ScryptSettings, b: ScryptSettings): boolean {
   return a.ln === b.ln && a.r === b.r && a.p === b.p;
 }
 
-function parseScryptHash(
+function sameArgon2(a: Argon2idSettings, b: Argon2idSettings): boolean {
+  return a.m === b.m && a.t === b.t && a.p === b.p;
+}
+
+function parseStoredHash(
   stored: unknown,
-  allowed: readonly ScryptSettings[] = ALLOWED_SCRYPT_SETTINGS,
-): ScryptHash | undefined {
+  allowedScrypt: readonly ScryptSettings[] = ALLOWED_SCRYPT_SETTINGS,
+): StoredHash | undefined {
   if (typeof stored !== "string") return undefined;
+  const argon = PHC_ARGON2ID.exec(stored);
+  if (argon !== null) {
+    const settings = { m: Number(argon[1]), t: Number(argon[2]), p: Number(argon[3]) };
+    if (!ALLOWED_ARGON2ID_SETTINGS.some((a) => sameArgon2(a, settings))) return undefined;
+    const salt = Buffer.from(argon[4] ?? "", "base64");
+    const hash = Buffer.from(argon[5] ?? "", "base64");
+    if (salt.length !== SALT_BYTES || hash.length !== KEY_BYTES) return undefined;
+    return { kind: "argon2id", ...settings, salt, hash };
+  }
   const match = PHC_SCRYPT.exec(stored);
   if (match === null) return undefined;
   const settings = { ln: Number(match[1]), r: Number(match[2]), p: Number(match[3]) };
-  if (!allowed.some((a) => sameSettings(a, settings))) return undefined;
+  if (!allowedScrypt.some((a) => sameScrypt(a, settings))) return undefined;
   const salt = Buffer.from(match[4] ?? "", "base64");
   const hash = Buffer.from(match[5] ?? "", "base64");
   if (salt.length !== SALT_BYTES || hash.length !== KEY_BYTES) return undefined;
-  return { ...settings, salt, hash };
+  return { kind: "scrypt", ...settings, salt, hash };
 }
 
-function formatScryptHash(h: ScryptHash): string {
-  const b64 = (b: Buffer): string => b.toString("base64").replace(/=+$/, "");
-  return `$scrypt$ln=${String(h.ln)},r=${String(h.r)},p=${String(h.p)}$${b64(h.salt)}$${b64(h.hash)}`;
+const b64 = (b: Buffer): string => b.toString("base64").replace(/=+$/, "");
+
+function formatArgon2idHash(s: Argon2idSettings, salt: Buffer, hash: Buffer): string {
+  return `$argon2id$v=19$m=${String(s.m)},t=${String(s.t)},p=${String(s.p)}$${b64(salt)}$${b64(hash)}`;
 }
 
 /** True if `stored` is a password hash this module can check. */
 export function isPasswordHash(stored: unknown): stored is string {
-  return parseScryptHash(stored) !== undefined;
+  return parseStoredHash(stored) !== undefined;
 }
 
-/** True if `stored` was made with other settings than today's (or can't be read). */
+/**
+ * True if `stored` isn't an Argon2id hash with today's settings: a scrypt
+ * hash, older Argon2id settings, or a hash that can't be read.
+ */
 export function passwordHashNeedsRehash(
   stored: unknown,
-  allowed: readonly ScryptSettings[] = ALLOWED_SCRYPT_SETTINGS,
+  allowedScrypt: readonly ScryptSettings[] = ALLOWED_SCRYPT_SETTINGS,
 ): boolean {
-  const h = parseScryptHash(stored, allowed);
-  return h === undefined || !sameSettings(h, SCRYPT_SETTINGS);
+  const h = parseStoredHash(stored, allowedScrypt);
+  return h?.kind !== "argon2id" || !sameArgon2(h, ARGON2ID_SETTINGS);
 }
 
 // ---------------------------------------------------------------------------
-// Running scrypt, a few at a time
+// Running the work, a few jobs at a time
 
 let running = 0;
 const waiting: (() => void)[] = [];
-let started = 0;
+let startedArgon2 = 0;
+let startedScrypt = 0;
 
 /**
- * How many scrypt computations this process has started. For tests and
- * metrics only: sign-in tests use it to show an unknown user costs a hash.
+ * How many Argon2id computations at today's settings this process has
+ * started (padding included). For tests and metrics only: sign-in tests
+ * use it to show that every check, an unknown user's included, costs one.
  */
 export function passwordWorkCount(): number {
-  return started;
+  return startedArgon2;
 }
 
+/** How many scrypt computations this process has started (tests and metrics only). */
+export function scryptWorkCount(): number {
+  return startedScrypt;
+}
+
+/**
+ * Runs `work` in one of MAX_CONCURRENT_HASHES slots. Refuses (throws
+ * `PasswordWorkBusyError`) only here, before the work starts.
+ */
 async function withSlot<T>(work: () => Promise<T>): Promise<T> {
   if (running >= MAX_CONCURRENT_HASHES) {
     if (waiting.length >= MAX_QUEUED_HASHES) throw new PasswordWorkBusyError();
@@ -169,25 +218,21 @@ async function withSlot<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-function runScrypt(
-  password: Buffer,
-  salt: Buffer,
-  ln: number,
-  r: number,
-  p: number,
-): Promise<Buffer> {
-  return withSlot(
-    () =>
-      new Promise<Buffer>((resolve, reject) => {
-        const N = 2 ** ln;
-        const options: ScryptOptions = { N, r, p, maxmem: 128 * N * r * 2 };
-        started += 1;
-        scrypt(password, salt, KEY_BYTES, options, (error, key) => {
-          if (error) reject(error);
-          else resolve(key);
-        });
-      }),
-  );
+function runScrypt(password: Buffer, salt: Buffer, s: ScryptSettings): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    const N = 2 ** s.ln;
+    const options: ScryptOptions = { N, r: s.r, p: s.p, maxmem: 128 * N * s.r * 2 };
+    startedScrypt += 1;
+    scrypt(password, salt, KEY_BYTES, options, (error, key) => {
+      if (error) reject(error);
+      else resolve(key);
+    });
+  });
+}
+
+function runArgon2(password: Buffer, salt: Buffer, s: Argon2idSettings): Promise<Buffer> {
+  if (sameArgon2(s, ARGON2ID_SETTINGS)) startedArgon2 += 1;
+  return runArgon2id({ password, salt, m: s.m, t: s.t, p: s.p, length: KEY_BYTES });
 }
 
 function utf8Bytes(password: string): Buffer {
@@ -210,29 +255,28 @@ export function passwordText(password: unknown): string | undefined {
 }
 
 /**
- * Hashes a new password with today's settings. The password must be a string
- * of at most `MAX_PASSWORD_BYTES` bytes (check it with `checkNewPassword`
- * first); anything else throws.
+ * Hashes a new password with Argon2id at today's settings. The password
+ * must be a non-empty string of at most `MAX_PASSWORD_BYTES` bytes (check it with
+ * `checkNewPassword` first); anything else throws.
  */
 export async function hashPassword(password: string): Promise<string> {
   const text = passwordText(password);
   if (text === undefined) throw new TypeError("A password is well-formed text.");
   const bytes = utf8Bytes(text);
-  if (bytes.length > MAX_PASSWORD_BYTES) {
-    throw new RangeError(`A password is at most ${String(MAX_PASSWORD_BYTES)} bytes.`);
+  if (bytes.length > MAX_PASSWORD_BYTES || bytes.length === 0) {
+    throw new RangeError(`A password is 1 to ${String(MAX_PASSWORD_BYTES)} bytes.`);
   }
-  const { ln, r, p } = SCRYPT_SETTINGS;
   const salt = randomBytes(SALT_BYTES);
-  const hash = await runScrypt(bytes, salt, ln, r, p);
-  return formatScryptHash({ ln, r, p, salt, hash });
+  const hash = await withSlot(() => runArgon2(bytes, salt, ARGON2ID_SETTINGS));
+  return formatArgon2idHash(ARGON2ID_SETTINGS, salt, hash);
 }
 
 let dummy: Promise<string> | undefined;
 
 /**
  * A hash of a random password nobody knows, made once per process with
- * today's settings. Checking a password against it costs what checking a
- * real one costs, and never succeeds.
+ * today's settings. Sign-in awaits it first, so the password workers are
+ * started before anything differs between a known and an unknown address.
  */
 export function dummyPasswordHash(): Promise<string> {
   dummy ??= hashPassword(randomBytes(32).toString("base64")).catch((error: unknown) => {
@@ -242,16 +286,19 @@ export function dummyPasswordHash(): Promise<string> {
   return dummy;
 }
 
-function scryptWork(h: { readonly ln: number; readonly r: number; readonly p: number }): number {
+function scryptWork(h: ScryptSettings): number {
   return 2 ** h.ln * h.r * h.p;
 }
 
-/** One scrypt run at today's settings that can never match anything. */
-async function runDummy(): Promise<void> {
-  const fake = parseScryptHash(await dummyPasswordHash());
-  if (fake === undefined) throw new Error("The dummy password hash can't be read.");
-  // Hash something of a fixed size, so a long password costs no more.
-  await runScrypt(randomBytes(32), fake.salt, fake.ln, fake.r, fake.p);
+function argon2Work(h: Argon2idSettings): number {
+  return h.m * h.t;
+}
+
+/** The costliest accepted scrypt setting, or none once scrypt is dropped. */
+function costliestScrypt(allowed: readonly ScryptSettings[]): ScryptSettings | undefined {
+  let top: ScryptSettings | undefined;
+  for (const s of allowed) if (top === undefined || scryptWork(s) > scryptWork(top)) top = s;
+  return top;
 }
 
 /** What `verifyPassword` found. */
@@ -266,11 +313,9 @@ const REFUSED: PasswordCheck = Object.freeze({ ok: false, needsRehash: false });
 
 /**
  * Checks `password` against `stored` (a PHC string, or `undefined` for a
- * user that doesn't exist). A failure always costs one scrypt run at
- * today's settings: against the dummy hash when there is no usable stored
- * hash (none, unreadable, or settings outside `ALLOWED_SCRYPT_SETTINGS`)
- * or the password is too long or not well-formed text, which then never
- * matches; padded with a dummy run after a cheaper allowed setting.
+ * user that doesn't exist). Every failure costs the same (see the top of
+ * this file): one Argon2id run at today's settings and, while scrypt is
+ * accepted, one scrypt run at the costliest accepted setting.
  */
 export function verifyPassword(
   password: unknown,
@@ -280,28 +325,55 @@ export function verifyPassword(
 }
 
 /**
- * `verifyPassword` with another allowed set: for tests of a settings change
- * (core's own tests use it; not exported from the package).
+ * `verifyPassword` with another accepted scrypt set: for tests of a
+ * settings change and of dropping scrypt (core's own tests use it; not
+ * exported from the package).
  */
-export async function verifyPasswordAllowing(
+export function verifyPasswordAllowing(
   password: unknown,
   stored: string | undefined,
-  allowed: readonly ScryptSettings[],
+  allowedScrypt: readonly ScryptSettings[],
 ): Promise<PasswordCheck> {
-  const parsed = parseScryptHash(stored, allowed);
+  const parsed = parseStoredHash(stored, allowedScrypt);
   const text = passwordText(password);
-  if (parsed === undefined || text === undefined || utf8Bytes(text).length > MAX_PASSWORD_BYTES) {
-    await runDummy();
+  // An empty password can't be anyone's (MIN_PASSWORD_LENGTH), and the
+  // Argon2id library refuses one: it is checked like an unknown user's.
+  const usable =
+    parsed !== undefined &&
+    text !== undefined &&
+    text !== "" &&
+    utf8Bytes(text).length <= MAX_PASSWORD_BYTES;
+  const padScrypt = costliestScrypt(allowedScrypt);
+  // One slot for the check and its padding together: refused before any
+  // work or not at all.
+  return withSlot(async (): Promise<PasswordCheck> => {
+    let ranArgon2 = false;
+    let ranScrypt = false;
+    if (usable) {
+      const bytes = utf8Bytes(text);
+      const key =
+        parsed.kind === "argon2id"
+          ? await runArgon2(bytes, parsed.salt, parsed)
+          : await runScrypt(bytes, parsed.salt, parsed);
+      if (timingSafeEqual(key, parsed.hash)) {
+        return { ok: true, needsRehash: passwordHashNeedsRehash(stored, allowedScrypt) };
+      }
+      // An older setting that is cheaper than the one padded to counts as
+      // not run: the failure is padded to the full cost.
+      if (parsed.kind === "argon2id") {
+        ranArgon2 = argon2Work(parsed) >= argon2Work(ARGON2ID_SETTINGS);
+      } else {
+        ranScrypt = padScrypt !== undefined && scryptWork(parsed) >= scryptWork(padScrypt);
+      }
+    }
+    // Random inputs of a fixed size, so a long password costs no more and
+    // nothing here can match.
+    if (!ranArgon2) await runArgon2(randomBytes(32), randomBytes(SALT_BYTES), ARGON2ID_SETTINGS);
+    if (!ranScrypt && padScrypt !== undefined) {
+      await runScrypt(randomBytes(32), randomBytes(SALT_BYTES), padScrypt);
+    }
     return REFUSED;
-  }
-  const key = await runScrypt(utf8Bytes(text), parsed.salt, parsed.ln, parsed.r, parsed.p);
-  if (!timingSafeEqual(key, parsed.hash)) {
-    // An older allowed setting that is cheaper than today's would fail
-    // faster than a current one: pad the failure to today's cost.
-    if (scryptWork(parsed) < scryptWork(SCRYPT_SETTINGS)) await runDummy();
-    return REFUSED;
-  }
-  return { ok: true, needsRehash: passwordHashNeedsRehash(stored, allowed) };
+  });
 }
 
 // ---------------------------------------------------------------------------

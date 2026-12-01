@@ -24,7 +24,11 @@ import {
 } from "../../db/src/second-factor.fixtures.js";
 import { loadSecretKeyring } from "../../db/src/secret-key.js";
 import { sql } from "../../db/src/sql.js";
-import { freshDatabase, type TestDatabase } from "../../db/src/test-database.fixtures.js";
+import {
+  freshDatabase,
+  setUpFirstInstallAsBefore,
+  type TestDatabase,
+} from "../../db/src/test-database.fixtures.js";
 import { defaultMigrationsDir } from "../../db/src/migrate.js";
 import { instanceProof, takeLock } from "./desktop.js";
 import { CONFIRMATION, runTwoStepReset } from "./desktop-two-step-reset-cli.js";
@@ -328,7 +332,8 @@ describe("npm run desktop:two-step-reset", () => {
         if (name < "0117_") copyFileSync(join(defaultMigrationsDir(), name), join(dir, name));
       }
       await migrate({ connectionString: old.url, dir });
-      const set = await setUpFirstInstall(oldDb, {
+      // The hash that release made (U-004: before 0252, scrypt only).
+      const set = await setUpFirstInstallAsBefore(oldDb, {
         email: "keyloss.old@example.org",
         displayName: "Invented Old Root",
         password: "Invented lost key lantern 2026",

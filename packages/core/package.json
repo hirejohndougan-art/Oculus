@@ -18,6 +18,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "hash-wasm": "4.13.0",
     "saxes": "6.0.0"
   }
 }

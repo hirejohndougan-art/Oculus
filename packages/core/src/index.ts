@@ -598,9 +598,12 @@ export {
   isPasswordHash,
   passwordHashNeedsRehash,
   passwordWorkCount,
+  scryptWorkCount,
   checkNewPassword,
   passwordText,
   ALLOWED_SCRYPT_SETTINGS,
+  ALLOWED_ARGON2ID_SETTINGS,
+  ARGON2ID_SETTINGS,
   isCommonPassword,
   passwordContextWords,
   PasswordWorkBusyError,
@@ -612,7 +615,12 @@ export {
   MAX_QUEUED_HASHES,
   DEFAULT_CONTEXT_WORDS,
 } from "./passwords.js";
-export type { PasswordCheck, PasswordContext, ScryptSettings } from "./passwords.js";
+export type {
+  Argon2idSettings,
+  PasswordCheck,
+  PasswordContext,
+  ScryptSettings,
+} from "./passwords.js";
 export {
   throttleAttempt,
   throttleDelaySeconds,

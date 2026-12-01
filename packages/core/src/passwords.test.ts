@@ -1,9 +1,16 @@
-// Password hashing and new-password rules (passwords.ts, D-052, D-068). All
-// passwords here are invented.
+// Password hashing and new-password rules (passwords.ts, D-052, D-068,
+// D-202). All passwords here are invented.
+//
+// U-004 changed what a new hash is (Argon2id, not scrypt), so the tests
+// that pinned a new hash's scrypt form now pin its Argon2id form, and
+// scrypt hashes are made here the way every hash before U-004 was made.
 import { scrypt } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { argon2WorkersAlive, endIdleArgon2Workers, runArgon2id } from "./argon2-pool.js";
 import {
+  ALLOWED_ARGON2ID_SETTINGS,
   ALLOWED_SCRYPT_SETTINGS,
+  ARGON2ID_SETTINGS,
   MAX_CONCURRENT_HASHES,
   MAX_PASSWORD_BYTES,
   MAX_QUEUED_HASHES,
@@ -19,33 +26,103 @@ import {
   passwordHashNeedsRehash,
   passwordText,
   passwordWorkCount,
+  scryptWorkCount,
   verifyPassword,
   verifyPasswordAllowing,
 } from "./passwords.js";
 import { COMMON_PASSWORDS_TEXT } from "./common-passwords.js";
 
-const PHC = /^\$scrypt\$ln=14,r=8,p=5\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}$/;
+const PHC = /^\$argon2id\$v=19\$m=19456,t=2,p=1\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}$/;
 
 function codes(result: ReturnType<typeof checkNewPassword>): string[] {
   return result.ok ? [] : result.issues.map((i) => i.code);
 }
 
-/** A PHC string made directly with node's scrypt and other settings. */
-function oldStyleHash(password: string, ln: number, r: number, p: number): Promise<string> {
-  const salt = Buffer.alloc(16, 7);
+const b64 = (b: Buffer) => b.toString("base64").replace(/=+$/, "");
+
+/** A scrypt PHC string made directly with node's scrypt (as before U-004). */
+function scryptHash(password: string, ln = 14, r = 8, p = 5, fill = 7): Promise<string> {
+  const salt = Buffer.alloc(16, fill);
   return new Promise((resolve, reject) => {
     scrypt(password, salt, 32, { N: 2 ** ln, r, p, maxmem: 256 * 2 ** ln * r }, (error, key) => {
       if (error) reject(error);
-      else {
-        const b64 = (b: Buffer) => b.toString("base64").replace(/=+$/, "");
+      else
         resolve(`$scrypt$ln=${String(ln)},r=${String(r)},p=${String(p)}$${b64(salt)}$${b64(key)}`);
-      }
     });
   });
 }
 
+/** Work started by one call: Argon2id runs at today's settings, and scrypt runs. */
+async function workOf(call: () => Promise<unknown>): Promise<{ argon2: number; scrypt: number }> {
+  const a = passwordWorkCount();
+  const s = scryptWorkCount();
+  await call();
+  return { argon2: passwordWorkCount() - a, scrypt: scryptWorkCount() - s };
+}
+
+describe("Argon2id itself", () => {
+  it("gives the reference implementation's answer (argon2 test.c, Argon2id v19)", async () => {
+    // From the Argon2 reference implementation's tests (P-H-C/phc-winner-argon2,
+    // src/test.c): "password", "somesalt", t=2, m=2^16, p=1, 32 bytes.
+    const key = await runArgon2id({
+      password: Buffer.from("password"),
+      salt: Buffer.from("somesalt"),
+      m: 65536,
+      t: 2,
+      p: 1,
+      length: 32,
+    });
+    expect(key.toString("hex")).toBe(
+      "09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7",
+    );
+  });
+
+  it("fails only the job that failed, and keeps working after it", async () => {
+    // The library refuses a salt under 8 bytes: that job fails, nothing else.
+    await expect(
+      runArgon2id({
+        password: Buffer.from("x"),
+        salt: Buffer.from("short"),
+        m: 19456,
+        t: 2,
+        p: 1,
+        length: 32,
+      }),
+    ).rejects.toThrow(/Argon2id failed/);
+    await expect(hashPassword("still working afterwards")).resolves.toMatch(PHC);
+    expect(argon2WorkersAlive()).toBeLessThanOrEqual(MAX_CONCURRENT_HASHES);
+  });
+
+  it("starts new threads at once after idle ones end, even while they are still shutting down", async () => {
+    await Promise.all(Array.from({ length: MAX_CONCURRENT_HASHES }, () => hashPassword("warm up")));
+    endIdleArgon2Workers();
+    expect(argon2WorkersAlive()).toBe(0);
+    // The ended threads' exits haven't been seen yet: a full set of new
+    // jobs must still find room.
+    const hashes = await Promise.all(
+      Array.from({ length: MAX_CONCURRENT_HASHES }, () => hashPassword("right after")),
+    );
+    for (const h of hashes) expect(h).toMatch(PHC);
+  });
+
+  it("runs off the event loop: timers keep firing while hashes run", async () => {
+    await dummyPasswordHash();
+    let ticks = 0;
+    const timer = setInterval(() => {
+      ticks += 1;
+    }, 2);
+    try {
+      await Promise.all(Array.from({ length: 4 }, () => hashPassword("off the main thread")));
+    } finally {
+      clearInterval(timer);
+    }
+    expect(ticks).toBeGreaterThan(3);
+    expect(argon2WorkersAlive()).toBeLessThanOrEqual(MAX_CONCURRENT_HASHES);
+  });
+});
+
 describe("hashPassword and verifyPassword", () => {
-  it("stores a PHC string with today's settings and a fresh salt", async () => {
+  it("stores an Argon2id PHC string with OWASP's settings and a fresh salt", async () => {
     const a = await hashPassword("a long invented passphrase");
     const b = await hashPassword("a long invented passphrase");
     expect(a).toMatch(PHC);
@@ -53,7 +130,8 @@ describe("hashPassword and verifyPassword", () => {
     expect(a).not.toBe(b);
     expect(isPasswordHash(a)).toBe(true);
     expect(passwordHashNeedsRehash(a)).toBe(false);
-    expect(SCRYPT_SETTINGS).toEqual({ ln: 14, r: 8, p: 5 });
+    expect(ARGON2ID_SETTINGS).toEqual({ m: 19456, t: 2, p: 1 });
+    expect(ALLOWED_ARGON2ID_SETTINGS).toEqual([{ m: 19456, t: 2, p: 1 }]);
   });
 
   it("accepts the right password and refuses others, compared exactly as typed", async () => {
@@ -73,9 +151,73 @@ describe("hashPassword and verifyPassword", () => {
     }
   });
 
+  it("still accepts a scrypt hash made before U-004, and asks for it to be re-hashed", async () => {
+    const old = await scryptHash("Bayou Lantern 1897");
+    expect(isPasswordHash(old)).toBe(true);
+    expect(passwordHashNeedsRehash(old)).toBe(true);
+    expect(await verifyPassword("Bayou Lantern 1897", old)).toEqual({
+      ok: true,
+      needsRehash: true,
+    });
+    expect((await verifyPassword("bayou lantern 1897", old)).ok).toBe(false);
+  });
+
+  it("refuses a downgrade: a scrypt hash is never accepted once scrypt is dropped", async () => {
+    const old = await scryptHash("Bayou Lantern 1897");
+    const work = await workOf(async () => {
+      expect(await verifyPasswordAllowing("Bayou Lantern 1897", old, [])).toEqual({
+        ok: false,
+        needsRehash: false,
+      });
+    });
+    // Checked like an unknown user's: one Argon2id run, and no scrypt at all.
+    expect(work).toEqual({ argon2: 1, scrypt: 0 });
+  });
+
+  it("refuses wrong, truncated, padded and altered hashes, and other Argon2 forms", async () => {
+    await dummyPasswordHash();
+    const good = await hashPassword("the real passphrase here");
+    const [, , , , saltPart = "", keyPart = ""] = good.split("$");
+    const flip = (s: string, at: number) =>
+      s.slice(0, at) + (s[at] === "A" ? "B" : "A") + s.slice(at + 1);
+    const bad = [
+      good.slice(0, -1),
+      good + "A",
+      good + "==",
+      good.replace(keyPart, keyPart.slice(0, 22)),
+      good.replace(keyPart, flip(keyPart, 5)),
+      good.replace(saltPart, flip(saltPart, 3)),
+      good.replace("$argon2id$", "$argon2i$"),
+      good.replace("$argon2id$", "$argon2d$"),
+      good.replace("v=19", "v=16"),
+      good.replace("$v=19", ""),
+      good.replace("m=19456", "m=8"),
+      good.replace("m=19456", "m=4194304"),
+      good.replace("t=2", "t=1"),
+      good.replace("t=2", "t=99"),
+      good.replace("p=1", "p=8"),
+      good.replace("m=19456,t=2,p=1", "t=2,m=19456,p=1"),
+      good.replace("m=19456,t=2,p=1", "m=19456,t=2,p=1,keyid=AAAA"),
+      good.toUpperCase(),
+      `${good}\n`,
+    ];
+    for (const stored of bad) {
+      const work = await workOf(async () => {
+        expect(await verifyPassword("the real passphrase here", stored)).toEqual({
+          ok: false,
+          needsRehash: false,
+        });
+      });
+      // Never run with odd settings: at the cost of an unknown user.
+      expect(work, stored).toEqual({ argon2: 1, scrypt: 1 });
+    }
+    // Only a changed key or salt still parses; both fail.
+    expect(bad.filter((h) => isPasswordHash(h))).toHaveLength(2);
+  });
+
   it("treats composed and decomposed forms as the same password (NFC)", async () => {
-    const composed = "caf\u00e9 au lait at noon";
-    const decomposed = "cafe\u0301 au lait at noon";
+    const composed = "café au lait at noon";
+    const decomposed = "café au lait at noon";
     for (const [made, typed] of [
       [composed, decomposed],
       [decomposed, composed],
@@ -86,7 +228,7 @@ describe("hashPassword and verifyPassword", () => {
     expect(passwordText(decomposed)).toBe(composed);
     // NFC, not NFKC: a full-width letter stays a different password.
     const stored = await hashPassword("plain ascii passphrase");
-    expect((await verifyPassword("plain ascii passphras\uff45", stored)).ok).toBe(false);
+    expect((await verifyPassword("plain ascii passphrasｅ", stored)).ok).toBe(false);
   });
 
   it("refuses text with a lone surrogate", async () => {
@@ -95,30 +237,38 @@ describe("hashPassword and verifyPassword", () => {
     for (const broken of ["half \ud800 pair", "\udc00 low first", "ends high \udbff"]) {
       expect(passwordText(broken)).toBeUndefined();
       await expect(hashPassword(broken)).rejects.toThrow(TypeError);
-      const before = passwordWorkCount();
-      expect((await verifyPassword(broken, stored)).ok).toBe(false);
-      expect(passwordWorkCount() - before).toBe(1);
+      const work = await workOf(async () => {
+        expect((await verifyPassword(broken, stored)).ok).toBe(false);
+      });
+      expect(work).toEqual({ argon2: 1, scrypt: 1 });
     }
     expect(passwordText("an emoji \u{1F600} pair")).toBe("an emoji \u{1F600} pair");
   });
 
-  it("runs one scrypt computation at today's cost for every check, usable or not", async () => {
+  it("costs one Argon2id run at today's settings for every check, and one scrypt run for every failure", async () => {
     await dummyPasswordHash();
     const stored = await hashPassword("one two three four five");
-    const cases: [unknown, string | undefined][] = [
-      ["one two three four five", stored],
-      ["wrong password here", stored],
-      ["anything at all", undefined],
-      ["anything at all", "$scrypt$ln=14,r=8,p=5$short$short"],
-      ["anything at all", "plain text"],
-      ["x".repeat(MAX_PASSWORD_BYTES + 1), stored],
-      [12345678, stored],
-      [undefined, stored],
+    const old = await scryptHash("one two three four five");
+    const cases: [unknown, string | undefined, { argon2: number; scrypt: number }][] = [
+      ["one two three four five", stored, { argon2: 1, scrypt: 0 }],
+      ["wrong password here", stored, { argon2: 1, scrypt: 1 }],
+      ["wrong password here", old, { argon2: 1, scrypt: 1 }],
+      ["anything at all", undefined, { argon2: 1, scrypt: 1 }],
+      ["anything at all", "$scrypt$ln=14,r=8,p=5$short$short", { argon2: 1, scrypt: 1 }],
+      ["anything at all", "$argon2id$v=19$m=19456,t=2,p=1$short$short", { argon2: 1, scrypt: 1 }],
+      ["anything at all", "plain text", { argon2: 1, scrypt: 1 }],
+      ["", stored, { argon2: 1, scrypt: 1 }],
+      ["", old, { argon2: 1, scrypt: 1 }],
+      ["x".repeat(MAX_PASSWORD_BYTES + 1), stored, { argon2: 1, scrypt: 1 }],
+      ["x".repeat(MAX_PASSWORD_BYTES + 1), old, { argon2: 1, scrypt: 1 }],
+      [12345678, stored, { argon2: 1, scrypt: 1 }],
+      [undefined, stored, { argon2: 1, scrypt: 1 }],
+      // A right password for a scrypt hash: scrypt only (sign-in then
+      // pays for the new Argon2id hash).
+      ["one two three four five", old, { argon2: 0, scrypt: 1 }],
     ];
-    for (const [password, hash] of cases) {
-      const before = passwordWorkCount();
-      await verifyPassword(password, hash);
-      expect(passwordWorkCount() - before).toBe(1);
+    for (const [password, hash, expected] of cases) {
+      expect(await workOf(() => verifyPassword(password, hash)), String(hash)).toEqual(expected);
     }
   });
 
@@ -132,41 +282,45 @@ describe("hashPassword and verifyPassword", () => {
     expect((await verifyPassword("", await dummyPasswordHash())).ok).toBe(false);
   });
 
-  // A settings change, simulated: the previous settings (ln=12, r=8, p=1)
-  // allowed beside today's, as ALLOWED_SCRYPT_SETTINGS would hold them until
-  // a planned re-hash (D-068).
+  // A scrypt settings change, simulated: older settings (ln=12, r=8, p=1)
+  // accepted beside the pre-U-004 ones (D-068's rule).
   const WITH_PREVIOUS = [SCRYPT_SETTINGS, { ln: 12, r: 8, p: 1 }] as const;
 
-  it("pads a failed check against an older, cheaper allowed setting to today's cost", async () => {
+  it("pads a failed check against an older, cheaper scrypt setting to the full cost", async () => {
     await dummyPasswordHash();
-    const old = await oldStyleHash("an older stored password", 12, 8, 1);
-    let before = passwordWorkCount();
-    expect((await verifyPasswordAllowing("not the older password", old, WITH_PREVIOUS)).ok).toBe(
-      false,
-    );
-    expect(passwordWorkCount() - before).toBe(2);
-    before = passwordWorkCount();
-    expect(await verifyPasswordAllowing("an older stored password", old, WITH_PREVIOUS)).toEqual({
-      ok: true,
-      needsRehash: true,
-    });
-    expect(passwordWorkCount() - before).toBe(1);
+    const old = await scryptHash("an older stored password", 12, 8, 1);
+    expect(
+      await workOf(async () => {
+        expect(
+          (await verifyPasswordAllowing("not the older password", old, WITH_PREVIOUS)).ok,
+        ).toBe(false);
+      }),
+    ).toEqual({ argon2: 1, scrypt: 2 });
+    expect(
+      await workOf(async () => {
+        expect(
+          await verifyPasswordAllowing("an older stored password", old, WITH_PREVIOUS),
+        ).toEqual({ ok: true, needsRehash: true });
+      }),
+    ).toEqual({ argon2: 0, scrypt: 1 });
     expect(passwordHashNeedsRehash(old, WITH_PREVIOUS)).toBe(true);
   });
 
-  it("refuses every stored setting outside the allowed set, at the cost of an unknown user", async () => {
+  it("refuses every stored scrypt setting outside the accepted set, at the cost of an unknown user", async () => {
     await dummyPasswordHash();
     expect(ALLOWED_SCRYPT_SETTINGS).toEqual([{ ln: 14, r: 8, p: 5 }]);
-    const old = await oldStyleHash("an older stored password", 12, 8, 1);
+    const old = await scryptHash("an older stored password", 12, 8, 1);
     expect(isPasswordHash(old)).toBe(false);
     expect(passwordHashNeedsRehash(old)).toBe(true);
     // Not run at all, even with the right password: like an unknown user.
-    const before = passwordWorkCount();
-    expect(await verifyPassword("an older stored password", old)).toEqual({
-      ok: false,
-      needsRehash: false,
-    });
-    expect(passwordWorkCount() - before).toBe(1);
+    expect(
+      await workOf(async () => {
+        expect(await verifyPassword("an older stored password", old)).toEqual({
+          ok: false,
+          needsRehash: false,
+        });
+      }),
+    ).toEqual({ argon2: 1, scrypt: 1 });
     const salt = "A".repeat(22);
     const key = "A".repeat(43);
     for (const settings of [
@@ -181,19 +335,22 @@ describe("hashPassword and verifyPassword", () => {
     ]) {
       const stored = `$scrypt$${settings}$${salt}$${key}`;
       expect(isPasswordHash(stored)).toBe(false);
-      const n = passwordWorkCount();
-      expect((await verifyPassword("anything", stored)).ok).toBe(false);
-      expect(passwordWorkCount() - n).toBe(1);
+      expect(await workOf(() => verifyPassword("anything", stored))).toEqual({
+        argon2: 1,
+        scrypt: 1,
+      });
     }
     expect(isPasswordHash(`$scrypt$ln=14,r=8,p=5$${salt}$${key}`)).toBe(true);
-    expect(isPasswordHash(`$argon2id$v=19$m=19456,t=2,p=1$${salt}$${key}`)).toBe(false);
+    expect(isPasswordHash(`$argon2id$v=19$m=19456,t=2,p=1$${salt}$${key}`)).toBe(true);
+    expect(isPasswordHash(`$argon2i$v=19$m=19456,t=2,p=1$${salt}$${key}`)).toBe(false);
   });
 
-  it("takes about the same time to fail for every kind of stored hash", async () => {
+  it("takes about the same time to fail for every kind of stored hash, and for no user at all", async () => {
     await dummyPasswordHash();
     const current = await hashPassword("a stored password here");
-    const odd = await oldStyleHash("a stored password here", 11, 8, 1);
-    const previous = await oldStyleHash("a stored password here", 12, 8, 1);
+    const legacy = await scryptHash("a stored password here");
+    const odd = await scryptHash("a stored password here", 11, 8, 1);
+    const previous = await scryptHash("a stored password here", 12, 8, 1);
     // Each sample times the baseline and the other check back to back, so a burst of load
     // from other work on the machine hits both; the median of the per-pair ratios is compared.
     // (Timing them in separate blocks failed on a busy two-core machine: 0.57 and 1.99.)
@@ -211,15 +368,19 @@ describe("hashPassword and verifyPassword", () => {
     };
     for (const other of [
       () => verifyPassword("wrong", undefined),
+      // The one that mattered most for U-004: a person whose hash is still
+      // scrypt, against a new hash and against nobody.
+      () => verifyPassword("wrong", legacy),
       () => verifyPassword("wrong", odd),
       () => verifyPassword("a stored password here", odd),
+      () => verifyPassword("wrong", current.slice(0, -2)),
       () => verifyPasswordAllowing("wrong", previous, WITH_PREVIOUS),
     ]) {
       const ratio = await ratioTo(other);
       expect(ratio).toBeGreaterThan(0.6);
       expect(ratio).toBeLessThan(1.8);
     }
-  }, 60_000);
+  }, 120_000);
 
   it("refuses to hash what isn't a password", async () => {
     await expect(hashPassword("x".repeat(MAX_PASSWORD_BYTES + 1))).rejects.toThrow(RangeError);
@@ -227,6 +388,7 @@ describe("hashPassword and verifyPassword", () => {
     await expect(hashPassword("é".repeat(512))).resolves.toMatch(PHC);
     await expect(hashPassword("é".repeat(513))).rejects.toThrow(RangeError);
     await expect(hashPassword(42 as unknown as string)).rejects.toThrow(TypeError);
+    await expect(hashPassword("")).rejects.toThrow(RangeError);
   });
 
   it("refuses work beyond the queue instead of growing without bound", async () => {
@@ -239,9 +401,28 @@ describe("hashPassword and verifyPassword", () => {
     );
     expect(busy).toHaveLength(5);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(total - 5);
+    expect(argon2WorkersAlive()).toBeLessThanOrEqual(MAX_CONCURRENT_HASHES);
     // Afterwards the slots are free again.
     await expect(hashPassword("after the burst")).resolves.toMatch(PHC);
   }, 60_000);
+
+  it("never answers busy after a wrong password: a full queue refuses before any work", async () => {
+    await dummyPasswordHash();
+    const stored = await hashPassword("the right one for this test");
+    const total = MAX_CONCURRENT_HASHES + MAX_QUEUED_HASHES + 3;
+    const before = passwordWorkCount();
+    const results = await Promise.allSettled(
+      Array.from({ length: total }, () => verifyPassword("a wrong guess here", stored)),
+    );
+    const busy = results.filter(
+      (r) => r.status === "rejected" && r.reason instanceof PasswordWorkBusyError,
+    );
+    expect(busy).toHaveLength(3);
+    // Every check that started finished with its padding: none was cut off.
+    const done = results.filter((r) => r.status === "fulfilled");
+    expect(done).toHaveLength(total - 3);
+    expect(passwordWorkCount() - before).toBe(total - 3);
+  }, 120_000);
 });
 
 describe("checkNewPassword", () => {
