@@ -972,12 +972,12 @@ describe("large baseline JPEGs at 1/4 and 1/2 (T-074b1)", () => {
     }
   });
 
-  it("refuses a progressive file or an unknown scale below 1/8", () => {
+  it("refuses an unknown scale, and decodes a progressive file at 1/4 as at 1/8 (T-074b2)", () => {
     const progressive = blockJpeg(64, 64, levels, { progressive: true });
-    expect(() => decodeJpegDc(progressive, 4)).toThrow("jpeg_scale");
     expect(() => decodeJpegDc(blockJpeg(64, 64, levels), 3)).toThrow("jpeg_scale");
-    // At 1/8 the progressive file decodes as before.
+    expect(() => decodeJpegDc(progressive, 16)).toThrow("jpeg_scale");
     expect(decodeJpegDc(progressive).width).toBe(8);
+    expect(decodeJpegDc(progressive, 4).width).toBe(16);
   });
 
   it("plans the medium box's size, not 1/8, for a large photograph whose 1/8 is smaller than the box", async () => {
@@ -992,9 +992,9 @@ describe("large baseline JPEGs at 1/4 and 1/2 (T-074b1)", () => {
     // The medium thumbnail now fills its box (it was 450² at 1/8).
     const thumb = decodeJpeg(await renderThumbnail("image/jpeg", big, 480));
     expect({ width: thumb.width, height: thumb.height }).toEqual({ width: 480, height: 480 });
-    // The same picture, progressive: still 1/8 (T-074b2).
+    // The same picture, progressive: at 1/4 too (T-074b2).
     const progressive = blockJpeg(3600, 3600, levels, { progressive: true });
-    expect(planDecode("image/jpeg", progressive, THUMBNAIL_LIMITS).scale).toBe(JPEG_DC_SCALE);
+    expect(planDecode("image/jpeg", progressive, THUMBNAIL_LIMITS).scale).toBe(4);
     // A photograph large enough at 1/8 stays at 1/8 (the cheapest).
     const larger = blockJpeg(7000, 5000, levels);
     expect(planDecode("image/jpeg", larger, THUMBNAIL_LIMITS).scale).toBe(JPEG_DC_SCALE);
@@ -1806,6 +1806,25 @@ describe("peak memory of the largest images accepted (review B2, T-072)", () => 
             blockJpeg(8000, 6000, levels, {
               progressive: true,
               successive: 1,
+              sampling: [
+                [2, 2],
+                [1, 1],
+                [1, 1],
+              ],
+            }),
+        ],
+        // Progressive, at 1/4 with its kept terms and history (T-074b2).
+        [
+          "JPEG 3,600² progressive 4:4:4 (at 1/4)",
+          "image/jpeg",
+          () => blockJpeg(3600, 3600, levels, { progressive: true, successive: 1 }),
+        ],
+        [
+          "JPEG 3,800 × 3,600 progressive 4:2:0 (at 1/4)",
+          "image/jpeg",
+          () =>
+            blockJpeg(3800, 3600, levels, {
+              progressive: true,
               sampling: [
                 [2, 2],
                 [1, 1],

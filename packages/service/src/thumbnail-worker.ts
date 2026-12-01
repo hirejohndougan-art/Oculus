@@ -24,8 +24,9 @@
  * - **Large JPEGs are decoded at a scale** (T-074a, T-074b1, `decodeJpegDc`):
  *   one too large for the budget decoded whole is read by our own strict
  *   reader of the rebuilt file, for its DC terms only (a block's average,
- *   1/8 of each side) or, for a baseline file, its lowest terms (1/4 or 1/2,
- *   enough for the medium thumbnail), so camera photographs and scans up to
+ *   1/8 of each side) or its lowest terms (1/4 or 1/2, enough for the
+ *   medium thumbnail; a progressive file's from its AC scans, T-074b2), so
+ *   camera photographs and scans up to
  *   `THUMBNAIL_LIMITS` get thumbnails.
  * - The output is always a baseline JPEG, transparency flattened onto
  *   white, scaled down (never up) to fit a square box. Originals (WebP
@@ -1191,9 +1192,10 @@ function jpegFrameBytes(layout: JpegLayout): number {
  * chroma block's lowest AC terms), at 4 bytes a block: a 50-megapixel
  * photograph needs some 10 MB instead of several GB. Baseline and extended
  * (SOF0, SOF1) scans are read in full, every AC coefficient decoded and
- * dropped; progressive (SOF2) DC scans are read and AC scans skipped
- * unread (a DC scan always comes before a component's AC scans, T.81
- * G.1.1.1.1). The reading is strict: a broken table, a code that isn't in
+ * dropped; progressive (SOF2) DC scans are read and, at 1/8, AC scans
+ * skipped unread (a DC scan always comes before a component's AC scans,
+ * T.81 G.1.1.1.1); at 1/4 and 1/2 the AC scans are read too, each block's
+ * lowest terms kept and a history of which terms are nonzero (T-074b2). The reading is strict: a broken table, a code that isn't in
  * its table, a coefficient past the block's end, a marker inside an
  * interval or data that runs out is refused, never guessed. Colours follow
  * jpeg-js's own conversion, so a thumbnail looks the same either way.
@@ -1226,6 +1228,29 @@ interface DcComponent {
   q0: number;
   /** The whole quantizer table (zig-zag order), taken with `q0`; only for a scaled decode (T-074b1). */
   qt: Int32Array | undefined;
+  /**
+   * A scaled progressive decode's AC terms (T-074b2): the lowest `n` × `n`
+   * terms of each block, `n * n` an entry, in natural order (the DC slot
+   * unused: the DC terms are in `dc`), before dequantization; each term
+   * with the point transform of the scans so far applied. Empty otherwise.
+   */
+  readonly coef: Int32Array;
+  /**
+   * A scaled progressive decode's nonzero history (T-074b2): two words a
+   * block, bit `k` of 0 to 63 set once the AC term of zig-zag index `k` has
+   * been made nonzero, whether it is kept or not: a refinement scan must
+   * know which terms it passes (T.81 G.1.2.3). Empty otherwise.
+   */
+  readonly seen: Uint32Array;
+  /**
+   * The point transform of the last AC scan to cover each zig-zag index,
+   * or -1 before its first (T.81 G.1.1.1.1: a refinement's Ah is that Al),
+   * so every term is coded at most once at each bit and the scans a file
+   * may hold are bounded (T-074b2).
+   */
+  readonly acAl: Int8Array;
+  /** How many blocks have each AC term (by zig-zag index) nonzero so far; a refinement with none in its band has nothing to read (T-074b2). */
+  readonly acCount: Int32Array;
   /**
    * A scaled decode's samples (T-074b1): `n` × `n` a block, `paddedW × n`
    * a line, level-shifted and clamped; empty at 1/8.
@@ -1277,8 +1302,11 @@ function dcHuffman(counts: Uint8Array, values: Uint8Array): DcHuffman {
 export function decodeJpegDc(
   b: Uint8Array,
   scale: number = JPEG_DC_SCALE,
+  workLimit: number = JPEG_AC_WORK_LIMIT,
 ): { width: number; height: number; data: Uint8Array } {
   if (!JPEG_SCALES.includes(scale)) dcRefuse("jpeg_scale");
+  // What the progressive AC scans have cost so far (T-074b2).
+  const work = { used: 0, limit: workLimit };
   // Samples a block of each side: 1 at 1/8, 2 at 1/4, 4 at 1/2 (T-074b1).
   const n = 8 / scale;
   const quant: (number | undefined)[] = [];
@@ -1338,8 +1366,6 @@ export function decodeJpegDc(
       if (length >= 14) adobe = b[data + 11] ?? 0;
     } else if (JPEG_FRAMES.has(marker)) {
       progressive = marker === 0xc2;
-      // A progressive file's AC terms come in scans of their own: at 1/8 only (T-074b2).
-      if (progressive && n > 1) dcRefuse("jpeg_scale");
       height = u16be(b, data + 1);
       width = u16be(b, data + 3);
       const count = b[data + 5] ?? 0;
@@ -1369,6 +1395,10 @@ export function decodeJpegDc(
         samples: new Uint8Array(n > 1 ? mcusX * c.h * n * mcusY * c.v * n : 0),
         q0: -1,
         qt: undefined,
+        coef: new Int32Array(progressive && n > 1 ? mcusX * c.h * mcusY * c.v * n * n : 0),
+        seen: new Uint32Array(progressive && n > 1 ? mcusX * c.h * mcusY * c.v * 2 : 0),
+        acAl: new Int8Array(64).fill(-1),
+        acCount: new Int32Array(64),
         pred: 0,
         dcAl: -1,
       }));
@@ -1410,11 +1440,30 @@ export function decodeJpegDc(
               ? "dc_first"
               : "dc_refine"
             : dcRefuse("jpeg_scan")
-          : "skip"
+          : n > 1
+            ? ah === 0
+              ? "ac_first"
+              : "ac_refine"
+            : "skip"
         : ss === 0 && se === 63 && ah === 0 && al === 0
           ? "sequential"
           : dcRefuse("jpeg_scan");
-      if (mode !== "skip") {
+      if (mode === "ac_first" || mode === "ac_refine") {
+        // A progressive AC scan (T-074b2) holds one component and a band of
+        // the AC terms, at most once at each bit (T.81 G.1.1.1.1).
+        const only = scan[0];
+        if (scan.length !== 1 || only === undefined) dcRefuse("jpeg_scan");
+        if (se < ss || se > 63 || al > 13 || (ah !== 0 && ah !== al + 1)) dcRefuse("jpeg_scan");
+        const c = only.c;
+        // The DC terms (and so the quantizer) come first.
+        if (c.dcAl < 0 || c.qt === undefined) dcRefuse("jpeg_scan");
+        for (let k = ss; k <= se; k++) {
+          if (c.acAl[k] !== (mode === "ac_first" ? -1 : ah)) dcRefuse("jpeg_scan");
+        }
+        for (let k = ss; k <= se; k++) c.acAl[k] = al;
+        const table = only.acTable ?? dcRefuse("jpeg_table");
+        acScan(b, end, stop, c, table, mode === "ac_refine", ss, se, al, restart, n, work);
+      } else if (mode !== "skip") {
         // Each component's DC scans in T.81's order, each at most once: one
         // sequential scan, or a first scan then refinements whose Ah is the
         // last Al (so Al falls each time). Repeated scans would otherwise
@@ -1442,7 +1491,65 @@ export function decodeJpegDc(
     i = end;
   }
   if (components === undefined) dcRefuse("jpeg_marker");
+  // A progressive file's blocks are whole only now: their samples from the terms kept.
+  if (progressive && n > 1) progressiveSamples(components, n);
   return dcPixels(components, width, height, maxH, maxV, adobe, n);
+}
+
+/** The bit reader of one scan's entropy-coded data, `start` to `stop` (strict: see `decodeJpegDc`). */
+function jpegBitReader(
+  b: Uint8Array,
+  start: number,
+  stop: number,
+): {
+  bit: () => number;
+  bits: (count: number) => number;
+  symbol: (t: DcHuffman) => number;
+  restartAt: () => void;
+} {
+  let pos = start;
+  let byte = 0;
+  let left = 0;
+  const bit = (): number => {
+    if (left === 0) {
+      if (pos >= stop) dcRefuse("jpeg_data");
+      byte = b[pos] ?? 0;
+      if (byte === 0xff) {
+        // Only stuffing inside an interval: a marker here is a broken file.
+        if (b[pos + 1] !== 0x00) dcRefuse("jpeg_data");
+        pos += 2;
+      } else {
+        pos++;
+      }
+      left = 8;
+    }
+    left--;
+    return (byte >> left) & 1;
+  };
+  const bits = (count: number): number => {
+    let v = 0;
+    for (let k = 0; k < count; k++) v = (v << 1) | bit();
+    return v;
+  };
+  const symbol = (t: DcHuffman): number => {
+    let code = bit();
+    let l = 1;
+    while (code > (t.maxcode[l] ?? -1)) {
+      if (++l > 16) dcRefuse("jpeg_data");
+      code = (code << 1) | bit();
+    }
+    const at = (t.valptr[l] ?? 0) + code - (t.mincode[l] ?? 0);
+    if (at >= t.values.length) dcRefuse("jpeg_data");
+    return t.values[at] ?? 0;
+  };
+  // Byte-aligned, then a restart marker, which is stepped over.
+  const restartAt = (): void => {
+    left = 0;
+    const next = b[pos + 1] ?? 0;
+    if (pos + 1 >= stop || b[pos] !== 0xff || next < 0xd0 || next > 0xd7) dcRefuse("jpeg_data");
+    pos += 2;
+  };
+  return { bit, bits, symbol, restartAt };
 }
 
 /** Reads one scan's DC terms (and, for a sequential scan, steps over its AC terms). */
@@ -1465,41 +1572,7 @@ function dcScan(
   // A scaled decode (T-074b1): each block's lowest n × n terms, dequantized.
   const kept = new Float64Array(n * n);
   const idct = n > 1 ? reducedIdct(n) : undefined;
-  let pos = start;
-  let byte = 0;
-  let left = 0;
-  const bit = (): number => {
-    if (left === 0) {
-      if (pos >= stop) dcRefuse("jpeg_data");
-      byte = b[pos] ?? 0;
-      if (byte === 0xff) {
-        // Only stuffing inside an interval: a marker here is a broken file.
-        if (b[pos + 1] !== 0x00) dcRefuse("jpeg_data");
-        pos += 2;
-      } else {
-        pos++;
-      }
-      left = 8;
-    }
-    left--;
-    return (byte >> left) & 1;
-  };
-  const bits = (n: number): number => {
-    let v = 0;
-    for (let k = 0; k < n; k++) v = (v << 1) | bit();
-    return v;
-  };
-  const symbol = (t: DcHuffman): number => {
-    let code = bit();
-    let l = 1;
-    while (code > (t.maxcode[l] ?? -1)) {
-      if (++l > 16) dcRefuse("jpeg_data");
-      code = (code << 1) | bit();
-    }
-    const at = (t.valptr[l] ?? 0) + code - (t.mincode[l] ?? 0);
-    if (at >= t.values.length) dcRefuse("jpeg_data");
-    return t.values[at] ?? 0;
-  };
+  const { bit, bits, symbol, restartAt } = jpegBitReader(b, start, stop);
   const diff = (t: DcHuffman | undefined): number => {
     const s = symbol(t ?? dcRefuse("jpeg_table"));
     // Difference categories run to 11 for 8-bit samples (T.81 F.1.2.1.1).
@@ -1569,10 +1642,7 @@ function dcScan(
   for (let m = 0; m < total; m++) {
     if (restart > 0 && m > 0 && m % restart === 0) {
       // Byte-aligned, then a restart marker; predictions start again.
-      left = 0;
-      const next = b[pos + 1] ?? 0;
-      if (b[pos] !== 0xff || next < 0xd0 || next > 0xd7) dcRefuse("jpeg_data");
-      pos += 2;
+      restartAt();
       for (const s of scan) s.c.pred = 0;
     }
     if (single) {
@@ -1592,6 +1662,238 @@ function dcScan(
   }
 }
 
+/**
+ * The most steps the AC scans of one progressive file may take (T-074b2):
+ * a step is a block a scan visits, plus a coefficient it passes or reads
+ * there. A real file stays far below (libjpeg's default ten scans take
+ * about 150 a block; a 50-megapixel 4:4:4 photograph some 350 million),
+ * but a file of a thousand scans over every block, each of a few bytes
+ * (an EOB run of thousands of blocks costs a few bits), would take
+ * minutes. Past it the file is refused (`jpeg_work`), within seconds.
+ */
+export const JPEG_AC_WORK_LIMIT = 2 ** 29;
+
+/** One progressive AC scan of one component, at a scale (T-074b2). */
+function acScan(
+  b: Uint8Array,
+  start: number,
+  stop: number,
+  c: DcComponent,
+  table: DcHuffman,
+  refine: boolean,
+  ss: number,
+  se: number,
+  al: number,
+  restart: number,
+  n: number,
+  work: { used: number; limit: number },
+): void {
+  const { bit, bits, symbol, restartAt } = jpegBitReader(b, start, stop);
+  const nn = n * n;
+  const p1 = 1 << al;
+  const m1 = -p1;
+  // The band as the two words of the history's bits.
+  let bandLo = 0;
+  let bandHi = 0;
+  for (let k = ss; k <= se; k++) {
+    if (k < 32) bandLo |= 1 << k;
+    else bandHi |= 1 << (k - 32);
+  }
+  /** Where zig-zag index `k` of block `at` is kept in `coef`, or -1 when its frequency is above the lowest n. */
+  const slot = (at: number, k: number): number => {
+    const natural = JPEG_NATURAL_ORDER[k] ?? 0;
+    const u = natural & 7;
+    const w = natural >> 3;
+    return u < n && w < n ? at * nn + w * n + u : -1;
+  };
+  const isSeen = (at: number, k: number): boolean =>
+    (((c.seen[at * 2 + (k >> 5)] ?? 0) >>> (k & 31)) & 1) === 1;
+  // The terms nonzero in this scan's band, in all blocks (new ones are made in the band only).
+  let bandCount = 0;
+  for (let k = ss; k <= se; k++) bandCount += c.acCount[k] ?? 0;
+  const mark = (at: number, k: number): void => {
+    c.seen[at * 2 + (k >> 5)] = (c.seen[at * 2 + (k >> 5)] ?? 0) | (1 << (k & 31));
+    c.acCount[k] = (c.acCount[k] ?? 0) + 1;
+    bandCount++;
+  };
+  /** A refinement's correction bit for a term that is already nonzero (T.81 G.1.2.3). */
+  const correct = (at: number, k: number): void => {
+    if (bit() === 0) return;
+    const i = slot(at, k);
+    if (i < 0) return;
+    const v = c.coef[i] ?? 0;
+    if ((v & p1) === 0) c.coef[i] = v >= 0 ? v + p1 : v + m1;
+  };
+  let eobrun = 0;
+  const firstBlock = (at: number): void => {
+    if (eobrun > 0) {
+      eobrun--;
+      work.used += 1;
+      return;
+    }
+    let k = ss;
+    for (; k <= se; k++) {
+      const rs = symbol(table);
+      const run = rs >> 4;
+      const size = rs & 0x0f;
+      if (size !== 0) {
+        k += run;
+        // A term past the band's end is a broken file (libjpeg writes past its block).
+        if (k > se) dcRefuse("jpeg_data");
+        // AC magnitudes run to 10 bits for 8-bit samples (T.81 F.1.2.2.1).
+        if (size > 10) dcRefuse("jpeg_data");
+        const v = bits(size);
+        const value = v < 1 << (size - 1) ? v - (1 << size) + 1 : v;
+        mark(at, k);
+        const i = slot(at, k);
+        if (i >= 0) c.coef[i] = value * p1;
+      } else if (run === 15) {
+        k += 15; // ZRL: sixteen zeros
+      } else {
+        // An EOB run: this block's end and the next blocks'.
+        eobrun = (1 << run) - 1;
+        if (run > 0) eobrun += bits(run);
+        break;
+      }
+    }
+    work.used += 1 + (Math.min(k, se + 1) - ss);
+  };
+  const refineBlock = (at: number): void => {
+    let k = ss;
+    if (eobrun === 0) {
+      for (; k <= se; k++) {
+        const rs = symbol(table);
+        let run = rs >> 4;
+        const size = rs & 0x0f;
+        let value = 0;
+        if (size !== 0) {
+          // A refinement's new term is always +1 or -1 at this bit.
+          if (size !== 1) dcRefuse("jpeg_data");
+          value = bit() === 1 ? p1 : m1;
+        } else if (run !== 15) {
+          eobrun = 1 << run;
+          if (run > 0) eobrun += bits(run);
+          break; // the band's end for this block and the blocks the run covers
+        }
+        // Past the terms already nonzero (each with its correction bit) and
+        // `run` still-zero ones, to where the new term, or the 16th zero of
+        // a ZRL, goes.
+        do {
+          if (isSeen(at, k)) {
+            correct(at, k);
+          } else if (--run < 0) {
+            break;
+          }
+          k++;
+        } while (k <= se);
+        if (value !== 0) {
+          if (k > se) dcRefuse("jpeg_data");
+          mark(at, k);
+          const i = slot(at, k);
+          if (i >= 0) c.coef[i] = value;
+        }
+      }
+    }
+    if (eobrun > 0) {
+      // The rest of the band: only the terms already nonzero have a bit.
+      const lo = (c.seen[at * 2] ?? 0) & bandLo;
+      const hi = (c.seen[at * 2 + 1] ?? 0) & bandHi;
+      for (let w = 0; w < 2; w++) {
+        let m = w === 0 ? lo : hi;
+        while (m !== 0) {
+          const low = m & -m;
+          const index = 31 - Math.clz32(low);
+          m ^= low;
+          const kk = w * 32 + index;
+          // From the point the block reached: terms before `k` were passed already.
+          if (kk >= k) correct(at, kk);
+        }
+      }
+      eobrun--;
+    }
+    work.used += 1 + (Math.min(k, se + 1) - ss);
+  };
+  const block = refine ? refineBlock : firstBlock;
+  // One component's AC scan covers that component's own blocks, one an MCU.
+  const total = c.blocksW * c.blocksH;
+  let m = 0;
+  while (m < total) {
+    if (restart > 0 && m > 0 && m % restart === 0) {
+      restartAt();
+      eobrun = 0;
+    }
+    if (work.used > work.limit) dcRefuse("jpeg_work");
+    if (eobrun > 0 && (!refine || bandCount === 0)) {
+      // An EOB run over blocks with nothing to read (a first scan's, or a
+      // refinement's with no term of the band nonzero anywhere): over them
+      // at once, to the run's end or the next restart marker.
+      let span = Math.min(eobrun, total - m);
+      if (restart > 0) span = Math.min(span, restart - (m % restart));
+      eobrun -= span;
+      m += span;
+      work.used += 1;
+      continue;
+    }
+    let row = Math.floor(m / c.blocksW);
+    let col = m % c.blocksW;
+    if (eobrun > 0) {
+      // A refinement's EOB run over blocks that have none of the band's
+      // terms nonzero: past them at once (a few steps each), to the first
+      // that has one, the run's end or the next restart marker.
+      let span = Math.min(eobrun, total - m);
+      if (restart > 0) span = Math.min(span, restart - (m % restart));
+      let skipped = 0;
+      while (skipped < span) {
+        const at = row * c.paddedW + col;
+        if (((c.seen[at * 2] ?? 0) & bandLo) !== 0 || ((c.seen[at * 2 + 1] ?? 0) & bandHi) !== 0)
+          break;
+        skipped++;
+        if (++col === c.blocksW) {
+          col = 0;
+          row++;
+        }
+      }
+      if (skipped > 0) {
+        eobrun -= skipped;
+        m += skipped;
+        work.used += (skipped >> 1) + 1;
+        continue;
+      }
+    }
+    block(row * c.paddedW + col);
+    m++;
+  }
+}
+
+/**
+ * The samples of a scaled progressive decode (T-074b2): every block's DC
+ * term and the lowest terms kept, dequantized, through the reduced inverse
+ * DCT (as `dcScan` does for each block of a baseline scan).
+ */
+function progressiveSamples(components: readonly DcComponent[], n: number): void {
+  const nn = n * n;
+  const kept = new Float64Array(nn);
+  const idct = reducedIdct(n);
+  for (const c of components) {
+    const qt = c.qt;
+    if (c.q0 < 0 || qt === undefined) continue;
+    const blocks = c.paddedW * c.paddedH;
+    for (let at = 0; at < blocks; at++) {
+      kept[0] = (c.dc[at] ?? 0) * (qt[0] ?? 0);
+      for (let w = 0; w < n; w++) {
+        for (let u = 0; u < n; u++) {
+          if (w === 0 && u === 0) continue;
+          kept[w * n + u] =
+            (c.coef[at * nn + w * n + u] ?? 0) * (qt[JPEG_ZIGZAG_OF[w * 8 + u] ?? 0] ?? 0);
+        }
+      }
+      const bx = at % c.paddedW;
+      const by = Math.floor(at / c.paddedW);
+      idct(kept, c.samples, by * n * (c.paddedW * n) + bx * n, c.paddedW * n);
+    }
+  }
+}
+
 const clamp8 = (v: number): number => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
 
 /**
@@ -1606,6 +1908,15 @@ const JPEG_NATURAL_ORDER = Uint8Array.from([
   13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52,
   45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
 ]);
+
+/** Natural (row-major) index to zig-zag index: the inverse of `JPEG_NATURAL_ORDER`. */
+const JPEG_ZIGZAG_OF = (() => {
+  const inverse = new Uint8Array(64);
+  JPEG_NATURAL_ORDER.forEach((natural, zigzag) => {
+    inverse[natural] = zigzag;
+  });
+  return inverse;
+})();
 
 /**
  * An n-point inverse DCT of a block's lowest n × n terms (T-074b1), as
@@ -1742,8 +2053,11 @@ function jpegDcBytes(layout: JpegLayout, scale: number = JPEG_DC_SCALE): number 
   // At 1/4 and 1/2 (T-074b1), each block's samples too: (8/scale)² bytes.
   const n = 8 / scale;
   const samples = n > 1 ? n * n : 0;
+  // A progressive file's kept AC terms (4 bytes each) and its nonzero
+  // history (8 bytes) a block as well (T-074b2).
+  const terms = n > 1 && layout.progressive === true ? 4 * n * n + 8 : 0;
   let bytes = JPEG_DC_FIXED_BYTES;
-  for (const c of components) bytes += mcusX * c.h * mcusY * c.v * (4 + samples);
+  for (const c of components) bytes += mcusX * c.h * mcusY * c.v * (4 + samples + terms);
   const pixels = Math.ceil(width / scale) * Math.ceil(height / scale);
   return bytes + pixels * (4 + SCALE_BYTES_PER_PIXEL);
 }
@@ -1759,10 +2073,11 @@ export const JPEG_SCALED_MIN_SIDE = 480;
  * The scales to try for a JPEG too large to decode whole, best first
  * (T-074b1): the smallest decode whose long side still reaches
  * `JPEG_SCALED_MIN_SIDE` (or 1/2, the largest, when none does), then the
- * smaller ones, cheaper, if the budget can't take it. Progressive files: 1/8 only.
+ * smaller ones, cheaper, if the budget can't take it. Baseline, extended
+ * and (T-074b2) progressive files alike; a progressive file costs more a
+ * block (its kept terms and history), so it more often falls back to 1/8.
  */
 function jpegScalesFor(layout: JpegLayout): readonly number[] {
-  if (layout.progressive !== false) return [JPEG_DC_SCALE];
   const side = Math.max(layout.width, layout.height);
   const best =
     JPEG_SCALES.find((s) => Math.ceil(side / s) >= JPEG_SCALED_MIN_SIDE) ??
