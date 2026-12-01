@@ -2,6 +2,40 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-11-30 20:08 CT — W18 — T-077a Theme contrast pairs for where inputs, the accent and focus rings are drawn
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/T-077a, last commit d2dc5180; base: autopilot/S-113. Two contrast pairs added (an input's border on the page, a problem box's edge on its background); focus rings on the public pages are drawn in the text colour, so a brand's bright accent isn't refused.
+- Decisions: D-132 amended
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Needs John: the design guide's input border #8b939c is too faint on the page grey (2.57:1); #767f88 passes. Say if the guide should change.
+- Next: the next not-started task
+
+## 2026-11-30 19:58 CT — W18 — S-103c ID number and template screens: links to the records a change touches, and the cached list
+- Result: built, not reviewed (Stage 2b: the merge trains merge it); item 6's server part filed as S-118
+- What changed: branch autopilot/S-103c, last commit 141c55dd; base: autopilot/S-103b merged with main. The confirmations on the ID number and template screens list the records a change touches as links (read when asked for); an ID number type's form keeps what was typed when a newer version arrives from an old cached list, and says so.
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
+## 2026-11-30 19:46 CT — W18 — S-113 Public pages: what a page costs, and the focus ring on the header
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-113, last commit ef6110a1; base: main. A site's look is kept for two seconds, so a page with its stylesheet and logo is one database read where it was three (forty requests: forty reads before, one after); the header's and footer's focus rings are drawn in a colour checked on that ground; the theme's shadow is drawn. The header styles plain and sidebar are filed as S-117.
+- Decisions: D-147 amended (a change of look shows within two seconds)
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Needs John: nothing to do; say so if a change of theme or logo must show at once (the setting can be 0)
+- Next: the next not-started task
+
+## 2026-11-30 19:34 CT — W18 — S-098b Review queue: Propose in the editor, withdrawing one's own, and "more than these"
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/S-098b, last commit 3160a036; base: autopilot/S-085b merged with autopilot/S-086b2a and main. A save the approval step holds is offered as "Propose this change" with a reason; the review page lets the proposer withdraw their own change and shows further pages of waiting changes; catalogers get the page's link while the step is on.
+- Decisions: D-140 amended
+- Review: none (Stage 2b)
+- Gate: not run; see the line for the tests run
+- Next: the next not-started task
+
 ## 2026-11-30 19:28 CT — MT2 (merge train) — train-MT2-1: T-080a, T-080b, T-080c, T-080d1, T-080d2, T-080d3, T-080e, T-080f1, T-080f2, T-080f3
 - Result: merged, not reviewed (Stage 2b): ten public-page branches, the bottom of the Phase 4 chain
 - What changed: merged from integrate-T-080a and autopilot/T-080b, T-080c, T-080d, T-080d2, T-080d3, T-080e, T-080f1, T-080f2 and T-080f3: server-built public pages (the page reply, the site's look, stylesheet and logo, the 404 page), the item page, collection and finding-aid pages, browse, search and its facets, person, group and place pages, and locked and restricted sites (the setting, visitor unlocks, the gate on every path). Each branch was merged against the commit its own work sits on, so older copies of already-reviewed work on a branch didn't override main's reviewed code. Migrations renumbered above main's highest: 0140 to 0150, 0091 to 0151, 0092 to 0152, 0093 to 0153, 0094 to 0154, 0096 to 0155.
