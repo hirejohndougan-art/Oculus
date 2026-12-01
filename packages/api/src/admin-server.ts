@@ -109,7 +109,7 @@ import {
   ReadSlots,
   SlowReads,
 } from "./public-api.js";
-import { publicPages } from "./public-pages.js";
+import { MAX_LOOK_CACHE_MS, PUBLIC_LOOK_CACHE_MS, publicPages } from "./public-pages.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
 import { PublicSubjects, publicSubjectsRoutes } from "./public-subjects.js";
 import {
@@ -139,6 +139,28 @@ export const FILES_TOTAL_MAX_ENV = "OCULUS_FILES_TOTAL_MAX_MIB";
 export const FILES_MIN_FREE_ENV = "OCULUS_FILES_MIN_FREE_MIB";
 /** `on` runs one purge step every 25 hours (S-052); default `off`: nothing purges on a timer. */
 export const FILES_AUTO_PURGE_ENV = "OCULUS_FILES_AUTO_PURGE";
+
+/** How long the public pages keep a site's look, in milliseconds (S-113). */
+export const PUBLIC_LOOK_CACHE_ENV = "OCULUS_PUBLIC_LOOK_CACHE_MS";
+
+/**
+ * `OCULUS_PUBLIC_LOOK_CACHE_MS`: how long a site's look answers the public
+ * requests that follow one read of it (`PUBLIC_LOOK_CACHE_MS`, two seconds,
+ * when unset; 0 reads it every time; at most `MAX_LOOK_CACHE_MS`). A theme,
+ * logo or site name change shows on the public site within this long.
+ * Anything else refuses to start, naming the variable.
+ */
+export function lookCacheFromEnv(env: Readonly<Record<string, string | undefined>>): number {
+  const value = env[PUBLIC_LOOK_CACHE_ENV]?.trim() ?? "";
+  if (value === "") return PUBLIC_LOOK_CACHE_MS;
+  const ms = /^(0|[1-9][0-9]{0,4})$/.test(value) ? Number(value) : -1;
+  if (ms < 0 || ms > MAX_LOOK_CACHE_MS) {
+    throw new Error(
+      `refusing to start: ${PUBLIC_LOOK_CACHE_ENV} must be a whole number of milliseconds from 0 to ${String(MAX_LOOK_CACHE_MS)}.`,
+    );
+  }
+  return ms;
+}
 
 /**
  * Whether the automatic purge is turned on: only `on` turns it on; unset,
@@ -571,6 +593,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           log,
           slots: publicSlots,
           limiter: publicLimiter,
+          // A page, its stylesheet and its logo share one read of the look (S-113).
+          lookCacheMs: lookCacheFromEnv(env),
           files: {
             store: files,
             ...(scanning === undefined ? {} : { scanLimitBytes: scanning.clamd.streamMaxBytes }),

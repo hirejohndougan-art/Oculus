@@ -4,7 +4,7 @@
 // values only; the layout escapes the site's name and the logo's text.
 // Every name is invented.
 import { describe, expect, it } from "vitest";
-import { contrastReport, THEME_COLOR_ROLES } from "@oculus/core";
+import { contrastReport, THEME_COLOR_ROLES, THEME_CONTRAST_PAIRS } from "@oculus/core";
 import type { PublicSiteLook } from "@oculus/db";
 import { html } from "./pages.js";
 import { DEFAULT_LOOK, itemPage, layout, lookOf, notFoundPage, siteCss } from "./public-pages.js";
@@ -102,6 +102,53 @@ describe("the stylesheet", () => {
     // Every colour in it is #rrggbb.
     for (const match of css.matchAll(/#[0-9a-zA-Z]+/g)) {
       if (match[0] !== "#main") expect(match[0]).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+
+  it("draws the header's and footer's focus rings in a colour checked on that ground (S-113)", () => {
+    // A theme whose header is its accent colour: the accent ring would vanish on it.
+    const colors = {
+      ...DEFAULT_LOOK.colors,
+      accent: "#003a70",
+      link: "#003a70",
+      headerBackground: "#003a70",
+      headerText: "#ffffff",
+      headerTitle: "#fff7e0",
+      footerBackground: "#003a70",
+      footerText: "#f0f0f0",
+    };
+    expect(contrastReport(colors).problems).toEqual([]);
+    const css = siteCss(lookOf(stored({ theme: { ...theme, colors }, adjustments: {} }), false));
+    expect(css).toContain(".site-header a:focus-visible{outline-color:#fff7e0}");
+    expect(css).toContain(".site-footer a:focus-visible{outline-color:#f0f0f0}");
+    // Elsewhere the ring is still the accent, and these rules come after it.
+    const general = css.indexOf("a:focus-visible{outline:3px solid #003a70");
+    expect(general).toBeGreaterThanOrEqual(0);
+    expect(css.indexOf(".site-header a:focus-visible")).toBeGreaterThan(general);
+    // Each ring's colour is one the theme's contrast pairs check on its ground (4.5:1, above the 3:1 a ring needs).
+    for (const [ring, ground] of [
+      ["headerTitle", "headerBackground"],
+      ["footerText", "footerBackground"],
+    ] as const) {
+      expect(
+        THEME_CONTRAST_PAIRS.some((p) => p.foreground === ring && p.background === ground),
+      ).toBe(true);
+    }
+  });
+
+  it("draws the theme's shadow on panels: none, soft or offset, and nothing for a name it doesn't know (S-113)", () => {
+    const base = lookOf(stored({ theme, adjustments: {} }), false);
+    const withShadow = (shadow: string) =>
+      siteCss({ ...base, shape: { ...base.shape, shadow: shadow as never } });
+    expect(withShadow("none")).not.toContain("box-shadow");
+    expect(withShadow("soft")).toContain(
+      ".panel,.contents.grid li{box-shadow:0 1px 3px rgba(0,0,0,0.2)}",
+    );
+    expect(withShadow("offset")).toContain(
+      `.panel,.contents.grid li{box-shadow:4px 4px 0 ${base.colors.border}}`,
+    );
+    for (const odd of ["constructor", "0 0 0 red;}", ""]) {
+      expect(withShadow(odd)).not.toContain("box-shadow");
     }
   });
 
