@@ -431,7 +431,8 @@ export interface ExpectedRoles {
  * - `granted to <role>: <privilege> on schema public`: anything on the
  *   schema but its owner's and the writer's and reader's USAGE;
  * - `member of the owner: <role>`: a role that can act as the owner
- *   (`SET ROLE`, or inherit its rights), other than the role asking;
+ *   (`SET ROLE`, or inherit its rights), other than the role asking; and
+ *   `member of <writer or reader>: <role>`, which holds their rights;
  * - `settings for <role> in this database`: an `ALTER ROLE … IN DATABASE
  *   … SET` other than `allowedSettings` (time limits and the name shown).
  * Roles that don't exist hold nothing. Run in a transaction whose
@@ -509,6 +510,12 @@ export async function namedRoleGrants(
       FROM pg_catalog.pg_auth_members m
      WHERE m.roleid = (SELECT owner FROM own)
        AND m.member IS DISTINCT FROM (SELECT oid FROM asking)
+    UNION ALL
+    -- A member of the writer or reader holds whatever they hold.
+    SELECT DISTINCT 'member of ' || pg_catalog.pg_get_userbyid(m.roleid) || ': '
+             || pg_catalog.pg_get_userbyid(m.member)
+      FROM pg_catalog.pg_auth_members m
+     WHERE m.roleid IN (SELECT oid FROM writer UNION ALL SELECT oid FROM reader)
     UNION ALL
     SELECT DISTINCT 'settings for ' || pg_catalog.pg_get_userbyid(s.setrole) || ' in this database'
       FROM pg_catalog.pg_db_role_setting s

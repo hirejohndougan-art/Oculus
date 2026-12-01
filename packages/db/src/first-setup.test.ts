@@ -1243,6 +1243,12 @@ describe("npm run setup", () => {
           [sql`SELECT pg_temp.run_text(format('REVOKE %I FROM %I', current_user, ${other}::text))`],
           [`member of the owner: ${other}`],
         ],
+        // Someone who holds the writer's rights through it.
+        [
+          [run(`GRANT ${writer} TO ${other}`)],
+          [run(`REVOKE ${writer} FROM ${other}`)],
+          [`member of ${writer}: ${other}`],
+        ],
         // A role's own settings in this database.
         [
           [roleSetting(other, "SET search_path = pg_temp, public")],
