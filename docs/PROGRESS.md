@@ -41,7 +41,15 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Gate: the full gate on the batch branch passed every step but the audit: a critical advisory for cross-spawn (GHSA-ghv9-86vm-4v8m, a dependency of ESLint) was published while it ran. `npm audit fix` moved cross-spawn 7.0.6 to 7.1.2 (the lock file only); then npm ci, lint, the audit (clean), the licence check and the baseline passed · tests_passing 6,920 (floor was 6,852)
 - Next: train-MT2-7 (Phase 4's follow-ups: T-084a2a, T-084a2b1, S-108, S-113, T-077a, T-088d2)
 
-## 2026-11-30 23:25 CT — O2 — S-112 Held file changes: what S-082 left
+## 2026-11-30 23:41 CT — O2 — S-088b Settings check: a narrower group rule, file systems without permissions, ACLs; update backups pruned per database
+- Result: built, not reviewed (RISKY: review first). Branch autopilot/S-088b (db95dfad).
+- What changed: group-only write refused with its own message; an administrator-only accept file (`/etc/oculus/desktop-settings-accept`, root's alone or ignored) lets exactly one named path through for its mode, said at every start of the four desktop commands; macOS access lists read and refused when they let someone else change a path; update backups named and pruned per database. DESKTOP.md "Who may change the settings".
+- Decisions: D-126 amended. For John: Q-25 (S-138): accept a person's own group, or a drive without permissions, without the administrator?
+- Review: n/a (Stage 2b); own security check: the accept file can't be written by the people the check guards against (tests try another owner, a group-writable file and folder, a link held by another account, a link as the file), never covers another account's path or an ACL, and is never silent.
+- Gate: PASS on the branch (6809 tests, floor 6800; with the cross-spawn 7.1.2 lockfile bump that main's npm audit needs).
+- Next: the trains merge S-112 (in train-MT2-8) and S-088b; John: Q-25.
+
+## 2026-11-30 23:08 CT — O2 — S-112 Held file changes: what S-082 left
 - Result: built, not reviewed (RISKY: review first). Branch autopilot/S-112 (d86877b5).
 - What changed: held file changes and their decisions in the audit trail; holds closed when their asset is deleted (migration 0251, state `closed`); `GET /api/file-holds` paged; Remove for an editor on someone else's waiting upload; a test of a held file on a receiving site; the review queue counts files added after a record was sent for review (item 6's decision).
 - Decisions: D-200 (D-181 points to it). Item 7 is Q-20 (John).
