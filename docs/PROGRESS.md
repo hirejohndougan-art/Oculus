@@ -9,6 +9,14 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 - Review: none (Stage 2b); every item is listed in [REVIEW-LATER.md](REVIEW-LATER.md)
 - Gate: PASS on train-MT1-1 before the lock · tests_passing 6183 (floor 6109 → 6183) · npm audit clean
 - Next: the next batch
+## 2026-11-30 18:09 CT — W18 — U-013b Developer handbook: how to change Oculus
+- Result: built, not reviewed (Stage 2b: the merge trains merge it)
+- What changed: branch autopilot/U-013b (on autopilot/U-013a). `docs/guide/developer/how-to-change-oculus.md`: setting up, adding a field, a route, a screen and a whole feature, the gate step by step, how tests are organized, the decisions file, the roadmap and autopilot process, making a release, the rules that never change. The guides' path test also checks links between pages.
+- Decisions: none
+- Review: none (Stage 2b)
+- Gate: not run (Stage 2b); the script test passed; Prettier and lint clean
+- Next: the next not-started task (U-011 and U-012, the staff and admin guides, are unclaimed)
+
 ## 2026-11-30 18:08 CT — W22 — S-098a Review queue: what a proposed change does, shown before the decision (built, Stage 2 review and merge)
 - Result: done (built, reviewed and merged; S-098 split into S-098a and S-098b)
 - What changed: on the review page each waiting change has a "Show what this change does" button (by keyboard, `aria-expanded`, announced when it arrives): it reads the change's draft and the record as it is now, only when asked and afresh each time, and lists the fields that differ (Field, Now, Proposed; labels from the template), the ID numbers the change proposes, and a warning when the record has been saved since the proposal (it can't be applied then). Values are shown as text. The history panel's labels moved to model.ts (`differenceLabel`), with S-061's ID-number label kept. Branch integrate-S-098a.
