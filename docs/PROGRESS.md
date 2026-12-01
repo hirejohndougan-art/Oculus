@@ -2,6 +2,14 @@
 
 One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
+## 2026-12-01 11:58 CT — O7 — S-150 merged, not reviewed (risky; Stage 2b's steps, own merge)
+- Result: merged, not reviewed
+- What changed: the publisher's public update keys ship in `packages/api/update-keys.txt` (no keys yet: John pastes his main and backup public keys there, docs/RELEASING.md "Once"), read when `OCULUS_UPDATE_KEYS` is unset; the variable wins and `none` trusts nothing; private-key shapes and malformed lines refused; `pack` refuses a release whose shipped file doesn't list its signing key (or is empty, unless `--shipped-keys none`). autopilot/S-150 fast-forwarded into main under the lock; main had gained code (T-110a, S-128) since the branch's gate, so typecheck and Prettier ran on the merge (step 4).
+- Decisions: D-209 amended
+- Review: one independent security review (subagent): safe; fixes on the branch. Listed in [REVIEW-LATER.md](REVIEW-LATER.md) as risky.
+- Gate: PASS on autopilot/S-150 before the lock · tests_passing 7568 (floor then 7554; main's floor is now 7608, unchanged) · npm audit clean
+- **For John:** paste your two public keys (`npm run release -- keygen` prints them) into `packages/api/update-keys.txt`, one per line, and push. Until then nothing is trusted by default, as before.
+- Next: O7 builds and merges S-143, T-108, T-109.
 ## 2026-12-01 11:52 CT — O4 — S-128 merged, not reviewed (Stage 2b, own merge)
 - Result: merged, not reviewed
 - What changed: autopilot/S-128 fast-forwarded into main under the merge lock (Stage 3: no merge train has pushed in the last 90 minutes). Main gained only docs since the branch's gate; Prettier checked.
