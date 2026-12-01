@@ -41,6 +41,10 @@ John's decision (17:16 CT): **stop reviewing task by task. Merge every built bra
 
 - **New: T-107, the Claude connection** (risky): an on/off switch, Claude uploading files, changing data, setting up sites and building the public sites, levels of access a system manager gives (whole system or chosen sites), and Oculus reporting its own errors and bugs for Claude to diagnose and fix. Built by its own Opus chat (CL1). Reserved: T-107a to T-107f, D-210 to D-212, migrations 0260 to 0262. John's exception to D-004, recorded in D-210.
 
+## John's answers (2026-12-01 11:01 CT)
+
+- **All twenty designed themes go into Oculus (T-110):** Reading Room is always installed and the default; the other nineteen (the four other starters and the fifteen from design/public-site-themes) are offered in the Themes tab, one by one or all at once. This overturns the design notes' "five starters". Built by O8 (Opus).
+
 ## John's answers (2026-12-01 04:05 CT)
 
 - **Q-26: B.** Ship the publisher's public update keys in the repository so new installs trust John's releases out of the box; `OCULUS_UPDATE_KEYS` still overrides, and forks replace the file. Built as S-150 (reserved).
